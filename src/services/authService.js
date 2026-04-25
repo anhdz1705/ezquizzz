@@ -1,0 +1,97 @@
+/**
+ * Auth Service — Quản lý xác thực người dùng
+ * Kết nối với backend MySQL thông qua API (http://localhost:5000/api)
+ */
+
+const API_URL = 'http://localhost:5000/api/auth';
+const USER_KEY = 'quizUser';
+const TOKEN_KEY = 'quizz_token';
+
+// Lưu user và token vào localStorage
+function setSession(user, token) {
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    return user;
+}
+
+// Xóa session
+function clearSession() {
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+}
+
+// Hàm fetch chung để g�?i API
+async function fetchAPI(endpoint, data) {
+    const response = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data),
+    });
+
+    const result = await response.json();
+    if (!response.ok) {
+        throw new Error(result.message || 'Lỗi kết nối đến máy chủ');
+    }
+    return result;
+}
+
+/* ── Login ──────────────────────────────────────────── */
+
+export async function loginStudent(email, password) {
+    const data = await fetchAPI('/login', { email, password, role: 'student' });
+    return setSession(data.user, data.token);
+}
+
+export async function loginTeacher(email, password) {
+    const data = await fetchAPI('/login', { email, password, role: 'teacher' });
+    return setSession(data.user, data.token);
+}
+
+export async function loginAdmin(email, password) {
+    const data = await fetchAPI('/login', { email, password, role: 'admin' });
+    return setSession(data.user, data.token);
+}
+
+/* ── Google Login (Student only) ───────────────────── */
+
+export async function loginWithGoogle(credential) {
+    const data = await fetchAPI('/google-login', { credential });
+    return setSession(data.user, data.token);
+}
+
+/* ── Register (Student) ────────────────────────────── */
+
+export async function registerStudent(name, email, password) {
+    const data = await fetchAPI('/register', { name, email, password });
+    return setSession(data.user, data.token);
+}
+
+/* ── Forgot Password ───────────────────────────────── */
+
+export async function forgotPassword(email) {
+    return await fetchAPI('/forgot-password', { email });
+}
+
+export async function resetPassword(token, newPassword) {
+    return await fetchAPI('/reset-password', { token, newPassword });
+}
+
+/* ── Logout ─────────────────────────────────────────── */
+
+export function logout() {
+    clearSession();
+}
+
+/* ── Get Current User ──────────────────────────────── */
+
+export function getCurrentUser() {
+    const data = localStorage.getItem(USER_KEY);
+    return data ? JSON.parse(data) : null;
+}
+
+export function getToken() {
+    return localStorage.getItem(TOKEN_KEY);
+}
+

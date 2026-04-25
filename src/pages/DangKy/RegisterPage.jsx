@@ -1,0 +1,241 @@
+import Joi from 'joi';
+import { useGoogleLogin } from '@react-oauth/google';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
+import { toast } from 'react-toastify';
+
+export default function RegisterPage() {
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const navigate = useNavigate();
+    const { register, loginWithGoogle } = useAuth();
+
+    const getPasswordStrength = (pw) => {
+        if (!pw) return 0;
+        let s = 0;
+        if (pw.length >= 6) s++;
+        if (pw.length >= 10) s++;
+        if (/[A-Z]/.test(pw)) s++;
+        if (/[0-9]/.test(pw)) s++;
+        if (/[^A-Za-z0-9]/.test(pw)) s++;
+        return s;
+    };
+
+    const strength = getPasswordStrength(password);
+    const strengthLabels = ['', 'Rất yếu', 'Yếu', 'Trung bình', 'Mạnh', 'Rất mạnh'];
+    const strengthColors = ['', '#ef4444', '#f97316', '#eab308', '#22c55e', '#15803d'];
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        const schema = Joi.object({
+            name: Joi.string().pattern(/^[a-zA-ZÀ�?ÂÃÈÉÊÌ�?ÒÓÔÕÙÚĂ�?ĨŨƠàáâãèéêìíòóôõùúăđĩũơƯĂÂÊÔƠƯ\s]+$/).min(2).required().messages({
+                'string.empty': 'Vui lòng nhập Họ và tên',
+                'string.min': 'Họ và tên phải có ít nhất 2 ký tự',
+                'string.pattern.base': 'Họ và tên chỉ được chứa chữ cái'
+            }),
+            email: Joi.string().email({ tlds: { allow: false } }).required().messages({
+                'string.empty': 'Vui lòng nhập email',
+                'string.email': 'Email không hợp lệ'
+            }),
+            password: Joi.string().min(6).required().messages({
+                'string.empty': 'Vui lòng nhập mật khẩu',
+                'string.min': 'Mật khẩu phải có ít nhất 6 ký tự'
+            })
+        });
+
+        const { error: validationError } = schema.validate({ name, email, password });
+        if (validationError) {
+            toast.error(validationError.details[0].message);
+            return;
+        }
+
+        if (!confirmPassword) { toast.error('Vui lòng xác nhận mật khẩu'); return; }
+        if (password !== confirmPassword) { toast.error('Mật khẩu không khớp'); return; }
+
+        setLoading(true);
+        try {
+            await register(name, email, password);
+            toast.success('Chào mừng! Đăng ký thành công');
+            navigate('/dashboard');
+        } catch (err) {
+            toast.error(err.message || 'Đăng ký thất bại');
+        }
+        setLoading(false);
+    };
+
+    const handleGoogleRegister = useGoogleLogin({
+        onSuccess: async (tokenResponse) => {
+            setLoading(true);
+            try {
+                await loginWithGoogle(tokenResponse.access_token);
+                toast.success('Đăng ký bằng Google thành công');
+                navigate('/dashboard');
+            } catch (err) {
+                toast.error(err.message || 'Lỗi đăng ký Google');
+            }
+            setLoading(false);
+        },
+        onError: () => {
+            toast.error('Đăng ký Google thất bại');
+        }
+    });
+
+    const isComplete = name && email && password && confirmPassword;
+
+    const inputStyle = {
+        width: '100%', padding: '11px 14px', fontSize: 14, color: '#1a1a2e',
+        border: '1px solid #d1d5db', borderRadius: 8, outline: 'none',
+        transition: 'border-color 0.15s, box-shadow 0.15s',
+        fontFamily: "'Inter', sans-serif", boxSizing: 'border-box',
+    };
+    const focusInput = (e) => { e.target.style.borderColor = '#3E65FE'; e.target.style.boxShadow = '0 0 0 3px rgba(62,101,254,0.1)'; };
+    const blurInput = (e) => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none'; };
+
+    return (
+        <div style={{
+            display: 'flex', flexDirection: 'row', minHeight: 'calc(100vh - 72px)',
+            fontFamily: "'Inter', sans-serif", background: '#fff',
+        }}>
+            {/* Left panel */}
+            <div style={{
+                flex: '0 0 55%', position: 'relative', overflow: 'hidden',
+                background: 'linear-gradient(135deg, #3E65FE 0%, #D23CFF 100%)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }} className="hidden-mobile">
+                <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+                    <div style={{ position: 'absolute', top: '8%', right: '15%', width: 250, height: 250, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+                    <div style={{ position: 'absolute', bottom: '10%', left: '10%', width: 180, height: 180, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+                </div>
+                <div className="slide-in-left" style={{ position: 'relative', zIndex: 1, textAlign: 'center', padding: 40, maxWidth: 440 }}>
+                    <div style={{
+                        background: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(16px)',
+                        borderRadius: 20, padding: '32px 28px', border: '1px solid rgba(255,255,255,0.2)', marginBottom: 28,
+                    }}>
+                        <div style={{ fontSize: 48, marginBottom: 16 }}>🚀</div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                            {[
+                                { icon: '💡', text: 'Hoàn toàn miễn phí' },
+                                { icon: '📚', text: 'Hàng ngàn đề thi đa dạng' },
+                                { icon: '?', text: 'Xếp hạng và chứng chỉ' },
+                            ].map((item, i) => (
+                                <div key={i} style={{
+                                    display: 'flex', alignItems: 'center', gap: 12,
+                                    background: 'rgba(255,255,255,0.1)', borderRadius: 12, padding: '10px 16px',
+                                }}>
+                                    <span style={{ fontSize: 16 }}>{item.icon}</span>
+                                    <span style={{ color: '#fff', fontSize: 13, fontWeight: 500, textAlign: 'left' }}>{item.text}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    <h2 style={{ color: '#fff', fontSize: 22, fontWeight: 700, marginBottom: 8 }}>Tham gia cộng đồng Học tập</h2>
+                    <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 1.6 }}>Hơn 200.000+ người dùng đã tin tưởng QuizzOnline</p>
+                </div>
+            </div>
+
+            {/* Right: Form */}
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', background: '#fff' }}>
+                <div className="slide-in-right" style={{ width: '100%', maxWidth: 400 }}>
+                    <h1 style={{ fontSize: 26, fontWeight: 700, color: '#1a1a2e', margin: '0 0 28px' }}>Tạo tài khoản</h1>
+
+                    {/* Google */}
+                    <button type="button" onClick={handleGoogleRegister} disabled={loading} style={{
+                        display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '12px 20px',
+                        background: 'linear-gradient(90deg, #3E65FE, #D23CFF)', color: '#fff', border: 'none',
+                        borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                        boxShadow: '0 2px 10px rgba(62,101,254,0.2)', transition: 'transform 0.2s, box-shadow 0.2s',
+                    }}
+                        onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(62,101,254,0.3)'; }}
+                        onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 2px 10px rgba(62,101,254,0.2)'; }}
+                    >
+                        <div style={{ width: 32, height: 32, borderRadius: 8, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <svg width="18" height="18" viewBox="0 0 48 48">
+                                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                            </svg>
+                        </div>
+                        <span style={{ flex: 1, textAlign: 'center' }}>Đăng ký bằng Google</span>
+                    </button>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
+                        <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+                        <span style={{ fontSize: 13, color: '#94a3b8', fontWeight: 500 }}>hoặc tiếp tục với</span>
+                        <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+                    </div>
+
+                    <form onSubmit={handleSubmit}>
+                        <div style={{ marginBottom: 14 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Họ và tên</label>
+                            <input type="text" placeholder="Nguyễn Văn A" value={name} onChange={e => setName(e.target.value)}
+                                style={inputStyle} onFocus={focusInput} onBlur={blurInput} />
+                        </div>
+                        <div style={{ marginBottom: 14 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Email</label>
+                            <input type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)}
+                                style={inputStyle} onFocus={focusInput} onBlur={blurInput} />
+                        </div>
+                        <div style={{ marginBottom: 14 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Mật khẩu</label>
+                            <div style={{ position: 'relative' }}>
+                                <input type={showPassword ? 'text' : 'password'} placeholder="Tối thiểu 6 ký tự" value={password} onChange={e => setPassword(e.target.value)}
+                                    style={{ ...inputStyle, paddingRight: 44 }} onFocus={focusInput} onBlur={blurInput} />
+                                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                                    style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'flex', color: '#6366f1' }}>
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                                </button>
+                            </div>
+                            {password && (
+                                <div style={{ marginTop: 8 }}>
+                                    <div style={{ display: 'flex', gap: 4, height: 4, marginBottom: 4 }}>
+                                        {[1, 2, 3, 4, 5].map((level) => (
+                                            <div key={level} style={{
+                                                flex: 1, borderRadius: 2,
+                                                background: level <= strength ? strengthColors[strength] : '#e2e8f0',
+                                                transition: 'all 0.3s'
+                                            }} />
+                                        ))}
+                                    </div>
+                                    <div style={{ fontSize: 11, color: strengthColors[strength], fontWeight: 600, textAlign: 'right' }}>
+                                        �?ộ mạnh: {strengthLabels[strength]}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        <div style={{ marginBottom: 20 }}>
+                            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Xác nhận mật khẩu</label>
+                            <input type="password" placeholder="Nhập lại mật khẩu" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+                                style={inputStyle} onFocus={focusInput} onBlur={blurInput} />
+                        </div>
+                        <button type="submit" disabled={loading || !isComplete} style={{
+                            width: '100%', padding: '13px 0', fontSize: 15, fontWeight: 600, color: '#fff', border: 'none',
+                            borderRadius: 10, cursor: 'pointer', fontFamily: "'Inter', sans-serif",
+                            background: !isComplete ? '#c7d2fe' : 'linear-gradient(90deg, #3E65FE, #D23CFF)',
+                            boxShadow: !isComplete ? 'none' : '0 2px 10px rgba(62,101,254,0.25)',
+                            transition: 'all 0.25s', opacity: loading ? 0.7 : 1,
+                        }}>
+                            {loading ? '?ang xử lý...' : 'Đăng ký miễn phí'}
+                        </button>
+                    </form>
+
+                    <p style={{ textAlign: 'center', fontSize: 13, color: '#94a3b8', marginTop: 20 }}>
+                        Đã có tài khoản?{' '}
+                        <Link to="/login" style={{ color: '#3E65FE', fontWeight: 600, textDecoration: 'none' }}>Đăng nhập</Link>
+                    </p>
+                </div>
+            </div>
+
+            <style>{`@media (max-width: 768px) { .hidden-mobile { display: none !important; } }`}</style>
+        </div>
+    );
+}
+
+
+

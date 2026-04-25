@@ -1,0 +1,56 @@
+﻿import { createContext, useContext, useState, useEffect } from 'react';
+import * as authService from '../services/authService';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+    const [user, setUser] = useState(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const stored = authService.getCurrentUser();
+        if (stored) setUser(stored);
+        setLoading(false);
+    }, []);
+
+    const login = async (email, password, role = 'student') => {
+        let userData;
+        if (role === 'teacher') userData = await authService.loginTeacher(email, password);
+        else if (role === 'admin') userData = await authService.loginAdmin(email, password);
+        else userData = await authService.loginStudent(email, password);
+        setUser(userData);
+        return userData;
+    };
+
+    const loginWithGoogle = async (credential) => {
+        const userData = await authService.loginWithGoogle(credential);
+        setUser(userData);
+        return userData;
+    };
+
+    const register = async (name, email, password) => {
+        const userData = await authService.registerStudent(name, email, password);
+        setUser(userData);
+        return userData;
+    };
+
+    const logout = () => {
+        authService.logout();
+        setUser(null);
+    };
+
+    return (
+        <AuthContext.Provider value={{ user, login, loginWithGoogle, register, logout, loading }}>
+            {children}
+        </AuthContext.Provider>
+    );
+}
+
+export function useAuth() {
+    const context = useContext(AuthContext);
+    if (!context) throw new Error('useAuth must be used within AuthProvider');
+    return context;
+}
+
+
+

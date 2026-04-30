@@ -1,4 +1,4 @@
-?const bcrypt = require('bcryptjs');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db');
@@ -30,7 +30,7 @@ exports.login = async (req, res, next) => {
 
         res.json({
             token,
-            user: { id: user.id, name: user.name, email: user.email, role: user.role }
+            user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar }
         });
     } catch (error) {
         next(error);
@@ -58,7 +58,7 @@ exports.googleLogin = async (req, res, next) => {
                 'INSERT INTO users (name, email, password, role, provider) VALUES (?, ?, ?, ?, ?)',
                 [name, email, '', 'student', 'google']
             );
-            user = { id: result.insertId, name, email, role: 'student' };
+            user = { id: result.insertId, name, email, role: 'student', avatar: null };
         }
 
         const token = jwt.sign(
@@ -69,7 +69,7 @@ exports.googleLogin = async (req, res, next) => {
 
         res.json({
             token,
-            user: { id: user.id, name: user.name, email: user.email, role: user.role }
+            user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar || null }
         });
     } catch (error) {
         next(error);
@@ -100,7 +100,7 @@ exports.register = async (req, res, next) => {
         res.status(201).json({
             message: 'Đăng ký thành công',
             token,
-            user: { id: result.insertId, name, email, role: 'student' }
+            user: { id: result.insertId, name, email, role: 'student', avatar: null }
         });
     } catch (error) {
         next(error);

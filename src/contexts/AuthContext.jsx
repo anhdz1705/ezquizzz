@@ -39,8 +39,16 @@ export function AuthProvider({ children }) {
         setUser(null);
     };
 
+    const updateUser = (updates) => {
+        setUser((current) => {
+            const nextUser = { ...(current || {}), ...updates };
+            localStorage.setItem('quizUser', JSON.stringify(nextUser));
+            return nextUser;
+        });
+    };
+
     return (
-        <AuthContext.Provider value={{ user, login, loginWithGoogle, register, logout, loading }}>
+        <AuthContext.Provider value={{ user, login, loginWithGoogle, register, logout, updateUser, loading }}>
             {children}
         </AuthContext.Provider>
     );

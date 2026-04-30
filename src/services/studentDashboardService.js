@@ -1,0 +1,82 @@
+const API_URL = 'http://localhost:5000/api/student-dashboard';
+
+async function request(endpoint, options) {
+    const response = await fetch(`${API_URL}${endpoint}`, options);
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(result.message || 'Không thể tải dữ liệu Dashboard');
+    }
+
+    return result;
+}
+
+function buildQuery(params = {}) {
+    const searchParams = new URLSearchParams();
+
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+            searchParams.set(key, String(value));
+        }
+    });
+
+    const query = searchParams.toString();
+    return query ? `?${query}` : '';
+}
+
+export function getDashboardSummary(userId) {
+    return request(`/summary${buildQuery({ userId })}`);
+}
+
+export function getDashboardQuizzes(params) {
+    return request(`/quizzes${buildQuery(params)}`);
+}
+
+export function getDashboardHistory(userId) {
+    return request(`/history${buildQuery({ userId })}`);
+}
+
+export function updateDashboardProfile(userId, profile) {
+    return request(`/profile${buildQuery({ userId })}`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(profile),
+    });
+}
+
+export function uploadDashboardAvatar(userId, file, onProgress) {
+    return new Promise((resolve, reject) => {
+        const formData = new FormData();
+        formData.append('userId', userId);
+        formData.append('avatar', file);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${API_URL}/profile/avatar`);
+
+        xhr.upload.onprogress = (event) => {
+            if (!event.lengthComputable || !onProgress) return;
+            onProgress(Math.round((event.loaded / event.total) * 100));
+        };
+
+        xhr.onload = () => {
+            let result;
+            try {
+                result = JSON.parse(xhr.responseText);
+            } catch {
+                reject(new Error('Phản hồi upload không hợp lệ.'));
+                return;
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+                resolve(result);
+            } else {
+                reject(new Error(result.message || 'Không thể upload ảnh đại diện.'));
+            }
+        };
+
+        xhr.onerror = () => reject(new Error('Không thể kết nối máy chủ upload.'));
+        xhr.send(formData);
+    });
+}

@@ -204,7 +204,7 @@ export default function RegisterPage() {
                                         ))}
                                     </div>
                                     <div style={{ fontSize: 11, color: strengthColors[strength], fontWeight: 600, textAlign: 'right' }}>
-                                        �?ộ mạnh: {strengthLabels[strength]}
+                                        Độ mạnh: {strengthLabels[strength]}
                                     </div>
                                 </div>
                             )}

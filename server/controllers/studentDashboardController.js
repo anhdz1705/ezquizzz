@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 const db = require('../db');
+const bcrypt = require('bcryptjs');
 
 const DEFAULT_STUDENT_ID = 3;
 const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
@@ -12,16 +13,10 @@ const allowedAvatarTypes = {
     'image/webp': '.webp',
 };
 
-const difficultyMap = {
-    easy: 'Dễ',
-    medium: 'Trung bình',
-    hard: 'Khó',
-};
-
 const sortMap = {
-    recommended: 'q.progress DESC, q.rating DESC',
-    duration: 'q.duration ASC, q.rating DESC',
-    rating: 'q.rating DESC, q.participants DESC',
+    recommended: 'participants DESC, q.created_at DESC',
+    duration: 'q.duration ASC, q.created_at DESC',
+    rating: 'participants DESC, q.created_at DESC',
 };
 
 async function getStudentId(req) {
@@ -50,7 +45,7 @@ function getPublicAvatarUrl(req, avatarUrl) {
 
 async function getProfile(studentId, req) {
     const [rows] = await db.query(
-        `SELECT u.id, u.name, u.email, u.role, u.avatar,
+        `SELECT u.id, u.name, u.email, u.role, u.avatar, u.password,
                 p.phone, p.school, p.major, p.bio,
                 DATE_FORMAT(COALESCE(p.join_date, DATE(u.created_at)), '%d/%m/%Y') AS joinDate,
                 p.avatar_url AS avatarUrl
@@ -62,9 +57,18 @@ async function getProfile(studentId, req) {
     );
 
     if (!rows[0]) return null;
+    const userData = rows[0];
+
+    // Kiểm tra xem mật khẩu có phải mật khẩu mặc định 12345678 không
+    const isDefaultPassword = userData.password ? await bcrypt.compare('12345678', userData.password) : false;
+
+    // Loại bỏ password trước khi trả về
+    delete userData.password;
+
     return {
-        ...rows[0],
-        avatarUrl: getPublicAvatarUrl(req, rows[0].avatarUrl || rows[0].avatar),
+        ...userData,
+        avatarUrl: getPublicAvatarUrl(req, userData.avatarUrl || userData.avatar),
+        isDefaultPassword
     };
 }
 
@@ -130,26 +134,27 @@ function mapQuiz(row) {
         description: row.description,
         category: row.category,
         categoryName: row.categoryName,
+        categorySlug: row.categorySlug || null,
         questions: Number(row.questions),
         duration: Number(row.duration),
         difficulty: row.difficulty,
-        rating: Number(row.rating),
+        rating: Number(row.rating || 4.0),
         passRate: Number(row.passRate),
-        participants: Number(row.participants),
-        progress: Number(row.progress),
+        participants: Number(row.participants || 0),
         accent: row.accent,
     };
 }
 
 async function getCategoriesWithAll() {
     const [rows] = await db.query(
-        `SELECT id, name AS label, color
+        `SELECT id, slug, name AS label, color
          FROM quiz_categories
+         WHERE is_active = TRUE
          ORDER BY sort_order ASC, name ASC`
     );
 
     return [
-        { id: 'all', label: 'Tất cả', color: '#2563eb' },
+        { id: 'all', slug: 'all', label: 'Tất cả', color: '#2563eb' },
         ...rows,
     ];
 }
@@ -168,47 +173,51 @@ exports.getSummary = async (req, res, next) => {
         ] = await Promise.all([
             db.query(
                 `SELECT COUNT(*) AS totalQuizzes,
-                        COALESCE(SUM(duration), 0) AS totalDuration,
-                        COALESCE(ROUND(AVG(progress)), 0) AS averageReady
+                        COALESCE(SUM(duration), 0) AS totalDuration
                  FROM quizzes
-                 WHERE is_published = TRUE`
+                 WHERE status = 'published'`
             ),
             db.query(
                 `SELECT COUNT(*) AS totalAttempts,
                         COALESCE(ROUND(AVG(score)), 0) AS averageScore,
-                        SUM(CASE WHEN status = 'Đạt' THEN 1 ELSE 0 END) AS passedAttempts
+                        SUM(CASE WHEN result = 'passed' THEN 1 ELSE 0 END) AS passedAttempts
                  FROM quiz_attempts
-                 WHERE user_id = ?`,
+                 WHERE user_id = ? AND status = 'submitted'`,
                 [studentId]
             ),
             db.query(
-                `SELECT q.id, q.title, q.description, q.category_id AS category, c.name AS categoryName,
+                `SELECT q.id, q.title, q.description, q.category_id AS category,
+                        c.name AS categoryName, c.slug AS categorySlug,
                         q.question_count AS questions, q.duration, q.difficulty,
-                        q.rating, q.passing_score AS passRate, q.participants, q.progress, q.accent
+                        q.passing_score AS passRate, q.accent,
+                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
+                        COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
                  JOIN quiz_categories c ON c.id = q.category_id
-                 WHERE q.is_published = TRUE
-                 ORDER BY q.progress DESC, q.rating DESC
+                 WHERE q.status = 'published'
+                 ORDER BY participants DESC, q.created_at DESC
                  LIMIT 1`
             ),
             db.query(
-                `SELECT CONCAT('T', MONTH(completed_at)) AS month,
+                `SELECT CONCAT('T', MONTH(submitted_at)) AS month,
                         ROUND(AVG(score)) AS score,
                         LEAST(85, 56 + COUNT(*) * 4) AS target,
-                        MIN(completed_at) AS firstDate
+                        MIN(submitted_at) AS firstDate
                  FROM quiz_attempts
-                 WHERE user_id = ?
-                 GROUP BY YEAR(completed_at), MONTH(completed_at)
+                 WHERE user_id = ? AND status = 'submitted'
+                 GROUP BY YEAR(submitted_at), MONTH(submitted_at)
                  ORDER BY firstDate ASC`,
                 [studentId]
             ),
             db.query(
-                `SELECT a.quiz_id AS id, q.title, DATE_FORMAT(a.completed_at, '%d/%m/%Y') AS date,
-                        a.score, a.status
+                `SELECT a.quiz_id AS id, q.title,
+                        DATE_FORMAT(a.submitted_at, '%d/%m/%Y') AS date,
+                        a.score,
+                        CASE WHEN a.result = 'passed' THEN 'Đạt' ELSE 'Chưa đạt' END AS status
                  FROM quiz_attempts a
                  JOIN quizzes q ON q.id = a.quiz_id
-                 WHERE a.user_id = ?
-                 ORDER BY a.completed_at DESC
+                 WHERE a.user_id = ? AND a.status = 'submitted'
+                 ORDER BY a.submitted_at DESC
                  LIMIT 4`,
                 [studentId]
             ),
@@ -218,9 +227,9 @@ exports.getSummary = async (req, res, next) => {
         const quizStats = quizStatsRows[0] || {};
         const attemptStats = attemptStatsRows[0] || {};
         const averageScore = Number(attemptStats.averageScore || 0);
-        const averageReady = Number(quizStats.averageReady || 0);
         const totalAttempts = Number(attemptStats.totalAttempts || 0);
         const passedAttempts = Number(attemptStats.passedAttempts || 0);
+        const passRate = totalAttempts > 0 ? Math.round((passedAttempts / totalAttempts) * 100) : 0;
 
         res.json({
             success: true,
@@ -249,8 +258,8 @@ exports.getSummary = async (req, res, next) => {
                 {
                     icon: 'rank',
                     label: 'Mức sẵn sàng',
-                    value: `${averageReady}%`,
-                    detail: 'Dựa trên thư viện hiện có',
+                    value: `${passRate}%`,
+                    detail: 'Tỷ lệ đạt trên tổng bài đã làm',
                     tone: 'violet',
                 },
             ],
@@ -391,7 +400,7 @@ exports.getQuizzes = async (req, res, next) => {
         const page = Math.max(Number(req.query.page) || 1, 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 4, 1), 24);
         const offset = (page - 1) * limit;
-        const conditions = ['q.is_published = TRUE'];
+        const conditions = ["q.status = 'published'"];
         const values = [];
 
         if (tuKhoa.trim()) {
@@ -405,9 +414,9 @@ exports.getQuizzes = async (req, res, next) => {
             values.push(danhMuc);
         }
 
-        if (doKho && doKho !== 'all' && difficultyMap[doKho]) {
+        if (doKho && doKho !== 'all') {
             conditions.push('q.difficulty = ?');
-            values.push(difficultyMap[doKho]);
+            values.push(doKho);
         }
 
         const whereSql = conditions.join(' AND ');
@@ -415,9 +424,12 @@ exports.getQuizzes = async (req, res, next) => {
 
         const [quizRows, countRows, categories] = await Promise.all([
             db.query(
-                `SELECT q.id, q.title, q.description, q.category_id AS category, c.name AS categoryName,
+                `SELECT q.id, q.title, q.description, q.category_id AS category,
+                        c.name AS categoryName, c.slug AS categorySlug,
                         q.question_count AS questions, q.duration, q.difficulty,
-                        q.rating, q.passing_score AS passRate, q.participants, q.progress, q.accent
+                        q.passing_score AS passRate, q.accent,
+                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
+                        COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
                  JOIN quiz_categories c ON c.id = q.category_id
                  WHERE ${whereSql}
@@ -463,25 +475,25 @@ exports.getHistory = async (req, res, next) => {
         const [historyRows, statsRows] = await Promise.all([
             db.query(
                 `SELECT a.id AS attemptId, a.quiz_id AS id, q.title,
-                        DATE_FORMAT(a.completed_at, '%d/%m/%Y') AS date,
+                        DATE_FORMAT(a.submitted_at, '%d/%m/%Y') AS date,
                         a.score,
                         a.correct_answers AS correct,
                         a.total_questions AS total,
                         a.time_taken_seconds AS durationSeconds,
-                        a.status
+                        CASE WHEN a.result = 'passed' THEN 'Đạt' ELSE 'Chưa đạt' END AS status
                  FROM quiz_attempts a
                  JOIN quizzes q ON q.id = a.quiz_id
-                 WHERE a.user_id = ?
-                 ORDER BY a.completed_at DESC`,
+                 WHERE a.user_id = ? AND a.status = 'submitted'
+                 ORDER BY a.submitted_at DESC`,
                 [studentId]
             ),
             db.query(
                 `SELECT COUNT(*) AS totalAttempts,
-                        SUM(CASE WHEN status = 'Đạt' THEN 1 ELSE 0 END) AS passedAttempts,
+                        SUM(CASE WHEN result = 'passed' THEN 1 ELSE 0 END) AS passedAttempts,
                         COALESCE(ROUND(AVG(score)), 0) AS averageScore,
                         COALESCE(MAX(score), 0) AS bestScore
                  FROM quiz_attempts
-                 WHERE user_id = ?`,
+                 WHERE user_id = ? AND status = 'submitted'`,
                 [studentId]
             ),
         ]);
@@ -500,6 +512,45 @@ exports.getHistory = async (req, res, next) => {
                 averageScore: Number(statsRows[0][0]?.averageScore || 0),
                 bestScore: Number(statsRows[0][0]?.bestScore || 0),
             },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.updatePassword = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const { currentPassword, newPassword } = req.body;
+
+        if (!newPassword || newPassword.length < 8) {
+            return res.status(400).json({ message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
+        }
+
+        const [rows] = await db.query('SELECT password FROM users WHERE id = ? LIMIT 1', [studentId]);
+        if (!rows.length) {
+            return res.status(404).json({ message: 'Không tìm thấy người dùng.' });
+        }
+
+        const userPassword = rows[0].password;
+
+        if (userPassword && userPassword !== '') {
+            if (!currentPassword) {
+                return res.status(400).json({ message: 'Vui lòng nhập mật khẩu hiện tại.' });
+            }
+            const isMatch = await bcrypt.compare(currentPassword, userPassword);
+            if (!isMatch) {
+                return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng.' });
+            }
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        await db.query('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, studentId]);
+
+        res.json({
+            success: true,
+            message: 'Đổi mật khẩu thành công.',
+            profile: await getProfile(studentId, req),
         });
     } catch (error) {
         next(error);

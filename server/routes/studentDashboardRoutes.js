@@ -8,5 +8,6 @@ router.get('/quizzes', studentDashboardController.getQuizzes);
 router.get('/history', studentDashboardController.getHistory);
 router.patch('/profile', studentDashboardController.updateProfile);
 router.post('/profile/avatar', studentDashboardController.uploadAvatar);
+router.patch('/profile/password', studentDashboardController.updatePassword);
 
 module.exports = router;

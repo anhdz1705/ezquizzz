@@ -46,6 +46,16 @@ export function updateDashboardProfile(userId, profile) {
     });
 }
 
+export function updateDashboardPassword(userId, passwordData) {
+    return request(`/profile/password${buildQuery({ userId })}`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(passwordData),
+    });
+}
+
 export function uploadDashboardAvatar(userId, file, onProgress) {
     return new Promise((resolve, reject) => {
         const formData = new FormData();

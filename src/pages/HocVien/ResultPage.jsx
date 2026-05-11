@@ -1,20 +1,45 @@
 import { useParams, useLocation, Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { reviewAttempt } from '../../services/studentDashboardService';
+
+function formatDuration(seconds = 0) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export default function ResultPage() {
     const { id } = useParams();
     const location = useLocation();
     const navigate = useNavigate();
-    const { score = 0, total = 10, answers = {}, questions = [] } = location.state || {};
+    const stateData = location.state;
 
-    const percentage = Math.round((score / total) * 100);
-    const passed = percentage >= 60;
-    const wrong = total - score;
+    const [leaderboard, setLeaderboard] = useState([]);
+
+    // Result data from submit
+    const score = stateData?.score ?? 0;
+    const total = stateData?.totalQuestions ?? 0;
+    const correctAnswers = stateData?.correctAnswers ?? 0;
+    const wrong = total - correctAnswers;
+    const passed = stateData?.result === 'passed';
+    const attemptId = stateData?.attemptId;
+    const timeTaken = stateData?.timeTakenSeconds;
+    const passingScore = stateData?.passingScore ?? 60;
 
     const radius = 56;
     const circumference = 2 * Math.PI * radius;
-    const strokeDashoffset = circumference - (percentage / 100) * circumference;
+    const strokeDashoffset = circumference - (score / 100) * circumference;
 
-    if (!location.state) {
+    // Fetch leaderboard
+    useEffect(() => {
+        if (attemptId) {
+            reviewAttempt(attemptId)
+                .then(res => setLeaderboard(res.leaderboard || []))
+                .catch(() => {});
+        }
+    }, [attemptId]);
+
+    if (!stateData) {
         return (
             <div className="min-h-[calc(100vh-72px)] flex items-center justify-center">
                 <div className="text-center">
@@ -37,18 +62,21 @@ export default function ResultPage() {
                                 <circle cx="64" cy="64" r={radius} fill="none" stroke={passed ? '#10b981' : '#ef4444'} strokeWidth="10" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset} style={{ transition: 'stroke-dashoffset 1s ease' }} />
                             </svg>
                             <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                <span className={`text-3xl font-bold ${passed ? 'text-success' : 'text-danger'}`}>{percentage}%</span>
+                                <span className={`text-3xl font-bold ${passed ? 'text-success' : 'text-danger'}`}>{score}%</span>
                             </div>
                         </div>
-                        <div className={`text-5xl mb-2 text-center w-full`}>{passed ? '🎉' : '😞'}</div>
+                        <div className="text-5xl mb-2 text-center w-full">{passed ? '🎉' : '😞'}</div>
                         <h2 className="text-xl font-bold text-text-heading text-center w-full">{passed ? 'Chúc mừng! Bạn đã đạt!' : 'Chưa đạt yêu cầu'}</h2>
                         <p className="text-sm text-text-muted mt-1 text-center w-full">{passed ? 'Bạn đã hoàn thành xuất sắc bài thi.' : 'Hãy thử lại, bạn sẽ làm tốt hơn!'}</p>
+                        {timeTaken != null && (
+                            <p className="text-xs text-text-muted mt-2">⏱ Thời gian: {formatDuration(timeTaken)} • Điểm đạt: {passingScore}%</p>
+                        )}
                     </div>
 
                     {/* Stats */}
                     <div className="grid grid-cols-3 gap-px bg-border w-full">
                         {[
-                            { label: 'Đúng', value: score, color: 'text-success', bg: 'bg-surface' },
+                            { label: 'Đúng', value: correctAnswers, color: 'text-success', bg: 'bg-surface' },
                             { label: 'Sai', value: wrong, color: 'text-danger', bg: 'bg-surface' },
                             { label: 'Tổng', value: total, color: 'text-primary', bg: 'bg-surface' },
                         ].map((s, i) => (
@@ -61,9 +89,11 @@ export default function ResultPage() {
 
                     {/* Actions */}
                     <div className="p-5 flex gap-3 w-full">
-                        <button onClick={() => navigate(`/quiz/${id}/review`, { state: { answers, questions } })} className="btn-secondary flex-1 text-sm flex items-center justify-center">
-                            👁 Xem đáp án
-                        </button>
+                        {attemptId && (
+                            <button onClick={() => navigate(`/quiz/${id}/review`, { state: { attemptId } })} className="btn-secondary flex-1 text-sm flex items-center justify-center">
+                                👁 Xem đáp án
+                            </button>
+                        )}
                         <Link to="/dashboard" className="btn-gradient flex-1 text-sm flex items-center justify-center">
                             Quay lại ➡
                         </Link>
@@ -71,38 +101,34 @@ export default function ResultPage() {
                 </div>
 
                 {/* Leaderboard */}
-                <div className="card-flat mt-6 p-6 animate-fade-in w-full" style={{ animationDelay: '0.2s' }}>
-                    <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-base font-bold text-text-heading flex items-center gap-2">
-                            🏆 Bảng xếp hạng (Top 5)
-                        </h3>
-                        <span className="text-xs text-text-muted">Bài thi này</span>
-                    </div>
-                    <div className="space-y-3">
-                        {[
-                            { name: 'Nguyễn Văn A', score: 10, time: '12:45' },
-                            { name: 'Trần Thị B', score: 9, time: '14:20' },
-                            { name: 'Lê Ngọc Ánh (Bạn)', score: score, time: '15:10', isMe: true },
-                            { name: 'Phạm Minh C', score: 8, time: '10:05' },
-                            { name: 'Hoàng D', score: 7, time: '16:30' }
-                        ].sort((a, b) => b.score - a.score).slice(0, 5).map((u, idx) => (
-                            <div key={idx} className={`flex items-center justify-between p-3 rounded-xl border ${u.isMe ? 'border-primary bg-primary-50 shadow-sm' : 'border-border bg-surface'}`}>
-                                <div className="flex items-center gap-3">
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${idx === 0 ? 'bg-yellow-100 text-yellow-600' : idx === 1 ? 'bg-slate-200 text-slate-600' : idx === 2 ? 'bg-orange-100 text-orange-600' : 'bg-surface-secondary text-text-muted'}`}>
-                                        {idx + 1}
+                {leaderboard.length > 0 && (
+                    <div className="card-flat mt-6 p-6 animate-fade-in w-full" style={{ animationDelay: '0.2s' }}>
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-base font-bold text-text-heading flex items-center gap-2">
+                                🏆 Bảng xếp hạng (Top {Math.min(leaderboard.length, 10)})
+                            </h3>
+                            <span className="text-xs text-text-muted">Bài thi này</span>
+                        </div>
+                        <div className="space-y-3">
+                            {leaderboard.map((u, idx) => (
+                                <div key={idx} className={`flex items-center justify-between p-3 rounded-xl border ${u.isMe ? 'border-primary bg-primary-50 shadow-sm' : 'border-border bg-surface'}`}>
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${idx === 0 ? 'bg-yellow-100 text-yellow-600' : idx === 1 ? 'bg-slate-200 text-slate-600' : idx === 2 ? 'bg-orange-100 text-orange-600' : 'bg-surface-secondary text-text-muted'}`}>
+                                            {idx + 1}
+                                        </div>
+                                        <div>
+                                            <div className={`text-sm font-semibold ${u.isMe ? 'text-primary' : 'text-text-heading'}`}>{u.name}{u.isMe ? ' (Bạn)' : ''}</div>
+                                            <div className="text-xs text-text-muted">⏱ {u.time}</div>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <div className={`text-sm font-semibold ${u.isMe ? 'text-primary' : 'text-text-heading'}`}>{u.name}</div>
-                                        <div className="text-xs text-text-muted">⏱ {u.time}</div>
+                                    <div className="text-right">
+                                        <div className="text-sm font-bold text-success">{u.score}%</div>
                                     </div>
                                 </div>
-                                <div className="text-right">
-                                    <div className="text-sm font-bold text-success">{u.score}/{total}</div>
-                                </div>
-                            </div>
-                        ))}
+                            ))}
+                        </div>
                     </div>
-                </div>
+                )}
 
             </div>
         </div>

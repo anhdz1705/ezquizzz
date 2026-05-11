@@ -65,7 +65,7 @@ export default function AdminLoginPage() {
                         boxShadow: '0 4px 16px rgba(62,101,254,0.2)',
                     }}>Q</div>
                     <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1a1a2e', margin: '0 0 6px' }}>Quản trị hệ thống</h1>
-                    <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Đăng nhập để truy cập bảng đi�?u khiển QuizzOnline</p>
+                    <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Đăng nhập để truy cập bảng điều khiển QuizzOnline</p>
                 </div>
 
                 <div style={{

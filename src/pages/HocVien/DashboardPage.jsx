@@ -9,6 +9,7 @@ import {
     getDashboardSummary,
     updateDashboardProfile,
     uploadDashboardAvatar,
+    updateDashboardPassword,
 } from '../../services/studentDashboardService';
 import Joi from 'joi';
 import './DashboardPage.css';
@@ -36,9 +37,18 @@ const sortOptions = [
 const pageSizeOptions = [4, 6, 8];
 
 const difficultyMap = {
-    Dễ: 'easy',
+    easy: 'easy',
+    medium: 'medium',
+    hard: 'hard',
+    'Dễ': 'easy',
     'Trung bình': 'medium',
-    Khó: 'hard',
+    'Khó': 'hard',
+};
+
+const difficultyLabel = {
+    easy: 'Dễ',
+    medium: 'Trung bình',
+    hard: 'Khó',
 };
 
 function useDebouncedValue(value, delay = 450) {
@@ -93,7 +103,11 @@ function DashboardShell({ user, activeTab, onTabChange, children }) {
                 <aside className="student-sidebar">
                     <div className="student-sidebar__profile">
                         <div className="student-sidebar__avatar">
-                            {user?.avatarUrl || user?.avatar ? <img src={user.avatarUrl || user.avatar} alt="Ảnh đại diện" /> : getInitials(user?.name || 'NaN')}
+                            {(() => {
+                                const raw = user?.avatarUrl || user?.avatar;
+                                const src = raw?.startsWith('/uploads') ? `http://localhost:5000${raw}` : raw;
+                                return src ? <img src={src} alt="Ảnh đại diện" /> : getInitials(user?.name || 'NaN');
+                            })()}
                         </div>
                         <strong>{user?.name || 'NaN'}</strong>
                         <span>{user?.email || 'NaN'}</span>
@@ -234,12 +248,13 @@ function OverviewPanel({ user, onGoToQuizzes, summary }) {
 
 function QuizTile({ quiz, index }) {
     const difficultyClass = difficultyMap[quiz.difficulty] || 'medium';
+    const difficultyText = difficultyLabel[quiz.difficulty] || quiz.difficulty;
 
     return (
         <article className="quiz-tile" style={{ '--accent': quiz.accent, animationDelay: `${index * 55}ms` }}>
             <div className="quiz-tile__top">
                 <div className="quiz-tile__glyph" />
-                <span className={`difficulty difficulty--${difficultyClass}`}>{quiz.difficulty}</span>
+                <span className={`difficulty difficulty--${difficultyClass}`}>{difficultyText}</span>
             </div>
             <h3>{quiz.title}</h3>
             <p>{quiz.description}</p>
@@ -491,6 +506,13 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
         });
     }, [profileSource.bio, profileSource.email, profileSource.major, profileSource.name, profileSource.phone, profileSource.school, user?.email, user?.name]);
 
+    // Tự động điền mật khẩu mặc định nếu đang dùng mặc định
+    useEffect(() => {
+        if (profileSource.isDefaultPassword) {
+            setPasswordForm(prev => ({ ...prev, currentPassword: '12345678' }));
+        }
+    }, [profileSource.isDefaultPassword]);
+
     const handleAvatarFile = async (file) => {
         if (!file) return;
         const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -558,7 +580,7 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
         }
     };
 
-    const handlePasswordSubmit = (event) => {
+    const handlePasswordSubmit = async (event) => {
         event.preventDefault();
         if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
             toast.error('Vui lòng nhập đầy đủ thông tin mật khẩu.');
@@ -572,8 +594,18 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
             toast.error('Mật khẩu xác nhận chưa khớp.');
             return;
         }
-        setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-        toast.error('NaN');
+
+        try {
+            const result = await updateDashboardPassword(profileSource.id || user?.id || 3, {
+                currentPassword: passwordForm.currentPassword,
+                newPassword: passwordForm.newPassword
+            });
+            toast.success(result.message || 'Cập nhật mật khẩu thành công.');
+            setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+            onProfileUpdated?.(result.profile);
+        } catch (error) {
+            toast.error(error.message);
+        }
     };
 
     const avatarImage = avatarPreview || profileSource.avatarUrl || profileSource.avatar;
@@ -618,15 +650,31 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
                         <button type="submit" className="profile-primary-button" disabled={savingProfile}>{savingProfile ? 'Đang lưu...' : 'Cập nhật hồ sơ'}</button>
                     </form>
                     <form className="profile-form-card" onSubmit={handlePasswordSubmit}>
-                        <div className="profile-card-heading"><div><span>Bảo mật tài khoản</span><h3>Đổi mật khẩu</h3></div></div>
+                        <div className="profile-card-heading"><div><span>Bảo mật tài khoản</span><h3>{profileSource.isDefaultPassword ? 'Thiết lập mật khẩu mới' : 'Đổi mật khẩu'}</h3></div></div>
                         <div className="profile-form-grid" style={{ alignItems: 'start' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, opacity: profileSource.isDefaultPassword ? 0.6 : 1 }}>
                                 <label style={{ color: '#475569', fontSize: '0.84rem', fontWeight: 850 }}>Mật khẩu hiện tại</label>
                                 <div style={{ position: 'relative' }}>
-                                    <input name="currentPassword" type={showCurrentPassword ? "text" : "password"} value={passwordForm.currentPassword} onChange={handlePasswordChange} style={{ width: '100%', paddingRight: 40, boxSizing: 'border-box' }} />
-                                    <button type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'flex', color: '#6366f1' }}>
-                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
-                                    </button>
+                                    <input
+                                        name="currentPassword"
+                                        type={showCurrentPassword ? "text" : "password"}
+                                        value={passwordForm.currentPassword}
+                                        onChange={handlePasswordChange}
+                                        style={{
+                                            width: '100%',
+                                            paddingRight: 40,
+                                            boxSizing: 'border-box',
+                                            cursor: profileSource.isDefaultPassword ? 'not-allowed' : 'text',
+                                            filter: profileSource.isDefaultPassword ? 'blur(0.5px)' : 'none'
+                                        }}
+                                        placeholder={profileSource.isDefaultPassword ? "Sử dụng mật khẩu mặc định" : "Nhập mật khẩu hiện tại"}
+                                        disabled={profileSource.isDefaultPassword}
+                                    />
+                                    {!profileSource.isDefaultPassword && (
+                                        <button type="button" onClick={() => setShowCurrentPassword(!showCurrentPassword)} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'flex', color: '#6366f1' }}>
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -665,8 +713,7 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
                             </div>
                         </div>
                         <div className="profile-actions">
-                            <button type="submit" className="profile-secondary-button">Đổi mật khẩu</button>
-                            <button type="button" className="profile-logout-button" onClick={onLogout}>Đăng xuất</button>
+                            <button type="submit" className="profile-secondary-button">{profileSource.isDefaultPassword ? 'Thiết lập ngay' : 'Đổi mật khẩu'}</button>
                         </div>
                     </form>
                 </div>
@@ -711,6 +758,14 @@ export default function DashboardPage() {
             if (ignore) return;
             setSummary(summaryData);
             setHistory(historyData);
+
+            // Cảnh báo nếu đang dùng mật khẩu mặc định
+            if (summaryData?.profile?.isDefaultPassword) {
+                toast.warning('Tài khoản của bạn đang dùng mật khẩu mặc định (12345678). Hãy đổi mật khẩu ngay để bảo vệ thông tin!', {
+                    autoClose: 10000,
+                    position: "top-center"
+                });
+            }
         }).catch((error) => {
             console.error('Không thể tải dữ liệu tổng quan Dashboard:', error);
         });
@@ -753,6 +808,10 @@ export default function DashboardPage() {
 
     const updateFilters = useCallback((changes, shouldResetPage = true) => {
         const params = new URLSearchParams(searchParams);
+        params.forEach((value, key) => {
+            if (changes[key] === undefined) changes[key] = value;
+        });
+
         Object.entries(changes).forEach(([key, value]) => {
             if (!value || value === 'all' || value === 'recommended' || value === 'overview') params.delete(key);
             else params.set(key, String(value));
@@ -799,45 +858,23 @@ export default function DashboardPage() {
 
     const totalItems = apiPagination?.totalItems ?? Number.NaN;
     const totalPages = Number(apiPagination?.totalPages || 1);
-    const safePage = Math.min(currentPage, totalPages);
-    const paginatedQuizzes = useMemo(() => {
-        return apiQuizzes;
-    }, [apiQuizzes]);
-    const filteredQuizzes = apiQuizzes;
 
-    useEffect(() => {
-        if (currentPage !== safePage) updateFilters({ page: safePage }, false);
-    }, [currentPage, safePage, updateFilters]);
-
-    const setTab = (tab) => updateFilters({ tab }, false);
-    const handleLogout = () => {
-        logout();
-        navigate('/');
-    };
-
-    const quizState = {
-        search,
-        setSearch,
-        isTypingSearch: search !== querySearch,
-        sortBy,
-        activeCategory,
-        activeDifficulty,
-        pageSize,
-        loading,
-        categoryOptions,
-        filteredQuizzes,
-        paginatedQuizzes,
-        safePage,
-        totalPages,
-        totalItems,
-    };
+    const activeView = useMemo(() => {
+        switch (activeTab) {
+            case 'quizzes':
+                return <QuizzesPanel state={{ search, setSearch, isTypingSearch: debouncedSearch !== search, sortBy, activeCategory, activeDifficulty, pageSize, loading, categoryOptions, paginatedQuizzes: apiQuizzes, safePage: currentPage, totalPages, totalItems }} actions={{ updateFilters }} />;
+            case 'history':
+                return <HistoryPanel history={history} />;
+            case 'profile':
+                return <ProfilePanel user={user} profile={summary?.profile} onProfileUpdated={handleProfileUpdated} onLogout={logout} />;
+            default:
+                return <OverviewPanel user={displayUser} onGoToQuizzes={() => updateFilters({ tab: 'quizzes' })} summary={summary} />;
+        }
+    }, [activeTab, search, debouncedSearch, sortBy, activeCategory, activeDifficulty, pageSize, loading, categoryOptions, apiQuizzes, currentPage, totalPages, totalItems, updateFilters, history, user, summary, handleProfileUpdated, logout, displayUser]);
 
     return (
-        <DashboardShell user={displayUser} activeTab={activeTab} onTabChange={setTab}>
-            {activeTab === 'quizzes' && <QuizzesPanel state={quizState} actions={{ updateFilters }} />}
-            {activeTab === 'history' && <HistoryPanel history={history} />}
-            {activeTab === 'profile' && <ProfilePanel user={displayUser} profile={summary?.profile} onProfileUpdated={handleProfileUpdated} onLogout={handleLogout} />}
-            {activeTab === 'overview' && <OverviewPanel user={displayUser} summary={summary} onGoToQuizzes={() => setTab('quizzes')} />}
+        <DashboardShell user={displayUser} activeTab={activeTab} onTabChange={(tab) => updateFilters({ tab })}>
+            {activeView}
         </DashboardShell>
     );
 }

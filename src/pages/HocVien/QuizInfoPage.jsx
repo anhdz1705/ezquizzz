@@ -1,26 +1,41 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { getQuizInfo } from '../../services/studentDashboardService';
 
-const quizData = {
-    1: { id: 1, title: 'Kiểm tra Toán Đại số', icon: '📐', category: 'Toán Học', questions: 10, duration: 30, passRate: 60, difficulty: 'Trung bình', rating: 4.5, description: 'Bài kiểm tra kiến thức đại số cơ bản đến nâng cao, bao gồm phương trình, bất phương trình và hệ phương trình.' },
-    2: { id: 2, title: 'Lập trình JavaScript Cơ bản', icon: '💻', category: 'Công nghệ', questions: 10, duration: 25, passRate: 70, difficulty: 'Dễ', rating: 4.8, description: 'Kiểm tra kiến thức về JavaScript: biến, hàm, mảng, đối tượng và các tính năng ES6+.' },
-    3: { id: 3, title: 'Ngữ pháp Tiếng Anh TOEIC', icon: '🌐', category: 'Tiếng Anh', questions: 10, duration: 20, passRate: 50, difficulty: 'Khó', rating: 4.3, description: 'Ôn tập các cấu trúc ngữ pháp thường gặp trong kỳ thi TOEIC.' },
-    4: { id: 4, title: 'Vật lý Cơ Học Newton', icon: '🍎', category: 'Khoa Học', questions: 10, duration: 35, passRate: 60, difficulty: 'Trung bình', rating: 4.2, description: 'Kiểm tra kiến thức về 3 định luật Newton, chuyển động, lực và năng lượng.' },
-    5: { id: 5, title: 'Lịch sử Việt Nam Hiện đại', icon: '📜', category: 'Lịch sử', questions: 10, duration: 20, passRate: 70, difficulty: 'Dễ', rating: 4.6, description: 'Tìm hiểu về các sự kiện lịch sử quan trọng của Việt Nam.' },
-    6: { id: 6, title: 'Mạng máy tính và Internet', icon: '💻', category: 'Công nghệ', questions: 10, duration: 30, passRate: 50, difficulty: 'Khó', rating: 4.1, description: 'Kiểm tra kiến thức về mạng máy tính.' },
-};
+const difficultyLabel = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' };
 
 export default function QuizInfoPage() {
     const { id } = useParams();
     const navigate = useNavigate();
-    const quiz = quizData[id];
+    const [quiz, setQuiz] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
 
-    if (!quiz) {
+    useEffect(() => {
+        setLoading(true);
+        getQuizInfo(id)
+            .then(res => setQuiz(res.data))
+            .catch(err => setError(err.message))
+            .finally(() => setLoading(false));
+    }, [id]);
+
+    if (loading) {
+        return (
+            <div className="min-h-[calc(100vh-72px)] flex items-center justify-center">
+                <div className="text-center">
+                    <div className="text-4xl mb-3 animate-pulse">⏳</div>
+                    <p className="text-text-muted">Đang tải thông tin bài thi...</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (error || !quiz) {
         return (
             <div className="min-h-[calc(100vh-72px)] flex items-center justify-center">
                 <div className="text-center">
                     <div className="text-5xl mb-3">😞</div>
-                    <p className="text-text-muted mb-4">Không tìm thấy bài thi</p>
+                    <p className="text-text-muted mb-4">{error || 'Không tìm thấy bài thi'}</p>
                     <Link to="/dashboard" className="btn-gradient text-sm">Quay lại</Link>
                 </div>
             </div>
@@ -50,12 +65,12 @@ export default function QuizInfoPage() {
                     <div className="bg-gradient-main p-6 sm:p-8 text-white">
                         <div className="flex items-start gap-4">
                             <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center text-3xl backdrop-blur-sm">
-                                {quiz.icon}
+                                {quiz.categoryIcon || '📝'}
                             </div>
                             <div>
-                                <span className="text-xs font-medium bg-white/20 rounded-full px-3 py-1 inline-block mb-2">{quiz.category}</span>
+                                <span className="text-xs font-medium bg-white/20 rounded-full px-3 py-1 inline-block mb-2">{quiz.categoryName}</span>
                                 <h1 className="text-xl sm:text-2xl font-bold">{quiz.title}</h1>
-                                <p className="text-sm text-white/80 mt-1">{quiz.description}</p>
+                                <p className="text-sm text-white/80 mt-1">{quiz.description || 'Bài kiểm tra trắc nghiệm.'}</p>
                             </div>
                         </div>
                     </div>
@@ -63,9 +78,9 @@ export default function QuizInfoPage() {
                     {/* Stats */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-6 border-b border-border">
                         {[
-                            { icon: '📝', label: 'Câu hỏi', value: `${quiz.questions} câu` },
+                            { icon: '📝', label: 'Câu hỏi', value: `${quiz.question_count} câu` },
                             { icon: '⏱️', label: 'Thời gian', value: `${quiz.duration} phút` },
-                            { icon: '🎯', label: 'Điểm đạt', value: `${quiz.passRate}%` },
+                            { icon: '🎯', label: 'Điểm đạt', value: `${quiz.passing_score}%` },
                             { icon: '⭐', label: 'Đánh giá', value: quiz.rating },
                         ].map((stat, i) => (
                             <div key={i} className="text-center p-3 bg-surface-secondary rounded-xl">
@@ -75,6 +90,14 @@ export default function QuizInfoPage() {
                             </div>
                         ))}
                     </div>
+
+                    {/* Attempt info */}
+                    {quiz.settings?.maxAttempts > 0 && (
+                        <div className="px-6 py-3 bg-blue-50 border-b border-border flex items-center gap-2 text-sm">
+                            <span className="text-blue-600 font-semibold">ℹ️ Giới hạn:</span>
+                            <span className="text-blue-700">Tối đa {quiz.settings.maxAttempts} lượt thi — Bạn đã dùng {quiz.studentAttempts} lượt</span>
+                        </div>
+                    )}
 
                     {/* Rules */}
                     <div className="p-6">
@@ -94,9 +117,15 @@ export default function QuizInfoPage() {
                     {/* Actions */}
                     <div className="flex gap-3 p-6 border-t border-border">
                         <Link to="/dashboard" className="btn-secondary text-sm flex-1 justify-center">⬅ Quay lại</Link>
-                        <button onClick={() => navigate(`/quiz/${id}/play`)} className="btn-gradient text-sm flex-1 justify-center">
-                            Bắt đầu làm bài ➡
-                        </button>
+                        {quiz.canAttempt ? (
+                            <button onClick={() => navigate(`/quiz/${id}/play`)} className="btn-gradient text-sm flex-1 justify-center">
+                                {quiz.inProgressAttemptId ? 'Tiếp tục làm bài ➡' : 'Bắt đầu làm bài ➡'}
+                            </button>
+                        ) : (
+                            <button disabled className="btn-gradient text-sm flex-1 justify-center opacity-50 cursor-not-allowed">
+                                Đã hết lượt thi
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>

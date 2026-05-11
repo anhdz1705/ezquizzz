@@ -1,0 +1,34 @@
+const express = require('express');
+const teacherController = require('../controllers/teacherController');
+const { protect, restrictTo } = require('../middlewares/authMiddleware');
+
+const router = express.Router();
+
+router.use(protect);
+router.use(restrictTo('teacher'));
+
+router.get('/dashboard', teacherController.getDashboardStats);
+router.get('/categories', teacherController.getCategories);
+
+router.get('/questions', teacherController.getQuestions);
+router.get('/questions/:id', teacherController.getQuestion);
+router.post('/questions', teacherController.createQuestion);
+router.patch('/questions/:id', teacherController.updateQuestion);
+router.delete('/questions/:id', teacherController.deleteQuestion);
+
+router.get('/quizzes', teacherController.getQuizzes);
+router.get('/quizzes/:id', teacherController.getQuiz);
+router.post('/quizzes', teacherController.createQuiz);
+router.patch('/quizzes/:id', teacherController.updateQuiz);
+router.delete('/quizzes/:id', teacherController.deleteQuiz);
+router.put('/quizzes/:id/questions', teacherController.updateQuizQuestions);
+
+// Reports
+router.get('/reports', teacherController.getReports);
+router.get('/reports/:id/attempts', teacherController.getQuizAttempts);
+
+// Profile
+router.get('/profile', teacherController.getProfile);
+router.patch('/profile', teacherController.updateProfile);
+
+module.exports = router;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-
+import myLogo from '../assets/images/logo (2).png';
 export default function Navbar() {
     const [isOpen, setIsOpen] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -35,10 +35,7 @@ export default function Navbar() {
     ];
 
     const userLinks = role === 'teacher'
-        ? [
-            { path: '/teacher/dashboard', label: 'Dashboard' },
-            { path: '/profile', label: 'Hồ sơ' },
-        ]
+        ? [{ path: '/teacher/dashboard', label: 'Dashboard' }]
         : role === 'admin'
             ? [{ path: '/admin/dashboard', label: 'Dashboard' }]
             : [{ path: '/dashboard', label: 'Dashboard' }];
@@ -64,31 +61,19 @@ export default function Navbar() {
             zIndex: 50,
             background: '#fff',
             borderBottom: '1px solid #eef0f4',
+            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)',
             fontFamily: "'Inter', sans-serif",
         }}>
-            <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px' }}>
+            <div style={{ maxWidth: '100%', margin: '0 auto', padding: '0 24px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 72 }}>
-                    <Link to={homePath} style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
-                        <div style={{
-                            width: 34,
-                            height: 34,
-                            borderRadius: 10,
-                            background: accentGradient,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: '#fff',
-                            fontWeight: 800,
-                            fontSize: 15,
-                        }}>Q</div>
-                        <span style={{ fontSize: 20, fontWeight: 800, color: '#1a1a2e' }}>
-                            Quizz<span style={{
-                                backgroundImage: accentGradient,
-                                WebkitBackgroundClip: 'text',
-                                WebkitTextFillColor: 'transparent',
-                            }}>Online</span>
-                        </span>
+                    <Link to={homePath} style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+                        <img
+                            src={myLogo}
+                            alt="EzQuizzz Logo"
+                            style={{ height: '70px', width: 'auto', objectFit: 'contain' }}
+                        />
                     </Link>
+
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="nav-desktop">
                         {user ? userLinks.map((link) => (
@@ -297,7 +282,7 @@ export default function Navbar() {
                             Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?
                         </p>
                         <div style={{ display: 'flex', gap: 12 }}>
-                            <button 
+                            <button
                                 onClick={() => setShowLogoutConfirm(false)}
                                 className="modal-cancel-btn"
                                 style={{
@@ -313,7 +298,7 @@ export default function Navbar() {
                             >
                                 Hủy bỏ
                             </button>
-                            <button 
+                            <button
                                 onClick={() => {
                                     setShowLogoutConfirm(false);
                                     handleLogout();

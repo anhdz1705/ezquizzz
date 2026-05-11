@@ -35,10 +35,7 @@ export default function Navbar() {
     ];
 
     const userLinks = role === 'teacher'
-        ? [
-            { path: '/teacher/dashboard', label: 'Dashboard' },
-            { path: '/profile', label: 'Hồ sơ' },
-        ]
+        ? [{ path: '/teacher/dashboard', label: 'Dashboard' }]
         : role === 'admin'
             ? [{ path: '/admin/dashboard', label: 'Dashboard' }]
             : [{ path: '/dashboard', label: 'Dashboard' }];
@@ -64,9 +61,10 @@ export default function Navbar() {
             zIndex: 50,
             background: '#fff',
             borderBottom: '1px solid #eef0f4',
+            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)',
             fontFamily: "'Inter', sans-serif",
         }}>
-            <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px' }}>
+            <div style={{ maxWidth: '100%', margin: '0 auto', padding: '0 24px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 72 }}>
                     <Link to={homePath} style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
                         <img

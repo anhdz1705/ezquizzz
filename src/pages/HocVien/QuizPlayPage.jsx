@@ -1,85 +1,147 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { startQuiz, submitQuiz, saveAnswer } from '../../services/studentDashboardService';
 import Timer from '../../components/Timer';
 import QuestionNav from '../../components/QuestionNav';
-
-const questionsData = {
-    1: [
-        { id: 1, question: 'Giải phương trình: 2x + 5 = 15', options: ['x = 3', 'x = 5', 'x = 7', 'x = 10'], correct: 1 },
-        { id: 2, question: 'Tính: 3² + 4² = ?', options: ['7', '12', '25', '49'], correct: 2 },
-        { id: 3, question: 'Số nghiệm của phương trình x² = -4?', options: ['0', '1', '2', '4'], correct: 0 },
-        { id: 4, question: 'Tập nghiệm S={2} là của phương trình nào?', options: ['x+2=0', '2x-4=0', 'x²=2', '3x=2'], correct: 1 },
-        { id: 5, question: 'log₂(8) = ?', options: ['2', '3', '4', '8'], correct: 1 },
-        { id: 6, question: 'Đạo hàm f(x) = x³ là?', options: ['x²', '2x²', '3x²', '3x'], correct: 2 },
-        { id: 7, question: '∫2x dx = ?', options: ['x²+C', '2x²+C', 'x+C', '2+C'], correct: 0 },
-        { id: 8, question: 'sin(π/2) = ?', options: ['0', '1', '-1', '1/2'], correct: 1 },
-        { id: 9, question: 'Tổ hợp C(5,2) = ?', options: ['5', '10', '15', '20'], correct: 1 },
-        { id: 10, question: 'Số phức z=3+4i, |z|=?', options: ['3', '4', '5', '7'], correct: 2 },
-    ],
-};
-
-[2, 3, 4, 5, 6].forEach(id => { questionsData[id] = questionsData[1]; });
 
 export default function QuizPlayPage() {
     const { id } = useParams();
     const navigate = useNavigate();
-    const questions = questionsData[id] || questionsData[1];
-    const quizDuration = { 1: 30, 2: 25, 3: 20, 4: 35, 5: 20, 6: 30 }[id] || 30;
 
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [attemptId, setAttemptId] = useState(null);
+    const [questions, setQuestions] = useState([]);
+    const [duration, setDuration] = useState(30);
     const [current, setCurrent] = useState(0);
-
-    // Auto-save: Load initial state from localStorage
-    const [answers, setAnswers] = useState(() => {
-        const saved = localStorage.getItem(`quiz_${id}_draft`);
-        return saved ? JSON.parse(saved) : {};
-    });
-
-    const [flagged, setFlagged] = useState(() => {
-        const saved = localStorage.getItem(`quiz_${id}_flags`);
-        return saved ? JSON.parse(saved) : {};
-    });
-
+    const [answers, setAnswers] = useState({}); // { questionIndex: optionId }
+    const [flagged, setFlagged] = useState({});
     const [showConfirm, setShowConfirm] = useState(false);
-    const [showReportModal, setShowReportModal] = useState(false);
-    const [reportReason, setReportReason] = useState('');
+    const [submitting, setSubmitting] = useState(false);
 
-    // Auto-save: Save to localStorage whenever answers or flags change
+    const saveTimeoutRef = useRef({});
+
+    // Load quiz questions from API
     useEffect(() => {
-        localStorage.setItem(`quiz_${id}_draft`, JSON.stringify(answers));
-    }, [answers, id]);
+        setLoading(true);
+        startQuiz(id)
+            .then(res => {
+                setAttemptId(res.attemptId);
+                setQuestions(res.questions || []);
+                setDuration(res.duration || 30);
 
-    useEffect(() => {
-        localStorage.setItem(`quiz_${id}_flags`, JSON.stringify(flagged));
-    }, [flagged, id]);
+                // Restore saved answers if resuming
+                if (res.savedAnswers?.length > 0) {
+                    const restoredAnswers = {};
+                    const restoredFlags = {};
+                    res.questions.forEach((q, idx) => {
+                        const saved = res.savedAnswers.find(a => a.questionId === q.id);
+                        if (saved) {
+                            if (saved.selectedOptionId) restoredAnswers[idx] = saved.selectedOptionId;
+                            if (saved.isFlagged) restoredFlags[idx] = true;
+                        }
+                    });
+                    setAnswers(restoredAnswers);
+                    setFlagged(restoredFlags);
+                }
+            })
+            .catch(err => setError(err.message))
+            .finally(() => setLoading(false));
+    }, [id]);
 
-    const handleSelect = (optionIndex) => {
-        setAnswers(prev => ({ ...prev, [current]: optionIndex }));
+    // Auto-save answer to server (debounced)
+    const autoSave = useCallback((questionIndex, optionId, isFlagged) => {
+        if (!attemptId || !questions[questionIndex]) return;
+
+        // Clear previous timeout for this question
+        if (saveTimeoutRef.current[questionIndex]) {
+            clearTimeout(saveTimeoutRef.current[questionIndex]);
+        }
+
+        saveTimeoutRef.current[questionIndex] = setTimeout(() => {
+            saveAnswer({
+                attemptId,
+                questionId: questions[questionIndex].id,
+                selectedOptionId: optionId || null,
+                isFlagged: !!isFlagged,
+            }).catch(() => {}); // silently fail
+        }, 500);
+    }, [attemptId, questions]);
+
+    const handleSelect = (optionId) => {
+        setAnswers(prev => {
+            const next = { ...prev, [current]: optionId };
+            autoSave(current, optionId, flagged[current]);
+            return next;
+        });
     };
 
     const toggleFlag = () => {
-        setFlagged(prev => ({ ...prev, [current]: !prev[current] }));
+        setFlagged(prev => {
+            const next = { ...prev, [current]: !prev[current] };
+            autoSave(current, answers[current], !prev[current]);
+            return next;
+        });
     };
 
-    const submitReport = () => {
-        if (!reportReason.trim()) return;
-        // Mock sending report to backend
-        console.log(`Reported question ${questions[current].id}:`, reportReason);
-        setShowReportModal(false);
-        setReportReason('');
-        alert('Cảm ơn bạn đã báo cáo. Giảng viên sẽ kiểm tra lại câu hỏi này.');
-    };
+    const handleSubmit = useCallback(async () => {
+        if (submitting) return;
+        setSubmitting(true);
 
-    const handleSubmit = useCallback(() => {
-        // Clear draft on submit
-        localStorage.removeItem(`quiz_${id}_draft`);
-        localStorage.removeItem(`quiz_${id}_flags`);
+        try {
+            // Build answers array: [{ questionId, selectedOptionId }]
+            const answerPayload = questions.map((q, idx) => ({
+                questionId: q.id,
+                selectedOptionId: answers[idx] || null,
+            }));
 
-        const score = questions.reduce((acc, q, i) => acc + (answers[i] === q.correct ? 1 : 0), 0);
-        navigate(`/quiz/${id}/result`, { state: { score, total: questions.length, answers, questions } });
-    }, [answers, questions, id, navigate]);
+            const result = await submitQuiz(id, attemptId, answerPayload);
+
+            // Navigate to result page with attempt data
+            navigate(`/quiz/${id}/result`, {
+                state: {
+                    attemptId: result.attemptId,
+                    score: result.score,
+                    correctAnswers: result.correctAnswers,
+                    totalQuestions: result.totalQuestions,
+                    timeTakenSeconds: result.timeTakenSeconds,
+                    result: result.result,
+                    passingScore: result.passingScore,
+                },
+            });
+        } catch (err) {
+            alert(err.message || 'Lỗi khi nộp bài. Vui lòng thử lại.');
+            setSubmitting(false);
+        }
+    }, [submitting, questions, answers, id, attemptId, navigate]);
+
+    // Loading state
+    if (loading) {
+        return (
+            <div className="min-h-[calc(100vh-72px)] w-full flex items-center justify-center" style={{ background: 'linear-gradient(180deg, #F6F8FF 0%, #FFFFFF 100%)' }}>
+                <div className="text-center">
+                    <div className="text-4xl mb-3 animate-pulse">📝</div>
+                    <p className="text-text-muted font-medium">Đang tải câu hỏi...</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (error || questions.length === 0) {
+        return (
+            <div className="min-h-[calc(100vh-72px)] w-full flex items-center justify-center" style={{ background: 'linear-gradient(180deg, #F6F8FF 0%, #FFFFFF 100%)' }}>
+                <div className="text-center">
+                    <div className="text-4xl mb-3">😞</div>
+                    <p className="text-text-muted mb-4">{error || 'Bài thi chưa có câu hỏi nào.'}</p>
+                    <Link to="/dashboard" className="btn-gradient text-sm">Quay lại</Link>
+                </div>
+            </div>
+        );
+    }
 
     const answered = Object.keys(answers).length;
     const progress = Math.round((answered / questions.length) * 100);
+    const currentQuestion = questions[current];
 
     return (
         <div className="min-h-[calc(100vh-72px)] w-full flex flex-col" style={{ background: 'linear-gradient(180deg, #F6F8FF 0%, #FFFFFF 100%)' }}>
@@ -95,7 +157,7 @@ export default function QuizPlayPage() {
                         <div className="text-sm text-text-muted">
                             Câu <span className="font-bold text-text-heading">{current + 1}</span>/{questions.length}
                         </div>
-                        <Timer duration={quizDuration} onTimeUp={handleSubmit} />
+                        <Timer duration={duration} onTimeUp={handleSubmit} />
                         <div className="text-sm text-text-muted">
                             Đã làm: <span className="font-bold text-text-heading">{answered}</span>/{questions.length}
                         </div>
@@ -112,23 +174,19 @@ export default function QuizPlayPage() {
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill={flagged[current] ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
                                             {flagged[current] ? 'Bỏ đánh dấu' : 'Đánh dấu'}
                                         </button>
-                                        <button onClick={() => setShowReportModal(true)} className="flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded text-slate-500 hover:bg-slate-100 cursor-pointer transition-colors">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                                            Báo lỗi
-                                        </button>
                                     </div>
                                 </div>
-                                <h2 className="text-lg font-semibold text-text-heading">{questions[current].question}</h2>
+                                <h2 className="text-lg font-semibold text-text-heading">{currentQuestion.content}</h2>
                             </div>
 
                             <div className="space-y-3 mb-8">
-                                {questions[current].options.map((option, i) => (
-                                    <button key={i} onClick={() => handleSelect(i)}
-                                        className={`option-btn ${answers[current] === i ? 'option-selected' : ''}`}>
-                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0 ${answers[current] === i ? 'bg-gradient-main text-white' : 'bg-surface-secondary text-text-muted border border-border'}`}>
-                                            {String.fromCharCode(65 + i)}
+                                {(currentQuestion.options || []).map((option) => (
+                                    <button key={option.id} onClick={() => handleSelect(option.id)}
+                                        className={`option-btn ${answers[current] === option.id ? 'option-selected' : ''}`}>
+                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold flex-shrink-0 ${answers[current] === option.id ? 'bg-gradient-main text-white' : 'bg-surface-secondary text-text-muted border border-border'}`}>
+                                            {String.fromCharCode(65 + (currentQuestion.options || []).indexOf(option))}
                                         </div>
-                                        <span className="text-sm font-medium text-text-heading">{option}</span>
+                                        <span className="text-sm font-medium text-text-heading">{option.option_text}</span>
                                     </button>
                                 ))}
                             </div>
@@ -172,28 +230,9 @@ export default function QuizPlayPage() {
                             )}
                             <div className="flex gap-3 mt-6">
                                 <button onClick={() => setShowConfirm(false)} className="btn-secondary flex-1 text-sm cursor-pointer">Hủy</button>
-                                <button onClick={handleSubmit} className="btn-gradient flex-1 text-sm cursor-pointer">Nộp bài</button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Report Modal */}
-                {showReportModal && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
-                        <div className="card-flat p-6 max-w-md w-full animate-scale-in">
-                            <h3 className="text-lg font-bold text-text-heading mb-2">Báo cáo lỗi câu hỏi</h3>
-                            <p className="text-sm text-text-muted mb-4">Câu {current + 1}: {questions[current].question}</p>
-                            <textarea
-                                className="w-full border border-border rounded-lg p-3 text-sm outline-none focus:border-primary transition-colors resize-none mb-4"
-                                rows="4"
-                                placeholder="Mô tả lỗi (VD: sai đáp án, lỗi chính tả, đề không rõ ràng...)"
-                                value={reportReason}
-                                onChange={(e) => setReportReason(e.target.value)}
-                            />
-                            <div className="flex gap-3">
-                                <button onClick={() => setShowReportModal(false)} className="btn-secondary flex-1 text-sm cursor-pointer">Hủy</button>
-                                <button onClick={submitReport} disabled={!reportReason.trim()} className="btn-primary flex-1 text-sm cursor-pointer disabled:opacity-50">Gửi báo cáo</button>
+                                <button onClick={handleSubmit} disabled={submitting} className="btn-gradient flex-1 text-sm cursor-pointer disabled:opacity-50">
+                                    {submitting ? 'Đang nộp...' : 'Nộp bài'}
+                                </button>
                             </div>
                         </div>
                     </div>

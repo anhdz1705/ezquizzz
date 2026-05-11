@@ -556,3 +556,380 @@ exports.updatePassword = async (req, res, next) => {
         next(error);
     }
 };
+
+// ─── Quiz Info (for QuizInfoPage) ───────────────────
+exports.getQuizInfo = async (req, res, next) => {
+    try {
+        const quizId = req.params.id;
+        const studentId = await getStudentId(req);
+
+        const [quizRows] = await db.query(
+            `SELECT q.id, q.title, q.description, q.category_id, c.name AS categoryName,
+                    c.slug AS categorySlug, c.icon AS categoryIcon,
+                    q.question_count, q.duration, q.difficulty, q.passing_score, q.accent,
+                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
+                    COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
+             FROM quizzes q
+             JOIN quiz_categories c ON c.id = q.category_id
+             WHERE q.id = ? AND q.status = 'published'
+             LIMIT 1`,
+            [quizId]
+        );
+
+        if (!quizRows.length) {
+            return res.status(404).json({ message: 'Không tìm thấy bài thi hoặc bài thi chưa được công khai.' });
+        }
+
+        const quiz = quizRows[0];
+
+        // Get quiz settings
+        const [settingsRows] = await db.query('SELECT * FROM quiz_settings WHERE quiz_id = ?', [quizId]);
+        const settings = settingsRows[0] || {};
+
+        // Check attempt count for this student
+        const [attemptCountRows] = await db.query(
+            `SELECT COUNT(*) AS count FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'submitted'`,
+            [studentId, quizId]
+        );
+        const attemptCount = Number(attemptCountRows[0]?.count || 0);
+        const maxAttempts = Number(settings.max_attempts || 0); // 0 = unlimited
+
+        // Check for in-progress attempt
+        const [inProgressRows] = await db.query(
+            `SELECT id, started_at FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'in_progress' LIMIT 1`,
+            [studentId, quizId]
+        );
+
+        res.json({
+            success: true,
+            data: {
+                ...quiz,
+                participants: Number(quiz.participants),
+                rating: Number(quiz.rating),
+                settings: {
+                    maxAttempts: maxAttempts,
+                    shuffleQuestions: !!settings.shuffle_questions,
+                    shuffleOptions: !!settings.shuffle_options,
+                    showExplanation: settings.show_explanation !== undefined ? !!settings.show_explanation : true,
+                },
+                studentAttempts: attemptCount,
+                canAttempt: maxAttempts === 0 || attemptCount < maxAttempts,
+                inProgressAttemptId: inProgressRows[0]?.id || null,
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// ─── Start Quiz (create attempt + return questions) ──
+exports.startQuiz = async (req, res, next) => {
+    try {
+        const quizId = req.params.id;
+        const studentId = await getStudentId(req);
+
+        // Validate quiz exists and is published
+        const [quizRows] = await db.query(
+            `SELECT q.id, q.duration, q.question_count FROM quizzes q WHERE q.id = ? AND q.status = 'published' LIMIT 1`,
+            [quizId]
+        );
+        if (!quizRows.length) {
+            return res.status(404).json({ message: 'Bài thi không tồn tại hoặc chưa được công khai.' });
+        }
+        const quiz = quizRows[0];
+
+        // Check max attempts
+        const [settingsRows] = await db.query('SELECT max_attempts, shuffle_questions, shuffle_options FROM quiz_settings WHERE quiz_id = ?', [quizId]);
+        const settings = settingsRows[0] || {};
+        const maxAttempts = Number(settings.max_attempts || 0);
+
+        if (maxAttempts > 0) {
+            const [countRows] = await db.query(
+                `SELECT COUNT(*) AS count FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'submitted'`,
+                [studentId, quizId]
+            );
+            if (Number(countRows[0].count) >= maxAttempts) {
+                return res.status(403).json({ message: `Bạn đã dùng hết ${maxAttempts} lượt thi cho bài này.` });
+            }
+        }
+
+        // Check for existing in-progress attempt — resume it
+        const [existingAttempt] = await db.query(
+            `SELECT id FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'in_progress' LIMIT 1`,
+            [studentId, quizId]
+        );
+
+        let attemptId;
+        if (existingAttempt.length > 0) {
+            attemptId = existingAttempt[0].id;
+        } else {
+            const [result] = await db.query(
+                `INSERT INTO quiz_attempts (user_id, quiz_id, total_questions, status) VALUES (?, ?, ?, 'in_progress')`,
+                [studentId, quizId, quiz.question_count]
+            );
+            attemptId = result.insertId;
+        }
+
+        // Fetch questions for this quiz (without is_correct)
+        let orderBy = 'qq.order_number ASC';
+        if (settings.shuffle_questions) orderBy = 'RAND()';
+
+        const [questions] = await db.query(
+            `SELECT q.id, q.content, q.difficulty
+             FROM quiz_questions qq
+             JOIN questions q ON q.id = qq.question_id
+             WHERE qq.quiz_id = ?
+             ORDER BY ${orderBy}`,
+            [quizId]
+        );
+
+        // Fetch options for each question (without is_correct)
+        for (const question of questions) {
+            let optOrderBy = 'sort_order ASC';
+            if (settings.shuffle_options) optOrderBy = 'RAND()';
+
+            const [options] = await db.query(
+                `SELECT id, option_text FROM question_options WHERE question_id = ? ORDER BY ${optOrderBy}`,
+                [question.id]
+            );
+            question.options = options;
+        }
+
+        // Load any previously saved answers for this attempt (resume support)
+        const [savedAnswers] = await db.query(
+            `SELECT question_id, selected_option_id, is_flagged FROM attempt_answers WHERE attempt_id = ?`,
+            [attemptId]
+        );
+
+        res.json({
+            success: true,
+            attemptId,
+            duration: quiz.duration,
+            questions,
+            savedAnswers: savedAnswers.map(a => ({
+                questionId: a.question_id,
+                selectedOptionId: a.selected_option_id,
+                isFlagged: !!a.is_flagged,
+            })),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// ─── Submit Quiz (grade + save) ─────────────────────
+exports.submitQuiz = async (req, res, next) => {
+    try {
+        const quizId = req.params.id;
+        const studentId = await getStudentId(req);
+        const { attemptId, answers } = req.body;
+        // answers = [{ questionId, selectedOptionId }]
+
+        if (!attemptId) return res.status(400).json({ message: 'Thiếu mã lượt thi.' });
+
+        // Verify attempt belongs to this student and is in_progress
+        const [attemptRows] = await db.query(
+            `SELECT id, started_at FROM quiz_attempts WHERE id = ? AND user_id = ? AND quiz_id = ? AND status = 'in_progress' LIMIT 1`,
+            [attemptId, studentId, quizId]
+        );
+        if (!attemptRows.length) {
+            return res.status(404).json({ message: 'Lượt thi không hợp lệ hoặc đã nộp.' });
+        }
+
+        const attempt = attemptRows[0];
+        const startedAt = new Date(attempt.started_at);
+        const now = new Date();
+        let timeTakenSeconds = Math.round((now - startedAt) / 1000);
+
+        // Get quiz info for passing score and duration
+        const [quizRows] = await db.query('SELECT duration, passing_score, question_count FROM quizzes WHERE id = ?', [quizId]);
+        const passingScore = Number(quizRows[0]?.passing_score || 60);
+        const totalQuestions = Number(quizRows[0]?.question_count || 0);
+        const durationSeconds = Number(quizRows[0]?.duration || 0) * 60;
+
+        // Enforce time limit (with 30s grace period for network delays)
+        if (durationSeconds > 0 && timeTakenSeconds > durationSeconds + 30) {
+            // Cap the recorded time to the max duration so it doesn't look anomalous in reports
+            timeTakenSeconds = durationSeconds;
+        }
+
+        // Clear any previously saved answers for this attempt (in case of re-submit)
+        await db.query('DELETE FROM attempt_answers WHERE attempt_id = ?', [attemptId]);
+
+        // Grade each answer
+        let correctCount = 0;
+        const validAnswers = Array.isArray(answers) ? answers : [];
+
+        for (const ans of validAnswers) {
+            if (!ans.questionId) continue;
+
+            let isCorrect = null;
+            if (ans.selectedOptionId) {
+                const [optRows] = await db.query(
+                    'SELECT is_correct FROM question_options WHERE id = ? AND question_id = ?',
+                    [ans.selectedOptionId, ans.questionId]
+                );
+                isCorrect = optRows.length > 0 ? !!optRows[0].is_correct : false;
+                if (isCorrect) correctCount++;
+            }
+
+            await db.query(
+                `INSERT INTO attempt_answers (attempt_id, question_id, selected_option_id, is_correct, answered_at)
+                 VALUES (?, ?, ?, ?, NOW())`,
+                [attemptId, ans.questionId, ans.selectedOptionId || null, isCorrect]
+            );
+        }
+
+        // Calculate score percentage
+        const scorePercent = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+        const result = scorePercent >= passingScore ? 'passed' : 'failed';
+
+        // Update attempt
+        await db.query(
+            `UPDATE quiz_attempts SET
+                submitted_at = NOW(), score = ?, total_questions = ?, correct_answers = ?,
+                time_taken_seconds = ?, status = 'submitted', result = ?
+             WHERE id = ?`,
+            [scorePercent, totalQuestions, correctCount, timeTakenSeconds, result, attemptId]
+        );
+
+        res.json({
+            success: true,
+            attemptId,
+            score: scorePercent,
+            correctAnswers: correctCount,
+            totalQuestions,
+            timeTakenSeconds,
+            result,
+            passingScore,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// ─── Auto-save single answer during quiz ────────────
+exports.saveAnswer = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const { attemptId, questionId, selectedOptionId, isFlagged } = req.body;
+
+        // Verify attempt and check time limit
+        const [attemptRows] = await db.query(
+            `SELECT a.id, a.started_at, q.duration 
+             FROM quiz_attempts a
+             JOIN quizzes q ON q.id = a.quiz_id
+             WHERE a.id = ? AND a.user_id = ? AND a.status = 'in_progress' LIMIT 1`,
+            [attemptId, studentId]
+        );
+        if (!attemptRows.length) {
+            return res.status(404).json({ message: 'Lượt thi không hợp lệ hoặc đã nộp.' });
+        }
+
+        const attempt = attemptRows[0];
+        const startedAt = new Date(attempt.started_at);
+        const now = new Date();
+        const timeTakenSeconds = Math.round((now - startedAt) / 1000);
+        const durationSeconds = Number(attempt.duration || 0) * 60;
+
+        // Enforce time limit on auto-save (with 10s grace period)
+        if (durationSeconds > 0 && timeTakenSeconds > durationSeconds + 10) {
+            return res.status(403).json({ message: 'Đã hết thời gian làm bài, không thể lưu thêm đáp án.' });
+        }
+
+        await db.query(
+            `INSERT INTO attempt_answers (attempt_id, question_id, selected_option_id, is_flagged, answered_at)
+             VALUES (?, ?, ?, ?, NOW())
+             ON DUPLICATE KEY UPDATE selected_option_id = VALUES(selected_option_id), is_flagged = VALUES(is_flagged), answered_at = NOW()`,
+            [attemptId, questionId, selectedOptionId || null, isFlagged ? 1 : 0]
+        );
+
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// ─── Review Attempt (show answers + correct answers) ─
+exports.reviewAttempt = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const attemptId = req.params.attemptId;
+
+        // Verify attempt belongs to student and is submitted
+        const [attemptRows] = await db.query(
+            `SELECT a.*, q.title AS quizTitle, q.passing_score
+             FROM quiz_attempts a
+             JOIN quizzes q ON q.id = a.quiz_id
+             WHERE a.id = ? AND a.user_id = ? AND a.status = 'submitted'
+             LIMIT 1`,
+            [attemptId, studentId]
+        );
+        if (!attemptRows.length) {
+            return res.status(404).json({ message: 'Không tìm thấy kết quả bài thi.' });
+        }
+
+        const attempt = attemptRows[0];
+
+        // Check if teacher allows showing results
+        const [settingsRows] = await db.query('SELECT show_explanation FROM quiz_settings WHERE quiz_id = ?', [attempt.quiz_id]);
+        const showExplanation = settingsRows[0]?.show_explanation !== undefined ? !!settingsRows[0].show_explanation : true;
+
+        // Get questions with student answers and correct answers
+        const [questions] = await db.query(
+            `SELECT q.id, q.content, q.explanation, q.difficulty,
+                    aa.selected_option_id, aa.is_correct AS studentIsCorrect
+             FROM quiz_questions qq
+             JOIN questions q ON q.id = qq.question_id
+             LEFT JOIN attempt_answers aa ON aa.question_id = q.id AND aa.attempt_id = ?
+             WHERE qq.quiz_id = ?
+             ORDER BY qq.order_number ASC`,
+            [attemptId, attempt.quiz_id]
+        );
+
+        // Get all options for each question (including is_correct)
+        for (const question of questions) {
+            const [options] = await db.query(
+                `SELECT id, option_text, is_correct FROM question_options WHERE question_id = ? ORDER BY sort_order ASC`,
+                [question.id]
+            );
+            question.options = options;
+            if (!showExplanation) question.explanation = null;
+        }
+
+        // Get leaderboard for this quiz (top 10)
+        const [leaderboard] = await db.query(
+            `SELECT a.id AS attemptId, u.name, a.score, a.correct_answers, a.total_questions,
+                    a.time_taken_seconds, a.user_id
+             FROM quiz_attempts a
+             JOIN users u ON u.id = a.user_id
+             WHERE a.quiz_id = ? AND a.status = 'submitted'
+             ORDER BY a.score DESC, a.time_taken_seconds ASC
+             LIMIT 10`,
+            [attempt.quiz_id]
+        );
+
+        res.json({
+            success: true,
+            attempt: {
+                id: attempt.id,
+                quizTitle: attempt.quizTitle,
+                score: Number(attempt.score),
+                correctAnswers: Number(attempt.correct_answers),
+                totalQuestions: Number(attempt.total_questions),
+                timeTakenSeconds: Number(attempt.time_taken_seconds),
+                result: attempt.result,
+                passingScore: Number(attempt.passing_score),
+                submittedAt: attempt.submitted_at,
+            },
+            questions,
+            leaderboard: leaderboard.map(l => ({
+                ...l,
+                isMe: l.user_id === studentId,
+                time: formatDuration(Number(l.time_taken_seconds || 0)),
+            })),
+        });
+    } catch (error) {
+        next(error);
+    }
+};

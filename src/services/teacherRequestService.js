@@ -1,62 +1,68 @@
-/**
- * Teacher Request Service
- * Quản lý yêu cầu cấp tài khoản giảng viên
- * Kết nối với backend MySQL thông qua API (http://localhost:5000/api)
- */
-
 const API_URL = 'http://localhost:5000/api';
 
-async function fetchAPI(endpoint, options = {}) {
+function headers(includeAuth = false) {
+    const base = { 'Content-Type': 'application/json' };
+    const token = localStorage.getItem('quizz_token');
+    if (includeAuth && token) base.Authorization = `Bearer ${token}`;
+    return base;
+}
+
+async function fetchAPI(endpoint, options = {}, includeAuth = false) {
     const response = await fetch(`${API_URL}${endpoint}`, {
         ...options,
         headers: {
-            'Content-Type': 'application/json',
-            ...(options.headers || {})
+            ...headers(includeAuth),
+            ...(options.headers || {}),
         },
     });
-    
-    const result = await response.json();
+
+    const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-        throw new Error(result.message || 'Lỗi kết nối đến máy chủ');
+        throw new Error(result.message || 'Không thể kết nối đến máy chủ.');
     }
     return result;
 }
 
 export async function getTeacherRequests() {
-    return await fetchAPI('/admin/teacher-requests', { method: 'GET' });
+    return fetchAPI('/admin/teacher-requests', { method: 'GET' }, true);
 }
 
 export async function getTeacherRequestsByStatus(status) {
     const requests = await getTeacherRequests();
-    return requests.filter(r => r.status === status);
+    return requests.filter((request) => request.status === status);
 }
 
 export async function getPendingCount() {
     const requests = await getTeacherRequests();
-    return requests.filter(r => r.status === 'pending').length;
+    return requests.filter((request) => request.status === 'pending').length;
 }
 
 export async function addTeacherRequest(request) {
-    return await fetchAPI('/teacher-requests', {
+    return fetchAPI('/teacher-requests', {
         method: 'POST',
         body: JSON.stringify({
-            name: request.fullName,
+            full_name: request.fullName,
             email: request.email,
             phone: request.phone,
-            school: request.institution,
-            subject: request.department,
-            experience: request.title,
-            status: 'pending'
-        })
+            institution: request.institution,
+            department: request.department,
+            title: request.title,
+            employee_id: request.employeeId,
+            reason: request.reason,
+        }),
     });
 }
 
 export async function approveTeacherRequest(id, reviewNote = '') {
-    return await fetchAPI(`/admin/teacher-requests/${id}/approve`, { method: 'POST' });
+    return fetchAPI(`/admin/teacher-requests/${id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ review_note: reviewNote }),
+    }, true);
 }
 
 export async function rejectTeacherRequest(id, reviewNote = '') {
-    return await fetchAPI(`/admin/teacher-requests/${id}/reject`, { method: 'POST' });
+    return fetchAPI(`/admin/teacher-requests/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ review_note: reviewNote }),
+    }, true);
 }
-
-

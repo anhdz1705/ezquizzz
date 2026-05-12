@@ -1,4 +1,52 @@
 const db = require('../db');
+const Joi = require('joi');
+const bcrypt = require('bcryptjs');
+
+const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
+
+const teacherProfileSchema = Joi.object({
+    name: Joi.string().trim().min(2).max(100).required().messages({
+        'string.empty': 'Vui lòng nhập họ tên.',
+        'string.min': 'Họ tên phải có ít nhất 2 ký tự.',
+        'string.max': 'Họ tên không được vượt quá 100 ký tự.',
+        'any.required': 'Vui lòng nhập họ tên.',
+    }),
+    phone: Joi.string().trim().pattern(/^0(3|5|7|8|9)\d{8}$/).allow('', null).messages({
+        'string.pattern.base': 'Số điện thoại không hợp lệ. Vui lòng nhập số 10 chữ số bắt đầu bằng 03, 05, 07, 08 hoặc 09.',
+    }),
+    bio: Joi.string().trim().max(500).allow('', null).messages({
+        'string.max': 'Giới thiệu không được vượt quá 500 ký tự.',
+    }),
+    password: Joi.string().allow('', null),
+    newPassword: Joi.string().min(8).max(72).allow('', null).messages({
+        'string.min': 'Mật khẩu mới cần tối thiểu 8 ký tự.',
+        'string.max': 'Mật khẩu mới không được vượt quá 72 ký tự.',
+    }),
+}).unknown(false);
+
+async function getTeacherProfileData(teacherId, fallback = {}) {
+    const [rows] = await db.query(`
+        SELECT u.id, u.name, u.email, u.avatar, u.password,
+               p.phone, p.bio, p.institution, p.department, p.title, p.employee_id
+        FROM users u
+        LEFT JOIN teacher_profiles p ON p.user_id = u.id
+        WHERE u.id = ?
+    `, [teacherId]);
+
+    const row = rows[0] || {
+        id: teacherId,
+        name: fallback.name,
+        email: fallback.email,
+        avatar: fallback.avatar || null,
+        password: null,
+    };
+    const isDefaultPassword = row.password
+        ? await bcrypt.compare(TEACHER_DEFAULT_PASSWORD, row.password)
+        : false;
+    const profile = { ...row };
+    delete profile.password;
+    return { ...profile, isDefaultPassword };
+}
 
 // ─── Dashboard Stats ────────────────────────────────
 exports.getDashboardStats = async (req, res, next) => {
@@ -302,40 +350,50 @@ exports.getQuizAttempts = async (req, res, next) => {
 exports.getProfile = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const [rows] = await db.query(`
-            SELECT u.name, u.email, u.avatar, p.phone, p.bio, p.institution, p.department
-            FROM users u
-            LEFT JOIN teacher_profiles p ON p.user_id = u.id
-            WHERE u.id = ?
-        `, [teacherId]);
-        res.json({ success: true, data: rows[0] || { name: req.user.name, email: req.user.email } });
+        const profile = await getTeacherProfileData(teacherId, req.user);
+        res.json({ success: true, data: profile });
     } catch (error) { next(error); }
 };
 
 exports.updateProfile = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const { name, phone, bio, password, newPassword } = req.body;
+        const { error, value } = teacherProfileSchema.validate(req.body || {}, {
+            abortEarly: true,
+            stripUnknown: true,
+        });
+        if (error) {
+            return res.status(400).json({ message: error.details[0].message });
+        }
 
-        await db.query(`UPDATE users SET name = ? WHERE id = ?`, [name?.trim() || 'Giảng viên', teacherId]);
+        const { name, phone, bio, password, newPassword } = value;
+        let hashedPassword = null;
+
+        if (newPassword) {
+            if (!password) {
+                return res.status(400).json({ message: 'Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.' });
+            }
+
+            const [user] = await db.query('SELECT password FROM users WHERE id = ?', [teacherId]);
+            if (user[0]?.password) {
+                const isMatch = await bcrypt.compare(password, user[0].password);
+                if (!isMatch) return res.status(400).json({ message: 'Mật khẩu cũ không đúng.' });
+            }
+            hashedPassword = await bcrypt.hash(newPassword, 10);
+        }
+
+        await db.query(`UPDATE users SET name = ? WHERE id = ?`, [name, teacherId]);
 
         await db.query(`
             INSERT INTO teacher_profiles (user_id, phone, bio) VALUES (?, ?, ?)
             ON DUPLICATE KEY UPDATE phone = VALUES(phone), bio = VALUES(bio)
-        `, [teacherId, phone?.trim() || null, bio?.trim() || null]);
+        `, [teacherId, phone || null, bio || null]);
 
-        if (newPassword) {
-            const bcrypt = require('bcryptjs');
-            const [user] = await db.query('SELECT password FROM users WHERE id = ?', [teacherId]);
-            if (user[0].password) {
-                const isMatch = await bcrypt.compare(password, user[0].password);
-                if (!isMatch) return res.status(400).json({ message: 'Mật khẩu cũ không đúng.' });
-            }
-            const hashed = await bcrypt.hash(newPassword, 10);
-            await db.query('UPDATE users SET password = ? WHERE id = ?', [hashed, teacherId]);
+        if (hashedPassword) {
+            await db.query('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, teacherId]);
         }
 
-        res.json({ success: true, message: 'Cập nhật hồ sơ thành công.' });
+        const profile = await getTeacherProfileData(teacherId, req.user);
+        res.json({ success: true, message: 'Cập nhật hồ sơ thành công.', data: profile, profile });
     } catch (error) { next(error); }
 };
-

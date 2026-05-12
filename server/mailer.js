@@ -40,4 +40,142 @@ const sendResetEmail = async (toEmail, resetLink) => {
     return transporter.sendMail(mailOptions);
 };
 
-module.exports = { sendResetEmail };
+function escapeHtml(value = '') {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+const sendTeacherApprovalEmail = async ({
+    toEmail,
+    fullName,
+    temporaryPassword,
+    loginUrl,
+    institution,
+    department,
+    title,
+}) => {
+    const safeName = escapeHtml(fullName || 'Giảng viên');
+    const safeEmail = escapeHtml(toEmail);
+    const safePassword = temporaryPassword ? escapeHtml(temporaryPassword) : null;
+    const safeLoginUrl = escapeHtml(loginUrl || 'http://localhost:5173/teacher/login');
+    const safeInstitution = escapeHtml(institution || 'Đơn vị đào tạo');
+    const safeDepartment = escapeHtml(department || 'Bộ môn');
+    const safeTitle = escapeHtml(title || 'Giảng viên');
+
+    const passwordBlock = safePassword
+        ? `
+            <div style="margin: 18px 0; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; text-align: left;">
+                <div style="font-size: 12px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px;">Thông tin đăng nhập</div>
+                <div style="font-size: 14px; color: #334155; line-height: 1.8;">
+                    <div><strong>Email:</strong> ${safeEmail}</div>
+                    <div><strong>Mật khẩu tạm thời:</strong> <span style="font-family: Consolas, monospace; color: #0f172a; font-weight: 800;">${safePassword}</span></div>
+                </div>
+            </div>
+            <p style="color: #b45309; background: #fffbeb; border: 1px solid #fde68a; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.6; margin: 0 0 24px;">
+                Vì lý do bảo mật, vui lòng đăng nhập và đổi mật khẩu ngay trong lần sử dụng đầu tiên.
+            </p>
+        `
+        : `
+            <div style="margin: 18px 0; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; text-align: left;">
+                <div style="font-size: 12px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px;">Thông tin đăng nhập</div>
+                <div style="font-size: 14px; color: #334155; line-height: 1.8;">
+                    <div><strong>Email:</strong> ${safeEmail}</div>
+                    <div>Tài khoản giảng viên đã tồn tại trước đó. Vui lòng dùng mật khẩu hiện tại hoặc chức năng quên mật khẩu nếu cần.</div>
+                </div>
+            </div>
+        `;
+
+    const htmlContent = `
+        <div style="font-family: Inter, Arial, sans-serif; background: #f5f7fb; padding: 40px 20px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 18px 45px rgba(15,23,42,0.08);">
+                <div style="background: linear-gradient(135deg, #2563eb, #0f766e); padding: 28px 32px; color: #ffffff;">
+                    <div style="font-size: 13px; font-weight: 800; opacity: .86; text-transform: uppercase; letter-spacing: .08em;">EZQuizzz Teacher Portal</div>
+                    <h1 style="margin: 10px 0 0; font-size: 24px; line-height: 1.3;">Chào mừng ${safeName}</h1>
+                </div>
+                <div style="padding: 30px 32px;">
+                    <p style="margin: 0 0 14px; color: #334155; font-size: 15px; line-height: 1.7;">
+                        Yêu cầu trở thành giảng viên của bạn đã được phê duyệt. Tài khoản giảng viên trên hệ thống EZQuizzz hiện đã sẵn sàng để sử dụng.
+                    </p>
+                    <div style="display: grid; gap: 8px; margin: 18px 0; padding: 14px 16px; background: #ecfdf5; border: 1px solid #bbf7d0; border-radius: 12px; color: #065f46; font-size: 14px;">
+                        <div><strong>Đơn vị:</strong> ${safeInstitution}</div>
+                        <div><strong>Khoa/Bộ môn:</strong> ${safeDepartment}</div>
+                        <div><strong>Chức danh:</strong> ${safeTitle}</div>
+                    </div>
+                    ${passwordBlock}
+                    <div style="text-align: center; margin: 26px 0 18px;">
+                        <a href="${safeLoginUrl}" style="display: inline-block; padding: 13px 24px; background: #2563eb; color: #ffffff; text-decoration: none; border-radius: 10px; font-size: 14px; font-weight: 800;">
+                            Đăng nhập trang giảng viên
+                        </a>
+                    </div>
+                    <p style="margin: 22px 0 0; color: #64748b; font-size: 13px; line-height: 1.6;">
+                        Sau khi đăng nhập, bạn có thể tạo ngân hàng câu hỏi, xây dựng bài thi, cấu hình thời gian làm bài và theo dõi kết quả học viên.
+                    </p>
+                </div>
+            </div>
+        </div>
+    `;
+
+    return transporter.sendMail({
+        from: '"EZQuizzz" <' + process.env.EMAIL_USER + '>',
+        to: toEmail,
+        subject: 'EZQuizzz - Tài khoản giảng viên của bạn đã được phê duyệt',
+        html: htmlContent,
+    });
+};
+
+const sendTeacherRejectionEmail = async ({
+    toEmail,
+    fullName,
+    reviewNote,
+    institution,
+    department,
+    title,
+}) => {
+    const safeName = escapeHtml(fullName || 'Giảng viên');
+    const safeEmail = escapeHtml(toEmail);
+    const safeNote = escapeHtml(reviewNote || 'Thông tin đăng ký chưa đáp ứng điều kiện cấp tài khoản giảng viên.');
+    const safeInstitution = escapeHtml(institution || 'Đơn vị đào tạo');
+    const safeDepartment = escapeHtml(department || 'Bộ môn');
+    const safeTitle = escapeHtml(title || 'Giảng viên');
+
+    const htmlContent = `
+        <div style="font-family: Inter, Arial, sans-serif; background: #f5f7fb; padding: 40px 20px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 18px 45px rgba(15,23,42,0.08);">
+                <div style="background: linear-gradient(135deg, #dc2626, #f97316); padding: 28px 32px; color: #ffffff;">
+                    <div style="font-size: 13px; font-weight: 800; opacity: .86; text-transform: uppercase; letter-spacing: .08em;">EZQuizzz Teacher Portal</div>
+                    <h1 style="margin: 10px 0 0; font-size: 24px; line-height: 1.3;">Thông báo kết quả yêu cầu giảng viên</h1>
+                </div>
+                <div style="padding: 30px 32px;">
+                    <p style="margin: 0 0 14px; color: #334155; font-size: 15px; line-height: 1.7;">
+                        Xin chào ${safeName}, yêu cầu cấp tài khoản giảng viên cho email <strong>${safeEmail}</strong> chưa được phê duyệt ở thời điểm này.
+                    </p>
+                    <div style="display: grid; gap: 8px; margin: 18px 0; padding: 14px 16px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; color: #9a3412; font-size: 14px;">
+                        <div><strong>Đơn vị:</strong> ${safeInstitution}</div>
+                        <div><strong>Khoa/Bộ môn:</strong> ${safeDepartment}</div>
+                        <div><strong>Chức danh:</strong> ${safeTitle}</div>
+                    </div>
+                    <div style="margin: 18px 0 24px; padding: 16px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; color: #991b1b; font-size: 14px; line-height: 1.7;">
+                        <strong>Lý do từ chối:</strong><br />
+                        ${safeNote}
+                    </div>
+                    <p style="margin: 0; color: #64748b; font-size: 13px; line-height: 1.6;">
+                        Bạn có thể kiểm tra lại thông tin và gửi yêu cầu mới khi đã bổ sung đầy đủ hồ sơ cần thiết.
+                    </p>
+                </div>
+            </div>
+        </div>
+    `;
+
+    return transporter.sendMail({
+        from: '"EZQuizzz" <' + process.env.EMAIL_USER + '>',
+        to: toEmail,
+        subject: 'EZQuizzz - Yêu cầu giảng viên chưa được phê duyệt',
+        html: htmlContent,
+    });
+};
+
+module.exports = { sendResetEmail, sendTeacherApprovalEmail, sendTeacherRejectionEmail };

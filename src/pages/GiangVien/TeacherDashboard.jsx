@@ -1,3 +1,4 @@
+import Joi from 'joi';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useSearchParams } from 'react-router-dom';
@@ -14,6 +15,35 @@ const tabs = [
 ];
 
 const diffLabel = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' };
+const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
+
+const teacherProfileSchema = Joi.object({
+    name: Joi.string().trim().min(2).max(100).required().messages({
+        'string.empty': 'Vui lòng nhập họ và tên.',
+        'string.min': 'Họ và tên phải có ít nhất 2 ký tự.',
+        'string.max': 'Họ và tên không được vượt quá 100 ký tự.',
+        'any.required': 'Vui lòng nhập họ và tên.',
+    }),
+    phone: Joi.string().trim().pattern(/^0(3|5|7|8|9)\d{8}$/).allow('').messages({
+        'string.pattern.base': 'Số điện thoại không hợp lệ. Vui lòng nhập 10 chữ số bắt đầu bằng 03, 05, 07, 08 hoặc 09.',
+    }),
+    bio: Joi.string().trim().max(500).allow('').messages({
+        'string.max': 'Giới thiệu không được vượt quá 500 ký tự.',
+    }),
+    password: Joi.string().allow(''),
+    newPassword: Joi.string().min(8).max(72).allow('').messages({
+        'string.min': 'Mật khẩu mới cần tối thiểu 8 ký tự.',
+        'string.max': 'Mật khẩu mới không được vượt quá 72 ký tự.',
+    }),
+    confirmPassword: Joi.any().valid(Joi.ref('newPassword')).when('newPassword', {
+        is: Joi.string().min(1),
+        then: Joi.required(),
+        otherwise: Joi.allow(''),
+    }).messages({
+        'any.only': 'Mật khẩu xác nhận không khớp.',
+        'any.required': 'Vui lòng xác nhận mật khẩu mới.',
+    }),
+});
 
 function NavIcon({ d }) {
     return (
@@ -758,36 +788,63 @@ function ProfilePanel() {
                     ...f,
                     name: res.data.name || '',
                     phone: res.data.phone || '',
-                    bio: res.data.bio || ''
+                    bio: res.data.bio || '',
+                    password: res.data.isDefaultPassword ? TEACHER_DEFAULT_PASSWORD : ''
                 }));
+                if (res.data.isDefaultPassword && !user?.isDefaultPassword) {
+                    toast.warning('Tài khoản giảng viên của bạn đang dùng mật khẩu mặc định. Hãy đổi mật khẩu ngay để bảo vệ thông tin!', {
+                        autoClose: 10000,
+                        position: 'top-center'
+                    });
+                }
             })
             .catch(e => toast.error('Lỗi tải hồ sơ: ' + e.message))
             .finally(() => setLoading(false));
-    }, []);
+    }, [user?.isDefaultPassword]);
 
     const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (form.newPassword && form.newPassword !== form.confirmPassword) {
-            return toast.error('Mật khẩu xác nhận không khớp.');
+        const { error, value } = teacherProfileSchema.validate(form, {
+            abortEarly: true,
+            stripUnknown: true,
+        });
+        if (error) {
+            return toast.error(error.details[0].message);
         }
-        if (form.newPassword && !form.password) {
+        if (value.newPassword && !value.password) {
             return toast.error('Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.');
         }
 
         setSaving(true);
         try {
-            await api.updateTeacherProfile({
-                name: form.name,
-                phone: form.phone,
-                bio: form.bio,
-                password: form.password,
-                newPassword: form.newPassword
+            const result = await api.updateTeacherProfile({
+                name: value.name,
+                phone: value.phone,
+                bio: value.bio,
+                password: value.newPassword && profile?.isDefaultPassword ? TEACHER_DEFAULT_PASSWORD : value.password,
+                newPassword: value.newPassword
             });
+            const updatedProfile = result.data || result.profile || {
+                ...(profile || {}),
+                name: value.name,
+                phone: value.phone,
+                bio: value.bio,
+                isDefaultPassword: value.newPassword ? false : profile?.isDefaultPassword
+            };
+            setProfile(updatedProfile);
             toast.success('Đã lưu hồ sơ thành công!');
-            updateUser({ name: form.name });
-            setForm(f => ({ ...f, password: '', newPassword: '', confirmPassword: '' }));
+            updateUser({ name: updatedProfile.name, isDefaultPassword: updatedProfile.isDefaultPassword });
+            setForm(f => ({
+                ...f,
+                name: updatedProfile.name || '',
+                phone: updatedProfile.phone || '',
+                bio: updatedProfile.bio || '',
+                password: updatedProfile.isDefaultPassword ? TEACHER_DEFAULT_PASSWORD : '',
+                newPassword: '',
+                confirmPassword: ''
+            }));
         } catch (e) {
             toast.error(e.message);
         } finally {
@@ -808,6 +865,13 @@ function ProfilePanel() {
                     <p>Quản lý thông tin cá nhân và cài đặt tài khoản của bạn.</p>
                 </div>
             </div>
+
+            {profile?.isDefaultPassword && (
+                <div className="tprofile-warning">
+                    <strong>Đang dùng mật khẩu mặc định</strong>
+                    <span>Vui lòng thiết lập mật khẩu mới trong phần Bảo mật để bảo vệ tài khoản giảng viên.</span>
+                </div>
+            )}
 
             <div className="teacher-profile-wrap">
                 <div className="tprofile-card">
@@ -848,7 +912,14 @@ function ProfilePanel() {
                         <div className="tprofile-grid">
                             <div className="tprofile-field tprofile-full">
                                 <label>Mật khẩu hiện tại</label>
-                                <input type="password" name="password" value={form.password} onChange={handleChange} placeholder="Nhập để xác thực đổi mật khẩu..." />
+                                <input
+                                    type="password"
+                                    name="password"
+                                    value={form.password}
+                                    onChange={handleChange}
+                                    placeholder={profile?.isDefaultPassword ? 'Sử dụng mật khẩu mặc định' : 'Nhập để xác thực đổi mật khẩu...'}
+                                    disabled={profile?.isDefaultPassword}
+                                />
                             </div>
                             <div className="tprofile-field">
                                 <label>Mật khẩu mới</label>
@@ -1011,6 +1082,7 @@ function ReportPanel() {
 
 /* ════════════════ MAIN DASHBOARD ════════════════ */
 export default function TeacherDashboard() {
+    const { user } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'overview';
     const setActiveTab = (tab) => setSearchParams({ tab });
@@ -1022,6 +1094,15 @@ export default function TeacherDashboard() {
             .then(setDashData)
             .catch((e) => console.error('Dashboard load error:', e));
     }, []);
+
+    useEffect(() => {
+        if (user?.isDefaultPassword) {
+            toast.warning('Tài khoản giảng viên của bạn đang dùng mật khẩu mặc định. Hãy đổi mật khẩu ngay để bảo vệ thông tin!', {
+                autoClose: 10000,
+                position: 'top-center'
+            });
+        }
+    }, [user?.isDefaultPassword]);
 
     return (
         <main className="teacher-dashboard">

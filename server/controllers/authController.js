@@ -6,6 +6,7 @@ const { sendResetEmail } = require('../mailer');
 const { OAuth2Client } = require('google-auth-library');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
 
 // Đăng nhập
 exports.login = async (req, res, next) => {
@@ -32,6 +33,10 @@ exports.login = async (req, res, next) => {
 
         await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
 
+        const isDefaultPassword = user.role === 'teacher' && user.password
+            ? await bcrypt.compare(TEACHER_DEFAULT_PASSWORD, user.password)
+            : false;
+
         const token = jwt.sign(
             { id: user.id, email: user.email, role: user.role },
             process.env.JWT_SECRET,
@@ -40,7 +45,7 @@ exports.login = async (req, res, next) => {
 
         res.json({
             token,
-            user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar }
+            user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar, isDefaultPassword }
         });
     } catch (error) {
         next(error);

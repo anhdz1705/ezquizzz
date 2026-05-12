@@ -22,10 +22,10 @@ export default function TeacherRegisterPage() {
         e.preventDefault();
 
         const schema = Joi.object({
-            fullName: Joi.string().pattern(/^[a-zA-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠàáâãèéêìíòóôõùúăđĩũơƯĂÂÊÔƠƯ\s]+$/).min(2).required().messages({
+            fullName: Joi.string().trim().pattern(/^[\p{L}\s'.-]+$/u).min(2).required().messages({
                 'string.empty': 'Vui lòng nhập Họ và tên',
                 'string.min': 'Họ và tên phải có ít nhất 2 ký tự',
-                'string.pattern.base': 'Họ và tên chỉ được chứa chữ cái'
+                'string.pattern.base': 'Họ và tên chỉ được chứa chữ cái, khoảng trắng và dấu nối'
             }),
             phone: Joi.string().pattern(/^[0-9]{10}$/).required().messages({
                 'string.empty': 'Vui lòng nhập số điện thoại',

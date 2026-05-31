@@ -1,7 +1,7 @@
 import Joi from 'joi';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, BarChart3, ClipboardList, Copy, Eye, FileSpreadsheet, Loader2, Sparkles, Target, TrendingUp, UploadCloud, Users } from 'lucide-react';
+import { AlertTriangle, BarChart3, ClipboardList, Copy, Eye, FileSpreadsheet, Loader2, Search, ShieldAlert, Sparkles, Target, TrendingUp, UploadCloud, Users, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toBackendUrl } from '../../services/apiConfig';
@@ -19,6 +19,39 @@ const tabs = [
 
 const diffLabel = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' };
 const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
+const violationMeta = {
+    none: { label: 'Không có', className: 'none' },
+    low: { label: 'Thấp', className: 'low' },
+    medium: { label: 'Trung bình', className: 'medium' },
+    high: { label: 'Cao', className: 'high' },
+};
+const securityEventLabel = {
+    tab_switch: 'Rời tab',
+    copy: 'Copy',
+    paste: 'Paste',
+    blocked_shortcut: 'Phím tắt',
+    right_click: 'Chuột phải',
+    fullscreen_exit: 'Thoát fullscreen',
+    window_blur: 'Rời cửa sổ',
+    window_focus: 'Quay lại cửa sổ',
+};
+
+function formatDuration(seconds = 0) {
+    const safeSeconds = Math.max(0, Number(seconds) || 0);
+    const minutes = Math.floor(safeSeconds / 60);
+    const rest = safeSeconds % 60;
+    return `${minutes}p ${rest}s`;
+}
+
+function formatDateTime(value) {
+    if (!value) return '--';
+    return new Date(value).toLocaleString('vi-VN');
+}
+
+function ViolationBadge({ level = 'none' }) {
+    const meta = violationMeta[level] || violationMeta.none;
+    return <span className={`teacher-violation-badge teacher-violation-badge--${meta.className}`}>{meta.label}</span>;
+}
 
 const teacherProfileSchema = Joi.object({
     name: Joi.string().trim().min(2).max(100).required().messages({
@@ -653,6 +686,329 @@ function AiQuestionModal({ categories, onClose, onSaved }) {
 }
 
 /* ════════════════ QUESTION BANK ════════════════ */
+const AI_CONTENT_LIMIT = 8000;
+const AI_QUESTION_MAX = 10;
+
+function cleanAIText(value = '') {
+    return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 'medium') {
+    const sourceOptions = Array.isArray(question.options) ? question.options.slice(0, 4) : [];
+    while (sourceOptions.length < 4) {
+        sourceOptions.push({ optionText: '' });
+    }
+
+    const firstCorrect = sourceOptions.findIndex((option) => Boolean(option.isCorrect ?? option.is_correct ?? option.correct));
+    const correctIndex = firstCorrect >= 0 ? firstCorrect : 0;
+
+    return {
+        tempId: question.tempId || `ai-${Date.now()}-${index}`,
+        selected: true,
+        questionText: question.questionText || question.content || '',
+        difficulty: ['easy', 'medium', 'hard'].includes(question.difficulty) ? question.difficulty : fallbackDifficulty,
+        explanation: question.explanation || '',
+        options: sourceOptions.map((option, optionIndex) => ({
+            optionText: option.optionText || option.option_text || option.text || '',
+            isCorrect: optionIndex === correctIndex,
+        })),
+    };
+}
+
+function validateAIDraft(draft) {
+    if (!cleanAIText(draft.questionText)) return 'Câu hỏi chưa có nội dung.';
+    if (!['easy', 'medium', 'hard'].includes(draft.difficulty)) return 'Độ khó không hợp lệ.';
+    if (!Array.isArray(draft.options) || draft.options.length !== 4) return 'Mỗi câu cần đúng 4 lựa chọn.';
+    if (draft.options.some((option) => !cleanAIText(option.optionText))) return 'Không được để trống lựa chọn.';
+    if (draft.options.filter((option) => option.isCorrect).length !== 1) return 'Cần chọn đúng 1 đáp án đúng.';
+    return '';
+}
+
+function AiQuestionModalV2({ categories, onClose, onSaved }) {
+    const [form, setForm] = useState({
+        category_id: categories[0]?.id || '',
+        topic: '',
+        difficulty: 'medium',
+        count: 5,
+        sourceText: '',
+    });
+    const [drafts, setDrafts] = useState([]);
+    const [providerInfo, setProviderInfo] = useState(null);
+    const [generating, setGenerating] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        if (!form.category_id && categories[0]?.id) {
+            setForm((current) => ({ ...current, category_id: categories[0].id }));
+        }
+    }, [categories, form.category_id]);
+
+    const selectedCount = drafts.filter((draft) => draft.selected).length;
+    const draftErrors = useMemo(() => {
+        const errors = {};
+        drafts.forEach((draft) => {
+            const error = validateAIDraft(draft);
+            if (error) errors[draft.tempId] = error;
+        });
+        return errors;
+    }, [drafts]);
+
+    const canGenerate = Boolean(form.category_id && form.sourceText.trim().length >= 80 && !generating);
+    const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+    const updateDraft = (tempId, patch) => setDrafts((current) => current.map((draft) => (draft.tempId === tempId ? { ...draft, ...patch } : draft)));
+    const updateDraftOption = (tempId, optionIndex, optionText) => {
+        setDrafts((current) => current.map((draft) => {
+            if (draft.tempId !== tempId) return draft;
+            return {
+                ...draft,
+                options: draft.options.map((option, index) => (index === optionIndex ? { ...option, optionText } : option)),
+            };
+        }));
+    };
+    const setCorrectOption = (tempId, optionIndex) => {
+        setDrafts((current) => current.map((draft) => {
+            if (draft.tempId !== tempId) return draft;
+            return {
+                ...draft,
+                options: draft.options.map((option, index) => ({ ...option, isCorrect: index === optionIndex })),
+            };
+        }));
+    };
+
+    const handleGenerate = async (event) => {
+        event?.preventDefault();
+        if (!form.category_id) {
+            toast.error('Vui lòng chọn danh mục trước khi sinh câu hỏi.');
+            return;
+        }
+        if (form.sourceText.trim().length < 80) {
+            toast.error('Nội dung bài học quá ngắn. Vui lòng cung cấp thêm thông tin để AI tạo câu hỏi chất lượng hơn.');
+            return;
+        }
+
+        setGenerating(true);
+        setProviderInfo(null);
+        try {
+            const result = await api.generateQuestionsWithAI({
+                categoryId: Number(form.category_id),
+                topic: form.topic.trim(),
+                difficulty: form.difficulty,
+                questionCount: Number(form.count) || 5,
+                content: form.sourceText.trim(),
+            });
+            const generated = result.questions || result.data || [];
+            setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty)));
+            setProviderInfo({ provider: result.provider || result.meta?.provider, warning: result.warning });
+            if (result.provider === 'local-draft' || result.warning) {
+                toast.warning(result.warning || 'Hệ thống đang dùng bộ tạo câu hỏi nháp cục bộ.');
+            } else {
+                toast.success(result.message || 'Đã sinh câu hỏi nháp.');
+            }
+        } catch (error) {
+            toast.error(error.message || 'Không thể sinh câu hỏi bằng AI lúc này. Vui lòng thử lại sau.');
+        } finally {
+            setGenerating(false);
+        }
+    };
+
+    const handleSaveDrafts = async () => {
+        const selectedDrafts = drafts.filter((draft) => draft.selected);
+        if (!selectedDrafts.length) {
+            toast.error('Vui lòng chọn ít nhất 1 câu hỏi để lưu.');
+            return;
+        }
+
+        const firstInvalid = selectedDrafts.find((draft) => validateAIDraft(draft));
+        if (firstInvalid) {
+            toast.error(validateAIDraft(firstInvalid));
+            return;
+        }
+
+        setSaving(true);
+        try {
+            const result = await api.bulkCreateQuestions({
+                categoryId: Number(form.category_id),
+                topic: form.topic.trim(),
+                questions: selectedDrafts.map((draft) => ({
+                    questionText: draft.questionText.trim(),
+                    difficulty: draft.difficulty,
+                    explanation: draft.explanation.trim(),
+                    options: draft.options.map((option) => ({
+                        optionText: option.optionText.trim(),
+                        isCorrect: !!option.isCorrect,
+                    })),
+                })),
+            });
+            toast.success(result.message || `Đã lưu ${selectedDrafts.length} câu hỏi vào ngân hàng.`);
+            onSaved();
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="qform-modal aiq-modal aiq-modal--v2">
+                <div className="qform-modal__head aiq-head">
+                    <div>
+                        <h2>AI sinh câu hỏi</h2>
+                        <p>Tạo câu hỏi nháp từ nội dung bài học, giảng viên kiểm tra trước khi lưu.</p>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Đóng">
+                        <X size={20} />
+                    </button>
+                </div>
+
+                <form className="qform-modal__body aiq-body" onSubmit={handleGenerate}>
+                    <div className="aiq-helper">
+                        Dán nội dung bài giảng, giáo trình hoặc ghi chú. AI sẽ tạo câu hỏi nháp để giảng viên kiểm tra trước khi lưu.
+                    </div>
+
+                    <div className="aiq-form-grid aiq-form-grid--v2">
+                        <div className="qform-field">
+                            <label>Danh mục câu hỏi *</label>
+                            <select value={form.category_id} onChange={(event) => update('category_id', event.target.value)}>
+                                {categories.map((category) => (
+                                    <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="qform-field">
+                            <label>Số câu *</label>
+                            <input type="number" min="1" max={AI_QUESTION_MAX} value={form.count} onChange={(event) => update('count', event.target.value)} />
+                        </div>
+                        <div className="qform-field">
+                            <label>Độ khó *</label>
+                            <select value={form.difficulty} onChange={(event) => update('difficulty', event.target.value)}>
+                                <option value="easy">Dễ</option>
+                                <option value="medium">Trung bình</option>
+                                <option value="hard">Khó</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="qform-field">
+                        <label>Chủ đề / tiêu đề bài học</label>
+                        <input value={form.topic} onChange={(event) => update('topic', event.target.value)} placeholder="VD: SQL JOIN, Chủ nghĩa duy vật biện chứng..." />
+                    </div>
+
+                    <div className="qform-field aiq-source-field">
+                        <div className="aiq-label-row">
+                            <label>Nội dung tài liệu / bài giảng *</label>
+                            <span>{form.sourceText.length}/{AI_CONTENT_LIMIT}</span>
+                        </div>
+                        <textarea
+                            value={form.sourceText}
+                            onChange={(event) => update('sourceText', event.target.value.slice(0, AI_CONTENT_LIMIT))}
+                            rows="8"
+                            placeholder="Dán đoạn giáo trình, ghi chú bài giảng hoặc nội dung cần tạo câu hỏi..."
+                        />
+                    </div>
+
+                    <div className="aiq-actions aiq-actions--inline">
+                        <button type="submit" className="qform-btn qform-btn--save" disabled={!canGenerate}>
+                            {generating ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
+                            {generating ? 'Đang sinh câu hỏi...' : 'Sinh câu hỏi nháp'}
+                        </button>
+                        {providerInfo?.provider && (
+                            <span className={`aiq-provider aiq-provider--${providerInfo.provider === 'gemini' ? 'gemini' : 'fallback'}`}>
+                                {providerInfo.provider === 'gemini' ? 'Gemini' : 'Local draft'}
+                            </span>
+                        )}
+                    </div>
+
+                    {providerInfo?.warning && (
+                        <div className="aiq-warning">
+                            {providerInfo.warning} Vui lòng kiểm tra lại nội dung trước khi lưu.
+                        </div>
+                    )}
+
+                    {drafts.length > 0 && (
+                        <div className="aiq-draft-list aiq-draft-list--editable">
+                            <div className="aiq-draft-summary">
+                                <strong>{drafts.length} câu hỏi nháp</strong>
+                                <span>Đã chọn {selectedCount} câu để lưu</span>
+                            </div>
+                            {drafts.map((draft, index) => (
+                                <div className={`aiq-draft-card aiq-draft-card--edit ${!draft.selected ? 'is-muted' : ''}`} key={draft.tempId}>
+                                    <div className="aiq-draft-card__head">
+                                        <label className="aiq-check">
+                                            <input
+                                                type="checkbox"
+                                                checked={draft.selected}
+                                                onChange={(event) => updateDraft(draft.tempId, { selected: event.target.checked })}
+                                            />
+                                            <span>Câu {index + 1}</span>
+                                        </label>
+                                        <div>
+                                            <select value={draft.difficulty} onChange={(event) => updateDraft(draft.tempId, { difficulty: event.target.value })}>
+                                                <option value="easy">Dễ</option>
+                                                <option value="medium">Trung bình</option>
+                                                <option value="hard">Khó</option>
+                                            </select>
+                                            <button type="button" onClick={() => setDrafts((current) => current.filter((item) => item.tempId !== draft.tempId))} aria-label="Xóa câu">
+                                                <X size={15} />
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <textarea
+                                        className="aiq-question-input"
+                                        value={draft.questionText}
+                                        onChange={(event) => updateDraft(draft.tempId, { questionText: event.target.value })}
+                                        rows="2"
+                                    />
+
+                                    <div className="aiq-options-edit">
+                                        {draft.options.map((option, optionIndex) => (
+                                            <label key={`${draft.tempId}-${optionIndex}`}>
+                                                <input
+                                                    type="radio"
+                                                    name={`correct-${draft.tempId}`}
+                                                    checked={option.isCorrect}
+                                                    onChange={() => setCorrectOption(draft.tempId, optionIndex)}
+                                                />
+                                                <span>{String.fromCharCode(65 + optionIndex)}</span>
+                                                <input
+                                                    value={option.optionText}
+                                                    onChange={(event) => updateDraftOption(draft.tempId, optionIndex, event.target.value)}
+                                                    placeholder={`Lựa chọn ${optionIndex + 1}`}
+                                                />
+                                            </label>
+                                        ))}
+                                    </div>
+
+                                    <textarea
+                                        className="aiq-explain-input"
+                                        value={draft.explanation}
+                                        onChange={(event) => updateDraft(draft.tempId, { explanation: event.target.value })}
+                                        rows="2"
+                                        placeholder="Giải thích ngắn cho đáp án đúng..."
+                                    />
+
+                                    {draftErrors[draft.tempId] && <div className="aiq-card-error">{draftErrors[draft.tempId]}</div>}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </form>
+
+                <div className="qform-actions aiq-footer">
+                    <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Đóng</button>
+                    <button type="button" className="qform-btn qform-btn--cancel" onClick={handleGenerate} disabled={!canGenerate}>
+                        Sinh lại
+                    </button>
+                    <button type="button" className="qform-btn qform-btn--save" onClick={handleSaveDrafts} disabled={saving || selectedCount === 0}>
+                        {saving ? 'Đang lưu...' : `Lưu câu đã chọn (${selectedCount})`}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 function QuestionBankPanel() {
     const [questions, setQuestions] = useState([]);
     const [categories, setCategories] = useState([]);
@@ -960,7 +1316,7 @@ function QuestionBankPanel() {
                 />
             )}
             {showAiForm && (
-                <AiQuestionModal
+                <AiQuestionModalV2
                     categories={categories}
                     onClose={() => setShowAiForm(false)}
                     onSaved={handleAiSaved}
@@ -1522,6 +1878,168 @@ function ProfilePanel() {
 }
 
 /* ════════════════ REPORT PANEL ════════════════ */
+function SecurityMetricCard({ label, value, hint, tone = 'default' }) {
+    return (
+        <div className={`teacher-security-card teacher-security-card--${tone}`}>
+            <span>{label}</span>
+            <strong>{value}</strong>
+            {hint && <small>{hint}</small>}
+        </div>
+    );
+}
+
+function SecurityReportSection({ report, loading, filter, setFilter, keyword, setKeyword, onOpenEvents }) {
+    const attempts = report?.attempts || [];
+    const summary = report?.summary || {};
+    const filteredAttempts = useMemo(() => {
+        const normalizedKeyword = keyword.trim().toLowerCase();
+        return attempts.filter((attempt) => {
+            const matchesLevel = filter === 'all' || attempt.violationLevel === filter;
+            const haystack = `${attempt.studentName || ''} ${attempt.studentEmail || ''}`.toLowerCase();
+            return matchesLevel && (!normalizedKeyword || haystack.includes(normalizedKeyword));
+        });
+    }, [attempts, filter, keyword]);
+
+    if (loading) {
+        return <TeacherState icon={Loader2} title="Đang tải báo cáo chống gian lận..." spinning />;
+    }
+
+    return (
+        <div className="teacher-security-section">
+            <div className="teacher-security-grid">
+                <SecurityMetricCard label="Tổng lượt nộp" value={summary.totalAttempts || 0} hint="Phiên đã hoàn thành" />
+                <SecurityMetricCard label="Có vi phạm" value={summary.attemptsWithViolations || 0} hint="Cần rà soát" tone="warning" />
+                <SecurityMetricCard label="Mức cao" value={summary.highCount || 0} hint="Ưu tiên kiểm tra" tone="danger" />
+                <SecurityMetricCard label="Tự nộp" value={summary.autoSubmittedCount || 0} hint="Hiện chưa tự động nộp" />
+            </div>
+
+            <div className="teacher-security-toolbar">
+                <label className="teacher-security-search">
+                    <Search size={15} />
+                    <input
+                        value={keyword}
+                        onChange={(event) => setKeyword(event.target.value)}
+                        placeholder="Tìm học viên hoặc email..."
+                    />
+                </label>
+                <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+                    <option value="all">Tất cả mức</option>
+                    <option value="none">Không có</option>
+                    <option value="low">Thấp</option>
+                    <option value="medium">Trung bình</option>
+                    <option value="high">Cao</option>
+                </select>
+            </div>
+
+            <div className="teacher-security-note">
+                Mức vi phạm được tính từ số lần rời tab, copy/paste/phím tắt, chuột phải và thoát toàn màn hình. Hệ thống chỉ cảnh báo, không tự động nộp bài trong giai đoạn này.
+            </div>
+
+            <div className="qbank-table-container teacher-security-table-wrap">
+                <table className="qbank-table teacher-security-table">
+                    <thead>
+                        <tr>
+                            <th>Học viên</th>
+                            <th>Điểm</th>
+                            <th>Thời gian</th>
+                            <th>Rời tab</th>
+                            <th>Copy</th>
+                            <th>Chuột phải</th>
+                            <th>Fullscreen</th>
+                            <th>Mức vi phạm</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filteredAttempts.map((attempt) => (
+                            <tr key={attempt.attemptId}>
+                                <td>
+                                    <strong>{attempt.studentName}</strong>
+                                    <small>{attempt.studentEmail}</small>
+                                </td>
+                                <td>{attempt.score}%</td>
+                                <td>{formatDuration(attempt.timeSpent)}</td>
+                                <td>{attempt.tabSwitchCount}</td>
+                                <td>{attempt.copyCount}</td>
+                                <td>{attempt.rightClickCount}</td>
+                                <td>{attempt.fullscreenExits}</td>
+                                <td><ViolationBadge level={attempt.violationLevel} /></td>
+                                <td style={{ textAlign: 'right' }}>
+                                    <button type="button" className="teacher-security-link" onClick={() => onOpenEvents(attempt)}>
+                                        <Eye size={14} />
+                                        Chi tiết
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                        {filteredAttempts.length === 0 && (
+                            <tr>
+                                <td colSpan="9">
+                                    <TeacherState icon={ShieldAlert} title="Chưa có dữ liệu phù hợp" description="Thử đổi bộ lọc hoặc chờ học viên nộp bài." />
+                                </td>
+                            </tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+function SecurityEventsModal({ detail, loading, onClose }) {
+    if (!detail) return null;
+    const attempt = detail.attempt || detail;
+    const events = detail.events || [];
+    const summary = attempt.securitySummary || {};
+
+    return (
+        <div className="qform-overlay">
+            <div className="qform-modal teacher-security-modal">
+                <div className="qform-modal__head">
+                    <div>
+                        <h2>Nhật ký chống gian lận</h2>
+                        <p>{attempt.studentName} • {attempt.studentEmail}</p>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Đóng">
+                        <X size={20} />
+                    </button>
+                </div>
+                <div className="qform-modal__body">
+                    <div className="teacher-security-modal-summary">
+                        <div><span>Điểm</span><strong>{attempt.score ?? '--'}%</strong></div>
+                        <div><span>Rời tab</span><strong>{summary.tabSwitchCount || 0}</strong></div>
+                        <div><span>Copy</span><strong>{summary.copyCount || 0}</strong></div>
+                        <div><span>Chuột phải</span><strong>{summary.rightClickCount || 0}</strong></div>
+                        <div><span>Fullscreen</span><strong>{summary.fullscreenExits || 0}</strong></div>
+                        <div><span>Mức</span><ViolationBadge level={attempt.violationLevel} /></div>
+                    </div>
+
+                    {loading ? (
+                        <TeacherState icon={Loader2} title="Đang tải timeline..." spinning />
+                    ) : events.length === 0 ? (
+                        <TeacherState icon={ShieldAlert} title="Chưa có sự kiện được ghi nhận" />
+                    ) : (
+                        <div className="teacher-security-timeline">
+                            {events.map((event) => (
+                                <div key={event.id}>
+                                    <span>{event.id}</span>
+                                    <div>
+                                        <strong>{securityEventLabel[event.eventType] || event.eventType}</strong>
+                                        <small>{formatDateTime(event.eventTime)}</small>
+                                        {event.metadata && Object.keys(event.metadata).length > 0 && (
+                                            <code>{JSON.stringify(event.metadata)}</code>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 function ReportPanel() {
     const [reports, setReports] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -1530,6 +2048,13 @@ function ReportPanel() {
     const [loadingAttempts, setLoadingAttempts] = useState(false);
     const [questionStats, setQuestionStats] = useState([]);
     const [loadingQuestionStats, setLoadingQuestionStats] = useState(false);
+    const [reportView, setReportView] = useState('results');
+    const [securityReport, setSecurityReport] = useState(null);
+    const [loadingSecurity, setLoadingSecurity] = useState(false);
+    const [securityFilter, setSecurityFilter] = useState('all');
+    const [securityKeyword, setSecurityKeyword] = useState('');
+    const [securityDetail, setSecurityDetail] = useState(null);
+    const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
 
     const reportSummary = useMemo(() => {
         const attemptsCount = reports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
@@ -1551,9 +2076,24 @@ function ReportPanel() {
             .finally(() => setLoading(false));
     }, []);
 
+    const loadSecurityReport = (quizId) => {
+        setLoadingSecurity(true);
+        api.getQuizSecurityReport(quizId)
+            .then(res => setSecurityReport(res))
+            .catch(e => {
+                setSecurityReport(null);
+                toast.error('Lỗi tải báo cáo chống gian lận: ' + e.message);
+            })
+            .finally(() => setLoadingSecurity(false));
+    };
+
     const loadAttempts = (quizId) => {
         setLoadingAttempts(true);
         setLoadingQuestionStats(true);
+        setReportView('results');
+        setSecurityFilter('all');
+        setSecurityKeyword('');
+        setSecurityDetail(null);
         api.getQuizAttempts(quizId)
             .then(res => setAttempts(res.data))
             .catch(e => toast.error(e.message))
@@ -1562,6 +2102,17 @@ function ReportPanel() {
             .then(res => setQuestionStats(res.data || []))
             .catch(() => setQuestionStats([]))
             .finally(() => setLoadingQuestionStats(false));
+        loadSecurityReport(quizId);
+    };
+
+    const openSecurityEvents = (attempt) => {
+        if (!selectedQuiz?.id || !attempt?.attemptId) return;
+        setSecurityDetail({ attempt, events: [] });
+        setLoadingSecurityDetail(true);
+        api.getQuizSecurityEvents(selectedQuiz.id, attempt.attemptId)
+            .then(res => setSecurityDetail(res))
+            .catch(e => toast.error(e.message))
+            .finally(() => setLoadingSecurityDetail(false));
     };
 
     if (loading) return <TeacherState icon={Loader2} title="Đang tải báo cáo..." spinning />;
@@ -1604,7 +2155,18 @@ function ReportPanel() {
                         <strong>{passRate}%</strong>
                     </div>
                 </div>
+
+                <div className="teacher-report-tabs">
+                    <button type="button" className={reportView === 'results' ? 'is-active' : ''} onClick={() => setReportView('results')}>
+                        Kết quả học viên
+                    </button>
+                    <button type="button" className={reportView === 'security' ? 'is-active' : ''} onClick={() => setReportView('security')}>
+                        <ShieldAlert size={15} />
+                        Chống gian lận
+                    </button>
+                </div>
                 
+                {reportView === 'results' ? (
                 <div className="teacher-report-detail">
                     <div className="qbank-table-container">
                     {loadingAttempts ? (
@@ -1618,6 +2180,7 @@ function ReportPanel() {
                                     <th>Điểm số</th>
                                     <th>Thời gian</th>
                                     <th>Kết quả</th>
+                                    <th>Vi phạm</th>
                                     <th>Nộp bài lúc</th>
                                 </tr>
                             </thead>
@@ -1633,10 +2196,11 @@ function ReportPanel() {
                                                 {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
                                             </span>
                                         </td>
+                                        <td><ViolationBadge level={a.violation_level} /></td>
                                         <td style={{ fontSize: 13, color: '#64748b' }}>{new Date(a.submitted_at).toLocaleString('vi-VN')}</td>
                                     </tr>
                                 ))}
-                                {attempts.length === 0 && <tr><td colSpan="6" style={{ textAlign: 'center', padding: 20 }}>Chưa có học viên nào nộp bài.</td></tr>}
+                                {attempts.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: 20 }}>Chưa có học viên nào nộp bài.</td></tr>}
                             </tbody>
                         </table>
                     )}
@@ -1666,6 +2230,22 @@ function ReportPanel() {
                         )}
                     </div>
                 </div>
+                ) : (
+                    <SecurityReportSection
+                        report={securityReport}
+                        loading={loadingSecurity}
+                        filter={securityFilter}
+                        setFilter={setSecurityFilter}
+                        keyword={securityKeyword}
+                        setKeyword={setSecurityKeyword}
+                        onOpenEvents={openSecurityEvents}
+                    />
+                )}
+                <SecurityEventsModal
+                    detail={securityDetail}
+                    loading={loadingSecurityDetail}
+                    onClose={() => setSecurityDetail(null)}
+                />
             </div>
         );
     }

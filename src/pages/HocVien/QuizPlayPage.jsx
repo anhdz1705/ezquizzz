@@ -33,6 +33,13 @@ function getQuestionTone(index, current, answers, flagged) {
     return '';
 }
 
+const securityLevelLabel = {
+    none: 'Không có',
+    low: 'Thấp',
+    medium: 'Trung bình',
+    high: 'Cao',
+};
+
 function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
 }
@@ -98,6 +105,7 @@ export default function QuizPlayPage() {
         fullscreenExits: 0,
     });
     const [securityNotice, setSecurityNotice] = useState('');
+    const [securityLevel, setSecurityLevel] = useState('none');
     const [fullscreenActive, setFullscreenActive] = useState(false);
     const [fullscreenError, setFullscreenError] = useState('');
 
@@ -138,6 +146,7 @@ export default function QuizPlayPage() {
                     maxTabSwitches: Number(security.maxTabSwitches || 5),
                     fullscreenMode: !!security.fullscreenMode,
                 });
+                setSecurityLevel('none');
             })
             .catch((err) => setError(err.message))
             .finally(() => setLoading(false));
@@ -205,14 +214,14 @@ export default function QuizPlayPage() {
         if (!attemptId || submittedRef.current) return;
 
         const now = Date.now();
-        if (now - (securityThrottleRef.current[eventType] || 0) < 900) return;
+        if (now - (securityThrottleRef.current[eventType] || 0) < 2000) return;
         securityThrottleRef.current[eventType] = now;
 
         setSecurityNotice(message);
         setSecurityCounts((currentCounts) => {
             const nextCounts = { ...currentCounts };
             if (eventType === 'tab_switch') nextCounts.tabSwitches += 1;
-            if (eventType === 'copy' || eventType === 'blocked_shortcut') nextCounts.copyCount += 1;
+            if (eventType === 'copy' || eventType === 'paste' || eventType === 'blocked_shortcut') nextCounts.copyCount += 1;
             if (eventType === 'right_click') nextCounts.rightClicks += 1;
             if (eventType === 'fullscreen_exit') nextCounts.fullscreenExits += 1;
 
@@ -227,6 +236,7 @@ export default function QuizPlayPage() {
 
         logQuizSecurityEvent({
             attemptId,
+            quizId: id,
             eventType,
             metadata: {
                 ...metadata,
@@ -235,17 +245,34 @@ export default function QuizPlayPage() {
             },
         })
             .then((result) => {
-                if (result?.counts) setSecurityCounts(result.counts);
+                if (result?.securitySummary) {
+                    setSecurityCounts({
+                        tabSwitches: result.securitySummary.tabSwitchCount,
+                        copyCount: result.securitySummary.copyCount,
+                        rightClicks: result.securitySummary.rightClickCount,
+                        fullscreenExits: result.securitySummary.fullscreenExits,
+                    });
+                    setSecurityLevel(result.securitySummary.violationLevel || 'none');
+                    if (result.securitySummary.warningMessage) {
+                        setSecurityNotice(result.securitySummary.warningMessage);
+                    }
+                } else if (result?.counts) {
+                    setSecurityCounts(result.counts);
+                }
             })
             .catch(() => {});
-    }, [attemptId, securitySettings.antiCheatEnabled, securitySettings.fullscreenMode, securitySettings.maxTabSwitches]);
+    }, [attemptId, id, securitySettings.antiCheatEnabled, securitySettings.fullscreenMode, securitySettings.maxTabSwitches]);
 
     useEffect(() => {
         if (!attemptId || loading) return;
 
-        const blockClipboard = (event) => {
+        const blockCopy = (event) => {
             event.preventDefault();
-            recordSecurityEvent('copy', 'Tính năng sao chép/dán đã bị chặn trong lúc làm bài.', { source: event.type });
+            recordSecurityEvent('copy', 'Tính năng sao chép đã bị chặn trong lúc làm bài.', { source: event.type });
+        };
+        const blockPaste = (event) => {
+            event.preventDefault();
+            recordSecurityEvent('paste', 'Tính năng dán nội dung đã bị chặn trong lúc làm bài.', { source: event.type });
         };
         const blockContextMenu = (event) => {
             event.preventDefault();
@@ -262,21 +289,27 @@ export default function QuizPlayPage() {
             if (!document.hidden) return;
             recordSecurityEvent('tab_switch', 'Hệ thống ghi nhận bạn vừa rời khỏi tab làm bài.', { hidden: true });
         };
+        const handleWindowBlur = () => {
+            if (document.hidden) return;
+            recordSecurityEvent('window_blur', 'Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.', { source: 'window_blur' });
+        };
 
-        document.addEventListener('copy', blockClipboard);
-        document.addEventListener('cut', blockClipboard);
-        document.addEventListener('paste', blockClipboard);
+        document.addEventListener('copy', blockCopy);
+        document.addEventListener('cut', blockCopy);
+        document.addEventListener('paste', blockPaste);
         document.addEventListener('contextmenu', blockContextMenu);
         document.addEventListener('keydown', blockShortcut, true);
         document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('blur', handleWindowBlur);
 
         return () => {
-            document.removeEventListener('copy', blockClipboard);
-            document.removeEventListener('cut', blockClipboard);
-            document.removeEventListener('paste', blockClipboard);
+            document.removeEventListener('copy', blockCopy);
+            document.removeEventListener('cut', blockCopy);
+            document.removeEventListener('paste', blockPaste);
             document.removeEventListener('contextmenu', blockContextMenu);
             document.removeEventListener('keydown', blockShortcut, true);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('blur', handleWindowBlur);
         };
     }, [attemptId, loading, recordSecurityEvent]);
 
@@ -326,9 +359,9 @@ export default function QuizPlayPage() {
     const isCriticalTime = timeLeft <= 20;
     const isFullscreenGateActive = securitySettings.fullscreenMode && !fullscreenActive && !submitting && !timeUp;
     const totalSecurityEvents = securityCounts.tabSwitches + securityCounts.copyCount + securityCounts.rightClicks + securityCounts.fullscreenExits;
-    const securityTone = securityCounts.tabSwitches >= securitySettings.maxTabSwitches || totalSecurityEvents >= 8
+    const securityTone = securityLevel === 'high' || securityCounts.tabSwitches >= securitySettings.maxTabSwitches || totalSecurityEvents >= 8
         ? 'is-error'
-        : totalSecurityEvents > 0 ? 'is-warning' : '';
+        : (securityLevel === 'medium' || totalSecurityEvents > 0) ? 'is-warning' : '';
 
     const saveNow = useCallback(async (questionIndex, optionId, isFlagged) => {
         if (!attemptId || !questions[questionIndex]) return;
@@ -619,6 +652,7 @@ export default function QuizPlayPage() {
                             <ShieldAlert size={16} />
                             <strong>Giám sát phiên thi</strong>
                         </div>
+                        <span>Mức vi phạm: {securityLevelLabel[securityLevel] || securityLevelLabel.none}</span>
                         <span>Rời tab: {securityCounts.tabSwitches}/{securitySettings.maxTabSwitches}</span>
                         <span>Copy/shortcut: {securityCounts.copyCount}</span>
                         <span>Chuột phải: {securityCounts.rightClicks}</span>

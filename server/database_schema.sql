@@ -310,6 +310,8 @@ CREATE TABLE attempt_answers (
 CREATE TABLE exam_sessions (
     id                INT AUTO_INCREMENT PRIMARY KEY,
     attempt_id        INT NOT NULL UNIQUE,
+    quiz_id           INT DEFAULT NULL,
+    student_id        INT DEFAULT NULL,
     tab_switch_count  INT NOT NULL DEFAULT 0,
     copy_count        INT NOT NULL DEFAULT 0,
     right_click_count INT NOT NULL DEFAULT 0,
@@ -319,6 +321,8 @@ CREATE TABLE exam_sessions (
     log_data          JSON DEFAULT NULL,
     created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_exam_sessions_quiz (quiz_id),
+    INDEX idx_exam_sessions_student (student_id),
     FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -384,7 +388,27 @@ CREATE TABLE activity_logs (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 19. AI_FEEDBACKS
+-- 19. AI_QUESTION_GENERATIONS
+CREATE TABLE ai_question_generations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    teacher_id INT NOT NULL,
+    category_id INT NULL,
+    topic VARCHAR(255),
+    difficulty VARCHAR(20),
+    question_count INT,
+    provider VARCHAR(50),
+    model VARCHAR(100),
+    input_length INT,
+    generated_count INT,
+    status ENUM('success', 'fallback', 'failed') DEFAULT 'success',
+    error_message TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_aiq_teacher (teacher_id),
+    INDEX idx_aiq_category (category_id),
+    INDEX idx_aiq_created (created_at)
+) ENGINE=InnoDB;
+
+-- 20. AI_FEEDBACKS
 CREATE TABLE ai_feedbacks (
     id               INT AUTO_INCREMENT PRIMARY KEY,
     user_id          INT NOT NULL,

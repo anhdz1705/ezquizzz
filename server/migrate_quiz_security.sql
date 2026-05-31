@@ -51,6 +51,8 @@ DEALLOCATE PREPARE stmt;
 CREATE TABLE IF NOT EXISTS exam_sessions (
     id                INT AUTO_INCREMENT PRIMARY KEY,
     attempt_id        INT NOT NULL UNIQUE,
+    quiz_id           INT DEFAULT NULL,
+    student_id        INT DEFAULT NULL,
     tab_switch_count  INT NOT NULL DEFAULT 0,
     copy_count        INT NOT NULL DEFAULT 0,
     right_click_count INT NOT NULL DEFAULT 0,
@@ -60,5 +62,7 @@ CREATE TABLE IF NOT EXISTS exam_sessions (
     log_data          JSON DEFAULT NULL,
     created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_exam_sessions_quiz (quiz_id),
+    INDEX idx_exam_sessions_student (student_id),
     FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

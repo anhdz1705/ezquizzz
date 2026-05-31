@@ -4,6 +4,9 @@ const cors = require('cors');
 const path = require('path');
 const authRoutes = require('./routes/authRoutes');
 const teacherRequestRoutes = require('./routes/teacherRequestRoutes');
+const institutionRoutes = require('./routes/institutionRoutes');
+const contactRoutes = require('./routes/contactRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const studentDashboardRoutes = require('./routes/studentDashboardRoutes');
 const teacherRoutes = require('./routes/teacherRoutes');
@@ -25,6 +28,9 @@ app.get('/api', (req, res) => {
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/teacher-requests', teacherRequestRoutes);
+app.use('/api/institutions', institutionRoutes);
+app.use('/api/contact', contactRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/student-dashboard', studentDashboardRoutes);
 app.use('/api/teacher', teacherRoutes);

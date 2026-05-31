@@ -83,10 +83,10 @@ export default function ForgotPasswordPage() {
             fontFamily: "'Inter', sans-serif", background: 'linear-gradient(180deg, #F6F8FF 0%, #FFFFFF 100%)',
             padding: '20px'
         }}>
-            <div style={{ width: '100%', maxWidth: 440 }}>
+            <div style={{ width: '100%', maxWidth: 460, display: 'grid', gap: 22 }}>
                 <Link to="/login" style={{
                     display: 'inline-flex', alignItems: 'center', gap: 8, color: '#64748b',
-                    fontSize: 14, fontWeight: 500, textDecoration: 'none', marginBottom: 32,
+                    fontSize: 14, fontWeight: 500, textDecoration: 'none', justifySelf: 'start',
                     transition: 'color 0.2s'
                 }}
                     onMouseEnter={e => e.currentTarget.style.color = '#3E65FE'}
@@ -96,16 +96,22 @@ export default function ForgotPasswordPage() {
                     Quay lại đăng nhập
                 </Link>
 
-                <div style={{ marginBottom: 32 }}>
+                <div style={{
+                    display: 'grid',
+                    justifyItems: 'center',
+                    gap: 14,
+                    textAlign: 'center',
+                    margin: '0 auto 6px',
+                    maxWidth: 430,
+                }}>
                     <div style={{
                         width: 56, height: 56, borderRadius: '16px', background: 'rgba(62, 101, 254, 0.1)',
                         color: '#3E65FE', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        marginBottom: 20
                     }}>
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
                     </div>
-                    <h1 style={{ fontSize: 28, fontWeight: 800, color: '#1a1a2e', margin: '0 0 12px' }}>Quên mật khẩu?</h1>
-                    <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.6 }}>Nhập email đã đăng ký, chúng tôi sẽ gửi liên kết đặt lại mật khẩu cho bạn</p>
+                    <h1 style={{ fontSize: 28, fontWeight: 800, color: '#1a1a2e', margin: 0 }}>Quên mật khẩu?</h1>
+                    <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.6, margin: 0 }}>Nhập email đã đăng ký, chúng tôi sẽ gửi liên kết đặt lại mật khẩu cho bạn</p>
                 </div>
 
                 <div style={{

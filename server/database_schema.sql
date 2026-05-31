@@ -1,6 +1,6 @@
 -- ============================================================
--- EZQuiz Database Schema v2.0
--- DROP & CREATE — English ENUMs — 18 Tables
+-- EZQuiz Database Schema v2.1
+-- DROP & CREATE — English ENUMs — 21 Tables
 -- ============================================================
 
 DROP DATABASE IF EXISTS ezquizz;
@@ -56,27 +56,115 @@ CREATE TABLE teacher_profiles (
 
 -- 4. TEACHER_REQUESTS
 CREATE TABLE teacher_requests (
-    id           INT AUTO_INCREMENT PRIMARY KEY,
-    user_id      INT DEFAULT NULL,
-    full_name    VARCHAR(255) NOT NULL,
-    email        VARCHAR(255) NOT NULL,
-    phone        VARCHAR(20) DEFAULT NULL,
-    institution  VARCHAR(255) NOT NULL,
-    department   VARCHAR(255) NOT NULL,
-    title        VARCHAR(255) NOT NULL,
-    employee_id  VARCHAR(100) DEFAULT NULL,
-    reason       TEXT DEFAULT NULL,
-    status       ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-    review_note  TEXT DEFAULT NULL,
-    reviewed_by  INT DEFAULT NULL,
-    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    reviewed_at  TIMESTAMP NULL DEFAULT NULL,
+    id                  INT AUTO_INCREMENT PRIMARY KEY,
+    user_id             INT DEFAULT NULL,
+    full_name           VARCHAR(255) NOT NULL,
+    email               VARCHAR(255) NOT NULL,
+    work_email          VARCHAR(255) DEFAULT NULL,
+    phone               VARCHAR(20) DEFAULT NULL,
+    institution         VARCHAR(255) NOT NULL,
+    institution_id      INT DEFAULT NULL,
+    institution_name_snapshot VARCHAR(255) DEFAULT NULL,
+    institution_domain_snapshot VARCHAR(255) DEFAULT NULL,
+    department          VARCHAR(255) NOT NULL,
+    title               VARCHAR(255) NOT NULL,
+    academic_degree     VARCHAR(100) DEFAULT NULL,
+    position            VARCHAR(100) DEFAULT NULL,
+    teaching_fields     VARCHAR(500) DEFAULT NULL,
+    employee_id         VARCHAR(100) DEFAULT NULL,
+    teacher_code        VARCHAR(100) DEFAULT NULL,
+    institution_domain  VARCHAR(255) DEFAULT NULL,
+    email_verified      BOOLEAN NOT NULL DEFAULT FALSE,
+    verification_score  INT NOT NULL DEFAULT 0,
+    verification_level  ENUM('high','medium','low') NOT NULL DEFAULT 'low',
+    public_profile_url  VARCHAR(500) DEFAULT NULL,
+    evidence_file_url   VARCHAR(500) DEFAULT NULL,
+    reason              TEXT DEFAULT NULL,
+    commitment_accepted BOOLEAN NOT NULL DEFAULT FALSE,
+    status              ENUM('pending','under_review','need_more_info','approved','rejected') NOT NULL DEFAULT 'pending',
+    review_note         TEXT DEFAULT NULL,
+    admin_note          TEXT DEFAULT NULL,
+    reviewed_by         INT DEFAULT NULL,
+    submitted_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at         TIMESTAMP NULL DEFAULT NULL,
+    created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_tr_status (status),
     INDEX idx_tr_email (email),
+    INDEX idx_tr_work_email (work_email),
+    INDEX idx_tr_institution_id (institution_id),
+    INDEX idx_tr_verification_level (verification_level),
     FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 5. QUIZ_CATEGORIES
+-- 5. TEACHER_EMAIL_VERIFICATIONS
+CREATE TABLE teacher_email_verifications (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    email      VARCHAR(255) NOT NULL,
+    code       VARCHAR(255) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    verified   BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_tev_email (email),
+    INDEX idx_tev_expires (expires_at)
+) ENGINE=InnoDB;
+
+-- 6. INSTITUTION_DOMAINS
+CREATE TABLE institution_domains (
+    id               INT AUTO_INCREMENT PRIMARY KEY,
+    institution_name VARCHAR(255) NOT NULL,
+    domain           VARCHAR(255) NOT NULL UNIQUE,
+    status           ENUM('active','inactive') NOT NULL DEFAULT 'active',
+    created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_institution_domains_status (status)
+) ENGINE=InnoDB;
+
+-- 7. EDUCATION_INSTITUTIONS
+CREATE TABLE education_institutions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    short_name VARCHAR(100),
+    institution_code VARCHAR(50),
+    type ENUM('university', 'college', 'academy', 'institute', 'other') DEFAULT 'university',
+    province VARCHAR(100),
+    website VARCHAR(255),
+    email_domain VARCHAR(255) NULL,
+    status ENUM('active', 'inactive', 'pending', 'rejected') DEFAULT 'active',
+    source VARCHAR(255),
+    suggested_by_name VARCHAR(255) NULL,
+    suggested_by_email VARCHAR(255) NULL,
+    admin_note TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_education_institutions_name (name),
+    INDEX idx_education_status (status),
+    INDEX idx_education_type (type),
+    INDEX idx_education_province (province),
+    INDEX idx_education_domain (email_domain)
+) ENGINE=InnoDB;
+
+-- 8. CONTACT_MESSAGES
+CREATE TABLE contact_messages (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    full_name    VARCHAR(255) NOT NULL,
+    email        VARCHAR(255) NOT NULL,
+    phone        VARCHAR(20) DEFAULT NULL,
+    organization VARCHAR(255) DEFAULT NULL,
+    role         VARCHAR(100) DEFAULT NULL,
+    subject      VARCHAR(255) NOT NULL,
+    message      TEXT NOT NULL,
+    status       ENUM('new','in_progress','resolved','archived') NOT NULL DEFAULT 'new',
+    source       VARCHAR(50) NOT NULL DEFAULT 'website',
+    ip_address   VARCHAR(45) DEFAULT NULL,
+    user_agent   VARCHAR(500) DEFAULT NULL,
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_contact_email (email),
+    INDEX idx_contact_status (status),
+    INDEX idx_contact_created (created_at)
+) ENGINE=InnoDB;
+
+-- 6. QUIZ_CATEGORIES
 CREATE TABLE quiz_categories (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     slug        VARCHAR(50) NOT NULL UNIQUE,
@@ -84,16 +172,20 @@ CREATE TABLE quiz_categories (
     description TEXT DEFAULT NULL,
     icon        VARCHAR(50) DEFAULT NULL,
     color       VARCHAR(20) NOT NULL DEFAULT '#2563eb',
+    scope       ENUM('system','teacher') NOT NULL DEFAULT 'system',
+    created_by  INT DEFAULT NULL,
     parent_id   INT DEFAULT NULL,
     sort_order  INT NOT NULL DEFAULT 0,
     is_active   BOOLEAN NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_cat_slug (slug),
+    INDEX idx_cat_scope (scope, created_by),
     INDEX idx_cat_parent (parent_id),
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (parent_id) REFERENCES quiz_categories(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 6. QUESTIONS
+-- 7. QUESTIONS
 CREATE TABLE questions (
     id           INT AUTO_INCREMENT PRIMARY KEY,
     content      TEXT NOT NULL,
@@ -113,7 +205,7 @@ CREATE TABLE questions (
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 7. QUESTION_OPTIONS
+-- 8. QUESTION_OPTIONS
 CREATE TABLE question_options (
     id           INT AUTO_INCREMENT PRIMARY KEY,
     question_id  INT NOT NULL,
@@ -124,7 +216,7 @@ CREATE TABLE question_options (
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 8. QUIZZES
+-- 9. QUIZZES
 CREATE TABLE quizzes (
     id              INT AUTO_INCREMENT PRIMARY KEY,
     title           VARCHAR(255) NOT NULL,
@@ -146,7 +238,7 @@ CREATE TABLE quizzes (
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 9. QUIZ_QUESTIONS (many-to-many)
+-- 10. QUIZ_QUESTIONS (many-to-many)
 CREATE TABLE quiz_questions (
     id           INT AUTO_INCREMENT PRIMARY KEY,
     quiz_id      INT NOT NULL,
@@ -160,7 +252,7 @@ CREATE TABLE quiz_questions (
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 10. QUIZ_SETTINGS
+-- 11. QUIZ_SETTINGS
 CREATE TABLE quiz_settings (
     quiz_id            INT PRIMARY KEY,
     open_at            DATETIME DEFAULT NULL,
@@ -176,7 +268,7 @@ CREATE TABLE quiz_settings (
     FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 11. QUIZ_ATTEMPTS
+-- 12. QUIZ_ATTEMPTS
 CREATE TABLE quiz_attempts (
     id                 INT AUTO_INCREMENT PRIMARY KEY,
     user_id            INT NOT NULL,
@@ -197,7 +289,7 @@ CREATE TABLE quiz_attempts (
     FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 12. ATTEMPT_ANSWERS
+-- 13. ATTEMPT_ANSWERS
 CREATE TABLE attempt_answers (
     id                 INT AUTO_INCREMENT PRIMARY KEY,
     attempt_id         INT NOT NULL,
@@ -214,7 +306,7 @@ CREATE TABLE attempt_answers (
     FOREIGN KEY (selected_option_id) REFERENCES question_options(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 13. EXAM_SESSIONS (anti-cheat)
+-- 14. EXAM_SESSIONS (anti-cheat)
 CREATE TABLE exam_sessions (
     id                INT AUTO_INCREMENT PRIMARY KEY,
     attempt_id        INT NOT NULL UNIQUE,
@@ -230,7 +322,7 @@ CREATE TABLE exam_sessions (
     FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 14. QUESTION_REPORTS
+-- 15. QUESTION_REPORTS
 CREATE TABLE question_reports (
     id            INT AUTO_INCREMENT PRIMARY KEY,
     question_id   INT NOT NULL,
@@ -249,7 +341,7 @@ CREATE TABLE question_reports (
     FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 15. BOOKMARKS
+-- 16. BOOKMARKS
 CREATE TABLE bookmarks (
     id         INT AUTO_INCREMENT PRIMARY KEY,
     user_id    INT NOT NULL,
@@ -260,7 +352,7 @@ CREATE TABLE bookmarks (
     FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 16. NOTIFICATIONS
+-- 17. NOTIFICATIONS
 CREATE TABLE notifications (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     user_id     INT NOT NULL,
@@ -275,7 +367,7 @@ CREATE TABLE notifications (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 17. ACTIVITY_LOGS
+-- 18. ACTIVITY_LOGS
 CREATE TABLE activity_logs (
     id           INT AUTO_INCREMENT PRIMARY KEY,
     user_id      INT DEFAULT NULL,
@@ -292,7 +384,7 @@ CREATE TABLE activity_logs (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 18. AI_FEEDBACKS
+-- 19. AI_FEEDBACKS
 CREATE TABLE ai_feedbacks (
     id               INT AUTO_INCREMENT PRIMARY KEY,
     user_id          INT NOT NULL,
@@ -322,6 +414,16 @@ INSERT INTO users (name, email, password, role, status) VALUES
 
 INSERT INTO teacher_profiles (user_id, institution, department, title) VALUES
 ((SELECT id FROM users WHERE email='minh@university.edu.vn'), 'ĐH Kiến trúc Đà Nẵng', 'Khoa CNTT', 'Giảng viên');
+
+INSERT INTO institution_domains (institution_name, domain, status) VALUES
+('Đại học Bách khoa Hà Nội', 'hust.edu.vn', 'active'),
+('Đại học Bách khoa Đà Nẵng', 'dut.udn.vn', 'active'),
+('Đại học Việt - Hàn', 'vku.udn.vn', 'active'),
+('Đại học Công nghệ Thông tin', 'uit.edu.vn', 'active'),
+('Học viện Công nghệ Bưu chính Viễn thông', 'ptit.edu.vn', 'active'),
+('Đại học Sư phạm Kỹ thuật TP.HCM', 'hcmute.edu.vn', 'active'),
+('Đại học Sư phạm Đà Nẵng', 'ued.udn.vn', 'active'),
+('Đại học Ngoại ngữ Đà Nẵng', 'ufl.udn.vn', 'active');
 
 INSERT INTO student_profiles (user_id, phone, school, major, bio, join_date) VALUES
 ((SELECT id FROM users WHERE email='student@ezquizzz.vn'), '0905123456', 'ĐH Kiến trúc Đà Nẵng', 'Công nghệ thông tin', 'Học viên luyện tập bài kiểm tra nền tảng.', '2025-09-15');

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 
 import { useState, useEffect, useRef } from 'react';
+import PublicFooter from '../../components/PublicFooter';
 
 
 
@@ -792,67 +793,7 @@ export default function FeaturesPage() {
 
 
 
-            {/* -------- FOOTER -------- */}
-
-            <footer style={{ background: '#0f172a', color: '#fff', padding: '44px 0 0' }}>
-
-                <div style={{ maxWidth: 1140, margin: '0 auto', padding: '0 24px' }}>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 32, paddingBottom: 28 }}>
-
-                        <div>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-
-                                <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg,#3E65FE,#D23CFF)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: 14 }}>Q</div>
-
-                                <span style={{ fontSize: 17, fontWeight: 700 }}>Quizz<span style={{ color: '#818cf8' }}>Online</span></span>
-
-                            </div>
-
-                            <p style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.7 }}>Nền tảng thi trắc nghiệm online hàng đầu Việt Nam.</p>
-
-                        </div>
-
-                        {[
-
-                            { title: 'Sản phẩm', links: ['Tính năng', 'Bảng giá', 'Đăng ký'] },
-
-                            { title: 'Hỗ trợ', links: ['Liên hệ', 'FAQ', 'Tin tức'] },
-
-                            { title: 'Pháp lý', links: ['Điều khoản', 'Bảo mật'] },
-
-                        ].map((col, i) => (
-
-                            <div key={i}>
-
-                                <h4 style={{ fontSize: 13, fontWeight: 700, color: '#e2e8f0', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col.title}</h4>
-
-                                {col.links.map((l, j) => (
-
-                                    <div key={j} style={{ fontSize: 13, color: '#64748b', marginBottom: 8, cursor: 'pointer', transition: 'color 0.15s' }}
-
-                                        onMouseEnter={e => e.currentTarget.style.color = '#c7d2fe'}
-
-                                        onMouseLeave={e => e.currentTarget.style.color = '#64748b'}>{l}</div>
-
-                                ))}
-
-                            </div>
-
-                        ))}
-
-                    </div>
-
-                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', padding: '16px 0', textAlign: 'center', fontSize: 12, color: '#475569' }}>
-
-                        © 2026 QuizzOnline. All rights reserved.
-
-                    </div>
-
-                </div>
-
-            </footer>
+            <PublicFooter />
 
         </div>
 

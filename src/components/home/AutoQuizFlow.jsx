@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     BookOpen,
     BrainCircuit,
+    Check,
     CheckCircle2,
     FileQuestion,
     Grip,
@@ -100,11 +101,17 @@ const edges = [
     { id: 'lesson-analysis', source: 'lesson', target: 'analysis', tone: 'blue' },
     { id: 'image-analysis', source: 'image', target: 'analysis', tone: 'blue' },
     { id: 'prompt-analysis', source: 'prompt', target: 'analysis', tone: 'amber' },
-    { id: 'analysis-generate', source: 'analysis', target: 'generate', tone: 'cyan', dashed: true },
-    { id: 'generate-review', source: 'generate', target: 'review', tone: 'blue', dashed: true },
+    { id: 'analysis-generate', source: 'analysis', target: 'generate', tone: 'cyan' },
+    { id: 'generate-review', source: 'generate', target: 'review', tone: 'blue' },
 ];
 
-const nodeOrder = initialNodes.map((node) => node.id);
+const sourceNodeIds = initialNodes.filter((node) => node.step === 1).map((node) => node.id);
+const sharedFlowNodeIds = ['analysis', 'generate', 'review'];
+const flowStageCount = sharedFlowNodeIds.length + 1;
+
+function getRunNodeIds(sourceIndex) {
+    return [sourceNodeIds[sourceIndex], ...sharedFlowNodeIds];
+}
 
 function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
@@ -144,7 +151,7 @@ function getEdgePath(source, target) {
 
 function StatusPill({ node, isActive }) {
     if (node.status === 'done' && !isActive) {
-        return <span className="aqf-status aqf-status--done"><CheckCircle2 size={12} /></span>;
+        return <span className="aqf-status aqf-status--done"><Check size={16} strokeWidth={3} /></span>;
     }
 
     if (isActive || node.status === 'processing') {
@@ -193,22 +200,53 @@ export default function AutoQuizFlow() {
     const dragRef = useRef(null);
     const resumeTimerRef = useRef(null);
     const [nodes, setNodes] = useState(initialNodes);
-    const [activeIndex, setActiveIndex] = useState(4);
+    const [flowRun, setFlowRun] = useState({ sourceIndex: 2, stageIndex: 1 });
     const [paused, setPaused] = useState(false);
     const [scale, setScale] = useState(1);
+    const currentRunNodeIds = useMemo(() => getRunNodeIds(flowRun.sourceIndex), [flowRun.sourceIndex]);
+    const activeNodeId = currentRunNodeIds[flowRun.stageIndex];
+
+    const displayNodes = useMemo(() => {
+        return nodes.map((node) => {
+            const runIndex = currentRunNodeIds.indexOf(node.id);
+
+            if (runIndex === -1) {
+                return { ...node, status: 'ready' };
+            }
+
+            if (runIndex < flowRun.stageIndex) {
+                return { ...node, status: 'done' };
+            }
+
+            if (runIndex === flowRun.stageIndex) {
+                return { ...node, status: 'processing' };
+            }
+
+            return { ...node, status: 'ready' };
+        });
+    }, [currentRunNodeIds, flowRun.stageIndex, nodes]);
 
     const nodeMap = useMemo(() => {
-        return nodes.reduce((map, node) => {
+        return displayNodes.reduce((map, node) => {
             map[node.id] = node;
             return map;
         }, {});
-    }, [nodes]);
+    }, [displayNodes]);
 
     useEffect(() => {
         if (paused) return undefined;
 
         const timer = setInterval(() => {
-            setActiveIndex((current) => (current + 1) % nodeOrder.length);
+            setFlowRun((current) => {
+                if (current.stageIndex < flowStageCount) {
+                    return { ...current, stageIndex: current.stageIndex + 1 };
+                }
+
+                return {
+                    sourceIndex: (current.sourceIndex + 1) % sourceNodeIds.length,
+                    stageIndex: 0,
+                };
+            });
         }, 1650);
 
         return () => clearInterval(timer);
@@ -274,7 +312,15 @@ export default function AutoQuizFlow() {
 
         clearTimeout(resumeTimerRef.current);
         setPaused(true);
-        setActiveIndex(nodeOrder.indexOf(node.id));
+        if (sourceNodeIds.includes(node.id)) {
+            setFlowRun({ sourceIndex: sourceNodeIds.indexOf(node.id), stageIndex: 0 });
+        } else {
+            const sharedIndex = sharedFlowNodeIds.indexOf(node.id);
+
+            if (sharedIndex !== -1) {
+                setFlowRun((current) => ({ ...current, stageIndex: sharedIndex + 1 }));
+            }
+        }
         event.currentTarget.setPointerCapture?.(event.pointerId);
 
         const scale = rect.width / CANVAS.width;
@@ -284,8 +330,6 @@ export default function AutoQuizFlow() {
             offsetY: (event.clientY - rect.top) / scale - node.y,
         };
     };
-
-    const activeNodeId = nodeOrder[activeIndex];
 
     return (
         <section className="aqf-section">
@@ -303,18 +347,23 @@ export default function AutoQuizFlow() {
                             {edges.map((edge) => {
                                 const source = nodeMap[edge.source];
                                 const target = nodeMap[edge.target];
-                                const isActive = edge.source === activeNodeId || edge.target === activeNodeId;
+                                const sourceRunIndex = currentRunNodeIds.indexOf(edge.source);
+                                const targetRunIndex = currentRunNodeIds.indexOf(edge.target);
+                                const isCurrentRunEdge = sourceRunIndex !== -1 && targetRunIndex === sourceRunIndex + 1;
+                                const activeEdgeIndex = flowRun.stageIndex === 0 ? 0 : flowRun.stageIndex - 1;
+                                const isActive = Boolean(activeNodeId) && isCurrentRunEdge && sourceRunIndex === activeEdgeIndex;
+
                                 return (
                                     <path
                                         key={edge.id}
-                                        className={`aqf-edge aqf-edge--${edge.tone} ${edge.dashed ? 'is-dashed' : ''} ${isActive ? 'is-active' : ''}`}
+                                        className={`aqf-edge aqf-edge--${edge.tone} ${isActive ? 'is-dashed is-active' : ''}`}
                                         d={getEdgePath(source, target)}
                                     />
                                 );
                             })}
                         </svg>
 
-                        {nodes.map((node) => (
+                        {displayNodes.map((node) => (
                             <FlowNode
                                 key={node.id}
                                 node={node}

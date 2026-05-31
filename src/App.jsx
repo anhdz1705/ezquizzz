@@ -1,13 +1,19 @@
 ﻿import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { lazy, Suspense, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Navbar from './components/Navbar';
+import FloatingSupportWidget from './components/FloatingSupportWidget';
 
 /* —— Pages —————————————————————————————————————————— */
 // Public
 import TrangChu from './pages/Public/TrangChu';
 import FeaturesPage from './pages/Public/FeaturesPage';
+import PricingPage from './pages/Public/PricingPage';
+import ContactPage from './pages/Public/ContactPage';
+import FAQPage from './pages/Public/FAQPage';
 // Đăng nhập
 import LoginPage from './pages/DangNhap/LoginPage';
 import TeacherLoginPage from './pages/DangNhap/TeacherLoginPage';
@@ -15,6 +21,7 @@ import AdminLoginPage from './pages/DangNhap/AdminLoginPage';
 // Đăng ký
 import RegisterPage from './pages/DangKy/RegisterPage';
 import TeacherRegisterPage from './pages/DangKy/TeacherRegisterPage';
+import TeacherRequestStatusPage from './pages/DangKy/TeacherRequestStatusPage';
 // Quên mật khẩu
 import ForgotPasswordPage from './pages/QuenMatKhau/ForgotPasswordPage';
 import ResetPasswordPage from './pages/QuenMatKhau/ResetPasswordPage';
@@ -25,11 +32,11 @@ import QuizPlayPage from './pages/HocVien/QuizPlayPage';
 import ResultPage from './pages/HocVien/ResultPage';
 import ReviewPage from './pages/HocVien/ReviewPage';
 import ProfilePage from './pages/HocVien/ProfilePage';
-// Giảng viên
-import TeacherDashboard from './pages/GiangVien/TeacherDashboard';
 // Admin
 import AdminDashboard from './pages/Admin/AdminDashboard';
 import AdminTeacherRequests from './pages/Admin/AdminTeacherRequests';
+
+const TeacherDashboard = lazy(() => import('./pages/GiangVien/TeacherDashboard'));
 
 /* —— Route Guards ——————————————————————————————— */
 
@@ -83,6 +90,29 @@ function AdminGuestRoute({ children }) {
   return children;
 }
 
+function ScrollToHash() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    if (!hash) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+
+    return () => clearTimeout(timer);
+  }, [pathname, hash]);
+
+  return null;
+}
+
+function RouteLoader() {
+  return <div style={{ padding: 40, color: '#64748b', fontWeight: 700 }}>Đang tải giao diện...</div>;
+}
+
 /* —— App Routes ——————————————————————————————————— */
 
 function AppRoutes() {
@@ -91,6 +121,9 @@ function AppRoutes() {
       {/* Public */}
       <Route path="/" element={<GuestRoute><TrangChu /></GuestRoute>} />
       <Route path="/features" element={<FeaturesPage />} />
+      <Route path="/pricing" element={<PricingPage />} />
+      <Route path="/faq" element={<FAQPage />} />
+      <Route path="/contact" element={<ContactPage />} />
 
       {/* Đăng nhập */}
       <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
@@ -100,6 +133,7 @@ function AppRoutes() {
       {/* Đăng ký */}
       <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
       <Route path="/teacher/register" element={<TeacherRegisterPage />} />
+      <Route path="/teacher-request/status" element={<TeacherRequestStatusPage />} />
 
       {/* Quên mật khẩu */}
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -114,10 +148,11 @@ function AppRoutes() {
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
       {/* Giảng viên */}
-      <Route path="/teacher/dashboard" element={<TeacherRoute><TeacherDashboard /></TeacherRoute>} />
+      <Route path="/teacher/dashboard" element={<TeacherRoute><Suspense fallback={<RouteLoader />}><TeacherDashboard /></Suspense></TeacherRoute>} />
 
       {/* Admin */}
       <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+      <Route path="/admin/institutions" element={<AdminRoute><AdminDashboard initialTab="institutions" /></AdminRoute>} />
       <Route path="/admin/teacher-requests" element={<AdminRoute><AdminTeacherRequests /></AdminRoute>} />
 
       {/* Catch-all */}
@@ -130,9 +165,11 @@ function App() {
   return (
     <AuthProvider>
       <Router>
+        <ScrollToHash />
         <div className="min-h-screen bg-surface-secondary">
           <Navbar />
           <AppRoutes />
+          <FloatingSupportWidget />
         </div>
         <ToastContainer 
           position="top-right"

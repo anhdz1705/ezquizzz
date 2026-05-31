@@ -1,9 +1,12 @@
 import Joi from 'joi';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
+import { AlertTriangle, BarChart3, ClipboardList, Copy, Eye, FileSpreadsheet, Loader2, Sparkles, Target, TrendingUp, UploadCloud, Users } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { toBackendUrl } from '../../services/apiConfig';
 import * as api from '../../services/teacherService';
+import TeacherQuizWizard from './TeacherQuizWizard';
 import './TeacherDashboard.css';
 
 const tabs = [
@@ -51,6 +54,202 @@ function NavIcon({ d }) {
             <svg viewBox="0 0 24 24"><path d={d} /></svg>
         </span>
     );
+}
+
+function TeacherState({ icon: Icon = Loader2, title, description, tone = 'neutral', spinning = false }) {
+    return (
+        <div className={`teacher-state teacher-state--${tone}`}>
+            <Icon size={28} className={spinning ? 'teacher-spin' : ''} />
+            <strong>{title}</strong>
+            {description && <span>{description}</span>}
+        </div>
+    );
+}
+
+function removeVietnameseMarks(value = '') {
+    return String(value)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D');
+}
+
+function normalizeImportKey(value = '') {
+    return removeVietnameseMarks(value)
+        .replace(/^\uFEFF/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+}
+
+function countDelimiter(line, delimiter) {
+    let count = 0;
+    let quoted = false;
+
+    for (let i = 0; i < line.length; i += 1) {
+        const char = line[i];
+        const next = line[i + 1];
+        if (char === '"' && quoted && next === '"') {
+            i += 1;
+        } else if (char === '"') {
+            quoted = !quoted;
+        } else if (char === delimiter && !quoted) {
+            count += 1;
+        }
+    }
+
+    return count;
+}
+
+function detectCsvDelimiter(lines = []) {
+    const sample = lines.slice(0, 5).join('\n');
+    const candidates = [',', ';', '\t'];
+    return candidates
+        .map((delimiter) => ({ delimiter, count: countDelimiter(sample, delimiter) }))
+        .sort((a, b) => b.count - a.count)[0]?.delimiter || ',';
+}
+
+function parseCsvLine(line, delimiter = ',') {
+    const cells = [];
+    let current = '';
+    let quoted = false;
+
+    for (let i = 0; i < line.length; i += 1) {
+        const char = line[i];
+        const next = line[i + 1];
+        if (char === '"' && quoted && next === '"') {
+            current += '"';
+            i += 1;
+        } else if (char === '"') {
+            quoted = !quoted;
+        } else if (char === delimiter && !quoted) {
+            cells.push(current.trim());
+            current = '';
+        } else {
+            current += char;
+        }
+    }
+
+    cells.push(current.trim());
+    return cells.map((cell, index) => (index === 0 ? cell.replace(/^\uFEFF/, '') : cell));
+}
+
+function getCorrectOptionIndexes(rawValue) {
+    const tokens = String(rawValue || '1').split(/[|;,\s]+/).map((item) => item.trim().toUpperCase()).filter(Boolean);
+    const indexes = tokens
+        .map((token) => {
+            if (/^[A-H]$/.test(token)) return token.charCodeAt(0) - 65;
+            const numeric = Number(token);
+            return Number.isFinite(numeric) ? numeric - 1 : -1;
+        })
+        .filter((index) => index >= 0);
+
+    return indexes.length ? indexes : [0];
+}
+
+const importHeaderAliases = {
+    content: ['content', 'question', 'question_text', 'question_content', 'noi_dung', 'cau_hoi', 'noi_dung_cau_hoi'],
+    category: ['category', 'category_id', 'category_name', 'category_slug', 'danh_muc', 'mon_hoc', 'hoc_phan'],
+    difficulty: ['difficulty', 'do_kho', 'muc_do'],
+    topic: ['topic', 'chu_de'],
+    correct: ['correct', 'correct_option', 'correct_answer', 'answer', 'dap_an_dung', 'dap_an', 'ket_qua'],
+    explanation: ['explanation', 'explain', 'giai_thich', 'loi_giai', 'ghi_chu'],
+};
+
+function getHeaderMap(headerCells = []) {
+    const normalized = headerCells.map(normalizeImportKey);
+    const hasHeader = normalized.some((cell) => (
+        importHeaderAliases.content.includes(cell) ||
+        importHeaderAliases.correct.includes(cell) ||
+        /^option_[a-h]$/.test(cell) ||
+        /^dap_an_[a-h]$/.test(cell)
+    ));
+
+    if (!hasHeader) return null;
+
+    const findAlias = (aliases) => normalized.findIndex((cell) => aliases.includes(cell));
+    const optionIndexes = normalized
+        .map((cell, index) => ({ cell, index }))
+        .filter(({ cell }) => (
+            /^option_?[a-h1-8]$/.test(cell) ||
+            /^answer_?[a-h1-8]$/.test(cell) ||
+            /^dap_an_?[a-h1-8]$/.test(cell) ||
+            /^lua_chon_?[a-h1-8]$/.test(cell)
+        ))
+        .map(({ cell, index }) => {
+            const suffix = cell.match(/(?:option|answer|dap_an|lua_chon)_?([a-h1-8])$/)?.[1] || '1';
+            const originalIndex = /^[a-h]$/.test(suffix) ? suffix.charCodeAt(0) - 97 : Number(suffix) - 1;
+            return { index, originalIndex };
+        });
+
+    return {
+        content: findAlias(importHeaderAliases.content),
+        category: findAlias(importHeaderAliases.category),
+        difficulty: findAlias(importHeaderAliases.difficulty),
+        topic: findAlias(importHeaderAliases.topic),
+        correct: findAlias(importHeaderAliases.correct),
+        explanation: findAlias(importHeaderAliases.explanation),
+        optionIndexes,
+    };
+}
+
+function normalizeDifficulty(value = '') {
+    const raw = normalizeImportKey(value);
+    if (['easy', 'de', 'dễ'].includes(raw)) return 'easy';
+    if (['hard', 'kho', 'khó'].includes(raw)) return 'hard';
+    return 'medium';
+}
+
+function buildImportPayload(cells, headerMap, resolveCategoryId) {
+    const cell = (index) => (index >= 0 ? cells[index] : '');
+    const content = headerMap ? cell(headerMap.content) : cells[0];
+    const optionColumns = headerMap?.optionIndexes?.length
+        ? headerMap.optionIndexes
+        : [1, 2, 3, 4].map((index) => ({ index, originalIndex: index - 1 }));
+    const optionEntries = optionColumns.map(({ index, originalIndex }) => ({
+        text: cell(index),
+        originalIndex,
+    })).filter((option) => option.text);
+
+    const correctRaw = headerMap ? cell(headerMap.correct) : cells[5];
+    const correctIndexes = getCorrectOptionIndexes(correctRaw);
+    const categoryId = resolveCategoryId(headerMap ? cell(headerMap.category) : cells[6]);
+    const options = optionEntries.map((option) => ({
+        option_text: option.text,
+        is_correct: correctIndexes.includes(option.originalIndex),
+    }));
+
+    if (!options.some((option) => option.is_correct) && options.length) {
+        options[0].is_correct = true;
+    }
+
+    return {
+        content,
+        category_id: categoryId,
+        topic: headerMap ? cell(headerMap.topic) : '',
+        difficulty: normalizeDifficulty(headerMap ? cell(headerMap.difficulty) : cells[7]),
+        explanation: headerMap ? cell(headerMap.explanation) : cells.slice(8).join(', '),
+        options,
+    };
+}
+
+async function readCsvFileText(file) {
+    const buffer = await file.arrayBuffer();
+    const utf8Text = new TextDecoder('utf-8').decode(buffer);
+
+    if (!utf8Text.includes('�')) return utf8Text;
+
+    try {
+        const legacyText = new TextDecoder('windows-1258').decode(buffer);
+        return legacyText.includes('�') ? utf8Text : legacyText;
+    } catch {
+        return utf8Text;
+    }
+}
+
+function getCategoryLabel(category) {
+    const suffix = category.scope === 'teacher' || category.isPersonal ? ' (cá nhân)' : ' (hệ thống)';
+    return `${category.name}${suffix}`;
 }
 
 /* ════════════════ OVERVIEW ════════════════ */
@@ -192,7 +391,7 @@ function QuestionFormModal({ editData, categories, onClose, onSaved }) {
                         <div className="qform-field">
                             <label>Danh mục *</label>
                             <select name="category_id" value={form.category_id} onChange={handleChange}>
-                                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                {categories.map((c) => <option key={c.id} value={c.id}>{getCategoryLabel(c)}</option>)}
                             </select>
                         </div>
                         <div className="qform-field">
@@ -233,6 +432,226 @@ function QuestionFormModal({ editData, categories, onClose, onSaved }) {
     );
 }
 
+function TeacherCategoryModal({ onClose, onCreated }) {
+    const [form, setForm] = useState({ name: '', description: '', icon: '', color: '#059669' });
+    const [saving, setSaving] = useState(false);
+
+    const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+        if (!form.name.trim()) {
+            toast.error('Vui lòng nhập tên danh mục.');
+            return;
+        }
+
+        setSaving(true);
+        try {
+            const result = await api.createCategory(form);
+            toast.success(result.message || 'Đã tạo danh mục cá nhân.');
+            onCreated(result.data);
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="qform-modal" style={{ maxWidth: 560 }}>
+                <div className="qform-modal__head">
+                    <h2>Tạo danh mục cá nhân</h2>
+                    <button type="button" onClick={onClose} aria-label="Đóng">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                    </button>
+                </div>
+                <form className="qform-modal__body" onSubmit={handleSubmit}>
+                    <div className="qform-field">
+                        <label>Tên danh mục *</label>
+                        <input value={form.name} onChange={(event) => update('name', event.target.value)} placeholder="VD: Triết học Mác-Lênin" />
+                    </div>
+                    <div className="qform-field">
+                        <label>Mô tả</label>
+                        <textarea value={form.description} onChange={(event) => update('description', event.target.value)} placeholder="Mô tả ngắn về học phần hoặc nhóm kiến thức..." />
+                    </div>
+                    <div className="qform-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+                        <div className="qform-field">
+                            <label>Ký hiệu</label>
+                            <input value={form.icon} onChange={(event) => update('icon', event.target.value)} placeholder="VD: TH" maxLength={12} />
+                        </div>
+                        <div className="qform-field">
+                            <label>Màu</label>
+                            <input type="color" value={form.color} onChange={(event) => update('color', event.target.value)} />
+                        </div>
+                    </div>
+                    <div className="qform-actions">
+                        <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Hủy</button>
+                        <button type="submit" className="qform-btn qform-btn--save" disabled={saving}>{saving ? 'Đang tạo...' : 'Tạo danh mục'}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
+function AiQuestionModal({ categories, onClose, onSaved }) {
+    const [form, setForm] = useState({
+        category_id: categories[0]?.id || '',
+        difficulty: 'medium',
+        count: 5,
+        sourceText: '',
+    });
+    const [drafts, setDrafts] = useState([]);
+    const [generating, setGenerating] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        if (!form.category_id && categories[0]?.id) {
+            setForm((current) => ({ ...current, category_id: categories[0].id }));
+        }
+    }, [categories, form.category_id]);
+
+    const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+
+    const handleGenerate = async (event) => {
+        event.preventDefault();
+        if (!form.category_id) {
+            toast.error('Vui lòng chọn danh mục trước khi sinh câu hỏi.');
+            return;
+        }
+        if (form.sourceText.trim().length < 80) {
+            toast.error('Nội dung đầu vào cần tối thiểu 80 ký tự.');
+            return;
+        }
+
+        setGenerating(true);
+        try {
+            const result = await api.generateQuestionsWithAI({
+                ...form,
+                category_id: Number(form.category_id),
+                count: Number(form.count) || 5,
+                sourceText: form.sourceText.trim(),
+            });
+            setDrafts(result.data || []);
+            toast.success(result.message || 'Đã sinh câu hỏi nháp.');
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setGenerating(false);
+        }
+    };
+
+    const handleSaveDrafts = async () => {
+        if (!drafts.length) {
+            toast.error('Chưa có câu hỏi nháp để lưu.');
+            return;
+        }
+
+        setSaving(true);
+        try {
+            for (const draft of drafts) {
+                await api.createQuestion({
+                    content: draft.content,
+                    category_id: Number(form.category_id),
+                    topic: draft.topic || '',
+                    difficulty: draft.difficulty || form.difficulty,
+                    explanation: draft.explanation || '',
+                    options: (draft.options || []).map((option) => ({
+                        option_text: option.option_text || option.text,
+                        is_correct: !!option.is_correct,
+                    })),
+                });
+            }
+            toast.success(`Đã lưu ${drafts.length} câu hỏi vào ngân hàng.`);
+            onSaved();
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="qform-modal aiq-modal">
+                <div className="qform-modal__head">
+                    <h2>AI sinh câu hỏi</h2>
+                    <button type="button" onClick={onClose} aria-label="Đóng">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                    </button>
+                </div>
+                <form className="qform-modal__body" onSubmit={handleGenerate}>
+                    <div className="qform-row aiq-form-grid">
+                        <div className="qform-field">
+                            <label>Danh mục *</label>
+                            <select value={form.category_id} onChange={(event) => update('category_id', event.target.value)}>
+                                {categories.map((category) => (
+                                    <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="qform-field">
+                            <label>Số câu</label>
+                            <input type="number" min="1" max="10" value={form.count} onChange={(event) => update('count', event.target.value)} />
+                        </div>
+                        <div className="qform-field">
+                            <label>Độ khó</label>
+                            <select value={form.difficulty} onChange={(event) => update('difficulty', event.target.value)}>
+                                <option value="easy">Dễ</option>
+                                <option value="medium">Trung bình</option>
+                                <option value="hard">Khó</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="qform-field">
+                        <label>Nội dung tài liệu / bài giảng *</label>
+                        <textarea
+                            value={form.sourceText}
+                            onChange={(event) => update('sourceText', event.target.value)}
+                            rows="7"
+                            placeholder="Dán đoạn giáo trình, ghi chú bài giảng hoặc nội dung cần tạo câu hỏi..."
+                        />
+                    </div>
+
+                    <div className="aiq-actions">
+                        <button type="submit" className="qform-btn qform-btn--save" disabled={generating}>
+                            {generating ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
+                            {generating ? 'Đang sinh...' : 'Sinh câu hỏi nháp'}
+                        </button>
+                        <button type="button" className="qform-btn qform-btn--cancel" onClick={handleSaveDrafts} disabled={saving || !drafts.length}>
+                            {saving ? 'Đang lưu...' : 'Lưu vào ngân hàng'}
+                        </button>
+                    </div>
+
+                    {drafts.length > 0 && (
+                        <div className="aiq-draft-list">
+                            {drafts.map((draft, index) => (
+                                <div className="aiq-draft-card" key={`${draft.content}-${index}`}>
+                                    <div className="aiq-draft-card__head">
+                                        <span>Câu {index + 1}</span>
+                                        <small>{diffLabel[draft.difficulty] || draft.difficulty}</small>
+                                    </div>
+                                    <strong>{draft.content}</strong>
+                                    <ol>
+                                        {(draft.options || []).map((option, optionIndex) => (
+                                            <li key={`${option.option_text}-${optionIndex}`} className={option.is_correct ? 'is-correct' : ''}>
+                                                {option.option_text}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                    {draft.explanation && <p>{draft.explanation}</p>}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </form>
+            </div>
+        </div>
+    );
+}
+
 /* ════════════════ QUESTION BANK ════════════════ */
 function QuestionBankPanel() {
     const [questions, setQuestions] = useState([]);
@@ -240,8 +659,14 @@ function QuestionBankPanel() {
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
     const [filters, setFilters] = useState({ search: '', category: 'all', difficulty: 'all' });
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [importing, setImporting] = useState(false);
+    const [cloningId, setCloningId] = useState(null);
     const [showForm, setShowForm] = useState(false);
+    const [showAiForm, setShowAiForm] = useState(false);
+    const [showCategoryForm, setShowCategoryForm] = useState(false);
     const [editData, setEditData] = useState(null);
+    const importInputRef = useRef(null);
 
     const loadCategories = useCallback(async () => {
         try { const res = await api.getCategories(); setCategories(res.data || []); } catch (e) { console.error(e); }
@@ -249,11 +674,15 @@ function QuestionBankPanel() {
 
     const loadQuestions = useCallback(async (page = 1) => {
         setLoading(true);
+        setError('');
         try {
             const res = await api.getQuestions({ ...filters, page, limit: pagination.limit });
             setQuestions(res.data || []);
             setPagination(res.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 });
-        } catch (e) { toast.error(e.message); }
+        } catch (e) {
+            setError(e.message);
+            toast.error(e.message);
+        }
         finally { setLoading(false); }
     }, [filters, pagination.limit]);
 
@@ -283,6 +712,121 @@ function QuestionBankPanel() {
         loadQuestions(pagination.page);
     };
 
+    const handleAiSaved = () => {
+        setShowAiForm(false);
+        loadQuestions(1);
+    };
+
+    const handleCategoryCreated = (category) => {
+        setShowCategoryForm(false);
+        if (category) setCategories((current) => [...current, category]);
+        loadCategories();
+    };
+
+    const resolveCategoryId = useCallback((value) => {
+        if (!categories.length) return '';
+        const raw = String(value || '').trim().toLowerCase();
+        const normalizedRaw = normalizeImportKey(value);
+        if (!raw) return categories[0].id;
+        return categories.find((category) => (
+            String(category.id) === raw ||
+            String(category.slug || '').toLowerCase() === raw ||
+            String(category.name || '').toLowerCase() === raw ||
+            normalizeImportKey(category.slug) === normalizedRaw ||
+            normalizeImportKey(category.name) === normalizedRaw
+        ))?.id || null;
+    }, [categories]);
+
+    const handleClone = async (id) => {
+        setCloningId(id);
+        try {
+            const res = await api.getQuestion(id);
+            const source = res.data;
+            await api.createQuestion({
+                content: `${source.content} (bản sao)`,
+                category_id: source.category_id,
+                topic: source.topic || '',
+                difficulty: source.difficulty || 'medium',
+                explanation: source.explanation || '',
+                options: (source.options || []).map((option) => ({
+                    option_text: option.option_text,
+                    is_correct: !!option.is_correct,
+                })),
+            });
+            toast.success('Đã nhân bản câu hỏi.');
+            loadQuestions(pagination.page);
+        } catch (e) {
+            toast.error(e.message);
+        } finally {
+            setCloningId(null);
+        }
+    };
+
+    const handleImportFile = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        if (!categories.length) {
+            toast.error('Cần có danh mục trước khi import câu hỏi.');
+            event.target.value = '';
+            return;
+        }
+
+        setImporting(true);
+        try {
+            const text = await readCsvFileText(file);
+            const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+            if (!lines.length) throw new Error('File import đang trống.');
+
+            const delimiter = detectCsvDelimiter(lines);
+            const headerMap = getHeaderMap(parseCsvLine(lines[0], delimiter));
+            const dataLines = headerMap ? lines.slice(1) : lines;
+            let created = 0;
+            let skipped = 0;
+            const errors = [];
+
+            for (const [index, line] of dataLines.entries()) {
+                const rowNumber = index + (headerMap ? 2 : 1);
+                const cells = parseCsvLine(line, delimiter);
+                const payload = buildImportPayload(cells, headerMap, resolveCategoryId);
+
+                if (!payload.content || payload.options.length < 2) {
+                    skipped += 1;
+                    errors.push(`Dòng ${rowNumber}: thiếu nội dung hoặc cần ít nhất 2 đáp án.`);
+                    continue;
+                }
+
+                if (!payload.category_id) {
+                    skipped += 1;
+                    errors.push(`Dòng ${rowNumber}: không tìm thấy danh mục "${headerMap ? cells[headerMap.category] || '' : cells[6] || ''}".`);
+                    continue;
+                }
+
+                try {
+                    await api.createQuestion(payload);
+                    created += 1;
+                } catch (error) {
+                    skipped += 1;
+                    errors.push(`Dòng ${rowNumber}: ${error.message}`);
+                }
+            }
+
+            if (created === 0) {
+                throw new Error(errors.slice(0, 3).join(' ') || 'Không import được câu hỏi nào. Vui lòng kiểm tra định dạng file CSV.');
+            }
+
+            toast.success(`Đã import ${created} câu hỏi${skipped ? `, bỏ qua ${skipped} dòng lỗi` : ''}.`);
+            if (errors.length) {
+                toast.info(errors.slice(0, 3).join(' '), { autoClose: 9000 });
+            }
+            loadQuestions(1);
+        } catch (e) {
+            toast.error(e.message || 'Import thất bại.');
+        } finally {
+            setImporting(false);
+            event.target.value = '';
+        }
+    };
+
     return (
         <div>
             <div className="teacher-heading">
@@ -290,6 +834,18 @@ function QuestionBankPanel() {
                     <h2>Ngân hàng câu hỏi</h2>
                     <p>Quản lý và tổ chức kho câu hỏi trắc nghiệm của bạn.</p>
                 </div>
+                <input ref={importInputRef} type="file" accept=".csv,.txt,text/csv" onChange={handleImportFile} hidden />
+                <button className="teacher-btn-secondary" onClick={() => setShowAiForm(true)}>
+                    <Sparkles size={16} />
+                    AI sinh câu hỏi
+                </button>
+                <button className="teacher-btn-secondary" onClick={() => importInputRef.current?.click()} disabled={importing}>
+                    {importing ? <Loader2 size={16} className="teacher-spin" /> : <UploadCloud size={16} />}
+                    Import CSV
+                </button>
+                <button className="teacher-btn-secondary" onClick={() => setShowCategoryForm(true)}>
+                    + Danh mục cá nhân
+                </button>
                 <button className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
                     + Thêm Câu Hỏi
                 </button>
@@ -328,7 +884,7 @@ function QuestionBankPanel() {
                 </div>
                 <select className="qbank-select" value={filters.category} onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}>
                     <option value="all">Mọi danh mục</option>
-                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    {categories.map((c) => <option key={c.id} value={c.id}>{getCategoryLabel(c)}</option>)}
                 </select>
                 <select className="qbank-select" value={filters.difficulty} onChange={(e) => setFilters((f) => ({ ...f, difficulty: e.target.value }))}>
                     <option value="all">Mọi độ khó</option>
@@ -351,9 +907,11 @@ function QuestionBankPanel() {
                     </thead>
                     <tbody>
                         {loading ? (
-                            <tr><td colSpan="5" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Đang tải...</td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải câu hỏi..." spinning /></td></tr>
+                        ) : error ? (
+                            <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
                         ) : questions.length === 0 ? (
-                            <tr><td colSpan="5" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Không tìm thấy câu hỏi nào.</td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc import nhanh từ file CSV." /></td></tr>
                         ) : (
                             questions.map((q) => (
                                 <tr key={q.id}>
@@ -371,6 +929,10 @@ function QuestionBankPanel() {
                                     <td>
                                         <div className="qbank-actions">
                                             <button onClick={() => handleEdit(q.id)}>Sửa</button>
+                                            <button onClick={() => handleClone(q.id)} disabled={cloningId === q.id}>
+                                                <Copy size={13} />
+                                                {cloningId === q.id ? 'Đang nhân bản...' : 'Nhân bản'}
+                                            </button>
                                             <button className="is-danger" onClick={() => handleDelete(q.id)}>Xóa</button>
                                         </div>
                                     </td>
@@ -395,6 +957,19 @@ function QuestionBankPanel() {
                     categories={categories}
                     onClose={() => { setShowForm(false); setEditData(null); }}
                     onSaved={handleFormSaved}
+                />
+            )}
+            {showAiForm && (
+                <AiQuestionModal
+                    categories={categories}
+                    onClose={() => setShowAiForm(false)}
+                    onSaved={handleAiSaved}
+                />
+            )}
+            {showCategoryForm && (
+                <TeacherCategoryModal
+                    onClose={() => setShowCategoryForm(false)}
+                    onCreated={handleCategoryCreated}
                 />
             )}
         </div>
@@ -470,7 +1045,7 @@ function QuizFormModal({ editData, categories, onClose, onSaved }) {
                         <div className="qform-field">
                             <label>Danh mục *</label>
                             <select name="category_id" value={form.category_id} onChange={handleChange}>
-                                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                {categories.map((c) => <option key={c.id} value={c.id}>{getCategoryLabel(c)}</option>)}
                             </select>
                         </div>
                         <div className="qform-field">
@@ -640,14 +1215,16 @@ function QuizPanel() {
     const [categories, setCategories] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
     
     // Modals state
     const [showForm, setShowForm] = useState(false);
     const [editData, setEditData] = useState(null);
-    const [showQuestionsFor, setShowQuestionsFor] = useState(null); // stores quiz object
+    const [wizardStep, setWizardStep] = useState(0);
 
     const loadData = useCallback(async (page = 1) => {
         setLoading(true);
+        setError('');
         try {
             const [catRes, quizRes] = await Promise.all([
                 api.getCategories(),
@@ -656,7 +1233,10 @@ function QuizPanel() {
             setCategories(catRes.data || []);
             setQuizzes(quizRes.data || []);
             setPagination(quizRes.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 });
-        } catch (e) { toast.error(e.message); }
+        } catch (e) {
+            setError(e.message);
+            toast.error(e.message);
+        }
         finally { setLoading(false); }
     }, [pagination.limit]);
 
@@ -678,7 +1258,7 @@ function QuizPanel() {
                     <h2>Quản lý bài thi</h2>
                     <p>Tạo và quản lý bài kiểm tra, thiết lập thời gian cho các lớp học của bạn.</p>
                 </div>
-                <button className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
+                <button className="teacher-btn-primary" onClick={() => { setEditData(null); setWizardStep(0); setShowForm(true); }}>
                     + Tạo Bài Thi Mới
                 </button>
             </div>
@@ -696,9 +1276,11 @@ function QuizPanel() {
                     </thead>
                     <tbody>
                         {loading ? (
-                            <tr><td colSpan="5" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Đang tải...</td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải bài thi..." spinning /></td></tr>
+                        ) : error ? (
+                            <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được danh sách bài thi" description={error} tone="danger" /></td></tr>
                         ) : quizzes.length === 0 ? (
-                            <tr><td colSpan="5" style={{ textAlign: 'center', padding: 40, color: '#94a3b8' }}>Không tìm thấy bài thi nào.</td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={ClipboardList} title="Chưa có bài thi nào" description="Tạo bài thi mới bằng wizard để bắt đầu." /></td></tr>
                         ) : (
                             quizzes.map((q) => (
                                 <tr key={q.id}>
@@ -722,8 +1304,12 @@ function QuizPanel() {
                                     </td>
                                     <td>
                                         <div className="qbank-actions">
-                                            <button onClick={() => setShowQuestionsFor(q)} style={{ color: '#059669' }}>Soạn câu hỏi</button>
-                                            <button onClick={() => { setEditData(q); setShowForm(true); }}>Sửa</button>
+                                            <button onClick={() => { setEditData(q); setWizardStep(1); setShowForm(true); }} style={{ color: '#059669' }}>Soạn câu hỏi</button>
+                                            <button onClick={() => { setEditData(q); setWizardStep(3); setShowForm(true); }}>
+                                                <Eye size={13} />
+                                                Preview
+                                            </button>
+                                            <button onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}>Sửa</button>
                                             <button className="is-danger" onClick={() => handleDelete(q.id)}>Xóa</button>
                                         </div>
                                     </td>
@@ -743,23 +1329,15 @@ function QuizPanel() {
             </div>
 
             {showForm && (
-                <QuizFormModal 
-                    editData={editData} 
-                    categories={categories} 
-                    onClose={() => setShowForm(false)} 
-                    onSaved={() => { setShowForm(false); loadData(pagination.page); }} 
+                <TeacherQuizWizard
+                    editData={editData}
+                    categories={categories}
+                    initialStep={wizardStep}
+                    onClose={() => setShowForm(false)}
+                    onSaved={() => { setShowForm(false); setEditData(null); loadData(pagination.page); }}
                 />
             )}
 
-            {showQuestionsFor && (
-                <QuizQuestionsModal 
-                    quiz={showQuestionsFor} 
-                    onClose={(reloaded) => { 
-                        setShowQuestionsFor(null); 
-                        if (reloaded) loadData(pagination.page); 
-                    }} 
-                />
-            )}
         </div>
     );
 }
@@ -855,7 +1433,7 @@ function ProfilePanel() {
     if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>Đang tải...</div>;
 
     const getInitials = (name = '') => name.trim().split(/\s+/).slice(-2).map((p) => p[0]).join('').toUpperCase() || 'GV';
-    const avatarSrc = profile?.avatar?.startsWith('/uploads') ? `http://localhost:5000${profile.avatar}` : profile?.avatar;
+    const avatarSrc = profile?.avatar?.startsWith('/uploads') ? toBackendUrl(profile.avatar) : profile?.avatar;
 
     return (
         <div>
@@ -950,6 +1528,21 @@ function ReportPanel() {
     const [selectedQuiz, setSelectedQuiz] = useState(null);
     const [attempts, setAttempts] = useState([]);
     const [loadingAttempts, setLoadingAttempts] = useState(false);
+    const [questionStats, setQuestionStats] = useState([]);
+    const [loadingQuestionStats, setLoadingQuestionStats] = useState(false);
+
+    const reportSummary = useMemo(() => {
+        const attemptsCount = reports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
+        const studentsCount = reports.reduce((sum, item) => sum + Number(item.unique_students || 0), 0);
+        const weightedScore = reports.reduce((sum, item) => sum + (Number(item.average_score || 0) * Number(item.total_attempts || 0)), 0);
+        const passed = reports.reduce((sum, item) => sum + Number(item.passed_attempts || 0), 0);
+        return {
+            attemptsCount,
+            studentsCount,
+            averageScore: attemptsCount ? Math.round((weightedScore / attemptsCount) * 10) / 10 : 0,
+            passRate: attemptsCount ? Math.round((passed / attemptsCount) * 100) : 0,
+        };
+    }, [reports]);
 
     useEffect(() => {
         api.getReports()
@@ -960,15 +1553,28 @@ function ReportPanel() {
 
     const loadAttempts = (quizId) => {
         setLoadingAttempts(true);
+        setLoadingQuestionStats(true);
         api.getQuizAttempts(quizId)
             .then(res => setAttempts(res.data))
             .catch(e => toast.error(e.message))
             .finally(() => setLoadingAttempts(false));
+        api.getQuizQuestionStats(quizId)
+            .then(res => setQuestionStats(res.data || []))
+            .catch(() => setQuestionStats([]))
+            .finally(() => setLoadingQuestionStats(false));
     };
 
-    if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>Đang tải báo cáo...</div>;
+    if (loading) return <TeacherState icon={Loader2} title="Đang tải báo cáo..." spinning />;
 
     if (selectedQuiz) {
+        const studentCount = new Set(attempts.map((attempt) => attempt.email)).size;
+        const averageScore = attempts.length
+            ? Math.round((attempts.reduce((sum, attempt) => sum + Number(attempt.score || 0), 0) / attempts.length) * 10) / 10
+            : 0;
+        const passRate = attempts.length
+            ? Math.round((attempts.filter((attempt) => attempt.result === 'passed').length / attempts.length) * 100)
+            : 0;
+
         return (
             <div>
                 <div className="teacher-heading">
@@ -980,10 +1586,29 @@ function ReportPanel() {
                         ⬅ Quay lại
                     </button>
                 </div>
+
+                <div className="teacher-insight-grid">
+                    <div className="teacher-insight-card">
+                        <Users size={22} />
+                        <span>Học viên làm bài</span>
+                        <strong>{studentCount}</strong>
+                    </div>
+                    <div className="teacher-insight-card">
+                        <BarChart3 size={22} />
+                        <span>Điểm trung bình</span>
+                        <strong>{averageScore}%</strong>
+                    </div>
+                    <div className="teacher-insight-card">
+                        <Target size={22} />
+                        <span>Tỷ lệ đạt</span>
+                        <strong>{passRate}%</strong>
+                    </div>
+                </div>
                 
-                <div className="qbank-wrap">
+                <div className="teacher-report-detail">
+                    <div className="qbank-table-container">
                     {loadingAttempts ? (
-                        <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>Đang tải danh sách kết quả...</div>
+                        <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
                     ) : (
                         <table className="qbank-table">
                             <thead>
@@ -1015,6 +1640,31 @@ function ReportPanel() {
                             </tbody>
                         </table>
                     )}
+                    </div>
+
+                    <div className="teacher-panel teacher-question-insights">
+                        <div className="teacher-panel__head">
+                            <h3>Câu sai nhiều nhất</h3>
+                        </div>
+                        {loadingQuestionStats ? (
+                            <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
+                        ) : questionStats.length === 0 ? (
+                            <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
+                        ) : (
+                            <div className="teacher-wrong-list">
+                                {questionStats.map((question, index) => (
+                                    <div key={question.id}>
+                                        <span>{index + 1}</span>
+                                        <div>
+                                            <strong>{question.content}</strong>
+                                            <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
+                                        </div>
+                                        <b>{question.wrong_rate}%</b>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         );
@@ -1029,7 +1679,30 @@ function ReportPanel() {
                 </div>
             </div>
 
-            <div className="qbank-wrap">
+            <div className="teacher-insight-grid">
+                <div className="teacher-insight-card">
+                    <Users size={22} />
+                    <span>Học viên làm bài</span>
+                    <strong>{reportSummary.studentsCount}</strong>
+                </div>
+                <div className="teacher-insight-card">
+                    <TrendingUp size={22} />
+                    <span>Lượt nộp bài</span>
+                    <strong>{reportSummary.attemptsCount}</strong>
+                </div>
+                <div className="teacher-insight-card">
+                    <BarChart3 size={22} />
+                    <span>Điểm trung bình</span>
+                    <strong>{reportSummary.averageScore}%</strong>
+                </div>
+                <div className="teacher-insight-card">
+                    <Target size={22} />
+                    <span>Tỷ lệ đạt</span>
+                    <strong>{reportSummary.passRate}%</strong>
+                </div>
+            </div>
+
+            <div className="qbank-table-container">
                 <table className="qbank-table">
                     <thead>
                         <tr>
@@ -1072,7 +1745,7 @@ function ReportPanel() {
                                 </tr>
                             );
                         })}
-                        {reports.length === 0 && <tr><td colSpan="6" style={{ textAlign: 'center', padding: 20 }}>Chưa có bài thi nào.</td></tr>}
+                        {reports.length === 0 && <tr><td colSpan="6"><TeacherState icon={BarChart3} title="Chưa có dữ liệu báo cáo" description="Báo cáo sẽ có sau khi học viên nộp bài." /></td></tr>}
                     </tbody>
                 </table>
             </div>

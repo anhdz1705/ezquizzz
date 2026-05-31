@@ -7,6 +7,7 @@ const { OAuth2Client } = require('google-auth-library');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
+const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
 
 // Đăng nhập
 exports.login = async (req, res, next) => {
@@ -201,7 +202,7 @@ exports.forgotPassword = async (req, res, next) => {
 
         await db.query('UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?', [resetToken, tokenExpiry, user.id]);
 
-        const resetLink = `http://localhost:5173/reset-password?token=${resetToken}`;
+        const resetLink = `${FRONTEND_URL}/reset-password?token=${resetToken}`;
         await sendResetEmail(email, resetLink);
 
         res.json({ message: 'Liên kết đặt lại mật khẩu đã được gửi đến email của bạn.' });

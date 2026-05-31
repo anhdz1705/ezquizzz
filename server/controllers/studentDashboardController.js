@@ -3,8 +3,8 @@ const fs = require('fs/promises');
 const path = require('path');
 const db = require('../db');
 const bcrypt = require('bcryptjs');
+const { safeCreateNotification } = require('../utils/notifications');
 
-const DEFAULT_STUDENT_ID = 3;
 const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
 const AVATAR_DIR = path.join(__dirname, '..', 'uploads', 'avatars');
 const allowedAvatarTypes = {
@@ -19,18 +19,125 @@ const sortMap = {
     rating: 'participants DESC, q.created_at DESC',
 };
 
-async function getStudentId(req) {
-    const providedId = Number(req.query.userId || req.user?.id);
-    if (providedId) return providedId;
+function getStudentId(req) {
+    const studentId = Number(req.user?.id);
+    if (studentId) return studentId;
 
-    const [rows] = await db.query('SELECT id FROM users WHERE email = ? LIMIT 1', ['student@ezquizzz.vn']);
-    return rows[0]?.id || DEFAULT_STUDENT_ID;
+    const error = new Error('Bạn cần đăng nhập bằng tài khoản học viên để truy cập.');
+    error.statusCode = 401;
+    throw error;
 }
 
 function formatDuration(seconds = 0) {
     const minutes = Math.floor(seconds / 60);
     const remainSeconds = seconds % 60;
     return `${String(minutes).padStart(2, '0')}:${String(remainSeconds).padStart(2, '0')}`;
+}
+
+function formatStudyTime(seconds = 0) {
+    const totalMinutes = Math.max(Math.round(Number(seconds || 0) / 60), 0);
+    if (totalMinutes < 60) return `${totalMinutes} phút`;
+
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours} giờ`;
+}
+
+function toDateKey(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function calculateStudyStreak(rows = []) {
+    const studiedDates = new Set(rows.map((row) => toDateKey(row.studyDate)).filter(Boolean));
+    if (studiedDates.size === 0) return 0;
+
+    const cursor = new Date();
+    cursor.setHours(0, 0, 0, 0);
+
+    if (!studiedDates.has(toDateKey(cursor))) {
+        cursor.setDate(cursor.getDate() - 1);
+    }
+
+    let streak = 0;
+    while (studiedDates.has(toDateKey(cursor))) {
+        streak += 1;
+        cursor.setDate(cursor.getDate() - 1);
+    }
+
+    return streak;
+}
+
+function formatReadableDuration(seconds = 0) {
+    const safeSeconds = Math.max(Number(seconds || 0), 0);
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainSeconds = safeSeconds % 60;
+    return `${minutes}p ${String(remainSeconds).padStart(2, '0')}s`;
+}
+
+async function safeEnsureExamSession(attemptId) {
+    try {
+        await db.query(
+            `INSERT INTO exam_sessions (attempt_id, log_data)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE updated_at = updated_at`,
+            [attemptId, JSON.stringify([])]
+        );
+        return true;
+    } catch (error) {
+        if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_FIELD_ERROR') {
+            return false;
+        }
+        throw error;
+    }
+}
+
+function parseSecurityLog(value) {
+    if (Array.isArray(value)) return value;
+    if (!value) return [];
+    try {
+        const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function sanitizeSecurityMetadata(metadata = {}) {
+    if (!metadata || typeof metadata !== 'object') return {};
+    const safeMetadata = {};
+
+    Object.entries(metadata).slice(0, 12).forEach(([key, value]) => {
+        if (value === undefined) return;
+        const safeKey = String(key).slice(0, 60);
+        if (typeof value === 'string') {
+            safeMetadata[safeKey] = value.slice(0, 240);
+        } else if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
+            safeMetadata[safeKey] = value;
+        } else {
+            safeMetadata[safeKey] = JSON.stringify(value).slice(0, 240);
+        }
+    });
+
+    return safeMetadata;
+}
+
+function getViolationLevel(counts, maxTabSwitches = 5) {
+    const tabSwitches = Number(counts.tab_switch_count || 0);
+    const totalEvents =
+        tabSwitches +
+        Number(counts.copy_count || 0) +
+        Number(counts.right_click_count || 0) +
+        Number(counts.fullscreen_exits || 0);
+
+    if (tabSwitches >= Number(maxTabSwitches || 5) || totalEvents >= 8) return 'high';
+    if (tabSwitches >= 3 || totalEvents >= 5) return 'medium';
+    if (totalEvents > 0) return 'low';
+    return 'none';
 }
 
 function getBaseUrl(req) {
@@ -128,6 +235,46 @@ function parseMultipartBody(buffer, boundary) {
 }
 
 function mapQuiz(row) {
+    const questions = Number(row.questions || 0);
+    const savedAnswerCount = Number(row.savedAnswerCount || 0);
+    const submittedAttempts = Number(row.submittedAttempts || 0);
+    const inProgressAttemptId = row.inProgressAttemptId ? Number(row.inProgressAttemptId) : null;
+    const bestScore = row.bestScore !== undefined && row.bestScore !== null ? Math.round(Number(row.bestScore)) : null;
+    const latestScore = row.latestScore !== undefined && row.latestScore !== null ? Math.round(Number(row.latestScore)) : null;
+    const isNew = Number(row.isNew || 0) === 1;
+
+    let learningStatus = 'todo';
+    if (inProgressAttemptId) learningStatus = 'in_progress';
+    else if (submittedAttempts > 0) learningStatus = 'completed';
+    else if (isNew) learningStatus = 'new';
+
+    const progress = learningStatus === 'completed'
+        ? 100
+        : learningStatus === 'in_progress' && questions > 0
+            ? Math.min(Math.round((savedAnswerCount / questions) * 100), 95)
+            : 0;
+
+    const statusLabelMap = {
+        todo: 'Cần làm',
+        in_progress: 'Đang làm dở',
+        completed: 'Đã hoàn thành',
+        new: 'Mới',
+    };
+
+    const actionLabelMap = {
+        todo: 'Làm bài',
+        in_progress: 'Tiếp tục',
+        completed: 'Làm lại',
+        new: 'Bắt đầu',
+    };
+
+    const statusDescriptionMap = {
+        todo: 'Sẵn sàng bắt đầu',
+        in_progress: `${savedAnswerCount}/${questions} câu đã lưu`,
+        completed: `Điểm tốt nhất ${bestScore ?? latestScore ?? 0}%`,
+        new: 'Vừa được mở',
+    };
+
     return {
         id: row.id,
         title: row.title,
@@ -135,14 +282,50 @@ function mapQuiz(row) {
         category: row.category,
         categoryName: row.categoryName,
         categorySlug: row.categorySlug || null,
-        questions: Number(row.questions),
-        duration: Number(row.duration),
+        questions,
+        duration: Number(row.duration || 0),
         difficulty: row.difficulty,
         rating: Number(row.rating || 4.0),
-        passRate: Number(row.passRate),
+        passRate: Number(row.passRate || 0),
         participants: Number(row.participants || 0),
-        accent: row.accent,
+        accent: row.accent || '#2563eb',
+        progress,
+        savedAnswerCount,
+        learningStatus,
+        statusLabel: statusLabelMap[learningStatus],
+        actionLabel: actionLabelMap[learningStatus],
+        statusDescription: statusDescriptionMap[learningStatus],
+        inProgressAttemptId,
+        submittedAttempts,
+        bestScore,
+        latestScore,
+        completedAt: row.completedAt || null,
+        startedAt: row.startedAt || null,
+        isNew,
     };
+}
+
+function getQuizStatusSelect() {
+    return `
+        (SELECT qa.id FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS inProgressAttemptId,
+        (SELECT qa.started_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS startedAt,
+        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted') AS submittedAttempts,
+        (SELECT MAX(qa.score) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted') AS bestScore,
+        (SELECT qa.score FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS latestScore,
+        (SELECT qa.submitted_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS completedAt,
+        (SELECT COUNT(DISTINCT aa.question_id)
+           FROM attempt_answers aa
+           JOIN quiz_attempts qa ON qa.id = aa.attempt_id
+          WHERE qa.quiz_id = q.id
+            AND qa.user_id = ?
+            AND qa.status = 'in_progress'
+            AND aa.selected_option_id IS NOT NULL) AS savedAnswerCount,
+        CASE WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END AS isNew
+    `;
+}
+
+function getQuizStatusParams(studentId) {
+    return Array.from({ length: 7 }, () => studentId);
 }
 
 async function getCategoriesWithAll() {
@@ -170,6 +353,9 @@ exports.getSummary = async (req, res, next) => {
             [trendRows],
             [activityRows],
             profileRows,
+            [progressStatsRows],
+            [streakRows],
+            [quickQuizRows],
         ] = await Promise.all([
             db.query(
                 `SELECT COUNT(*) AS totalQuizzes,
@@ -222,18 +408,111 @@ exports.getSummary = async (req, res, next) => {
                 [studentId]
             ),
             getProfile(studentId, req),
+            db.query(
+                `SELECT COUNT(DISTINCT CASE WHEN status = 'submitted' THEN quiz_id END) AS completedQuizzes,
+                        COUNT(DISTINCT CASE WHEN status = 'in_progress' THEN quiz_id END) AS inProgressQuizzes,
+                        COALESCE(SUM(CASE WHEN status = 'submitted' THEN time_taken_seconds ELSE 0 END), 0) AS totalStudySeconds
+                 FROM quiz_attempts
+                 WHERE user_id = ?`,
+                [studentId]
+            ),
+            db.query(
+                `SELECT DISTINCT DATE(submitted_at) AS studyDate
+                 FROM quiz_attempts
+                 WHERE user_id = ? AND status = 'submitted' AND submitted_at IS NOT NULL
+                 ORDER BY studyDate DESC
+                 LIMIT 180`,
+                [studentId]
+            ),
+            db.query(
+                `SELECT q.id, q.title, q.description, q.category_id AS category,
+                        c.name AS categoryName, c.slug AS categorySlug,
+                        q.question_count AS questions, q.duration, q.difficulty,
+                        q.passing_score AS passRate, q.accent,
+                        ${getQuizStatusSelect()},
+                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
+                        COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
+                 FROM quizzes q
+                 JOIN quiz_categories c ON c.id = q.category_id
+                 WHERE q.status = 'published'
+                 ORDER BY
+                    CASE
+                        WHEN EXISTS (SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress') THEN 0
+                        WHEN NOT EXISTS (SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted') THEN 1
+                        ELSE 2
+                    END,
+                    q.created_at DESC
+                 LIMIT 18`,
+                [...getQuizStatusParams(studentId), studentId, studentId]
+            ),
         ]);
 
         const quizStats = quizStatsRows[0] || {};
         const attemptStats = attemptStatsRows[0] || {};
+        const progressStats = progressStatsRows[0] || {};
         const averageScore = Number(attemptStats.averageScore || 0);
         const totalAttempts = Number(attemptStats.totalAttempts || 0);
         const passedAttempts = Number(attemptStats.passedAttempts || 0);
+        const totalQuizzes = Number(quizStats.totalQuizzes || 0);
+        const completedQuizzes = Number(progressStats.completedQuizzes || 0);
+        const inProgressQuizzes = Number(progressStats.inProgressQuizzes || 0);
+        const totalStudySeconds = Number(progressStats.totalStudySeconds || 0);
+        const todoQuizzes = Math.max(totalQuizzes - completedQuizzes, 0);
+        const completionRate = totalQuizzes > 0 ? Math.round((completedQuizzes / totalQuizzes) * 100) : 0;
+        const studyStreak = calculateStudyStreak(streakRows);
+        const quickQuizzes = quickQuizRows.map(mapQuiz);
+        const quickLanes = {
+            todo: quickQuizzes.filter((quiz) => quiz.learningStatus === 'todo' || quiz.learningStatus === 'new').slice(0, 4),
+            inProgress: quickQuizzes.filter((quiz) => quiz.learningStatus === 'in_progress').slice(0, 3),
+            completed: quickQuizzes.filter((quiz) => quiz.learningStatus === 'completed').slice(0, 3),
+        };
+        const recommendedQuiz = quickLanes.inProgress[0]
+            || quickLanes.todo[0]
+            || quickLanes.completed[0]
+            || (recommendedRows[0] ? mapQuiz(recommendedRows[0]) : null);
         const passRate = totalAttempts > 0 ? Math.round((passedAttempts / totalAttempts) * 100) : 0;
+        const dashboardStats = [
+            {
+                icon: 'list',
+                label: 'Bài cần làm',
+                value: todoQuizzes,
+                detail: `${inProgressQuizzes} bài đang làm dở`,
+                tone: 'blue',
+            },
+            {
+                icon: 'score',
+                label: 'Điểm trung bình',
+                value: `${averageScore}%`,
+                detail: totalAttempts > 0 ? `${totalAttempts} lượt làm đã ghi nhận` : 'Chưa có lượt làm',
+                tone: 'green',
+            },
+            {
+                icon: 'streak',
+                label: 'Streak',
+                value: `${studyStreak} ngày`,
+                detail: studyStreak > 0 ? 'Giữ nhịp học liên tục' : 'Làm một bài để bắt đầu streak',
+                tone: 'orange',
+            },
+            {
+                icon: 'time',
+                label: 'Thời gian học',
+                value: formatStudyTime(totalStudySeconds),
+                detail: passedAttempts > 0 ? `${passedAttempts}/${totalAttempts} bài đạt yêu cầu` : `${Number(quizStats.totalDuration || 0)} phút nội dung`,
+                tone: 'violet',
+            },
+            {
+                icon: 'rank',
+                label: 'Hoàn thành',
+                value: `${completionRate}%`,
+                detail: `${completedQuizzes}/${totalQuizzes} bài đã hoàn thành`,
+                tone: 'cyan',
+            },
+        ];
 
         res.json({
             success: true,
-            stats: [
+            stats: dashboardStats,
+            legacyStats: [
                 {
                     icon: 'list',
                     label: 'Bài thi khả dụng',
@@ -271,6 +550,9 @@ exports.getSummary = async (req, res, next) => {
             })),
             recentActivities: activityRows,
             profile: profileRows || null,
+            studentStats: dashboardStats,
+            smartRecommendedQuiz: recommendedQuiz,
+            quickLanes,
         });
     } catch (error) {
         next(error);
@@ -342,8 +624,8 @@ exports.uploadAvatar = async (req, res, next) => {
         }
 
         const body = await readRequestBody(req, MAX_AVATAR_SIZE + 1024 * 128);
-        const { fields, file } = parseMultipartBody(body, boundary);
-        const studentId = Number(fields.userId) || await getStudentId(req);
+        const { file } = parseMultipartBody(body, boundary);
+        const studentId = await getStudentId(req);
 
         if (!file || file.fieldName !== 'avatar') {
             return res.status(400).json({ message: 'Vui lòng chọn ảnh đại diện.' });
@@ -390,11 +672,13 @@ exports.uploadAvatar = async (req, res, next) => {
 
 exports.getQuizzes = async (req, res, next) => {
     try {
+        const studentId = await getStudentId(req);
         const {
             tuKhoa = '',
             danhMuc = 'all',
             doKho = 'all',
             sapXep = 'recommended',
+            trangThai = 'all',
         } = req.query;
 
         const page = Math.max(Number(req.query.page) || 1, 1);
@@ -419,8 +703,35 @@ exports.getQuizzes = async (req, res, next) => {
             values.push(doKho);
         }
 
+        if (trangThai && trangThai !== 'all') {
+            if (trangThai === 'in_progress') {
+                conditions.push(`EXISTS (SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress')`);
+                values.push(studentId);
+            } else if (trangThai === 'completed') {
+                conditions.push(`EXISTS (SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted')`);
+                values.push(studentId);
+            } else if (trangThai === 'new') {
+                conditions.push('q.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)');
+            } else if (trangThai === 'todo') {
+                conditions.push(`NOT EXISTS (SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status IN ('in_progress', 'submitted'))`);
+                values.push(studentId);
+            }
+        }
+
         const whereSql = conditions.join(' AND ');
-        const orderSql = sortMap[sapXep] || sortMap.recommended;
+        let orderSql = sortMap[sapXep] || sortMap.recommended;
+        let orderValues = [];
+        if (sapXep === 'recommended') {
+            orderSql = `
+                CASE
+                    WHEN EXISTS (SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress') THEN 0
+                    WHEN NOT EXISTS (SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted') THEN 1
+                    ELSE 2
+                END,
+                participants DESC,
+                q.created_at DESC`;
+            orderValues = [studentId, studentId];
+        }
 
         const [quizRows, countRows, categories] = await Promise.all([
             db.query(
@@ -428,6 +739,7 @@ exports.getQuizzes = async (req, res, next) => {
                         c.name AS categoryName, c.slug AS categorySlug,
                         q.question_count AS questions, q.duration, q.difficulty,
                         q.passing_score AS passRate, q.accent,
+                        ${getQuizStatusSelect()},
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                         COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
@@ -435,7 +747,7 @@ exports.getQuizzes = async (req, res, next) => {
                  WHERE ${whereSql}
                  ORDER BY ${orderSql}
                  LIMIT ? OFFSET ?`,
-                [...values, limit, offset]
+                [...getQuizStatusParams(studentId), ...values, ...orderValues, limit, offset]
             ),
             db.query(
                 `SELECT COUNT(*) AS total
@@ -566,7 +878,7 @@ exports.getQuizInfo = async (req, res, next) => {
         const [quizRows] = await db.query(
             `SELECT q.id, q.title, q.description, q.category_id, c.name AS categoryName,
                     c.slug AS categorySlug, c.icon AS categoryIcon,
-                    q.question_count, q.duration, q.difficulty, q.passing_score, q.accent,
+                    q.question_count, q.duration, q.difficulty, q.passing_score, q.accent, q.created_at,
                     (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                     COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
              FROM quizzes q
@@ -586,19 +898,71 @@ exports.getQuizInfo = async (req, res, next) => {
         const [settingsRows] = await db.query('SELECT * FROM quiz_settings WHERE quiz_id = ?', [quizId]);
         const settings = settingsRows[0] || {};
 
-        // Check attempt count for this student
-        const [attemptCountRows] = await db.query(
-            `SELECT COUNT(*) AS count FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'submitted'`,
-            [studentId, quizId]
-        );
+        const [[attemptCountRows], [inProgressRows], [attemptHistoryRows]] = await Promise.all([
+            db.query(
+                `SELECT COUNT(*) AS count FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'submitted'`,
+                [studentId, quizId]
+            ),
+            db.query(
+                `SELECT a.id, a.started_at,
+                        TIMESTAMPDIFF(SECOND, a.started_at, NOW()) AS elapsedSeconds,
+                        (SELECT COUNT(DISTINCT aa.question_id)
+                         FROM attempt_answers aa
+                         WHERE aa.attempt_id = a.id AND aa.selected_option_id IS NOT NULL) AS savedAnswerCount
+                 FROM quiz_attempts a
+                 WHERE a.user_id = ? AND a.quiz_id = ? AND a.status = 'in_progress'
+                 ORDER BY a.started_at DESC
+                 LIMIT 1`,
+                [studentId, quizId]
+            ),
+            db.query(
+                `SELECT a.id AS attemptId,
+                        DATE_FORMAT(a.submitted_at, '%d/%m/%Y %H:%i') AS submittedAt,
+                        a.submitted_at AS submittedAtRaw,
+                        a.score,
+                        a.correct_answers AS correctAnswers,
+                        a.total_questions AS totalQuestions,
+                        a.time_taken_seconds AS timeTakenSeconds,
+                        a.result
+                 FROM quiz_attempts a
+                 WHERE a.user_id = ? AND a.quiz_id = ? AND a.status = 'submitted'
+                 ORDER BY a.submitted_at DESC`,
+                [studentId, quizId]
+            ),
+        ]);
+
         const attemptCount = Number(attemptCountRows[0]?.count || 0);
         const maxAttempts = Number(settings.max_attempts || 0); // 0 = unlimited
+        const remainingAttempts = maxAttempts === 0 ? null : Math.max(maxAttempts - attemptCount, 0);
+        const inProgressAttempt = inProgressRows[0] || null;
+        const savedAnswerCount = Number(inProgressAttempt?.savedAnswerCount || 0);
+        const progress = inProgressAttempt
+            ? Math.min(Math.round((savedAnswerCount / Math.max(Number(quiz.question_count || 1), 1)) * 100), 95)
+            : attemptCount > 0 ? 100 : 0;
+        const isNew = new Date(quiz.created_at).getTime() >= Date.now() - 7 * 24 * 60 * 60 * 1000;
 
-        // Check for in-progress attempt
-        const [inProgressRows] = await db.query(
-            `SELECT id, started_at FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'in_progress' LIMIT 1`,
-            [studentId, quizId]
-        );
+        let personalStatus = 'todo';
+        if (inProgressAttempt) personalStatus = 'in_progress';
+        else if (attemptCount > 0) personalStatus = 'completed';
+        else if (isNew) personalStatus = 'new';
+
+        const personalStatusLabel = {
+            todo: 'Chưa làm',
+            new: 'Mới',
+            in_progress: 'Đang làm dở',
+            completed: 'Đã hoàn thành',
+        }[personalStatus];
+
+        const attemptHistory = attemptHistoryRows.map((attempt) => ({
+            ...attempt,
+            score: Number(attempt.score || 0),
+            correctAnswers: Number(attempt.correctAnswers || 0),
+            totalQuestions: Number(attempt.totalQuestions || 0),
+            timeTakenSeconds: Number(attempt.timeTakenSeconds || 0),
+            duration: formatReadableDuration(Number(attempt.timeTakenSeconds || 0)),
+            statusLabel: attempt.result === 'passed' ? 'Đạt' : 'Chưa đạt',
+        }));
+        const latestSubmittedAttempt = attemptHistory[0] || null;
 
         res.json({
             success: true,
@@ -606,6 +970,15 @@ exports.getQuizInfo = async (req, res, next) => {
                 ...quiz,
                 participants: Number(quiz.participants),
                 rating: Number(quiz.rating),
+                isNew,
+                progress,
+                personalStatus,
+                personalStatusLabel,
+                remainingAttempts,
+                latestSubmittedAttemptId: latestSubmittedAttempt?.attemptId || null,
+                latestScore: latestSubmittedAttempt?.score ?? null,
+                bestScore: attemptHistory.reduce((best, attempt) => Math.max(best, attempt.score), 0),
+                attemptHistory,
                 settings: {
                     maxAttempts: maxAttempts,
                     shuffleQuestions: !!settings.shuffle_questions,
@@ -614,7 +987,13 @@ exports.getQuizInfo = async (req, res, next) => {
                 },
                 studentAttempts: attemptCount,
                 canAttempt: maxAttempts === 0 || attemptCount < maxAttempts,
-                inProgressAttemptId: inProgressRows[0]?.id || null,
+                inProgressAttemptId: inProgressAttempt?.id || null,
+                inProgressAttempt: inProgressAttempt ? {
+                    id: inProgressAttempt.id,
+                    startedAt: inProgressAttempt.started_at,
+                    elapsedSeconds: Number(inProgressAttempt.elapsedSeconds || 0),
+                    savedAnswerCount,
+                } : null,
             },
         });
     } catch (error) {
@@ -639,7 +1018,12 @@ exports.startQuiz = async (req, res, next) => {
         const quiz = quizRows[0];
 
         // Check max attempts
-        const [settingsRows] = await db.query('SELECT max_attempts, shuffle_questions, shuffle_options FROM quiz_settings WHERE quiz_id = ?', [quizId]);
+        const [settingsRows] = await db.query(
+            `SELECT max_attempts, shuffle_questions, shuffle_options,
+                    anti_cheat_enabled, max_tab_switches, fullscreen_mode
+             FROM quiz_settings WHERE quiz_id = ?`,
+            [quizId]
+        );
         const settings = settingsRows[0] || {};
         const maxAttempts = Number(settings.max_attempts || 0);
 
@@ -655,13 +1039,18 @@ exports.startQuiz = async (req, res, next) => {
 
         // Check for existing in-progress attempt — resume it
         const [existingAttempt] = await db.query(
-            `SELECT id FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'in_progress' LIMIT 1`,
+            `SELECT id, TIMESTAMPDIFF(SECOND, started_at, NOW()) AS elapsedSeconds
+             FROM quiz_attempts
+             WHERE user_id = ? AND quiz_id = ? AND status = 'in_progress'
+             LIMIT 1`,
             [studentId, quizId]
         );
 
         let attemptId;
+        let elapsedSeconds = 0;
         if (existingAttempt.length > 0) {
             attemptId = existingAttempt[0].id;
+            elapsedSeconds = Number(existingAttempt[0].elapsedSeconds || 0);
         } else {
             const [result] = await db.query(
                 `INSERT INTO quiz_attempts (user_id, quiz_id, total_questions, status) VALUES (?, ?, ?, 'in_progress')`,
@@ -669,6 +1058,8 @@ exports.startQuiz = async (req, res, next) => {
             );
             attemptId = result.insertId;
         }
+
+        await safeEnsureExamSession(attemptId);
 
         // Fetch questions for this quiz (without is_correct)
         let orderBy = 'qq.order_number ASC';
@@ -705,6 +1096,12 @@ exports.startQuiz = async (req, res, next) => {
             success: true,
             attemptId,
             duration: quiz.duration,
+            remainingSeconds: Math.max((Number(quiz.duration || 0) * 60) - elapsedSeconds, 0),
+            security: {
+                antiCheatEnabled: !!settings.anti_cheat_enabled,
+                maxTabSwitches: Number(settings.max_tab_switches || 5),
+                fullscreenMode: !!settings.fullscreen_mode,
+            },
             questions,
             savedAnswers: savedAnswers.map(a => ({
                 questionId: a.question_id,
@@ -742,7 +1139,7 @@ exports.submitQuiz = async (req, res, next) => {
         let timeTakenSeconds = Math.round((now - startedAt) / 1000);
 
         // Get quiz info for passing score and duration
-        const [quizRows] = await db.query('SELECT duration, passing_score, question_count FROM quizzes WHERE id = ?', [quizId]);
+        const [quizRows] = await db.query('SELECT title, duration, passing_score, question_count, created_by FROM quizzes WHERE id = ?', [quizId]);
         const passingScore = Number(quizRows[0]?.passing_score || 60);
         const totalQuestions = Number(quizRows[0]?.question_count || 0);
         const durationSeconds = Number(quizRows[0]?.duration || 0) * 60;
@@ -792,6 +1189,15 @@ exports.submitQuiz = async (req, res, next) => {
              WHERE id = ?`,
             [scorePercent, totalQuestions, correctCount, timeTakenSeconds, result, attemptId]
         );
+
+        if (quizRows[0]?.created_by) {
+            await safeCreateNotification(quizRows[0].created_by, {
+                title: 'Học viên vừa nộp bài',
+                message: `${req.user?.email || 'Một học viên'} đã nộp bài "${quizRows[0].title}" với điểm ${scorePercent}%.`,
+                type: 'quiz',
+                link: `/teacher/dashboard?tab=results`,
+            });
+        }
 
         res.json({
             success: true,
@@ -846,6 +1252,100 @@ exports.saveAnswer = async (req, res, next) => {
 
         res.json({ success: true });
     } catch (error) {
+        next(error);
+    }
+};
+
+// ─── Log anti-cheat event during quiz ───────────────────
+exports.logQuizSecurityEvent = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const { attemptId, eventType, metadata = {} } = req.body;
+        const allowedEvents = new Set(['tab_switch', 'copy', 'right_click', 'fullscreen_exit', 'blocked_shortcut']);
+
+        if (!attemptId) return res.status(400).json({ message: 'Thiếu mã lượt thi.' });
+        if (!allowedEvents.has(eventType)) return res.status(400).json({ message: 'Sự kiện bảo mật không hợp lệ.' });
+
+        const [attemptRows] = await db.query(
+            `SELECT a.id, COALESCE(qs.max_tab_switches, 5) AS max_tab_switches
+             FROM quiz_attempts a
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = a.quiz_id
+             WHERE a.id = ? AND a.user_id = ? AND a.status = 'in_progress'
+             LIMIT 1`,
+            [attemptId, studentId]
+        );
+        if (!attemptRows.length) {
+            return res.status(404).json({ message: 'Lượt thi không hợp lệ hoặc đã nộp.' });
+        }
+
+        const sessionAvailable = await safeEnsureExamSession(attemptId);
+        if (!sessionAvailable) {
+            return res.json({ success: true, skipped: true });
+        }
+
+        const [sessionRows] = await db.query(
+            `SELECT tab_switch_count, copy_count, right_click_count, fullscreen_exits, log_data
+             FROM exam_sessions
+             WHERE attempt_id = ?
+             LIMIT 1`,
+            [attemptId]
+        );
+        const current = sessionRows[0] || {};
+        const counts = {
+            tab_switch_count: Number(current.tab_switch_count || 0),
+            copy_count: Number(current.copy_count || 0),
+            right_click_count: Number(current.right_click_count || 0),
+            fullscreen_exits: Number(current.fullscreen_exits || 0),
+        };
+
+        if (eventType === 'tab_switch') counts.tab_switch_count += 1;
+        if (eventType === 'copy' || eventType === 'blocked_shortcut') counts.copy_count += 1;
+        if (eventType === 'right_click') counts.right_click_count += 1;
+        if (eventType === 'fullscreen_exit') counts.fullscreen_exits += 1;
+
+        const logData = parseSecurityLog(current.log_data);
+        logData.push({
+            eventType,
+            metadata: sanitizeSecurityMetadata(metadata),
+            createdAt: new Date().toISOString(),
+        });
+
+        const violationLevel = getViolationLevel(counts, attemptRows[0].max_tab_switches);
+
+        await db.query(
+            `UPDATE exam_sessions
+             SET tab_switch_count = ?,
+                 copy_count = ?,
+                 right_click_count = ?,
+                 fullscreen_exits = ?,
+                 violation_level = ?,
+                 log_data = ?
+             WHERE attempt_id = ?`,
+            [
+                counts.tab_switch_count,
+                counts.copy_count,
+                counts.right_click_count,
+                counts.fullscreen_exits,
+                violationLevel,
+                JSON.stringify(logData.slice(-80)),
+                attemptId,
+            ]
+        );
+
+        res.json({
+            success: true,
+            violationLevel,
+            counts: {
+                tabSwitches: counts.tab_switch_count,
+                copyCount: counts.copy_count,
+                rightClicks: counts.right_click_count,
+                fullscreenExits: counts.fullscreen_exits,
+            },
+        });
+    } catch (error) {
+        if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_FIELD_ERROR') {
+            return res.json({ success: true, skipped: true });
+        }
         next(error);
     }
 };

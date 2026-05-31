@@ -1,734 +1,1520 @@
-import Joi from 'joi';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { addTeacherRequest } from '../../services/teacherRequestService';
 import { toast } from 'react-toastify';
+import {
+    Building2,
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    FileCheck2,
+    FileText,
+    Globe2,
+    Loader2,
+    Mail,
+    Plus,
+    RotateCcw,
+    School,
+    Search,
+    Send,
+    ShieldCheck,
+    Upload,
+    UserRound,
+    X,
+} from 'lucide-react';
+import {
+    sendTeacherVerificationCode,
+    submitTeacherVerificationRequest,
+    verifyTeacherWorkEmail,
+} from '../../services/teacherRequestService';
+import {
+    searchInstitutions,
+    suggestInstitution,
+    verifyInstitutionEmailDomain,
+} from '../../services/institutionService';
 
-const TITLES = ['Giảng viên', 'Thạc sĩ', 'Tiến sĩ', 'Phó Giáo sư', 'Giáo sư', 'Trợ giảng', 'Khác'];
+const STEPS = [
+    { id: 1, title: 'Thông tin cá nhân', icon: UserRound },
+    { id: 2, title: 'Công tác và chuyên môn', icon: Building2 },
+    { id: 3, title: 'Minh chứng xác thực', icon: FileText },
+    { id: 4, title: 'Xác nhận hồ sơ', icon: FileCheck2 },
+];
+
+const ACADEMIC_DEGREES = ['Cử nhân', 'Kỹ sư', 'Thạc sĩ', 'Tiến sĩ', 'Phó Giáo sư', 'Giáo sư', 'Khác'];
+const POSITIONS = ['Giảng viên', 'Trợ giảng', 'Giảng viên thỉnh giảng', 'Cán bộ đào tạo', 'Trưởng bộ môn', 'Khác'];
+const PERSONAL_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.com.vn', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com', 'me.com']);
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const ALLOWED_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+
+const initialForm = {
+    fullName: '',
+    phone: '',
+    workEmail: '',
+    otp: '',
+    institution: '',
+    institutionId: '',
+    institutionNameSnapshot: '',
+    institutionDomainSnapshot: '',
+    department: '',
+    teacherCode: '',
+    academicDegree: '',
+    position: '',
+    teachingFields: '',
+    publicProfileUrl: '',
+    reason: '',
+    commitmentAccepted: false,
+};
+
+function getEmailDomain(email) {
+    return String(email || '').trim().toLowerCase().split('@')[1] || '';
+}
+
+function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function isPersonalEmail(email) {
+    return PERSONAL_DOMAINS.has(getEmailDomain(email));
+}
+
+function formatBytes(size) {
+    if (!size) return '0 KB';
+    return `${(size / 1024 / 1024).toFixed(2)} MB`;
+}
 
 export default function TeacherRegisterPage() {
-    const [form, setForm] = useState({
-        fullName: '', email: '', phone: '',
-        institution: '', department: '', employeeId: '',
-        title: '', reason: '',
-    });
-
-    const [loading, setLoading] = useState(false);
+    const [step, setStep] = useState(1);
+    const [form, setForm] = useState(initialForm);
+    const [evidenceFile, setEvidenceFile] = useState(null);
+    const [selectedInstitution, setSelectedInstitution] = useState(null);
+    const [institutionDomainCheck, setInstitutionDomainCheck] = useState(null);
+    const [emailVerified, setEmailVerified] = useState(false);
+    const [verifiedEmail, setVerifiedEmail] = useState('');
+    const [domainStatus, setDomainStatus] = useState('');
     const [submitted, setSubmitted] = useState(false);
+    const [loading, setLoading] = useState({ otp: false, verify: false, submit: false, domain: false });
 
-    const update = (field, value) => setForm(prev => ({ ...prev, [field]: value }));
+    const currentStep = STEPS.find((item) => item.id === step);
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const update = (field, value) => {
+        if (field === 'workEmail' && value.trim().toLowerCase() !== verifiedEmail) {
+            setEmailVerified(false);
+            setDomainStatus('');
+            setInstitutionDomainCheck(null);
+        }
+        setForm((current) => ({ ...current, [field]: value }));
+    };
 
-        const schema = Joi.object({
-            fullName: Joi.string().trim().pattern(/^[\p{L}\s'.-]+$/u).min(2).required().messages({
-                'string.empty': 'Vui lòng nhập Họ và tên',
-                'string.min': 'Họ và tên phải có ít nhất 2 ký tự',
-                'string.pattern.base': 'Họ và tên chỉ được chứa chữ cái, khoảng trắng và dấu nối'
-            }),
-            phone: Joi.string().pattern(/^[0-9]{10}$/).required().messages({
-                'string.empty': 'Vui lòng nhập số điện thoại',
-                'string.pattern.base': 'Số điện thoại không hợp lệ'
-            }),
-            email: Joi.string().email({ tlds: { allow: false } }).required().messages({
-                'string.empty': 'Vui lòng nhập email',
-                'string.email': 'Email không hợp lệ'
-            }),
-            institution: Joi.string().required().messages({ 'string.empty': 'Vui lòng nhập trường/đơn vị' }),
-            department: Joi.string().required().messages({ 'string.empty': 'Vui lòng nhập khoa/bộ môn' }),
-            employeeId: Joi.string().allow(''),
-            title: Joi.string().required().messages({ 'string.empty': 'Vui lòng chọn chức danh' }),
-            reason: Joi.string().min(10).required().messages({
-                'string.empty': 'Vui lòng nhập lý do yêu cầu',
-                'string.min': 'Lý do yêu cầu phải có ít nhất 10 ký tự'
-            })
-        });
+    const handleInstitutionSelect = (institution) => {
+        setSelectedInstitution(institution);
+        setInstitutionDomainCheck(null);
+        setForm((current) => ({
+            ...current,
+            institution: institution?.name || '',
+            institutionId: institution?.id || '',
+            institutionNameSnapshot: institution?.name || '',
+            institutionDomainSnapshot: institution?.emailDomain || institution?.email_domain || '',
+        }));
+    };
 
-        const { error: validationError } = schema.validate(form);
-        if (validationError) {
-            toast.error(validationError.details[0].message);
+    useEffect(() => {
+        const email = form.workEmail.trim().toLowerCase();
+        if (!selectedInstitution?.id || !email) {
+            setInstitutionDomainCheck(null);
+            return undefined;
+        }
+
+        const timer = setTimeout(async () => {
+            setLoading((current) => ({ ...current, domain: true }));
+            try {
+                const result = await verifyInstitutionEmailDomain(selectedInstitution.id, email);
+                setInstitutionDomainCheck(result);
+            } catch (error) {
+                setInstitutionDomainCheck({
+                    status: 'error',
+                    message: error.message || 'Không kiểm tra được domain email của cơ sở giáo dục.',
+                });
+            } finally {
+                setLoading((current) => ({ ...current, domain: false }));
+            }
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [form.workEmail, selectedInstitution?.id]);
+
+    const validateStep = (targetStep = step) => {
+        if (targetStep === 1) {
+            if (!form.fullName.trim()) return 'Vui lòng nhập họ và tên.';
+            if (!/^[\p{L}\s'.-]{2,}$/u.test(form.fullName.trim())) return 'Họ và tên không hợp lệ.';
+            if (!/^[0-9+\-\s()]{9,20}$/.test(form.phone.trim())) return 'Số điện thoại không hợp lệ.';
+            if (!isValidEmail(form.workEmail.trim())) return 'Email công tác không hợp lệ.';
+            if (isPersonalEmail(form.workEmail)) return 'Email công tác không được là Gmail, Yahoo, Outlook, Hotmail hoặc email cá nhân phổ biến.';
+            if (!emailVerified) return 'Vui lòng xác minh email công tác trước khi tiếp tục.';
+        }
+
+        if (targetStep === 2) {
+            if (!form.institutionId || !selectedInstitution) return 'Vui lòng chọn cơ sở giáo dục nơi công tác từ danh sách.';
+            if (!form.institution.trim()) return 'Vui lòng nhập trường hoặc đơn vị công tác.';
+            if (!form.department.trim()) return 'Vui lòng nhập khoa hoặc bộ môn.';
+            if (!form.academicDegree) return 'Vui lòng chọn trình độ chuyên môn.';
+            if (!form.position) return 'Vui lòng chọn vị trí công tác.';
+            if (!form.teachingFields.trim()) return 'Vui lòng nhập lĩnh vực giảng dạy.';
+        }
+
+        if (targetStep === 3) {
+            if (!evidenceFile && !form.publicProfileUrl.trim()) return 'Vui lòng upload tài liệu minh chứng hoặc nhập link hồ sơ công khai.';
+            if (form.publicProfileUrl.trim() && !/^https?:\/\/\S+\.\S+/i.test(form.publicProfileUrl.trim())) return 'Link hồ sơ công khai không hợp lệ.';
+            if (!form.reason.trim() || form.reason.trim().length < 10) return 'Lý do yêu cầu tài khoản cần có ít nhất 10 ký tự.';
+        }
+
+        if (targetStep === 4) {
+            for (let index = 1; index <= 3; index += 1) {
+                const error = validateStep(index);
+                if (error) return error;
+            }
+            if (!form.commitmentAccepted) return 'Vui lòng tick checkbox cam kết trước khi gửi hồ sơ.';
+        }
+
+        return '';
+    };
+
+    const canSubmit = !validateStep(4);
+
+    const goNext = () => {
+        const error = validateStep(step);
+        if (error) {
+            toast.error(error);
+            return;
+        }
+        setStep((current) => Math.min(current + 1, 4));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const goBack = () => {
+        setStep((current) => Math.max(current - 1, 1));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const handleSendOtp = async () => {
+        const email = form.workEmail.trim().toLowerCase();
+        if (!isValidEmail(email)) {
+            toast.error('Email công tác không hợp lệ.');
+            return;
+        }
+        if (isPersonalEmail(email)) {
+            toast.error('Vui lòng dùng email công tác thay vì email cá nhân phổ biến.');
             return;
         }
 
-        setLoading(true);
+        setLoading((current) => ({ ...current, otp: true }));
         try {
-            await addTeacherRequest(form);
-            toast.success('Yêu cầu đã được gửi thành công!');
-            setSubmitted(true);
-        } catch (err) {
-            toast.error(err.message || 'Lỗi gửi yêu cầu');
+            const result = await sendTeacherVerificationCode(email);
+            setDomainStatus(result.domainStatus || '');
+            toast.success(result.message || 'Mã xác minh đã được gửi.');
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setLoading((current) => ({ ...current, otp: false }));
         }
-        setLoading(false);
     };
 
+    const handleVerifyEmail = async () => {
+        const email = form.workEmail.trim().toLowerCase();
+        if (!/^\d{6}$/.test(form.otp.trim())) {
+            toast.error('Vui lòng nhập mã OTP 6 chữ số.');
+            return;
+        }
 
-
-    const inputStyle = {
-
-        width: '100%', padding: '11px 14px', fontSize: 14, color: '#1a1a2e',
-
-        border: '1px solid #d1d5db', borderRadius: 10, outline: 'none',
-
-        transition: 'border-color 0.2s, box-shadow 0.2s',
-
-        fontFamily: "'Inter', sans-serif", boxSizing: 'border-box', background: '#fff',
-
+        setLoading((current) => ({ ...current, verify: true }));
+        try {
+            const result = await verifyTeacherWorkEmail(email, form.otp.trim());
+            setEmailVerified(true);
+            setVerifiedEmail(email);
+            toast.success(result.message || 'Email công tác đã được xác minh.');
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setLoading((current) => ({ ...current, verify: false }));
+        }
     };
 
-    const labelStyle = { display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 5 };
+    const handleFileChange = (file) => {
+        if (!file) {
+            setEvidenceFile(null);
+            return;
+        }
+        if (!ALLOWED_FILE_TYPES.includes(file.type)) {
+            toast.error('Tài liệu minh chứng chỉ hỗ trợ PDF, JPG, JPEG hoặc PNG.');
+            return;
+        }
+        if (file.size > MAX_FILE_SIZE) {
+            toast.error('Dung lượng tài liệu minh chứng tối đa là 5MB.');
+            return;
+        }
+        setEvidenceFile(file);
+    };
 
-    const focusInput = (e) => { e.target.style.borderColor = '#059669'; e.target.style.boxShadow = '0 0 0 3px rgba(5,150,105,0.1)'; };
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+        const error = validateStep(4);
+        if (error) {
+            toast.error(error);
+            return;
+        }
 
-    const blurInput = (e) => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none'; };
+        setLoading((current) => ({ ...current, submit: true }));
+        try {
+            const payload = {
+                fullName: form.fullName.trim(),
+                phone: form.phone.trim(),
+                workEmail: form.workEmail.trim().toLowerCase(),
+                institution: selectedInstitution?.name || form.institution.trim(),
+                institutionId: form.institutionId,
+                institutionNameSnapshot: selectedInstitution?.name || form.institutionNameSnapshot,
+                institutionDomainSnapshot: selectedInstitution?.emailDomain || selectedInstitution?.email_domain || form.institutionDomainSnapshot,
+                department: form.department.trim(),
+                teacherCode: form.teacherCode.trim(),
+                academicDegree: form.academicDegree,
+                position: form.position,
+                teachingFields: form.teachingFields.trim(),
+                publicProfileUrl: form.publicProfileUrl.trim(),
+                reason: form.reason.trim(),
+                commitmentAccepted: form.commitmentAccepted ? 'true' : 'false',
+            };
+            const result = await submitTeacherVerificationRequest(payload, evidenceFile);
+            toast.success(result.message || 'Hồ sơ xác minh giảng viên của bạn đã được gửi thành công.');
+            setSubmitted(true);
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setLoading((current) => ({ ...current, submit: false }));
+        }
+    };
 
-
-
-    /* -- Success state -- */
+    const reviewRows = [
+        ['Họ và tên', form.fullName],
+        ['Số điện thoại', form.phone],
+        ['Email công tác', form.workEmail],
+        ['Trường / Đơn vị', selectedInstitution?.name || form.institution],
+        ['Domain email của trường', selectedInstitution?.emailDomain || selectedInstitution?.email_domain || 'Chưa có'],
+        ['Khoa / Bộ môn', form.department],
+        ['Mã giảng viên', form.teacherCode || 'Không cung cấp'],
+        ['Trình độ chuyên môn', form.academicDegree],
+        ['Vị trí công tác', form.position],
+        ['Lĩnh vực giảng dạy', form.teachingFields],
+        ['Tài liệu minh chứng', evidenceFile ? `${evidenceFile.name} (${formatBytes(evidenceFile.size)})` : 'Không upload'],
+        ['Link hồ sơ công khai', form.publicProfileUrl || 'Không cung cấp'],
+        ['Lý do yêu cầu', form.reason],
+    ];
 
     if (submitted) {
-
         return (
-
-            <div style={{
-
-                minHeight: 'calc(100vh - 72px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-
-                fontFamily: "'Inter', sans-serif", background: '#f0fdf4', padding: '40px 20px',
-
-            }}>
-
-                <div style={{
-
-                    maxWidth: 480, textAlign: 'center', background: '#fff', borderRadius: 20,
-
-                    padding: '48px 36px', border: '1px solid #e2e8f0',
-
-                    boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
-
-                }}>
-
-                    <div style={{
-
-                        width: 72, height: 72, borderRadius: '50%', margin: '0 auto 20px',
-
-                        background: 'linear-gradient(135deg, #059669, #0d9488)',
-
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-
-                        boxShadow: '0 4px 16px rgba(5,150,105,0.2)',
-
-                    }}>
-
-                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-
-                            <polyline points="20 6 9 17 4 12" />
-
-                        </svg>
-
-                    </div>
-
-                    <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1a1a2e', margin: '0 0 8px' }}>
-
-                        Yêu cầu đã được gửi!
-
-                    </h2>
-
-                    <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.7, margin: '0 0 6px' }}>
-
-                        Cảm ơn bạn đã đăng ký. Yêu cầu của bạn sẽ được đội ngũ quản trị viên xem xét trong vòng <strong style={{ color: '#059669' }}>1-2 ngày làm việc</strong>.
-
+            <main className="teacher-register-page teacher-register-page--success">
+                <section className="teacher-success-card">
+                    <div className="teacher-success-icon"><CheckCircle2 size={34} /></div>
+                    <h1>Hồ sơ đã được gửi</h1>
+                    <p>
+                        Hồ sơ xác minh giảng viên của bạn đã được gửi thành công. Hệ thống sẽ kiểm tra thông tin và phản hồi qua email công tác trong thời gian sớm nhất.
                     </p>
-
-                    <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 28px' }}>
-
-                        Kết quả sẽ được gửi qua email: <strong>{form.email}</strong>
-
-                    </p>
-
-
-
-                    {/* Timeline */}
-
-                    <div style={{
-
-                        background: '#f8fafc', borderRadius: 12, padding: '20px 24px', textAlign: 'left',
-
-                        marginBottom: 28, border: '1px solid #f1f5f9',
-
-                    }}>
-
-                        <div style={{ fontSize: 12, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 14 }}>
-
-                            Quy trình xử lý
-
-                        </div>
-
-                        {[
-
-                            { step: 1, text: 'Gửi yêu cầu', status: 'done' },
-
-                            { step: 2, text: 'Admin xem xét & xác minh', status: 'current' },
-
-                            { step: 3, text: 'Nhận email thông báo kết quả', status: 'pending' },
-
-                            { step: 4, text: 'Đăng nhập & bắt đầu giảng dạy', status: 'pending' },
-
-                        ].map((item, i) => (
-
-                            <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: i < 3 ? 12 : 0 }}>
-
-                                <div style={{
-
-                                    width: 24, height: 24, borderRadius: '50%', flexShrink: 0,
-
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-
-                                    fontSize: 11, fontWeight: 700,
-
-                                    ...(item.status === 'done'
-
-                                        ? { background: '#059669', color: '#fff' }
-
-                                        : item.status === 'current'
-
-                                            ? { background: '#fff', border: '2px solid #059669', color: '#059669' }
-
-                                            : { background: '#f1f5f9', color: '#94a3b8' }),
-
-                                }}>
-
-                                    {item.status === 'done' ? '✓' : item.step}
-
-                                </div>
-
-                                <span style={{
-
-                                    fontSize: 13, paddingTop: 2,
-
-                                    color: item.status === 'pending' ? '#94a3b8' : '#1a1a2e',
-
-                                    fontWeight: item.status === 'current' ? 600 : 400,
-
-                                }}>{item.text}</span>
-
-                            </div>
-
-                        ))}
-
+                    <div className="teacher-success-actions">
+                        <Link to="/teacher-request/status" className="teacher-primary-link">Theo dõi hồ sơ</Link>
+                        <Link to="/teacher/login" className="teacher-secondary-link">Về trang đăng nhập</Link>
                     </div>
-
-
-
-                    <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-
-                        <Link to="/teacher/login" style={{
-
-                            padding: '11px 24px', borderRadius: 10, fontSize: 14, fontWeight: 600,
-
-                            background: 'linear-gradient(90deg, #059669, #0891b2)', color: '#fff',
-
-                            textDecoration: 'none', boxShadow: '0 2px 8px rgba(5,150,105,0.2)',
-
-                            transition: 'transform 0.2s', display: 'inline-flex', alignItems: 'center', gap: 6,
-
-                        }}
-
-                            onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
-
-                            onMouseLeave={e => e.currentTarget.style.transform = 'none'}
-
-                        >
-
-                            ⬅ Về trang đăng nhập
-
-                        </Link>
-
-                        <Link to="/" style={{
-
-                            padding: '11px 24px', borderRadius: 10, fontSize: 14, fontWeight: 600,
-
-                            background: '#fff', color: '#4a4a68', border: '1px solid #e2e8f0',
-
-                            textDecoration: 'none', transition: 'all 0.2s',
-
-                        }}
-
-                            onMouseEnter={e => { e.currentTarget.style.borderColor = '#d1d5db'; e.currentTarget.style.background = '#f8fafc'; }}
-
-                            onMouseLeave={e => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.background = '#fff'; }}
-
-                        >
-
-                            Về trang chủ
-
-                        </Link>
-
-                    </div>
-
-                </div>
-
-            </div>
-
+                </section>
+                <TeacherRegisterStyles />
+            </main>
         );
-
     }
 
-
-
-    /* -- Form state -- */
-
     return (
-
-        <div style={{
-
-            display: 'flex', flexDirection: 'row', minHeight: 'calc(100vh - 72px)',
-
-            fontFamily: "'Inter', sans-serif", background: '#fff',
-
-        }}>
-
-            {/* -- Left panel: Process info -- */}
-
-            <div style={{
-
-                flex: '0 0 42%', position: 'relative', overflow: 'hidden',
-
-                background: 'linear-gradient(135deg, #059669 0%, #0d9488 40%, #0891b2 100%)',
-
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-
-            }}
-
-                className="hidden-mobile"
-
-            >
-
-                {/* Decorative */}
-
-                <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-
-                    <div style={{ position: 'absolute', top: '10%', right: '10%', width: 220, height: 220, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
-
-                    <div style={{ position: 'absolute', bottom: '15%', left: '8%', width: 160, height: 160, borderRadius: '50%', background: 'rgba(255,255,255,0.04)' }} />
-
-                    <div style={{ position: 'absolute', inset: 0, opacity: 0.03, backgroundImage: 'radial-gradient(circle, #fff 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
-
-                </div>
-
-
-
-                <div style={{ position: 'relative', zIndex: 1, padding: '40px 36px', maxWidth: 380 }}>
-
-                    <div style={{ fontSize: 42, marginBottom: 16 }}>📋</div>
-
-                    <h2 style={{ color: '#fff', fontSize: 22, fontWeight: 800, marginBottom: 8, letterSpacing: '-0.01em' }}>
-
-                        Yêu cầu cấp tài khoản
-
-                    </h2>
-
-                    <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 1.6, marginBottom: 28 }}>
-
-                        Điền thông tin bên dưới để đăng ký trở thành Giảng viên trên QuizzOnline
-
+        <main className="teacher-register-page">
+            <aside className="teacher-register-side">
+                <div>
+                    <div className="teacher-side-badge"><ShieldCheck size={16} /> Teacher Verification Workflow</div>
+                    <h1>Đăng ký Giảng viên</h1>
+                    <p>
+                        Gửi hồ sơ xác minh bằng email công tác, thông tin chuyên môn và tài liệu minh chứng. Quản trị viên sẽ kiểm tra điểm xác thực trước khi cấp quyền.
                     </p>
-
-
-
-                    {/* Process steps */}
-
-                    <div style={{
-
-                        background: 'rgba(255,255,255,0.1)', backdropFilter: 'blur(16px)',
-
-                        borderRadius: 16, padding: '24px 22px', border: '1px solid rgba(255,255,255,0.15)',
-
-                    }}>
-
-                        <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 16 }}>
-
-                            Quy trình cấp tài khoản
-
-                        </div>
-
-                        {[
-
-                            { icon: '📝', title: 'Điền form yêu cầu', desc: 'Cung cấp thông tin cá nhân & công tác' },
-
-                            { icon: '🔍', title: 'Admin xem xét', desc: 'Xác minh thông tin trong 1-2 ngày' },
-
-                            { icon: '📧', title: 'Nhận kết quả qua email', desc: 'Thông báo duyệt hoặc yêu cầu bổ sung' },
-
-                            { icon: '🚀', title: 'Bắt đầu sử dụng', desc: 'Đăng nhập & tạo đề thi' },
-
-                        ].map((step, i) => (
-
-                            <div key={i} style={{
-
-                                display: 'flex', alignItems: 'flex-start', gap: 12,
-
-                                marginBottom: i < 3 ? 14 : 0, position: 'relative',
-
-                            }}>
-
-                                <div style={{
-
-                                    width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-
-                                    background: 'rgba(255,255,255,0.12)',
-
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-
-                                    fontSize: 16,
-
-                                }}>{step.icon}</div>
-
-                                <div style={{ paddingTop: 1 }}>
-
-                                    <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{step.title}</div>
-
-                                    <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>{step.desc}</div>
-
-                                </div>
-
+                </div>
+                <div className="teacher-side-steps">
+                    {STEPS.map((item) => {
+                        const Icon = item.icon;
+                        const active = item.id === step;
+                        const done = item.id < step;
+                        return (
+                            <div key={item.id} className={`teacher-side-step ${active ? 'is-active' : ''} ${done ? 'is-done' : ''}`}>
+                                <span>{done ? <CheckCircle2 size={18} /> : <Icon size={18} />}</span>
+                                <strong>{item.title}</strong>
                             </div>
-
-                        ))}
-
-                    </div>
-
-
-
-                    {/* Note */}
-
-                    <div style={{
-
-                        marginTop: 24, padding: '14px 16px', borderRadius: 10,
-
-                        background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)',
-
-                    }}>
-
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-
-                            <span style={{ fontSize: 14 }}>💻</span>
-
-                            <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: 12, lineHeight: 1.6, margin: 0 }}>
-
-                                Vui lòng sử dụng <strong style={{ color: '#fff' }}>email trường/đơn vị</strong> để quá trình xác minh được nhanh hơn.
-
-                            </p>
-
-                        </div>
-
-                    </div>
-
+                        );
+                    })}
                 </div>
+            </aside>
 
-            </div>
-
-
-
-            {/* -- Right panel: Registration form -- */}
-
-            <div style={{
-
-                flex: 1, display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-
-                padding: '36px 24px', background: '#fff', overflowY: 'auto',
-
-            }}>
-
-                <div style={{ width: '100%', maxWidth: 480 }}>
-
-                    {/* Breadcrumb */}
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 20 }}>
-
-                        <Link to="/teacher/login" style={{ fontSize: 13, color: '#94a3b8', textDecoration: 'none', transition: 'color 0.15s' }}
-                            onMouseEnter={e => e.currentTarget.style.color = '#059669'}
-                            onMouseLeave={e => e.currentTarget.style.color = '#94a3b8'}
-                        >Đăng nhập</Link>
-
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="2"><path d="M9 18l6-6-6-6" /></svg>
-
-                        <span style={{ fontSize: 13, fontWeight: 600, color: '#059669' }}>Yêu cầu cấp tài khoản</span>
-
+            <section className="teacher-register-main">
+                <div className="teacher-register-card">
+                    <div className="teacher-register-breadcrumb">
+                        <Link to="/teacher/login">Đăng nhập</Link>
+                        <span>/</span>
+                        <strong>Hồ sơ xác minh giảng viên</strong>
                     </div>
 
+                    <div className="teacher-register-head">
+                        <div>
+                            <span>Bước {step}/4</span>
+                            <h2>{currentStep.title}</h2>
+                        </div>
+                    </div>
 
-
-                    <h1 style={{ fontSize: 24, fontWeight: 800, color: '#1a1a2e', margin: '0 0 4px', letterSpacing: '-0.02em' }}>
-
-                        Đăng ký Giảng viên
-
-                    </h1>
-
-                    <p style={{ fontSize: 14, color: '#94a3b8', marginBottom: 26 }}>
-
-                        Vui lòng cung cấp đầy đủ thông tin để chúng tôi xác minh
-
-                    </p>
-
-
-
-
-
+                    <div className="teacher-stepper">
+                        {STEPS.map((item) => (
+                            <button
+                                key={item.id}
+                                type="button"
+                                className={item.id === step ? 'is-active' : item.id < step ? 'is-done' : ''}
+                                onClick={() => {
+                                    if (item.id < step) setStep(item.id);
+                                }}
+                            >
+                                {item.id < step ? <CheckCircle2 size={16} /> : item.id}
+                            </button>
+                        ))}
+                    </div>
 
                     <form onSubmit={handleSubmit}>
-
-                        {/* Section: Thông tin cá nhân */}
-
-                        <div style={{
-
-                            fontSize: 12, fontWeight: 700, color: '#059669', textTransform: 'uppercase',
-
-                            letterSpacing: '0.06em', marginBottom: 14,
-
-                            display: 'flex', alignItems: 'center', gap: 8,
-
-                        }}>
-
-                            <div style={{ width: 20, height: 2, borderRadius: 1, background: 'linear-gradient(90deg, #059669, #0891b2)' }} />
-
-                            Thông tin cá nhân
-
-                        </div>
-
-
-
-                        {/* Name & Phone */}
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
-
-                            <div>
-
-                                <label style={labelStyle}>Họ và tên <span style={{ color: '#ef4444' }}>*</span></label>
-
-                                <input value={form.fullName} onChange={e => update('fullName', e.target.value)}
-
-                                    placeholder="Nguyễn Văn A" style={inputStyle}
-
-                                    onFocus={focusInput} onBlur={blurInput} />
-
+                        {step === 1 && (
+                            <div className="teacher-form-grid">
+                                <label>
+                                    <FieldLabel required>Họ và tên</FieldLabel>
+                                    <input value={form.fullName} onChange={(event) => update('fullName', event.target.value)} placeholder="Nguyễn Văn A" />
+                                </label>
+                                <label>
+                                    <FieldLabel required>Số điện thoại</FieldLabel>
+                                    <input value={form.phone} onChange={(event) => update('phone', event.target.value)} placeholder="0901234567" />
+                                </label>
+                                <label className="teacher-form-wide">
+                                    <FieldLabel required>Email công tác</FieldLabel>
+                                    <div className="teacher-inline-control">
+                                        <input type="email" value={form.workEmail} onChange={(event) => update('workEmail', event.target.value)} placeholder="teacher@university.edu.vn" />
+                                        <button type="button" onClick={handleSendOtp} disabled={loading.otp || emailVerified}>
+                                            <Mail size={15} />
+                                            {loading.otp ? 'Đang gửi...' : 'Gửi mã'}
+                                        </button>
+                                    </div>
+                                </label>
+                                <label className="teacher-form-wide">
+                                    <FieldLabel required>Mã OTP</FieldLabel>
+                                    <div className="teacher-inline-control">
+                                        <input value={form.otp} onChange={(event) => update('otp', event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Nhập 6 chữ số" inputMode="numeric" />
+                                        <button type="button" onClick={handleVerifyEmail} disabled={loading.verify || emailVerified}>
+                                            <ShieldCheck size={15} />
+                                            {loading.verify ? 'Đang xác minh...' : 'Xác minh'}
+                                        </button>
+                                    </div>
+                                </label>
+                                {domainStatus && (
+                                    <div className={`teacher-status ${domainStatus === 'recognized' ? 'teacher-status--success' : 'teacher-status--warning'}`}>
+                                        {domainStatus === 'recognized' ? 'Domain email thuộc nhóm giáo dục hoặc đã được công nhận.' : 'Domain email chưa có trong danh sách trường, admin sẽ kiểm tra kỹ hơn.'}
+                                    </div>
+                                )}
+                                {emailVerified && (
+                                    <div className="teacher-status teacher-status--success">
+                                        <CheckCircle2 size={16} />
+                                        Email công tác đã được xác minh
+                                    </div>
+                                )}
                             </div>
+                        )}
 
-                            <div>
-
-                                <label style={labelStyle}>Số điện thoại <span style={{ color: '#ef4444' }}>*</span></label>
-
-                                <input value={form.phone} onChange={e => update('phone', e.target.value)}
-
-                                    placeholder="0901234567" style={inputStyle}
-
-                                    onFocus={focusInput} onBlur={blurInput} />
-
+                        {step === 2 && (
+                            <div className="teacher-form-grid">
+                                <div className="teacher-form-wide">
+                                    <FieldLabel required>Trường / Đơn vị công tác</FieldLabel>
+                                    <InstitutionSearchSelect
+                                        value={selectedInstitution}
+                                        workEmail={form.workEmail}
+                                        onChange={handleInstitutionSelect}
+                                    />
+                                    {(loading.domain || institutionDomainCheck) && (
+                                        <div className={`teacher-status ${
+                                            institutionDomainCheck?.status === 'matched'
+                                                ? 'teacher-status--success'
+                                                : 'teacher-status--warning'
+                                        }`}>
+                                            {loading.domain && <Loader2 size={15} className="teacher-spin" />}
+                                            {loading.domain ? 'Đang kiểm tra domain email...' : institutionDomainCheck?.message}
+                                        </div>
+                                    )}
+                                </div>
+                                <label>
+                                    <FieldLabel required>Khoa / Bộ môn</FieldLabel>
+                                    <input value={form.department} onChange={(event) => update('department', event.target.value)} placeholder="Khoa Công nghệ thông tin" />
+                                </label>
+                                <label>
+                                    <FieldLabel>Mã giảng viên</FieldLabel>
+                                    <input value={form.teacherCode} onChange={(event) => update('teacherCode', event.target.value)} placeholder="GV2024001" />
+                                </label>
+                                <label>
+                                    <FieldLabel required>Trình độ chuyên môn</FieldLabel>
+                                    <select value={form.academicDegree} onChange={(event) => update('academicDegree', event.target.value)}>
+                                        <option value="">Chọn trình độ</option>
+                                        {ACADEMIC_DEGREES.map((item) => <option key={item} value={item}>{item}</option>)}
+                                    </select>
+                                </label>
+                                <label>
+                                    <FieldLabel required>Vị trí công tác</FieldLabel>
+                                    <select value={form.position} onChange={(event) => update('position', event.target.value)}>
+                                        <option value="">Chọn vị trí</option>
+                                        {POSITIONS.map((item) => <option key={item} value={item}>{item}</option>)}
+                                    </select>
+                                </label>
+                                <label>
+                                    <FieldLabel required>Lĩnh vực giảng dạy</FieldLabel>
+                                    <input value={form.teachingFields} onChange={(event) => update('teachingFields', event.target.value)} placeholder="Lập trình web, Cơ sở dữ liệu" />
+                                </label>
                             </div>
+                        )}
 
-                        </div>
-
-
-
-                        {/* Email */}
-
-                        <div style={{ marginBottom: 14 }}>
-
-                            <label style={labelStyle}>Email công tác <span style={{ color: '#ef4444' }}>*</span></label>
-
-                            <input type="email" value={form.email} onChange={e => update('email', e.target.value)}
-
-                                placeholder="teacher@university.edu.vn" style={inputStyle}
-
-                                onFocus={focusInput} onBlur={blurInput} />
-
-                        </div>
-
-
-
-                        {/* Section: Thông tin công tác */}
-
-                        <div style={{
-
-                            fontSize: 12, fontWeight: 700, color: '#059669', textTransform: 'uppercase',
-
-                            letterSpacing: '0.06em', margin: '22px 0 14px',
-
-                            display: 'flex', alignItems: 'center', gap: 8,
-
-                        }}>
-
-                            <div style={{ width: 20, height: 2, borderRadius: 1, background: 'linear-gradient(90deg, #059669, #0891b2)' }} />
-
-                            Thông tin công tác
-
-                        </div>
-
-
-
-                        {/* Institution & Department */}
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
-
-                            <div>
-
-                                <label style={labelStyle}>Trường / Đơn vị <span style={{ color: '#ef4444' }}>*</span></label>
-
-                                <input value={form.institution} onChange={e => update('institution', e.target.value)}
-
-                                    placeholder="Đại Học Bách Khoa Đà Nẵng" style={inputStyle}
-
-                                    onFocus={focusInput} onBlur={blurInput} />
-
+                        {step === 3 && (
+                            <div className="teacher-form-grid">
+                                <div className="teacher-form-wide teacher-upload-box">
+                                    <label htmlFor="teacher-evidence">
+                                        <Upload size={20} />
+                                        <strong>{evidenceFile ? evidenceFile.name : 'Upload tài liệu minh chứng'}</strong>
+                                        <small>PDF, JPG, JPEG, PNG. Dung lượng tối đa 5MB.</small>
+                                        <span>Thẻ giảng viên, giấy xác nhận công tác, quyết định hoặc hợp đồng giảng dạy.</span>
+                                    </label>
+                                    <input id="teacher-evidence" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => handleFileChange(event.target.files?.[0])} />
+                                    {evidenceFile && <button type="button" onClick={() => setEvidenceFile(null)}>Bỏ file đã chọn</button>}
+                                </div>
+                                <label className="teacher-form-wide">
+                                    <FieldLabel>Link hồ sơ công khai trên website trường</FieldLabel>
+                                    <input value={form.publicProfileUrl} onChange={(event) => update('publicProfileUrl', event.target.value)} placeholder="https://school.edu.vn/faculty/nguyen-van-a" />
+                                </label>
+                                <label className="teacher-form-wide">
+                                    <FieldLabel required>Lý do yêu cầu tài khoản giảng viên</FieldLabel>
+                                    <textarea value={form.reason} onChange={(event) => update('reason', event.target.value)} rows={4} placeholder="Mô tả nhu cầu tạo đề thi, quản lý lớp học hoặc tổ chức kiểm tra trực tuyến..." />
+                                </label>
                             </div>
+                        )}
 
-                            <div>
-
-                                <label style={labelStyle}>Khoa / Bộ môn <span style={{ color: '#ef4444' }}>*</span></label>
-
-                                <input value={form.department} onChange={e => update('department', e.target.value)}
-
-                                    placeholder="Khoa Công nghệ Thông tin" style={inputStyle}
-
-                                    onFocus={focusInput} onBlur={blurInput} />
-
+                        {step === 4 && (
+                            <div className="teacher-review">
+                                <div className="teacher-review-list">
+                                    {reviewRows.map(([label, value]) => (
+                                        <div key={label}>
+                                            <span>{label}</span>
+                                            <strong>{value || 'Chưa nhập'}</strong>
+                                        </div>
+                                    ))}
+                                </div>
+                                <label className="teacher-commitment">
+                                    <input type="checkbox" checked={form.commitmentAccepted} onChange={(event) => update('commitmentAccepted', event.target.checked)} />
+                                    <span>Tôi cam kết các thông tin cung cấp là chính xác và chịu trách nhiệm về hồ sơ đăng ký này.</span>
+                                </label>
                             </div>
+                        )}
 
+                        <div className="teacher-form-actions">
+                            {step > 1 ? (
+                                <button type="button" className="teacher-secondary-button" onClick={goBack}>
+                                    <ChevronLeft size={17} />
+                                    Quay lại
+                                </button>
+                            ) : <span />}
+
+                            {step < 4 ? (
+                                <button type="button" className="teacher-primary-button" onClick={goNext}>
+                                    Tiếp tục
+                                    <ChevronRight size={17} />
+                                </button>
+                            ) : (
+                                <button type="submit" className="teacher-primary-button" disabled={!canSubmit || loading.submit}>
+                                    <Send size={17} />
+                                    {loading.submit ? 'Đang gửi hồ sơ...' : 'Gửi hồ sơ xác minh'}
+                                </button>
+                            )}
                         </div>
-
-
-
-                        {/* Employee ID & Title */}
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
-
-                            <div>
-
-                                <label style={labelStyle}>Mã giảng viên <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 400 }}>(nếu có)</span></label>
-
-                                <input value={form.employeeId} onChange={e => update('employeeId', e.target.value)}
-
-                                    placeholder="GV2024001" style={inputStyle}
-
-                                    onFocus={focusInput} onBlur={blurInput} />
-
-                            </div>
-
-                            <div>
-
-                                <label style={labelStyle}>Chức danh <span style={{ color: '#ef4444' }}>*</span></label>
-
-                                <select value={form.title} onChange={e => update('title', e.target.value)}
-
-                                    style={{ ...inputStyle, color: form.title ? '#1a1a2e' : '#94a3b8', cursor: 'pointer' }}
-
-                                    onFocus={focusInput} onBlur={blurInput}
-
-                                >
-
-                                    <option value="" disabled>Chọn chức danh</option>
-
-                                    {TITLES.map(t => <option key={t} value={t}>{t}</option>)}
-
-                                </select>
-
-                            </div>
-
-                        </div>
-
-
-
-                        {/* Reason */}
-
-                        <div style={{ marginBottom: 22 }}>
-
-                            <label style={labelStyle}>Lý do yêu cầu <span style={{ color: '#ef4444' }}>*</span></label>
-
-                            <textarea value={form.reason} onChange={e => update('reason', e.target.value)}
-
-                                placeholder="Mô tả ngắn gọn lý do bạn cần tài khoản giảng viên và dự định sử dụng hệ thống..."
-
-                                rows={3}
-
-                                style={{ ...inputStyle, resize: 'vertical', minHeight: 80, lineHeight: 1.5 }}
-
-                                onFocus={focusInput} onBlur={blurInput}
-
-                            />
-
-                        </div>
-
-
-
-                        {/* Submit */}
-
-                        <button type="submit" disabled={loading} style={{
-
-                            width: '100%', padding: '13px 0', fontSize: 15, fontWeight: 600,
-
-                            color: '#fff', border: 'none', borderRadius: 10, cursor: 'pointer',
-
-                            background: 'linear-gradient(90deg, #059669, #0891b2)',
-
-                            transition: 'all 0.2s', fontFamily: "'Inter', sans-serif",
-
-                            boxShadow: '0 2px 10px rgba(5,150,105,0.25)',
-
-                            opacity: loading ? 0.7 : 1,
-
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-
-                        }}
-
-                            onMouseEnter={e => { if (!loading) { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(5,150,105,0.3)'; } }}
-
-                            onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 2px 10px rgba(5,150,105,0.25)'; }}
-
-                        >
-
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-
-                            {loading ? 'Đang gửi...' : 'Gửi yêu cầu'}
-
-                        </button>
-
-
-
-                        <p style={{ textAlign: 'center', fontSize: 12, color: '#94a3b8', marginTop: 16, lineHeight: 1.5 }}>
-
-                            Bằng việc gửi yêu cầu, bạn đồng ý với{' '}
-
-                            <span style={{ color: '#059669', fontWeight: 500, cursor: 'pointer' }}>Điều khoản sử dụng</span>
-
-                            {' '}và{' '}
-
-                            <span style={{ color: '#059669', fontWeight: 500, cursor: 'pointer' }}>Chính sách bảo mật</span>
-
-                        </p>
-
                     </form>
-
                 </div>
-
-            </div>
-
-
-
-            <style>{`
-
-                @media (max-width: 768px) {
-
-                    .hidden-mobile { display: none !important; }
-
-                }
-
-            `}</style>
-
-        </div>
-
+            </section>
+            <TeacherRegisterStyles />
+        </main>
     );
-
 }
 
+function FieldLabel({ children, required = false }) {
+    return (
+        <span className="teacher-label-text">
+            {children}
+            {required && <span className="teacher-required">*</span>}
+        </span>
+    );
+}
 
+const INSTITUTION_TYPES = {
+    university: 'Đại học',
+    college: 'Cao đẳng',
+    academy: 'Học viện',
+    institute: 'Viện',
+    other: 'Khác',
+};
 
+function InstitutionSearchSelect({ value, onChange, workEmail }) {
+    const [keyword, setKeyword] = useState('');
+    const [results, setResults] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const [suggestOpen, setSuggestOpen] = useState(false);
+    const [suggesting, setSuggesting] = useState(false);
+    const [suggestForm, setSuggestForm] = useState({
+        name: '',
+        shortName: '',
+        type: 'university',
+        province: '',
+        website: '',
+        emailDomain: '',
+        note: '',
+    });
+
+    useEffect(() => {
+        if (value?.id) return undefined;
+        const timer = setTimeout(async () => {
+            setLoading(true);
+            try {
+                const data = await searchInstitutions(keyword.trim(), 10);
+                setResults(Array.isArray(data) ? data : data.data || []);
+                setError('');
+            } catch (err) {
+                setError(err.message || 'Không tải được danh sách cơ sở giáo dục.');
+                setResults([]);
+            } finally {
+                setLoading(false);
+            }
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [keyword, value?.id]);
+
+    const updateSuggest = (field, nextValue) => {
+        setSuggestForm((current) => ({ ...current, [field]: nextValue }));
+    };
+
+    const submitSuggestion = async () => {
+        if (!suggestForm.name.trim()) {
+            toast.error('Vui lòng nhập tên cơ sở giáo dục cần bổ sung.');
+            return;
+        }
+
+        setSuggesting(true);
+        try {
+            const result = await suggestInstitution({
+                ...suggestForm,
+                suggestedByEmail: workEmail,
+            });
+            toast.success(result.message || 'Yêu cầu bổ sung cơ sở giáo dục đã được gửi.');
+            setSuggestOpen(false);
+            setSuggestForm({
+                name: '',
+                shortName: '',
+                type: 'university',
+                province: '',
+                website: '',
+                emailDomain: '',
+                note: '',
+            });
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setSuggesting(false);
+        }
+    };
+
+    if (value?.id) {
+        const domain = value.emailDomain || value.email_domain;
+        return (
+            <div className="institution-selected-card">
+                <div className="institution-selected-card__head">
+                    <span><School size={16} /></span>
+                    <div>
+                        <strong>{value.name}</strong>
+                        <small>{[value.shortName || value.short_name, INSTITUTION_TYPES[value.type], value.province].filter(Boolean).join(' · ')}</small>
+                    </div>
+                </div>
+                <div className="institution-selected-card__meta">
+                    {value.website && (
+                        <a href={value.website} target="_blank" rel="noreferrer">
+                            <Globe2 size={14} /> {value.website}
+                        </a>
+                    )}
+                    <span><Mail size={14} /> {domain || 'Chưa có domain email'}</span>
+                </div>
+                <button type="button" onClick={() => onChange(null)}>
+                    <RotateCcw size={14} />
+                    Đổi cơ sở giáo dục
+                </button>
+            </div>
+        );
+    }
+
+    return (
+        <div className="institution-search">
+            <div className="institution-search__box">
+                <Search size={16} />
+                <input
+                    value={keyword}
+                    onChange={(event) => setKeyword(event.target.value)}
+                    placeholder="Tìm theo tên trường, viết tắt, tỉnh/thành hoặc domain"
+                />
+                {loading && <Loader2 size={16} className="teacher-spin" />}
+            </div>
+
+            <div className="institution-results">
+                {results.map((institution) => {
+                    const domain = institution.emailDomain || institution.email_domain;
+                    return (
+                        <button key={institution.id} type="button" onClick={() => onChange(institution)}>
+                            <span>
+                                <strong>{institution.name}</strong>
+                                <small>
+                                    {[institution.shortName || institution.short_name, institution.province].filter(Boolean).join(' · ') || 'Cơ sở giáo dục'}
+                                </small>
+                            </span>
+                            <em>{institution.website || domain || INSTITUTION_TYPES[institution.type]}</em>
+                        </button>
+                    );
+                })}
+
+                {!loading && !results.length && (
+                    <div className="institution-empty">
+                        <strong>Không tìm thấy cơ sở giáo dục của bạn?</strong>
+                        <button type="button" onClick={() => setSuggestOpen(true)}>
+                            <Plus size={14} />
+                            Gửi yêu cầu bổ sung
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            {error && <div className="teacher-status teacher-status--warning">{error}</div>}
+
+            {suggestOpen && (
+                <div className="teacher-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setSuggestOpen(false)}>
+                    <div className="teacher-modal">
+                        <div className="teacher-modal__head">
+                            <h3>Yêu cầu bổ sung cơ sở giáo dục</h3>
+                            <button type="button" onClick={() => setSuggestOpen(false)} aria-label="Đóng">
+                                <X size={16} />
+                            </button>
+                        </div>
+                        <div className="teacher-modal__body">
+                            <div className="teacher-form-grid">
+                                <label className="teacher-form-wide">
+                                    <FieldLabel required>Tên cơ sở giáo dục</FieldLabel>
+                                    <input value={suggestForm.name} onChange={(event) => updateSuggest('name', event.target.value)} />
+                                </label>
+                                <label>
+                                    <FieldLabel>Tên viết tắt</FieldLabel>
+                                    <input value={suggestForm.shortName} onChange={(event) => updateSuggest('shortName', event.target.value)} />
+                                </label>
+                                <label>
+                                    <FieldLabel>Loại hình</FieldLabel>
+                                    <select value={suggestForm.type} onChange={(event) => updateSuggest('type', event.target.value)}>
+                                        {Object.entries(INSTITUTION_TYPES).map(([key, label]) => (
+                                            <option key={key} value={key}>{label}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label>
+                                    <FieldLabel>Tỉnh/thành phố</FieldLabel>
+                                    <input value={suggestForm.province} onChange={(event) => updateSuggest('province', event.target.value)} />
+                                </label>
+                                <label>
+                                    <FieldLabel>Website chính thức</FieldLabel>
+                                    <input value={suggestForm.website} onChange={(event) => updateSuggest('website', event.target.value)} placeholder="https://example.edu.vn" />
+                                </label>
+                                <label className="teacher-form-wide">
+                                    <FieldLabel>Email domain nếu biết</FieldLabel>
+                                    <input value={suggestForm.emailDomain} onChange={(event) => updateSuggest('emailDomain', event.target.value)} placeholder="example.edu.vn" />
+                                </label>
+                                <label className="teacher-form-wide">
+                                    <FieldLabel>Ghi chú</FieldLabel>
+                                    <textarea value={suggestForm.note} onChange={(event) => updateSuggest('note', event.target.value)} rows={3} />
+                                </label>
+                            </div>
+                        </div>
+                        <div className="teacher-modal__footer">
+                            <button type="button" className="teacher-secondary-button" onClick={() => setSuggestOpen(false)}>Hủy</button>
+                            <button type="button" className="teacher-primary-button" disabled={suggesting} onClick={submitSuggestion}>
+                                {suggesting ? <Loader2 size={15} className="teacher-spin" /> : <Plus size={15} />}
+                                {suggesting ? 'Đang gửi...' : 'Gửi yêu cầu bổ sung'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function TeacherRegisterStyles() {
+    return (
+        <style>{`
+            .teacher-register-page {
+                min-height: calc(100vh - 72px);
+                display: grid;
+                grid-template-columns: minmax(300px, 0.36fr) minmax(0, 1fr);
+                background: #f5f7fb;
+                color: #1a1a2e;
+                font-family: var(--font-sans, 'Inter', system-ui, sans-serif);
+            }
+
+            .teacher-register-side {
+                display: flex;
+                flex-direction: column;
+                justify-content: flex-start;
+                gap: 24px;
+                padding: 44px 38px 28px 48px;
+                background: linear-gradient(145deg, #047857 0%, #0f9487 48%, #0e7490 100%);
+                color: #ffffff;
+            }
+
+            .teacher-side-badge {
+                width: fit-content;
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 6px 10px;
+                border: 1px solid rgba(255, 255, 255, 0.24);
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.12);
+                font-size: 11.5px;
+                font-weight: 800;
+            }
+
+            .teacher-register-side h1 {
+                margin: 18px 0 10px;
+                color: #ffffff;
+                font-size: 28px;
+                line-height: 1.15;
+                font-weight: 850;
+            }
+
+            .teacher-register-side p {
+                max-width: 380px;
+                margin: 0;
+                color: rgba(255, 255, 255, 0.78);
+                font-size: 13.5px;
+                line-height: 1.65;
+            }
+
+            .teacher-side-steps {
+                display: grid;
+                gap: 9px;
+                margin-top: clamp(34px, 18vh, 150px);
+            }
+
+            .teacher-side-step {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                min-height: 42px;
+                padding: 9px 11px;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.08);
+                color: rgba(255, 255, 255, 0.72);
+                font-size: 12.5px;
+                font-weight: 800;
+            }
+
+            .teacher-side-step span {
+                width: 27px;
+                height: 27px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.12);
+            }
+
+            .teacher-side-step.is-active,
+            .teacher-side-step.is-done {
+                color: #ffffff;
+                background: rgba(255, 255, 255, 0.16);
+            }
+
+            .teacher-register-main {
+                display: flex;
+                justify-content: center;
+                align-items: flex-start;
+                padding: 24px 24px;
+            }
+
+            .teacher-register-card {
+                width: min(920px, 100%);
+                align-self: flex-start;
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                box-shadow: 0 18px 48px rgba(15, 23, 42, 0.075);
+                padding: 22px 26px;
+            }
+
+            .teacher-register-breadcrumb {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 14px;
+                color: #94a3b8;
+                font-size: 12.5px;
+            }
+
+            .teacher-register-breadcrumb a {
+                color: #64748b;
+                text-decoration: none;
+                font-weight: 700;
+            }
+
+            .teacher-register-breadcrumb strong {
+                color: #059669;
+            }
+
+            .teacher-register-head {
+                display: flex;
+                justify-content: space-between;
+                gap: 16px;
+                margin-bottom: 14px;
+            }
+
+            .teacher-register-head span {
+                color: #059669;
+                font-size: 11.5px;
+                font-weight: 850;
+                text-transform: uppercase;
+            }
+
+            .teacher-register-head h2 {
+                margin: 4px 0 0;
+                color: #0f172a;
+                font-size: 21px;
+                line-height: 1.2;
+                font-weight: 850;
+            }
+
+            .teacher-stepper {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 10px;
+                margin-bottom: 18px;
+            }
+
+            .teacher-stepper button {
+                min-height: 34px;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                background: #f8fafc;
+                color: #64748b;
+                font: inherit;
+                font-size: 14px;
+                font-weight: 850;
+            }
+
+            .teacher-stepper button.is-active {
+                color: #ffffff;
+                background: #059669;
+                border-color: #059669;
+            }
+
+            .teacher-stepper button.is-done {
+                color: #047857;
+                background: #ecfdf5;
+                border-color: #bbf7d0;
+                cursor: pointer;
+            }
+
+            .teacher-form-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 13px 14px;
+            }
+
+            .teacher-form-grid label {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                color: #334155;
+                font-size: 12.5px;
+                font-weight: 800;
+            }
+
+            .teacher-label-text {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                min-height: 16px;
+                color: #334155;
+                line-height: 1.2;
+            }
+
+            .teacher-required {
+                color: #ef4444;
+                font-weight: 900;
+            }
+
+            .teacher-form-grid input,
+            .teacher-form-grid select,
+            .teacher-form-grid textarea {
+                width: 100%;
+                min-height: 38px;
+                padding: 8px 12px;
+                color: #0f172a;
+                background: #ffffff;
+                border: 1px solid #dbe3ef;
+                border-radius: 8px;
+                outline: none;
+                font: inherit;
+                font-size: 13.5px;
+            }
+
+            .teacher-form-grid textarea {
+                resize: vertical;
+                line-height: 1.45;
+            }
+
+            .teacher-form-grid input:focus,
+            .teacher-form-grid select:focus,
+            .teacher-form-grid textarea:focus {
+                border-color: #059669;
+                box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
+            }
+
+            .teacher-form-wide {
+                grid-column: 1 / -1;
+            }
+
+            .teacher-inline-control {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 9px;
+            }
+
+            .teacher-inline-control button,
+            .teacher-upload-box button {
+                min-height: 38px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 7px;
+                padding: 0 13px;
+                border: 1px solid #0d9488;
+                border-radius: 8px;
+                background: #ecfdf5;
+                color: #047857;
+                cursor: pointer;
+                font: inherit;
+                font-size: 12.5px;
+                font-weight: 850;
+                white-space: nowrap;
+            }
+
+            .teacher-inline-control button:disabled {
+                cursor: not-allowed;
+                opacity: 0.58;
+            }
+
+            .teacher-status {
+                grid-column: 1 / -1;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-height: 34px;
+                padding: 8px 11px;
+                border-radius: 8px;
+                font-size: 12.5px;
+                font-weight: 750;
+            }
+
+            .teacher-status--success {
+                color: #047857;
+                background: #ecfdf5;
+                border: 1px solid #bbf7d0;
+            }
+
+            .teacher-status--warning {
+                color: #92400e;
+                background: #fffbeb;
+                border: 1px solid #fde68a;
+            }
+
+            .teacher-spin {
+                animation: teacher-spin 0.85s linear infinite;
+            }
+
+            @keyframes teacher-spin {
+                to { transform: rotate(360deg); }
+            }
+
+            .teacher-form-wide > .teacher-label-text {
+                margin-bottom: 6px;
+            }
+
+            .institution-search {
+                position: relative;
+                display: grid;
+                gap: 9px;
+            }
+
+            .institution-search__box {
+                position: relative;
+                display: flex;
+                align-items: center;
+            }
+
+            .institution-search__box svg:first-child {
+                position: absolute;
+                left: 12px;
+                color: #94a3b8;
+                pointer-events: none;
+            }
+
+            .institution-search__box input {
+                padding-left: 38px;
+                padding-right: 38px;
+            }
+
+            .institution-search__box .teacher-spin {
+                position: absolute;
+                right: 12px;
+                color: #059669;
+            }
+
+            .institution-results {
+                max-height: 252px;
+                overflow-y: auto;
+                display: grid;
+                gap: 7px;
+                padding: 8px;
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
+            }
+
+            .institution-results > button {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 12px;
+                align-items: center;
+                padding: 10px 11px;
+                color: #334155;
+                background: #f8fafc;
+                border: 1px solid transparent;
+                border-radius: 8px;
+                cursor: pointer;
+                text-align: left;
+                font: inherit;
+            }
+
+            .institution-results > button:hover {
+                background: #ecfdf5;
+                border-color: #bbf7d0;
+            }
+
+            .institution-results strong,
+            .institution-selected-card strong {
+                display: block;
+                color: #0f172a;
+                font-size: 13px;
+                line-height: 1.35;
+            }
+
+            .institution-results small,
+            .institution-selected-card small {
+                display: block;
+                margin-top: 3px;
+                color: #64748b;
+                font-size: 11.5px;
+                font-weight: 700;
+            }
+
+            .institution-results em {
+                max-width: 220px;
+                color: #047857;
+                font-size: 11.5px;
+                font-style: normal;
+                font-weight: 800;
+                overflow-wrap: anywhere;
+                text-align: right;
+            }
+
+            .institution-empty {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 10px;
+                color: #64748b;
+                background: #f8fafc;
+                border-radius: 8px;
+                font-size: 12.5px;
+            }
+
+            .institution-empty button,
+            .institution-selected-card button,
+            .teacher-modal__head button {
+                min-height: 34px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 7px;
+                padding: 0 11px;
+                color: #047857;
+                background: #ecfdf5;
+                border: 1px solid #99f6e4;
+                border-radius: 8px;
+                cursor: pointer;
+                font: inherit;
+                font-size: 12px;
+                font-weight: 850;
+                white-space: nowrap;
+            }
+
+            .institution-selected-card {
+                display: grid;
+                gap: 10px;
+                padding: 12px;
+                background: #f8fafc;
+                border: 1px solid #dbe3ef;
+                border-radius: 8px;
+            }
+
+            .institution-selected-card__head {
+                display: flex;
+                gap: 10px;
+                align-items: flex-start;
+            }
+
+            .institution-selected-card__head > span {
+                width: 32px;
+                height: 32px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex: 0 0 auto;
+                color: #047857;
+                background: #ecfdf5;
+                border-radius: 8px;
+            }
+
+            .institution-selected-card__meta {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px 12px;
+                color: #64748b;
+                font-size: 12px;
+                font-weight: 750;
+            }
+
+            .institution-selected-card__meta a,
+            .institution-selected-card__meta span {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                color: #64748b;
+                text-decoration: none;
+                overflow-wrap: anywhere;
+            }
+
+            .teacher-modal-backdrop {
+                position: fixed;
+                inset: 0;
+                z-index: 60;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 18px;
+                background: rgba(15, 23, 42, 0.38);
+            }
+
+            .teacher-modal {
+                width: min(620px, 100%);
+                max-height: calc(100vh - 48px);
+                overflow-y: auto;
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                box-shadow: 0 24px 70px rgba(15, 23, 42, 0.22);
+            }
+
+            .teacher-modal__head,
+            .teacher-modal__footer {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 14px 16px;
+                border-bottom: 1px solid #edf1f7;
+            }
+
+            .teacher-modal__head h3 {
+                margin: 0;
+                color: #0f172a;
+                font-size: 16px;
+                font-weight: 850;
+            }
+
+            .teacher-modal__head button {
+                width: 34px;
+                padding: 0;
+                color: #334155;
+                background: #ffffff;
+                border-color: #dbe3ef;
+            }
+
+            .teacher-modal__body {
+                padding: 16px;
+            }
+
+            .teacher-modal__footer {
+                justify-content: flex-end;
+                border-top: 1px solid #edf1f7;
+                border-bottom: 0;
+            }
+
+            .teacher-upload-box {
+                display: grid;
+                gap: 9px;
+            }
+
+            .teacher-upload-box label {
+                min-height: 124px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                padding: 16px;
+                color: #334155;
+                background: #f8fafc;
+                border: 1px dashed #94a3b8;
+                border-radius: 8px;
+                text-align: center;
+                cursor: pointer;
+            }
+
+            .teacher-upload-box label strong {
+                color: #0f172a;
+                font-size: 13.5px;
+            }
+
+            .teacher-upload-box label small,
+            .teacher-upload-box label span {
+                max-width: 520px;
+                color: #64748b;
+                font-size: 11.5px;
+                line-height: 1.4;
+            }
+
+            .teacher-upload-box input[type='file'] {
+                display: none;
+            }
+
+            .teacher-review {
+                display: grid;
+                gap: 12px;
+            }
+
+            .teacher-review-list {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 8px;
+            }
+
+            .teacher-review-list div {
+                min-height: 54px;
+                padding: 9px 10px;
+                background: #f8fafc;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+            }
+
+            .teacher-review-list span {
+                display: block;
+                color: #64748b;
+                font-size: 11.5px;
+                font-weight: 800;
+            }
+
+            .teacher-review-list strong {
+                display: block;
+                margin-top: 4px;
+                color: #0f172a;
+                font-size: 12.5px;
+                line-height: 1.35;
+                overflow-wrap: anywhere;
+            }
+
+            .teacher-commitment {
+                display: grid;
+                grid-template-columns: 18px minmax(0, 1fr);
+                gap: 9px;
+                align-items: start;
+                padding: 10px 12px;
+                color: #334155;
+                background: #ecfdf5;
+                border: 1px solid #bbf7d0;
+                border-radius: 8px;
+                font-size: 12.5px;
+                font-weight: 750;
+                line-height: 1.45;
+            }
+
+            .teacher-commitment input {
+                margin-top: 3px;
+                width: 16px;
+                height: 16px;
+                accent-color: #059669;
+            }
+
+            .teacher-form-actions {
+                display: flex;
+                justify-content: space-between;
+                gap: 12px;
+                margin-top: 16px;
+            }
+
+            .teacher-primary-button,
+            .teacher-secondary-button,
+            .teacher-primary-link,
+            .teacher-secondary-link {
+                min-height: 38px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                padding: 9px 15px;
+                border-radius: 8px;
+                cursor: pointer;
+                font: inherit;
+                font-size: 13.5px;
+                font-weight: 850;
+                text-decoration: none;
+            }
+
+            .teacher-primary-button,
+            .teacher-primary-link {
+                color: #ffffff;
+                background: linear-gradient(90deg, #059669, #0891b2);
+                border: 1px solid #059669;
+            }
+
+            .teacher-primary-button:disabled {
+                cursor: not-allowed;
+                opacity: 0.55;
+            }
+
+            .teacher-secondary-button,
+            .teacher-secondary-link {
+                color: #334155;
+                background: #ffffff;
+                border: 1px solid #dbe3ef;
+            }
+
+            .teacher-register-page--success {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 40px 20px;
+                background: #f0fdf4;
+            }
+
+            .teacher-success-card {
+                width: min(520px, 100%);
+                padding: 42px 34px;
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                box-shadow: 0 14px 36px rgba(15, 23, 42, 0.07);
+                text-align: center;
+            }
+
+            .teacher-success-icon {
+                width: 72px;
+                height: 72px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                background: linear-gradient(135deg, #059669, #0891b2);
+                border-radius: 50%;
+                margin-bottom: 18px;
+            }
+
+            .teacher-success-card h1 {
+                margin: 0 0 10px;
+                color: #0f172a;
+                font-size: 24px;
+                font-weight: 850;
+            }
+
+            .teacher-success-card p {
+                margin: 0;
+                color: #64748b;
+                font-size: 14px;
+                line-height: 1.7;
+            }
+
+            .teacher-success-actions {
+                display: flex;
+                justify-content: center;
+                flex-wrap: wrap;
+                gap: 10px;
+                margin-top: 26px;
+            }
+
+            @media (max-width: 940px) {
+                .teacher-register-page {
+                    grid-template-columns: 1fr;
+                }
+
+                .teacher-register-side {
+                    padding: 28px 22px;
+                }
+
+                .teacher-side-steps {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    margin-top: 12px;
+                }
+            }
+
+            @media (max-width: 640px) {
+                .teacher-register-main {
+                    padding: 18px 12px;
+                }
+
+                .teacher-register-card {
+                    padding: 20px;
+                }
+
+                .teacher-form-grid,
+                .teacher-review-list,
+                .teacher-side-steps {
+                    grid-template-columns: 1fr;
+                }
+
+                .teacher-inline-control {
+                    grid-template-columns: 1fr;
+                }
+
+                .teacher-form-actions {
+                    flex-direction: column;
+                }
+
+                .teacher-form-actions span,
+                .teacher-form-actions button {
+                    width: 100%;
+                }
+            }
+        `}</style>
+    );
+}

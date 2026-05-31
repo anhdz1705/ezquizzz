@@ -1,11 +1,12 @@
 const express = require('express');
 const studentDashboardController = require('../controllers/studentDashboardController');
-const { protect } = require('../middlewares/authMiddleware');
+const { protect, restrictTo } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
 
 // All student dashboard routes require authentication
 router.use(protect);
+router.use(restrictTo('student'));
 
 // Dashboard
 router.get('/summary', studentDashboardController.getSummary);
@@ -22,6 +23,7 @@ router.get('/quiz/:id', studentDashboardController.getQuizInfo);
 router.post('/quiz/:id/start', studentDashboardController.startQuiz);
 router.post('/quiz/:id/submit', studentDashboardController.submitQuiz);
 router.post('/quiz/save-answer', studentDashboardController.saveAnswer);
+router.post('/quiz/security-event', studentDashboardController.logQuizSecurityEvent);
 router.get('/quiz/review/:attemptId', studentDashboardController.reviewAttempt);
 
 module.exports = router;

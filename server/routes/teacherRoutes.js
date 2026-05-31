@@ -9,6 +9,8 @@ router.use(restrictTo('teacher'));
 
 router.get('/dashboard', teacherController.getDashboardStats);
 router.get('/categories', teacherController.getCategories);
+router.post('/categories', teacherController.createCategory);
+router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI);
 
 router.get('/questions', teacherController.getQuestions);
 router.get('/questions/:id', teacherController.getQuestion);
@@ -26,6 +28,7 @@ router.put('/quizzes/:id/questions', teacherController.updateQuizQuestions);
 // Reports
 router.get('/reports', teacherController.getReports);
 router.get('/reports/:id/attempts', teacherController.getQuizAttempts);
+router.get('/reports/:id/question-stats', teacherController.getQuizQuestionStats);
 
 // Profile
 router.get('/profile', teacherController.getProfile);

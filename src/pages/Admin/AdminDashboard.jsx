@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
@@ -11,6 +11,8 @@ import {
     ClipboardCheck,
     Clock3,
     Edit3,
+    ExternalLink,
+    Eye,
     EyeOff,
     FolderTree,
     GraduationCap,
@@ -21,7 +23,9 @@ import {
     RefreshCw,
     Save,
     Search,
+    Send,
     Shield,
+    School,
     Trash2,
     Unlock,
     UserCheck,
@@ -30,6 +34,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { toBackendUrl } from '../../services/apiConfig';
 import * as adminApi from '../../services/adminService';
 import './AdminPortal.css';
 
@@ -56,7 +61,7 @@ const EMPTY_DASHBOARD = {
     roleDistribution: [],
     statusDistribution: [],
     categoryStats: [],
-    requestStats: { pending: 0, approved: 0, rejected: 0 },
+    requestStats: { pending: 0, under_review: 0, need_more_info: 0, approved: 0, rejected: 0 },
     attemptTrend: [],
     recentActivities: [],
 };
@@ -65,7 +70,8 @@ const TABS = [
     { key: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
     { key: 'users', label: 'Người dùng', icon: Users },
     { key: 'categories', label: 'Danh mục', icon: FolderTree },
-    { key: 'requests', label: 'Duyệt giảng viên', icon: ClipboardCheck },
+    { key: 'institutions', label: 'Cơ sở giáo dục', icon: School },
+    { key: 'requests', label: 'Xác minh giảng viên', icon: ClipboardCheck },
 ];
 
 const ROLE_LABELS = {
@@ -81,9 +87,39 @@ const STATUS_LABELS = {
 };
 
 const REQUEST_STATUS = {
-    pending: { label: 'Chờ duyệt', icon: Clock3, className: 'admin-badge--pending' },
+    pending: { label: 'Chờ xét duyệt', icon: Clock3, className: 'admin-badge--pending' },
+    under_review: { label: 'Đang xem xét', icon: Clock3, className: 'admin-badge--under-review' },
+    need_more_info: { label: 'Cần bổ sung', icon: AlertTriangle, className: 'admin-badge--need-more-info' },
     approved: { label: 'Đã duyệt', icon: CheckCircle2, className: 'admin-badge--approved' },
     rejected: { label: 'Đã từ chối', icon: XCircle, className: 'admin-badge--rejected' },
+};
+
+const VERIFICATION_LEVEL = {
+    high: { label: 'Cao', className: 'admin-badge--high' },
+    medium: { label: 'Trung bình', className: 'admin-badge--medium' },
+    low: { label: 'Thấp', className: 'admin-badge--low' },
+};
+
+const DOMAIN_MATCH_STATUS = {
+    matched: { label: 'Khớp', className: 'admin-badge--matched' },
+    mismatched: { label: 'Không khớp', className: 'admin-badge--mismatched' },
+    unknown: { label: 'Chưa có domain', className: 'admin-badge--unknown' },
+    invalid_email: { label: 'Email không hợp lệ', className: 'admin-badge--rejected' },
+};
+
+const INSTITUTION_TYPES = {
+    university: 'Đại học',
+    college: 'Cao đẳng',
+    academy: 'Học viện',
+    institute: 'Viện',
+    other: 'Khác',
+};
+
+const INSTITUTION_STATUS = {
+    active: { label: 'Đang hoạt động', className: 'admin-badge--active' },
+    pending: { label: 'Chờ duyệt', className: 'admin-badge--pending' },
+    rejected: { label: 'Đã từ chối', className: 'admin-badge--rejected' },
+    inactive: { label: 'Đã ẩn', className: 'admin-badge--inactive' },
 };
 
 const numberFormatter = new Intl.NumberFormat('vi-VN');
@@ -111,7 +147,7 @@ function getInitial(name = '?') {
 
 function getAvatarUrl(avatar) {
     if (!avatar) return null;
-    return avatar.startsWith('/uploads') ? `http://localhost:5000${avatar}` : avatar;
+    return avatar.startsWith('/uploads') ? toBackendUrl(avatar) : avatar;
 }
 
 function makeSlug(value = '') {
@@ -214,11 +250,12 @@ function ErrorBlock({ message, onRetry }) {
     );
 }
 
-function EmptyBlock({ icon: Icon = Activity, title, description }) {
+function EmptyBlock({ icon = Activity, title, description }) {
+    const iconElement = createElement(icon, { size: 32 });
     return (
         <div className="admin-empty">
             <div>
-                <Icon size={32} />
+                {iconElement}
                 <strong>{title}</strong>
                 <p>{description}</p>
             </div>
@@ -244,6 +281,11 @@ function RequestStatusBadge({ status }) {
             {meta.label}
         </span>
     );
+}
+
+function InstitutionStatusBadge({ status }) {
+    const meta = INSTITUTION_STATUS[status] || INSTITUTION_STATUS.inactive;
+    return <span className={`admin-badge ${meta.className}`}>{meta.label}</span>;
 }
 
 function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
@@ -828,9 +870,9 @@ function CategoriesPanel({ onChanged }) {
         <section className="admin-section">
             <div className="admin-toolbar">
                 <div>
-                    <strong>Danh mục môn học</strong>
+                    <strong>Danh mục hệ thống</strong>
                     <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13 }}>
-                        Dữ liệu từ bảng quiz_categories, dùng chung cho bài thi và ngân hàng câu hỏi.
+                        Admin tạo danh mục hệ thống dùng chung; danh mục cá nhân do giảng viên tự tạo trong dashboard riêng.
                     </p>
                 </div>
                 <button className="admin-btn admin-btn--primary" onClick={() => setModal({ mode: 'create', category: null })}>
@@ -896,14 +938,340 @@ function CategoriesPanel({ onChanged }) {
     );
 }
 
+function InstitutionModal({ mode, institution, saving, onClose, onSubmit }) {
+    const [form, setForm] = useState(() => ({
+        name: institution?.name || '',
+        shortName: institution?.shortName || institution?.short_name || '',
+        institutionCode: institution?.institutionCode || institution?.institution_code || '',
+        type: institution?.type || 'university',
+        province: institution?.province || '',
+        website: institution?.website || '',
+        emailDomain: institution?.emailDomain || institution?.email_domain || '',
+        status: institution?.status || 'active',
+        source: institution?.source || 'admin',
+        adminNote: institution?.adminNote || institution?.admin_note || '',
+    }));
+
+    const update = (field, value) => {
+        setForm((current) => ({ ...current, [field]: value }));
+    };
+
+    const submit = (event) => {
+        event.preventDefault();
+        onSubmit(form);
+    };
+
+    return (
+        <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <form className="admin-modal admin-modal--wide" onSubmit={submit}>
+                <div className="admin-modal__head">
+                    <h3>{mode === 'create' ? 'Thêm cơ sở giáo dục' : 'Sửa cơ sở giáo dục'}</h3>
+                    <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+                <div className="admin-modal__body">
+                    <div className="admin-form-grid">
+                        <div className="admin-field admin-field--full">
+                            <label>Tên cơ sở</label>
+                            <input className="admin-input" value={form.name} onChange={(event) => update('name', event.target.value)} required />
+                        </div>
+                        <div className="admin-field">
+                            <label>Tên viết tắt</label>
+                            <input className="admin-input" value={form.shortName} onChange={(event) => update('shortName', event.target.value)} />
+                        </div>
+                        <div className="admin-field">
+                            <label>Mã cơ sở</label>
+                            <input className="admin-input" value={form.institutionCode} onChange={(event) => update('institutionCode', event.target.value)} />
+                        </div>
+                        <div className="admin-field">
+                            <label>Loại hình</label>
+                            <select className="admin-select" value={form.type} onChange={(event) => update('type', event.target.value)}>
+                                {Object.entries(INSTITUTION_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                            </select>
+                        </div>
+                        <div className="admin-field">
+                            <label>Trạng thái</label>
+                            <select className="admin-select" value={form.status} onChange={(event) => update('status', event.target.value)}>
+                                {Object.entries(INSTITUTION_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+                            </select>
+                        </div>
+                        <div className="admin-field">
+                            <label>Tỉnh/thành phố</label>
+                            <input className="admin-input" value={form.province} onChange={(event) => update('province', event.target.value)} />
+                        </div>
+                        <div className="admin-field">
+                            <label>Domain email</label>
+                            <input className="admin-input" value={form.emailDomain} onChange={(event) => update('emailDomain', event.target.value)} placeholder="dut.udn.vn" />
+                        </div>
+                        <div className="admin-field admin-field--full">
+                            <label>Website</label>
+                            <input className="admin-input" value={form.website} onChange={(event) => update('website', event.target.value)} placeholder="https://dut.udn.vn" />
+                        </div>
+                        <div className="admin-field">
+                            <label>Nguồn dữ liệu</label>
+                            <input className="admin-input" value={form.source} onChange={(event) => update('source', event.target.value)} />
+                        </div>
+                        <div className="admin-field admin-field--full">
+                            <label>Ghi chú admin</label>
+                            <textarea className="admin-textarea" value={form.adminNote} onChange={(event) => update('adminNote', event.target.value)} />
+                        </div>
+                    </div>
+                </div>
+                <div className="admin-modal__footer">
+                    <button type="button" className="admin-btn admin-btn--secondary" onClick={onClose}>Hủy</button>
+                    <button type="submit" className="admin-btn admin-btn--primary" disabled={saving}>
+                        <Save size={15} />
+                        {saving ? 'Đang lưu...' : 'Lưu cơ sở'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+function InstitutionsPanel({ onChanged }) {
+    const [institutions, setInstitutions] = useState([]);
+    const [filters, setFilters] = useState({ keyword: '', status: 'pending', type: 'all', province: '' });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [modal, setModal] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [actionId, setActionId] = useState(null);
+
+    const loadInstitutions = useCallback(async () => {
+        setLoading(true);
+        try {
+            const result = await adminApi.getAdminInstitutions(filters);
+            setInstitutions(result.data || []);
+            setError('');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [filters]);
+
+    useEffect(() => {
+        const timer = setTimeout(loadInstitutions, 220);
+        return () => clearTimeout(timer);
+    }, [loadInstitutions]);
+
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value }));
+    };
+
+    const saveInstitution = async (form) => {
+        setSaving(true);
+        try {
+            const result = modal.mode === 'create'
+                ? await adminApi.createAdminInstitution(form)
+                : await adminApi.updateAdminInstitution(modal.institution.id, form);
+            toast.success(result.message || 'Đã lưu cơ sở giáo dục.');
+            setModal(null);
+            await loadInstitutions();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const runInstitutionAction = async (institution, action) => {
+        const promptText = action === 'reject'
+            ? 'Nhập lý do từ chối cơ sở giáo dục này:'
+            : 'Ghi chú admin (không bắt buộc):';
+        const adminNote = window.prompt(promptText, '') ?? null;
+        if (adminNote === null) return;
+
+        setActionId(institution.id);
+        try {
+            let result;
+            if (action === 'approve') result = await adminApi.approveAdminInstitution(institution.id, adminNote);
+            if (action === 'reject') result = await adminApi.rejectAdminInstitution(institution.id, adminNote);
+            if (action === 'deactivate') result = await adminApi.deactivateAdminInstitution(institution.id, adminNote);
+            toast.success(result?.message || 'Đã cập nhật cơ sở giáo dục.');
+            await loadInstitutions();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setActionId(null);
+        }
+    };
+
+    return (
+        <section className="admin-section">
+            <div className="admin-toolbar">
+                <div className="admin-toolbar__filters">
+                    <div className="admin-search">
+                        <Search size={15} />
+                        <input value={filters.keyword} onChange={(event) => updateFilter('keyword', event.target.value)} placeholder="Tìm tên, viết tắt, tỉnh/thành, domain..." />
+                    </div>
+                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                        <option value="all">Tất cả trạng thái</option>
+                        {Object.entries(INSTITUTION_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+                    </select>
+                    <select className="admin-select" value={filters.type} onChange={(event) => updateFilter('type', event.target.value)}>
+                        <option value="all">Tất cả loại hình</option>
+                        {Object.entries(INSTITUTION_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                    <input className="admin-input" value={filters.province} onChange={(event) => updateFilter('province', event.target.value)} placeholder="Tỉnh/thành phố" />
+                </div>
+                <div className="admin-topbar__actions">
+                    <button className="admin-btn admin-btn--secondary" onClick={loadInstitutions}>
+                        <RefreshCw size={15} />
+                        Làm mới
+                    </button>
+                    <button className="admin-btn admin-btn--primary" onClick={() => setModal({ mode: 'create', institution: null })}>
+                        <Plus size={15} />
+                        Thêm mới
+                    </button>
+                </div>
+            </div>
+
+            {error ? (
+                <ErrorBlock message={error} onRetry={loadInstitutions} />
+            ) : loading ? (
+                <LoadingBlock label="Đang tải danh sách cơ sở giáo dục..." />
+            ) : institutions.length ? (
+                <div className="admin-table-wrap">
+                    <table className="admin-table admin-institutions-table">
+                        <thead>
+                            <tr>
+                                <th>Tên cơ sở</th>
+                                <th>Tên viết tắt</th>
+                                <th>Loại hình</th>
+                                <th>Tỉnh/thành phố</th>
+                                <th>Website</th>
+                                <th>Domain email</th>
+                                <th>Trạng thái</th>
+                                <th>Ngày tạo</th>
+                                <th>Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {institutions.map((institution) => (
+                                <tr key={institution.id}>
+                                    <td>
+                                        <div className="admin-category-name">
+                                            <strong>{institution.name}</strong>
+                                            {(institution.suggestedByName || institution.suggested_by_name) && (
+                                                <span>Đề xuất bởi {institution.suggestedByName || institution.suggested_by_name}</span>
+                                            )}
+                                        </div>
+                                    </td>
+                                    <td>{institution.shortName || institution.short_name || 'Chưa có'}</td>
+                                    <td>{INSTITUTION_TYPES[institution.type] || institution.type}</td>
+                                    <td>{institution.province || 'Chưa có'}</td>
+                                    <td>
+                                        {institution.website ? (
+                                            <a href={institution.website} target="_blank" rel="noreferrer" className="admin-inline-link">
+                                                Website <ExternalLink size={13} />
+                                            </a>
+                                        ) : 'Chưa có'}
+                                    </td>
+                                    <td>{institution.emailDomain || institution.email_domain || 'Chưa có'}</td>
+                                    <td><InstitutionStatusBadge status={institution.status} /></td>
+                                    <td>{formatDate(institution.createdAt || institution.created_at)}</td>
+                                    <td>
+                                        <div className="admin-row-actions admin-row-actions--compact">
+                                            <button className="admin-icon-btn" onClick={() => setModal({ mode: 'edit', institution })} title="Sửa">
+                                                <Edit3 size={15} />
+                                            </button>
+                                            {institution.status === 'pending' && (
+                                                <>
+                                                    <button className="admin-icon-btn admin-icon-btn--success" disabled={actionId === institution.id} onClick={() => runInstitutionAction(institution, 'approve')} title="Duyệt">
+                                                        <CheckCircle2 size={15} />
+                                                    </button>
+                                                    <button className="admin-icon-btn admin-icon-btn--danger" disabled={actionId === institution.id} onClick={() => runInstitutionAction(institution, 'reject')} title="Từ chối">
+                                                        <XCircle size={15} />
+                                                    </button>
+                                                </>
+                                            )}
+                                            {institution.status === 'active' && (
+                                                <button className="admin-icon-btn admin-icon-btn--warning" disabled={actionId === institution.id} onClick={() => runInstitutionAction(institution, 'deactivate')} title="Vô hiệu hóa">
+                                                    <EyeOff size={15} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <EmptyBlock icon={School} title="Không có cơ sở giáo dục phù hợp" description="Thử đổi bộ lọc hoặc thêm cơ sở mới." />
+            )}
+
+            {modal && (
+                <InstitutionModal
+                    mode={modal.mode}
+                    institution={modal.institution}
+                    saving={saving}
+                    onClose={() => setModal(null)}
+                    onSubmit={saveInstitution}
+                />
+            )}
+        </section>
+    );
+}
+
+function VerificationLevelBadge({ level }) {
+    const config = VERIFICATION_LEVEL[level] || VERIFICATION_LEVEL.low;
+    return <span className={`admin-badge ${config.className}`}>{config.label}</span>;
+}
+
+function DomainMatchBadge({ status }) {
+    const config = DOMAIN_MATCH_STATUS[status] || DOMAIN_MATCH_STATUS.unknown;
+    return <span className={`admin-badge ${config.className}`}>{config.label}</span>;
+}
+
+function VerificationBreakdownCard({ breakdown }) {
+    const data = breakdown || { score: 0, level: 'low', items: [] };
+    return (
+        <section className="admin-detail-card admin-detail-card--full admin-score-card">
+            <div className="admin-score-head">
+                <div>
+                    <h4>Đánh giá xác thực của hệ thống</h4>
+                    <p>{data.recommendation || 'Admin nên kiểm tra minh chứng trước khi quyết định.'}</p>
+                </div>
+                <div className="admin-score-value">
+                    <strong>{data.score || 0}/100</strong>
+                    <VerificationLevelBadge level={data.level} />
+                </div>
+            </div>
+            <div className="admin-score-breakdown">
+                {(data.items || []).map((item) => (
+                    <div key={item.key} className={item.passed ? 'is-passed' : 'is-failed'}>
+                        {item.passed ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+                        <span>{item.label}</span>
+                        <strong>+{item.points}/{item.maxPoints}</strong>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+
 function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
     const [note, setNote] = useState('');
     const isApprove = action === 'approve';
+    const isMoreInfo = action === 'more_info';
+    const title = isApprove ? 'Duyệt hồ sơ giảng viên' : isMoreInfo ? 'Yêu cầu bổ sung thông tin' : 'Từ chối hồ sơ';
+    const noteLabel = isApprove ? 'Ghi chú duyệt' : isMoreInfo ? 'Nội dung cần bổ sung' : 'Lý do từ chối';
+    const placeholder = isApprove
+        ? 'Đã xác minh thông tin và cấp quyền giảng viên.'
+        : isMoreInfo
+            ? 'Ví dụ: vui lòng bổ sung giấy xác nhận công tác hoặc link hồ sơ trên website trường.'
+            : 'Thông tin chưa đầy đủ hoặc chưa phù hợp.';
 
     const submit = (event) => {
         event.preventDefault();
         if (!isApprove && !note.trim()) {
-            toast.error('Vui lòng nhập lý do từ chối.');
+            toast.error(isMoreInfo ? 'Vui lòng nhập nội dung cần bổ sung.' : 'Vui lòng nhập lý do từ chối.');
             return;
         }
         onConfirm(note);
@@ -913,42 +1281,46 @@ function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
         <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
             <form className="admin-modal" onSubmit={submit}>
                 <div className="admin-modal__head">
-                    <h3>{isApprove ? 'Duyệt giảng viên' : 'Từ chối yêu cầu'}</h3>
+                    <h3>{title}</h3>
                     <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
                         <X size={17} />
                     </button>
                 </div>
                 <div className="admin-modal__body">
                     <div className="admin-request__identity">
-                        <div className="admin-avatar">{getInitial(request.full_name)}</div>
+                        <div className="admin-avatar">{getInitial(request.full_name || request.fullName)}</div>
                         <div>
-                            <strong>{request.full_name}</strong>
-                            <span>{request.email}</span>
+                            <strong>{request.full_name || request.fullName}</strong>
+                            <span>{request.work_email || request.email}</span>
                         </div>
                     </div>
                     <div className="admin-field">
-                        <label>{isApprove ? 'Ghi chú duyệt' : 'Lý do từ chối'}</label>
+                        <label>{noteLabel}</label>
                         <textarea
                             className="admin-textarea"
                             value={note}
                             onChange={(event) => setNote(event.target.value)}
-                            placeholder={isApprove ? 'Đã xác minh thông tin giảng viên.' : 'Thông tin chưa đầy đủ hoặc chưa phù hợp.'}
+                            placeholder={placeholder}
                         />
                     </div>
                     {isApprove && (
                         <div className="admin-alert">
                             <div>
-                                <strong>Tài khoản sẽ được tạo nếu email chưa tồn tại</strong>
-                                <span>Hệ thống sẽ gửi email thông báo duyệt và hướng dẫn đăng nhập cho giảng viên.</span>
+                                <strong>Tài khoản sẽ được tạo hoặc kích hoạt</strong>
+                                <span>Hệ thống sẽ gửi email thông báo duyệt kèm liên kết thiết lập mật khẩu cho tài khoản mới nếu mailer đã cấu hình.</span>
                             </div>
                         </div>
                     )}
                 </div>
                 <div className="admin-modal__footer">
                     <button type="button" className="admin-btn admin-btn--secondary" onClick={onClose}>Hủy</button>
-                    <button type="submit" className={`admin-btn ${isApprove ? 'admin-btn--success' : 'admin-btn--danger'}`} disabled={saving}>
-                        {isApprove ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-                        {saving ? 'Đang xử lý...' : isApprove ? 'Xác nhận duyệt' : 'Xác nhận từ chối'}
+                    <button
+                        type="submit"
+                        className={`admin-btn ${isApprove ? 'admin-btn--success' : isMoreInfo ? 'admin-btn--warning' : 'admin-btn--danger'}`}
+                        disabled={saving}
+                    >
+                        {isApprove ? <CheckCircle2 size={15} /> : isMoreInfo ? <Send size={15} /> : <XCircle size={15} />}
+                        {saving ? 'Đang xử lý...' : isApprove ? 'Xác nhận duyệt' : isMoreInfo ? 'Gửi yêu cầu' : 'Xác nhận từ chối'}
                     </button>
                 </div>
             </form>
@@ -956,18 +1328,176 @@ function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
     );
 }
 
+function RequestDetailModal({ request, loading, onClose, onAction }) {
+    const evidenceUrl = toBackendUrl(request?.evidence_file_url || request?.evidenceFileUrl);
+    const profileUrl = request?.public_profile_url || request?.publicProfileUrl;
+    const selectedInstitution = request?.selectedInstitution || {};
+    const institutionName = request?.institutionNameSnapshot || request?.institution_name_snapshot || selectedInstitution.name || request?.institution;
+    const institutionDomain = request?.institutionDomainSnapshot || request?.institution_domain_snapshot || selectedInstitution.emailDomain || selectedInstitution.email_domain;
+    const emailDomain = request?.emailDomain || request?.institution_domain || (request?.work_email || request?.email || '').split('@')[1] || '';
+    const breakdown = request?.verificationBreakdown || request?.verification_breakdown;
+
+    const detailGroups = request ? [
+        {
+            title: 'Thông tin cá nhân',
+            rows: [
+                ['Họ và tên', request.full_name],
+                ['Số điện thoại', request.phone || 'Chưa có'],
+                ['Email công tác', request.work_email || request.email],
+                ['Trạng thái xác minh email', request.email_verified ? 'Đã xác minh OTP' : 'Chưa xác minh'],
+            ],
+        },
+        {
+            title: 'Cơ sở giáo dục',
+            rows: [
+                ['Cơ sở đã chọn', institutionName || 'Chưa có'],
+                ['Tên viết tắt', selectedInstitution.shortName || selectedInstitution.short_name || 'Chưa có'],
+                ['Website trường', selectedInstitution.website ? (
+                    <a href={selectedInstitution.website} target="_blank" rel="noreferrer">{selectedInstitution.website} <ExternalLink size={14} /></a>
+                ) : 'Chưa có'],
+                ['Domain cơ sở giáo dục', institutionDomain || 'Chưa có'],
+                ['Domain email người đăng ký', emailDomain || 'Chưa xác định'],
+                ['Đối chiếu domain', <DomainMatchBadge status={request.domainMatchStatus} />],
+            ],
+        },
+        {
+            title: 'Thông tin chuyên môn',
+            rows: [
+                ['Khoa / Bộ môn', request.department || 'Chưa có'],
+                ['Mã giảng viên', request.teacher_code || 'Không cung cấp'],
+                ['Trình độ chuyên môn', request.academic_degree || 'Chưa có'],
+                ['Vị trí công tác', request.position || 'Chưa có'],
+                ['Lĩnh vực giảng dạy', request.teaching_fields || 'Chưa có'],
+            ],
+        },
+    ] : [];
+
+    return (
+        <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="admin-modal admin-modal--wide">
+                <div className="admin-modal__head">
+                    <h3>Chi tiết hồ sơ xác minh</h3>
+                    <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+                {loading ? (
+                    <div className="admin-modal__body">
+                        <LoadingBlock label="Đang tải chi tiết hồ sơ..." />
+                    </div>
+                ) : request ? (
+                    <>
+                        <div className="admin-modal__body">
+                            <div className="admin-detail-summary">
+                                <div className="admin-request__identity">
+                                    <div className="admin-avatar">{getInitial(request.full_name)}</div>
+                                    <div>
+                                        <strong>{request.full_name}</strong>
+                                        <span>{request.work_email || request.email}</span>
+                                    </div>
+                                </div>
+                                <div className="admin-detail-badges">
+                                    <RequestStatusBadge status={request.status} />
+                                    <VerificationLevelBadge level={request.verification_level} />
+                                </div>
+                            </div>
+
+                            <div className="admin-detail-grid">
+                                {detailGroups.map((group) => (
+                                    <section key={group.title} className="admin-detail-card">
+                                        <h4>{group.title}</h4>
+                                        {group.rows.map(([label, value]) => (
+                                            <div key={label}>
+                                                <span>{label}</span>
+                                                <strong>{value}</strong>
+                                            </div>
+                                        ))}
+                                    </section>
+                                ))}
+                            </div>
+
+                            <VerificationBreakdownCard breakdown={breakdown} />
+
+                            <section className="admin-detail-card admin-detail-card--full">
+                                <h4>Minh chứng và lý do</h4>
+                                <div>
+                                    <span>File minh chứng</span>
+                                    <strong>
+                                        {evidenceUrl ? (
+                                            <a href={evidenceUrl} target="_blank" rel="noreferrer">
+                                                Xem hoặc tải tài liệu <ExternalLink size={14} />
+                                            </a>
+                                        ) : 'Không có file'}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span>Link hồ sơ công khai</span>
+                                    <strong>
+                                        {profileUrl ? (
+                                            <a href={profileUrl} target="_blank" rel="noreferrer">
+                                                Mở hồ sơ công khai <ExternalLink size={14} />
+                                            </a>
+                                        ) : 'Không cung cấp'}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span>Lý do yêu cầu tài khoản</span>
+                                    <strong>{request.reason || 'Không có'}</strong>
+                                </div>
+                            </section>
+                            <section className="admin-detail-card admin-detail-card--full admin-admin-note-card">
+                                <h4>Xử lý của admin</h4>
+                                <div>
+                                    <span>Trạng thái hiện tại</span>
+                                    <strong><RequestStatusBadge status={request.status} /></strong>
+                                </div>
+                                <div>
+                                    <span>Ghi chú admin</span>
+                                    <strong>{request.admin_note || request.review_note || 'Chưa có'}</strong>
+                                </div>
+                                <div>
+                                    <span>Gợi ý xử lý</span>
+                                    <strong>{breakdown?.recommendation || 'Kiểm tra minh chứng, domain email và thông tin chuyên môn trước khi xử lý.'}</strong>
+                                </div>
+                            </section>
+                        </div>
+                        {['pending', 'under_review', 'need_more_info'].includes(request.status) && (
+                            <div className="admin-modal__footer">
+                                <button className="admin-btn admin-btn--success" onClick={() => onAction('approve', request)}>
+                                    <CheckCircle2 size={15} /> Duyệt
+                                </button>
+                                <button className="admin-btn admin-btn--warning" onClick={() => onAction('more_info', request)}>
+                                    <Send size={15} /> Yêu cầu bổ sung
+                                </button>
+                                <button className="admin-btn admin-btn--danger" onClick={() => onAction('reject', request)}>
+                                    <XCircle size={15} /> Từ chối
+                                </button>
+                            </div>
+                        )}
+                    </>
+                ) : (
+                    <div className="admin-modal__body">
+                        <EmptyBlock icon={ClipboardCheck} title="Không tìm thấy hồ sơ" description="Hồ sơ có thể đã bị xóa hoặc không còn tồn tại." />
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
 function RequestsPanel({ onChanged }) {
     const [requests, setRequests] = useState([]);
-    const [filter, setFilter] = useState('pending');
+    const [filters, setFilters] = useState({ status: 'pending', verificationLevel: 'all', keyword: '' });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [modal, setModal] = useState(null);
+    const [detail, setDetail] = useState({ open: false, request: null, loading: false });
     const [saving, setSaving] = useState(false);
 
     const loadRequests = useCallback(async ({ silent = false } = {}) => {
         if (!silent) setLoading(true);
         try {
-            const result = await adminApi.getAdminTeacherRequests();
+            const result = await adminApi.getAdminTeacherRequests(filters);
             setRequests(result || []);
             setError('');
         } catch (err) {
@@ -975,7 +1505,7 @@ function RequestsPanel({ onChanged }) {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [filters]);
 
     useEffect(() => {
         loadRequests();
@@ -999,20 +1529,37 @@ function RequestsPanel({ onChanged }) {
         };
     }, [loadRequests, onChanged]);
 
-    const counts = useMemo(() => requests.reduce((acc, request) => {
-        acc.all += 1;
-        acc[request.status] = (acc[request.status] || 0) + 1;
-        return acc;
-    }, { all: 0, pending: 0, approved: 0, rejected: 0 }), [requests]);
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value }));
+    };
 
-    const filtered = filter === 'all' ? requests : requests.filter((request) => request.status === filter);
+    const openDetail = async (request) => {
+        setDetail({ open: true, request, loading: true });
+        try {
+            const result = await adminApi.getAdminTeacherRequest(request.id);
+            setDetail({ open: true, request: result.data || result, loading: false });
+        } catch (err) {
+            toast.error(err.message);
+            setDetail({ open: true, request, loading: false });
+        }
+    };
+
+    const openAction = (action, request) => {
+        setDetail((current) => ({ ...current, open: false }));
+        setModal({ action, request });
+    };
 
     const confirmAction = async (note) => {
         setSaving(true);
         try {
-            const result = modal.action === 'approve'
-                ? await adminApi.approveAdminTeacherRequest(modal.request.id, note)
-                : await adminApi.rejectAdminTeacherRequest(modal.request.id, note);
+            let result;
+            if (modal.action === 'approve') {
+                result = await adminApi.approveAdminTeacherRequest(modal.request.id, note);
+            } else if (modal.action === 'more_info') {
+                result = await adminApi.requestMoreInfoTeacherRequest(modal.request.id, note);
+            } else {
+                result = await adminApi.rejectAdminTeacherRequest(modal.request.id, note);
+            }
             const emailText = result.emailSent === false ? ' Email chưa gửi được, có thể gửi lại sau.' : '';
             toast.success(`${result.message || 'Hoàn tất yêu cầu.'}${emailText}`);
             setModal(null);
@@ -1028,19 +1575,31 @@ function RequestsPanel({ onChanged }) {
     return (
         <section className="admin-section">
             <div className="admin-toolbar">
-                <div className="admin-tabs">
-                    {[
-                        { key: 'pending', label: 'Chờ duyệt' },
-                        { key: 'all', label: 'Tất cả' },
-                        { key: 'approved', label: 'Đã duyệt' },
-                        { key: 'rejected', label: 'Từ chối' },
-                    ].map((tab) => (
-                        <button key={tab.key} className={filter === tab.key ? 'is-active' : ''} onClick={() => setFilter(tab.key)}>
-                            {tab.label} ({formatNumber(counts[tab.key])})
-                        </button>
-                    ))}
+                <div className="admin-toolbar__filters">
+                    <div className="admin-search">
+                        <Search size={15} />
+                        <input
+                            value={filters.keyword}
+                            onChange={(event) => updateFilter('keyword', event.target.value)}
+                            placeholder="Tìm theo tên, email, đơn vị..."
+                        />
+                    </div>
+                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="pending">Chờ xét duyệt</option>
+                        <option value="under_review">Đang xem xét</option>
+                        <option value="need_more_info">Cần bổ sung</option>
+                        <option value="approved">Đã duyệt</option>
+                        <option value="rejected">Đã từ chối</option>
+                    </select>
+                    <select className="admin-select" value={filters.verificationLevel} onChange={(event) => updateFilter('verificationLevel', event.target.value)}>
+                        <option value="all">Tất cả mức tin cậy</option>
+                        <option value="high">Cao</option>
+                        <option value="medium">Trung bình</option>
+                        <option value="low">Thấp</option>
+                    </select>
                 </div>
-                <button className="admin-btn admin-btn--secondary" onClick={loadRequests}>
+                <button className="admin-btn admin-btn--secondary" onClick={() => loadRequests()}>
                     <RefreshCw size={15} />
                     Làm mới
                 </button>
@@ -1049,68 +1608,80 @@ function RequestsPanel({ onChanged }) {
             {error ? (
                 <ErrorBlock message={error} onRetry={loadRequests} />
             ) : loading ? (
-                <LoadingBlock label="Đang tải yêu cầu giảng viên..." />
-            ) : filtered.length ? (
-                <div className="admin-request-list">
-                    {filtered.map((request) => (
-                        <div className="admin-request" key={request.id}>
-                            <div className="admin-request__main">
-                                <div className="admin-request__head">
-                                    <div className="admin-request__identity">
-                                        <div className="admin-avatar">{getInitial(request.full_name)}</div>
-                                        <div>
-                                            <strong>{request.full_name}</strong>
-                                            <span>{request.email} · gửi lúc {formatDate(request.submitted_at)}</span>
+                <LoadingBlock label="Đang tải hồ sơ xác minh giảng viên..." />
+            ) : requests.length ? (
+                <div className="admin-table-wrap">
+                    <table className="admin-table admin-teacher-request-table">
+                        <thead>
+                            <tr>
+                                <th>Họ tên</th>
+                                <th>Email công tác</th>
+                                <th>Trường / Đơn vị</th>
+                                <th>Trình độ</th>
+                                <th>Vị trí</th>
+                                <th>Điểm xác thực</th>
+                                <th>Mức độ tin cậy</th>
+                                <th>Trạng thái</th>
+                                <th>Ngày gửi</th>
+                                <th>Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {requests.map((request) => (
+                                <tr key={request.id}>
+                                    <td>
+                                        <div className="admin-request__identity">
+                                            <div className="admin-avatar">{getInitial(request.full_name)}</div>
+                                            <div>
+                                                <strong>{request.full_name}</strong>
+                                                <span>{request.department || 'Chưa có khoa/bộ môn'}</span>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <RequestStatusBadge status={request.status} />
-                                </div>
-                                <div className="admin-request__meta">
-                                    <div>
-                                        <span>Đơn vị</span>
-                                        <strong>{request.institution}</strong>
-                                    </div>
-                                    <div>
-                                        <span>Khoa/Bộ môn</span>
-                                        <strong>{request.department}</strong>
-                                    </div>
-                                    <div>
-                                        <span>Chức danh</span>
-                                        <strong>{request.title}</strong>
-                                    </div>
-                                    <div>
-                                        <span>Liên hệ</span>
-                                        <strong>{request.phone || 'Chưa có'}</strong>
-                                    </div>
-                                </div>
-                                <div className="admin-request__reason">
-                                    <strong>Lý do: </strong>{request.reason || 'Không có ghi chú thêm.'}
-                                </div>
-                                {request.review_note && (
-                                    <div className="admin-request__note">
-                                        <strong>Ghi chú xử lý: </strong>{request.review_note}
-                                        {request.reviewed_by_name && ` · ${request.reviewed_by_name}`}
-                                        {request.reviewed_at && ` · ${formatDate(request.reviewed_at)}`}
-                                    </div>
-                                )}
-                            </div>
-                            {request.status === 'pending' && (
-                                <div className="admin-request__actions">
-                                    <button className="admin-btn admin-btn--success" onClick={() => setModal({ action: 'approve', request })}>
-                                        <CheckCircle2 size={15} />
-                                        Duyệt
-                                    </button>
-                                    <button className="admin-btn admin-btn--danger" onClick={() => setModal({ action: 'reject', request })}>
-                                        <XCircle size={15} />
-                                        Từ chối
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-                    ))}
+                                    </td>
+                                    <td>{request.work_email || request.email}</td>
+                                    <td>{request.institutionNameSnapshot || request.institution_name_snapshot || request.institution}</td>
+                                    <td>{request.academic_degree || 'Chưa có'}</td>
+                                    <td>{request.position || 'Chưa có'}</td>
+                                    <td><strong>{formatNumber(request.verification_score)}/100</strong></td>
+                                    <td><VerificationLevelBadge level={request.verification_level} /></td>
+                                    <td><RequestStatusBadge status={request.status} /></td>
+                                    <td>{formatDate(request.created_at || request.submitted_at)}</td>
+                                    <td>
+                                        <div className="admin-row-actions admin-row-actions--compact">
+                                            <button className="admin-icon-btn" onClick={() => openDetail(request)} title="Xem chi tiết">
+                                                <Eye size={15} />
+                                            </button>
+                                            {['pending', 'under_review', 'need_more_info'].includes(request.status) && (
+                                                <>
+                                                    <button className="admin-icon-btn admin-icon-btn--success" onClick={() => openAction('approve', request)} title="Duyệt">
+                                                        <CheckCircle2 size={15} />
+                                                    </button>
+                                                    <button className="admin-icon-btn admin-icon-btn--warning" onClick={() => openAction('more_info', request)} title="Yêu cầu bổ sung">
+                                                        <Send size={15} />
+                                                    </button>
+                                                    <button className="admin-icon-btn admin-icon-btn--danger" onClick={() => openAction('reject', request)} title="Từ chối">
+                                                        <XCircle size={15} />
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             ) : (
-                <EmptyBlock icon={ClipboardCheck} title="Không có yêu cầu phù hợp" description="Các yêu cầu mới sẽ xuất hiện tại đây." />
+                <EmptyBlock icon={ClipboardCheck} title="Không có hồ sơ phù hợp" description="Các hồ sơ xác minh mới sẽ xuất hiện tại đây." />
+            )}
+
+            {detail.open && (
+                <RequestDetailModal
+                    request={detail.request}
+                    loading={detail.loading}
+                    onClose={() => setDetail({ open: false, request: null, loading: false })}
+                    onAction={openAction}
+                />
             )}
 
             {modal && (
@@ -1215,8 +1786,9 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                             <p>
                                 {activeTab === 'overview' && 'Theo dõi sức khỏe vận hành của hệ thống.'}
                                 {activeTab === 'users' && 'Khóa hoặc mở tài khoản học viên và giảng viên.'}
-                                {activeTab === 'categories' && 'Thêm, sửa, ẩn hoặc xóa danh mục môn học.'}
-                                {activeTab === 'requests' && 'Xem xét yêu cầu cấp quyền giảng viên.'}
+                                {activeTab === 'categories' && 'Thêm, sửa, ẩn hoặc xóa danh mục hệ thống.'}
+                                {activeTab === 'institutions' && 'Chuẩn hóa danh sách cơ sở giáo dục, domain email và yêu cầu bổ sung từ giảng viên.'}
+                                {activeTab === 'requests' && 'Quản lý hồ sơ xác minh, điểm tin cậy và phê duyệt tài khoản giảng viên.'}
                             </p>
                         </div>
                         <div className="admin-topbar__actions">
@@ -1238,6 +1810,7 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                     )}
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
+                    {activeTab === 'institutions' && <InstitutionsPanel onChanged={loadDashboard} />}
                     {activeTab === 'requests' && <RequestsPanel onChanged={loadDashboard} />}
                 </div>
             </div>

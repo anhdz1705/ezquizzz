@@ -1,6 +1,41 @@
-import { useParams, useLocation, Link } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Lightbulb, Loader2, Search, Target, XCircle } from 'lucide-react';
 import { reviewAttempt } from '../../services/studentDashboardService';
+import './StudentQuizExperience.css';
+
+const filters = [
+    { id: 'all', label: 'Tất cả' },
+    { id: 'wrong', label: 'Câu sai' },
+    { id: 'blank', label: 'Chưa trả lời' },
+    { id: 'correct', label: 'Câu đúng' },
+];
+
+function getQuestionState(question) {
+    if (question.selected_option_id == null) return 'blank';
+    return question.studentIsCorrect ? 'correct' : 'wrong';
+}
+
+function getQuestionLabel(state) {
+    if (state === 'correct') return 'Đúng';
+    if (state === 'blank') return 'Chưa trả lời';
+    return 'Sai';
+}
+
+function buildReviewTips(questions = []) {
+    const wrong = questions.filter((question) => getQuestionState(question) !== 'correct');
+    if (!wrong.length) return ['Bạn không có câu sai trong lần làm này. Hãy chuyển sang bài khó hơn hoặc ôn tốc độ làm bài.'];
+
+    const hardCount = wrong.filter((question) => question.difficulty === 'hard').length;
+    const blankCount = wrong.filter((question) => getQuestionState(question) === 'blank').length;
+    const tips = [`Bắt đầu với ${wrong.length} câu sai/chưa trả lời, đọc kỹ giải thích trước khi làm lại.`];
+
+    if (blankCount > 0) tips.push(`Có ${blankCount} câu bỏ trống. Khi ôn lại, ưu tiên kỹ năng phân bổ thời gian.`);
+    if (hardCount > 0) tips.push(`${hardCount} câu sai thuộc nhóm khó. Hãy luyện thêm biến thể tương tự trước khi thi lại.`);
+    wrong.slice(0, 2).forEach((question) => tips.push(`Ghi chú câu: ${question.content.slice(0, 86)}${question.content.length > 86 ? '...' : ''}`));
+
+    return tips;
+}
 
 export default function ReviewPage() {
     const { id } = useParams();
@@ -8,8 +43,10 @@ export default function ReviewPage() {
     const attemptId = location.state?.attemptId;
 
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+    const [error, setError] = useState('');
     const [reviewData, setReviewData] = useState(null);
+    const [activeFilter, setActiveFilter] = useState('wrong');
+    const [search, setSearch] = useState('');
 
     useEffect(() => {
         if (!attemptId) {
@@ -19,107 +56,164 @@ export default function ReviewPage() {
         }
 
         reviewAttempt(attemptId)
-            .then(res => setReviewData(res))
-            .catch(err => setError(err.message))
+            .then((res) => setReviewData(res))
+            .catch((err) => setError(err.message))
             .finally(() => setLoading(false));
     }, [attemptId]);
 
+    const questions = reviewData?.questions || [];
+    const attempt = reviewData?.attempt;
+
+    const stats = useMemo(() => {
+        const total = questions.length;
+        const correct = questions.filter((question) => getQuestionState(question) === 'correct').length;
+        const blank = questions.filter((question) => getQuestionState(question) === 'blank').length;
+        const wrong = Math.max(total - correct - blank, 0);
+        return { total, correct, wrong, blank, accuracy: total ? Math.round((correct / total) * 100) : 0 };
+    }, [questions]);
+
+    const visibleQuestions = useMemo(() => {
+        return questions.filter((question) => {
+            const state = getQuestionState(question);
+            const matchesFilter = activeFilter === 'all' || activeFilter === state;
+            const matchesSearch = !search.trim() || question.content.toLowerCase().includes(search.trim().toLowerCase());
+            return matchesFilter && matchesSearch;
+        });
+    }, [activeFilter, questions, search]);
+
+    const tips = useMemo(() => buildReviewTips(questions), [questions]);
+
     if (loading) {
         return (
-            <div className="min-h-[calc(100vh-72px)] w-full flex items-center justify-center">
-                <div className="text-center">
-                    <div className="text-4xl mb-3 animate-pulse">⏳</div>
-                    <p className="text-text-muted">Đang tải chi tiết bài làm...</p>
+            <main className="review-shell review-shell--center">
+                <div className="result-state-card">
+                    <Loader2 className="quiz-spin" size={34} />
+                    <h2>Đang tải bài xem lại</h2>
+                    <p>Hệ thống đang lấy đáp án, giải thích và kết quả từng câu.</p>
                 </div>
-            </div>
+            </main>
         );
     }
 
     if (error || !reviewData) {
         return (
-            <div className="min-h-[calc(100vh-72px)] w-full flex items-center justify-center">
-                <div className="text-center">
-                    <div className="text-5xl mb-3">😞</div>
-                    <p className="text-text-muted mb-4">{error || 'Không thể tải dữ liệu xem lại'}</p>
-                    <Link to="/dashboard" className="btn-gradient text-sm">Quay lại</Link>
+            <main className="review-shell review-shell--center">
+                <div className="result-state-card">
+                    <AlertTriangle size={34} />
+                    <h2>Không thể tải review</h2>
+                    <p>{error || 'Không thể tải dữ liệu xem lại.'}</p>
+                    <Link to="/dashboard" className="quiz-primary-link">Quay lại dashboard</Link>
                 </div>
-            </div>
+            </main>
         );
     }
 
-    const { attempt, questions } = reviewData;
-
     return (
-        <div className="min-h-[calc(100vh-72px)] w-full" style={{ background: 'linear-gradient(180deg, #F6F8FF 0%, #FFFFFF 100%)' }}>
-            <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-8">
-                {/* Header */}
-                <div className="flex items-center justify-between mb-6 animate-fade-in w-full">
-                    <div>
-                        <h1 className="text-xl font-bold text-text-heading">Xem lại đáp án</h1>
-                        <p className="text-sm text-text-muted mt-0.5">
-                            Kết quả: <span className="text-gradient font-bold">{attempt.score}%</span> 
-                            ({attempt.correctAnswers}/{attempt.totalQuestions} câu)
-                        </p>
-                    </div>
-                    <Link to={`/quiz/${id}/result`} state={{ attemptId }} className="btn-secondary text-sm">⬅ Quay lại</Link>
+        <main className="review-shell">
+            <header className="review-header">
+                <div>
+                    <Link to={`/quiz/${id}/result`} state={{ attemptId }}>
+                        <ArrowLeft size={16} />
+                        Kết quả
+                    </Link>
+                    <h1>{attempt?.quizTitle || 'Xem lại đáp án'}</h1>
+                    <p>Điểm {attempt?.score}% • {attempt?.correctAnswers}/{attempt?.totalQuestions} câu đúng • Điểm đạt {attempt?.passingScore}%</p>
                 </div>
+                <div className="review-score-card">
+                    <strong>{stats.accuracy}%</strong>
+                    <span>Độ chính xác</span>
+                </div>
+            </header>
 
-                {/* Questions */}
-                <div className="space-y-4 w-full">
-                    {questions.map((q, i) => {
-                        const userAnswerId = q.selected_option_id;
-                        const isCorrect = !!q.studentIsCorrect;
-                        // Determine if the question was left blank
-                        const isBlank = userAnswerId == null;
+            <section className="review-stats">
+                <div><CheckCircle2 size={20} /><span>Đúng</span><strong>{stats.correct}</strong></div>
+                <div><XCircle size={20} /><span>Sai</span><strong>{stats.wrong}</strong></div>
+                <div><AlertTriangle size={20} /><span>Bỏ trống</span><strong>{stats.blank}</strong></div>
+                <div><Target size={20} /><span>Tổng câu</span><strong>{stats.total}</strong></div>
+            </section>
 
+            <section className="review-toolbar">
+                <div className="review-filter-tabs">
+                    {filters.map((filter) => (
+                        <button
+                            type="button"
+                            key={filter.id}
+                            className={activeFilter === filter.id ? 'is-active' : ''}
+                            onClick={() => setActiveFilter(filter.id)}
+                        >
+                            {filter.label}
+                        </button>
+                    ))}
+                </div>
+                <div className="review-search">
+                    <Search size={17} />
+                    <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm nội dung câu hỏi..." />
+                </div>
+            </section>
+
+            <div className="review-layout">
+                <section className="review-question-list">
+                    {visibleQuestions.length === 0 ? (
+                        <div className="result-empty">Không có câu hỏi phù hợp bộ lọc.</div>
+                    ) : visibleQuestions.map((question, index) => {
+                        const state = getQuestionState(question);
                         return (
-                            <div key={q.id} className="card-flat overflow-hidden animate-fade-in w-full" style={{ animationDelay: `${Math.min(i * 0.05, 0.5)}s` }}>
-                                <div className={`px-5 py-3 flex items-center gap-3 ${isBlank ? 'bg-slate-100' : isCorrect ? 'bg-emerald-50' : 'bg-red-50'}`}>
-                                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold ${isBlank ? 'bg-slate-400' : isCorrect ? 'bg-success' : 'bg-danger'}`}>
-                                        {isBlank ? '?' : isCorrect ? '✓' : '✗'}
+                            <article key={question.id} className={`review-question-card is-${state}`}>
+                                <div className="review-question-card__head">
+                                    <div>
+                                        <span>Câu {questions.indexOf(question) + 1}</span>
+                                        <h2>{question.content}</h2>
                                     </div>
-                                    <span className="text-sm font-semibold text-text-heading">Câu {i + 1}</span>
-                                    <span className={`ml-auto text-xs font-medium ${isBlank ? 'text-slate-500' : isCorrect ? 'text-success' : 'text-danger'}`}>
-                                        {isBlank ? 'Chưa trả lời' : isCorrect ? 'Đúng' : 'Sai'}
-                                    </span>
+                                    <b>{getQuestionLabel(state)}</b>
                                 </div>
 
-                                <div className="p-5">
-                                    <p className="text-sm font-medium text-text-heading mb-4">{q.content}</p>
-                                    <div className="space-y-2">
-                                        {(q.options || []).map((option, j) => {
-                                            const isSelected = option.id === userAnswerId;
-                                            const isOptionCorrect = !!option.is_correct;
-                                            
-                                            let cls = 'option-btn py-3';
-                                            if (isOptionCorrect) cls += ' option-correct';
-                                            else if (isSelected && !isOptionCorrect) cls += ' option-incorrect';
+                                <div className="review-options">
+                                    {(question.options || []).map((option, optionIndex) => {
+                                        const selected = option.id === question.selected_option_id;
+                                        const correct = !!option.is_correct;
+                                        return (
+                                            <div key={option.id} className={`${correct ? 'is-correct' : ''} ${selected && !correct ? 'is-wrong-choice' : ''}`}>
+                                                <span>{String.fromCharCode(65 + optionIndex)}</span>
+                                                <p>{option.option_text}</p>
+                                                {correct && <strong>Đáp án đúng</strong>}
+                                                {selected && !correct && <strong>Bạn chọn</strong>}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
 
-                                            return (
-                                                <div key={option.id} className={cls} style={{ cursor: 'default' }}>
-                                                    <div className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold ${isOptionCorrect ? 'bg-success text-white' : isSelected && !isOptionCorrect ? 'bg-danger text-white' : 'bg-surface-secondary text-text-muted'}`}>
-                                                        {String.fromCharCode(65 + j)}
-                                                    </div>
-                                                    <span className="text-sm text-text-heading flex-1">{option.option_text}</span>
-                                                    {isOptionCorrect && <span className="ml-auto text-xs text-success font-medium">✓ Đáp án đúng</span>}
-                                                    {isSelected && !isOptionCorrect && <span className="ml-auto text-xs text-danger font-medium">✗ Bạn chọn</span>}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-
-                                    {q.explanation && (
-                                        <div className="mt-4 p-3 bg-primary-50 rounded-lg border border-primary-100">
-                                            <span className="text-xs font-semibold text-primary">💡 Giải thích:</span>
-                                            <p className="text-xs text-text-body mt-0.5">{q.explanation}</p>
+                                {question.explanation && (
+                                    <div className="review-explanation">
+                                        <Lightbulb size={17} />
+                                        <div>
+                                            <strong>Giải thích</strong>
+                                            <p>{question.explanation}</p>
                                         </div>
-                                    )}
-                                </div>
-                            </div>
+                                    </div>
+                                )}
+                            </article>
                         );
                     })}
-                </div>
+                </section>
+
+                <aside className="review-tips-panel">
+                    <div className="result-panel__head">
+                        <Lightbulb size={19} />
+                        <div>
+                            <h2>Ôn lại thông minh</h2>
+                            <p>Gợi ý dựa trên câu sai và câu bỏ trống.</p>
+                        </div>
+                    </div>
+                    <div className="result-suggestions">
+                        {tips.map((tip, index) => (
+                            <div key={tip}>
+                                <span>{index + 1}</span>
+                                <p>{tip}</p>
+                            </div>
+                        ))}
+                    </div>
+                </aside>
             </div>
-        </div>
+        </main>
     );
 }

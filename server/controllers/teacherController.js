@@ -1,8 +1,140 @@
 const db = require('../db');
 const Joi = require('joi');
 const bcrypt = require('bcryptjs');
+const { safeNotifyStudents } = require('../utils/notifications');
 
 const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
+
+function slugify(value = '') {
+    const slug = String(value)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40);
+
+    return slug || `category-${Date.now()}`;
+}
+
+async function ensureTeacherCanUseCategory(teacherId, categoryId) {
+    const [rows] = await db.query(
+        `SELECT id FROM quiz_categories
+         WHERE id = ?
+           AND is_active = TRUE
+           AND (scope = 'system' OR (scope = 'teacher' AND created_by = ?))
+         LIMIT 1`,
+        [categoryId, teacherId]
+    );
+
+    return rows.length > 0;
+}
+
+async function ensureTeacherQuestions(teacherId, questionIds = []) {
+    if (!questionIds.length) return true;
+    const [rows] = await db.query(
+        `SELECT COUNT(*) AS total
+         FROM questions
+         WHERE created_by = ?
+           AND status = 'active'
+           AND id IN (?)`,
+        [teacherId, questionIds]
+    );
+
+    return Number(rows[0]?.total || 0) === questionIds.length;
+}
+
+const VIETNAMESE_STOP_WORDS = new Set([
+    'của', 'và', 'là', 'có', 'cho', 'trong', 'với', 'được', 'những', 'các',
+    'một', 'này', 'đó', 'theo', 'khi', 'về', 'từ', 'để', 'hoặc', 'không',
+    'người', 'nội', 'dung', 'tài', 'liệu', 'phần', 'đoạn', 'trên',
+]);
+
+function compactText(value = '') {
+    return String(value).replace(/\s+/g, ' ').trim();
+}
+
+function shorten(value = '', maxLength = 170) {
+    const text = compactText(value);
+    if (text.length <= maxLength) return text;
+    return `${text.slice(0, maxLength - 3).trim()}...`;
+}
+
+function extractSentences(sourceText) {
+    const normalized = compactText(sourceText).replace(/([.!?])\s+/g, '$1|');
+    const sentences = normalized
+        .split('|')
+        .map((sentence) => sentence.replace(/^[-–•\d.)\s]+/, '').trim())
+        .filter((sentence) => sentence.length >= 35);
+
+    if (sentences.length) return sentences;
+    return [shorten(sourceText, 220)];
+}
+
+function extractKeywords(sourceText) {
+    const words = compactText(sourceText).toLowerCase().match(/[\p{L}\p{N}-]{4,}/gu) || [];
+    const counts = new Map();
+
+    words.forEach((word) => {
+        if (VIETNAMESE_STOP_WORDS.has(word)) return;
+        counts.set(word, (counts.get(word) || 0) + 1);
+    });
+
+    return [...counts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 12)
+        .map(([word]) => word);
+}
+
+function buildDistractors(sentences, correctIndex) {
+    const distractors = sentences
+        .filter((_, index) => index !== correctIndex)
+        .map((sentence) => shorten(sentence))
+        .filter(Boolean);
+
+    const fallback = [
+        'Nội dung này không được đoạn tài liệu nhấn mạnh.',
+        'Nhận định này tách rời khỏi chủ đề chính của tài liệu.',
+        'Ý này chưa phản ánh đúng mối liên hệ được trình bày.',
+        'Đây là cách diễn giải quá rộng so với nội dung đã cho.',
+    ];
+
+    return [...distractors, ...fallback].slice(0, 3);
+}
+
+function buildGeneratedQuestionDrafts({ sourceText, count, difficulty }) {
+    const sentences = extractSentences(sourceText);
+    const keywords = extractKeywords(sourceText);
+    const stems = [
+        (keyword) => `Theo nội dung đã nhập, nhận định nào đúng về "${keyword}"?`,
+        () => 'Ý nào sau đây phản ánh đúng nội dung trọng tâm của tài liệu?',
+        () => 'Nhận định nào phù hợp nhất với đoạn tài liệu đã cung cấp?',
+        (keyword) => `Khi phân tích chủ đề "${keyword}", lựa chọn nào là chính xác?`,
+    ];
+
+    return Array.from({ length: count }, (_, index) => {
+        const correctIndex = index % sentences.length;
+        const keyword = keywords[index % Math.max(keywords.length, 1)] || 'chủ đề chính';
+        const correctText = shorten(sentences[correctIndex]);
+        const distractors = buildDistractors(sentences, correctIndex);
+        const correctPosition = index % 4;
+        const optionTexts = [...distractors];
+        optionTexts.splice(correctPosition, 0, correctText);
+
+        return {
+            content: stems[index % stems.length](keyword),
+            topic: keyword,
+            difficulty,
+            explanation: `Đáp án đúng được rút ra trực tiếp từ đoạn tài liệu: "${correctText}"`,
+            options: optionTexts.slice(0, 4).map((optionText, optionIndex) => ({
+                option_text: optionText,
+                is_correct: optionIndex === correctPosition,
+            })),
+        };
+    });
+}
 
 const teacherProfileSchema = Joi.object({
     name: Joi.string().trim().min(2).max(100).required().messages({
@@ -23,6 +155,24 @@ const teacherProfileSchema = Joi.object({
         'string.max': 'Mật khẩu mới không được vượt quá 72 ký tự.',
     }),
 }).unknown(false);
+
+const aiQuestionSchema = Joi.object({
+    sourceText: Joi.string().trim().min(80).max(12000).required().messages({
+        'string.empty': 'Vui lòng nhập nội dung tài liệu.',
+        'string.min': 'Nội dung tài liệu cần tối thiểu 80 ký tự để sinh câu hỏi.',
+        'string.max': 'Nội dung tài liệu không được vượt quá 12000 ký tự.',
+        'any.required': 'Vui lòng nhập nội dung tài liệu.',
+    }),
+    category_id: Joi.number().integer().positive().required().messages({
+        'number.base': 'Vui lòng chọn danh mục.',
+        'any.required': 'Vui lòng chọn danh mục.',
+    }),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    count: Joi.number().integer().min(1).max(10).default(5).messages({
+        'number.min': 'Số câu hỏi tối thiểu là 1.',
+        'number.max': 'Số câu hỏi tối đa là 10.',
+    }),
+});
 
 async function getTeacherProfileData(teacherId, fallback = {}) {
     const [rows] = await db.query(`
@@ -72,8 +222,85 @@ exports.getDashboardStats = async (req, res, next) => {
 // ─── Categories ─────────────────────────────────────
 exports.getCategories = async (req, res, next) => {
     try {
-        const [rows] = await db.query(`SELECT id, slug, name, color, icon FROM quiz_categories WHERE is_active = TRUE ORDER BY sort_order ASC, name ASC`);
+        const teacherId = req.user.id;
+        const [rows] = await db.query(
+            `SELECT id, slug, name, description, color, icon, scope, created_by AS createdBy,
+                    CASE WHEN scope = 'teacher' THEN TRUE ELSE FALSE END AS isPersonal
+             FROM quiz_categories
+             WHERE is_active = TRUE
+               AND (scope = 'system' OR (scope = 'teacher' AND created_by = ?))
+             ORDER BY FIELD(scope, 'system', 'teacher'), sort_order ASC, name ASC`,
+            [teacherId]
+        );
         res.json({ success: true, data: rows });
+    } catch (error) { next(error); }
+};
+
+exports.createCategory = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const { name, description, icon, color = '#059669' } = req.body || {};
+
+        if (!name?.trim()) {
+            return res.status(400).json({ message: 'Tên danh mục không được để trống.' });
+        }
+
+        const baseSlug = slugify(name);
+        let slug = `teacher-${teacherId}-${baseSlug}`;
+        const [duplicated] = await db.query('SELECT id FROM quiz_categories WHERE slug = ? LIMIT 1', [slug]);
+        if (duplicated.length) slug = `teacher-${teacherId}-${baseSlug}-${Date.now()}`;
+
+        const [result] = await db.query(
+            `INSERT INTO quiz_categories (slug, name, description, icon, color, scope, created_by, is_active)
+             VALUES (?, ?, ?, ?, ?, 'teacher', ?, TRUE)`,
+            [
+                slug,
+                name.trim(),
+                description?.trim() || null,
+                icon?.trim() || null,
+                color || '#059669',
+                teacherId,
+            ]
+        );
+
+        const [rows] = await db.query(
+            `SELECT id, slug, name, description, color, icon, scope, created_by AS createdBy,
+                    TRUE AS isPersonal
+             FROM quiz_categories
+             WHERE id = ?`,
+            [result.insertId]
+        );
+
+        res.status(201).json({
+            success: true,
+            message: 'Đã tạo danh mục cá nhân.',
+            data: rows[0],
+        });
+    } catch (error) { next(error); }
+};
+
+exports.generateQuestionsWithAI = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const { value, error } = aiQuestionSchema.validate(req.body || {}, { abortEarly: false, stripUnknown: true });
+        if (error) {
+            return res.status(400).json({ message: error.details[0].message });
+        }
+
+        if (!await ensureTeacherCanUseCategory(teacherId, value.category_id)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
+
+        const drafts = buildGeneratedQuestionDrafts(value);
+        res.json({
+            success: true,
+            message: `Đã sinh ${drafts.length} câu hỏi nháp.`,
+            data: drafts,
+            meta: {
+                provider: 'local-draft',
+                note: 'Bản sinh câu hỏi nháp từ nội dung đầu vào, giảng viên cần rà soát trước khi lưu.',
+            },
+        });
     } catch (error) { next(error); }
 };
 
@@ -119,6 +346,9 @@ exports.createQuestion = async (req, res, next) => {
         const { content, category_id, topic, difficulty, explanation, options } = req.body;
         if (!content?.trim()) return res.status(400).json({ message: 'Nội dung câu hỏi không được để trống.' });
         if (!category_id) return res.status(400).json({ message: 'Vui lòng chọn danh mục.' });
+        if (!await ensureTeacherCanUseCategory(teacherId, category_id)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
         if (!options || options.length < 2) return res.status(400).json({ message: 'Cần ít nhất 2 đáp án.' });
         const hasCorrect = options.some(o => o.is_correct);
         if (!hasCorrect) return res.status(400).json({ message: 'Phải có ít nhất 1 đáp án đúng.' });
@@ -139,6 +369,9 @@ exports.updateQuestion = async (req, res, next) => {
         const { content, category_id, topic, difficulty, explanation, options } = req.body;
         const [existing] = await db.query(`SELECT id FROM questions WHERE id = ? AND created_by = ?`, [req.params.id, teacherId]);
         if (!existing.length) return res.status(404).json({ message: 'Không tìm thấy câu hỏi.' });
+        if (category_id && !await ensureTeacherCanUseCategory(teacherId, category_id)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
 
         await db.query(`UPDATE questions SET content = ?, category_id = ?, topic = ?, difficulty = ?, explanation = ? WHERE id = ?`, [content?.trim(), category_id, topic?.trim() || null, difficulty || 'medium', explanation?.trim() || null, req.params.id]);
 
@@ -215,6 +448,9 @@ exports.createQuiz = async (req, res, next) => {
         
         if (!title?.trim()) return res.status(400).json({ message: 'Tên bài thi không được để trống.' });
         if (!category_id) return res.status(400).json({ message: 'Vui lòng chọn danh mục.' });
+        if (!await ensureTeacherCanUseCategory(teacherId, category_id)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
 
         const [result] = await db.query(`
             INSERT INTO quizzes (title, description, category_id, difficulty, duration, passing_score, status, created_by) 
@@ -224,11 +460,40 @@ exports.createQuiz = async (req, res, next) => {
         const quizId = result.insertId;
 
         // Save settings
-        const { shuffle_questions = false, shuffle_options = false, max_attempts = 0, show_explanation = true } = settings || {};
+        const {
+            shuffle_questions = false,
+            shuffle_options = false,
+            max_attempts = 0,
+            show_explanation = true,
+            anti_cheat_enabled = false,
+            max_tab_switches = 5,
+            fullscreen_mode = false,
+        } = settings || {};
         await db.query(`
-            INSERT INTO quiz_settings (quiz_id, shuffle_questions, shuffle_options, max_attempts, show_explanation) 
-            VALUES (?, ?, ?, ?, ?)
-        `, [quizId, shuffle_questions ? 1 : 0, shuffle_options ? 1 : 0, max_attempts, show_explanation ? 1 : 0]);
+            INSERT INTO quiz_settings (
+                quiz_id, shuffle_questions, shuffle_options, max_attempts, show_explanation,
+                anti_cheat_enabled, max_tab_switches, fullscreen_mode
+            ) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `, [
+            quizId,
+            shuffle_questions ? 1 : 0,
+            shuffle_options ? 1 : 0,
+            max_attempts,
+            show_explanation ? 1 : 0,
+            anti_cheat_enabled ? 1 : 0,
+            Number(max_tab_switches) || 5,
+            fullscreen_mode ? 1 : 0,
+        ]);
+
+        if ((status || 'draft') === 'published') {
+            await safeNotifyStudents({
+                title: 'Bài thi mới đã được mở',
+                message: `Bài thi "${title.trim()}" đã sẵn sàng để làm.`,
+                type: 'quiz',
+                link: `/quiz/${quizId}`,
+            });
+        }
 
         res.status(201).json({ success: true, message: 'Tạo bài thi thành công.', quizId });
     } catch (error) { next(error); }
@@ -240,8 +505,11 @@ exports.updateQuiz = async (req, res, next) => {
         const quizId = req.params.id;
         const { title, description, category_id, difficulty, duration, passing_score, status, settings } = req.body;
         
-        const [existing] = await db.query(`SELECT id FROM quizzes WHERE id = ? AND created_by = ?`, [quizId, teacherId]);
+        const [existing] = await db.query(`SELECT id, title, status FROM quizzes WHERE id = ? AND created_by = ?`, [quizId, teacherId]);
         if (!existing.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        if (category_id && !await ensureTeacherCanUseCategory(teacherId, category_id)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
 
         await db.query(`
             UPDATE quizzes 
@@ -252,21 +520,45 @@ exports.updateQuiz = async (req, res, next) => {
         `, [title?.trim(), description?.trim() || null, category_id, difficulty, duration, passing_score, status, quizId]);
 
         if (settings) {
-            const { shuffle_questions, shuffle_options, max_attempts, show_explanation } = settings;
+            const {
+                shuffle_questions,
+                shuffle_options,
+                max_attempts,
+                show_explanation,
+                anti_cheat_enabled,
+                max_tab_switches,
+                fullscreen_mode,
+            } = settings;
             await db.query(`
                 UPDATE quiz_settings 
                 SET shuffle_questions = COALESCE(?, shuffle_questions),
                     shuffle_options = COALESCE(?, shuffle_options),
                     max_attempts = COALESCE(?, max_attempts),
-                    show_explanation = COALESCE(?, show_explanation)
+                    show_explanation = COALESCE(?, show_explanation),
+                    anti_cheat_enabled = COALESCE(?, anti_cheat_enabled),
+                    max_tab_switches = COALESCE(?, max_tab_switches),
+                    fullscreen_mode = COALESCE(?, fullscreen_mode)
                 WHERE quiz_id = ?
             `, [
                 shuffle_questions !== undefined ? (shuffle_questions ? 1 : 0) : null,
                 shuffle_options !== undefined ? (shuffle_options ? 1 : 0) : null,
                 max_attempts !== undefined ? max_attempts : null,
                 show_explanation !== undefined ? (show_explanation ? 1 : 0) : null,
+                anti_cheat_enabled !== undefined ? (anti_cheat_enabled ? 1 : 0) : null,
+                max_tab_switches !== undefined ? (Number(max_tab_switches) || 5) : null,
+                fullscreen_mode !== undefined ? (fullscreen_mode ? 1 : 0) : null,
                 quizId
             ]);
+        }
+
+        const previousQuiz = existing[0];
+        if (status === 'published' && previousQuiz.status !== 'published') {
+            await safeNotifyStudents({
+                title: 'Bài thi mới đã được mở',
+                message: `Bài thi "${title?.trim() || previousQuiz.title}" đã được xuất bản.`,
+                type: 'quiz',
+                link: `/quiz/${quizId}`,
+            });
         }
 
         res.json({ success: true, message: 'Cập nhật bài thi thành công.' });
@@ -295,6 +587,9 @@ exports.updateQuizQuestions = async (req, res, next) => {
 
         const [existing] = await db.query(`SELECT id FROM quizzes WHERE id = ? AND created_by = ?`, [quizId, teacherId]);
         if (!existing.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        if (!await ensureTeacherQuestions(teacherId, questionIds)) {
+            return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng của bạn.' });
+        }
 
         await db.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [quizId]);
         
@@ -315,6 +610,7 @@ exports.getReports = async (req, res, next) => {
         const [rows] = await db.query(`
             SELECT q.id, q.title, q.status,
                    COUNT(a.id) AS total_attempts,
+                   COUNT(DISTINCT a.user_id) AS unique_students,
                    COALESCE(ROUND(AVG(a.score), 1), 0) AS average_score,
                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts
             FROM quizzes q
@@ -343,6 +639,47 @@ exports.getQuizAttempts = async (req, res, next) => {
             ORDER BY a.submitted_at DESC
         `, [quizId]);
         res.json({ success: true, data: attempts });
+    } catch (error) { next(error); }
+};
+
+exports.getQuizQuestionStats = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+
+        const [quiz] = await db.query('SELECT id FROM quizzes WHERE id = ? AND created_by = ?', [quizId, teacherId]);
+        if (!quiz.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        const [rows] = await db.query(`
+            SELECT q.id, q.content, q.difficulty, qq.order_number,
+                   COUNT(aa.id) AS answered_count,
+                   SUM(CASE WHEN aa.is_correct = TRUE THEN 1 ELSE 0 END) AS correct_count,
+                   SUM(CASE WHEN aa.is_correct = FALSE THEN 1 ELSE 0 END) AS wrong_count
+            FROM quiz_questions qq
+            JOIN questions q ON q.id = qq.question_id
+            LEFT JOIN quiz_attempts qa ON qa.quiz_id = qq.quiz_id AND qa.status = 'submitted'
+            LEFT JOIN attempt_answers aa ON aa.attempt_id = qa.id AND aa.question_id = q.id
+            WHERE qq.quiz_id = ?
+            GROUP BY q.id, q.content, q.difficulty, qq.order_number
+            ORDER BY wrong_count DESC, answered_count DESC, qq.order_number ASC
+            LIMIT 12
+        `, [quizId]);
+
+        res.json({
+            success: true,
+            data: rows.map((row) => {
+                const answered = Number(row.answered_count || 0);
+                const wrong = Number(row.wrong_count || 0);
+                return {
+                    ...row,
+                    answered_count: answered,
+                    correct_count: Number(row.correct_count || 0),
+                    wrong_count: wrong,
+                    wrong_rate: answered > 0 ? Math.round((wrong / answered) * 100) : 0,
+                };
+    }),
+});
+
     } catch (error) { next(error); }
 };
 

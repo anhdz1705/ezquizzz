@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAuth } from '../../contexts/AuthContext';
+import { toBackendUrl } from '../../services/apiConfig';
 import {
     getDashboardHistory,
     getDashboardQuizzes,
@@ -26,6 +27,14 @@ const difficultyFilters = [
     { value: 'easy', label: 'Dễ' },
     { value: 'medium', label: 'Trung bình' },
     { value: 'hard', label: 'Khó' },
+];
+
+const statusFilters = [
+    { value: 'all', label: 'Tất cả' },
+    { value: 'todo', label: 'Cần làm' },
+    { value: 'in_progress', label: 'Đang làm dở' },
+    { value: 'completed', label: 'Đã hoàn thành' },
+    { value: 'new', label: 'Mới' },
 ];
 
 const sortOptions = [
@@ -71,6 +80,7 @@ function Icon({ name }) {
         score: 'M4 19V5m0 14h16M8 15l3-3 3 2 5-7',
         streak: 'M12 2s5 5.2 5 10a5 5 0 0 1-10 0c0-2 1-3.5 3-6 0 2 2 3 2 3s1-2 0-7Z',
         rank: 'M12 3 15 9l6 .8-4.5 4.2 1.2 6-5.7-3.1L6.3 20l1.2-6L3 9.8 9 9l3-6Z',
+        time: 'M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z',
     };
 
     return (
@@ -105,7 +115,7 @@ function DashboardShell({ user, activeTab, onTabChange, children }) {
                         <div className="student-sidebar__avatar">
                             {(() => {
                                 const raw = user?.avatarUrl || user?.avatar;
-                                const src = raw?.startsWith('/uploads') ? `http://localhost:5000${raw}` : raw;
+                                const src = raw?.startsWith('/uploads') ? toBackendUrl(raw) : raw;
                                 return src ? <img src={src} alt="Ảnh đại diện" /> : getInitials(user?.name || 'NaN');
                             })()}
                         </div>
@@ -147,16 +157,52 @@ function StatCard({ icon, label, value, detail, tone }) {
     );
 }
 
+function QuickLaneCard({ title, label, items = [], status, emptyText, onViewMore }) {
+    const laneItems = Array.isArray(items) ? items : items?.items || [];
+    const total = Array.isArray(items) ? laneItems.length : Number(items?.total ?? laneItems.length);
+
+    return (
+        <article className={`student-lane-card student-lane-card--${status}`}>
+            <div className="student-lane-card__head">
+                <div>
+                    <span>{label}</span>
+                    <h3>{title}</h3>
+                </div>
+                <strong>{total}</strong>
+            </div>
+            <div className="student-lane-card__list">
+                {laneItems.length > 0 ? laneItems.map((quiz) => (
+                    <Link to={`/quiz/${quiz.id}`} className="student-lane-item" key={`${status}-${quiz.id}`}>
+                        <div>
+                            <strong>{quiz.title}</strong>
+                            <span>{quiz.statusDescription || quiz.categoryName || 'Sẵn sàng luyện tập'} · {quiz.questions} câu · {quiz.duration} phút</span>
+                        </div>
+                        <i>{Number(quiz.progress || 0)}%</i>
+                    </Link>
+                )) : (
+                    <button type="button" className="student-lane-empty" onClick={onViewMore}>
+                        <strong>{emptyText}</strong>
+                        <span>Xem thư viện bài thi</span>
+                    </button>
+                )}
+            </div>
+        </article>
+    );
+}
+
 function OverviewPanel({ user, onGoToQuizzes, summary }) {
-    const recommendedQuiz = summary?.recommendedQuiz;
+    const recommendedQuiz = summary?.smartRecommendedQuiz || summary?.recommendedQuiz;
     const chartData = summary?.learningTrend || [];
     const recentActivities = summary?.recentActivities || [];
-    const stats = summary?.stats || [
+    const stats = summary?.studentStats || summary?.stats || [
         { icon: 'list', label: 'Bài thi khả dụng', value: 'NaN', detail: 'NaN', tone: 'blue' },
         { icon: 'score', label: 'Điểm trung bình', value: 'NaN', detail: 'NaN', tone: 'green' },
         { icon: 'streak', label: 'Bài đã đạt', value: 'NaN', detail: 'NaN', tone: 'orange' },
         { icon: 'rank', label: 'Mức sẵn sàng', value: 'NaN', detail: 'NaN', tone: 'violet' },
     ];
+    const quickLanes = summary?.quickLanes || { todo: [], inProgress: [], completed: [] };
+    const recommendedProgress = Number(recommendedQuiz?.progress || 0);
+    const recommendedStatus = recommendedQuiz?.statusDescription || (recommendedQuiz ? `Đạt từ ${recommendedQuiz.passRate || 0}%` : 'Thư viện đã sẵn sàng để bạn bắt đầu.');
 
     return (
         <div className="dashboard-view">
@@ -166,31 +212,54 @@ function OverviewPanel({ user, onGoToQuizzes, summary }) {
                     <h1>Xin chào, {user?.name || 'Học viên'}</h1>
                     <p>Theo dõi tiến độ, chọn bài thi phù hợp và tiếp tục luyện tập với lộ trình rõ ràng hơn.</p>
                     <div className="student-hero__actions">
-                        <Link to={`/quiz/${recommendedQuiz?.id || 'NaN'}`} className="student-primary-action">
-                            <Icon name="play" />
-                            Bắt đầu bài gợi ý
-                        </Link>
+                        {recommendedQuiz ? (
+                            <Link to={`/quiz/${recommendedQuiz.id}`} className="student-primary-action">
+                                <Icon name="play" />
+                                {recommendedQuiz.actionLabel || 'Bắt đầu bài gợi ý'}
+                            </Link>
+                        ) : (
+                            <button type="button" className="student-primary-action" onClick={onGoToQuizzes}>
+                                <Icon name="play" />
+                                Khám phá bài thi
+                            </button>
+                        )}
                         <button type="button" className="student-secondary-action" onClick={onGoToQuizzes}>Xem thư viện bài thi</button>
                     </div>
                 </div>
 
                 <div className="student-focus-panel">
                     <div className="student-focus-panel__header">
-                        <span>Bài thi nên làm tiếp</span>
-                        <strong>{recommendedQuiz?.progress ?? 'NaN'}%</strong>
+                        <div>
+                            <span>Bài nên làm tiếp</span>
+                            <strong>{recommendedQuiz?.statusLabel || 'Gợi ý'}</strong>
+                        </div>
+                        <em>{recommendedProgress}%</em>
                     </div>
-                    <h2>{recommendedQuiz?.title || 'NaN'}</h2>
-                    <p>{recommendedQuiz?.questions ?? 'NaN'} câu hỏi - {recommendedQuiz?.duration ?? 'NaN'} phút - Đạt từ {recommendedQuiz?.passRate ?? 'NaN'}%</p>
-                    <div className="student-focus-panel__meter"><span style={{ width: `${recommendedQuiz?.progress || 0}%` }} /></div>
+                    <div className="student-focus-panel__body">
+                        <h2>{recommendedQuiz?.title || 'Chọn bài luyện tập đầu tiên'}</h2>
+                        <p>{recommendedStatus}</p>
+                        <div className="student-focus-panel__facts">
+                            <span>{recommendedQuiz?.questions ?? 0} câu</span>
+                            <span>{recommendedQuiz?.duration ?? 0} phút</span>
+                            <span>{recommendedQuiz?.passRate ?? 0}% đạt</span>
+                        </div>
+                    </div>
+                    <div className="student-focus-panel__meter"><span style={{ width: `${recommendedProgress}%` }} /></div>
                     <div className="student-focus-panel__footer">
-                        <span>{recommendedQuiz?.participants?.toLocaleString('vi-VN') || 'NaN'} học viên đã làm</span>
-                        <Link to={`/quiz/${recommendedQuiz?.id || 'NaN'}`}>Vào bài</Link>
+                        <span>{recommendedQuiz?.participants?.toLocaleString('vi-VN') || 0} lượt làm</span>
+                        {recommendedQuiz ? <Link to={`/quiz/${recommendedQuiz.id}`}>Vào bài</Link> : <button type="button" onClick={onGoToQuizzes}>Xem bài</button>}
                     </div>
                 </div>
             </section>
 
             <section className="student-stats" aria-label="Thống kê học tập">
                 {stats.map((stat) => <StatCard key={stat.label} {...stat} />)}
+            </section>
+
+            <section className="student-quick-lanes" aria-label="Trạng thái bài thi">
+                <QuickLaneCard title="Bài cần làm" label="Ưu tiên" items={quickLanes.todo} status="todo" emptyText="Chưa có bài ưu tiên" onViewMore={onGoToQuizzes} />
+                <QuickLaneCard title="Đang làm dở" label="Tiếp tục" items={quickLanes.inProgress} status="in-progress" emptyText="Không có bài dang dở" onViewMore={onGoToQuizzes} />
+                <QuickLaneCard title="Đã hoàn thành" label="Ôn lại" items={quickLanes.completed} status="completed" emptyText="Chưa hoàn thành bài nào" onViewMore={onGoToQuizzes} />
             </section>
 
             <section className="overview-grid">
@@ -249,12 +318,17 @@ function OverviewPanel({ user, onGoToQuizzes, summary }) {
 function QuizTile({ quiz, index }) {
     const difficultyClass = difficultyMap[quiz.difficulty] || 'medium';
     const difficultyText = difficultyLabel[quiz.difficulty] || quiz.difficulty;
+    const status = quiz.learningStatus || 'todo';
+    const progress = Number(quiz.progress || 0);
 
     return (
         <article className="quiz-tile" style={{ '--accent': quiz.accent, animationDelay: `${index * 55}ms` }}>
             <div className="quiz-tile__top">
                 <div className="quiz-tile__glyph" />
-                <span className={`difficulty difficulty--${difficultyClass}`}>{difficultyText}</span>
+                <div className="quiz-tile__badges">
+                    <span className={`quiz-status-badge quiz-status-badge--${status}`}>{quiz.statusLabel || 'Cần làm'}</span>
+                    <span className={`difficulty difficulty--${difficultyClass}`}>{difficultyText}</span>
+                </div>
             </div>
             <h3>{quiz.title}</h3>
             <p>{quiz.description}</p>
@@ -262,17 +336,18 @@ function QuizTile({ quiz, index }) {
                 <span>{quiz.questions} câu</span>
                 <span>{quiz.duration} phút</span>
                 <span>{quiz.rating.toFixed(1)} sao</span>
+                {quiz.bestScore !== null && quiz.bestScore !== undefined && <span>Tốt nhất {quiz.bestScore}%</span>}
             </div>
             <div className="quiz-progress">
                 <div>
-                    <span>Mức sẵn sàng</span>
-                    <strong>{quiz.progress}%</strong>
+                    <span>{quiz.statusDescription || 'Sẵn sàng bắt đầu'}</span>
+                    <strong>{progress}%</strong>
                 </div>
-                <div className="quiz-progress__track"><span style={{ width: `${quiz.progress}%` }} /></div>
+                <div className="quiz-progress__track"><span style={{ width: `${progress}%` }} /></div>
             </div>
             <div className="quiz-tile__footer">
                 <span>{quiz.participants.toLocaleString('vi-VN')} lượt làm</span>
-                <Link to={`/quiz/${quiz.id}`}>Làm bài <Icon name="arrow" /></Link>
+                <Link to={`/quiz/${quiz.id}`}>{quiz.actionLabel || 'Làm bài'} <Icon name="arrow" /></Link>
             </div>
         </article>
     );
@@ -321,10 +396,10 @@ function QuizzesPanel({ state, actions }) {
         sortBy,
         activeCategory,
         activeDifficulty,
+        activeStatus,
         pageSize,
         loading,
         categoryOptions,
-        filteredQuizzes,
         paginatedQuizzes,
         safePage,
         totalPages,
@@ -377,6 +452,16 @@ function QuizzesPanel({ state, actions }) {
                     <div className="difficulty-filter">
                         {difficultyFilters.map((item) => (
                             <button key={item.value} type="button" className={activeDifficulty === item.value ? 'is-active' : ''} onClick={() => updateFilters({ doKho: item.value })}>
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div>
+                    <span>Trạng thái</span>
+                    <div className="status-filter">
+                        {statusFilters.map((item) => (
+                            <button key={item.value} type="button" className={activeStatus === item.value ? 'is-active' : ''} onClick={() => updateFilters({ trangThai: item.value })}>
                                 {item.label}
                             </button>
                         ))}
@@ -531,7 +616,7 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
         setUploadingAvatar(true);
 
         try {
-            const result = await uploadDashboardAvatar(profileSource.id || user?.id || 3, file, setUploadProgress);
+            const result = await uploadDashboardAvatar(file, setUploadProgress);
             toast.success(result.message || 'Cập nhật ảnh đại diện thành công.');
             setUploadProgress(100);
             onProfileUpdated?.(result.profile);
@@ -570,7 +655,7 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
         setSavingProfile(true);
 
         try {
-            const result = await updateDashboardProfile(profileSource.id || user?.id || 3, profileForm);
+            const result = await updateDashboardProfile(profileForm);
             toast.success(result.message || 'Cập nhật hồ sơ thành công.');
             onProfileUpdated?.(result.profile);
         } catch (error) {
@@ -596,7 +681,7 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
         }
 
         try {
-            const result = await updateDashboardPassword(profileSource.id || user?.id || 3, {
+            const result = await updateDashboardPassword({
                 currentPassword: passwordForm.currentPassword,
                 newPassword: passwordForm.newPassword
             });
@@ -724,12 +809,12 @@ function ProfilePanel({ user, profile, onProfileUpdated, onLogout }) {
 
 export default function DashboardPage() {
     const { user, logout, updateUser } = useAuth();
-    const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'overview';
     const querySearch = searchParams.get('tuKhoa') || '';
     const activeCategory = searchParams.get('danhMuc') || 'all';
     const activeDifficulty = searchParams.get('doKho') || 'all';
+    const activeStatus = searchParams.get('trangThai') || 'all';
     const sortBy = searchParams.get('sapXep') || 'recommended';
     const currentPage = Math.max(Number(searchParams.get('page')) || 1, 1);
     const pageSize = pageSizeOptions.includes(Number(searchParams.get('limit'))) ? Number(searchParams.get('limit')) : 4;
@@ -740,7 +825,6 @@ export default function DashboardPage() {
     const [categoryOptions, setCategoryOptions] = useState([]);
     const [apiQuizzes, setApiQuizzes] = useState([]);
     const [apiPagination, setApiPagination] = useState(null);
-    const studentId = user?.id || 3;
     const displayUser = summary?.profile || user;
     const debouncedSearch = useDebouncedValue(search, 450);
 
@@ -752,8 +836,8 @@ export default function DashboardPage() {
         let ignore = false;
 
         Promise.all([
-            getDashboardSummary(studentId),
-            getDashboardHistory(studentId),
+            getDashboardSummary(),
+            getDashboardHistory(),
         ]).then(([summaryData, historyData]) => {
             if (ignore) return;
             setSummary(summaryData);
@@ -773,7 +857,7 @@ export default function DashboardPage() {
         return () => {
             ignore = true;
         };
-    }, [studentId]);
+    }, [user?.id]);
 
     const handleProfileUpdated = useCallback((profile) => {
         setSummary((current) => ({
@@ -829,10 +913,10 @@ export default function DashboardPage() {
         setLoading(true);
 
         getDashboardQuizzes({
-            userId: studentId,
             tuKhoa: querySearch,
             danhMuc: activeCategory,
             doKho: activeDifficulty,
+            trangThai: activeStatus,
             sapXep: sortBy,
             page: currentPage,
             limit: pageSize,
@@ -854,7 +938,7 @@ export default function DashboardPage() {
         return () => {
             ignore = true;
         };
-    }, [activeCategory, activeDifficulty, currentPage, pageSize, querySearch, sortBy, studentId]);
+    }, [activeCategory, activeDifficulty, activeStatus, currentPage, pageSize, querySearch, sortBy, user?.id]);
 
     const totalItems = apiPagination?.totalItems ?? Number.NaN;
     const totalPages = Number(apiPagination?.totalPages || 1);
@@ -862,7 +946,7 @@ export default function DashboardPage() {
     const activeView = useMemo(() => {
         switch (activeTab) {
             case 'quizzes':
-                return <QuizzesPanel state={{ search, setSearch, isTypingSearch: debouncedSearch !== search, sortBy, activeCategory, activeDifficulty, pageSize, loading, categoryOptions, paginatedQuizzes: apiQuizzes, safePage: currentPage, totalPages, totalItems }} actions={{ updateFilters }} />;
+                return <QuizzesPanel state={{ search, setSearch, isTypingSearch: debouncedSearch !== search, sortBy, activeCategory, activeDifficulty, activeStatus, pageSize, loading, categoryOptions, paginatedQuizzes: apiQuizzes, safePage: currentPage, totalPages, totalItems }} actions={{ updateFilters }} />;
             case 'history':
                 return <HistoryPanel history={history} />;
             case 'profile':
@@ -870,7 +954,7 @@ export default function DashboardPage() {
             default:
                 return <OverviewPanel user={displayUser} onGoToQuizzes={() => updateFilters({ tab: 'quizzes' })} summary={summary} />;
         }
-    }, [activeTab, search, debouncedSearch, sortBy, activeCategory, activeDifficulty, pageSize, loading, categoryOptions, apiQuizzes, currentPage, totalPages, totalItems, updateFilters, history, user, summary, handleProfileUpdated, logout, displayUser]);
+    }, [activeTab, search, debouncedSearch, sortBy, activeCategory, activeDifficulty, activeStatus, pageSize, loading, categoryOptions, apiQuizzes, currentPage, totalPages, totalItems, updateFilters, history, user, summary, handleProfileUpdated, logout, displayUser]);
 
     return (
         <DashboardShell user={displayUser} activeTab={activeTab} onTabChange={(tab) => updateFilters({ tab })}>

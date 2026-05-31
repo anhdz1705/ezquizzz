@@ -1,20 +1,66 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { toBackendUrl } from '../services/apiConfig';
+import {
+    getNotifications,
+    markAllNotificationsAsRead,
+    markNotificationAsRead,
+} from '../services/notificationService';
 import myLogo from '../assets/images/logo (2).png';
+
+function formatRelativeTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+
+    const seconds = Math.max(Math.floor((Date.now() - date.getTime()) / 1000), 0);
+    if (seconds < 60) return 'Vừa xong';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} phút trước`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} giờ trước`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days} ngày trước`;
+    return date.toLocaleDateString('vi-VN');
+}
+
 export default function Navbar() {
     const [isOpen, setIsOpen] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
-
-    const mockNotifications = [
-        { id: 1, title: 'Bài thi mới', content: 'Giảng viên Lê Đình Cường đã giao bài thi "Kiểm tra cuối kỳ".', time: '10 phút trước', unread: true },
-        { id: 2, title: 'Sắp hết hạn', content: 'Bài thi "Trắc nghiệm HTML/CSS" sẽ đóng trong 2 giờ nữa.', time: '2 giờ trước', unread: true },
-        { id: 3, title: 'Phản hồi', content: 'Câu hỏi số 5 bạn báo cáo đã được giảng viên phản hồi.', time: '1 ngày trước', unread: false }
-    ];
+    const [notifications, setNotifications] = useState([]);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [notificationsLoading, setNotificationsLoading] = useState(false);
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout } = useAuth();
+
+    const loadNotifications = useCallback(async () => {
+        if (!user) return;
+        setNotificationsLoading(true);
+        try {
+            const result = await getNotifications(8);
+            setNotifications(result.data || []);
+            setUnreadCount(Number(result.unreadCount || 0));
+        } catch (error) {
+            console.error('Không thể tải thông báo:', error);
+        } finally {
+            setNotificationsLoading(false);
+        }
+    }, [user]);
+
+    useEffect(() => {
+        if (!user) {
+            setNotifications([]);
+            setUnreadCount(0);
+            return undefined;
+        }
+
+        loadNotifications();
+        const timer = setInterval(loadNotifications, 60000);
+        return () => clearInterval(timer);
+    }, [loadNotifications, user]);
 
     const role = user?.role || 'student';
     const accentGradient = role === 'teacher'
@@ -24,14 +70,17 @@ export default function Navbar() {
             : 'linear-gradient(135deg, #3E65FE, #D23CFF)';
     const accentColor = role === 'teacher' ? '#059669' : role === 'admin' ? '#6366f1' : '#3E65FE';
     const rawAvatarUrl = user?.avatarUrl || user?.avatar;
-    const avatarUrl = rawAvatarUrl?.startsWith('/uploads') ? `http://localhost:5000${rawAvatarUrl}` : rawAvatarUrl;
+    const avatarUrl = rawAvatarUrl?.startsWith('/uploads') ? toBackendUrl(rawAvatarUrl) : rawAvatarUrl;
 
     const isActive = (path) => location.pathname === path;
 
     const guestLinks = [
         { href: '/features', label: 'Tính năng' },
-        { href: '#about', label: 'Giới thiệu' },
-        { href: '#testimonials', label: 'Đánh giá' },
+        { href: '/pricing', label: 'Bảng giá' },
+        { href: '/#about', label: 'Giới thiệu' },
+        { href: '/#testimonials', label: 'Đánh giá' },
+        { href: '/faq', label: 'FAQ' },
+        { href: '/contact', label: 'Liên hệ' },
     ];
 
     const userLinks = role === 'teacher'
@@ -52,6 +101,42 @@ export default function Navbar() {
         logout();
         navigate('/');
         setIsOpen(false);
+    };
+
+    const handleToggleNotifications = () => {
+        const nextOpen = !showNotifications;
+        setShowNotifications(nextOpen);
+        if (nextOpen) loadNotifications();
+    };
+
+    const handleMarkAllNotificationsRead = async () => {
+        try {
+            await markAllNotificationsAsRead();
+            setNotifications((items) => items.map((item) => ({ ...item, isRead: true })));
+            setUnreadCount(0);
+        } catch (error) {
+            console.error('Không thể đánh dấu thông báo đã đọc:', error);
+        }
+    };
+
+    const handleNotificationClick = async (notification) => {
+        if (!notification.isRead) {
+            try {
+                await markNotificationAsRead(notification.id);
+                setNotifications((items) => items.map((item) => (
+                    item.id === notification.id ? { ...item, isRead: true } : item
+                )));
+                setUnreadCount((count) => Math.max(count - 1, 0));
+            } catch (error) {
+                console.error('Không thể cập nhật thông báo:', error);
+            }
+        }
+
+        if (notification.link) {
+            navigate(notification.link);
+            setShowNotifications(false);
+            setIsOpen(false);
+        }
     };
 
     return (
@@ -121,28 +206,36 @@ export default function Navbar() {
                         {user ? (
                             <>
                                 <div style={{ position: 'relative', marginRight: 8 }}>
-                                    <button onClick={() => setShowNotifications(!showNotifications)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, display: 'flex', position: 'relative' }}>
+                                    <button onClick={handleToggleNotifications} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, display: 'flex', position: 'relative' }} aria-label="Thông báo">
                                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                                        <span style={{ position: 'absolute', top: 4, right: 6, width: 8, height: 8, background: '#ef4444', borderRadius: '50%', border: '2px solid #fff' }}></span>
+                                        {unreadCount > 0 && (
+                                            <span style={{ position: 'absolute', top: 2, right: 2, minWidth: 17, height: 17, padding: '0 4px', background: '#ef4444', borderRadius: 999, border: '2px solid #fff', color: '#fff', fontSize: 10, fontWeight: 800, lineHeight: '13px', textAlign: 'center' }}>
+                                                {unreadCount > 9 ? '9+' : unreadCount}
+                                            </span>
+                                        )}
                                     </button>
                                     {showNotifications && (
                                         <div style={{ position: 'absolute', top: '100%', right: -60, width: 320, background: '#fff', borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0', zIndex: 50, overflow: 'hidden', animation: 'fadeInUp 0.2s ease-out' }}>
                                             <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                 <strong style={{ fontSize: 14, color: '#0f172a' }}>Thông báo</strong>
-                                                <span style={{ fontSize: 12, color: '#3b82f6', cursor: 'pointer', fontWeight: 600 }}>Đánh dấu đã đọc</span>
+                                                <button type="button" onClick={handleMarkAllNotificationsRead} disabled={!unreadCount} style={{ fontSize: 12, color: unreadCount ? '#3b82f6' : '#94a3b8', cursor: unreadCount ? 'pointer' : 'default', fontWeight: 600, background: 'none', border: 'none', padding: 0 }}>Đánh dấu đã đọc</button>
                                             </div>
                                             <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-                                                {mockNotifications.map(n => (
-                                                    <div key={n.id} style={{ padding: '12px 16px', borderBottom: '1px solid #f8fafc', background: n.unread ? '#f0fdf4' : '#fff', cursor: 'pointer' }} className="notification-item">
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                                            <strong style={{ fontSize: 13, color: '#1e293b' }}>{n.title}</strong>
-                                                            <span style={{ fontSize: 11, color: '#94a3b8' }}>{n.time}</span>
+                                                {notificationsLoading && notifications.length === 0 ? (
+                                                    <div style={{ padding: 18, color: '#64748b', fontSize: 13, textAlign: 'center' }}>Đang tải thông báo...</div>
+                                                ) : notifications.length > 0 ? notifications.map((notification) => (
+                                                    <button type="button" key={notification.id} onClick={() => handleNotificationClick(notification)} style={{ width: '100%', textAlign: 'left', padding: '12px 16px', border: 0, borderBottom: '1px solid #f8fafc', background: notification.isRead ? '#fff' : '#eff6ff', cursor: notification.link ? 'pointer' : 'default' }} className="notification-item">
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 4 }}>
+                                                            <strong style={{ fontSize: 13, color: '#1e293b' }}>{notification.title}</strong>
+                                                            <span style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' }}>{formatRelativeTime(notification.createdAt)}</span>
                                                         </div>
-                                                        <p style={{ margin: 0, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>{n.content}</p>
-                                                    </div>
-                                                ))}
+                                                        <p style={{ margin: 0, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>{notification.message}</p>
+                                                    </button>
+                                                )) : (
+                                                    <div style={{ padding: 18, color: '#64748b', fontSize: 13, textAlign: 'center' }}>Chưa có thông báo mới.</div>
+                                                )}
                                             </div>
-                                            <div style={{ padding: '10px', textAlign: 'center', background: '#f8fafc', fontSize: 13, color: '#64748b', cursor: 'pointer', fontWeight: 600 }}>Xem tất cả</div>
+                                            <button type="button" onClick={loadNotifications} style={{ width: '100%', padding: '10px', textAlign: 'center', background: '#f8fafc', fontSize: 13, color: '#64748b', cursor: 'pointer', fontWeight: 600, border: 0 }}>Làm mới</button>
                                         </div>
                                     )}
                                 </div>

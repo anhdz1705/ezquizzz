@@ -2,6 +2,14 @@ const db = require('../db');
 const Joi = require('joi');
 const bcrypt = require('bcryptjs');
 const { safeNotifyStudents } = require('../utils/notifications');
+const aiQuestionService = require('../services/aiQuestionService');
+const { validateGeneratedQuestions } = require('../utils/aiQuestionValidator');
+const {
+    buildSecuritySummary,
+    calculateViolationLevel,
+    getMostCommonViolation,
+    parseSecurityLog,
+} = require('../utils/antiCheatUtils');
 
 const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
 
@@ -174,6 +182,62 @@ const aiQuestionSchema = Joi.object({
     }),
 });
 
+const aiGenerateRequestSchema = Joi.object({
+    categoryId: Joi.number().integer().positive().required().messages({
+        'number.base': 'Vui lòng chọn danh mục.',
+        'any.required': 'Vui lòng chọn danh mục.',
+    }),
+    topic: Joi.string().trim().max(255).allow('', null),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    questionCount: Joi.number().integer().min(1).max(aiQuestionService.getMaxQuestionCount()).default(5).messages({
+        'number.min': 'Số câu hỏi tối thiểu là 1.',
+        'number.max': `Số câu hỏi tối đa là ${aiQuestionService.getMaxQuestionCount()}.`,
+    }),
+    content: Joi.string().trim().min(80).max(aiQuestionService.getMaxContentLength()).required().messages({
+        'string.empty': 'Vui lòng nhập nội dung tài liệu.',
+        'string.min': 'Nội dung bài học quá ngắn. Vui lòng cung cấp thêm thông tin để AI tạo câu hỏi chất lượng hơn.',
+        'string.max': `Nội dung tài liệu không được vượt quá ${aiQuestionService.getMaxContentLength()} ký tự.`,
+        'any.required': 'Vui lòng nhập nội dung tài liệu.',
+    }),
+});
+
+function normalizeAIQuestionPayload(body = {}) {
+    return {
+        categoryId: body.categoryId ?? body.category_id,
+        topic: body.topic || '',
+        difficulty: body.difficulty || 'medium',
+        questionCount: body.questionCount ?? body.count ?? 5,
+        content: body.content ?? body.sourceText ?? '',
+    };
+}
+
+async function logAIQuestionGeneration(payload = {}) {
+    try {
+        await db.query(
+            `INSERT INTO ai_question_generations
+             (teacher_id, category_id, topic, difficulty, question_count, provider, model, input_length, generated_count, status, error_message)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                payload.teacherId,
+                payload.categoryId || null,
+                payload.topic || null,
+                payload.difficulty || null,
+                payload.questionCount || 0,
+                payload.provider || null,
+                payload.model || null,
+                payload.inputLength || 0,
+                payload.generatedCount || 0,
+                payload.status || 'success',
+                payload.errorMessage ? String(payload.errorMessage).slice(0, 1000) : null,
+            ]
+        );
+    } catch (error) {
+        if (error.code !== 'ER_NO_SUCH_TABLE') {
+            console.warn('AI question generation log skipped:', error.message);
+        }
+    }
+}
+
 async function getTeacherProfileData(teacherId, fallback = {}) {
     const [rows] = await db.query(`
         SELECT u.id, u.name, u.email, u.avatar, u.password,
@@ -216,7 +280,12 @@ exports.getDashboardStats = async (req, res, next) => {
             stats: { quizzes: Number(qs.total||0), published: Number(qs.published||0), drafts: Number(qs.draft||0), questions: Number(qn.total||0), attempts: Number(at.total||0), avgScore: Number(at.avgScore||0), students: Number(at.uniqueStudents||0) },
             recentQuizzes: recentQuizzes,
         });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
+        next(error);
+    }
 };
 
 // ─── Categories ─────────────────────────────────────
@@ -282,23 +351,45 @@ exports.createCategory = async (req, res, next) => {
 exports.generateQuestionsWithAI = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const { value, error } = aiQuestionSchema.validate(req.body || {}, { abortEarly: false, stripUnknown: true });
+        const normalizedPayload = normalizeAIQuestionPayload(req.body || {});
+        const { value, error } = aiGenerateRequestSchema.validate(normalizedPayload, { abortEarly: false, stripUnknown: true });
         if (error) {
             return res.status(400).json({ message: error.details[0].message });
         }
 
-        if (!await ensureTeacherCanUseCategory(teacherId, value.category_id)) {
+        if (!await ensureTeacherCanUseCategory(teacherId, value.categoryId)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
 
-        const drafts = buildGeneratedQuestionDrafts(value);
+        const result = await aiQuestionService.generateQuestionsWithAI({
+            ...value,
+            teacherId,
+        });
+        await logAIQuestionGeneration({
+            teacherId,
+            categoryId: value.categoryId,
+            topic: value.topic,
+            difficulty: value.difficulty,
+            questionCount: value.questionCount,
+            provider: result.provider,
+            model: result.model,
+            inputLength: value.content.length,
+            generatedCount: result.questions.length,
+            status: result.status,
+            errorMessage: result.internalError,
+        });
+        const drafts = result.questions;
         res.json({
             success: true,
-            message: `Đã sinh ${drafts.length} câu hỏi nháp.`,
+            message: result.warning || `Đã sinh ${drafts.length} câu hỏi nháp.`,
+            provider: result.provider,
+            warning: result.warning,
+            questions: drafts,
             data: drafts,
             meta: {
-                provider: 'local-draft',
-                note: 'Bản sinh câu hỏi nháp từ nội dung đầu vào, giảng viên cần rà soát trước khi lưu.',
+                requestedCount: value.questionCount,
+                generatedCount: drafts.length,
+                model: result.model,
             },
         });
     } catch (error) { next(error); }
@@ -361,6 +452,72 @@ exports.createQuestion = async (req, res, next) => {
         }
         res.status(201).json({ success: true, message: 'Tạo câu hỏi thành công.', questionId });
     } catch (error) { next(error); }
+};
+
+exports.bulkCreateQuestions = async (req, res, next) => {
+    const teacherId = req.user.id;
+    let connection;
+
+    try {
+        const categoryId = Number(req.body.categoryId ?? req.body.category_id);
+        if (!categoryId) return res.status(400).json({ message: 'Vui lòng chọn danh mục.' });
+        if (!await ensureTeacherCanUseCategory(teacherId, categoryId)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
+
+        const maxCount = aiQuestionService.getMaxQuestionCount();
+        const questions = validateGeneratedQuestions(req.body.questions || [], maxCount, { maxCount });
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        const questionIds = [];
+        for (const question of questions) {
+            const [result] = await connection.query(
+                `INSERT INTO questions (content, category_id, topic, difficulty, explanation, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [
+                    question.questionText,
+                    categoryId,
+                    compactText(req.body.topic || question.topic || ''),
+                    question.difficulty || 'medium',
+                    question.explanation || null,
+                    teacherId,
+                ]
+            );
+
+            const questionId = result.insertId;
+            questionIds.push(questionId);
+
+            for (let i = 0; i < question.options.length; i += 1) {
+                await connection.query(
+                    `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
+                     VALUES (?, ?, ?, ?)`,
+                    [
+                        questionId,
+                        question.options[i].optionText,
+                        question.options[i].isCorrect ? 1 : 0,
+                        i + 1,
+                    ]
+                );
+            }
+        }
+
+        await connection.commit();
+        res.status(201).json({
+            success: true,
+            message: `Đã lưu ${questionIds.length} câu hỏi vào ngân hàng.`,
+            createdCount: questionIds.length,
+            questionIds,
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
 };
 
 exports.updateQuestion = async (req, res, next) => {
@@ -604,6 +761,80 @@ exports.updateQuizQuestions = async (req, res, next) => {
 };
 
 // ─── Reports ────────────────────────────────────────
+function mapSecurityAttempt(row) {
+    const counts = {
+        tab_switch_count: row.tab_switch_count,
+        copy_count: row.copy_count,
+        right_click_count: row.right_click_count,
+        fullscreen_exits: row.fullscreen_exits,
+    };
+    const violationLevel = calculateViolationLevel(counts);
+
+    return {
+        attemptId: row.attempt_id,
+        studentId: row.student_id,
+        studentName: row.student_name,
+        studentEmail: row.student_email,
+        score: Number(row.score || 0),
+        correctAnswers: Number(row.correct_answers || 0),
+        totalQuestions: Number(row.total_questions || 0),
+        result: row.result,
+        submittedAt: row.submitted_at,
+        timeSpent: Number(row.time_taken_seconds || 0),
+        tabSwitchCount: Number(row.tab_switch_count || 0),
+        copyCount: Number(row.copy_count || 0),
+        rightClickCount: Number(row.right_click_count || 0),
+        fullscreenExits: Number(row.fullscreen_exits || 0),
+        violationLevel,
+        storedViolationLevel: row.violation_level || 'none',
+        isAutoSubmitted: Boolean(row.is_auto_submitted),
+        securitySummary: buildSecuritySummary(counts, violationLevel),
+    };
+}
+
+function buildSecurityReportSummary(attempts) {
+    const totals = attempts.reduce((acc, attempt) => {
+        acc.tab_switch_count += attempt.tabSwitchCount;
+        acc.copy_count += attempt.copyCount;
+        acc.right_click_count += attempt.rightClickCount;
+        acc.fullscreen_exits += attempt.fullscreenExits;
+        acc[`${attempt.violationLevel}Count`] = (acc[`${attempt.violationLevel}Count`] || 0) + 1;
+        if (attempt.violationLevel !== 'none') acc.attemptsWithViolations += 1;
+        if (attempt.isAutoSubmitted) acc.autoSubmittedCount += 1;
+        return acc;
+    }, {
+        tab_switch_count: 0,
+        copy_count: 0,
+        right_click_count: 0,
+        fullscreen_exits: 0,
+        noneCount: 0,
+        lowCount: 0,
+        mediumCount: 0,
+        highCount: 0,
+        attemptsWithViolations: 0,
+        autoSubmittedCount: 0,
+    });
+
+    return {
+        totalAttempts: attempts.length,
+        attemptsWithViolations: totals.attemptsWithViolations,
+        noneCount: totals.noneCount,
+        lowCount: totals.lowCount,
+        mediumCount: totals.mediumCount,
+        highCount: totals.highCount,
+        autoSubmittedCount: totals.autoSubmittedCount,
+        averageTabSwitches: attempts.length ? Math.round((totals.tab_switch_count / attempts.length) * 10) / 10 : 0,
+        averageCopyEvents: attempts.length ? Math.round((totals.copy_count / attempts.length) * 10) / 10 : 0,
+        mostCommonViolation: getMostCommonViolation(totals),
+        totals: {
+            tabSwitchCount: totals.tab_switch_count,
+            copyCount: totals.copy_count,
+            rightClickCount: totals.right_click_count,
+            fullscreenExits: totals.fullscreen_exits,
+        },
+    };
+}
+
 exports.getReports = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
@@ -632,9 +863,17 @@ exports.getQuizAttempts = async (req, res, next) => {
         if (!quiz.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
         const [attempts] = await db.query(`
-            SELECT a.id, u.name, u.email, a.score, a.time_taken_seconds, a.result, a.submitted_at
+            SELECT a.id, u.name, u.email, a.score, a.correct_answers, a.total_questions,
+                   a.time_taken_seconds, a.result, a.submitted_at,
+                   COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
+                   COALESCE(es.copy_count, 0) AS copy_count,
+                   COALESCE(es.right_click_count, 0) AS right_click_count,
+                   COALESCE(es.fullscreen_exits, 0) AS fullscreen_exits,
+                   COALESCE(es.violation_level, 'none') AS violation_level,
+                   COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted
             FROM quiz_attempts a
             JOIN users u ON u.id = a.user_id
+            LEFT JOIN exam_sessions es ON es.attempt_id = a.id
             WHERE a.quiz_id = ? AND a.status = 'submitted'
             ORDER BY a.submitted_at DESC
         `, [quizId]);
@@ -684,6 +923,125 @@ exports.getQuizQuestionStats = async (req, res, next) => {
 };
 
 // ─── Profile ────────────────────────────────────────
+exports.getQuizSecurityReport = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.quizId;
+
+        const [quizRows] = await db.query(
+            'SELECT id, title, status FROM quizzes WHERE id = ? AND created_by = ? LIMIT 1',
+            [quizId, teacherId]
+        );
+        if (!quizRows.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        const [rows] = await db.query(`
+            SELECT a.id AS attempt_id,
+                   a.user_id AS student_id,
+                   u.name AS student_name,
+                   u.email AS student_email,
+                   a.score,
+                   a.correct_answers,
+                   a.total_questions,
+                   a.time_taken_seconds,
+                   a.result,
+                   a.submitted_at,
+                   COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
+                   COALESCE(es.copy_count, 0) AS copy_count,
+                   COALESCE(es.right_click_count, 0) AS right_click_count,
+                   COALESCE(es.fullscreen_exits, 0) AS fullscreen_exits,
+                   COALESCE(es.violation_level, 'none') AS violation_level,
+                   COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted
+            FROM quiz_attempts a
+            JOIN users u ON u.id = a.user_id
+            LEFT JOIN exam_sessions es ON es.attempt_id = a.id
+            WHERE a.quiz_id = ? AND a.status = 'submitted'
+            ORDER BY FIELD(COALESCE(es.violation_level, 'none'), 'high', 'medium', 'low', 'none'),
+                     a.submitted_at DESC
+        `, [quizId]);
+
+        const attempts = rows.map(mapSecurityAttempt);
+
+        res.json({
+            success: true,
+            quiz: quizRows[0],
+            summary: buildSecurityReportSummary(attempts),
+            attempts,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getQuizSecurityEvents = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const { quizId, attemptId } = req.params;
+
+        const [rows] = await db.query(`
+            SELECT a.id AS attempt_id,
+                   a.user_id AS student_id,
+                   u.name AS student_name,
+                   u.email AS student_email,
+                   q.id AS quiz_id,
+                   q.title AS quiz_title,
+                   a.score,
+                   a.result,
+                   a.submitted_at,
+                   COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
+                   COALESCE(es.copy_count, 0) AS copy_count,
+                   COALESCE(es.right_click_count, 0) AS right_click_count,
+                   COALESCE(es.fullscreen_exits, 0) AS fullscreen_exits,
+                   COALESCE(es.violation_level, 'none') AS violation_level,
+                   COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted,
+                   es.log_data
+            FROM quiz_attempts a
+            JOIN quizzes q ON q.id = a.quiz_id
+            JOIN users u ON u.id = a.user_id
+            LEFT JOIN exam_sessions es ON es.attempt_id = a.id
+            WHERE q.id = ? AND a.id = ? AND q.created_by = ?
+            LIMIT 1
+        `, [quizId, attemptId, teacherId]);
+
+        if (!rows.length) return res.status(404).json({ message: 'Không tìm thấy phiên thi.' });
+
+        const row = rows[0];
+        const counts = {
+            tab_switch_count: row.tab_switch_count,
+            copy_count: row.copy_count,
+            right_click_count: row.right_click_count,
+            fullscreen_exits: row.fullscreen_exits,
+        };
+        const violationLevel = calculateViolationLevel(counts);
+        const events = parseSecurityLog(row.log_data).map((event, index) => ({
+            id: index + 1,
+            eventType: event.eventType || event.type || 'unknown',
+            eventTime: event.eventTime || event.createdAt || null,
+            metadata: event.metadata || {},
+        }));
+
+        res.json({
+            success: true,
+            attempt: {
+                attemptId: row.attempt_id,
+                quizId: row.quiz_id,
+                quizTitle: row.quiz_title,
+                studentId: row.student_id,
+                studentName: row.student_name,
+                studentEmail: row.student_email,
+                score: Number(row.score || 0),
+                result: row.result,
+                submittedAt: row.submitted_at,
+                isAutoSubmitted: Boolean(row.is_auto_submitted),
+                violationLevel,
+                securitySummary: buildSecuritySummary(counts, violationLevel),
+            },
+            events,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 exports.getProfile = async (req, res, next) => {
     try {
         const teacherId = req.user.id;

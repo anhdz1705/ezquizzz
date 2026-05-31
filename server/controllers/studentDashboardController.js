@@ -4,6 +4,14 @@ const path = require('path');
 const db = require('../db');
 const bcrypt = require('bcryptjs');
 const { safeCreateNotification } = require('../utils/notifications');
+const {
+    SECURITY_EVENT_TYPES,
+    EVENT_COUNT_FIELD,
+    buildSecuritySummary,
+    calculateViolationLevel,
+    parseSecurityLog,
+    sanitizeSecurityMetadata,
+} = require('../utils/antiCheatUtils');
 
 const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
 const AVATAR_DIR = path.join(__dirname, '..', 'uploads', 'avatars');
@@ -82,62 +90,36 @@ function formatReadableDuration(seconds = 0) {
 async function safeEnsureExamSession(attemptId) {
     try {
         await db.query(
-            `INSERT INTO exam_sessions (attempt_id, log_data)
-             VALUES (?, ?)
-             ON DUPLICATE KEY UPDATE updated_at = updated_at`,
-            [attemptId, JSON.stringify([])]
+            `INSERT INTO exam_sessions (attempt_id, quiz_id, student_id, log_data)
+             SELECT id, quiz_id, user_id, ?
+             FROM quiz_attempts
+             WHERE id = ?
+             ON DUPLICATE KEY UPDATE
+                quiz_id = COALESCE(exam_sessions.quiz_id, VALUES(quiz_id)),
+                student_id = COALESCE(exam_sessions.student_id, VALUES(student_id)),
+                updated_at = updated_at`,
+            [JSON.stringify([]), attemptId]
         );
         return true;
     } catch (error) {
         if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_FIELD_ERROR') {
-            return false;
+            try {
+                await db.query(
+                    `INSERT INTO exam_sessions (attempt_id, log_data)
+                     VALUES (?, ?)
+                     ON DUPLICATE KEY UPDATE updated_at = updated_at`,
+                    [attemptId, JSON.stringify([])]
+                );
+                return true;
+            } catch (fallbackError) {
+                if (fallbackError.code === 'ER_NO_SUCH_TABLE' || fallbackError.code === 'ER_BAD_FIELD_ERROR') {
+                    return false;
+                }
+                throw fallbackError;
+            }
         }
         throw error;
     }
-}
-
-function parseSecurityLog(value) {
-    if (Array.isArray(value)) return value;
-    if (!value) return [];
-    try {
-        const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-}
-
-function sanitizeSecurityMetadata(metadata = {}) {
-    if (!metadata || typeof metadata !== 'object') return {};
-    const safeMetadata = {};
-
-    Object.entries(metadata).slice(0, 12).forEach(([key, value]) => {
-        if (value === undefined) return;
-        const safeKey = String(key).slice(0, 60);
-        if (typeof value === 'string') {
-            safeMetadata[safeKey] = value.slice(0, 240);
-        } else if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
-            safeMetadata[safeKey] = value;
-        } else {
-            safeMetadata[safeKey] = JSON.stringify(value).slice(0, 240);
-        }
-    });
-
-    return safeMetadata;
-}
-
-function getViolationLevel(counts, maxTabSwitches = 5) {
-    const tabSwitches = Number(counts.tab_switch_count || 0);
-    const totalEvents =
-        tabSwitches +
-        Number(counts.copy_count || 0) +
-        Number(counts.right_click_count || 0) +
-        Number(counts.fullscreen_exits || 0);
-
-    if (tabSwitches >= Number(maxTabSwitches || 5) || totalEvents >= 8) return 'high';
-    if (tabSwitches >= 3 || totalEvents >= 5) return 'medium';
-    if (totalEvents > 0) return 'low';
-    return 'none';
 }
 
 function getBaseUrl(req) {
@@ -1260,14 +1242,13 @@ exports.saveAnswer = async (req, res, next) => {
 exports.logQuizSecurityEvent = async (req, res, next) => {
     try {
         const studentId = await getStudentId(req);
-        const { attemptId, eventType, metadata = {} } = req.body;
-        const allowedEvents = new Set(['tab_switch', 'copy', 'right_click', 'fullscreen_exit', 'blocked_shortcut']);
+        const { attemptId, quizId, eventType, metadata = {} } = req.body;
 
         if (!attemptId) return res.status(400).json({ message: 'Thiếu mã lượt thi.' });
-        if (!allowedEvents.has(eventType)) return res.status(400).json({ message: 'Sự kiện bảo mật không hợp lệ.' });
+        if (!SECURITY_EVENT_TYPES.has(eventType)) return res.status(400).json({ message: 'Sự kiện bảo mật không hợp lệ.' });
 
         const [attemptRows] = await db.query(
-            `SELECT a.id, COALESCE(qs.max_tab_switches, 5) AS max_tab_switches
+            `SELECT a.id, a.quiz_id, a.user_id, COALESCE(qs.max_tab_switches, 5) AS max_tab_switches
              FROM quiz_attempts a
              LEFT JOIN quiz_settings qs ON qs.quiz_id = a.quiz_id
              WHERE a.id = ? AND a.user_id = ? AND a.status = 'in_progress'
@@ -1277,6 +1258,10 @@ exports.logQuizSecurityEvent = async (req, res, next) => {
         if (!attemptRows.length) {
             return res.status(404).json({ message: 'Lượt thi không hợp lệ hoặc đã nộp.' });
         }
+        const attempt = attemptRows[0];
+        if (quizId && Number(quizId) !== Number(attempt.quiz_id)) {
+            return res.status(403).json({ message: 'Lượt thi không thuộc bài thi này.' });
+        }
 
         const sessionAvailable = await safeEnsureExamSession(attemptId);
         if (!sessionAvailable) {
@@ -1284,7 +1269,7 @@ exports.logQuizSecurityEvent = async (req, res, next) => {
         }
 
         const [sessionRows] = await db.query(
-            `SELECT tab_switch_count, copy_count, right_click_count, fullscreen_exits, log_data
+            `SELECT tab_switch_count, copy_count, right_click_count, fullscreen_exits, violation_level, log_data
              FROM exam_sessions
              WHERE attempt_id = ?
              LIMIT 1`,
@@ -1298,23 +1283,32 @@ exports.logQuizSecurityEvent = async (req, res, next) => {
             fullscreen_exits: Number(current.fullscreen_exits || 0),
         };
 
-        if (eventType === 'tab_switch') counts.tab_switch_count += 1;
-        if (eventType === 'copy' || eventType === 'blocked_shortcut') counts.copy_count += 1;
-        if (eventType === 'right_click') counts.right_click_count += 1;
-        if (eventType === 'fullscreen_exit') counts.fullscreen_exits += 1;
-
         const logData = parseSecurityLog(current.log_data);
+        const now = new Date();
+        const lastSameEvent = [...logData].reverse().find((item) => item?.eventType === eventType);
+        const lastSameTime = lastSameEvent ? new Date(lastSameEvent.eventTime || lastSameEvent.createdAt).getTime() : 0;
+        const duplicateTooSoon = lastSameTime && now.getTime() - lastSameTime < 1500;
+
+        if (!duplicateTooSoon) {
+            const countField = EVENT_COUNT_FIELD[eventType];
+            if (countField) counts[countField] += 1;
+        }
+
         logData.push({
             eventType,
+            eventTime: now.toISOString(),
             metadata: sanitizeSecurityMetadata(metadata),
-            createdAt: new Date().toISOString(),
+            createdAt: now.toISOString(),
         });
 
-        const violationLevel = getViolationLevel(counts, attemptRows[0].max_tab_switches);
+        const violationLevel = calculateViolationLevel(counts);
+        const securitySummary = buildSecuritySummary(counts, violationLevel);
 
         await db.query(
             `UPDATE exam_sessions
-             SET tab_switch_count = ?,
+             SET quiz_id = COALESCE(quiz_id, ?),
+                 student_id = COALESCE(student_id, ?),
+                 tab_switch_count = ?,
                  copy_count = ?,
                  right_click_count = ?,
                  fullscreen_exits = ?,
@@ -1322,6 +1316,8 @@ exports.logQuizSecurityEvent = async (req, res, next) => {
                  log_data = ?
              WHERE attempt_id = ?`,
             [
+                attempt.quiz_id,
+                attempt.user_id,
                 counts.tab_switch_count,
                 counts.copy_count,
                 counts.right_click_count,
@@ -1334,6 +1330,8 @@ exports.logQuizSecurityEvent = async (req, res, next) => {
 
         res.json({
             success: true,
+            message: 'Security event recorded',
+            duplicateSkipped: !!duplicateTooSoon,
             violationLevel,
             counts: {
                 tabSwitches: counts.tab_switch_count,
@@ -1341,6 +1339,7 @@ exports.logQuizSecurityEvent = async (req, res, next) => {
                 rightClicks: counts.right_click_count,
                 fullscreenExits: counts.fullscreen_exits,
             },
+            securitySummary,
         });
     } catch (error) {
         if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_FIELD_ERROR') {

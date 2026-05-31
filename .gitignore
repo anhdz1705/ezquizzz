@@ -9,6 +9,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 vite-dev.log
+vite-dev.err
 frontend-dev.out
 frontend-dev.err
 server-dev.out
@@ -16,31 +17,44 @@ server-dev.err
 server-dev-*.out
 server-dev-*.err
 
-node_modules
-server/node_modules
-dist
-dist-ssr
-*.local
+# Dependencies
+node_modules/
+server/node_modules/
+
+# Build output
+dist/
+dist-ssr/
+build/
+.vite/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+server/.env
+server/.env.*
+!server/.env.example
+
+src/.env
+src/.env.*
+!src/.env.example
+
+# Uploads
+server/uploads/*
+!server/uploads/.gitkeep
+
+# Browser local profile
 .edge-profile/
 
-# Editor directories and files
+# Editor / OS
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-
-node_modules/
-server/node_modules/
-dist/
-.env
-.env.*
-!.env.example
-server/.env
-server/.env.*
-!server/.env.example
-server/uploads/

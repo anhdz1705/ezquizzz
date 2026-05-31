@@ -15,6 +15,7 @@ router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI)
 router.get('/questions', teacherController.getQuestions);
 router.get('/questions/:id', teacherController.getQuestion);
 router.post('/questions', teacherController.createQuestion);
+router.post('/questions/bulk-create', teacherController.bulkCreateQuestions);
 router.patch('/questions/:id', teacherController.updateQuestion);
 router.delete('/questions/:id', teacherController.deleteQuestion);
 
@@ -27,6 +28,8 @@ router.put('/quizzes/:id/questions', teacherController.updateQuizQuestions);
 
 // Reports
 router.get('/reports', teacherController.getReports);
+router.get('/reports/:quizId/security', teacherController.getQuizSecurityReport);
+router.get('/reports/:quizId/security/:attemptId/events', teacherController.getQuizSecurityEvents);
 router.get('/reports/:id/attempts', teacherController.getQuizAttempts);
 router.get('/reports/:id/question-stats', teacherController.getQuizQuestionStats);
 

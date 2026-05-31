@@ -25,6 +25,7 @@ export const getQuestions = (params = {}) => {
 };
 export const getQuestion = (id) => request(`${API}/questions/${id}`);
 export const createQuestion = (data) => request(`${API}/questions`, { method: 'POST', body: JSON.stringify(data) });
+export const bulkCreateQuestions = (data) => request(`${API}/questions/bulk-create`, { method: 'POST', body: JSON.stringify(data) });
 export const updateQuestion = (id, data) => request(`${API}/questions/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
 export const deleteQuestion = (id) => request(`${API}/questions/${id}`, { method: 'DELETE' });
 
@@ -43,6 +44,8 @@ export const updateQuizQuestions = (id, questionIds) => request(`${API}/quizzes/
 export const getReports = () => request(`${API}/reports`);
 export const getQuizAttempts = (quizId) => request(`${API}/reports/${quizId}/attempts`);
 export const getQuizQuestionStats = (quizId) => request(`${API}/reports/${quizId}/question-stats`);
+export const getQuizSecurityReport = (quizId) => request(`${API}/reports/${quizId}/security`);
+export const getQuizSecurityEvents = (quizId, attemptId) => request(`${API}/reports/${quizId}/security/${attemptId}/events`);
 
 // Profile
 export const getTeacherProfile = () => request(`${API}/profile`);

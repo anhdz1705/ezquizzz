@@ -1,0 +1,701 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+    ArrowLeft,
+    ArrowRight,
+    CheckCircle2,
+    ClipboardList,
+    Eye,
+    FileText,
+    HelpCircle,
+    Loader2,
+    Plus,
+    Save,
+    Search,
+    Settings2,
+    ShieldAlert,
+    Shuffle,
+    Sparkles,
+    Target,
+    Timer,
+    X,
+} from 'lucide-react';
+import { toast } from 'react-toastify';
+import * as api from '../../services/teacherService';
+
+const steps = [
+    { title: 'Thông tin đề', icon: FileText },
+    { title: 'Câu hỏi', icon: ClipboardList },
+    { title: 'Cài đặt', icon: Settings2 },
+    { title: 'Preview', icon: Eye },
+];
+
+const difficultyLabels = {
+    easy: 'Dễ',
+    medium: 'Trung bình',
+    hard: 'Khó',
+};
+
+const statusLabels = {
+    draft: 'Bản nháp',
+    published: 'Đang mở',
+    archived: 'Đã đóng',
+};
+
+function normalizeQuestion(question) {
+    return {
+        ...question,
+        options: (question.options || []).map((option) => ({
+            ...option,
+            text: option.option_text || option.text || '',
+            correct: !!option.is_correct || !!option.correct,
+        })),
+    };
+}
+
+function getCategoryName(categories, categoryId) {
+    return categories.find((category) => String(category.id) === String(categoryId))?.name || 'Chưa chọn';
+}
+
+function getCategoryOptionLabel(category) {
+    const suffix = category.scope === 'teacher' || category.isPersonal ? ' (cá nhân)' : ' (hệ thống)';
+    return `${category.name}${suffix}`;
+}
+
+function buildInitialSettings(source = {}) {
+    return {
+        shuffle_questions: source.shuffle_questions !== undefined ? !!source.shuffle_questions : false,
+        shuffle_options: source.shuffle_options !== undefined ? !!source.shuffle_options : false,
+        show_explanation: source.show_explanation !== undefined ? !!source.show_explanation : true,
+        max_attempts: source.max_attempts ?? 0,
+        anti_cheat_enabled: source.anti_cheat_enabled !== undefined ? !!source.anti_cheat_enabled : false,
+        max_tab_switches: source.max_tab_switches ?? 5,
+        fullscreen_mode: source.fullscreen_mode !== undefined ? !!source.fullscreen_mode : false,
+    };
+}
+
+function StudentPreview({ form, settings, selectedQuestions, categories }) {
+    const firstQuestions = selectedQuestions.slice(0, 4);
+    const progress = selectedQuestions.length > 0 ? Math.min(100, Math.round((1 / selectedQuestions.length) * 100)) : 0;
+
+    return (
+        <div className="twizard-preview">
+            <div className="twizard-preview__top">
+                <div>
+                    <span>{getCategoryName(categories, form.category_id)}</span>
+                    <h3>{form.title || 'Tên bài thi'}</h3>
+                    <p>{form.description || 'Mô tả bài thi sẽ hiển thị tại đây.'}</p>
+                </div>
+                <div className="twizard-preview__timer">
+                    <Timer size={18} />
+                    <strong>{Number(form.duration) || 0}:00</strong>
+                </div>
+            </div>
+
+            <div className="twizard-preview__meta">
+                <span>{selectedQuestions.length} câu hỏi</span>
+                <span>Điểm đạt {form.passing_score}%</span>
+                <span>{settings.max_attempts > 0 ? `${settings.max_attempts} lượt làm` : 'Không giới hạn lượt'}</span>
+            </div>
+
+            <div className="twizard-preview__progress">
+                <span style={{ width: `${progress}%` }} />
+            </div>
+
+            {firstQuestions.length === 0 ? (
+                <div className="twizard-empty">
+                    <HelpCircle size={28} />
+                    <strong>Chưa có câu hỏi để preview</strong>
+                    <span>Quay lại bước Câu hỏi để chọn nội dung cho đề thi.</span>
+                </div>
+            ) : (
+                <div className="twizard-preview__questions">
+                    {firstQuestions.map((question, index) => (
+                        <div className="twizard-preview-question" key={question.id}>
+                            <div className="twizard-preview-question__head">
+                                <span>Câu {index + 1}</span>
+                                <small>{difficultyLabels[question.difficulty] || question.difficulty}</small>
+                            </div>
+                            <p>{question.content}</p>
+                            <div className="twizard-preview-options">
+                                {(question.options?.length ? question.options : [{ text: 'Đáp án A' }, { text: 'Đáp án B' }, { text: 'Đáp án C' }, { text: 'Đáp án D' }]).slice(0, 4).map((option, optionIndex) => (
+                                    <button type="button" key={`${question.id}-${optionIndex}`}>
+                                        <span>{String.fromCharCode(65 + optionIndex)}</span>
+                                        {option.text}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default function TeacherQuizWizard({ editData, categories, initialStep = 0, onClose, onSaved }) {
+    const isEdit = !!editData?.id;
+    const initialCategories = categories || [];
+    const [step, setStep] = useState(initialStep);
+    const [hydrating, setHydrating] = useState(isEdit);
+    const [savingMode, setSavingMode] = useState('');
+    const [poolLoading, setPoolLoading] = useState(true);
+    const [poolError, setPoolError] = useState('');
+    const [questionPool, setQuestionPool] = useState([]);
+    const [questionDetails, setQuestionDetails] = useState({});
+    const [selectedOrder, setSelectedOrder] = useState([]);
+    const [poolFilters, setPoolFilters] = useState({ search: '', category: 'all', difficulty: 'all' });
+    const [categoryOptions, setCategoryOptions] = useState(initialCategories);
+    const [newCategoryName, setNewCategoryName] = useState('');
+    const [creatingCategory, setCreatingCategory] = useState(false);
+
+    const [form, setForm] = useState({
+        title: editData?.title || '',
+        description: editData?.description || '',
+        category_id: editData?.category_id || initialCategories[0]?.id || '',
+        difficulty: editData?.difficulty || 'medium',
+        duration: editData?.duration || 20,
+        passing_score: editData?.passing_score || 60,
+        status: editData?.status || 'draft',
+    });
+    const [settings, setSettings] = useState(buildInitialSettings(editData?.settings || {}));
+
+    const selectedIds = useMemo(() => new Set(selectedOrder), [selectedOrder]);
+    const poolById = useMemo(() => new Map(questionPool.map((question) => [question.id, question])), [questionPool]);
+    const selectedQuestions = useMemo(
+        () => selectedOrder.map((id) => questionDetails[id] || poolById.get(id)).filter(Boolean).map(normalizeQuestion),
+        [poolById, questionDetails, selectedOrder]
+    );
+
+    useEffect(() => {
+        const nextCategories = categories || [];
+        setCategoryOptions(nextCategories);
+        setForm((current) => {
+            if (current.category_id || !nextCategories.length) return current;
+            return { ...current, category_id: nextCategories[0].id };
+        });
+    }, [categories]);
+
+    useEffect(() => {
+        let ignore = false;
+        async function hydrateQuiz() {
+            if (!isEdit) {
+                setHydrating(false);
+                return;
+            }
+
+            setHydrating(true);
+            try {
+                const res = await api.getQuiz(editData.id);
+                const quiz = res.data || {};
+                const questionIds = (quiz.questions || []).map((question) => question.id);
+                setForm({
+                    title: quiz.title || '',
+                    description: quiz.description || '',
+                    category_id: quiz.category_id || (categories || [])[0]?.id || '',
+                    difficulty: quiz.difficulty || 'medium',
+                    duration: quiz.duration || 20,
+                    passing_score: quiz.passing_score || 60,
+                    status: quiz.status || 'draft',
+                });
+                setSettings(buildInitialSettings(quiz.settings || {}));
+                setSelectedOrder(questionIds);
+
+                const details = await Promise.all(questionIds.map((id) => api.getQuestion(id).then((result) => result.data).catch(() => null)));
+                if (!ignore) {
+                    setQuestionDetails((current) => ({
+                        ...current,
+                        ...Object.fromEntries(details.filter(Boolean).map((question) => [question.id, normalizeQuestion(question)])),
+                    }));
+                }
+            } catch (error) {
+                toast.error(error.message);
+            } finally {
+                if (!ignore) setHydrating(false);
+            }
+        }
+
+        hydrateQuiz();
+        return () => { ignore = true; };
+    }, [categories, editData?.id, isEdit]);
+
+    useEffect(() => {
+        let ignore = false;
+        const timer = setTimeout(async () => {
+            setPoolLoading(true);
+            setPoolError('');
+            try {
+                const res = await api.getQuestions({ ...poolFilters, page: 1, limit: 50 });
+                if (!ignore) setQuestionPool(res.data || []);
+            } catch (error) {
+                if (!ignore) setPoolError(error.message);
+            } finally {
+                if (!ignore) setPoolLoading(false);
+            }
+        }, 220);
+
+        return () => {
+            ignore = true;
+            clearTimeout(timer);
+        };
+    }, [poolFilters]);
+
+    useEffect(() => {
+        if (step !== 3) return;
+        const missingIds = selectedOrder.filter((id) => !questionDetails[id]?.options?.length);
+        if (missingIds.length === 0) return;
+
+        let ignore = false;
+        Promise.all(missingIds.map((id) => api.getQuestion(id).then((result) => result.data).catch(() => null)))
+            .then((details) => {
+                if (ignore) return;
+                setQuestionDetails((current) => ({
+                    ...current,
+                    ...Object.fromEntries(details.filter(Boolean).map((question) => [question.id, normalizeQuestion(question)])),
+                }));
+            });
+
+        return () => { ignore = true; };
+    }, [questionDetails, selectedOrder, step]);
+
+    const updateForm = (event) => {
+        const { name, value } = event.target;
+        setForm((current) => ({ ...current, [name]: value }));
+    };
+
+    const updateSetting = (event) => {
+        const { name, type, checked, value } = event.target;
+        setSettings((current) => ({ ...current, [name]: type === 'checkbox' ? checked : Number(value) }));
+    };
+
+    const handleCreateCategory = async () => {
+        const name = newCategoryName.trim();
+        if (!name) {
+            toast.error('Vui lòng nhập tên danh mục.');
+            return;
+        }
+
+        setCreatingCategory(true);
+        try {
+            const result = await api.createCategory({ name, color: '#059669' });
+            const category = result.data;
+            if (category?.id) {
+                setCategoryOptions((current) => (
+                    current.some((item) => String(item.id) === String(category.id)) ? current : [...current, category]
+                ));
+                setForm((current) => ({ ...current, category_id: category.id }));
+            }
+            setNewCategoryName('');
+            toast.success(result.message || 'Đã tạo danh mục cá nhân.');
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setCreatingCategory(false);
+        }
+    };
+
+    const toggleQuestion = async (question) => {
+        if (selectedIds.has(question.id)) {
+            setSelectedOrder((current) => current.filter((id) => id !== question.id));
+            return;
+        }
+
+        setSelectedOrder((current) => [...current, question.id]);
+        setQuestionDetails((current) => ({ ...current, [question.id]: normalizeQuestion(question) }));
+
+        if (!question.options?.length) {
+            const res = await api.getQuestion(question.id).catch(() => null);
+            if (res?.data) {
+                setQuestionDetails((current) => ({ ...current, [question.id]: normalizeQuestion(res.data) }));
+            }
+        }
+    };
+
+    const moveQuestion = (id, direction) => {
+        setSelectedOrder((current) => {
+            const index = current.indexOf(id);
+            const nextIndex = index + direction;
+            if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return current;
+            const next = [...current];
+            [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+            return next;
+        });
+    };
+
+    const validateInfo = () => {
+        if (!form.title.trim()) {
+            toast.error('Vui lòng nhập tên bài thi.');
+            setStep(0);
+            return false;
+        }
+        if (!form.category_id) {
+            toast.error('Vui lòng chọn danh mục.');
+            setStep(0);
+            return false;
+        }
+        return true;
+    };
+
+    const saveQuiz = async (statusOverride = form.status) => {
+        if (!validateInfo()) return;
+        if (statusOverride === 'published' && selectedOrder.length === 0) {
+            toast.error('Cần chọn ít nhất 1 câu hỏi trước khi xuất bản.');
+            setStep(1);
+            return;
+        }
+
+        const mode = statusOverride === 'published' ? 'publish' : 'draft';
+        setSavingMode(mode);
+        try {
+            const payload = {
+                ...form,
+                status: statusOverride,
+                category_id: Number(form.category_id),
+                duration: Number(form.duration) || 20,
+                passing_score: Number(form.passing_score) || 60,
+                settings: {
+                    ...settings,
+                    max_attempts: Number(settings.max_attempts) || 0,
+                    max_tab_switches: Number(settings.max_tab_switches) || 5,
+                },
+            };
+
+            let quizId = editData?.id;
+            if (quizId) {
+                await api.updateQuiz(quizId, payload);
+            } else {
+                const result = await api.createQuiz(payload);
+                quizId = result.quizId || result.data?.id;
+            }
+
+            if (quizId) {
+                await api.updateQuizQuestions(quizId, selectedOrder);
+            }
+
+            toast.success(statusOverride === 'published' ? 'Đã xuất bản bài thi.' : 'Đã lưu bản nháp.');
+            onSaved();
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setSavingMode('');
+        }
+    };
+
+    const canGoNext = () => {
+        if (step === 0) return !!form.title.trim() && !!form.category_id;
+        return true;
+    };
+
+    return (
+        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="twizard-modal">
+                <div className="twizard-head">
+                    <div>
+                        <span>{isEdit ? 'Cập nhật bài thi' : 'Tạo bài thi mới'}</span>
+                        <h2>{form.title || 'Quiz Builder'}</h2>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Đóng">
+                        <X size={20} />
+                    </button>
+                </div>
+
+                <div className="twizard-steps">
+                    {steps.map((item, index) => {
+                        const Icon = item.icon;
+                        return (
+                            <button
+                                type="button"
+                                key={item.title}
+                                className={index === step ? 'is-active' : index < step ? 'is-done' : ''}
+                                onClick={() => setStep(index)}
+                            >
+                                <span><Icon size={16} /></span>
+                                {item.title}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {hydrating ? (
+                    <div className="twizard-loading">
+                        <Loader2 size={24} className="teacher-spin" />
+                        <span>Đang chuẩn bị builder...</span>
+                    </div>
+                ) : (
+                    <div className="twizard-body">
+                        {savingMode && (
+                            <div className="twizard-saving">
+                                <Loader2 size={16} className="teacher-spin" />
+                                {savingMode === 'publish' ? 'Đang xuất bản...' : 'Đang lưu bản nháp...'}
+                            </div>
+                        )}
+
+                        {step === 0 && (
+                            <div className="twizard-grid">
+                                <div className="twizard-section">
+                                    <div className="twizard-section__head">
+                                        <Sparkles size={18} />
+                                        <div>
+                                            <h3>Thông tin chính</h3>
+                                            <p>Thiết lập nền tảng cho trải nghiệm làm bài của học viên.</p>
+                                        </div>
+                                    </div>
+                                    <div className="twizard-field">
+                                        <label>Tên bài thi *</label>
+                                        <input name="title" value={form.title} onChange={updateForm} placeholder="VD: Kiểm tra 15 phút - Hàm số bậc hai" />
+                                    </div>
+                                    <div className="twizard-field">
+                                        <label>Mô tả</label>
+                                        <textarea name="description" value={form.description} onChange={updateForm} rows="4" placeholder="Mục tiêu, phạm vi kiến thức hoặc lưu ý cho học viên..." />
+                                    </div>
+                                </div>
+
+                                <div className="twizard-section">
+                                    <div className="twizard-section__head">
+                                        <Target size={18} />
+                                        <div>
+                                            <h3>Phân loại</h3>
+                                            <p>Giúp kho đề và báo cáo dễ lọc hơn.</p>
+                                        </div>
+                                    </div>
+                                    <div className="twizard-field">
+                                        <label>Danh mục *</label>
+                                        <select name="category_id" value={form.category_id} onChange={updateForm}>
+                                            {categoryOptions.map((category) => (
+                                                <option key={category.id} value={category.id}>{getCategoryOptionLabel(category)}</option>
+                                            ))}
+                                        </select>
+                                        <div className="twizard-inline-create">
+                                            <input
+                                                value={newCategoryName}
+                                                onChange={(event) => setNewCategoryName(event.target.value)}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === 'Enter') {
+                                                        event.preventDefault();
+                                                        handleCreateCategory();
+                                                    }
+                                                }}
+                                                placeholder="VD: Triết học Mác-Lênin"
+                                            />
+                                            <button type="button" onClick={handleCreateCategory} disabled={creatingCategory || !newCategoryName.trim()}>
+                                                {creatingCategory ? <Loader2 size={15} className="teacher-spin" /> : <Plus size={15} />}
+                                                Tạo danh mục cá nhân
+                                            </button>
+                                        </div>
+                                        <small className="twizard-field-note">Danh mục hệ thống do admin tạo; danh mục cá nhân chỉ hiện với tài khoản giảng viên của bạn.</small>
+                                    </div>
+                                    <div className="twizard-two-cols">
+                                        <div className="twizard-field">
+                                            <label>Độ khó</label>
+                                            <select name="difficulty" value={form.difficulty} onChange={updateForm}>
+                                                <option value="easy">Dễ</option>
+                                                <option value="medium">Trung bình</option>
+                                                <option value="hard">Khó</option>
+                                            </select>
+                                        </div>
+                                        <div className="twizard-field">
+                                            <label>Trạng thái</label>
+                                            <select name="status" value={form.status} onChange={updateForm}>
+                                                <option value="draft">Bản nháp</option>
+                                                <option value="published">Đang mở</option>
+                                                <option value="archived">Đã đóng</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div className="twizard-two-cols">
+                                        <div className="twizard-field">
+                                            <label>Thời gian</label>
+                                            <input type="number" name="duration" min="1" max="180" value={form.duration} onChange={updateForm} />
+                                        </div>
+                                        <div className="twizard-field">
+                                            <label>Điểm đạt (%)</label>
+                                            <input type="number" name="passing_score" min="1" max="100" value={form.passing_score} onChange={updateForm} />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {step === 1 && (
+                            <div className="twizard-question-layout">
+                                <div className="twizard-section">
+                                    <div className="twizard-section__head">
+                                        <ClipboardList size={18} />
+                                        <div>
+                                            <h3>Ngân hàng câu hỏi</h3>
+                                            <p>Chọn câu hỏi theo đúng thứ tự xuất hiện trong đề.</p>
+                                        </div>
+                                    </div>
+                                    <div className="twizard-question-filters">
+                                        <div className="twizard-search">
+                                            <Search size={17} />
+                                            <input
+                                                value={poolFilters.search}
+                                                onChange={(event) => setPoolFilters((current) => ({ ...current, search: event.target.value }))}
+                                                placeholder="Tìm câu hỏi..."
+                                            />
+                                        </div>
+                                        <select value={poolFilters.category} onChange={(event) => setPoolFilters((current) => ({ ...current, category: event.target.value }))}>
+                                            <option value="all">Tất cả danh mục</option>
+                                            {categoryOptions.map((category) => (
+                                                <option key={category.id} value={category.id}>{getCategoryOptionLabel(category)}</option>
+                                            ))}
+                                        </select>
+                                        <select value={poolFilters.difficulty} onChange={(event) => setPoolFilters((current) => ({ ...current, difficulty: event.target.value }))}>
+                                            <option value="all">Tất cả độ khó</option>
+                                            <option value="easy">Dễ</option>
+                                            <option value="medium">Trung bình</option>
+                                            <option value="hard">Khó</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="twizard-question-list">
+                                        {poolLoading ? (
+                                            <div className="twizard-state"><Loader2 size={22} className="teacher-spin" />Đang tải câu hỏi...</div>
+                                        ) : poolError ? (
+                                            <div className="twizard-state is-error">{poolError}</div>
+                                        ) : questionPool.length === 0 ? (
+                                            <div className="twizard-state">Không có câu hỏi phù hợp.</div>
+                                        ) : questionPool.map((question) => (
+                                            <button
+                                                type="button"
+                                                className={selectedIds.has(question.id) ? 'is-selected' : ''}
+                                                key={question.id}
+                                                onClick={() => toggleQuestion(question)}
+                                            >
+                                                <span className="twizard-check">{selectedIds.has(question.id) && <CheckCircle2 size={16} />}</span>
+                                                <span>
+                                                    <strong>{question.content}</strong>
+                                                    <small>{question.categoryName} • {difficultyLabels[question.difficulty] || question.difficulty} • {question.optionCount || 0} đáp án</small>
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="twizard-section twizard-selected">
+                                    <div className="twizard-section__head">
+                                        <CheckCircle2 size={18} />
+                                        <div>
+                                            <h3>Đã chọn</h3>
+                                            <p>{selectedOrder.length} câu trong đề.</p>
+                                        </div>
+                                    </div>
+                                    {selectedQuestions.length === 0 ? (
+                                        <div className="twizard-empty">
+                                            <ClipboardList size={26} />
+                                            <strong>Chưa chọn câu hỏi</strong>
+                                            <span>Chọn từ ngân hàng bên trái.</span>
+                                        </div>
+                                    ) : (
+                                        <div className="twizard-selected-list">
+                                            {selectedQuestions.map((question, index) => (
+                                                <div key={question.id}>
+                                                    <span>{index + 1}</span>
+                                                    <p>{question.content}</p>
+                                                    <div>
+                                                        <button type="button" onClick={() => moveQuestion(question.id, -1)} disabled={index === 0}>↑</button>
+                                                        <button type="button" onClick={() => moveQuestion(question.id, 1)} disabled={index === selectedQuestions.length - 1}>↓</button>
+                                                        <button type="button" onClick={() => toggleQuestion(question)}>Bỏ</button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {step === 2 && (
+                            <div className="twizard-settings">
+                                <label className="twizard-switch-card">
+                                    <input type="checkbox" name="shuffle_questions" checked={settings.shuffle_questions} onChange={updateSetting} />
+                                    <span><Shuffle size={20} /></span>
+                                    <strong>Trộn thứ tự câu hỏi</strong>
+                                    <small>Giảm khả năng trao đổi đáp án giữa học viên.</small>
+                                </label>
+                                <label className="twizard-switch-card">
+                                    <input type="checkbox" name="shuffle_options" checked={settings.shuffle_options} onChange={updateSetting} />
+                                    <span><Shuffle size={20} /></span>
+                                    <strong>Trộn đáp án trong từng câu</strong>
+                                    <small>Mỗi học viên nhìn thấy thứ tự đáp án khác nhau.</small>
+                                </label>
+                                <label className="twizard-switch-card">
+                                    <input type="checkbox" name="show_explanation" checked={settings.show_explanation} onChange={updateSetting} />
+                                    <span><HelpCircle size={20} /></span>
+                                    <strong>Hiện giải thích sau khi nộp</strong>
+                                    <small>Phù hợp với bài luyện tập và ôn thi.</small>
+                                </label>
+                                <label className="twizard-switch-card">
+                                    <input type="checkbox" name="anti_cheat_enabled" checked={settings.anti_cheat_enabled} onChange={updateSetting} />
+                                    <span><ShieldAlert size={20} /></span>
+                                    <strong>Bật giám sát anti-cheat</strong>
+                                    <small>Ghi nhận rời tab, chặn sao chép, chặn chuột phải và lưu nhật ký phiên thi.</small>
+                                </label>
+                                <label className="twizard-switch-card">
+                                    <input type="checkbox" name="fullscreen_mode" checked={settings.fullscreen_mode} onChange={updateSetting} />
+                                    <span><ShieldAlert size={20} /></span>
+                                    <strong>Yêu cầu toàn màn hình</strong>
+                                    <small>Học viên phải vào fullscreen trước khi làm bài; thoát fullscreen sẽ được ghi nhận.</small>
+                                </label>
+                                <div className="twizard-section">
+                                    <div className="twizard-section__head">
+                                        <Timer size={18} />
+                                        <div>
+                                            <h3>Giới hạn lượt thi</h3>
+                                            <p>Đặt 0 nếu không muốn giới hạn số lần làm bài.</p>
+                                        </div>
+                                    </div>
+                                    <div className="twizard-two-cols">
+                                        <div className="twizard-field">
+                                            <label>Số lượt tối đa</label>
+                                            <input type="number" name="max_attempts" min="0" value={settings.max_attempts} onChange={updateSetting} />
+                                        </div>
+                                        <div className="twizard-field">
+                                            <label>Ngưỡng rời tab</label>
+                                            <input type="number" name="max_tab_switches" min="1" max="20" value={settings.max_tab_switches} onChange={updateSetting} />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {step === 3 && (
+                            <StudentPreview form={form} settings={settings} selectedQuestions={selectedQuestions} categories={categoryOptions} />
+                        )}
+                    </div>
+                )}
+
+                <div className="twizard-footer">
+                    <div>
+                        <span className={`teacher-status teacher-status--${form.status}`}>{statusLabels[form.status]}</span>
+                        <small>{selectedOrder.length} câu hỏi • {form.duration} phút</small>
+                    </div>
+                    <div>
+                        <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Hủy</button>
+                        <button type="button" className="qform-btn qform-btn--cancel" onClick={() => saveQuiz('draft')} disabled={!!savingMode || hydrating}>
+                            <Save size={16} />
+                            Lưu nháp
+                        </button>
+                        {step > 0 && (
+                            <button type="button" className="qform-btn qform-btn--cancel" onClick={() => setStep((current) => Math.max(current - 1, 0))}>
+                                <ArrowLeft size={16} />
+                                Trước
+                            </button>
+                        )}
+                        {step < steps.length - 1 ? (
+                            <button type="button" className="qform-btn qform-btn--save" onClick={() => canGoNext() && setStep((current) => current + 1)}>
+                                Tiếp
+                                <ArrowRight size={16} />
+                            </button>
+                        ) : (
+                            <button type="button" className="qform-btn qform-btn--save" onClick={() => saveQuiz('published')} disabled={!!savingMode || hydrating}>
+                                <Sparkles size={16} />
+                                Xuất bản
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}

@@ -1,4 +1,6 @@
-const API_URL = 'http://localhost:5000/api/admin';
+import { API_BASE_URL } from './apiConfig';
+
+const API_URL = `${API_BASE_URL}/admin`;
 
 function authHeaders() {
     const token = localStorage.getItem('quizz_token');
@@ -58,16 +60,59 @@ export const deleteAdminCategory = (id) => request(`/categories/${id}`, {
     method: 'DELETE',
 });
 
-export const getAdminTeacherRequests = () => request('/teacher-requests');
+export const getAdminInstitutions = (params = {}) => request(withQuery('/institutions', params));
 
-export const approveAdminTeacherRequest = (id, reviewNote = '') => request(`/teacher-requests/${id}/approve`, {
+export const createAdminInstitution = (data) => request('/institutions', {
     method: 'POST',
-    body: JSON.stringify({ review_note: reviewNote }),
+    body: JSON.stringify(data),
 });
 
-export const rejectAdminTeacherRequest = (id, reviewNote = '') => request(`/teacher-requests/${id}/reject`, {
-    method: 'POST',
-    body: JSON.stringify({ review_note: reviewNote }),
+export const updateAdminInstitution = (id, data) => request(`/institutions/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+});
+
+export const approveAdminInstitution = (id, adminNote = '') => request(`/institutions/${id}/approve`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
+});
+
+export const rejectAdminInstitution = (id, adminNote = '') => request(`/institutions/${id}/reject`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
+});
+
+export const deactivateAdminInstitution = (id, adminNote = '') => request(`/institutions/${id}/deactivate`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
+});
+
+function toQuery(params = {}) {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '' && value !== 'all') query.set(key, value);
+    });
+    const queryString = query.toString();
+    return queryString ? `?${queryString}` : '';
+}
+
+export const getAdminTeacherRequests = (params = {}) => request(`/teacher-requests${toQuery(params)}`);
+
+export const getAdminTeacherRequest = (id) => request(`/teacher-requests/${id}`);
+
+export const approveAdminTeacherRequest = (id, adminNote = '') => request(`/teacher-requests/${id}/approve`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
+});
+
+export const rejectAdminTeacherRequest = (id, adminNote = '') => request(`/teacher-requests/${id}/reject`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
+});
+
+export const requestMoreInfoTeacherRequest = (id, adminNote = '') => request(`/teacher-requests/${id}/request-more-info`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
 });
 
 export function subscribeTeacherRequestUpdates(onUpdate, onError) {

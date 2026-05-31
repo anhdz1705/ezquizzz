@@ -1,4 +1,6 @@
-const API_URL = 'http://localhost:5000/api/student-dashboard';
+import { API_BASE_URL } from './apiConfig';
+
+const API_URL = `${API_BASE_URL}/student-dashboard`;
 
 function authHeaders(isJson = true) {
     const token = localStorage.getItem('quizz_token');
@@ -36,37 +38,36 @@ function buildQuery(params = {}) {
 }
 
 // ─── Dashboard ──────────────────────────────────────
-export function getDashboardSummary(userId) {
-    return request(`/summary${buildQuery({ userId })}`);
+export function getDashboardSummary() {
+    return request('/summary');
 }
 
 export function getDashboardQuizzes(params) {
     return request(`/quizzes${buildQuery(params)}`);
 }
 
-export function getDashboardHistory(userId) {
-    return request(`/history${buildQuery({ userId })}`);
+export function getDashboardHistory() {
+    return request('/history');
 }
 
 // ─── Profile ────────────────────────────────────────
-export function updateDashboardProfile(userId, profile) {
-    return request(`/profile${buildQuery({ userId })}`, {
+export function updateDashboardProfile(profile) {
+    return request('/profile', {
         method: 'PATCH',
         body: JSON.stringify(profile),
     });
 }
 
-export function updateDashboardPassword(userId, passwordData) {
-    return request(`/profile/password${buildQuery({ userId })}`, {
+export function updateDashboardPassword(passwordData) {
+    return request('/profile/password', {
         method: 'PATCH',
         body: JSON.stringify(passwordData),
     });
 }
 
-export function uploadDashboardAvatar(userId, file, onProgress) {
+export function uploadDashboardAvatar(file, onProgress) {
     return new Promise((resolve, reject) => {
         const formData = new FormData();
-        formData.append('userId', userId);
         formData.append('avatar', file);
 
         const xhr = new XMLHttpRequest();
@@ -120,6 +121,13 @@ export function submitQuiz(quizId, attemptId, answers) {
 
 export function saveAnswer(data) {
     return request('/quiz/save-answer', {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+}
+
+export function logQuizSecurityEvent(data) {
+    return request('/quiz/security-event', {
         method: 'POST',
         body: JSON.stringify(data),
     });

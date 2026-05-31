@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 import AutoQuizFlow from '../../components/home/AutoQuizFlow';
+import PublicFooter from '../../components/PublicFooter';
 
 
 
@@ -966,141 +967,7 @@ export default function LandingPage() {
 
 
 
-            {/* -------- FOOTER -------- */}
-
-            <footer style={{ background: '#0f172a', color: '#fff', padding: '52px 0 0' }}>
-
-                <div style={{ maxWidth: 1140, margin: '0 auto', padding: '0 24px' }}>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 32, paddingBottom: 36 }}>
-
-                        {/* Brand column */}
-
-                        <div>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-
-                                <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg,#3E65FE,#D23CFF)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: 14 }}>Q</div>
-
-                                <span style={{ fontSize: 17, fontWeight: 700 }}>Quizz<span style={{ color: '#818cf8' }}>Online</span></span>
-
-                            </div>
-
-                            <p style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.7, marginBottom: 16 }}>Nền tảng thi trắc nghiệm online hàng đầu Việt Nam. Hỗ trợ tạo đề thi, ôn luyện và kiểm tra kiến thức.</p>
-
-                            {/* Social icons */}
-
-                            <div style={{ display: 'flex', gap: 8 }}>
-
-                                {[
-
-                                    { label: 'FB', path: 'M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z' },
-
-                                    { label: 'YT', path: 'M22.54 6.42a2.78 2.78 0 00-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 00-1.94 2A29 29 0 001 11.75a29 29 0 00.46 5.33A2.78 2.78 0 003.4 19.1C5.12 19.56 12 19.56 12 19.56s6.88 0 8.6-.46a2.78 2.78 0 001.94-2A29 29 0 0023 11.75a29 29 0 00-.46-5.33zM9.75 15V8.5l5.75 3.25L9.75 15z' },
-
-                                    { label: 'TW', path: 'M23 3a10.9 10.9 0 01-3.14 1.53 4.48 4.48 0 00-7.86 3v1A10.66 10.66 0 013 4s-4 9 5 13a11.64 11.64 0 01-7 2c9 5 20 0 20-11.5a4.5 4.5 0 00-.08-.83A7.72 7.72 0 0023 3z' },
-
-                                ].map((social, i) => (
-
-                                    <div key={i} style={{
-
-                                        width: 32, height: 32, borderRadius: 8,
-
-                                        background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)',
-
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-
-                                        transition: 'background 0.2s',
-
-                                    }}
-
-                                        onMouseEnter={e => e.currentTarget.style.background = 'rgba(62,101,254,0.2)'}
-
-                                        onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}>
-
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-
-                                            <path d={social.path} />
-
-                                        </svg>
-
-                                    </div>
-
-                                ))}
-
-                            </div>
-
-                        </div>
-
-
-
-                        {/* Link columns */}
-
-                        {[
-
-                            { title: 'Sản phẩm', links: ['Tính năng', 'Bảng giá', 'Đăng ký', 'API'] },
-
-                            { title: 'Hỗ trợ', links: ['Trung tâm hỗ trợ', 'Liên hệ', 'FAQ', 'Tin tức'] },
-
-                            { title: 'Pháp lý', links: ['Điều khoản sử dụng', 'Chính sách bảo mật', 'Cookie'] },
-
-                        ].map((col, i) => (
-
-                            <div key={i}>
-
-                                <h4 style={{ fontSize: 13, fontWeight: 700, color: '#e2e8f0', marginBottom: 14, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col.title}</h4>
-
-                                {col.links.map((l, j) => (
-
-                                    <div key={j} style={{ fontSize: 13, color: '#64748b', marginBottom: 10, cursor: 'pointer', transition: 'color 0.15s' }}
-
-                                        onMouseEnter={e => e.currentTarget.style.color = '#c7d2fe'}
-
-                                        onMouseLeave={e => e.currentTarget.style.color = '#64748b'}>{l}</div>
-
-                                ))}
-
-                            </div>
-
-                        ))}
-
-                    </div>
-
-
-
-                    {/* Bottom bar */}
-
-                    <div style={{
-
-                        borderTop: '1px solid rgba(255,255,255,0.06)', padding: '18px 0',
-
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12,
-
-                    }}>
-
-                        <span style={{ fontSize: 12, color: '#475569' }}>© 2026 QuizzOnline. All rights reserved.</span>
-
-                        <div style={{ display: 'flex', gap: 16 }}>
-
-                            {['Điều khoản', 'Bảo mật', 'Sitemap'].map((l, i) => (
-
-                                <span key={i} style={{ fontSize: 12, color: '#475569', cursor: 'pointer', transition: 'color 0.15s' }}
-
-                                    onMouseEnter={e => e.currentTarget.style.color = '#94a3b8'}
-
-                                    onMouseLeave={e => e.currentTarget.style.color = '#475569'}>{l}</span>
-
-                            ))}
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </footer>
-
-
+            <PublicFooter />
 
             {/* -- animations -- */}
 

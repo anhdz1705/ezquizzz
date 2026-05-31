@@ -1,4 +1,6 @@
-const API = 'http://localhost:5000/api/teacher';
+import { API_BASE_URL } from './apiConfig';
+
+const API = `${API_BASE_URL}/teacher`;
 
 function authHeaders() {
     const token = localStorage.getItem('quizz_token');
@@ -14,6 +16,8 @@ async function request(url, options = {}) {
 
 export const getTeacherDashboard = () => request(`${API}/dashboard`);
 export const getCategories = () => request(`${API}/categories`);
+export const createCategory = (data) => request(`${API}/categories`, { method: 'POST', body: JSON.stringify(data) });
+export const generateQuestionsWithAI = (data) => request(`${API}/ai/generate-questions`, { method: 'POST', body: JSON.stringify(data) });
 
 export const getQuestions = (params = {}) => {
     const qs = new URLSearchParams(params).toString();
@@ -38,6 +42,7 @@ export const updateQuizQuestions = (id, questionIds) => request(`${API}/quizzes/
 // Reports
 export const getReports = () => request(`${API}/reports`);
 export const getQuizAttempts = (quizId) => request(`${API}/reports/${quizId}/attempts`);
+export const getQuizQuestionStats = (quizId) => request(`${API}/reports/${quizId}/question-stats`);
 
 // Profile
 export const getTeacherProfile = () => request(`${API}/profile`);

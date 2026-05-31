@@ -1,16 +1,27 @@
 # Logs
 logs
 *.log
+*.out
+*.err
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+vite-dev.log
+frontend-dev.out
+frontend-dev.err
+server-dev.out
+server-dev.err
+server-dev-*.out
+server-dev-*.err
 
 node_modules
+server/node_modules
 dist
 dist-ssr
 *.local
+.edge-profile/
 
 # Editor directories and files
 .vscode/*
@@ -24,7 +35,12 @@ dist-ssr
 *.sw?
 
 node_modules/
+server/node_modules/
 dist/
 .env
+.env.*
+!.env.example
 server/.env
+server/.env.*
+!server/.env.example
 server/uploads/

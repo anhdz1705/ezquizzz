@@ -48,7 +48,7 @@ export default function ResetPasswordPage() {
         setLoading(true);
         try {
             await resetPassword(token, password);
-            toast.success('�?ặt lại mật khẩu thành công!');
+            toast.success('Đặt lại mật khẩu thành công!');
             setSuccess(true);
             setTimeout(() => navigate('/login'), 3000);
         } catch (err) {
@@ -85,7 +85,7 @@ export default function ResetPasswordPage() {
                     </div>
                     <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1a1a2e', margin: '0 0 8px' }}>Thành công!</h2>
                     <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.7, margin: '0 0 24px' }}>
-                        Mật khẩu của bạn đã được thay đổi thành công. Hệ thống sẽ tự động chuyển v�? trang đăng nhập sau vài giây.
+                        Mật khẩu của bạn đã được thay đổi thành công. Hệ thống sẽ tự động chuyển sang trang đăng nhập sau vài giây.
                     </p>
                     <Link to="/login" style={{
                         display: 'inline-block', padding: '12px 32px', borderRadius: 10, fontSize: 14, fontWeight: 600,
@@ -104,7 +104,7 @@ export default function ResetPasswordPage() {
         }}>
             <div style={{ width: '100%', maxWidth: 420 }}>
                 <div style={{ textAlign: 'center', marginBottom: 32 }}>
-                    <h1 style={{ fontSize: 26, fontWeight: 800, color: '#1a1a2e', margin: '0 0 8px' }}>�?ặt lại mật khẩu</h1>
+                    <h1 style={{ fontSize: 26, fontWeight: 800, color: '#1a1a2e', margin: '0 0 8px' }}>Đặt lại mật khẩu</h1>
                     <p style={{ fontSize: 14, color: '#94a3b8' }}>Vui lòng nhập mật khẩu mới của bạn</p>
                 </div>
 

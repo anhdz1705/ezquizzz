@@ -1,9 +1,11 @@
 /**
  * Auth Service — Quản lý xác thực người dùng
- * Kết nối với backend MySQL thông qua API (http://localhost:5000/api)
+ * Kết nối với backend MySQL thông qua VITE_API_BASE_URL.
  */
 
-const API_URL = 'http://localhost:5000/api/auth';
+import { API_BASE_URL } from './apiConfig';
+
+const API_URL = `${API_BASE_URL}/auth`;
 const USER_KEY = 'quizUser';
 const TOKEN_KEY = 'quizz_token';
 

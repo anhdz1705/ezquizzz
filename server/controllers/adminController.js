@@ -1,4 +1,5 @@
 const db = require('../db');
+const { safeCreateNotification } = require('../utils/notifications');
 
 const USER_STATUSES = ['active', 'locked', 'inactive'];
 const USER_ROLES = ['admin', 'teacher', 'student'];
@@ -70,7 +71,7 @@ exports.getDashboard = async (req, res, next) => {
                     (SELECT COUNT(*) FROM quizzes WHERE status = 'published') AS publishedQuizzes,
                     (SELECT COUNT(*) FROM questions WHERE status = 'active') AS activeQuestions,
                     (SELECT COUNT(*) FROM quiz_categories WHERE is_active = TRUE) AS activeCategories,
-                    (SELECT COUNT(*) FROM teacher_requests WHERE status = 'pending') AS pendingTeacherRequests,
+                    (SELECT COUNT(*) FROM teacher_requests WHERE status IN ('pending', 'under_review', 'need_more_info')) AS pendingTeacherRequests,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE status = 'submitted') AS submittedAttempts,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = CURDATE()) AS attemptsToday,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)) AS attemptsYesterday,
@@ -90,7 +91,7 @@ exports.getDashboard = async (req, res, next) => {
                 GROUP BY status
             `),
             db.query(`
-                SELECT c.id, c.slug, c.name, c.color, c.icon, c.is_active,
+                SELECT c.id, c.slug, c.name, c.color, c.icon, c.scope, c.is_active,
                        COUNT(DISTINCT q.id) AS quizCount,
                        COUNT(DISTINCT ques.id) AS questionCount,
                        COUNT(DISTINCT qa.id) AS attemptCount
@@ -166,8 +167,8 @@ exports.getDashboard = async (req, res, next) => {
                            'teacher_request' AS targetType,
                            tr.id AS targetId,
                            tr.full_name AS title,
-                           tr.email AS subtitle,
-                           tr.submitted_at AS createdAt
+                           COALESCE(tr.work_email, tr.email) AS subtitle,
+                           COALESCE(tr.created_at, tr.submitted_at) AS createdAt
                     FROM teacher_requests tr
                 ) recent
                 ORDER BY createdAt DESC
@@ -183,7 +184,7 @@ exports.getDashboard = async (req, res, next) => {
         const requestStats = requestRows.reduce((acc, row) => {
             acc[row.status] = toNumber(row.total);
             return acc;
-        }, { pending: 0, approved: 0, rejected: 0 });
+        }, { pending: 0, under_review: 0, need_more_info: 0, approved: 0, rejected: 0 });
 
         res.json({
             success: true,
@@ -353,6 +354,14 @@ exports.updateUserStatus = async (req, res, next) => {
             to: status,
             email: user.email,
         });
+        await safeCreateNotification(userId, {
+            title: status === 'locked' ? 'Tài khoản đã bị khóa' : 'Trạng thái tài khoản đã được cập nhật',
+            message: status === 'locked'
+                ? 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên nếu cần hỗ trợ.'
+                : `Tài khoản của bạn đã được chuyển sang trạng thái ${status}.`,
+            type: status === 'locked' ? 'warning' : 'system',
+            link: '/',
+        });
 
         res.json({
             success: true,
@@ -369,16 +378,18 @@ exports.getCategories = async (req, res, next) => {
         const includeInactive = req.query.includeInactive === 'true';
         const [rows] = await db.query(`
             SELECT c.id, c.slug, c.name, c.description, c.icon, c.color,
+                   c.scope, c.created_by, creator.name AS creatorName,
                    c.parent_id, p.name AS parentName, c.sort_order, c.is_active, c.created_at,
                    COUNT(DISTINCT q.id) AS quiz_count,
                    COUNT(DISTINCT ques.id) AS question_count,
                    COUNT(DISTINCT qa.id) AS attempt_count
             FROM quiz_categories c
             LEFT JOIN quiz_categories p ON p.id = c.parent_id
+            LEFT JOIN users creator ON creator.id = c.created_by
             LEFT JOIN quizzes q ON q.category_id = c.id
             LEFT JOIN questions ques ON ques.category_id = c.id
             LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.status = 'submitted'
-            ${includeInactive ? '' : 'WHERE c.is_active = TRUE'}
+            WHERE c.scope = 'system' ${includeInactive ? '' : 'AND c.is_active = TRUE'}
             GROUP BY c.id
             ORDER BY c.sort_order ASC, c.name ASC
         `);
@@ -421,14 +432,15 @@ exports.createCategory = async (req, res, next) => {
         }
 
         const [result] = await db.query(
-            `INSERT INTO quiz_categories (slug, name, description, icon, color, parent_id, sort_order, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO quiz_categories (slug, name, description, icon, color, scope, created_by, parent_id, sort_order, is_active)
+             VALUES (?, ?, ?, ?, ?, 'system', ?, ?, ?, ?)`,
             [
                 slug,
                 name.trim(),
                 description?.trim() || null,
                 icon?.trim() || null,
                 color || '#2563eb',
+                req.user?.id || null,
                 parent_id || null,
                 Number(sort_order) || 0,
                 is_active ? 1 : 0,
@@ -449,7 +461,7 @@ exports.createCategory = async (req, res, next) => {
 exports.updateCategory = async (req, res, next) => {
     try {
         const categoryId = Number(req.params.id);
-        const [rows] = await db.query('SELECT * FROM quiz_categories WHERE id = ? LIMIT 1', [categoryId]);
+        const [rows] = await db.query('SELECT * FROM quiz_categories WHERE id = ? AND scope = "system" LIMIT 1', [categoryId]);
         if (!rows.length) {
             return res.status(404).json({ message: 'Không tìm thấy danh mục.' });
         }
@@ -499,7 +511,7 @@ exports.updateCategory = async (req, res, next) => {
 exports.deleteCategory = async (req, res, next) => {
     try {
         const categoryId = Number(req.params.id);
-        const [rows] = await db.query('SELECT id, name, slug FROM quiz_categories WHERE id = ? LIMIT 1', [categoryId]);
+        const [rows] = await db.query('SELECT id, name, slug FROM quiz_categories WHERE id = ? AND scope = "system" LIMIT 1', [categoryId]);
         if (!rows.length) {
             return res.status(404).json({ message: 'Không tìm thấy danh mục.' });
         }

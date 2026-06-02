@@ -1,221 +1,1819 @@
-import { Link } from 'react-router-dom';
+import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import {
+    Activity,
+    AlertTriangle,
+    BarChart3,
+    BookOpenCheck,
+    CheckCircle2,
+    ChevronRight,
+    ClipboardCheck,
+    Clock3,
+    Edit3,
+    ExternalLink,
+    Eye,
+    EyeOff,
+    FolderTree,
+    GraduationCap,
+    LayoutDashboard,
+    Loader2,
+    Lock,
+    Plus,
+    RefreshCw,
+    Save,
+    Search,
+    Send,
+    Shield,
+    School,
+    Trash2,
+    Unlock,
+    UserCheck,
+    Users,
+    X,
+    XCircle,
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { getPendingCount } from '../../services/teacherRequestService';
+import { toBackendUrl } from '../../services/apiConfig';
+import * as adminApi from '../../services/adminService';
+import './AdminPortal.css';
 
-export default function AdminDashboard() {
-    const { user } = useAuth();
-    const pendingTeachers = getPendingCount();
+const EMPTY_DASHBOARD = {
+    stats: {
+        totalUsers: 0,
+        totalStudents: 0,
+        totalTeachers: 0,
+        totalAdmins: 0,
+        activeUsers: 0,
+        lockedUsers: 0,
+        newUsersToday: 0,
+        totalQuizzes: 0,
+        publishedQuizzes: 0,
+        activeQuestions: 0,
+        activeCategories: 0,
+        pendingTeacherRequests: 0,
+        submittedAttempts: 0,
+        attemptsToday: 0,
+        attemptsYesterday: 0,
+        attemptsTodayDelta: 0,
+        avgScore: 0,
+    },
+    roleDistribution: [],
+    statusDistribution: [],
+    categoryStats: [],
+    requestStats: { pending: 0, under_review: 0, need_more_info: 0, approved: 0, rejected: 0 },
+    attemptTrend: [],
+    recentActivities: [],
+};
 
-    const stats = [
-        { icon: '👥', label: 'Tổng người dùng', value: '10,245', change: '+128', changeType: 'up', color: '#6366f1' },
-        { icon: '�?', label: 'Tổng đề thi', value: '856', change: '+24', changeType: 'up', color: '#8b5cf6' },
-        { icon: '📊', label: 'Lượt thi hôm nay', value: '1,432', change: '+312', changeType: 'up', color: '#3b82f6' },
-        { icon: '🎓', label: 'Giảng viên', value: '234', change: '+8', changeType: 'up', color: '#10b981' },
-    ];
+const TABS = [
+    { key: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
+    { key: 'users', label: 'Người dùng', icon: Users },
+    { key: 'categories', label: 'Danh mục', icon: FolderTree },
+    { key: 'institutions', label: 'Cơ sở giáo dục', icon: School },
+    { key: 'requests', label: 'Xác minh giảng viên', icon: ClipboardCheck },
+];
 
-    const recentActivities = [
-        { type: 'user', text: 'Nguyễn Văn A đã đăng ký tài khoản', time: '2 phút trước', icon: '👤' },
-        { type: 'quiz', text: 'GV Trần Minh B tạo đề thi "Toán �?ại số"', time: '15 phút trước', icon: '�?' },
-        { type: 'exam', text: '32 sinh viên hoàn thành bài thi JavaScript', time: '1 gi�? trước', icon: '✅' },
-        { type: 'report', text: 'Báo cáo hệ thống tháng 4 đã sẵn sàng', time: '3 gi�? trước', icon: '📊' },
-        { type: 'user', text: 'GV Phạm Thị C được cấp quy�?n giảng viên', time: '5 gi�? trước', icon: '🔑' },
-    ];
+const ROLE_LABELS = {
+    admin: 'Admin',
+    teacher: 'Giảng viên',
+    student: 'Học viên',
+};
 
+const STATUS_LABELS = {
+    active: 'Đang hoạt động',
+    locked: 'Đã khóa',
+    inactive: 'Tạm ngưng',
+};
+
+const REQUEST_STATUS = {
+    pending: { label: 'Chờ xét duyệt', icon: Clock3, className: 'admin-badge--pending' },
+    under_review: { label: 'Đang xem xét', icon: Clock3, className: 'admin-badge--under-review' },
+    need_more_info: { label: 'Cần bổ sung', icon: AlertTriangle, className: 'admin-badge--need-more-info' },
+    approved: { label: 'Đã duyệt', icon: CheckCircle2, className: 'admin-badge--approved' },
+    rejected: { label: 'Đã từ chối', icon: XCircle, className: 'admin-badge--rejected' },
+};
+
+const VERIFICATION_LEVEL = {
+    high: { label: 'Cao', className: 'admin-badge--high' },
+    medium: { label: 'Trung bình', className: 'admin-badge--medium' },
+    low: { label: 'Thấp', className: 'admin-badge--low' },
+};
+
+const DOMAIN_MATCH_STATUS = {
+    matched: { label: 'Khớp', className: 'admin-badge--matched' },
+    mismatched: { label: 'Không khớp', className: 'admin-badge--mismatched' },
+    unknown: { label: 'Chưa có domain', className: 'admin-badge--unknown' },
+    invalid_email: { label: 'Email không hợp lệ', className: 'admin-badge--rejected' },
+};
+
+const INSTITUTION_TYPES = {
+    university: 'Đại học',
+    college: 'Cao đẳng',
+    academy: 'Học viện',
+    institute: 'Viện',
+    other: 'Khác',
+};
+
+const INSTITUTION_STATUS = {
+    active: { label: 'Đang hoạt động', className: 'admin-badge--active' },
+    pending: { label: 'Chờ duyệt', className: 'admin-badge--pending' },
+    rejected: { label: 'Đã từ chối', className: 'admin-badge--rejected' },
+    inactive: { label: 'Đã ẩn', className: 'admin-badge--inactive' },
+};
+
+const numberFormatter = new Intl.NumberFormat('vi-VN');
+
+function formatNumber(value) {
+    return numberFormatter.format(Number(value || 0));
+}
+
+function formatDate(value, fallback = 'Chưa có') {
+    if (!value) return fallback;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return fallback;
+    return date.toLocaleString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+function getInitial(name = '?') {
+    return name.trim().charAt(0).toUpperCase() || '?';
+}
+
+function getAvatarUrl(avatar) {
+    if (!avatar) return null;
+    return avatar.startsWith('/uploads') ? toBackendUrl(avatar) : avatar;
+}
+
+function makeSlug(value = '') {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 50);
+}
+
+function normalizeDashboard(payload) {
+    return {
+        ...EMPTY_DASHBOARD,
+        ...payload,
+        stats: { ...EMPTY_DASHBOARD.stats, ...(payload?.stats || {}) },
+        requestStats: { ...EMPTY_DASHBOARD.requestStats, ...(payload?.requestStats || {}) },
+        roleDistribution: payload?.roleDistribution || [],
+        statusDistribution: payload?.statusDistribution || [],
+        categoryStats: payload?.categoryStats || [],
+        attemptTrend: payload?.attemptTrend || [],
+        recentActivities: payload?.recentActivities || [],
+    };
+}
+
+function buildTrend(rows = []) {
+    const mapped = new Map(
+        rows.map((row) => {
+            const date = new Date(row.date);
+            return [date.toISOString().slice(0, 10), Number(row.total || 0)];
+        })
+    );
+
+    return Array.from({ length: 7 }, (_, index) => {
+        const date = new Date();
+        date.setDate(date.getDate() - (6 - index));
+        const key = date.toISOString().slice(0, 10);
+        return {
+            key,
+            label: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
+            total: mapped.get(key) || 0,
+        };
+    });
+}
+
+function getActivityIcon(action = '') {
+    if (action.includes('teacher_request')) return GraduationCap;
+    if (action.includes('user')) return Users;
+    if (action.includes('quiz')) return BookOpenCheck;
+    if (action.includes('attempt')) return BarChart3;
+    if (action.includes('category')) return FolderTree;
+    return Activity;
+}
+
+function getActivityTitle(activity) {
+    const action = activity.action || '';
+    if (action === 'user_created') return `Người dùng mới: ${activity.title}`;
+    if (action === 'quiz_created') return `Bài thi mới: ${activity.title}`;
+    if (action === 'attempt_submitted') return `Lượt thi: ${activity.title}`;
+    if (action === 'teacher_request_pending') return `Yêu cầu giảng viên: ${activity.title}`;
+    if (action === 'teacher_request_approved') return `Đã duyệt giảng viên: ${activity.title}`;
+    if (action === 'teacher_request_rejected') return `Đã từ chối yêu cầu: ${activity.title}`;
+    if (action === 'user_locked') return `Đã khóa tài khoản: ${activity.title}`;
+    if (action === 'category_created') return `Đã thêm danh mục: ${activity.title}`;
+    if (action === 'category_updated') return `Đã cập nhật danh mục: ${activity.title}`;
+    if (action === 'category_archived') return `Đã ẩn danh mục: ${activity.title}`;
+    if (action === 'category_deleted') return `Đã xóa danh mục: ${activity.title}`;
+    return activity.title || 'Hoạt động hệ thống';
+}
+
+function LoadingBlock({ label = 'Đang tải dữ liệu...' }) {
     return (
-        <div style={{
-            minHeight: 'calc(100vh - 72px)', fontFamily: "'Inter', sans-serif",
-            background: '#0f172a', color: '#e2e8f0',
-        }}>
-            <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 24px' }}>
-                {/* Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
-                    <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                            <span style={{
-                                display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px',
-                                borderRadius: 6, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)',
-                                fontSize: 11, fontWeight: 600, color: '#818cf8',
-                            }}>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
-                                Quản trị viên
-                            </span>
-                        </div>
-                        <h1 style={{ fontSize: 26, fontWeight: 800, color: '#f1f5f9', margin: 0, letterSpacing: '-0.02em' }}>
-                            Dashboard <span style={{ color: '#818cf8' }}>Admin</span>
-                        </h1>
-                        <p style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>
-                            Tổng quan hệ thống QuizzOnline · {new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                        </p>
-                    </div>
-                    <div style={{ display: 'flex', gap: 10 }}>
-                        <button style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px',
-                            background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)',
-                            borderRadius: 10, fontSize: 13, fontWeight: 600, color: '#818cf8', cursor: 'pointer', transition: 'all 0.2s',
-                        }}
-                            onMouseEnter={e => { e.currentTarget.style.background = 'rgba(99,102,241,0.15)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.background = 'rgba(99,102,241,0.1)'; }}
-                        >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-                            Xuất báo cáo
-                        </button>
-                        <button style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px',
-                            background: 'linear-gradient(90deg, #6366f1, #8b5cf6)',
-                            border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 600, color: '#fff', cursor: 'pointer',
-                            boxShadow: '0 2px 8px rgba(99,102,241,0.3)', transition: 'all 0.2s',
-                        }}
-                            onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(99,102,241,0.4)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(99,102,241,0.3)'; }}
-                        >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3" /><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83" /></svg>
-                            Cài đặt hệ thống
-                        </button>
-                    </div>
-                </div>
-
-                {/* Pending teacher requests banner */}
-                {pendingTeachers > 0 && (
-                    <Link to="/admin/teacher-requests" style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                        padding: '14px 20px', borderRadius: 12, marginBottom: 20, textDecoration: 'none',
-                        background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', transition: 'all 0.2s',
-                    }}
-                        onMouseEnter={e => { e.currentTarget.style.background = 'rgba(245,158,11,0.12)'; e.currentTarget.style.borderColor = 'rgba(245,158,11,0.3)'; }}
-                        onMouseLeave={e => { e.currentTarget.style.background = 'rgba(245,158,11,0.08)'; e.currentTarget.style.borderColor = 'rgba(245,158,11,0.2)'; }}
-                    >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span style={{ fontSize: 20 }}>📋</span>
-                            <div>
-                                <div style={{ fontSize: 14, fontWeight: 600, color: '#fbbf24' }}>
-                                    {pendingTeachers} yêu cầu cấp tài khoản Giảng viên đang ch�? duyệt
-                                </div>
-                                <div style={{ fontSize: 12, color: '#92400e', marginTop: 2 }}>Nhấn để xem xét và phê duyệt</div>
-                            </div>
-                        </div>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="2"><path d="M9 18l6-6-6-6" /></svg>
-                    </Link>
-                )}
-
-                {/* Stats cards */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 28 }}>
-                    {stats.map((s, i) => (
-                        <div key={i} style={{
-                            background: 'rgba(30, 41, 59, 0.6)', backdropFilter: 'blur(10px)',
-                            borderRadius: 16, padding: '22px 24px', border: '1px solid rgba(99,102,241,0.08)', transition: 'all 0.2s', cursor: 'default',
-                        }}
-                            onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(99,102,241,0.2)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(99,102,241,0.08)'; e.currentTarget.style.transform = 'none'; }}
-                        >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                <div>
-                                    <div style={{ fontSize: 12, color: '#64748b', fontWeight: 500, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{s.label}</div>
-                                    <div style={{ fontSize: 28, fontWeight: 800, color: '#f1f5f9' }}>{s.value}</div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6 }}>
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2"><polyline points="18 15 12 9 6 15" /></svg>
-                                        <span style={{ fontSize: 12, color: '#10b981', fontWeight: 600 }}>{s.change}</span>
-                                        <span style={{ fontSize: 11, color: '#475569' }}>so với hôm qua</span>
-                                    </div>
-                                </div>
-                                <div style={{ width: 48, height: 48, borderRadius: 14, background: `${s.color}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>{s.icon}</div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Content grid */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 20 }} className="admin-grid">
-                    {/* System overview */}
-                    <div style={{ background: 'rgba(30, 41, 59, 0.6)', backdropFilter: 'blur(10px)', borderRadius: 16, border: '1px solid rgba(99,102,241,0.08)', overflow: 'hidden' }}>
-                        <div style={{ padding: '18px 24px', borderBottom: '1px solid rgba(99,102,241,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <h3 style={{ fontSize: 15, fontWeight: 700, color: '#f1f5f9', margin: 0 }}>📊 Tổng quan hệ thống</h3>
-                            <span style={{ fontSize: 11, color: '#475569' }}>Cập nhật: vừa xong</span>
-                        </div>
-                        <div style={{ padding: '24px' }}>
-                            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                                {[
-                                    { label: 'Tỷ lệ đạt', value: '78%', bar: 78, color: '#10b981' },
-                                    { label: 'Sinh viên hoạt động', value: '64%', bar: 64, color: '#6366f1' },
-                                    { label: '�?�? thi mới/tuần', value: '24', bar: 48, color: '#f59e0b' },
-                                    { label: 'Server uptime', value: '99.9%', bar: 99, color: '#3b82f6' },
-                                ].map((item, i) => (
-                                    <div key={i} style={{ flex: '1 1 200px' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                                            <span style={{ fontSize: 12, color: '#94a3b8' }}>{item.label}</span>
-                                            <span style={{ fontSize: 12, fontWeight: 700, color: item.color }}>{item.value}</span>
-                                        </div>
-                                        <div style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
-                                            <div style={{ height: '100%', width: `${item.bar}%`, borderRadius: 3, background: `linear-gradient(90deg, ${item.color}, ${item.color}88)`, transition: 'width 1s ease' }} />
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-
-                            <div style={{ marginTop: 28 }}>
-                                <div style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8', marginBottom: 14 }}>Phân bố môn Học</div>
-                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                    {[
-                                        { name: 'Toán Học', count: 156, emoji: '🔢' },
-                                        { name: 'Công nghệ', count: 234, emoji: '💻' },
-                                        { name: 'Tiếng Anh', count: 189, emoji: '�?' },
-                                        { name: 'Khoa Học', count: 98, emoji: '🔬' },
-                                        { name: 'Lịch sử', count: 76, emoji: '📜' },
-                                    ].map((cat, i) => (
-                                        <div key={i} style={{
-                                            display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 10,
-                                            background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)',
-                                        }}>
-                                            <span style={{ fontSize: 14 }}>{cat.emoji}</span>
-                                            <span style={{ fontSize: 12, color: '#94a3b8' }}>{cat.name}</span>
-                                            <span style={{ fontSize: 11, fontWeight: 700, color: '#6366f1' }}>{cat.count}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Recent activity */}
-                    <div style={{ background: 'rgba(30, 41, 59, 0.6)', backdropFilter: 'blur(10px)', borderRadius: 16, border: '1px solid rgba(99,102,241,0.08)', overflow: 'hidden' }}>
-                        <div style={{ padding: '18px 24px', borderBottom: '1px solid rgba(99,102,241,0.08)' }}>
-                            <h3 style={{ fontSize: 15, fontWeight: 700, color: '#f1f5f9', margin: 0 }}>🔔 Hoạt động gần đây</h3>
-                        </div>
-                        <div>
-                            {recentActivities.map((a, i) => (
-                                <div key={i} style={{
-                                    padding: '14px 24px', display: 'flex', alignItems: 'flex-start', gap: 12,
-                                    borderBottom: i < recentActivities.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none',
-                                    transition: 'background 0.15s',
-                                }}
-                                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'}
-                                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                                >
-                                    <span style={{ fontSize: 16, width: 32, height: 32, borderRadius: 8, background: 'rgba(99,102,241,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{a.icon}</span>
-                                    <div>
-                                        <div style={{ fontSize: 13, color: '#cbd5e1', lineHeight: 1.5 }}>{a.text}</div>
-                                        <div style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>{a.time}</div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                        <div style={{ padding: '12px 24px', borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                            <button style={{
-                                width: '100%', padding: '8px', fontSize: 12, fontWeight: 600,
-                                color: '#818cf8', background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.1)',
-                                borderRadius: 8, cursor: 'pointer', transition: 'all 0.2s',
-                            }}
-                                onMouseEnter={e => e.currentTarget.style.background = 'rgba(99,102,241,0.1)'}
-                                onMouseLeave={e => e.currentTarget.style.background = 'rgba(99,102,241,0.06)'}
-                            >Xem tất cả hoạt động →</button>
-                        </div>
-                    </div>
-                </div>
+        <div className="admin-loading">
+            <div>
+                <Loader2 size={28} />
+                <strong>{label}</strong>
             </div>
-
-            <style>{`@media (max-width: 768px) { .admin-grid { grid-template-columns: 1fr !important; } }`}</style>
         </div>
     );
 }
 
+function ErrorBlock({ message, onRetry }) {
+    return (
+        <div className="admin-error">
+            <div>
+                <AlertTriangle size={30} />
+                <strong>Không tải được dữ liệu</strong>
+                <p>{message}</p>
+                {onRetry && (
+                    <button className="admin-btn admin-btn--danger" onClick={onRetry}>
+                        <RefreshCw size={15} />
+                        Thử lại
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+}
 
+function EmptyBlock({ icon = Activity, title, description }) {
+    const iconElement = createElement(icon, { size: 32 });
+    return (
+        <div className="admin-empty">
+            <div>
+                {iconElement}
+                <strong>{title}</strong>
+                <p>{description}</p>
+            </div>
+        </div>
+    );
+}
 
+function StatusBadge({ status }) {
+    const label = STATUS_LABELS[status] || status;
+    return <span className={`admin-badge admin-badge--${status}`}>{label}</span>;
+}
+
+function RoleBadge({ role }) {
+    return <span className={`admin-badge admin-badge--${role}`}>{ROLE_LABELS[role] || role}</span>;
+}
+
+function RequestStatusBadge({ status }) {
+    const meta = REQUEST_STATUS[status] || REQUEST_STATUS.pending;
+    const Icon = meta.icon;
+    return (
+        <span className={`admin-badge ${meta.className}`}>
+            <Icon size={14} />
+            {meta.label}
+        </span>
+    );
+}
+
+function InstitutionStatusBadge({ status }) {
+    const meta = INSTITUTION_STATUS[status] || INSTITUTION_STATUS.inactive;
+    return <span className={`admin-badge ${meta.className}`}>{meta.label}</span>;
+}
+
+function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
+    const stats = dashboard.stats;
+    const trend = useMemo(() => buildTrend(dashboard.attemptTrend), [dashboard.attemptTrend]);
+    const maxTrend = Math.max(1, ...trend.map((item) => item.total));
+    const totalUsers = Math.max(1, Number(stats.totalUsers || 0));
+    const maxCategoryMetric = Math.max(
+        1,
+        ...dashboard.categoryStats.map((category) => Number(category.quizCount || 0) + Number(category.questionCount || 0))
+    );
+
+    if (loading) return <LoadingBlock />;
+    if (error) return <ErrorBlock message={error} onRetry={onRefresh} />;
+
+    const statCards = [
+        {
+            label: 'Tổng người dùng',
+            value: stats.totalUsers,
+            detail: `${formatNumber(stats.activeUsers)} đang hoạt động`,
+            icon: Users,
+            tone: 'tone-blue',
+        },
+        {
+            label: 'Tổng bài thi',
+            value: stats.totalQuizzes,
+            detail: `${formatNumber(stats.publishedQuizzes)} bài đã công khai`,
+            icon: BookOpenCheck,
+            tone: 'tone-green',
+        },
+        {
+            label: 'Lượt thi hôm nay',
+            value: stats.attemptsToday,
+            detail: `${stats.attemptsTodayDelta >= 0 ? '+' : ''}${formatNumber(stats.attemptsTodayDelta)} so với hôm qua`,
+            icon: BarChart3,
+            tone: 'tone-amber',
+        },
+        {
+            label: 'Chờ duyệt GV',
+            value: stats.pendingTeacherRequests,
+            detail: 'Yêu cầu cấp quyền giảng viên',
+            icon: GraduationCap,
+            tone: 'tone-violet',
+        },
+    ];
+
+    return (
+        <section className="admin-section">
+            {stats.pendingTeacherRequests > 0 && (
+                <div className="admin-alert">
+                    <div>
+                        <strong>{formatNumber(stats.pendingTeacherRequests)} yêu cầu giảng viên đang chờ xử lý</strong>
+                        <span>Duyệt đúng lúc giúp giảng viên bắt đầu tạo câu hỏi và bài thi nhanh hơn.</span>
+                    </div>
+                    <button className="admin-btn admin-btn--warning" onClick={() => onNavigate('requests')}>
+                        Xem yêu cầu
+                        <ChevronRight size={16} />
+                    </button>
+                </div>
+            )}
+
+            <div className="admin-stat-grid">
+                {statCards.map((card) => {
+                    const Icon = card.icon;
+                    return (
+                        <div className="admin-stat" key={card.label}>
+                            <div className="admin-stat__top">
+                                <div>
+                                    <div className="admin-stat__label">{card.label}</div>
+                                    <div className="admin-stat__value">{formatNumber(card.value)}</div>
+                                </div>
+                                <div className={`admin-stat__icon ${card.tone}`}>
+                                    <Icon size={23} />
+                                </div>
+                            </div>
+                            <div className="admin-stat__detail">{card.detail}</div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="admin-grid">
+                <div className="admin-panel">
+                    <div className="admin-panel__head">
+                        <h3>
+                            <BarChart3 size={18} />
+                            Lượt thi 7 ngày
+                        </h3>
+                        <span>{formatNumber(stats.submittedAttempts)} lượt đã nộp</span>
+                    </div>
+                    <div className="admin-panel__body">
+                        <div className="admin-chart" aria-label="Biểu đồ lượt thi 7 ngày">
+                            {trend.map((item) => (
+                                <div className="admin-chart__bar" key={item.key}>
+                                    <span>{formatNumber(item.total)}</span>
+                                    <div
+                                        className="admin-chart__bar-fill"
+                                        style={{ height: `${18 + (item.total / maxTrend) * 108}px` }}
+                                    />
+                                    <span>{item.label}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="admin-panel">
+                    <div className="admin-panel__head">
+                        <h3>
+                            <Users size={18} />
+                            Cơ cấu người dùng
+                        </h3>
+                        <span>{formatNumber(stats.lockedUsers)} tài khoản bị khóa</span>
+                    </div>
+                    <div className="admin-panel__body">
+                        <div className="admin-progress-list">
+                            {dashboard.roleDistribution.map((role) => (
+                                <div className="admin-progress-row" key={role.role}>
+                                    <div className="admin-progress-row__meta">
+                                        <span>{ROLE_LABELS[role.role] || role.role}</span>
+                                        <span>{formatNumber(role.total)}</span>
+                                    </div>
+                                    <div className="admin-progress-track">
+                                        <div
+                                            className="admin-progress-fill"
+                                            style={{ width: `${Math.max(4, (role.total / totalUsers) * 100)}%` }}
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="admin-panel">
+                    <div className="admin-panel__head">
+                        <h3>
+                            <FolderTree size={18} />
+                            Danh mục đang vận hành
+                        </h3>
+                        <span>{formatNumber(stats.activeCategories)} danh mục active</span>
+                    </div>
+                    <div className="admin-panel__body">
+                        {dashboard.categoryStats.length ? (
+                            <div className="admin-progress-list">
+                                {dashboard.categoryStats.map((category) => {
+                                    const metric = Number(category.quizCount || 0) + Number(category.questionCount || 0);
+                                    return (
+                                        <div className="admin-progress-row" key={category.id}>
+                                            <div className="admin-progress-row__meta">
+                                                <span>{category.name}</span>
+                                                <span>{formatNumber(category.quizCount)} bài thi</span>
+                                            </div>
+                                            <div className="admin-progress-track">
+                                                <div
+                                                    className="admin-progress-fill"
+                                                    style={{
+                                                        width: `${Math.max(4, (metric / maxCategoryMetric) * 100)}%`,
+                                                        background: category.color || '#2563eb',
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <EmptyBlock icon={FolderTree} title="Chưa có danh mục" description="Thêm danh mục để giảng viên phân loại câu hỏi." />
+                        )}
+                    </div>
+                </div>
+
+                <div className="admin-panel">
+                    <div className="admin-panel__head">
+                        <h3>
+                            <Activity size={18} />
+                            Hoạt động gần đây
+                        </h3>
+                        <span>Cập nhật theo database</span>
+                    </div>
+                    <div className="admin-panel__body">
+                        {dashboard.recentActivities.length ? (
+                            <div className="admin-list">
+                                {dashboard.recentActivities.map((activity, index) => {
+                                    const Icon = getActivityIcon(activity.action);
+                                    return (
+                                        <div className="admin-activity" key={`${activity.action}-${activity.targetId}-${index}`}>
+                                            <div className="admin-activity__icon">
+                                                <Icon size={17} />
+                                            </div>
+                                            <div>
+                                                <strong>{getActivityTitle(activity)}</strong>
+                                                <span>{activity.subtitle} · {formatDate(activity.createdAt)}</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <EmptyBlock icon={Activity} title="Chưa có hoạt động" description="Hoạt động hệ thống sẽ xuất hiện tại đây." />
+                        )}
+                    </div>
+                </div>
+            </div>
+        </section>
+    );
+}
+
+function UsersPanel({ onChanged }) {
+    const [filters, setFilters] = useState({ search: '', role: 'all', status: 'all', page: 1 });
+    const [users, setUsers] = useState([]);
+    const [summary, setSummary] = useState({});
+    const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [actionId, setActionId] = useState(null);
+
+    const loadUsers = useCallback(async () => {
+        setLoading(true);
+        try {
+            const result = await adminApi.getAdminUsers({ ...filters, limit: 12 });
+            setUsers(result.data || []);
+            setSummary(result.summary || {});
+            setPagination(result.pagination || { page: 1, totalPages: 1, total: 0 });
+            setError('');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [filters]);
+
+    useEffect(() => {
+        const timer = setTimeout(loadUsers, 220);
+        return () => clearTimeout(timer);
+    }, [loadUsers]);
+
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value, page: 1 }));
+    };
+
+    const changePage = (page) => {
+        setFilters((current) => ({ ...current, page }));
+    };
+
+    const handleStatusChange = async (user, status) => {
+        setActionId(user.id);
+        try {
+            const result = await adminApi.updateAdminUserStatus(user.id, status);
+            toast.success(result.message || 'Đã cập nhật tài khoản.');
+            await loadUsers();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setActionId(null);
+        }
+    };
+
+    return (
+        <section className="admin-section">
+            <div className="admin-stat-grid">
+                {[
+                    { label: 'Tất cả', value: summary.all, icon: Users, tone: 'tone-blue' },
+                    { label: 'Học viên', value: summary.student, icon: UserCheck, tone: 'tone-green' },
+                    { label: 'Giảng viên', value: summary.teacher, icon: GraduationCap, tone: 'tone-violet' },
+                    { label: 'Đã khóa', value: summary.locked, icon: Lock, tone: 'tone-rose' },
+                ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                        <div className="admin-stat" key={item.label}>
+                            <div className="admin-stat__top">
+                                <div>
+                                    <div className="admin-stat__label">{item.label}</div>
+                                    <div className="admin-stat__value">{formatNumber(item.value)}</div>
+                                </div>
+                                <div className={`admin-stat__icon ${item.tone}`}>
+                                    <Icon size={22} />
+                                </div>
+                            </div>
+                            <div className="admin-stat__detail">Theo bảng users</div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="admin-toolbar">
+                <div className="admin-toolbar__filters">
+                    <div className="admin-search">
+                        <Search size={16} />
+                        <input
+                            value={filters.search}
+                            onChange={(event) => updateFilter('search', event.target.value)}
+                            placeholder="Tìm theo tên, email, trường..."
+                        />
+                    </div>
+                    <select className="admin-select" value={filters.role} onChange={(event) => updateFilter('role', event.target.value)}>
+                        <option value="all">Tất cả vai trò</option>
+                        <option value="student">Học viên</option>
+                        <option value="teacher">Giảng viên</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="active">Đang hoạt động</option>
+                        <option value="locked">Đã khóa</option>
+                        <option value="inactive">Tạm ngưng</option>
+                    </select>
+                </div>
+                <button className="admin-btn admin-btn--secondary" onClick={loadUsers}>
+                    <RefreshCw size={15} />
+                    Làm mới
+                </button>
+            </div>
+
+            {error ? (
+                <ErrorBlock message={error} onRetry={loadUsers} />
+            ) : loading ? (
+                <LoadingBlock label="Đang tải danh sách người dùng..." />
+            ) : users.length ? (
+                <>
+                    <div className="admin-table-wrap">
+                        <table className="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Người dùng</th>
+                                    <th>Vai trò</th>
+                                    <th>Trạng thái</th>
+                                    <th>Dữ liệu liên quan</th>
+                                    <th>Đăng nhập cuối</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {users.map((user) => {
+                                    const avatarUrl = getAvatarUrl(user.avatar);
+                                    const canManage = user.role !== 'admin';
+                                    const nextStatus = user.status === 'locked' ? 'active' : 'locked';
+                                    return (
+                                        <tr key={user.id}>
+                                            <td>
+                                                <div className="admin-user">
+                                                    <div className="admin-avatar">
+                                                        {avatarUrl ? <img src={avatarUrl} alt={user.name} /> : getInitial(user.name)}
+                                                    </div>
+                                                    <div>
+                                                        <strong>{user.name}</strong>
+                                                        <span>{user.email}</span>
+                                                        {(user.institution || user.school) && <span>{user.institution || user.school}</span>}
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td><RoleBadge role={user.role} /></td>
+                                            <td><StatusBadge status={user.status} /></td>
+                                            <td>
+                                                {user.role === 'teacher'
+                                                    ? `${formatNumber(user.quiz_count)} bài thi`
+                                                    : `${formatNumber(user.attempt_count)} lượt thi`}
+                                            </td>
+                                            <td>{formatDate(user.last_login_at)}</td>
+                                            <td>
+                                                <div className="admin-row-actions">
+                                                    {canManage ? (
+                                                        <button
+                                                            className={`admin-btn ${nextStatus === 'locked' ? 'admin-btn--warning' : 'admin-btn--success'}`}
+                                                            disabled={actionId === user.id}
+                                                            onClick={() => handleStatusChange(user, nextStatus)}
+                                                        >
+                                                            {nextStatus === 'locked' ? <Lock size={15} /> : <Unlock size={15} />}
+                                                            {nextStatus === 'locked' ? 'Khóa' : 'Mở khóa'}
+                                                        </button>
+                                                    ) : (
+                                                        <span className="admin-badge admin-badge--admin">Bảo vệ</span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div className="admin-pagination">
+                        <button
+                            className="admin-btn admin-btn--secondary"
+                            disabled={pagination.page <= 1}
+                            onClick={() => changePage(pagination.page - 1)}
+                        >
+                            Trước
+                        </button>
+                        <span>Trang {pagination.page}/{pagination.totalPages} · {formatNumber(pagination.total)} người dùng</span>
+                        <button
+                            className="admin-btn admin-btn--secondary"
+                            disabled={pagination.page >= pagination.totalPages}
+                            onClick={() => changePage(pagination.page + 1)}
+                        >
+                            Sau
+                        </button>
+                    </div>
+                </>
+            ) : (
+                <EmptyBlock icon={Users} title="Không có người dùng phù hợp" description="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
+            )}
+        </section>
+    );
+}
+
+function CategoryModal({ mode, category, saving, onClose, onSubmit }) {
+    const [slugTouched, setSlugTouched] = useState(mode === 'edit');
+    const [form, setForm] = useState(() => ({
+        name: category?.name || '',
+        slug: category?.slug || '',
+        description: category?.description || '',
+        icon: category?.icon || '',
+        color: category?.color || '#2563eb',
+        sort_order: category?.sort_order || 0,
+        is_active: category?.is_active ?? true,
+    }));
+
+    const update = (field, value) => {
+        setForm((current) => ({ ...current, [field]: value }));
+    };
+
+    const updateName = (value) => {
+        setForm((current) => ({
+            ...current,
+            name: value,
+            slug: slugTouched ? current.slug : makeSlug(value),
+        }));
+    };
+
+    const submit = (event) => {
+        event.preventDefault();
+        onSubmit(form);
+    };
+
+    return (
+        <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <form className="admin-modal" onSubmit={submit}>
+                <div className="admin-modal__head">
+                    <h3>{mode === 'create' ? 'Thêm danh mục' : 'Sửa danh mục'}</h3>
+                    <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+                <div className="admin-modal__body">
+                    <div className="admin-form-grid">
+                        <div className="admin-field">
+                            <label>Tên danh mục</label>
+                            <input className="admin-input" value={form.name} onChange={(event) => updateName(event.target.value)} required />
+                        </div>
+                        <div className="admin-field">
+                            <label>Slug</label>
+                            <input
+                                className="admin-input"
+                                value={form.slug}
+                                onChange={(event) => {
+                                    setSlugTouched(true);
+                                    update('slug', makeSlug(event.target.value));
+                                }}
+                                required
+                            />
+                        </div>
+                        <div className="admin-field">
+                            <label>Icon</label>
+                            <input className="admin-input" value={form.icon} onChange={(event) => update('icon', event.target.value)} placeholder="VD: calculator, code, book" />
+                        </div>
+                        <div className="admin-field">
+                            <label>Thứ tự</label>
+                            <input className="admin-input" type="number" value={form.sort_order} onChange={(event) => update('sort_order', event.target.value)} />
+                        </div>
+                        <div className="admin-field">
+                            <label>Màu nhận diện</label>
+                            <div className="admin-color-field">
+                                <input type="color" value={form.color} onChange={(event) => update('color', event.target.value)} />
+                                <input className="admin-input" value={form.color} onChange={(event) => update('color', event.target.value)} />
+                            </div>
+                        </div>
+                        <div className="admin-field">
+                            <label>Trạng thái</label>
+                            <select className="admin-select" value={form.is_active ? 'active' : 'inactive'} onChange={(event) => update('is_active', event.target.value === 'active')}>
+                                <option value="active">Đang dùng</option>
+                                <option value="inactive">Ẩn</option>
+                            </select>
+                        </div>
+                        <div className="admin-field admin-field--full">
+                            <label>Mô tả</label>
+                            <textarea className="admin-textarea" value={form.description} onChange={(event) => update('description', event.target.value)} />
+                        </div>
+                    </div>
+                </div>
+                <div className="admin-modal__footer">
+                    <button type="button" className="admin-btn admin-btn--secondary" onClick={onClose}>Hủy</button>
+                    <button type="submit" className="admin-btn admin-btn--primary" disabled={saving}>
+                        <Save size={15} />
+                        {saving ? 'Đang lưu...' : 'Lưu danh mục'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+function CategoriesPanel({ onChanged }) {
+    const [categories, setCategories] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [modal, setModal] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [actionId, setActionId] = useState(null);
+
+    const loadCategories = useCallback(async () => {
+        setLoading(true);
+        try {
+            const result = await adminApi.getAdminCategories({ includeInactive: true });
+            setCategories(result.data || []);
+            setError('');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadCategories();
+    }, [loadCategories]);
+
+    const saveCategory = async (form) => {
+        setSaving(true);
+        try {
+            const payload = {
+                ...form,
+                sort_order: Number(form.sort_order) || 0,
+            };
+            const result = modal.mode === 'create'
+                ? await adminApi.createAdminCategory(payload)
+                : await adminApi.updateAdminCategory(modal.category.id, payload);
+            toast.success(result.message || 'Đã lưu danh mục.');
+            setModal(null);
+            await loadCategories();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const toggleCategory = async (category) => {
+        setActionId(category.id);
+        try {
+            const result = await adminApi.updateAdminCategory(category.id, { is_active: !category.is_active });
+            toast.success(result.message || 'Đã cập nhật danh mục.');
+            await loadCategories();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setActionId(null);
+        }
+    };
+
+    const deleteCategory = async (category) => {
+        const confirmed = window.confirm(`Xóa danh mục "${category.name}"? Nếu danh mục đã có bài thi hoặc câu hỏi, hệ thống sẽ chuyển sang trạng thái ẩn.`);
+        if (!confirmed) return;
+
+        setActionId(category.id);
+        try {
+            const result = await adminApi.deleteAdminCategory(category.id);
+            toast.success(result.message || 'Đã xóa danh mục.');
+            await loadCategories();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setActionId(null);
+        }
+    };
+
+    return (
+        <section className="admin-section">
+            <div className="admin-toolbar">
+                <div>
+                    <strong>Danh mục hệ thống</strong>
+                    <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13 }}>
+                        Admin tạo danh mục hệ thống dùng chung; danh mục cá nhân do giảng viên tự tạo trong dashboard riêng.
+                    </p>
+                </div>
+                <button className="admin-btn admin-btn--primary" onClick={() => setModal({ mode: 'create', category: null })}>
+                    <Plus size={15} />
+                    Thêm danh mục
+                </button>
+            </div>
+
+            {error ? (
+                <ErrorBlock message={error} onRetry={loadCategories} />
+            ) : loading ? (
+                <LoadingBlock label="Đang tải danh mục..." />
+            ) : categories.length ? (
+                <div className="admin-category-grid">
+                    {categories.map((category) => (
+                        <div className="admin-category-row" key={category.id}>
+                            <div className="admin-category-name">
+                                <div className="admin-category-swatch" style={{ background: category.color || '#2563eb' }}>
+                                    {category.icon ? category.icon.slice(0, 2).toUpperCase() : getInitial(category.name)}
+                                </div>
+                                <div>
+                                    <strong>{category.name}</strong>
+                                    <span>/{category.slug} · {category.description || 'Chưa có mô tả'}</span>
+                                    <span>{category.is_active ? <CheckCircle2 size={13} /> : <EyeOff size={13} />} {category.is_active ? 'Đang dùng' : 'Đang ẩn'}</span>
+                                </div>
+                            </div>
+                            <div className="admin-category-metrics">
+                                <span>{formatNumber(category.quiz_count)} bài thi</span>
+                                <span>{formatNumber(category.question_count)} câu hỏi</span>
+                                <span>{formatNumber(category.attempt_count)} lượt thi</span>
+                            </div>
+                            <div className="admin-row-actions">
+                                <button className="admin-btn admin-btn--secondary" onClick={() => setModal({ mode: 'edit', category })}>
+                                    <Edit3 size={15} />
+                                    Sửa
+                                </button>
+                                <button className="admin-btn admin-btn--warning" disabled={actionId === category.id} onClick={() => toggleCategory(category)}>
+                                    {category.is_active ? <EyeOff size={15} /> : <CheckCircle2 size={15} />}
+                                    {category.is_active ? 'Ẩn' : 'Khôi phục'}
+                                </button>
+                                <button className="admin-btn admin-btn--danger" disabled={actionId === category.id} onClick={() => deleteCategory(category)}>
+                                    <Trash2 size={15} />
+                                    Xóa
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <EmptyBlock icon={FolderTree} title="Chưa có danh mục" description="Thêm danh mục đầu tiên để giảng viên tạo bài thi." />
+            )}
+
+            {modal && (
+                <CategoryModal
+                    mode={modal.mode}
+                    category={modal.category}
+                    saving={saving}
+                    onClose={() => setModal(null)}
+                    onSubmit={saveCategory}
+                />
+            )}
+        </section>
+    );
+}
+
+function InstitutionModal({ mode, institution, saving, onClose, onSubmit }) {
+    const [form, setForm] = useState(() => ({
+        name: institution?.name || '',
+        shortName: institution?.shortName || institution?.short_name || '',
+        institutionCode: institution?.institutionCode || institution?.institution_code || '',
+        type: institution?.type || 'university',
+        province: institution?.province || '',
+        website: institution?.website || '',
+        emailDomain: institution?.emailDomain || institution?.email_domain || '',
+        status: institution?.status || 'active',
+        source: institution?.source || 'admin',
+        adminNote: institution?.adminNote || institution?.admin_note || '',
+    }));
+
+    const update = (field, value) => {
+        setForm((current) => ({ ...current, [field]: value }));
+    };
+
+    const submit = (event) => {
+        event.preventDefault();
+        onSubmit(form);
+    };
+
+    return (
+        <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <form className="admin-modal admin-modal--wide" onSubmit={submit}>
+                <div className="admin-modal__head">
+                    <h3>{mode === 'create' ? 'Thêm cơ sở giáo dục' : 'Sửa cơ sở giáo dục'}</h3>
+                    <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+                <div className="admin-modal__body">
+                    <div className="admin-form-grid">
+                        <div className="admin-field admin-field--full">
+                            <label>Tên cơ sở</label>
+                            <input className="admin-input" value={form.name} onChange={(event) => update('name', event.target.value)} required />
+                        </div>
+                        <div className="admin-field">
+                            <label>Tên viết tắt</label>
+                            <input className="admin-input" value={form.shortName} onChange={(event) => update('shortName', event.target.value)} />
+                        </div>
+                        <div className="admin-field">
+                            <label>Mã cơ sở</label>
+                            <input className="admin-input" value={form.institutionCode} onChange={(event) => update('institutionCode', event.target.value)} />
+                        </div>
+                        <div className="admin-field">
+                            <label>Loại hình</label>
+                            <select className="admin-select" value={form.type} onChange={(event) => update('type', event.target.value)}>
+                                {Object.entries(INSTITUTION_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                            </select>
+                        </div>
+                        <div className="admin-field">
+                            <label>Trạng thái</label>
+                            <select className="admin-select" value={form.status} onChange={(event) => update('status', event.target.value)}>
+                                {Object.entries(INSTITUTION_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+                            </select>
+                        </div>
+                        <div className="admin-field">
+                            <label>Tỉnh/thành phố</label>
+                            <input className="admin-input" value={form.province} onChange={(event) => update('province', event.target.value)} />
+                        </div>
+                        <div className="admin-field">
+                            <label>Domain email</label>
+                            <input className="admin-input" value={form.emailDomain} onChange={(event) => update('emailDomain', event.target.value)} placeholder="dut.udn.vn" />
+                        </div>
+                        <div className="admin-field admin-field--full">
+                            <label>Website</label>
+                            <input className="admin-input" value={form.website} onChange={(event) => update('website', event.target.value)} placeholder="https://dut.udn.vn" />
+                        </div>
+                        <div className="admin-field">
+                            <label>Nguồn dữ liệu</label>
+                            <input className="admin-input" value={form.source} onChange={(event) => update('source', event.target.value)} />
+                        </div>
+                        <div className="admin-field admin-field--full">
+                            <label>Ghi chú admin</label>
+                            <textarea className="admin-textarea" value={form.adminNote} onChange={(event) => update('adminNote', event.target.value)} />
+                        </div>
+                    </div>
+                </div>
+                <div className="admin-modal__footer">
+                    <button type="button" className="admin-btn admin-btn--secondary" onClick={onClose}>Hủy</button>
+                    <button type="submit" className="admin-btn admin-btn--primary" disabled={saving}>
+                        <Save size={15} />
+                        {saving ? 'Đang lưu...' : 'Lưu cơ sở'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+function InstitutionsPanel({ onChanged }) {
+    const [institutions, setInstitutions] = useState([]);
+    const [filters, setFilters] = useState({ keyword: '', status: 'pending', type: 'all', province: '' });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [modal, setModal] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [actionId, setActionId] = useState(null);
+
+    const loadInstitutions = useCallback(async () => {
+        setLoading(true);
+        try {
+            const result = await adminApi.getAdminInstitutions(filters);
+            setInstitutions(result.data || []);
+            setError('');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [filters]);
+
+    useEffect(() => {
+        const timer = setTimeout(loadInstitutions, 220);
+        return () => clearTimeout(timer);
+    }, [loadInstitutions]);
+
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value }));
+    };
+
+    const saveInstitution = async (form) => {
+        setSaving(true);
+        try {
+            const result = modal.mode === 'create'
+                ? await adminApi.createAdminInstitution(form)
+                : await adminApi.updateAdminInstitution(modal.institution.id, form);
+            toast.success(result.message || 'Đã lưu cơ sở giáo dục.');
+            setModal(null);
+            await loadInstitutions();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const runInstitutionAction = async (institution, action) => {
+        const promptText = action === 'reject'
+            ? 'Nhập lý do từ chối cơ sở giáo dục này:'
+            : 'Ghi chú admin (không bắt buộc):';
+        const adminNote = window.prompt(promptText, '') ?? null;
+        if (adminNote === null) return;
+
+        setActionId(institution.id);
+        try {
+            let result;
+            if (action === 'approve') result = await adminApi.approveAdminInstitution(institution.id, adminNote);
+            if (action === 'reject') result = await adminApi.rejectAdminInstitution(institution.id, adminNote);
+            if (action === 'deactivate') result = await adminApi.deactivateAdminInstitution(institution.id, adminNote);
+            toast.success(result?.message || 'Đã cập nhật cơ sở giáo dục.');
+            await loadInstitutions();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setActionId(null);
+        }
+    };
+
+    return (
+        <section className="admin-section">
+            <div className="admin-toolbar">
+                <div className="admin-toolbar__filters">
+                    <div className="admin-search">
+                        <Search size={15} />
+                        <input value={filters.keyword} onChange={(event) => updateFilter('keyword', event.target.value)} placeholder="Tìm tên, viết tắt, tỉnh/thành, domain..." />
+                    </div>
+                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                        <option value="all">Tất cả trạng thái</option>
+                        {Object.entries(INSTITUTION_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+                    </select>
+                    <select className="admin-select" value={filters.type} onChange={(event) => updateFilter('type', event.target.value)}>
+                        <option value="all">Tất cả loại hình</option>
+                        {Object.entries(INSTITUTION_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                    <input className="admin-input" value={filters.province} onChange={(event) => updateFilter('province', event.target.value)} placeholder="Tỉnh/thành phố" />
+                </div>
+                <div className="admin-topbar__actions">
+                    <button className="admin-btn admin-btn--secondary" onClick={loadInstitutions}>
+                        <RefreshCw size={15} />
+                        Làm mới
+                    </button>
+                    <button className="admin-btn admin-btn--primary" onClick={() => setModal({ mode: 'create', institution: null })}>
+                        <Plus size={15} />
+                        Thêm mới
+                    </button>
+                </div>
+            </div>
+
+            {error ? (
+                <ErrorBlock message={error} onRetry={loadInstitutions} />
+            ) : loading ? (
+                <LoadingBlock label="Đang tải danh sách cơ sở giáo dục..." />
+            ) : institutions.length ? (
+                <div className="admin-table-wrap">
+                    <table className="admin-table admin-institutions-table">
+                        <thead>
+                            <tr>
+                                <th>Tên cơ sở</th>
+                                <th>Tên viết tắt</th>
+                                <th>Loại hình</th>
+                                <th>Tỉnh/thành phố</th>
+                                <th>Website</th>
+                                <th>Domain email</th>
+                                <th>Trạng thái</th>
+                                <th>Ngày tạo</th>
+                                <th>Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {institutions.map((institution) => (
+                                <tr key={institution.id}>
+                                    <td>
+                                        <div className="admin-category-name">
+                                            <strong>{institution.name}</strong>
+                                            {(institution.suggestedByName || institution.suggested_by_name) && (
+                                                <span>Đề xuất bởi {institution.suggestedByName || institution.suggested_by_name}</span>
+                                            )}
+                                        </div>
+                                    </td>
+                                    <td>{institution.shortName || institution.short_name || 'Chưa có'}</td>
+                                    <td>{INSTITUTION_TYPES[institution.type] || institution.type}</td>
+                                    <td>{institution.province || 'Chưa có'}</td>
+                                    <td>
+                                        {institution.website ? (
+                                            <a href={institution.website} target="_blank" rel="noreferrer" className="admin-inline-link">
+                                                Website <ExternalLink size={13} />
+                                            </a>
+                                        ) : 'Chưa có'}
+                                    </td>
+                                    <td>{institution.emailDomain || institution.email_domain || 'Chưa có'}</td>
+                                    <td><InstitutionStatusBadge status={institution.status} /></td>
+                                    <td>{formatDate(institution.createdAt || institution.created_at)}</td>
+                                    <td>
+                                        <div className="admin-row-actions admin-row-actions--compact">
+                                            <button className="admin-icon-btn" onClick={() => setModal({ mode: 'edit', institution })} title="Sửa">
+                                                <Edit3 size={15} />
+                                            </button>
+                                            {institution.status === 'pending' && (
+                                                <>
+                                                    <button className="admin-icon-btn admin-icon-btn--success" disabled={actionId === institution.id} onClick={() => runInstitutionAction(institution, 'approve')} title="Duyệt">
+                                                        <CheckCircle2 size={15} />
+                                                    </button>
+                                                    <button className="admin-icon-btn admin-icon-btn--danger" disabled={actionId === institution.id} onClick={() => runInstitutionAction(institution, 'reject')} title="Từ chối">
+                                                        <XCircle size={15} />
+                                                    </button>
+                                                </>
+                                            )}
+                                            {institution.status === 'active' && (
+                                                <button className="admin-icon-btn admin-icon-btn--warning" disabled={actionId === institution.id} onClick={() => runInstitutionAction(institution, 'deactivate')} title="Vô hiệu hóa">
+                                                    <EyeOff size={15} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <EmptyBlock icon={School} title="Không có cơ sở giáo dục phù hợp" description="Thử đổi bộ lọc hoặc thêm cơ sở mới." />
+            )}
+
+            {modal && (
+                <InstitutionModal
+                    mode={modal.mode}
+                    institution={modal.institution}
+                    saving={saving}
+                    onClose={() => setModal(null)}
+                    onSubmit={saveInstitution}
+                />
+            )}
+        </section>
+    );
+}
+
+function VerificationLevelBadge({ level }) {
+    const config = VERIFICATION_LEVEL[level] || VERIFICATION_LEVEL.low;
+    return <span className={`admin-badge ${config.className}`}>{config.label}</span>;
+}
+
+function DomainMatchBadge({ status }) {
+    const config = DOMAIN_MATCH_STATUS[status] || DOMAIN_MATCH_STATUS.unknown;
+    return <span className={`admin-badge ${config.className}`}>{config.label}</span>;
+}
+
+function VerificationBreakdownCard({ breakdown }) {
+    const data = breakdown || { score: 0, level: 'low', items: [] };
+    return (
+        <section className="admin-detail-card admin-detail-card--full admin-score-card">
+            <div className="admin-score-head">
+                <div>
+                    <h4>Đánh giá xác thực của hệ thống</h4>
+                    <p>{data.recommendation || 'Admin nên kiểm tra minh chứng trước khi quyết định.'}</p>
+                </div>
+                <div className="admin-score-value">
+                    <strong>{data.score || 0}/100</strong>
+                    <VerificationLevelBadge level={data.level} />
+                </div>
+            </div>
+            <div className="admin-score-breakdown">
+                {(data.items || []).map((item) => (
+                    <div key={item.key} className={item.passed ? 'is-passed' : 'is-failed'}>
+                        {item.passed ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+                        <span>{item.label}</span>
+                        <strong>+{item.points}/{item.maxPoints}</strong>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
+    const [note, setNote] = useState('');
+    const isApprove = action === 'approve';
+    const isMoreInfo = action === 'more_info';
+    const title = isApprove ? 'Duyệt hồ sơ giảng viên' : isMoreInfo ? 'Yêu cầu bổ sung thông tin' : 'Từ chối hồ sơ';
+    const noteLabel = isApprove ? 'Ghi chú duyệt' : isMoreInfo ? 'Nội dung cần bổ sung' : 'Lý do từ chối';
+    const placeholder = isApprove
+        ? 'Đã xác minh thông tin và cấp quyền giảng viên.'
+        : isMoreInfo
+            ? 'Ví dụ: vui lòng bổ sung giấy xác nhận công tác hoặc link hồ sơ trên website trường.'
+            : 'Thông tin chưa đầy đủ hoặc chưa phù hợp.';
+
+    const submit = (event) => {
+        event.preventDefault();
+        if (!isApprove && !note.trim()) {
+            toast.error(isMoreInfo ? 'Vui lòng nhập nội dung cần bổ sung.' : 'Vui lòng nhập lý do từ chối.');
+            return;
+        }
+        onConfirm(note);
+    };
+
+    return (
+        <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <form className="admin-modal" onSubmit={submit}>
+                <div className="admin-modal__head">
+                    <h3>{title}</h3>
+                    <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+                <div className="admin-modal__body">
+                    <div className="admin-request__identity">
+                        <div className="admin-avatar">{getInitial(request.full_name || request.fullName)}</div>
+                        <div>
+                            <strong>{request.full_name || request.fullName}</strong>
+                            <span>{request.work_email || request.email}</span>
+                        </div>
+                    </div>
+                    <div className="admin-field">
+                        <label>{noteLabel}</label>
+                        <textarea
+                            className="admin-textarea"
+                            value={note}
+                            onChange={(event) => setNote(event.target.value)}
+                            placeholder={placeholder}
+                        />
+                    </div>
+                    {isApprove && (
+                        <div className="admin-alert">
+                            <div>
+                                <strong>Tài khoản sẽ được tạo hoặc kích hoạt</strong>
+                                <span>Hệ thống sẽ gửi email thông báo duyệt kèm liên kết thiết lập mật khẩu cho tài khoản mới nếu mailer đã cấu hình.</span>
+                            </div>
+                        </div>
+                    )}
+                </div>
+                <div className="admin-modal__footer">
+                    <button type="button" className="admin-btn admin-btn--secondary" onClick={onClose}>Hủy</button>
+                    <button
+                        type="submit"
+                        className={`admin-btn ${isApprove ? 'admin-btn--success' : isMoreInfo ? 'admin-btn--warning' : 'admin-btn--danger'}`}
+                        disabled={saving}
+                    >
+                        {isApprove ? <CheckCircle2 size={15} /> : isMoreInfo ? <Send size={15} /> : <XCircle size={15} />}
+                        {saving ? 'Đang xử lý...' : isApprove ? 'Xác nhận duyệt' : isMoreInfo ? 'Gửi yêu cầu' : 'Xác nhận từ chối'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+function RequestDetailModal({ request, loading, onClose, onAction }) {
+    const evidenceUrl = toBackendUrl(request?.evidence_file_url || request?.evidenceFileUrl);
+    const profileUrl = request?.public_profile_url || request?.publicProfileUrl;
+    const selectedInstitution = request?.selectedInstitution || {};
+    const institutionName = request?.institutionNameSnapshot || request?.institution_name_snapshot || selectedInstitution.name || request?.institution;
+    const institutionDomain = request?.institutionDomainSnapshot || request?.institution_domain_snapshot || selectedInstitution.emailDomain || selectedInstitution.email_domain;
+    const emailDomain = request?.emailDomain || request?.institution_domain || (request?.work_email || request?.email || '').split('@')[1] || '';
+    const breakdown = request?.verificationBreakdown || request?.verification_breakdown;
+
+    const detailGroups = request ? [
+        {
+            title: 'Thông tin cá nhân',
+            rows: [
+                ['Họ và tên', request.full_name],
+                ['Số điện thoại', request.phone || 'Chưa có'],
+                ['Email công tác', request.work_email || request.email],
+                ['Trạng thái xác minh email', request.email_verified ? 'Đã xác minh OTP' : 'Chưa xác minh'],
+            ],
+        },
+        {
+            title: 'Cơ sở giáo dục',
+            rows: [
+                ['Cơ sở đã chọn', institutionName || 'Chưa có'],
+                ['Tên viết tắt', selectedInstitution.shortName || selectedInstitution.short_name || 'Chưa có'],
+                ['Website trường', selectedInstitution.website ? (
+                    <a href={selectedInstitution.website} target="_blank" rel="noreferrer">{selectedInstitution.website} <ExternalLink size={14} /></a>
+                ) : 'Chưa có'],
+                ['Domain cơ sở giáo dục', institutionDomain || 'Chưa có'],
+                ['Domain email người đăng ký', emailDomain || 'Chưa xác định'],
+                ['Đối chiếu domain', <DomainMatchBadge status={request.domainMatchStatus} />],
+            ],
+        },
+        {
+            title: 'Thông tin chuyên môn',
+            rows: [
+                ['Khoa / Bộ môn', request.department || 'Chưa có'],
+                ['Mã giảng viên', request.teacher_code || 'Không cung cấp'],
+                ['Trình độ chuyên môn', request.academic_degree || 'Chưa có'],
+                ['Vị trí công tác', request.position || 'Chưa có'],
+                ['Lĩnh vực giảng dạy', request.teaching_fields || 'Chưa có'],
+            ],
+        },
+    ] : [];
+
+    return (
+        <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="admin-modal admin-modal--wide">
+                <div className="admin-modal__head">
+                    <h3>Chi tiết hồ sơ xác minh</h3>
+                    <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+                {loading ? (
+                    <div className="admin-modal__body">
+                        <LoadingBlock label="Đang tải chi tiết hồ sơ..." />
+                    </div>
+                ) : request ? (
+                    <>
+                        <div className="admin-modal__body">
+                            <div className="admin-detail-summary">
+                                <div className="admin-request__identity">
+                                    <div className="admin-avatar">{getInitial(request.full_name)}</div>
+                                    <div>
+                                        <strong>{request.full_name}</strong>
+                                        <span>{request.work_email || request.email}</span>
+                                    </div>
+                                </div>
+                                <div className="admin-detail-badges">
+                                    <RequestStatusBadge status={request.status} />
+                                    <VerificationLevelBadge level={request.verification_level} />
+                                </div>
+                            </div>
+
+                            <div className="admin-detail-grid">
+                                {detailGroups.map((group) => (
+                                    <section key={group.title} className="admin-detail-card">
+                                        <h4>{group.title}</h4>
+                                        {group.rows.map(([label, value]) => (
+                                            <div key={label}>
+                                                <span>{label}</span>
+                                                <strong>{value}</strong>
+                                            </div>
+                                        ))}
+                                    </section>
+                                ))}
+                            </div>
+
+                            <VerificationBreakdownCard breakdown={breakdown} />
+
+                            <section className="admin-detail-card admin-detail-card--full">
+                                <h4>Minh chứng và lý do</h4>
+                                <div>
+                                    <span>File minh chứng</span>
+                                    <strong>
+                                        {evidenceUrl ? (
+                                            <a href={evidenceUrl} target="_blank" rel="noreferrer">
+                                                Xem hoặc tải tài liệu <ExternalLink size={14} />
+                                            </a>
+                                        ) : 'Không có file'}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span>Link hồ sơ công khai</span>
+                                    <strong>
+                                        {profileUrl ? (
+                                            <a href={profileUrl} target="_blank" rel="noreferrer">
+                                                Mở hồ sơ công khai <ExternalLink size={14} />
+                                            </a>
+                                        ) : 'Không cung cấp'}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span>Lý do yêu cầu tài khoản</span>
+                                    <strong>{request.reason || 'Không có'}</strong>
+                                </div>
+                            </section>
+                            <section className="admin-detail-card admin-detail-card--full admin-admin-note-card">
+                                <h4>Xử lý của admin</h4>
+                                <div>
+                                    <span>Trạng thái hiện tại</span>
+                                    <strong><RequestStatusBadge status={request.status} /></strong>
+                                </div>
+                                <div>
+                                    <span>Ghi chú admin</span>
+                                    <strong>{request.admin_note || request.review_note || 'Chưa có'}</strong>
+                                </div>
+                                <div>
+                                    <span>Gợi ý xử lý</span>
+                                    <strong>{breakdown?.recommendation || 'Kiểm tra minh chứng, domain email và thông tin chuyên môn trước khi xử lý.'}</strong>
+                                </div>
+                            </section>
+                        </div>
+                        {['pending', 'under_review', 'need_more_info'].includes(request.status) && (
+                            <div className="admin-modal__footer">
+                                <button className="admin-btn admin-btn--success" onClick={() => onAction('approve', request)}>
+                                    <CheckCircle2 size={15} /> Duyệt
+                                </button>
+                                <button className="admin-btn admin-btn--warning" onClick={() => onAction('more_info', request)}>
+                                    <Send size={15} /> Yêu cầu bổ sung
+                                </button>
+                                <button className="admin-btn admin-btn--danger" onClick={() => onAction('reject', request)}>
+                                    <XCircle size={15} /> Từ chối
+                                </button>
+                            </div>
+                        )}
+                    </>
+                ) : (
+                    <div className="admin-modal__body">
+                        <EmptyBlock icon={ClipboardCheck} title="Không tìm thấy hồ sơ" description="Hồ sơ có thể đã bị xóa hoặc không còn tồn tại." />
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function RequestsPanel({ onChanged }) {
+    const [requests, setRequests] = useState([]);
+    const [filters, setFilters] = useState({ status: 'pending', verificationLevel: 'all', keyword: '' });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [modal, setModal] = useState(null);
+    const [detail, setDetail] = useState({ open: false, request: null, loading: false });
+    const [saving, setSaving] = useState(false);
+
+    const loadRequests = useCallback(async ({ silent = false } = {}) => {
+        if (!silent) setLoading(true);
+        try {
+            const result = await adminApi.getAdminTeacherRequests(filters);
+            setRequests(result || []);
+            setError('');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [filters]);
+
+    useEffect(() => {
+        loadRequests();
+    }, [loadRequests]);
+
+    useEffect(() => {
+        const unsubscribe = adminApi.subscribeTeacherRequestUpdates(
+            () => {
+                loadRequests({ silent: true });
+                onChanged();
+            },
+            () => {}
+        );
+        const fallback = setInterval(() => {
+            loadRequests({ silent: true });
+        }, 15000);
+
+        return () => {
+            unsubscribe();
+            clearInterval(fallback);
+        };
+    }, [loadRequests, onChanged]);
+
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value }));
+    };
+
+    const openDetail = async (request) => {
+        setDetail({ open: true, request, loading: true });
+        try {
+            const result = await adminApi.getAdminTeacherRequest(request.id);
+            setDetail({ open: true, request: result.data || result, loading: false });
+        } catch (err) {
+            toast.error(err.message);
+            setDetail({ open: true, request, loading: false });
+        }
+    };
+
+    const openAction = (action, request) => {
+        setDetail((current) => ({ ...current, open: false }));
+        setModal({ action, request });
+    };
+
+    const confirmAction = async (note) => {
+        setSaving(true);
+        try {
+            let result;
+            if (modal.action === 'approve') {
+                result = await adminApi.approveAdminTeacherRequest(modal.request.id, note);
+            } else if (modal.action === 'more_info') {
+                result = await adminApi.requestMoreInfoTeacherRequest(modal.request.id, note);
+            } else {
+                result = await adminApi.rejectAdminTeacherRequest(modal.request.id, note);
+            }
+            const emailText = result.emailSent === false ? ' Email chưa gửi được, có thể gửi lại sau.' : '';
+            toast.success(`${result.message || 'Hoàn tất yêu cầu.'}${emailText}`);
+            setModal(null);
+            await loadRequests();
+            onChanged();
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className="admin-section">
+            <div className="admin-toolbar">
+                <div className="admin-toolbar__filters">
+                    <div className="admin-search">
+                        <Search size={15} />
+                        <input
+                            value={filters.keyword}
+                            onChange={(event) => updateFilter('keyword', event.target.value)}
+                            placeholder="Tìm theo tên, email, đơn vị..."
+                        />
+                    </div>
+                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="pending">Chờ xét duyệt</option>
+                        <option value="under_review">Đang xem xét</option>
+                        <option value="need_more_info">Cần bổ sung</option>
+                        <option value="approved">Đã duyệt</option>
+                        <option value="rejected">Đã từ chối</option>
+                    </select>
+                    <select className="admin-select" value={filters.verificationLevel} onChange={(event) => updateFilter('verificationLevel', event.target.value)}>
+                        <option value="all">Tất cả mức tin cậy</option>
+                        <option value="high">Cao</option>
+                        <option value="medium">Trung bình</option>
+                        <option value="low">Thấp</option>
+                    </select>
+                </div>
+                <button className="admin-btn admin-btn--secondary" onClick={() => loadRequests()}>
+                    <RefreshCw size={15} />
+                    Làm mới
+                </button>
+            </div>
+
+            {error ? (
+                <ErrorBlock message={error} onRetry={loadRequests} />
+            ) : loading ? (
+                <LoadingBlock label="Đang tải hồ sơ xác minh giảng viên..." />
+            ) : requests.length ? (
+                <div className="admin-table-wrap">
+                    <table className="admin-table admin-teacher-request-table">
+                        <thead>
+                            <tr>
+                                <th>Họ tên</th>
+                                <th>Email công tác</th>
+                                <th>Trường / Đơn vị</th>
+                                <th>Trình độ</th>
+                                <th>Vị trí</th>
+                                <th>Điểm xác thực</th>
+                                <th>Mức độ tin cậy</th>
+                                <th>Trạng thái</th>
+                                <th>Ngày gửi</th>
+                                <th>Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {requests.map((request) => (
+                                <tr key={request.id}>
+                                    <td>
+                                        <div className="admin-request__identity">
+                                            <div className="admin-avatar">{getInitial(request.full_name)}</div>
+                                            <div>
+                                                <strong>{request.full_name}</strong>
+                                                <span>{request.department || 'Chưa có khoa/bộ môn'}</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>{request.work_email || request.email}</td>
+                                    <td>{request.institutionNameSnapshot || request.institution_name_snapshot || request.institution}</td>
+                                    <td>{request.academic_degree || 'Chưa có'}</td>
+                                    <td>{request.position || 'Chưa có'}</td>
+                                    <td><strong>{formatNumber(request.verification_score)}/100</strong></td>
+                                    <td><VerificationLevelBadge level={request.verification_level} /></td>
+                                    <td><RequestStatusBadge status={request.status} /></td>
+                                    <td>{formatDate(request.created_at || request.submitted_at)}</td>
+                                    <td>
+                                        <div className="admin-row-actions admin-row-actions--compact">
+                                            <button className="admin-icon-btn" onClick={() => openDetail(request)} title="Xem chi tiết">
+                                                <Eye size={15} />
+                                            </button>
+                                            {['pending', 'under_review', 'need_more_info'].includes(request.status) && (
+                                                <>
+                                                    <button className="admin-icon-btn admin-icon-btn--success" onClick={() => openAction('approve', request)} title="Duyệt">
+                                                        <CheckCircle2 size={15} />
+                                                    </button>
+                                                    <button className="admin-icon-btn admin-icon-btn--warning" onClick={() => openAction('more_info', request)} title="Yêu cầu bổ sung">
+                                                        <Send size={15} />
+                                                    </button>
+                                                    <button className="admin-icon-btn admin-icon-btn--danger" onClick={() => openAction('reject', request)} title="Từ chối">
+                                                        <XCircle size={15} />
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <EmptyBlock icon={ClipboardCheck} title="Không có hồ sơ phù hợp" description="Các hồ sơ xác minh mới sẽ xuất hiện tại đây." />
+            )}
+
+            {detail.open && (
+                <RequestDetailModal
+                    request={detail.request}
+                    loading={detail.loading}
+                    onClose={() => setDetail({ open: false, request: null, loading: false })}
+                    onAction={openAction}
+                />
+            )}
+
+            {modal && (
+                <RequestActionModal
+                    request={modal.request}
+                    action={modal.action}
+                    saving={saving}
+                    onClose={() => setModal(null)}
+                    onConfirm={confirmAction}
+                />
+            )}
+        </section>
+    );
+}
+
+export default function AdminDashboard({ initialTab = 'overview' }) {
+    const { user } = useAuth();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const getValidTab = useCallback((tab) => TABS.some((item) => item.key === tab) ? tab : null, []);
+    const [activeTab, setActiveTab] = useState(() => getValidTab(searchParams.get('tab')) || initialTab);
+    const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
+    const [dashboardLoading, setDashboardLoading] = useState(true);
+    const [dashboardError, setDashboardError] = useState('');
+
+    const loadDashboard = useCallback(async () => {
+        setDashboardLoading(true);
+        try {
+            const result = await adminApi.getAdminDashboard();
+            setDashboard(normalizeDashboard(result));
+            setDashboardError('');
+        } catch (err) {
+            setDashboardError(err.message);
+        } finally {
+            setDashboardLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadDashboard();
+    }, [loadDashboard]);
+
+    useEffect(() => {
+        const tabFromUrl = getValidTab(searchParams.get('tab'));
+        if (tabFromUrl && tabFromUrl !== activeTab) {
+            setActiveTab(tabFromUrl);
+        }
+    }, [activeTab, getValidTab, searchParams]);
+
+    const handleTabChange = useCallback((tab) => {
+        const validTab = getValidTab(tab) || 'overview';
+        setActiveTab(validTab);
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set('tab', validTab);
+        setSearchParams(nextParams, { replace: true });
+    }, [getValidTab, searchParams, setSearchParams]);
+
+    const currentTab = TABS.find((tab) => tab.key === activeTab) || TABS[0];
+    const pendingRequests = dashboard.stats.pendingTeacherRequests || 0;
+
+    return (
+        <main className="admin-portal">
+            <div className="admin-layout">
+                <aside className="admin-sidebar">
+                    <div className="admin-brand">
+                        <div className="admin-brand__eyebrow">
+                            <Shield size={14} />
+                            Admin Portal
+                        </div>
+                        <h1>EZQuizzz Admin</h1>
+                        <p>Quản trị người dùng, danh mục và luồng cấp quyền giảng viên.</p>
+                    </div>
+                    <nav className="admin-nav" aria-label="Admin portal">
+                        {TABS.map((tab) => {
+                            const Icon = tab.icon;
+                            const badge = tab.key === 'requests' ? pendingRequests : 0;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    className={activeTab === tab.key ? 'is-active' : ''}
+                                    onClick={() => handleTabChange(tab.key)}
+                                >
+                                    <span className="admin-nav__label">
+                                        <Icon size={18} />
+                                        {tab.label}
+                                    </span>
+                                    {badge > 0 && <span className="admin-nav__badge">{formatNumber(badge)}</span>}
+                                </button>
+                            );
+                        })}
+                    </nav>
+                    <div className="admin-sidebar__foot">
+                        <strong>{user?.name || 'Quản trị viên'}</strong>
+                        <br />
+                        Phiên quản trị đang dùng dữ liệu thật từ MySQL.
+                    </div>
+                </aside>
+
+                <div className="admin-main">
+                    <div className="admin-topbar">
+                        <div>
+                            <h2>{currentTab.label}</h2>
+                            <p>
+                                {activeTab === 'overview' && 'Theo dõi sức khỏe vận hành của hệ thống.'}
+                                {activeTab === 'users' && 'Khóa hoặc mở tài khoản học viên và giảng viên.'}
+                                {activeTab === 'categories' && 'Thêm, sửa, ẩn hoặc xóa danh mục hệ thống.'}
+                                {activeTab === 'institutions' && 'Chuẩn hóa danh sách cơ sở giáo dục, domain email và yêu cầu bổ sung từ giảng viên.'}
+                                {activeTab === 'requests' && 'Quản lý hồ sơ xác minh, điểm tin cậy và phê duyệt tài khoản giảng viên.'}
+                            </p>
+                        </div>
+                        <div className="admin-topbar__actions">
+                            <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
+                                <RefreshCw size={15} />
+                                Cập nhật số liệu
+                            </button>
+                        </div>
+                    </div>
+
+                    {activeTab === 'overview' && (
+                        <OverviewPanel
+                            dashboard={dashboard}
+                            loading={dashboardLoading}
+                            error={dashboardError}
+                            onRefresh={loadDashboard}
+                            onNavigate={handleTabChange}
+                        />
+                    )}
+                    {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
+                    {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
+                    {activeTab === 'institutions' && <InstitutionsPanel onChanged={loadDashboard} />}
+                    {activeTab === 'requests' && <RequestsPanel onChanged={loadDashboard} />}
+                </div>
+            </div>
+        </main>
+    );
+}

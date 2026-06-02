@@ -253,7 +253,7 @@ export default function LoginPage() {
                                 opacity: loading ? 0.7 : 1,
                             }}
                         >
-                            {loading ? '�?ang xử lý...' : 'Đăng nhập'}
+                            {loading ? 'Đang xử lý...' : 'Đăng nhập'}
                         </button>
                     </form>
 

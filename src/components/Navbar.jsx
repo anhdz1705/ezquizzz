@@ -1,15 +1,101 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { toBackendUrl } from '../services/apiConfig';
+import {
+    getNotifications,
+    markAllNotificationsAsRead,
+    markNotificationAsRead,
+} from '../services/notificationService';
+import myLogo from '../assets/images/logo (2).png';
+
+function formatRelativeTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+
+    const seconds = Math.max(Math.floor((Date.now() - date.getTime()) / 1000), 0);
+    if (seconds < 60) return 'Vừa xong';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} phút trước`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} giờ trước`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days} ngày trước`;
+    return date.toLocaleDateString('vi-VN');
+}
 
 export default function Navbar() {
     const [isOpen, setIsOpen] = useState(false);
+    const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+    const [showNotifications, setShowNotifications] = useState(false);
+    const [notifications, setNotifications] = useState([]);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [notificationsLoading, setNotificationsLoading] = useState(false);
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout } = useAuth();
 
-    const isActive = (path) => location.pathname === path;
+    const loadNotifications = useCallback(async () => {
+        if (!user) return;
+        setNotificationsLoading(true);
+        try {
+            const result = await getNotifications(8);
+            setNotifications(result.data || []);
+            setUnreadCount(Number(result.unreadCount || 0));
+        } catch (error) {
+            console.error('Không thể tải thông báo:', error);
+        } finally {
+            setNotificationsLoading(false);
+        }
+    }, [user]);
+
+    useEffect(() => {
+        if (!user) {
+            setNotifications([]);
+            setUnreadCount(0);
+            return undefined;
+        }
+
+        loadNotifications();
+        const timer = setInterval(loadNotifications, 60000);
+        return () => clearInterval(timer);
+    }, [loadNotifications, user]);
+
     const role = user?.role || 'student';
+    const accentGradient = role === 'teacher'
+        ? 'linear-gradient(90deg, #059669, #0891b2)'
+        : role === 'admin'
+            ? 'linear-gradient(90deg, #6366f1, #8b5cf6)'
+            : 'linear-gradient(135deg, #3E65FE, #D23CFF)';
+    const accentColor = role === 'teacher' ? '#059669' : role === 'admin' ? '#6366f1' : '#3E65FE';
+    const rawAvatarUrl = user?.avatarUrl || user?.avatar;
+    const avatarUrl = rawAvatarUrl?.startsWith('/uploads') ? toBackendUrl(rawAvatarUrl) : rawAvatarUrl;
+
+    const isActive = (path) => location.pathname === path;
+
+    const guestLinks = [
+        { href: '/features', label: 'Tính năng' },
+        { href: '/pricing', label: 'Bảng giá' },
+        { href: '/#about', label: 'Giới thiệu' },
+        { href: '/#testimonials', label: 'Đánh giá' },
+        { href: '/faq', label: 'FAQ' },
+        { href: '/contact', label: 'Liên hệ' },
+    ];
+
+    const userLinks = role === 'teacher'
+        ? [{ path: '/teacher/dashboard', label: 'Dashboard' }]
+        : role === 'admin'
+            ? [{ path: '/admin/dashboard', label: 'Dashboard' }]
+            : [{ path: '/dashboard', label: 'Dashboard' }];
+
+    const homePath = user
+        ? role === 'teacher'
+            ? '/teacher/dashboard'
+            : role === 'admin'
+                ? '/admin/dashboard'
+                : '/dashboard'
+        : '/';
 
     const handleLogout = () => {
         logout();
@@ -17,160 +103,204 @@ export default function Navbar() {
         setIsOpen(false);
     };
 
-    /* ── nav link items ── */
-    const guestLinks = [
-        { href: '/features', label: 'Tính năng' },
-        { href: '#about', label: 'Giới thiệu' },
-        { href: '#testimonials', label: 'Đánh giá' },
-    ];
+    const handleToggleNotifications = () => {
+        const nextOpen = !showNotifications;
+        setShowNotifications(nextOpen);
+        if (nextOpen) loadNotifications();
+    };
 
-    const userLinks = role === 'teacher'
-        ? [
-            { path: '/teacher/dashboard', label: 'Dashboard' },
-            { path: '/profile', label: 'Hồ sơ' },
-        ]
-        : role === 'admin'
-            ? [
-                { path: '/admin/dashboard', label: 'Dashboard' },
-            ]
-            : [
-                { path: '/dashboard', label: 'Bài thi' },
-                { path: '/profile', label: 'Hồ sơ' },
-            ];
+    const handleMarkAllNotificationsRead = async () => {
+        try {
+            await markAllNotificationsAsRead();
+            setNotifications((items) => items.map((item) => ({ ...item, isRead: true })));
+            setUnreadCount(0);
+        } catch (error) {
+            console.error('Không thể đánh dấu thông báo đã đọc:', error);
+        }
+    };
 
-    /* ── role-based colors ── */
-    const accentColor = role === 'teacher' ? '#059669' : role === 'admin' ? '#6366f1' : '#3E65FE';
-    const accentGradient = role === 'teacher'
-        ? 'linear-gradient(90deg, #059669, #0891b2)'
-        : role === 'admin'
-            ? 'linear-gradient(90deg, #6366f1, #8b5cf6)'
-            : 'linear-gradient(135deg, #3E65FE, #D23CFF)';
-    const roleBadge = role === 'teacher' ? { label: 'Giảng viên', emoji: '🎓' }
-        : role === 'admin' ? { label: 'Admin', emoji: '🔧' } : null;
+    const handleNotificationClick = async (notification) => {
+        if (!notification.isRead) {
+            try {
+                await markNotificationAsRead(notification.id);
+                setNotifications((items) => items.map((item) => (
+                    item.id === notification.id ? { ...item, isRead: true } : item
+                )));
+                setUnreadCount((count) => Math.max(count - 1, 0));
+            } catch (error) {
+                console.error('Không thể cập nhật thông báo:', error);
+            }
+        }
+
+        if (notification.link) {
+            navigate(notification.link);
+            setShowNotifications(false);
+            setIsOpen(false);
+        }
+    };
 
     return (
         <nav style={{
-            position: 'sticky', top: 0, zIndex: 50,
-            background: '#fff', borderBottom: '1px solid #eef0f4',
+            position: 'sticky',
+            top: 0,
+            zIndex: 50,
+            background: '#fff',
+            borderBottom: '1px solid #eef0f4',
+            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)',
             fontFamily: "'Inter', sans-serif",
         }}>
-            <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px' }}>
+            <div style={{ maxWidth: '100%', margin: '0 auto', padding: '0 24px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 72 }}>
-
-                    {/* ── Logo ── */}
-                    <Link to={user ? (role === 'teacher' ? '/teacher/dashboard' : role === 'admin' ? '/admin/dashboard' : '/dashboard') : '/'} style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
-                        <div style={{
-                            width: 34, height: 34, borderRadius: 10,
-                            background: accentGradient,
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            color: '#fff', fontWeight: 800, fontSize: 15,
-                        }}>Q</div>
-                        <span style={{ fontSize: 20, fontWeight: 700, color: '#1a1a2e' }}>
-                            Quizz<span style={{
-                                backgroundImage: accentGradient,
-                                WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-                            }}>Online</span>
-                        </span>
+                    <Link to={homePath} style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+                        <img
+                            src={myLogo}
+                            alt="EzQuizzz Logo"
+                            style={{ height: '70px', width: 'auto', objectFit: 'contain' }}
+                        />
                     </Link>
 
-                    {/* ── Desktop nav links ── */}
+
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="nav-desktop">
-                        {user ? (
-                            userLinks.map((link) => (
-                                <Link key={link.path} to={link.path} style={{
-                                    padding: '8px 18px', fontSize: 14, fontWeight: 500, textDecoration: 'none',
-                                    color: isActive(link.path) ? accentColor : '#4a4a68',
-                                    borderRadius: 8, transition: 'color 0.15s',
-                                    position: 'relative',
+                        {user ? userLinks.map((link) => (
+                            <Link key={link.path} to={link.path} style={{
+                                padding: '8px 18px',
+                                fontSize: 14,
+                                fontWeight: 600,
+                                textDecoration: 'none',
+                                color: isActive(link.path) ? accentColor : '#4a4a68',
+                                borderRadius: 8,
+                                position: 'relative',
+                            }}>
+                                {link.label}
+                                {isActive(link.path) && (
+                                    <span style={{
+                                        position: 'absolute',
+                                        bottom: 0,
+                                        left: 18,
+                                        right: 18,
+                                        height: 2,
+                                        background: accentGradient,
+                                        borderRadius: 2,
+                                    }} />
+                                )}
+                            </Link>
+                        )) : guestLinks.map((link) => {
+                            const isRoute = link.href.startsWith('/');
+                            const Tag = isRoute ? Link : 'a';
+                            const linkProps = isRoute ? { to: link.href } : { href: link.href };
+                            return (
+                                <Tag key={link.href} {...linkProps} style={{
+                                    padding: '8px 18px',
+                                    fontSize: 14,
+                                    fontWeight: 600,
+                                    textDecoration: 'none',
+                                    color: isRoute && isActive(link.href) ? '#3E65FE' : '#4a4a68',
                                 }}>
                                     {link.label}
-                                    {isActive(link.path) && (
-                                        <span style={{
-                                            position: 'absolute', bottom: 0, left: 18, right: 18, height: 2,
-                                            background: accentGradient, borderRadius: 2,
-                                        }} />
-                                    )}
-                                </Link>
-                            ))
-                        ) : (
-                            guestLinks.map((link) => {
-                                const isRoute = link.href.startsWith('/');
-                                const Tag = isRoute ? Link : 'a';
-                                const linkProps = isRoute ? { to: link.href } : { href: link.href };
-                                return (
-                                    <Tag key={link.href} {...linkProps} style={{
-                                        padding: '8px 18px', fontSize: 14, fontWeight: 500, textDecoration: 'none',
-                                        color: isRoute && isActive(link.href) ? '#3E65FE' : '#4a4a68', borderRadius: 8, transition: 'color 0.15s',
-                                    }}
-                                        onMouseEnter={e => e.currentTarget.style.color = '#3E65FE'}
-                                        onMouseLeave={e => e.currentTarget.style.color = isRoute && isActive(link.href) ? '#3E65FE' : '#4a4a68'}
-                                    >
-                                        {link.label}
-                                    </Tag>
-                                );
-                            })
-                        )}
+                                </Tag>
+                            );
+                        })}
                     </div>
 
-                    {/* ── Desktop actions ── */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} className="nav-desktop">
                         {user ? (
                             <>
-                                <div style={{
-                                    display: 'flex', alignItems: 'center', gap: 8,
-                                    padding: '6px 14px 6px 6px', borderRadius: 50,
-                                    background: '#f6f8ff', border: '1px solid #eef0f4',
-                                }}>
-                                    <div style={{
-                                        width: 28, height: 28, borderRadius: '50%',
-                                        background: accentGradient,
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        color: '#fff', fontSize: 11, fontWeight: 700,
-                                    }}>{user.avatar}</div>
-                                    <span style={{ fontSize: 13, fontWeight: 600, color: '#1a1a2e' }}>{user.name}</span>
-                                    {roleBadge && (
-                                        <span style={{
-                                            fontSize: 10, fontWeight: 600, color: accentColor,
-                                            background: `${accentColor}12`, padding: '2px 8px', borderRadius: 4,
-                                        }}>{roleBadge.emoji} {roleBadge.label}</span>
+                                <div style={{ position: 'relative', marginRight: 8 }}>
+                                    <button onClick={handleToggleNotifications} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, display: 'flex', position: 'relative' }} aria-label="Thông báo">
+                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                                        {unreadCount > 0 && (
+                                            <span style={{ position: 'absolute', top: 2, right: 2, minWidth: 17, height: 17, padding: '0 4px', background: '#ef4444', borderRadius: 999, border: '2px solid #fff', color: '#fff', fontSize: 10, fontWeight: 800, lineHeight: '13px', textAlign: 'center' }}>
+                                                {unreadCount > 9 ? '9+' : unreadCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                    {showNotifications && (
+                                        <div style={{ position: 'absolute', top: '100%', right: -60, width: 320, background: '#fff', borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0', zIndex: 50, overflow: 'hidden', animation: 'fadeInUp 0.2s ease-out' }}>
+                                            <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <strong style={{ fontSize: 14, color: '#0f172a' }}>Thông báo</strong>
+                                                <button type="button" onClick={handleMarkAllNotificationsRead} disabled={!unreadCount} style={{ fontSize: 12, color: unreadCount ? '#3b82f6' : '#94a3b8', cursor: unreadCount ? 'pointer' : 'default', fontWeight: 600, background: 'none', border: 'none', padding: 0 }}>Đánh dấu đã đọc</button>
+                                            </div>
+                                            <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+                                                {notificationsLoading && notifications.length === 0 ? (
+                                                    <div style={{ padding: 18, color: '#64748b', fontSize: 13, textAlign: 'center' }}>Đang tải thông báo...</div>
+                                                ) : notifications.length > 0 ? notifications.map((notification) => (
+                                                    <button type="button" key={notification.id} onClick={() => handleNotificationClick(notification)} style={{ width: '100%', textAlign: 'left', padding: '12px 16px', border: 0, borderBottom: '1px solid #f8fafc', background: notification.isRead ? '#fff' : '#eff6ff', cursor: notification.link ? 'pointer' : 'default' }} className="notification-item">
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 4 }}>
+                                                            <strong style={{ fontSize: 13, color: '#1e293b' }}>{notification.title}</strong>
+                                                            <span style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' }}>{formatRelativeTime(notification.createdAt)}</span>
+                                                        </div>
+                                                        <p style={{ margin: 0, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>{notification.message}</p>
+                                                    </button>
+                                                )) : (
+                                                    <div style={{ padding: 18, color: '#64748b', fontSize: 13, textAlign: 'center' }}>Chưa có thông báo mới.</div>
+                                                )}
+                                            </div>
+                                            <button type="button" onClick={loadNotifications} style={{ width: '100%', padding: '10px', textAlign: 'center', background: '#f8fafc', fontSize: 13, color: '#64748b', cursor: 'pointer', fontWeight: 600, border: 0 }}>Làm mới</button>
+                                        </div>
                                     )}
                                 </div>
-                                <button onClick={handleLogout} style={{
-                                    background: 'none', border: 'none', fontSize: 13, fontWeight: 500,
-                                    color: '#94a3b8', cursor: 'pointer', padding: '6px 10px',
-                                    fontFamily: "'Inter', sans-serif", transition: 'color 0.15s',
-                                }}
-                                    onMouseEnter={e => e.currentTarget.style.color = '#ef4444'}
-                                    onMouseLeave={e => e.currentTarget.style.color = '#94a3b8'}
-                                >�?ăng xuất</button>
+                                <div style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    padding: '6px 14px 6px 6px',
+                                    borderRadius: 50,
+                                    background: '#f6f8ff',
+                                    border: '1px solid #eef0f4',
+                                }}>
+                                    <div style={{
+                                        width: 28,
+                                        height: 28,
+                                        borderRadius: '50%',
+                                        background: accentGradient,
+                                        color: '#fff',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        overflow: 'hidden',
+                                    }}>
+                                        {avatarUrl ? (
+                                            <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                        ) : user.name?.[0]}
+                                    </div>
+                                    <span style={{ fontSize: 13, fontWeight: 700, color: '#1a1a2e' }}>{user.name}</span>
+                                </div>
+                                <button onClick={() => setShowLogoutConfirm(true)} className="logout-btn" style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    fontSize: 13,
+                                    fontWeight: 600,
+                                    color: '#94a3b8',
+                                    cursor: 'pointer',
+                                    padding: '6px 10px',
+                                    fontFamily: "'Inter', sans-serif",
+                                }}>Đăng xuất</button>
                             </>
                         ) : (
                             <>
-                                <Link to="/login" style={{
-                                    padding: '8px 18px', fontSize: 14, fontWeight: 500,
-                                    color: '#4a4a68', textDecoration: 'none', transition: 'color 0.15s',
-                                }}
-                                    onMouseEnter={e => e.currentTarget.style.color = '#3E65FE'}
-                                    onMouseLeave={e => e.currentTarget.style.color = '#4a4a68'}
-                                >Đăng nhập</Link>
+                                <Link to="/login" style={{ padding: '8px 18px', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none' }}>Đăng nhập</Link>
                                 <Link to="/register" style={{
-                                    padding: '10px 22px', fontSize: 13, fontWeight: 600,
-                                    color: '#fff', textDecoration: 'none', borderRadius: 50,
+                                    padding: '10px 22px',
+                                    fontSize: 13,
+                                    fontWeight: 700,
+                                    color: '#fff',
+                                    textDecoration: 'none',
+                                    borderRadius: 50,
                                     background: 'linear-gradient(90deg,#3E65FE,#D23CFF)',
-                                    boxShadow: '0 2px 8px rgba(62,101,254,0.2)',
-                                    transition: 'transform 0.15s, box-shadow 0.15s',
-                                }}
-                                    onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 4px 14px rgba(62,101,254,0.3)'; }}
-                                    onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(62,101,254,0.2)'; }}
-                                >Đăng ký miễn phí</Link>
+                                }}>Đăng ký miễn phí</Link>
                             </>
                         )}
                     </div>
 
-                    {/* ── Mobile hamburger ── */}
                     <button onClick={() => setIsOpen(!isOpen)} className="nav-mobile-btn" style={{
-                        display: 'none', padding: 8, background: 'none', border: 'none',
-                        cursor: 'pointer', color: '#4a4a68',
+                        display: 'none',
+                        padding: 8,
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: '#4a4a68',
                     }}>
                         <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             {isOpen
@@ -181,55 +311,149 @@ export default function Navbar() {
                 </div>
             </div>
 
-            {/* ── Mobile menu ── */}
             {isOpen && (
-                <div style={{
-                    borderTop: '1px solid #eef0f4', padding: '16px 20px',
-                    background: '#fff', animation: 'slideDown 0.2s ease',
-                }} className="nav-mobile-menu">
+                <div style={{ borderTop: '1px solid #eef0f4', padding: '16px 20px', background: '#fff' }} className="nav-mobile-menu">
                     {user ? (
                         <>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', marginBottom: 8 }}>
-                                <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#3E65FE,#D23CFF)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 700 }}>{user.avatar}</div>
+                                <div style={{ width: 36, height: 36, borderRadius: '50%', background: accentGradient, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, overflow: 'hidden' }}>
+                                    {avatarUrl ? (
+                                        <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                    ) : user.name?.[0]}
+                                </div>
                                 <div>
-                                    <div style={{ fontSize: 14, fontWeight: 600, color: '#1a1a2e' }}>{user.name}</div>
+                                    <div style={{ fontSize: 14, fontWeight: 700, color: '#1a1a2e' }}>{user.name}</div>
                                     <div style={{ fontSize: 12, color: '#94a3b8' }}>{user.email}</div>
                                 </div>
                             </div>
-                            {userLinks.map(l => (
-                                <Link key={l.path} to={l.path} onClick={() => setIsOpen(false)} style={{ display: 'block', padding: '12px 0', fontSize: 14, fontWeight: 500, color: isActive(l.path) ? '#3E65FE' : '#4a4a68', textDecoration: 'none', borderBottom: '1px solid #f1f5f9' }}>{l.label}</Link>
+                            {userLinks.map((link) => (
+                                <Link key={link.path} to={link.path} onClick={() => setIsOpen(false)} style={{
+                                    display: 'block',
+                                    padding: '12px 0',
+                                    fontSize: 14,
+                                    fontWeight: 600,
+                                    color: isActive(link.path) ? accentColor : '#4a4a68',
+                                    textDecoration: 'none',
+                                    borderBottom: '1px solid #f1f5f9',
+                                }}>{link.label}</Link>
                             ))}
-                            <button onClick={handleLogout} style={{ display: 'block', padding: '12px 0', fontSize: 14, fontWeight: 500, color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'Inter', sans-serif", marginTop: 4 }}>�?ăng xuất</button>
+                            <button onClick={() => setShowLogoutConfirm(true)} className="logout-btn" style={{ display: 'block', padding: '12px 10px', fontSize: 14, fontWeight: 600, color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'Inter', sans-serif", marginTop: 4, width: '100%', textAlign: 'left', borderRadius: 8 }}>Đăng xuất</button>
                         </>
                     ) : (
                         <>
-                            {guestLinks.map(l => (
-                                <a key={l.href} href={l.href} onClick={() => setIsOpen(false)} style={{ display: 'block', padding: '12px 0', fontSize: 14, fontWeight: 500, color: '#4a4a68', textDecoration: 'none', borderBottom: '1px solid #f1f5f9' }}>{l.label}</a>
+                            {guestLinks.map((link) => (
+                                <Link key={link.href} to={link.href} onClick={() => setIsOpen(false)} style={{ display: 'block', padding: '12px 0', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none', borderBottom: '1px solid #f1f5f9' }}>{link.label}</Link>
                             ))}
-                            <div style={{ paddingTop: 12 }}>
-                                <Link to="/register" onClick={() => setIsOpen(false)} style={{
-                                    display: 'block', textAlign: 'center', padding: '12px 0', fontSize: 14, fontWeight: 600,
-                                    color: '#fff', borderRadius: 10, textDecoration: 'none',
-                                    background: 'linear-gradient(90deg,#3E65FE,#D23CFF)',
-                                }}>Đăng nhập / Đăng ký</Link>
-                            </div>
+                            <Link to="/register" onClick={() => setIsOpen(false)} style={{ display: 'block', marginTop: 12, textAlign: 'center', padding: '12px 0', fontSize: 14, fontWeight: 700, color: '#fff', borderRadius: 10, textDecoration: 'none', background: 'linear-gradient(90deg,#3E65FE,#D23CFF)' }}>Đăng nhập / Đăng ký</Link>
                         </>
                     )}
                 </div>
             )}
 
+            {showLogoutConfirm && (
+                <div style={{
+                    position: 'fixed',
+                    top: 0, left: 0, right: 0, bottom: 0,
+                    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+                    backdropFilter: 'blur(4px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 100
+                }}>
+                    <div style={{
+                        background: '#fff',
+                        borderRadius: 16,
+                        padding: 24,
+                        width: '90%',
+                        maxWidth: 360,
+                        boxShadow: '0 20px 40px rgba(0,0,0,0.1)',
+                        animation: 'fadeInUp 0.2s ease-out'
+                    }}>
+                        <h3 style={{ margin: '0 0 12px 0', fontSize: 18, color: '#1e293b' }}>Xác nhận đăng xuất</h3>
+                        <p style={{ margin: '0 0 24px 0', fontSize: 14, color: '#64748b', lineHeight: 1.5 }}>
+                            Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?
+                        </p>
+                        <div style={{ display: 'flex', gap: 12 }}>
+                            <button
+                                onClick={() => setShowLogoutConfirm(false)}
+                                className="modal-cancel-btn"
+                                style={{
+                                    flex: 1,
+                                    padding: '10px 0',
+                                    borderRadius: 8,
+                                    border: '1px solid #e2e8f0',
+                                    background: '#fff',
+                                    color: '#475569',
+                                    fontWeight: 600,
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                Hủy bỏ
+                            </button>
+                            <button
+                                onClick={() => {
+                                    setShowLogoutConfirm(false);
+                                    handleLogout();
+                                }}
+                                className="modal-confirm-btn"
+                                style={{
+                                    flex: 1,
+                                    padding: '10px 0',
+                                    borderRadius: 8,
+                                    border: 'none',
+                                    background: '#ef4444',
+                                    color: '#fff',
+                                    fontWeight: 600,
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                Đăng xuất
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <style>{`
-        @media (max-width: 1023px) {
-          .nav-desktop { display: none !important; }
-          .nav-mobile-btn { display: flex !important; }
-        }
-        @media (min-width: 1024px) {
-          .nav-mobile-menu { display: none !important; }
-        }
-      `}</style>
+                .notification-item {
+                    transition: all 0.2s ease;
+                }
+                .notification-item:hover {
+                    background-color: #f1f5f9 !important;
+                }
+                .logout-btn {
+                    transition: all 0.2s ease;
+                    border-radius: 6px;
+                }
+                .logout-btn:hover {
+                    color: #ef4444 !important;
+                    background-color: #fef2f2 !important;
+                }
+                .modal-cancel-btn {
+                    transition: all 0.2s ease;
+                }
+                .modal-cancel-btn:hover {
+                    background-color: #f8fafc !important;
+                }
+                .modal-confirm-btn {
+                    transition: all 0.2s ease;
+                }
+                .modal-confirm-btn:hover {
+                    background-color: #dc2626 !important;
+                }
+                @keyframes fadeInUp {
+                    from { opacity: 0; transform: translateY(10px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+                @media (max-width: 1023px) {
+                    .nav-desktop { display: none !important; }
+                    .nav-mobile-btn { display: flex !important; }
+                }
+                @media (min-width: 1024px) {
+                    .nav-mobile-menu { display: none !important; }
+                }
+            `}</style>
         </nav>
     );
 }
-
-
-

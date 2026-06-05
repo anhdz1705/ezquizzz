@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Lightbulb, Loader2, Search, Target, XCircle } from 'lucide-react';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    CheckCircle2,
+    Clock3,
+    Lightbulb,
+    Loader2,
+    Search,
+    ShieldCheck,
+    Target,
+    XCircle,
+} from 'lucide-react';
 import { reviewAttempt } from '../../services/studentDashboardService';
 import './StudentQuizExperience.css';
 
@@ -63,6 +74,7 @@ export default function ReviewPage() {
 
     const questions = reviewData?.questions || [];
     const attempt = reviewData?.attempt;
+    const canReviewAnswers = reviewData?.canReviewAnswers ?? attempt?.canReviewAnswers ?? true;
 
     const stats = useMemo(() => {
         const total = questions.length;
@@ -89,7 +101,7 @@ export default function ReviewPage() {
                 <div className="result-state-card">
                     <Loader2 className="quiz-spin" size={34} />
                     <h2>Đang tải bài xem lại</h2>
-                    <p>Hệ thống đang lấy đáp án, giải thích và kết quả từng câu.</p>
+                    <p>Hệ thống đang kiểm tra quyền xem đáp án và kết quả từng câu.</p>
                 </div>
             </main>
         );
@@ -108,6 +120,22 @@ export default function ReviewPage() {
         );
     }
 
+    if (!canReviewAnswers) {
+        return (
+            <main className="review-shell review-shell--center">
+                <div className="result-state-card result-state-card--wide">
+                    <Clock3 size={36} />
+                    <h2>Đáp án chưa được công bố</h2>
+                    <p>{reviewData.message || attempt?.feedbackMessage || 'Giảng viên đang giữ phần đáp án và điểm số để rà soát. Vui lòng quay lại sau.'}</p>
+                    <div className="result-state-actions">
+                        <Link to={`/quiz/${id}/result`} state={{ attemptId }} className="quiz-primary-link">Xem trạng thái</Link>
+                        <Link to="/dashboard?tab=history">Lịch sử làm bài</Link>
+                    </div>
+                </div>
+            </main>
+        );
+    }
+
     return (
         <main className="review-shell">
             <header className="review-header">
@@ -117,7 +145,7 @@ export default function ReviewPage() {
                         Kết quả
                     </Link>
                     <h1>{attempt?.quizTitle || 'Xem lại đáp án'}</h1>
-                    <p>Điểm {attempt?.score}% • {attempt?.correctAnswers}/{attempt?.totalQuestions} câu đúng • Điểm đạt {attempt?.passingScore}%</p>
+                    <p>Điểm {attempt?.score}% · {attempt?.correctAnswers}/{attempt?.totalQuestions} câu đúng · Điểm đạt {attempt?.passingScore}%</p>
                 </div>
                 <div className="review-score-card">
                     <strong>{stats.accuracy}%</strong>
@@ -155,7 +183,7 @@ export default function ReviewPage() {
                 <section className="review-question-list">
                     {visibleQuestions.length === 0 ? (
                         <div className="result-empty">Không có câu hỏi phù hợp bộ lọc.</div>
-                    ) : visibleQuestions.map((question, index) => {
+                    ) : visibleQuestions.map((question) => {
                         const state = getQuestionState(question);
                         return (
                             <article key={question.id} className={`review-question-card is-${state}`}>
@@ -198,7 +226,7 @@ export default function ReviewPage() {
 
                 <aside className="review-tips-panel">
                     <div className="result-panel__head">
-                        <Lightbulb size={19} />
+                        <ShieldCheck size={19} />
                         <div>
                             <h2>Ôn lại thông minh</h2>
                             <p>Gợi ý dựa trên câu sai và câu bỏ trống.</p>

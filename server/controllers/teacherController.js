@@ -1,7 +1,10 @@
 const db = require('../db');
 const Joi = require('joi');
 const bcrypt = require('bcryptjs');
-const { safeNotifyStudents } = require('../utils/notifications');
+const crypto = require('crypto');
+const fs = require('fs/promises');
+const path = require('path');
+const { safeCreateNotifications, safeNotifyStudents } = require('../utils/notifications');
 const aiQuestionService = require('../services/aiQuestionService');
 const { validateGeneratedQuestions } = require('../utils/aiQuestionValidator');
 const {
@@ -12,6 +15,82 @@ const {
 } = require('../utils/antiCheatUtils');
 
 const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
+const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
+const AVATAR_DIR = path.join(__dirname, '..', 'uploads', 'avatars');
+const allowedAvatarTypes = {
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+};
+const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const RESULT_VISIBILITY_VALUES = new Set(['immediately', 'after_close', 'never']);
+
+function getFrontendBaseUrl(req) {
+    return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+}
+
+function buildJoinLink(req, joinCode) {
+    return `${getFrontendBaseUrl(req)}/join/${encodeURIComponent(joinCode)}`;
+}
+
+function buildJoinCode() {
+    return Array.from({ length: 6 }, () => JOIN_CODE_ALPHABET[crypto.randomInt(0, JOIN_CODE_ALPHABET.length)]).join('');
+}
+
+async function generateUniqueJoinCode() {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+        const code = buildJoinCode();
+        const [rows] = await db.query('SELECT id FROM quizzes WHERE join_code = ? LIMIT 1', [code]);
+        if (!rows.length) return code;
+    }
+
+    const error = new Error('Không thể tạo mã tham gia duy nhất. Vui lòng thử lại.');
+    error.statusCode = 500;
+    throw error;
+}
+
+function normalizeResultVisibility(value, showExplanation = true) {
+    if (RESULT_VISIBILITY_VALUES.has(value)) return value;
+    return showExplanation ? 'immediately' : 'never';
+}
+
+async function ensureTeacherOwnsQuiz(teacherId, quizId) {
+    const [rows] = await db.query(
+        `SELECT id, title, status, join_code, join_enabled, join_expires_at, access_type, quiz_type
+         FROM quizzes
+         WHERE id = ? AND created_by = ?
+         LIMIT 1`,
+        [quizId, teacherId]
+    );
+
+    return rows[0] || null;
+}
+
+function mapJoinCodeResponse(req, quiz) {
+    return {
+        quizId: quiz.id,
+        title: quiz.title,
+        joinCode: quiz.join_code || null,
+        joinEnabled: !!quiz.join_enabled,
+        joinExpiresAt: quiz.join_expires_at || null,
+        expiresAt: quiz.join_expires_at || null,
+        accessType: quiz.access_type || 'private',
+        quizType: quiz.quiz_type || 'exam',
+        joinLink: quiz.join_code ? buildJoinLink(req, quiz.join_code) : null,
+    };
+}
+
+function mapPracticeVisibilityResponse(quiz) {
+    return {
+        quizId: quiz.id,
+        title: quiz.title,
+        status: quiz.status || 'draft',
+        accessType: quiz.access_type || 'private',
+        quizType: quiz.quiz_type || 'exam',
+        joinEnabled: !!quiz.join_enabled,
+        isPublicPractice: quiz.quiz_type === 'practice' && quiz.access_type === 'public',
+    };
+}
 
 function slugify(value = '') {
     const slug = String(value)
@@ -238,7 +317,74 @@ async function logAIQuestionGeneration(payload = {}) {
     }
 }
 
-async function getTeacherProfileData(teacherId, fallback = {}) {
+function getBaseUrl(req) {
+    if (!req) return '';
+    return `${req.protocol}://${req.get('host')}`;
+}
+
+function getPublicAvatarUrl(req, avatarUrl) {
+    if (!avatarUrl) return null;
+    if (/^https?:\/\//i.test(avatarUrl)) return avatarUrl;
+    const baseUrl = getBaseUrl(req);
+    return baseUrl ? `${baseUrl}${avatarUrl}` : avatarUrl;
+}
+
+async function readRequestBody(req, maxBytes) {
+    const chunks = [];
+    let size = 0;
+
+    for await (const chunk of req) {
+        size += chunk.length;
+        if (size > maxBytes) {
+            const error = new Error('File ảnh vượt quá dung lượng 2MB.');
+            error.statusCode = 413;
+            throw error;
+        }
+        chunks.push(chunk);
+    }
+
+    return Buffer.concat(chunks);
+}
+
+function parseMultipartBody(buffer, boundary) {
+    const body = buffer.toString('latin1');
+    const parts = body.split(`--${boundary}`);
+    const fields = {};
+    let file = null;
+
+    parts.forEach((part) => {
+        if (!part || part === '--\r\n' || part === '--') return;
+        const headerEnd = part.indexOf('\r\n\r\n');
+        if (headerEnd === -1) return;
+
+        const rawHeaders = part.slice(0, headerEnd);
+        let content = part.slice(headerEnd + 4);
+        if (content.endsWith('\r\n')) content = content.slice(0, -2);
+        if (content.endsWith('--')) content = content.slice(0, -2);
+
+        const nameMatch = rawHeaders.match(/name="([^"]+)"/);
+        if (!nameMatch) return;
+
+        const fieldName = nameMatch[1];
+        const fileNameMatch = rawHeaders.match(/filename="([^"]*)"/);
+        const typeMatch = rawHeaders.match(/Content-Type:\s*([^\r\n]+)/i);
+
+        if (fileNameMatch && fileNameMatch[1]) {
+            file = {
+                fieldName,
+                originalName: Buffer.from(fileNameMatch[1], 'latin1').toString('utf8'),
+                mimeType: typeMatch?.[1]?.trim().toLowerCase() || 'application/octet-stream',
+                buffer: Buffer.from(content, 'latin1'),
+            };
+        } else {
+            fields[fieldName] = Buffer.from(content, 'latin1').toString('utf8').trim();
+        }
+    });
+
+    return { fields, file };
+}
+
+async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
     const [rows] = await db.query(`
         SELECT u.id, u.name, u.email, u.avatar, u.password,
                p.phone, p.bio, p.institution, p.department, p.title, p.employee_id
@@ -259,7 +405,11 @@ async function getTeacherProfileData(teacherId, fallback = {}) {
         : false;
     const profile = { ...row };
     delete profile.password;
-    return { ...profile, isDefaultPassword };
+    return {
+        ...profile,
+        avatarUrl: getPublicAvatarUrl(req, profile.avatar),
+        isDefaultPassword,
+    };
 }
 
 // ─── Dashboard Stats ────────────────────────────────
@@ -563,8 +713,9 @@ exports.getQuizzes = async (req, res, next) => {
         const [[countRow], [rows]] = await Promise.all([
             db.query(`SELECT COUNT(*) AS total FROM quizzes WHERE created_by = ?`, [teacherId]),
             db.query(`
-                SELECT q.id, q.title, q.category_id, c.name AS categoryName, q.difficulty, 
-                       q.question_count, q.duration, q.status, q.created_at,
+                SELECT q.id, q.title, q.category_id, c.name AS categoryName, q.difficulty,
+                       q.question_count, q.duration, q.passing_score, q.status, q.created_at,
+                       q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts
                 FROM quizzes q 
                 JOIN quiz_categories c ON c.id = q.category_id 
@@ -598,6 +749,130 @@ exports.getQuiz = async (req, res, next) => {
     } catch (error) { next(error); }
 };
 
+exports.getQuizJoinCode = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quiz = await ensureTeacherOwnsQuiz(teacherId, req.params.quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        const payload = mapJoinCodeResponse(req, quiz);
+
+        res.json({
+            success: true,
+            ...payload,
+            data: payload,
+        });
+    } catch (error) { next(error); }
+};
+
+exports.enableQuizJoinCode = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.quizId;
+        const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        const joinCode = quiz.join_code || await generateUniqueJoinCode();
+        await db.query(
+            `UPDATE quizzes
+             SET join_code = ?, join_enabled = TRUE, access_type = 'code', quiz_type = 'exam'
+             WHERE id = ? AND created_by = ?`,
+            [joinCode, quizId, teacherId]
+        );
+
+        const updated = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        const payload = mapJoinCodeResponse(req, updated);
+        res.json({
+            success: true,
+            message: 'Đã bật mã tham gia.',
+            ...payload,
+            data: payload,
+        });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
+        next(error);
+    }
+};
+
+exports.disableQuizJoinCode = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.quizId;
+        const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        await db.query(
+            `UPDATE quizzes
+             SET join_enabled = FALSE,
+                 access_type = CASE WHEN access_type = 'code' THEN 'private' ELSE access_type END
+             WHERE id = ? AND created_by = ?`,
+            [quizId, teacherId]
+        );
+
+        const updated = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        const payload = mapJoinCodeResponse(req, updated);
+        res.json({
+            success: true,
+            message: 'Đã tắt mã tham gia.',
+            ...payload,
+            data: payload,
+        });
+    } catch (error) { next(error); }
+};
+
+exports.publishPracticeQuiz = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.quizId;
+        const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        await db.query(
+            `UPDATE quizzes
+             SET quiz_type = 'practice',
+                 access_type = 'public',
+                 status = 'published',
+                 join_enabled = FALSE,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND created_by = ?`,
+            [quizId, teacherId]
+        );
+
+        const updated = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        res.json({
+            success: true,
+            message: 'Đã công khai quiz vào thư viện ôn tập.',
+            data: mapPracticeVisibilityResponse(updated),
+        });
+    } catch (error) { next(error); }
+};
+
+exports.unpublishPracticeQuiz = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.quizId;
+        const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        await db.query(
+            `UPDATE quizzes
+             SET access_type = 'private',
+                 join_enabled = FALSE,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND created_by = ?`,
+            [quizId, teacherId]
+        );
+
+        const updated = await ensureTeacherOwnsQuiz(teacherId, quizId);
+        res.json({
+            success: true,
+            message: 'Đã gỡ quiz khỏi thư viện ôn tập.',
+            data: mapPracticeVisibilityResponse(updated),
+        });
+    } catch (error) { next(error); }
+};
+
 exports.createQuiz = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
@@ -622,21 +897,24 @@ exports.createQuiz = async (req, res, next) => {
             shuffle_options = false,
             max_attempts = 0,
             show_explanation = true,
+            show_result_after,
             anti_cheat_enabled = false,
             max_tab_switches = 5,
             fullscreen_mode = false,
         } = settings || {};
+        const resultVisibility = normalizeResultVisibility(show_result_after, show_explanation);
         await db.query(`
             INSERT INTO quiz_settings (
-                quiz_id, shuffle_questions, shuffle_options, max_attempts, show_explanation,
+                quiz_id, shuffle_questions, shuffle_options, max_attempts, show_result_after, show_explanation,
                 anti_cheat_enabled, max_tab_switches, fullscreen_mode
             ) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             quizId,
             shuffle_questions ? 1 : 0,
             shuffle_options ? 1 : 0,
             max_attempts,
+            resultVisibility,
             show_explanation ? 1 : 0,
             anti_cheat_enabled ? 1 : 0,
             Number(max_tab_switches) || 5,
@@ -672,9 +950,11 @@ exports.updateQuiz = async (req, res, next) => {
             UPDATE quizzes 
             SET title = COALESCE(?, title), description = ?, category_id = COALESCE(?, category_id), 
                 difficulty = COALESCE(?, difficulty), duration = COALESCE(?, duration), 
-                passing_score = COALESCE(?, passing_score), status = COALESCE(?, status) 
+                passing_score = COALESCE(?, passing_score), status = COALESCE(?, status),
+                join_enabled = CASE WHEN ? = 'archived' THEN FALSE ELSE join_enabled END,
+                access_type = CASE WHEN ? = 'archived' AND access_type = 'code' THEN 'private' ELSE access_type END
             WHERE id = ?
-        `, [title?.trim(), description?.trim() || null, category_id, difficulty, duration, passing_score, status, quizId]);
+        `, [title?.trim(), description?.trim() || null, category_id, difficulty, duration, passing_score, status, status || null, status || null, quizId]);
 
         if (settings) {
             const {
@@ -682,15 +962,20 @@ exports.updateQuiz = async (req, res, next) => {
                 shuffle_options,
                 max_attempts,
                 show_explanation,
+                show_result_after,
                 anti_cheat_enabled,
                 max_tab_switches,
                 fullscreen_mode,
             } = settings;
+            const resultVisibility = show_result_after !== undefined
+                ? normalizeResultVisibility(show_result_after, show_explanation !== false)
+                : null;
             await db.query(`
                 UPDATE quiz_settings 
                 SET shuffle_questions = COALESCE(?, shuffle_questions),
                     shuffle_options = COALESCE(?, shuffle_options),
                     max_attempts = COALESCE(?, max_attempts),
+                    show_result_after = COALESCE(?, show_result_after),
                     show_explanation = COALESCE(?, show_explanation),
                     anti_cheat_enabled = COALESCE(?, anti_cheat_enabled),
                     max_tab_switches = COALESCE(?, max_tab_switches),
@@ -700,6 +985,7 @@ exports.updateQuiz = async (req, res, next) => {
                 shuffle_questions !== undefined ? (shuffle_questions ? 1 : 0) : null,
                 shuffle_options !== undefined ? (shuffle_options ? 1 : 0) : null,
                 max_attempts !== undefined ? max_attempts : null,
+                resultVisibility,
                 show_explanation !== undefined ? (show_explanation ? 1 : 0) : null,
                 anti_cheat_enabled !== undefined ? (anti_cheat_enabled ? 1 : 0) : null,
                 max_tab_switches !== undefined ? (Number(max_tab_switches) || 5) : null,
@@ -719,6 +1005,51 @@ exports.updateQuiz = async (req, res, next) => {
         }
 
         res.json({ success: true, message: 'Cập nhật bài thi thành công.' });
+    } catch (error) { next(error); }
+};
+
+exports.releaseQuizResults = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const [quizRows] = await db.query(
+            `SELECT id, title
+             FROM quizzes
+             WHERE id = ? AND created_by = ?
+             LIMIT 1`,
+            [quizId, teacherId]
+        );
+        if (!quizRows.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        await db.query(
+            `INSERT INTO quiz_settings (quiz_id, show_result_after, show_explanation)
+             VALUES (?, 'immediately', TRUE)
+             ON DUPLICATE KEY UPDATE
+                show_result_after = 'immediately',
+                show_explanation = TRUE`,
+            [quizId]
+        );
+
+        const [studentRows] = await db.query(
+            `SELECT DISTINCT user_id
+             FROM quiz_attempts
+             WHERE quiz_id = ? AND status = 'submitted'`,
+            [quizId]
+        );
+        const studentIds = studentRows.map((row) => row.user_id);
+
+        await safeCreateNotifications(studentIds, {
+            title: 'Điểm bài thi đã được công bố',
+            message: `Giảng viên đã trả điểm và đáp án cho bài "${quizRows[0].title}".`,
+            type: 'quiz',
+            link: '/dashboard?tab=history',
+        });
+
+        res.json({
+            success: true,
+            message: 'Đã trả điểm và mở đáp án cho học viên.',
+            releasedCount: studentIds.length,
+        });
     } catch (error) { next(error); }
 };
 
@@ -840,11 +1171,22 @@ exports.getReports = async (req, res, next) => {
         const teacherId = req.user.id;
         const [rows] = await db.query(`
             SELECT q.id, q.title, q.status,
+                   COALESCE(qs.show_explanation, TRUE) AS show_explanation,
+                   COALESCE(qs.show_result_after, 'immediately') AS show_result_after,
+                   CASE
+                       WHEN COALESCE(qs.show_explanation, TRUE) = TRUE
+                        AND (
+                            COALESCE(qs.show_result_after, 'immediately') = 'immediately'
+                            OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                        )
+                       THEN TRUE ELSE FALSE
+                   END AS results_released,
                    COUNT(a.id) AS total_attempts,
                    COUNT(DISTINCT a.user_id) AS unique_students,
                    COALESCE(ROUND(AVG(a.score), 1), 0) AS average_score,
                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts
             FROM quizzes q
+            LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
             LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
             WHERE q.created_by = ?
             GROUP BY q.id
@@ -1045,9 +1387,57 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
 exports.getProfile = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const profile = await getTeacherProfileData(teacherId, req.user);
+        const profile = await getTeacherProfileData(teacherId, req.user, req);
         res.json({ success: true, data: profile });
     } catch (error) { next(error); }
+};
+
+exports.uploadAvatar = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const contentType = req.headers['content-type'] || '';
+        const boundary = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[1]
+            || contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[2];
+
+        if (!boundary) {
+            return res.status(400).json({ message: 'Thiếu multipart boundary.' });
+        }
+
+        const body = await readRequestBody(req, MAX_AVATAR_SIZE + 1024 * 128);
+        const { file } = parseMultipartBody(body, boundary);
+
+        if (!file || file.fieldName !== 'avatar') {
+            return res.status(400).json({ message: 'Vui lòng chọn ảnh đại diện.' });
+        }
+
+        if (!allowedAvatarTypes[file.mimeType]) {
+            return res.status(400).json({ message: 'Chỉ hỗ trợ JPG, PNG hoặc WebP.' });
+        }
+
+        if (file.buffer.length > MAX_AVATAR_SIZE) {
+            return res.status(413).json({ message: 'Dung lượng ảnh tối đa là 2MB.' });
+        }
+
+        await fs.mkdir(AVATAR_DIR, { recursive: true });
+
+        const filename = `teacher-${teacherId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${allowedAvatarTypes[file.mimeType]}`;
+        const filePath = path.join(AVATAR_DIR, filename);
+        const publicPath = `/uploads/avatars/${filename}`;
+
+        await fs.writeFile(filePath, file.buffer);
+        await db.query('UPDATE users SET avatar = ? WHERE id = ?', [publicPath, teacherId]);
+
+        const profile = await getTeacherProfileData(teacherId, req.user, req);
+        res.json({
+            success: true,
+            message: 'Cập nhật ảnh đại diện thành công.',
+            avatarUrl: getPublicAvatarUrl(req, publicPath),
+            data: profile,
+            profile,
+        });
+    } catch (error) {
+        next(error);
+    }
 };
 
 exports.updateProfile = async (req, res, next) => {
@@ -1088,7 +1478,7 @@ exports.updateProfile = async (req, res, next) => {
             await db.query('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, teacherId]);
         }
 
-        const profile = await getTeacherProfileData(teacherId, req.user);
+        const profile = await getTeacherProfileData(teacherId, req.user, req);
         res.json({ success: true, message: 'Cập nhật hồ sơ thành công.', data: profile, profile });
     } catch (error) { next(error); }
 };

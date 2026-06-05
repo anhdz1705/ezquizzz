@@ -572,7 +572,7 @@ function UsersPanel({ onChanged }) {
                 })}
             </div>
 
-            <div className="admin-toolbar">
+            <div className="admin-toolbar admin-toolbar--single-line">
                 <div className="admin-toolbar__filters">
                     <div className="admin-search">
                         <Search size={16} />
@@ -1032,7 +1032,7 @@ function InstitutionModal({ mode, institution, saving, onClose, onSubmit }) {
 
 function InstitutionsPanel({ onChanged }) {
     const [institutions, setInstitutions] = useState([]);
-    const [filters, setFilters] = useState({ keyword: '', status: 'pending', type: 'all', province: '' });
+    const [filters, setFilters] = useState({ keyword: '', status: 'pending', type: 'all' });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [modal, setModal] = useState(null);
@@ -1103,7 +1103,7 @@ function InstitutionsPanel({ onChanged }) {
 
     return (
         <section className="admin-section">
-            <div className="admin-toolbar">
+            <div className="admin-toolbar admin-toolbar--single-line admin-toolbar--institutions">
                 <div className="admin-toolbar__filters">
                     <div className="admin-search">
                         <Search size={15} />
@@ -1117,9 +1117,8 @@ function InstitutionsPanel({ onChanged }) {
                         <option value="all">Tất cả loại hình</option>
                         {Object.entries(INSTITUTION_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                     </select>
-                    <input className="admin-input" value={filters.province} onChange={(event) => updateFilter('province', event.target.value)} placeholder="Tỉnh/thành phố" />
                 </div>
-                <div className="admin-topbar__actions">
+                <div className="admin-topbar__actions admin-toolbar__actions">
                     <button className="admin-btn admin-btn--secondary" onClick={loadInstitutions}>
                         <RefreshCw size={15} />
                         Làm mới
@@ -1257,9 +1256,10 @@ function VerificationBreakdownCard({ breakdown }) {
 }
 
 function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
-    const [note, setNote] = useState('');
     const isApprove = action === 'approve';
     const isMoreInfo = action === 'more_info';
+    const defaultApproveNote = 'Đã xác minh. Chào mừng bạn đến với EZQuizzz.';
+    const [note, setNote] = useState(() => (isApprove ? defaultApproveNote : ''));
     const title = isApprove ? 'Duyệt hồ sơ giảng viên' : isMoreInfo ? 'Yêu cầu bổ sung thông tin' : 'Từ chối hồ sơ';
     const noteLabel = isApprove ? 'Ghi chú duyệt' : isMoreInfo ? 'Nội dung cần bổ sung' : 'Lý do từ chối';
     const placeholder = isApprove
@@ -1267,6 +1267,10 @@ function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
         : isMoreInfo
             ? 'Ví dụ: vui lòng bổ sung giấy xác nhận công tác hoặc link hồ sơ trên website trường.'
             : 'Thông tin chưa đầy đủ hoặc chưa phù hợp.';
+
+    useEffect(() => {
+        setNote(isApprove ? defaultApproveNote : '');
+    }, [action, defaultApproveNote, isApprove, request?.id]);
 
     const submit = (event) => {
         event.preventDefault();
@@ -1574,7 +1578,7 @@ function RequestsPanel({ onChanged }) {
 
     return (
         <section className="admin-section">
-            <div className="admin-toolbar">
+            <div className="admin-toolbar admin-toolbar--single-line">
                 <div className="admin-toolbar__filters">
                     <div className="admin-search">
                         <Search size={15} />
@@ -1791,12 +1795,14 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                                 {activeTab === 'requests' && 'Quản lý hồ sơ xác minh, điểm tin cậy và phê duyệt tài khoản giảng viên.'}
                             </p>
                         </div>
-                        <div className="admin-topbar__actions">
-                            <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
-                                <RefreshCw size={15} />
-                                Cập nhật số liệu
-                            </button>
-                        </div>
+                        {activeTab !== 'requests' && (
+                            <div className="admin-topbar__actions">
+                                <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
+                                    <RefreshCw size={15} />
+                                    Cập nhật số liệu
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {activeTab === 'overview' && (

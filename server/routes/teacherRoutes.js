@@ -20,11 +20,17 @@ router.patch('/questions/:id', teacherController.updateQuestion);
 router.delete('/questions/:id', teacherController.deleteQuestion);
 
 router.get('/quizzes', teacherController.getQuizzes);
+router.get('/quizzes/:quizId/join-code', teacherController.getQuizJoinCode);
+router.post('/quizzes/:quizId/join-code', teacherController.enableQuizJoinCode);
+router.put('/quizzes/:quizId/join-code/disable', teacherController.disableQuizJoinCode);
+router.put('/quizzes/:quizId/publish-practice', teacherController.publishPracticeQuiz);
+router.put('/quizzes/:quizId/unpublish-practice', teacherController.unpublishPracticeQuiz);
 router.get('/quizzes/:id', teacherController.getQuiz);
 router.post('/quizzes', teacherController.createQuiz);
 router.patch('/quizzes/:id', teacherController.updateQuiz);
 router.delete('/quizzes/:id', teacherController.deleteQuiz);
 router.put('/quizzes/:id/questions', teacherController.updateQuizQuestions);
+router.put('/quizzes/:id/release-results', teacherController.releaseQuizResults);
 
 // Reports
 router.get('/reports', teacherController.getReports);
@@ -35,6 +41,7 @@ router.get('/reports/:id/question-stats', teacherController.getQuizQuestionStats
 
 // Profile
 router.get('/profile', teacherController.getProfile);
+router.post('/profile/avatar', teacherController.uploadAvatar);
 router.patch('/profile', teacherController.updateProfile);
 
 module.exports = router;

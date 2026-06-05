@@ -27,11 +27,11 @@ import ForgotPasswordPage from './pages/QuenMatKhau/ForgotPasswordPage';
 import ResetPasswordPage from './pages/QuenMatKhau/ResetPasswordPage';
 // Học viên
 import DashboardPage from './pages/HocVien/DashboardPage';
-import QuizInfoPage from './pages/HocVien/QuizInfoPage';
 import QuizPlayPage from './pages/HocVien/QuizPlayPage';
 import ResultPage from './pages/HocVien/ResultPage';
 import ReviewPage from './pages/HocVien/ReviewPage';
 import ProfilePage from './pages/HocVien/ProfilePage';
+import JoinQuizPage from './pages/HocVien/JoinQuizPage';
 // Admin
 import AdminDashboard from './pages/Admin/AdminDashboard';
 import AdminTeacherRequests from './pages/Admin/AdminTeacherRequests';
@@ -124,6 +124,7 @@ function AppRoutes() {
       <Route path="/pricing" element={<PricingPage />} />
       <Route path="/faq" element={<FAQPage />} />
       <Route path="/contact" element={<ContactPage />} />
+      <Route path="/join/:code" element={<JoinQuizPage />} />
 
       {/* Đăng nhập */}
       <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
@@ -141,7 +142,7 @@ function AppRoutes() {
 
       {/* Học viên */}
       <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-      <Route path="/quiz/:id" element={<ProtectedRoute><QuizInfoPage /></ProtectedRoute>} />
+      <Route path="/quiz/:id" element={<ProtectedRoute><Navigate to="/dashboard?tab=quizzes" replace /></ProtectedRoute>} />
       <Route path="/quiz/:id/play" element={<ProtectedRoute><QuizPlayPage /></ProtectedRoute>} />
       <Route path="/quiz/:id/result" element={<ProtectedRoute><ResultPage /></ProtectedRoute>} />
       <Route path="/quiz/:id/review" element={<ProtectedRoute><ReviewPage /></ProtectedRoute>} />

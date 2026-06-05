@@ -40,6 +40,12 @@ const statusLabels = {
     published: 'Đang mở',
     archived: 'Đã đóng',
 };
+const resultVisibilityValues = new Set(['immediately', 'after_close', 'never']);
+
+function normalizeResultVisibility(value, showExplanation) {
+    if (resultVisibilityValues.has(value)) return value;
+    return showExplanation ? 'immediately' : 'never';
+}
 
 function normalizeQuestion(question) {
     return {
@@ -62,10 +68,12 @@ function getCategoryOptionLabel(category) {
 }
 
 function buildInitialSettings(source = {}) {
+    const showExplanation = source.show_explanation !== undefined ? !!source.show_explanation : true;
     return {
         shuffle_questions: source.shuffle_questions !== undefined ? !!source.shuffle_questions : false,
         shuffle_options: source.shuffle_options !== undefined ? !!source.shuffle_options : false,
-        show_explanation: source.show_explanation !== undefined ? !!source.show_explanation : true,
+        show_explanation: showExplanation,
+        show_result_after: normalizeResultVisibility(source.show_result_after, showExplanation),
         max_attempts: source.max_attempts ?? 0,
         anti_cheat_enabled: source.anti_cheat_enabled !== undefined ? !!source.anti_cheat_enabled : false,
         max_tab_switches: source.max_tab_switches ?? 5,
@@ -73,8 +81,26 @@ function buildInitialSettings(source = {}) {
     };
 }
 
+function getSavingText(mode) {
+    if (mode === 'publish') return 'Đang lưu và mở bài thi...';
+    if (mode === 'archive') return 'Đang lưu và đóng bài thi...';
+    return 'Đang lưu bài thi...';
+}
+
+function getSavedText(status) {
+    if (status === 'published') return 'Đã lưu và mở bài thi.';
+    if (status === 'archived') return 'Đã lưu trạng thái Đã đóng.';
+    return 'Đã lưu bài thi.';
+}
+
+function getPrimarySaveLabel(status) {
+    if (status === 'published') return 'Lưu & mở bài';
+    if (status === 'archived') return 'Lưu & đóng bài';
+    return 'Lưu bài thi';
+}
+
 function StudentPreview({ form, settings, selectedQuestions, categories }) {
-    const firstQuestions = selectedQuestions.slice(0, 4);
+    const previewQuestions = selectedQuestions;
     const progress = selectedQuestions.length > 0 ? Math.min(100, Math.round((1 / selectedQuestions.length) * 100)) : 0;
 
     return (
@@ -101,7 +127,7 @@ function StudentPreview({ form, settings, selectedQuestions, categories }) {
                 <span style={{ width: `${progress}%` }} />
             </div>
 
-            {firstQuestions.length === 0 ? (
+            {previewQuestions.length === 0 ? (
                 <div className="twizard-empty">
                     <HelpCircle size={28} />
                     <strong>Chưa có câu hỏi để preview</strong>
@@ -109,7 +135,7 @@ function StudentPreview({ form, settings, selectedQuestions, categories }) {
                 </div>
             ) : (
                 <div className="twizard-preview__questions">
-                    {firstQuestions.map((question, index) => (
+                    {previewQuestions.map((question, index) => (
                         <div className="twizard-preview-question" key={question.id}>
                             <div className="twizard-preview-question__head">
                                 <span>Câu {index + 1}</span>
@@ -264,6 +290,18 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
 
     const updateSetting = (event) => {
         const { name, type, checked, value } = event.target;
+        if (name === 'show_explanation') {
+            setSettings((current) => ({
+                ...current,
+                show_explanation: checked,
+                show_result_after: checked ? 'immediately' : 'never',
+            }));
+            return;
+        }
+        if (name === 'show_result_after') {
+            setSettings((current) => ({ ...current, show_result_after: normalizeResultVisibility(value, current.show_explanation) }));
+            return;
+        }
         setSettings((current) => ({ ...current, [name]: type === 'checkbox' ? checked : Number(value) }));
     };
 
@@ -336,24 +374,26 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     };
 
     const saveQuiz = async (statusOverride = form.status) => {
+        const finalStatus = statusOverride || form.status;
         if (!validateInfo()) return;
-        if (statusOverride === 'published' && selectedOrder.length === 0) {
+        if (finalStatus === 'published' && selectedOrder.length === 0) {
             toast.error('Cần chọn ít nhất 1 câu hỏi trước khi xuất bản.');
             setStep(1);
             return;
         }
 
-        const mode = statusOverride === 'published' ? 'publish' : 'draft';
+        const mode = finalStatus === 'published' ? 'publish' : finalStatus === 'archived' ? 'archive' : 'draft';
         setSavingMode(mode);
         try {
             const payload = {
                 ...form,
-                status: statusOverride,
+                status: finalStatus,
                 category_id: Number(form.category_id),
                 duration: Number(form.duration) || 20,
                 passing_score: Number(form.passing_score) || 60,
                 settings: {
                     ...settings,
+                    show_result_after: normalizeResultVisibility(settings.show_result_after, settings.show_explanation),
                     max_attempts: Number(settings.max_attempts) || 0,
                     max_tab_switches: Number(settings.max_tab_switches) || 5,
                 },
@@ -371,7 +411,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 await api.updateQuizQuestions(quizId, selectedOrder);
             }
 
-            toast.success(statusOverride === 'published' ? 'Đã xuất bản bài thi.' : 'Đã lưu bản nháp.');
+            toast.success(getSavedText(finalStatus));
             onSaved();
         } catch (error) {
             toast.error(error.message);
@@ -425,13 +465,13 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                         {savingMode && (
                             <div className="twizard-saving">
                                 <Loader2 size={16} className="teacher-spin" />
-                                {savingMode === 'publish' ? 'Đang xuất bản...' : 'Đang lưu bản nháp...'}
+                                {getSavingText(savingMode)}
                             </div>
                         )}
 
                         {step === 0 && (
-                            <div className="twizard-grid">
-                                <div className="twizard-section">
+                            <div className="twizard-grid twizard-info-grid">
+                                <div className="twizard-section twizard-info-main-section">
                                     <div className="twizard-section__head">
                                         <Sparkles size={18} />
                                         <div>
@@ -449,7 +489,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     </div>
                                 </div>
 
-                                <div className="twizard-section">
+                                <div className="twizard-section twizard-info-meta-section">
                                     <div className="twizard-section__head">
                                         <Target size={18} />
                                         <div>
@@ -622,8 +662,8 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                 <label className="twizard-switch-card">
                                     <input type="checkbox" name="show_explanation" checked={settings.show_explanation} onChange={updateSetting} />
                                     <span><HelpCircle size={20} /></span>
-                                    <strong>Hiện giải thích sau khi nộp</strong>
-                                    <small>Phù hợp với bài luyện tập và ôn thi.</small>
+                                    <strong>Công bố điểm và đáp án ngay</strong>
+                                    <small>Tắt mục này để học viên chỉ thấy trạng thái chờ; giảng viên có thể trả điểm sau trong Báo cáo.</small>
                                 </label>
                                 <label className="twizard-switch-card">
                                     <input type="checkbox" name="anti_cheat_enabled" checked={settings.anti_cheat_enabled} onChange={updateSetting} />
@@ -637,7 +677,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     <strong>Yêu cầu toàn màn hình</strong>
                                     <small>Học viên phải vào fullscreen trước khi làm bài; thoát fullscreen sẽ được ghi nhận.</small>
                                 </label>
-                                <div className="twizard-section">
+                                <div className="twizard-section twizard-limit-section">
                                     <div className="twizard-section__head">
                                         <Timer size={18} />
                                         <div>
@@ -672,10 +712,12 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                     </div>
                     <div>
                         <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Hủy</button>
-                        <button type="button" className="qform-btn qform-btn--cancel" onClick={() => saveQuiz('draft')} disabled={!!savingMode || hydrating}>
-                            <Save size={16} />
-                            Lưu nháp
-                        </button>
+                        {form.status !== 'draft' && (
+                            <button type="button" className="qform-btn qform-btn--cancel" onClick={() => saveQuiz('draft')} disabled={!!savingMode || hydrating}>
+                                <Save size={16} />
+                                Lưu nháp
+                            </button>
+                        )}
                         {step > 0 && (
                             <button type="button" className="qform-btn qform-btn--cancel" onClick={() => setStep((current) => Math.max(current - 1, 0))}>
                                 <ArrowLeft size={16} />
@@ -688,9 +730,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                 <ArrowRight size={16} />
                             </button>
                         ) : (
-                            <button type="button" className="qform-btn qform-btn--save" onClick={() => saveQuiz('published')} disabled={!!savingMode || hydrating}>
+                            <button type="button" className="qform-btn qform-btn--save" onClick={() => saveQuiz(form.status)} disabled={!!savingMode || hydrating}>
                                 <Sparkles size={16} />
-                                Xuất bản
+                                {getPrimarySaveLabel(form.status)}
                             </button>
                         )}
                     </div>

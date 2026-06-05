@@ -24,6 +24,17 @@ async function request(endpoint, options = {}) {
     return result;
 }
 
+async function publicRequest(endpoint) {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`);
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(result.message || 'Không thể tải thông tin bài kiểm tra');
+    }
+
+    return result;
+}
+
 function buildQuery(params = {}) {
     const searchParams = new URLSearchParams();
 
@@ -48,6 +59,36 @@ export function getDashboardQuizzes(params) {
 
 export function getDashboardHistory() {
     return request('/history');
+}
+
+export function lookupJoinCode(code) {
+    return request('/join/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+    });
+}
+
+export function joinQuizByCode(code, joinedBy = 'code') {
+    return request('/join', {
+        method: 'POST',
+        body: JSON.stringify({ code, joinedBy }),
+    });
+}
+
+export function getMyQuizzes() {
+    return request('/my-quizzes');
+}
+
+export function getPracticeQuizzes(params) {
+    return request(`/practice-quizzes${buildQuery(params)}`);
+}
+
+export function getPracticeQuizDetail(id) {
+    return request(`/practice-quizzes/${id}`);
+}
+
+export function publicJoinLookup(code) {
+    return publicRequest(`/join/${encodeURIComponent(code)}`);
 }
 
 // ─── Profile ────────────────────────────────────────

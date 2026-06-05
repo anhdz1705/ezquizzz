@@ -413,6 +413,7 @@ export default function TeacherRegisterPage() {
                                 </label>
                                 {domainStatus && (
                                     <div className={`teacher-status ${domainStatus === 'recognized' ? 'teacher-status--success' : 'teacher-status--warning'}`}>
+                                        {domainStatus === 'recognized' && <CheckCircle2 size={16} />}
                                         {domainStatus === 'recognized' ? 'Domain email thuộc nhóm giáo dục hoặc đã được công nhận.' : 'Domain email chưa có trong danh sách trường, admin sẽ kiểm tra kỹ hơn.'}
                                     </div>
                                 )}
@@ -441,6 +442,7 @@ export default function TeacherRegisterPage() {
                                                 : 'teacher-status--warning'
                                         }`}>
                                             {loading.domain && <Loader2 size={15} className="teacher-spin" />}
+                                            {!loading.domain && institutionDomainCheck?.status === 'matched' && <CheckCircle2 size={16} />}
                                             {loading.domain ? 'Đang kiểm tra domain email...' : institutionDomainCheck?.message}
                                         </div>
                                     )}
@@ -910,6 +912,9 @@ function TeacherRegisterStyles() {
 
             .teacher-stepper button {
                 min-height: 34px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
                 border: 1px solid #e2e8f0;
                 border-radius: 8px;
                 background: #f8fafc;

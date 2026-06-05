@@ -50,7 +50,7 @@ export default function PublicFooter({ className = '' }) {
 
                 <div className="public-footer__col">
                     <strong>Liên hệ</strong>
-                    <a href="tel:0969682900">0969 682 900</a>
+                    <a href="tel:0969682900">0788 633 677</a>
                     <a href="mailto:contact@ezquizzz.vn">contact@ezquizzz.vn</a>
                     <span>TP. Đà Nẵng</span>
                 </div>

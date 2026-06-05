@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import './FloatingSupportWidget.css';
 
-const PUBLIC_SUPPORT_PATHS = ['/', '/features', '/pricing', '/faq', '/contact'];
+const PUBLIC_SUPPORT_PATHS = ['/', '/features', '/pricing', '/faq', '/contact', '/tools/random-wheel'];
 
 export default function FloatingSupportWidget() {
     const { pathname } = useLocation();
@@ -47,7 +47,7 @@ export default function FloatingSupportWidget() {
                         <span><Phone size={17} /></span>
                         <div>
                             <strong>Gọi ngay</strong>
-                            <small>0969 682 900</small>
+                            <small>0788 633 677</small>
                         </div>
                     </a>
 

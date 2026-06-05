@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ChevronDown, ListOrdered, Shuffle, Timer, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { toBackendUrl } from '../services/apiConfig';
 import {
@@ -27,6 +28,7 @@ function formatRelativeTime(value) {
 
 export default function Navbar() {
     const [isOpen, setIsOpen] = useState(false);
+    const [toolsOpen, setToolsOpen] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
     const [notifications, setNotifications] = useState([]);
@@ -94,7 +96,35 @@ export default function Navbar() {
         { href: '/#about', label: 'Giới thiệu' },
         { href: '/#testimonials', label: 'Đánh giá' },
         { href: '/faq', label: 'FAQ' },
+        { type: 'tools', label: 'Công cụ' },
         { href: '/contact', label: 'Liên hệ' },
+    ];
+
+    const toolLinks = [
+        {
+            href: '/tools/random-wheel',
+            label: 'Vòng quay ngẫu nhiên',
+            description: 'Bốc thăm tên, nhóm, câu hỏi.',
+            icon: Shuffle,
+        },
+        {
+            label: 'Chia nhóm nhanh',
+            description: 'Tạo nhóm học viên tự động.',
+            icon: Users,
+            disabled: true,
+        },
+        {
+            label: 'Bốc thứ tự trình bày',
+            description: 'Xếp lượt báo cáo công bằng.',
+            icon: ListOrdered,
+            disabled: true,
+        },
+        {
+            label: 'Đếm ngược phòng thi',
+            description: 'Canh giờ làm bài trên lớp.',
+            icon: Timer,
+            disabled: true,
+        },
     ];
 
     const userLinks = role === 'teacher'
@@ -110,6 +140,7 @@ export default function Navbar() {
                 ? '/admin/dashboard'
                 : '/dashboard'
         : '/';
+    const toolsActive = location.pathname.startsWith('/tools');
 
     const handleLogout = () => {
         logout();
@@ -199,11 +230,81 @@ export default function Navbar() {
                                 )}
                             </Link>
                         )) : guestLinks.map((link) => {
+                            if (link.type === 'tools') {
+                                return (
+                                    <div
+                                        key="tools"
+                                        className="nav-tools"
+                                        onMouseEnter={() => setToolsOpen(true)}
+                                        onMouseLeave={() => setToolsOpen(false)}
+                                        style={{ position: 'relative' }}
+                                    >
+                                        <button
+                                            type="button"
+                                            className={`nav-guest-link nav-tools-button ${toolsActive ? 'is-active' : ''}`}
+                                            onClick={() => setToolsOpen((open) => !open)}
+                                            aria-expanded={toolsOpen}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: 6,
+                                                padding: '8px 18px',
+                                                border: 0,
+                                                background: 'transparent',
+                                                fontSize: 14,
+                                                fontWeight: 600,
+                                                color: toolsActive ? '#3E65FE' : '#4a4a68',
+                                                cursor: 'pointer',
+                                                fontFamily: "'Inter', sans-serif",
+                                            }}
+                                        >
+                                            {link.label}
+                                            <ChevronDown size={15} strokeWidth={2.4} />
+                                        </button>
+                                        {toolsOpen && (
+                                            <div className="nav-tools-menu">
+                                                {toolLinks.map((tool) => {
+                                                    const Icon = tool.icon;
+                                                    const item = (
+                                                        <>
+                                                            <span className="nav-tools-menu__icon"><Icon size={17} /></span>
+                                                            <span>
+                                                                <strong>{tool.label}</strong>
+                                                                <small>{tool.description}</small>
+                                                            </span>
+                                                            {tool.disabled && <em>Sắp có</em>}
+                                                        </>
+                                                    );
+
+                                                    return tool.disabled ? (
+                                                        <span key={tool.label} className="nav-tools-menu__item is-disabled">
+                                                            {item}
+                                                        </span>
+                                                    ) : (
+                                                        <Link
+                                                            key={tool.href}
+                                                            to={tool.href}
+                                                            className={`nav-tools-menu__item ${isActive(tool.href) ? 'is-active' : ''}`}
+                                                            onClick={() => {
+                                                                setToolsOpen(false);
+                                                                setIsOpen(false);
+                                                            }}
+                                                        >
+                                                            {item}
+                                                        </Link>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            }
+
                             const isRoute = link.href.startsWith('/');
                             const Tag = isRoute ? Link : 'a';
                             const linkProps = isRoute ? { to: link.href } : { href: link.href };
                             return (
-                                <Tag key={link.href} {...linkProps} style={{
+                                <Tag key={link.href} {...linkProps} className={`nav-guest-link ${isRoute && isActive(link.href) ? 'is-active' : ''}`} style={{
                                     padding: '8px 18px',
                                     fontSize: 14,
                                     fontWeight: 600,
@@ -294,8 +395,8 @@ export default function Navbar() {
                             </>
                         ) : (
                             <>
-                                <Link to="/login" style={{ padding: '8px 18px', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none' }}>Đăng nhập</Link>
-                                <Link to="/register" style={{
+                                <Link to="/login" className="nav-guest-link nav-login-link" style={{ padding: '8px 18px', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none' }}>Đăng nhập</Link>
+                                <Link to="/register" className="nav-register-link" style={{
                                     padding: '10px 22px',
                                     fontSize: 13,
                                     fontWeight: 700,
@@ -355,9 +456,37 @@ export default function Navbar() {
                         </>
                     ) : (
                         <>
-                            {guestLinks.map((link) => (
-                                <Link key={link.href} to={link.href} onClick={() => setIsOpen(false)} style={{ display: 'block', padding: '12px 0', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none', borderBottom: '1px solid #f1f5f9' }}>{link.label}</Link>
-                            ))}
+                            {guestLinks.map((link) => {
+                                if (link.type === 'tools') {
+                                    return (
+                                        <div key="tools-mobile" style={{ borderBottom: '1px solid #f1f5f9', padding: '12px 0' }}>
+                                            <div style={{ marginBottom: 8, color: toolsActive ? '#3E65FE' : '#4a4a68', fontSize: 14, fontWeight: 700 }}>Công cụ</div>
+                                            <div style={{ display: 'grid', gap: 6 }}>
+                                                {toolLinks.map((tool) => {
+                                                    const Icon = tool.icon;
+                                                    const content = (
+                                                        <>
+                                                            <Icon size={16} />
+                                                            <span>{tool.label}</span>
+                                                            {tool.disabled && <small>Sắp có</small>}
+                                                        </>
+                                                    );
+
+                                                    return tool.disabled ? (
+                                                        <span key={tool.label} className="nav-mobile-tool is-disabled">{content}</span>
+                                                    ) : (
+                                                        <Link key={tool.href} to={tool.href} onClick={() => setIsOpen(false)} className="nav-mobile-tool">{content}</Link>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    );
+                                }
+
+                                return (
+                                    <Link key={link.href} to={link.href} onClick={() => setIsOpen(false)} style={{ display: 'block', padding: '12px 0', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none', borderBottom: '1px solid #f1f5f9' }}>{link.label}</Link>
+                                );
+                            })}
                             <Link to="/register" onClick={() => setIsOpen(false)} style={{ display: 'block', marginTop: 12, textAlign: 'center', padding: '12px 0', fontSize: 14, fontWeight: 700, color: '#fff', borderRadius: 10, textDecoration: 'none', background: 'linear-gradient(90deg,#3E65FE,#D23CFF)' }}>Đăng nhập / Đăng ký</Link>
                         </>
                     )}
@@ -436,6 +565,175 @@ export default function Navbar() {
                 .notification-item:hover {
                     background-color: #f1f5f9 !important;
                 }
+                .nav-guest-link {
+                    position: relative;
+                    border-radius: 10px;
+                    transition: color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+                }
+                .nav-guest-link::after {
+                    content: "";
+                    position: absolute;
+                    left: 18px;
+                    right: 18px;
+                    bottom: 2px;
+                    height: 2px;
+                    border-radius: 999px;
+                    background: linear-gradient(90deg, #3E65FE, #D23CFF);
+                    opacity: 0;
+                    transform: scaleX(0.35);
+                    transform-origin: center;
+                    transition: opacity 0.18s ease, transform 0.18s ease;
+                }
+                .nav-guest-link:hover,
+                .nav-guest-link.is-active,
+                .nav-tools:hover .nav-tools-button {
+                    background: #f3f7ff !important;
+                    color: #2563eb !important;
+                    transform: translateY(-1px);
+                }
+                .nav-guest-link:hover::after,
+                .nav-guest-link.is-active::after,
+                .nav-tools:hover .nav-tools-button::after {
+                    opacity: 1;
+                    transform: scaleX(1);
+                }
+                .nav-tools-button svg {
+                    transition: transform 0.18s ease;
+                }
+                .nav-tools:hover .nav-tools-button svg,
+                .nav-tools-button[aria-expanded="true"] svg {
+                    transform: rotate(180deg);
+                }
+                .nav-login-link:hover {
+                    color: #2563eb !important;
+                }
+                .nav-register-link {
+                    position: relative;
+                    overflow: hidden;
+                    box-shadow: 0 12px 22px rgba(62, 101, 254, 0.18);
+                    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+                }
+                .nav-register-link::before {
+                    content: "";
+                    position: absolute;
+                    inset: -50% auto -50% -70%;
+                    width: 48%;
+                    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+                    transform: skewX(-16deg);
+                    transition: left 0.42s ease;
+                    pointer-events: none;
+                }
+                .nav-register-link:hover {
+                    transform: translateY(-1px);
+                    box-shadow: 0 16px 28px rgba(62, 101, 254, 0.26);
+                    filter: saturate(1.08);
+                }
+                .nav-register-link:hover::before {
+                    left: 120%;
+                }
+                .nav-tools-menu {
+                    position: absolute;
+                    top: calc(100% + 12px);
+                    left: 50%;
+                    width: 330px;
+                    padding: 10px;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 14px;
+                    background: #ffffff;
+                    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.14);
+                    transform: translateX(-50%);
+                    animation: navToolsFade 0.16s ease-out;
+                }
+                .nav-tools-menu::before {
+                    content: "";
+                    position: absolute;
+                    left: 0;
+                    right: 0;
+                    top: -14px;
+                    height: 14px;
+                }
+                .nav-tools-menu__item {
+                    display: grid;
+                    grid-template-columns: 38px minmax(0, 1fr) auto;
+                    gap: 10px;
+                    align-items: center;
+                    min-height: 58px;
+                    padding: 9px 10px;
+                    border-radius: 11px;
+                    color: #334155;
+                    text-decoration: none;
+                    transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+                }
+                .nav-tools-menu__item:hover,
+                .nav-tools-menu__item.is-active {
+                    background: #eff6ff;
+                    color: #1d4ed8;
+                    transform: translateY(-1px);
+                }
+                .nav-tools-menu__item.is-disabled {
+                    color: #94a3b8;
+                    cursor: default;
+                    transform: none;
+                }
+                .nav-tools-menu__icon {
+                    width: 36px;
+                    height: 36px;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    border-radius: 10px;
+                    background: #eef2ff;
+                    color: #3E65FE;
+                }
+                .nav-tools-menu__item strong,
+                .nav-tools-menu__item small {
+                    display: block;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .nav-tools-menu__item strong {
+                    color: inherit;
+                    font-size: 13px;
+                    font-weight: 800;
+                }
+                .nav-tools-menu__item small {
+                    margin-top: 3px;
+                    color: #64748b;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                }
+                .nav-tools-menu__item em {
+                    padding: 4px 7px;
+                    border-radius: 999px;
+                    background: #f8fafc;
+                    color: #94a3b8;
+                    font-size: 10.5px;
+                    font-style: normal;
+                    font-weight: 800;
+                    white-space: nowrap;
+                }
+                .nav-mobile-tool {
+                    min-height: 38px;
+                    display: grid;
+                    grid-template-columns: 22px minmax(0, 1fr) auto;
+                    gap: 8px;
+                    align-items: center;
+                    padding: 8px 10px;
+                    border-radius: 10px;
+                    background: #f8fafc;
+                    color: #475569;
+                    font-size: 13px;
+                    font-weight: 700;
+                    text-decoration: none;
+                }
+                .nav-mobile-tool.is-disabled {
+                    color: #94a3b8;
+                }
+                .nav-mobile-tool small {
+                    font-size: 10.5px;
+                    font-weight: 800;
+                }
                 .logout-btn {
                     transition: all 0.2s ease;
                     border-radius: 6px;
@@ -459,6 +757,10 @@ export default function Navbar() {
                 @keyframes fadeInUp {
                     from { opacity: 0; transform: translateY(10px); }
                     to { opacity: 1; transform: translateY(0); }
+                }
+                @keyframes navToolsFade {
+                    from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+                    to { opacity: 1; transform: translateX(-50%) translateY(0); }
                 }
                 @media (max-width: 1023px) {
                     .nav-desktop { display: none !important; }

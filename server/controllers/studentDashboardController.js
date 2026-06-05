@@ -641,13 +641,21 @@ exports.getMyQuizzes = async (req, res, next) => {
                     (SELECT qa.id
                      FROM quiz_attempts qa
                      WHERE qa.quiz_id = q.id AND qa.user_id = ?
-                     ORDER BY CASE WHEN qa.status = 'in_progress' THEN 0 ELSE 1 END,
+                     ORDER BY CASE
+                              WHEN qa.status = 'submitted' THEN 0
+                              WHEN qa.status = 'in_progress' THEN 1
+                              ELSE 2
+                              END,
                               COALESCE(qa.submitted_at, qa.started_at) DESC
                      LIMIT 1) AS latestAttemptId,
                     (SELECT qa.status
                      FROM quiz_attempts qa
                      WHERE qa.quiz_id = q.id AND qa.user_id = ?
-                     ORDER BY CASE WHEN qa.status = 'in_progress' THEN 0 ELSE 1 END,
+                     ORDER BY CASE
+                              WHEN qa.status = 'submitted' THEN 0
+                              WHEN qa.status = 'in_progress' THEN 1
+                              ELSE 2
+                              END,
                               COALESCE(qa.submitted_at, qa.started_at) DESC
                      LIMIT 1) AS latestAttemptStatus,
                     (SELECT qa.score
@@ -682,7 +690,8 @@ exports.getMyQuizzes = async (req, res, next) => {
         };
 
         const data = rows.map((row) => {
-            const resolvedStatus = row.latestAttemptStatus === 'submitted'
+            const hasSubmittedAttempt = row.submittedAt !== null && row.submittedAt !== undefined;
+            const resolvedStatus = hasSubmittedAttempt || row.latestAttemptStatus === 'submitted'
                 ? 'submitted'
                 : row.latestAttemptStatus === 'in_progress'
                     ? 'in_progress'
@@ -722,6 +731,10 @@ exports.getMyQuizzes = async (req, res, next) => {
                 } : null,
             };
         });
+        const reviewableScores = data
+            .map((item) => item.latestAttempt?.score)
+            .filter((score) => Number.isFinite(Number(score)))
+            .map(Number);
 
         res.json({
             success: true,
@@ -731,6 +744,7 @@ exports.getMyQuizzes = async (req, res, next) => {
                 joined: data.filter((item) => item.participantStatus === 'joined').length,
                 inProgress: data.filter((item) => item.participantStatus === 'in_progress').length,
                 submitted: data.filter((item) => item.participantStatus === 'submitted').length,
+                bestScore: reviewableScores.length ? Math.max(...reviewableScores) : null,
             },
         });
     } catch (error) {

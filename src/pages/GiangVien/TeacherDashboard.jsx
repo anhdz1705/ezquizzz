@@ -1051,6 +1051,7 @@ function QuestionBankPanel() {
     const [questions, setQuestions] = useState([]);
     const [categories, setCategories] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
+    const [questionStats, setQuestionStats] = useState({ categoryCount: 0, needsCompletion: 0 });
     const [filters, setFilters] = useState({ search: '', category: 'all', difficulty: 'all' });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -1073,6 +1074,10 @@ function QuestionBankPanel() {
             const res = await api.getQuestions({ ...filters, page, limit: pagination.limit });
             setQuestions(res.data || []);
             setPagination(res.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 });
+            setQuestionStats({
+                categoryCount: Number(res.stats?.categoryCount || 0),
+                needsCompletion: Number(res.stats?.needsCompletion || 0),
+            });
         } catch (e) {
             setError(e.message);
             toast.error(e.message);
@@ -1259,17 +1264,17 @@ function QuestionBankPanel() {
                 </div>
                 <div className="teacher-stat-card">
                     <div className="teacher-stat-card__info">
-                        <div className="teacher-stat-card__label">ĐÃ KIỂM DUYỆT</div>
-                        <div className="teacher-stat-card__value">{Math.floor(pagination.total * 0.8)}</div>
+                        <div className="teacher-stat-card__label">DANH MỤC</div>
+                        <div className="teacher-stat-card__value">{questionStats.categoryCount}</div>
                     </div>
-                    <div className="teacher-stat-card__icon icon-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></div>
+                    <div className="teacher-stat-card__icon icon-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 7a2 2 0 012-2h5l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" /></svg></div>
                 </div>
                 <div className="teacher-stat-card">
                     <div className="teacher-stat-card__info">
-                        <div className="teacher-stat-card__label">CẦN XEM LẠI</div>
-                        <div className="teacher-stat-card__value">{Math.floor(pagination.total * 0.2)}</div>
+                        <div className="teacher-stat-card__label">CẦN BỔ SUNG</div>
+                        <div className="teacher-stat-card__value">{questionStats.needsCompletion}</div>
                     </div>
-                    <div className="teacher-stat-card__icon icon-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></div>
+                    <div className="teacher-stat-card__icon icon-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg></div>
                 </div>
             </div>
 
@@ -2193,6 +2198,7 @@ function ProfilePanel() {
             <div className="teacher-heading">
                 <div className="teacher-heading-text">
                     <h2>Hồ sơ giảng viên</h2>
+                    <p>Quản lý thông tin giảng viên, avatar và mật khẩu.</p>
                 </div>
             </div>
 
@@ -2205,19 +2211,6 @@ function ProfilePanel() {
 
             <div className="teacher-profile-wrap">
                 <aside className="tprofile-card tprofile-avatar-card">
-                    <div className="tprofile-avatar-shell">
-                        <div className="tprofile-avatar tprofile-avatar--large">
-                            {avatarSrc ? <img src={avatarSrc} alt="Avatar giảng viên" /> : <span>{getInitials(liveProfileName)}</span>}
-                        </div>
-                        <span className="tprofile-avatar-badge">GV</span>
-                    </div>
-
-                    <div className="tprofile-avatar-summary">
-                        <h3>{liveProfileName}</h3>
-                        <p>{profile?.email || user?.email}</p>
-                        <span>{profile?.institution || 'Chưa cập nhật đơn vị'}</span>
-                    </div>
-
                     <div
                         className={`tprofile-dropzone ${avatarDragging ? 'is-dragging' : ''} ${avatarUploading ? 'is-uploading' : ''}`}
                         onDragEnter={handleAvatarDragEnter}
@@ -2225,6 +2218,19 @@ function ProfilePanel() {
                         onDragLeave={handleAvatarDragLeave}
                         onDrop={handleAvatarDrop}
                     >
+                        <div className="tprofile-avatar-shell">
+                            <div className="tprofile-avatar tprofile-avatar--large">
+                                {avatarSrc ? <img src={avatarSrc} alt="Avatar giảng viên" /> : <span>{getInitials(liveProfileName)}</span>}
+                            </div>
+                            <span className="tprofile-avatar-badge">GV</span>
+                        </div>
+
+                        <div className="tprofile-avatar-summary">
+                            <h3>{liveProfileName}</h3>
+                            <p>{profile?.email || user?.email}</p>
+                            <span>{profile?.institution || 'Chưa cập nhật đơn vị'}</span>
+                        </div>
+
                         <p>Kéo thả avatar vào đây hoặc chọn ảnh</p>
                         <small>JPG, PNG, WebP tối đa 2MB</small>
                         <button

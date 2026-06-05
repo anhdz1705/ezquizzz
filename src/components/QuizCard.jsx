@@ -43,7 +43,7 @@ export default function QuizCard({ quiz, delay = 0 }) {
 
             <div className="flex items-center justify-between">
                 <span className="text-xs text-text-muted">�?ạt: {quiz.passRate}%</span>
-                <Link to={`/quiz/${quiz.id}`} className="text-gradient text-sm font-semibold inline-flex items-center gap-1 hover:gap-2 transition-all">
+                <Link to={`/quiz/${quiz.id}/play`} className="text-gradient text-sm font-semibold inline-flex items-center gap-1 hover:gap-2 transition-all">
                     Làm bài →
                 </Link>
             </div>

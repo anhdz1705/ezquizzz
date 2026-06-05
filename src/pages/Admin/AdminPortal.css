@@ -537,6 +537,47 @@
     align-items: center;
 }
 
+.admin-toolbar--single-line {
+    flex-wrap: nowrap;
+}
+
+.admin-toolbar--single-line .admin-toolbar__filters {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.admin-toolbar--single-line .admin-search {
+    flex: 1 1 340px;
+    width: auto;
+    max-width: 460px;
+}
+
+.admin-toolbar--single-line .admin-select {
+    flex: 0 0 190px;
+}
+
+.admin-toolbar--institutions .admin-search {
+    flex-basis: 360px;
+}
+
+.admin-toolbar--institutions .admin-select {
+    flex-basis: 220px;
+}
+
+.admin-toolbar__actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex: 0 0 auto;
+}
+
+.admin-toolbar--single-line > .admin-btn {
+    flex: 0 0 auto;
+}
+
 .admin-search {
     position: relative;
     width: min(360px, 100%);
@@ -1292,6 +1333,17 @@
     .admin-request__actions {
         flex-direction: row;
         flex-wrap: wrap;
+    }
+
+    .admin-toolbar--single-line,
+    .admin-toolbar--single-line .admin-toolbar__filters {
+        flex-wrap: wrap;
+    }
+
+    .admin-toolbar--single-line .admin-search,
+    .admin-toolbar--single-line .admin-select {
+        flex: 1 1 220px;
+        max-width: none;
     }
 }
 

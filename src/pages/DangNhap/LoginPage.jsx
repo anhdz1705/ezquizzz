@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { forgotPassword as forgotPw } from '../../services/authService';
 import Joi from 'joi';
@@ -12,7 +12,17 @@ export default function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const location = useLocation();
     const { login, loginWithGoogle } = useAuth();
+
+    const getRedirectPath = () => {
+        const storedRedirect = localStorage.getItem('ezquizzz_redirect_after_login');
+        if (storedRedirect) {
+            localStorage.removeItem('ezquizzz_redirect_after_login');
+            return storedRedirect;
+        }
+        return location.state?.from || '/dashboard';
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -38,7 +48,7 @@ export default function LoginPage() {
         try {
             await login(email, password);
             toast.success('Đăng nhập thành công');
-            navigate('/dashboard');
+            navigate(getRedirectPath());
         } catch (err) {
             toast.error(err.message || 'Email hoặc mật khẩu không đúng');
         }
@@ -51,7 +61,7 @@ export default function LoginPage() {
             try {
                 await loginWithGoogle(tokenResponse.access_token);
                 toast.success('Đăng nhập Google thành công');
-                navigate('/dashboard');
+                navigate(getRedirectPath());
             } catch (err) {
                 toast.error(err.message || 'Lỗi đăng nhập Google');
             }

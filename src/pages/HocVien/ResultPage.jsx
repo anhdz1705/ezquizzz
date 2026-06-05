@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, BarChart3, CheckCircle2, Clock3, RotateCcw, Sparkles, Target, Trophy, XCircle } from 'lucide-react';
+import {
+    ArrowRight,
+    BarChart3,
+    CheckCircle2,
+    Clock3,
+    RotateCcw,
+    ShieldCheck,
+    Sparkles,
+    Target,
+    Trophy,
+    XCircle,
+} from 'lucide-react';
 import { reviewAttempt } from '../../services/studentDashboardService';
 import './StudentQuizExperience.css';
+
+const PENDING_FEEDBACK_MESSAGE = 'Bài làm đã được ghi nhận. Giảng viên đang giữ phần điểm và đáp án để rà soát, vui lòng quay lại sau.';
 
 function formatDuration(seconds = 0) {
     const safeSeconds = Math.max(0, Number(seconds) || 0);
@@ -35,6 +48,27 @@ function buildFocusSuggestions(questions = []) {
     return suggestions;
 }
 
+function buildResultFeedback(score, passingScore, passed) {
+    if (passed) {
+        return {
+            kicker: 'Kết quả bài làm',
+            title: 'Bạn đã đạt yêu cầu',
+            body: score >= Math.max(90, passingScore)
+                ? 'Bài làm rất chắc. Bạn có thể xem lại các câu còn phân vân để giữ nhịp học ổn định.'
+                : 'Bài làm đã vượt ngưỡng đạt. Hãy xem lại các câu sai để khóa chặt phần kiến thức còn hở.',
+        };
+    }
+
+    const gap = Math.max(Number(passingScore || 0) - Number(score || 0), 0);
+    return {
+        kicker: 'Kết quả bài làm',
+        title: 'Cần ôn thêm trước khi làm lại',
+        body: gap <= 10
+            ? `Bạn còn thiếu khoảng ${gap}% để đạt ngưỡng. Ưu tiên xem lại các câu sai rồi thử lại khi đã chắc hơn.`
+            : 'Kết quả đang dưới ngưỡng đạt. Hãy bắt đầu từ các câu sai nhiều điểm mất nhất trước khi làm lại.',
+    };
+}
+
 export default function ResultPage() {
     const { id } = useParams();
     const location = useLocation();
@@ -45,6 +79,7 @@ export default function ResultPage() {
     const [reviewData, setReviewData] = useState(null);
     const [leaderboard, setLeaderboard] = useState([]);
     const [loadingReview, setLoadingReview] = useState(!!attemptId);
+    const [reviewError, setReviewError] = useState('');
 
     useEffect(() => {
         if (!attemptId) return;
@@ -52,13 +87,15 @@ export default function ResultPage() {
         reviewAttempt(attemptId)
             .then((res) => {
                 setReviewData(res);
-                setLeaderboard(res.leaderboard || []);
+                setLeaderboard(res.canReviewAnswers === false ? [] : (res.leaderboard || []));
             })
-            .catch(() => {})
+            .catch((error) => setReviewError(error.message || 'Không thể tải kết quả bài làm.'))
             .finally(() => setLoadingReview(false));
     }, [attemptId]);
 
     const attempt = reviewData?.attempt;
+    const canReviewAnswers = reviewData?.canReviewAnswers ?? attempt?.canReviewAnswers ?? stateData?.canReviewAnswers;
+    const waitingForFeedback = canReviewAnswers === false || reviewData?.feedbackStatus === 'pending_teacher_review' || stateData?.feedbackStatus === 'pending_teacher_review';
     const score = stateData?.score ?? attempt?.score ?? 0;
     const total = stateData?.totalQuestions ?? attempt?.totalQuestions ?? 0;
     const correctAnswers = stateData?.correctAnswers ?? attempt?.correctAnswers ?? 0;
@@ -67,6 +104,7 @@ export default function ResultPage() {
     const passingScore = stateData?.passingScore ?? attempt?.passingScore ?? 60;
     const passed = (stateData?.result ?? attempt?.result) === 'passed';
     const accuracy = total ? Math.round((correctAnswers / total) * 100) : 0;
+    const feedback = buildResultFeedback(score, passingScore, passed);
     const suggestions = useMemo(() => buildFocusSuggestions(reviewData?.questions || []), [reviewData]);
 
     if (!stateData && !attemptId) {
@@ -82,7 +120,20 @@ export default function ResultPage() {
         );
     }
 
-    if (loadingReview && stateData?.score === undefined) {
+    if (reviewError && stateData?.score === undefined && !waitingForFeedback) {
+        return (
+            <main className="result-shell result-shell--center">
+                <div className="result-state-card">
+                    <BarChart3 size={36} />
+                    <h2>Không thể tải kết quả</h2>
+                    <p>{reviewError}</p>
+                    <Link to="/dashboard" className="quiz-primary-link">Quay lại dashboard</Link>
+                </div>
+            </main>
+        );
+    }
+
+    if (loadingReview && stateData?.score === undefined && stateData?.canReviewAnswers !== false) {
         return (
             <main className="result-shell result-shell--center">
                 <div className="result-state-card">
@@ -94,13 +145,54 @@ export default function ResultPage() {
         );
     }
 
+    if (waitingForFeedback) {
+        const message = reviewData?.message || attempt?.feedbackMessage || stateData?.feedbackMessage || PENDING_FEEDBACK_MESSAGE;
+
+        return (
+            <main className="result-shell">
+                <section className="result-hero is-pending">
+                    <div className="result-hero__copy">
+                        <span>{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : 'Bài làm đã nộp'}</span>
+                        <h1>Chờ giảng viên phản hồi</h1>
+                        <p>{message}</p>
+                    </div>
+                    <div className="result-pending-orb">
+                        <Clock3 size={34} />
+                        <span>Đang chờ</span>
+                    </div>
+                </section>
+
+                <section className="result-content-grid result-content-grid--single">
+                    <div className="result-panel">
+                        <div className="result-panel__head">
+                            <ShieldCheck size={19} />
+                            <div>
+                                <h2>Trạng thái bài nộp</h2>
+                                <p>Điểm số, đáp án đúng và nhận xét chi tiết sẽ xuất hiện khi giảng viên công bố.</p>
+                            </div>
+                        </div>
+                        <div className="result-privacy-list">
+                            <div><span>1</span><p>Bài làm đã lưu thành công, bạn không cần nộp lại.</p></div>
+                            <div><span>2</span><p>Hệ thống đang ẩn điểm và đáp án để bảo toàn cấu hình của bài kiểm tra.</p></div>
+                            <div><span>3</span><p>Hãy quay lại mục lịch sử sau khi giảng viên hoàn tất rà soát.</p></div>
+                        </div>
+                        <div className="result-actions">
+                            <Link to="/dashboard">Quay lại dashboard</Link>
+                            <Link to="/dashboard?tab=history" className="is-muted">Lịch sử làm bài</Link>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        );
+    }
+
     return (
         <main className="result-shell">
             <section className={`result-hero ${passed ? 'is-passed' : 'is-failed'}`}>
                 <div className="result-hero__copy">
-                    <span>{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : 'Kết quả bài làm'}</span>
-                    <h1>{passed ? 'Bạn đã đạt yêu cầu' : 'Chưa đạt yêu cầu'}</h1>
-                    <p>{passed ? 'Bài làm đã hoàn thành tốt. Hãy xem lại câu sai để củng cố kiến thức.' : 'Bạn đã có dữ liệu rõ ràng để biết cần ôn phần nào trước khi làm lại.'}</p>
+                    <span>{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : feedback.kicker}</span>
+                    <h1>{feedback.title}</h1>
+                    <p>{feedback.body}</p>
                 </div>
 
                 <div className="result-score-orb">
@@ -164,7 +256,7 @@ export default function ResultPage() {
                                 <ArrowRight size={16} />
                             </button>
                         )}
-                        <Link to={`/quiz/${id}`}>
+                        <Link to={`/quiz/${id}/play`}>
                             <RotateCcw size={16} />
                             Làm lại
                         </Link>

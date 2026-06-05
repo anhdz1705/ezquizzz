@@ -39,6 +39,12 @@ export const createQuiz = (data) => request(`${API}/quizzes`, { method: 'POST', 
 export const updateQuiz = (id, data) => request(`${API}/quizzes/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
 export const deleteQuiz = (id) => request(`${API}/quizzes/${id}`, { method: 'DELETE' });
 export const updateQuizQuestions = (id, questionIds) => request(`${API}/quizzes/${id}/questions`, { method: 'PUT', body: JSON.stringify({ questionIds }) });
+export const getQuizJoinCode = (id) => request(`${API}/quizzes/${id}/join-code`);
+export const enableQuizJoinCode = (id) => request(`${API}/quizzes/${id}/join-code`, { method: 'POST' });
+export const disableQuizJoinCode = (id) => request(`${API}/quizzes/${id}/join-code/disable`, { method: 'PUT' });
+export const publishPracticeQuiz = (id) => request(`${API}/quizzes/${id}/publish-practice`, { method: 'PUT' });
+export const unpublishPracticeQuiz = (id) => request(`${API}/quizzes/${id}/unpublish-practice`, { method: 'PUT' });
+export const releaseQuizResults = (id) => request(`${API}/quizzes/${id}/release-results`, { method: 'PUT' });
 
 // Reports
 export const getReports = () => request(`${API}/reports`);
@@ -50,3 +56,38 @@ export const getQuizSecurityEvents = (quizId, attemptId) => request(`${API}/repo
 // Profile
 export const getTeacherProfile = () => request(`${API}/profile`);
 export const updateTeacherProfile = (data) => request(`${API}/profile`, { method: 'PATCH', body: JSON.stringify(data) });
+export const uploadTeacherAvatar = (file, onProgress = () => {}) => new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API}/profile/avatar`);
+
+    const token = localStorage.getItem('quizz_token');
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+    xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable) return;
+        onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+
+    xhr.onload = () => {
+        let data = {};
+        try {
+            data = JSON.parse(xhr.responseText || '{}');
+        } catch {
+            data = {};
+        }
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+            onProgress(100);
+            resolve(data);
+            return;
+        }
+
+        reject(new Error(data.message || 'Upload ảnh đại diện thất bại.'));
+    };
+
+    xhr.onerror = () => reject(new Error('Lỗi kết nối server.'));
+    xhr.send(formData);
+});

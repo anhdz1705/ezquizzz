@@ -228,11 +228,17 @@ CREATE TABLE quizzes (
     passing_score   INT NOT NULL DEFAULT 60 COMMENT '0-100 %',
     status          ENUM('draft','published','archived') NOT NULL DEFAULT 'draft',
     accent          VARCHAR(20) NOT NULL DEFAULT '#2563eb',
+    join_code       VARCHAR(20) UNIQUE DEFAULT NULL,
+    join_enabled    BOOLEAN NOT NULL DEFAULT FALSE,
+    join_expires_at DATETIME DEFAULT NULL,
+    access_type     VARCHAR(20) NOT NULL DEFAULT 'private',
+    quiz_type       VARCHAR(20) NOT NULL DEFAULT 'exam',
     created_by      INT DEFAULT NULL,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_quiz_category (category_id),
     INDEX idx_quiz_status (status),
+    INDEX idx_quiz_access (quiz_type, access_type, status),
     INDEX idx_quiz_created_by (created_by),
     FOREIGN KEY (category_id) REFERENCES quiz_categories(id) ON DELETE RESTRICT,
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
@@ -268,7 +274,24 @@ CREATE TABLE quiz_settings (
     FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 12. QUIZ_ATTEMPTS
+-- 12. QUIZ_PARTICIPANTS
+CREATE TABLE quiz_participants (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    quiz_id    INT NOT NULL,
+    student_id INT NOT NULL,
+    joined_by  ENUM('code','link','qr','assigned') DEFAULT 'code',
+    status     ENUM('joined','in_progress','submitted') DEFAULT 'joined',
+    joined_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY unique_student_quiz (quiz_id, student_id),
+    INDEX idx_qp_student (student_id),
+    INDEX idx_qp_quiz (quiz_id),
+    INDEX idx_qp_status (status),
+    FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 13. QUIZ_ATTEMPTS
 CREATE TABLE quiz_attempts (
     id                 INT AUTO_INCREMENT PRIMARY KEY,
     user_id            INT NOT NULL,
@@ -289,7 +312,7 @@ CREATE TABLE quiz_attempts (
     FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 13. ATTEMPT_ANSWERS
+-- 14. ATTEMPT_ANSWERS
 CREATE TABLE attempt_answers (
     id                 INT AUTO_INCREMENT PRIMARY KEY,
     attempt_id         INT NOT NULL,
@@ -306,7 +329,7 @@ CREATE TABLE attempt_answers (
     FOREIGN KEY (selected_option_id) REFERENCES question_options(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 14. EXAM_SESSIONS (anti-cheat)
+-- 15. EXAM_SESSIONS (anti-cheat)
 CREATE TABLE exam_sessions (
     id                INT AUTO_INCREMENT PRIMARY KEY,
     attempt_id        INT NOT NULL UNIQUE,

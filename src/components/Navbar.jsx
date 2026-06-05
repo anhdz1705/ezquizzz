@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { toBackendUrl } from '../services/apiConfig';
@@ -32,6 +32,7 @@ export default function Navbar() {
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [notificationsLoading, setNotificationsLoading] = useState(false);
+    const notificationRef = useRef(null);
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout } = useAuth();
@@ -61,6 +62,19 @@ export default function Navbar() {
         const timer = setInterval(loadNotifications, 60000);
         return () => clearInterval(timer);
     }, [loadNotifications, user]);
+
+    useEffect(() => {
+        if (!showNotifications) return undefined;
+
+        const handleClickOutside = (event) => {
+            if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+                setShowNotifications(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [showNotifications]);
 
     const role = user?.role || 'student';
     const accentGradient = role === 'teacher'
@@ -101,12 +115,12 @@ export default function Navbar() {
         logout();
         navigate('/');
         setIsOpen(false);
+        setShowNotifications(false);
     };
 
-    const handleToggleNotifications = () => {
-        const nextOpen = !showNotifications;
-        setShowNotifications(nextOpen);
-        if (nextOpen) loadNotifications();
+    const handleOpenNotifications = () => {
+        setShowNotifications(true);
+        loadNotifications();
     };
 
     const handleMarkAllNotificationsRead = async () => {
@@ -205,8 +219,8 @@ export default function Navbar() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} className="nav-desktop">
                         {user ? (
                             <>
-                                <div style={{ position: 'relative', marginRight: 8 }}>
-                                    <button onClick={handleToggleNotifications} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, display: 'flex', position: 'relative' }} aria-label="Thông báo">
+                                <div ref={notificationRef} style={{ position: 'relative', marginRight: 8 }}>
+                                    <button onClick={handleOpenNotifications} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, display: 'flex', position: 'relative' }} aria-label="Thông báo">
                                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                                         {unreadCount > 0 && (
                                             <span style={{ position: 'absolute', top: 2, right: 2, minWidth: 17, height: 17, padding: '0 4px', background: '#ef4444', borderRadius: 999, border: '2px solid #fff', color: '#fff', fontSize: 10, fontWeight: 800, lineHeight: '13px', textAlign: 'center' }}>

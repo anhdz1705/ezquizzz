@@ -12,6 +12,11 @@ router.use(restrictTo('student'));
 router.get('/summary', studentDashboardController.getSummary);
 router.get('/quizzes', studentDashboardController.getQuizzes);
 router.get('/history', studentDashboardController.getHistory);
+router.post('/join/lookup', studentDashboardController.lookupJoinCode);
+router.post('/join', studentDashboardController.joinByCode);
+router.get('/my-quizzes', studentDashboardController.getMyQuizzes);
+router.get('/practice-quizzes', studentDashboardController.getPracticeQuizzes);
+router.get('/practice-quizzes/:id', studentDashboardController.getPracticeQuizDetail);
 
 // Profile
 router.patch('/profile', studentDashboardController.updateProfile);

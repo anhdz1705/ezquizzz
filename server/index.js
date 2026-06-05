@@ -10,6 +10,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const studentDashboardRoutes = require('./routes/studentDashboardRoutes');
 const teacherRoutes = require('./routes/teacherRoutes');
+const joinRoutes = require('./routes/joinRoutes');
 const errorHandler = require('./middlewares/errorHandler');
 
 const app = express();
@@ -32,6 +33,7 @@ app.use('/api/institutions', institutionRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/join', joinRoutes);
 app.use('/api/student-dashboard', studentDashboardRoutes);
 app.use('/api/teacher', teacherRoutes);
 

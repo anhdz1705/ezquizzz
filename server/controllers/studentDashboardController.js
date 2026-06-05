@@ -132,6 +132,156 @@ function getPublicAvatarUrl(req, avatarUrl) {
     return `${getBaseUrl(req)}${avatarUrl}`;
 }
 
+function normalizeJoinCode(value = '') {
+    return String(value || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 20);
+}
+
+function isExpired(value) {
+    if (!value) return false;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? false : date.getTime() < Date.now();
+}
+
+function buildJoinLookupPayload(row, participant = null) {
+    const expired = isExpired(row.joinExpiresAt);
+    const joinEnabled = !!row.joinEnabled;
+    const published = row.status === 'published';
+    const codeAccess = row.accessType === 'code';
+    const valid = Boolean(joinEnabled && published && codeAccess && !expired);
+    const reason = !row
+        ? 'Không tìm thấy mã tham gia.'
+        : !published
+            ? 'Bài kiểm tra chưa được công khai.'
+            : !joinEnabled || !codeAccess
+                ? 'Mã tham gia hiện đã tắt.'
+                : expired
+                    ? 'Mã tham gia đã hết hạn.'
+                    : null;
+
+    return {
+        id: row.id,
+        title: row.title,
+        description: row.description || '',
+        teacherName: row.teacherName || 'Giảng viên',
+        category: row.categoryId,
+        categoryName: row.categoryName || 'Chưa phân loại',
+        difficulty: row.difficulty || 'medium',
+        duration: Number(row.duration || 0),
+        totalQuestions: Number(row.totalQuestions || 0),
+        passingScore: Number(row.passingScore || 0),
+        attemptLimit: Number(row.attemptLimit || 0),
+        quizType: row.quizType || 'exam',
+        accessType: row.accessType || 'private',
+        joinCode: row.joinCode,
+        joinEnabled,
+        joinExpiresAt: row.joinExpiresAt || null,
+        canJoin: valid,
+        joinStatus: {
+            valid,
+            reason,
+        },
+        participant: participant ? {
+            status: participant.status,
+            joinedAt: participant.joined_at,
+            updatedAt: participant.updated_at,
+        } : null,
+    };
+}
+
+async function getQuizByJoinCode(code) {
+    const [rows] = await db.query(
+        `SELECT q.id, q.title, q.description, q.category_id AS categoryId,
+                c.name AS categoryName, q.difficulty, q.duration,
+                q.question_count AS totalQuestions, q.passing_score AS passingScore,
+                q.status, q.join_code AS joinCode, q.join_enabled AS joinEnabled,
+                q.join_expires_at AS joinExpiresAt, q.access_type AS accessType,
+                q.quiz_type AS quizType, qs.max_attempts AS attemptLimit,
+                u.name AS teacherName
+         FROM quizzes q
+         JOIN quiz_categories c ON c.id = q.category_id
+         LEFT JOIN users u ON u.id = q.created_by
+         LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+         WHERE UPPER(q.join_code) = ?
+         LIMIT 1`,
+        [code]
+    );
+
+    return rows[0] || null;
+}
+
+async function getParticipant(quizId, studentId) {
+    const [rows] = await db.query(
+        `SELECT status, joined_at, updated_at
+         FROM quiz_participants
+         WHERE quiz_id = ? AND student_id = ?
+         LIMIT 1`,
+        [quizId, studentId]
+    );
+    return rows[0] || null;
+}
+
+function canStartQuizByAccess(quiz, participant) {
+    const isPublicPractice = quiz.quiz_type === 'practice' && quiz.access_type === 'public';
+    const hasParticipant = !!participant;
+    const isLegacyExam = !quiz.quiz_type || quiz.quiz_type === 'exam';
+    const legacyPublishedQuiz = isLegacyExam
+        && (!quiz.access_type || quiz.access_type === 'private')
+        && !quiz.join_enabled
+        && !quiz.join_code;
+
+    return isPublicPractice || hasParticipant || legacyPublishedQuiz;
+}
+
+function canShowAttemptFeedback(settings = {}) {
+    const showExplanation = settings.show_explanation === undefined || settings.show_explanation === null
+        ? true
+        : !!settings.show_explanation;
+    if (!showExplanation) return false;
+
+    const showResultAfter = settings.show_result_after || 'immediately';
+    if (showResultAfter === 'never') return false;
+    if (showResultAfter === 'after_close') {
+        if (!settings.close_at) return false;
+        const closeAt = new Date(settings.close_at).getTime();
+        return Number.isFinite(closeAt) && closeAt <= Date.now();
+    }
+
+    return true;
+}
+
+function buildFeedbackGate(settings = {}) {
+    const canReviewAnswers = canShowAttemptFeedback(settings);
+    return {
+        canReviewAnswers,
+        feedbackStatus: canReviewAnswers ? 'released' : 'pending_teacher_review',
+        feedbackMessage: canReviewAnswers
+            ? 'Kết quả và đáp án đã được công bố.'
+            : 'Bài làm đã được ghi nhận. Giảng viên đang giữ phần điểm và đáp án để rà soát, vui lòng quay lại sau.',
+    };
+}
+
+function buildStudentAttemptPayload(attempt, gate, includeScore = false) {
+    const canReviewAnswers = !!gate.canReviewAnswers;
+    return {
+        id: attempt.id,
+        quizTitle: attempt.quizTitle,
+        score: canReviewAnswers || includeScore ? Number(attempt.score) : null,
+        correctAnswers: canReviewAnswers || includeScore ? Number(attempt.correct_answers) : null,
+        totalQuestions: Number(attempt.total_questions),
+        timeTakenSeconds: Number(attempt.time_taken_seconds),
+        result: canReviewAnswers || includeScore ? attempt.result : null,
+        passingScore: canReviewAnswers || includeScore ? Number(attempt.passing_score) : null,
+        submittedAt: attempt.submitted_at,
+        canReviewAnswers,
+        feedbackStatus: gate.feedbackStatus,
+        feedbackMessage: gate.feedbackMessage,
+    };
+}
+
 async function getProfile(studentId, req) {
     const [rows] = await db.query(
         `SELECT u.id, u.name, u.email, u.role, u.avatar, u.password,
@@ -287,6 +437,70 @@ function mapQuiz(row) {
     };
 }
 
+function toSafeNumber(value, fallback = 0) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function normalizeText(value, fallback = '') {
+    if (value === undefined || value === null) return fallback;
+    return String(value).trim();
+}
+
+function normalizePracticeSort(value) {
+    const sort = normalizeText(value, 'newest');
+    const orderMap = {
+        newest: 'q.created_at DESC',
+        recent: 'q.created_at DESC',
+        popular: 'attemptCount DESC, q.created_at DESC',
+        title: 'q.title ASC, q.created_at DESC',
+        duration: 'q.duration ASC, q.created_at DESC',
+    };
+    return orderMap[sort] || orderMap.newest;
+}
+
+function buildPracticePayload(row) {
+    const questions = toSafeNumber(row.totalQuestions ?? row.questions);
+    const duration = toSafeNumber(row.durationMinutes ?? row.duration);
+    const participants = toSafeNumber(row.attemptCount ?? row.participants);
+    const averageScore = row.averageScore === null || row.averageScore === undefined
+        ? null
+        : Math.round(toSafeNumber(row.averageScore));
+    const rating = toSafeNumber(row.rating, 0);
+    const base = mapQuiz({
+        ...row,
+        category: row.category ?? row.categoryId,
+        questions,
+        duration,
+        participants,
+        rating,
+        passRate: row.passRate ?? row.passingScore,
+    });
+
+    return {
+        ...base,
+        category: row.category ?? row.categoryId ?? null,
+        categoryId: row.categoryId ?? row.category ?? null,
+        categoryName: row.categoryName || 'Ôn tập',
+        description: row.description || '',
+        teacherName: row.teacherName || 'Cộng đồng',
+        questions,
+        totalQuestions: questions,
+        duration,
+        durationMinutes: duration,
+        difficulty: row.difficulty || 'medium',
+        passRate: toSafeNumber(row.passRate ?? row.passingScore),
+        participants,
+        attemptCount: participants,
+        averageScore,
+        rating,
+        quizType: 'practice',
+        accessType: 'public',
+        canStart: true,
+        createdAt: row.createdAt || row.created_at || null,
+    };
+}
+
 function getQuizStatusSelect() {
     return `
         (SELECT qa.id FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS inProgressAttemptId,
@@ -323,6 +537,340 @@ async function getCategoriesWithAll() {
         ...rows,
     ];
 }
+
+exports.publicJoinLookup = async (req, res, next) => {
+    try {
+        const code = normalizeJoinCode(req.params.code);
+        if (!code) {
+            return res.status(400).json({ message: 'Mã tham gia không hợp lệ.' });
+        }
+
+        const quiz = await getQuizByJoinCode(code);
+        if (!quiz) {
+            return res.status(404).json({ message: 'Không tìm thấy mã tham gia.' });
+        }
+
+        res.json({
+            success: true,
+            data: buildJoinLookupPayload(quiz),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.lookupJoinCode = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const code = normalizeJoinCode(req.body?.code);
+        if (!code) {
+            return res.status(400).json({ message: 'Vui lòng nhập mã bài kiểm tra.' });
+        }
+
+        const quiz = await getQuizByJoinCode(code);
+        if (!quiz) {
+            return res.status(404).json({ message: 'Không tìm thấy mã tham gia.' });
+        }
+
+        const participant = await getParticipant(quiz.id, studentId);
+        res.json({
+            success: true,
+            data: buildJoinLookupPayload(quiz, participant),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.joinByCode = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const code = normalizeJoinCode(req.body?.code);
+        if (!code) {
+            return res.status(400).json({ message: 'Vui lòng nhập mã bài kiểm tra.' });
+        }
+
+        const quiz = await getQuizByJoinCode(code);
+        if (!quiz) {
+            return res.status(404).json({ message: 'Không tìm thấy mã tham gia.' });
+        }
+
+        const lookup = buildJoinLookupPayload(quiz);
+        if (!lookup.canJoin) {
+            return res.status(403).json({ message: lookup.joinStatus.reason || 'Mã tham gia không khả dụng.' });
+        }
+
+        const joinedBy = req.body?.joinedBy === 'link' ? 'link' : 'code';
+        await db.query(
+            `INSERT INTO quiz_participants (quiz_id, student_id, joined_by, status)
+             VALUES (?, ?, ?, 'joined')
+             ON DUPLICATE KEY UPDATE
+                joined_by = CASE WHEN status = 'joined' THEN VALUES(joined_by) ELSE joined_by END,
+                updated_at = CURRENT_TIMESTAMP`,
+            [quiz.id, studentId, joinedBy]
+        );
+
+        const participant = await getParticipant(quiz.id, studentId);
+        res.status(201).json({
+            success: true,
+            message: 'Đã tham gia bài kiểm tra.',
+            data: {
+                quizId: quiz.id,
+                participantStatus: participant?.status || 'joined',
+                nextPath: `/quiz/${quiz.id}`,
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getMyQuizzes = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const [rows] = await db.query(
+            `SELECT qp.quiz_id AS id, qp.status AS participantStatus, qp.joined_by AS joinedBy,
+                    qp.joined_at AS joinedAt, qp.updated_at AS participantUpdatedAt,
+                    q.title, q.description, q.category_id AS category,
+                    c.name AS categoryName, c.slug AS categorySlug,
+                    q.question_count AS questions, q.duration, q.difficulty,
+                    q.passing_score AS passRate, q.accent, q.status AS quizStatus,
+                    q.access_type AS accessType, q.quiz_type AS quizType,
+                    u.name AS teacherName,
+                    qs.show_result_after, qs.show_explanation, qs.close_at,
+                    (SELECT qa.id
+                     FROM quiz_attempts qa
+                     WHERE qa.quiz_id = q.id AND qa.user_id = ?
+                     ORDER BY CASE WHEN qa.status = 'in_progress' THEN 0 ELSE 1 END,
+                              COALESCE(qa.submitted_at, qa.started_at) DESC
+                     LIMIT 1) AS latestAttemptId,
+                    (SELECT qa.status
+                     FROM quiz_attempts qa
+                     WHERE qa.quiz_id = q.id AND qa.user_id = ?
+                     ORDER BY CASE WHEN qa.status = 'in_progress' THEN 0 ELSE 1 END,
+                              COALESCE(qa.submitted_at, qa.started_at) DESC
+                     LIMIT 1) AS latestAttemptStatus,
+                    (SELECT qa.score
+                     FROM quiz_attempts qa
+                     WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted'
+                     ORDER BY qa.submitted_at DESC
+                     LIMIT 1) AS latestScore,
+                    (SELECT qa.submitted_at
+                     FROM quiz_attempts qa
+                     WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted'
+                     ORDER BY qa.submitted_at DESC
+                     LIMIT 1) AS submittedAt,
+                    (SELECT qa.id
+                     FROM quiz_attempts qa
+                     WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress'
+                     ORDER BY qa.started_at DESC
+                     LIMIT 1) AS inProgressAttemptId
+             FROM quiz_participants qp
+             JOIN quizzes q ON q.id = qp.quiz_id
+             JOIN quiz_categories c ON c.id = q.category_id
+             LEFT JOIN users u ON u.id = q.created_by
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE qp.student_id = ?
+             ORDER BY qp.updated_at DESC, qp.joined_at DESC`,
+            [studentId, studentId, studentId, studentId, studentId, studentId]
+        );
+
+        const statusLabel = {
+            joined: 'Chưa làm',
+            in_progress: 'Đang làm',
+            submitted: 'Đã nộp',
+        };
+
+        const data = rows.map((row) => {
+            const resolvedStatus = row.latestAttemptStatus === 'submitted'
+                ? 'submitted'
+                : row.latestAttemptStatus === 'in_progress'
+                    ? 'in_progress'
+                    : row.participantStatus || 'joined';
+
+            const feedbackGate = buildFeedbackGate(row);
+
+            return {
+                id: row.id,
+                title: row.title,
+                description: row.description || '',
+                teacherName: row.teacherName || 'Giảng viên',
+                category: row.category,
+                categoryName: row.categoryName,
+                categorySlug: row.categorySlug,
+                questions: Number(row.questions || 0),
+                duration: Number(row.duration || 0),
+                difficulty: row.difficulty,
+                passRate: Number(row.passRate || 0),
+                accent: row.accent || '#2563eb',
+                quizStatus: row.quizStatus,
+                accessType: row.accessType,
+                quizType: row.quizType,
+                participantStatus: resolvedStatus,
+                participantStatusLabel: statusLabel[resolvedStatus] || 'Chưa làm',
+                joinedBy: row.joinedBy,
+                joinedAt: row.joinedAt,
+                submittedAt: row.submittedAt,
+                inProgressAttemptId: row.inProgressAttemptId || null,
+                latestAttempt: row.latestAttemptId ? {
+                    id: row.latestAttemptId,
+                    status: row.latestAttemptStatus,
+                    score: feedbackGate.canReviewAnswers && row.latestScore !== null && row.latestScore !== undefined ? Number(row.latestScore) : null,
+                    submittedAt: row.submittedAt,
+                    canReviewAnswers: feedbackGate.canReviewAnswers,
+                    feedbackStatus: feedbackGate.feedbackStatus,
+                } : null,
+            };
+        });
+
+        res.json({
+            success: true,
+            data,
+            stats: {
+                total: data.length,
+                joined: data.filter((item) => item.participantStatus === 'joined').length,
+                inProgress: data.filter((item) => item.participantStatus === 'in_progress').length,
+                submitted: data.filter((item) => item.participantStatus === 'submitted').length,
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getPracticeQuizzes = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const {
+            keyword = '',
+            categoryId = '',
+            difficulty = '',
+            sort = 'newest',
+        } = req.query;
+        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 12, 1), 50);
+        const offset = (page - 1) * limit;
+        const where = [
+            "q.quiz_type = 'practice'",
+            "q.access_type = 'public'",
+            "q.status = 'published'",
+        ];
+        const values = [];
+        const normalizedKeyword = normalizeText(keyword);
+        const normalizedDifficulty = normalizeText(difficulty);
+
+        if (normalizedKeyword) {
+            where.push('(q.title LIKE ? OR q.description LIKE ?)');
+            values.push(`%${normalizedKeyword}%`, `%${normalizedKeyword}%`);
+        }
+        if (categoryId && categoryId !== 'all') {
+            where.push('q.category_id = ?');
+            values.push(categoryId);
+        }
+        if (normalizedDifficulty && normalizedDifficulty !== 'all') {
+            where.push('q.difficulty = ?');
+            values.push(normalizedDifficulty);
+        }
+
+        const whereSql = where.join(' AND ');
+        const orderSql = normalizePracticeSort(sort);
+
+        const [rows, countRows, categories] = await Promise.all([
+            db.query(
+                `SELECT q.id, q.title, q.description,
+                        q.category_id AS category, q.category_id AS categoryId,
+                        c.name AS categoryName, c.slug AS categorySlug,
+                        q.question_count AS questions, q.question_count AS totalQuestions,
+                        q.duration, q.duration AS durationMinutes, q.difficulty,
+                        q.passing_score AS passRate, q.passing_score AS passingScore,
+                        q.accent, q.created_at AS createdAt,
+                        q.status AS quizStatus, q.access_type AS accessType, q.quiz_type AS quizType,
+                        u.name AS teacherName,
+                        ${getQuizStatusSelect()},
+                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
+                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS attemptCount,
+                        (SELECT ROUND(AVG(qa.score), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS averageScore,
+                        COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 0) AS rating
+                 FROM quizzes q
+                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN users u ON u.id = q.created_by
+                 WHERE ${whereSql}
+                 ORDER BY ${orderSql}
+                 LIMIT ? OFFSET ?`,
+                [...getQuizStatusParams(studentId), ...values, limit, offset]
+            ),
+            db.query(
+                `SELECT COUNT(*) AS total
+                 FROM quizzes q
+                 JOIN quiz_categories c ON c.id = q.category_id
+                 WHERE ${whereSql}`,
+                values
+            ),
+            getCategoriesWithAll(),
+        ]);
+
+        const data = rows[0].map(buildPracticePayload);
+        const total = toSafeNumber(countRows[0][0]?.total);
+
+        res.json({
+            success: true,
+            categories,
+            data,
+            quizzes: data,
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages: Math.max(Math.ceil(total / limit), 1),
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getPracticeQuizDetail = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const quizId = req.params.id;
+        const [rows] = await db.query(
+            `SELECT q.id, q.title, q.description,
+                    q.category_id AS category, q.category_id AS categoryId,
+                    c.name AS categoryName, c.slug AS categorySlug,
+                    q.question_count AS questions, q.question_count AS totalQuestions,
+                    q.duration, q.duration AS durationMinutes, q.difficulty,
+                    q.passing_score AS passRate, q.passing_score AS passingScore,
+                    q.accent, q.created_at AS createdAt,
+                    q.status AS quizStatus, q.access_type AS accessType, q.quiz_type AS quizType,
+                    u.name AS teacherName,
+                    ${getQuizStatusSelect()},
+                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
+                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS attemptCount,
+                    (SELECT ROUND(AVG(qa.score), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS averageScore,
+                    COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 0) AS rating
+             FROM quizzes q
+             JOIN quiz_categories c ON c.id = q.category_id
+             LEFT JOIN users u ON u.id = q.created_by
+             WHERE q.id = ?
+               AND q.quiz_type = 'practice'
+               AND q.access_type = 'public'
+               AND q.status = 'published'
+             LIMIT 1`,
+            [...getQuizStatusParams(studentId), quizId]
+        );
+
+        if (!rows.length) {
+            return res.status(404).json({ message: 'Không tìm thấy quiz ôn tập công khai.' });
+        }
+
+        res.json({
+            success: true,
+            data: buildPracticePayload(rows[0]),
+        });
+    } catch (error) {
+        next(error);
+    }
+};
 
 exports.getSummary = async (req, res, next) => {
     try {
@@ -766,45 +1314,59 @@ exports.getHistory = async (req, res, next) => {
     try {
         const studentId = await getStudentId(req);
 
-        const [historyRows, statsRows] = await Promise.all([
-            db.query(
-                `SELECT a.id AS attemptId, a.quiz_id AS id, q.title,
-                        DATE_FORMAT(a.submitted_at, '%d/%m/%Y') AS date,
-                        a.score,
-                        a.correct_answers AS correct,
-                        a.total_questions AS total,
-                        a.time_taken_seconds AS durationSeconds,
-                        CASE WHEN a.result = 'passed' THEN 'Đạt' ELSE 'Chưa đạt' END AS status
-                 FROM quiz_attempts a
-                 JOIN quizzes q ON q.id = a.quiz_id
-                 WHERE a.user_id = ? AND a.status = 'submitted'
-                 ORDER BY a.submitted_at DESC`,
-                [studentId]
-            ),
-            db.query(
-                `SELECT COUNT(*) AS totalAttempts,
-                        SUM(CASE WHEN result = 'passed' THEN 1 ELSE 0 END) AS passedAttempts,
-                        COALESCE(ROUND(AVG(score)), 0) AS averageScore,
-                        COALESCE(MAX(score), 0) AS bestScore
-                 FROM quiz_attempts
-                 WHERE user_id = ? AND status = 'submitted'`,
-                [studentId]
-            ),
-        ]);
+        const [historyRows] = await db.query(
+            `SELECT a.id AS attemptId, a.quiz_id AS id, q.title,
+                    DATE_FORMAT(a.submitted_at, '%d/%m/%Y') AS date,
+                    a.score,
+                    a.correct_answers AS correct,
+                    a.total_questions AS total,
+                    a.time_taken_seconds AS durationSeconds,
+                    CASE WHEN a.result = 'passed' THEN 'Đạt' ELSE 'Chưa đạt' END AS status,
+                    qs.show_result_after, qs.show_explanation, qs.close_at
+             FROM quiz_attempts a
+             JOIN quizzes q ON q.id = a.quiz_id
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE a.user_id = ? AND a.status = 'submitted'
+             ORDER BY a.submitted_at DESC`,
+            [studentId]
+        );
 
-        const attempts = historyRows[0].map((row) => ({
-            ...row,
-            duration: formatDuration(Number(row.durationSeconds)),
-        }));
+        const attempts = historyRows.map((row) => {
+            const feedbackGate = buildFeedbackGate(row);
+            const canReviewAnswers = feedbackGate.canReviewAnswers;
+
+            return {
+                attemptId: row.attemptId,
+                id: row.id,
+                title: row.title,
+                date: row.date,
+                score: canReviewAnswers ? Number(row.score) : null,
+                correct: canReviewAnswers ? Number(row.correct) : null,
+                total: Number(row.total || 0),
+                durationSeconds: Number(row.durationSeconds || 0),
+                duration: formatDuration(Number(row.durationSeconds)),
+                status: canReviewAnswers ? row.status : 'Chờ phản hồi',
+                canReviewAnswers,
+                feedbackStatus: feedbackGate.feedbackStatus,
+            };
+        });
+        const releasedAttempts = attempts.filter((attempt) => attempt.canReviewAnswers);
+        const averageScore = releasedAttempts.length
+            ? Math.round(releasedAttempts.reduce((sum, attempt) => sum + Number(attempt.score || 0), 0) / releasedAttempts.length)
+            : 0;
+        const bestScore = releasedAttempts.length
+            ? Math.max(...releasedAttempts.map((attempt) => Number(attempt.score || 0)))
+            : 0;
 
         res.json({
             success: true,
             data: attempts,
             stats: {
-                totalAttempts: Number(statsRows[0][0]?.totalAttempts || 0),
-                passedAttempts: Number(statsRows[0][0]?.passedAttempts || 0),
-                averageScore: Number(statsRows[0][0]?.averageScore || 0),
-                bestScore: Number(statsRows[0][0]?.bestScore || 0),
+                totalAttempts: attempts.length,
+                passedAttempts: releasedAttempts.filter((attempt) => attempt.status === 'Đạt').length,
+                averageScore,
+                bestScore,
+                pendingFeedbackAttempts: attempts.filter((attempt) => !attempt.canReviewAnswers).length,
             },
         });
     } catch (error) {
@@ -991,13 +1553,22 @@ exports.startQuiz = async (req, res, next) => {
 
         // Validate quiz exists and is published
         const [quizRows] = await db.query(
-            `SELECT q.id, q.duration, q.question_count FROM quizzes q WHERE q.id = ? AND q.status = 'published' LIMIT 1`,
+            `SELECT q.id, q.duration, q.question_count, q.join_code,
+                    q.join_enabled, q.access_type, q.quiz_type
+             FROM quizzes q
+             WHERE q.id = ? AND q.status = 'published'
+             LIMIT 1`,
             [quizId]
         );
         if (!quizRows.length) {
             return res.status(404).json({ message: 'Bài thi không tồn tại hoặc chưa được công khai.' });
         }
         const quiz = quizRows[0];
+
+        const participant = await getParticipant(quizId, studentId);
+        if (!canStartQuizByAccess(quiz, participant)) {
+            return res.status(403).json({ message: 'Bạn cần tham gia bài kiểm tra bằng mã/link trước khi bắt đầu.' });
+        }
 
         // Check max attempts
         const [settingsRows] = await db.query(
@@ -1039,6 +1610,16 @@ exports.startQuiz = async (req, res, next) => {
                 [studentId, quizId, quiz.question_count]
             );
             attemptId = result.insertId;
+        }
+
+        if (participant) {
+            await db.query(
+                `UPDATE quiz_participants
+                 SET status = CASE WHEN status = 'submitted' THEN status ELSE 'in_progress' END,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE quiz_id = ? AND student_id = ?`,
+                [quizId, studentId]
+            );
         }
 
         await safeEnsureExamSession(attemptId);
@@ -1125,6 +1706,14 @@ exports.submitQuiz = async (req, res, next) => {
         const passingScore = Number(quizRows[0]?.passing_score || 60);
         const totalQuestions = Number(quizRows[0]?.question_count || 0);
         const durationSeconds = Number(quizRows[0]?.duration || 0) * 60;
+        const [settingsRows] = await db.query(
+            `SELECT show_result_after, show_explanation, close_at
+             FROM quiz_settings
+             WHERE quiz_id = ?
+             LIMIT 1`,
+            [quizId]
+        );
+        const feedbackGate = buildFeedbackGate(settingsRows[0] || {});
 
         // Enforce time limit (with 30s grace period for network delays)
         if (durationSeconds > 0 && timeTakenSeconds > durationSeconds + 30) {
@@ -1172,6 +1761,13 @@ exports.submitQuiz = async (req, res, next) => {
             [scorePercent, totalQuestions, correctCount, timeTakenSeconds, result, attemptId]
         );
 
+        await db.query(
+            `UPDATE quiz_participants
+             SET status = 'submitted', updated_at = CURRENT_TIMESTAMP
+             WHERE quiz_id = ? AND student_id = ?`,
+            [quizId, studentId]
+        );
+
         if (quizRows[0]?.created_by) {
             await safeCreateNotification(quizRows[0].created_by, {
                 title: 'Học viên vừa nộp bài',
@@ -1184,12 +1780,15 @@ exports.submitQuiz = async (req, res, next) => {
         res.json({
             success: true,
             attemptId,
-            score: scorePercent,
-            correctAnswers: correctCount,
+            score: feedbackGate.canReviewAnswers ? scorePercent : null,
+            correctAnswers: feedbackGate.canReviewAnswers ? correctCount : null,
             totalQuestions,
             timeTakenSeconds,
-            result,
-            passingScore,
+            result: feedbackGate.canReviewAnswers ? result : null,
+            passingScore: feedbackGate.canReviewAnswers ? passingScore : null,
+            canReviewAnswers: feedbackGate.canReviewAnswers,
+            feedbackStatus: feedbackGate.feedbackStatus,
+            feedbackMessage: feedbackGate.feedbackMessage,
         });
     } catch (error) {
         next(error);
@@ -1349,7 +1948,7 @@ exports.logQuizSecurityEvent = async (req, res, next) => {
     }
 };
 
-// ─── Review Attempt (show answers + correct answers) ─
+// ─── Review Attempt (respect feedback visibility) ─
 exports.reviewAttempt = async (req, res, next) => {
     try {
         const studentId = await getStudentId(req);
@@ -1370,9 +1969,26 @@ exports.reviewAttempt = async (req, res, next) => {
 
         const attempt = attemptRows[0];
 
-        // Check if teacher allows showing results
-        const [settingsRows] = await db.query('SELECT show_explanation FROM quiz_settings WHERE quiz_id = ?', [attempt.quiz_id]);
-        const showExplanation = settingsRows[0]?.show_explanation !== undefined ? !!settingsRows[0].show_explanation : true;
+        const [settingsRows] = await db.query(
+            `SELECT show_result_after, show_explanation, close_at
+             FROM quiz_settings
+             WHERE quiz_id = ?
+             LIMIT 1`,
+            [attempt.quiz_id]
+        );
+        const feedbackGate = buildFeedbackGate(settingsRows[0] || {});
+
+        if (!feedbackGate.canReviewAnswers) {
+            return res.json({
+                success: true,
+                canReviewAnswers: false,
+                feedbackStatus: feedbackGate.feedbackStatus,
+                message: feedbackGate.feedbackMessage,
+                attempt: buildStudentAttemptPayload(attempt, feedbackGate),
+                questions: [],
+                leaderboard: [],
+            });
+        }
 
         // Get questions with student answers and correct answers
         const [questions] = await db.query(
@@ -1393,7 +2009,6 @@ exports.reviewAttempt = async (req, res, next) => {
                 [question.id]
             );
             question.options = options;
-            if (!showExplanation) question.explanation = null;
         }
 
         // Get leaderboard for this quiz (top 10)
@@ -1410,17 +2025,10 @@ exports.reviewAttempt = async (req, res, next) => {
 
         res.json({
             success: true,
-            attempt: {
-                id: attempt.id,
-                quizTitle: attempt.quizTitle,
-                score: Number(attempt.score),
-                correctAnswers: Number(attempt.correct_answers),
-                totalQuestions: Number(attempt.total_questions),
-                timeTakenSeconds: Number(attempt.time_taken_seconds),
-                result: attempt.result,
-                passingScore: Number(attempt.passing_score),
-                submittedAt: attempt.submitted_at,
-            },
+            canReviewAnswers: true,
+            feedbackStatus: feedbackGate.feedbackStatus,
+            message: feedbackGate.feedbackMessage,
+            attempt: buildStudentAttemptPayload(attempt, feedbackGate, true),
             questions,
             leaderboard: leaderboard.map(l => ({
                 ...l,

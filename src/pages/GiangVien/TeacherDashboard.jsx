@@ -1,7 +1,8 @@
 import Joi from 'joi';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, BarChart3, ClipboardList, Copy, Eye, FileSpreadsheet, Loader2, Search, ShieldAlert, Sparkles, Target, TrendingUp, UploadCloud, Users, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Check, ClipboardList, Clock3, Copy, Download, Edit3, Eye, FileSpreadsheet, Link2, Loader2, Power, Search, Share2, ShieldAlert, Sparkles, Target, Trash2, TrendingUp, UploadCloud, Users, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toBackendUrl } from '../../services/apiConfig';
@@ -35,6 +36,43 @@ const securityEventLabel = {
     window_blur: 'Rời cửa sổ',
     window_focus: 'Quay lại cửa sổ',
 };
+
+const AVATAR_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_AVATAR_UPLOAD_SIZE = 2 * 1024 * 1024;
+const PASSWORD_STRENGTH_LABELS = ['Chưa nhập', 'Rất yếu', 'Yếu', 'Trung bình', 'Mạnh', 'Rất mạnh'];
+const PASSWORD_STRENGTH_COLORS = ['#cbd5e1', '#ef4444', '#f97316', '#eab308', '#22c55e', '#15803d'];
+
+function getPasswordStrength(password = '') {
+    if (!password) {
+        return {
+            score: 0,
+            label: PASSWORD_STRENGTH_LABELS[0],
+            color: PASSWORD_STRENGTH_COLORS[0],
+            percent: 0,
+            hint: 'Nhập mật khẩu mới để xem độ mạnh.',
+        };
+    }
+
+    let score = 0;
+    if (password.length >= 6) score += 1;
+    if (password.length >= 10) score += 1;
+    if (/[A-Z]/.test(password)) score += 1;
+    if (/[0-9]/.test(password)) score += 1;
+    if (/[^A-Za-z0-9]/.test(password)) score += 1;
+    score = Math.max(1, score);
+
+    const hint = score >= 4
+        ? 'Mật khẩu đủ tốt để sử dụng.'
+        : 'Nên có ít nhất 10 ký tự, chữ hoa, số và ký tự đặc biệt.';
+
+    return {
+        score,
+        label: PASSWORD_STRENGTH_LABELS[score],
+        color: PASSWORD_STRENGTH_COLORS[score],
+        percent: score * 20,
+        hint,
+    };
+}
 
 function formatDuration(seconds = 0) {
     const safeSeconds = Math.max(0, Number(seconds) || 0);
@@ -343,7 +381,7 @@ function OverviewPanel({ stats, recentQuizzes, onNavigate }) {
                         ))}
                     </div>
                 </div>
-                
+
                 <div className="teacher-panel" style={{ background: '#2563eb', color: '#fff', border: 'none', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 32 }}>
                     <div>
                         <h3 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 12px', color: '#fff' }}>Ngân hàng đề mẫu</h3>
@@ -436,7 +474,7 @@ function QuestionFormModal({ editData, categories, onClose, onSaved }) {
                             </select>
                         </div>
                     </div>
-                    
+
                     <div className="qform-field" style={{ marginTop: 12 }}>
                         <label>Đáp án * <span style={{ fontWeight: 400, color: '#64748b', fontSize: 12 }}>(Tick vào đáp án đúng)</span></label>
                         {options.map((opt, i) => (
@@ -454,7 +492,7 @@ function QuestionFormModal({ editData, categories, onClose, onSaved }) {
                             <button type="button" onClick={addOption} style={{ marginTop: 8, padding: '10px 16px', background: 'transparent', border: '2px dashed #cbd5e1', borderRadius: 8, color: '#64748b', cursor: 'pointer', fontWeight: 600 }}>+ Thêm đáp án</button>
                         )}
                     </div>
-                    
+
                     <div className="qform-actions">
                         <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Hủy</button>
                         <button type="submit" className="qform-btn qform-btn--save" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu Câu Hỏi'}</button>
@@ -1185,29 +1223,33 @@ function QuestionBankPanel() {
 
     return (
         <div>
-            <div className="teacher-heading">
+            <div className="teacher-heading teacher-heading--question-bank">
                 <div className="teacher-heading-text">
                     <h2>Ngân hàng câu hỏi</h2>
                     <p>Quản lý và tổ chức kho câu hỏi trắc nghiệm của bạn.</p>
                 </div>
                 <input ref={importInputRef} type="file" accept=".csv,.txt,text/csv" onChange={handleImportFile} hidden />
-                <button className="teacher-btn-secondary" onClick={() => setShowAiForm(true)}>
-                    <Sparkles size={16} />
-                    AI sinh câu hỏi
-                </button>
-                <button className="teacher-btn-secondary" onClick={() => importInputRef.current?.click()} disabled={importing}>
-                    {importing ? <Loader2 size={16} className="teacher-spin" /> : <UploadCloud size={16} />}
-                    Import CSV
-                </button>
-                <button className="teacher-btn-secondary" onClick={() => setShowCategoryForm(true)}>
-                    + Danh mục cá nhân
-                </button>
-                <button className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
-                    + Thêm Câu Hỏi
-                </button>
+                <div className="teacher-question-actions">
+                    <div className="teacher-question-actions__secondary">
+                        <button className="teacher-btn-secondary" onClick={() => setShowAiForm(true)}>
+                            <Sparkles size={16} />
+                            AI sinh câu hỏi
+                        </button>
+                        <button className="teacher-btn-secondary" onClick={() => importInputRef.current?.click()} disabled={importing}>
+                            {importing ? <Loader2 size={16} className="teacher-spin" /> : <UploadCloud size={16} />}
+                            Import CSV
+                        </button>
+                        <button className="teacher-btn-secondary" onClick={() => setShowCategoryForm(true)}>
+                            + Danh mục cá nhân
+                        </button>
+                    </div>
+                    <button className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
+                        + Thêm Câu Hỏi
+                    </button>
+                </div>
             </div>
 
-            <div className="teacher-stats" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 24 }}>
+            <div className="teacher-stats teacher-stats--question-bank">
                 <div className="teacher-stat-card">
                     <div className="teacher-stat-card__info">
                         <div className="teacher-stat-card__label">TỔNG SỐ CÂU HỎI</div>
@@ -1231,10 +1273,10 @@ function QuestionBankPanel() {
                 </div>
             </div>
 
-            <div className="qbank-filters">
+            <div className="qbank-filters qbank-filters--compact">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-                <span style={{ fontSize: 14, fontWeight: 600, color: '#334155' }}>Bộ lọc</span>
-                <div className="qbank-search" style={{ marginLeft: 'auto', flex: 0, minWidth: 250 }}>
+                <span className="qbank-filters__label">Bộ lọc</span>
+                <div className="qbank-search qbank-search--question">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" /></svg>
                     <input type="search" placeholder="Tìm kiếm câu hỏi..." value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} />
                 </div>
@@ -1343,7 +1385,7 @@ function QuizFormModal({ editData, categories, onClose, onSaved }) {
         passing_score: editData?.passing_score || 60,
         status: editData?.status || 'draft',
     });
-    
+
     // Settings state
     const initialSettings = editData?.settings || {};
     const [settings, setSettings] = useState({
@@ -1364,7 +1406,7 @@ function QuizFormModal({ editData, categories, onClose, onSaved }) {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!form.title.trim()) { toast.error('Tên bài thi không được để trống.'); return; }
-        
+
         const payload = { ...form, settings };
 
         setSaving(true);
@@ -1431,7 +1473,7 @@ function QuizFormModal({ editData, categories, onClose, onSaved }) {
                             <input type="number" name="passing_score" value={form.passing_score} onChange={handleChange} min="1" max="100" />
                         </div>
                     </div>
-                    
+
                     <div style={{ marginTop: 24, borderTop: '1px solid #e2e8f0', paddingTop: 20 }}>
                         <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1e293b', marginBottom: 16 }}>⚙️ Cài đặt bài thi</h3>
                         <div className="qform-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
@@ -1565,6 +1607,203 @@ function QuizQuestionsModal({ quiz, onClose }) {
     );
 }
 
+function ShareQuizModal({ quiz, onClose, onChanged }) {
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [copied, setCopied] = useState('');
+    const copyTimerRef = useRef(null);
+
+    const loadJoinCode = useCallback(() => {
+        setLoading(true);
+        api.getQuizJoinCode(quiz.id)
+            .then((res) => setData(res.data))
+            .catch((error) => toast.error(error.message))
+            .finally(() => setLoading(false));
+    }, [quiz.id]);
+
+    useEffect(() => {
+        loadJoinCode();
+    }, [loadJoinCode]);
+
+    useEffect(() => () => {
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    }, []);
+
+    const copyValue = async (value, label, key) => {
+        if (!value) return;
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopied(key);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopied(''), 1600);
+            toast.success(`Đã copy ${label}.`);
+        } catch {
+            toast.error(`Không thể copy ${label}.`);
+        }
+    };
+
+    const downloadQr = () => {
+        if (!data?.joinCode) return;
+        const canvas = document.getElementById(`join-qr-${data.joinCode}`);
+        if (!canvas) {
+            toast.error('Không thể tải QR lúc này.');
+            return;
+        }
+        const link = document.createElement('a');
+        link.download = `ezquizzz-quiz-${data.joinCode}-qr.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    };
+
+    const enableCode = async () => {
+        setSaving(true);
+        try {
+            const res = await api.enableQuizJoinCode(quiz.id);
+            setData(res.data);
+            onChanged?.();
+            toast.success(res.message || 'Đã bật mã tham gia.');
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const disableCode = async () => {
+        if (!window.confirm('Tắt mã tham gia? Học viên mới sẽ không thể join bằng mã/link này.')) return;
+        setSaving(true);
+        try {
+            const res = await api.disableQuizJoinCode(quiz.id);
+            setData(res.data);
+            onChanged?.();
+            toast.success(res.message || 'Đã tắt mã tham gia.');
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const hasCode = !!data?.joinCode;
+    const joinDisabled = hasCode && !data?.joinEnabled;
+
+    return (
+        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="teacher-share-modal">
+                <div className="qform-modal__head">
+                    <div>
+                        <h2>Mã tham gia</h2>
+                        <p>Học viên có thể nhập mã, mở link hoặc quét QR để tham gia: {quiz.title}</p>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Đóng"><X size={19} /></button>
+                </div>
+
+                <div className="teacher-share-modal__body">
+                    {loading ? (
+                        <TeacherState icon={Loader2} title="Đang tải mã tham gia..." spinning />
+                    ) : !hasCode ? (
+                        <div className="teacher-share-empty">
+                            <Share2 size={28} />
+                            <strong>Chưa có mã tham gia</strong>
+                            <span>Tạo mã để học viên có thể join bài kiểm tra bằng code hoặc link.</span>
+                            <button type="button" onClick={enableCode} disabled={saving}>
+                                {saving ? <Loader2 className="teacher-spin" size={15} /> : <Share2 size={15} />}
+                                Tạo mã tham gia
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="teacher-share-topline">
+                                <span className={`teacher-share-badge ${data.joinEnabled ? 'is-on' : 'is-off'}`}>
+                                    {data.joinEnabled ? 'Mã đang bật' : 'Mã đã tắt'}
+                                </span>
+                                <span className="teacher-share-topline__hint">
+                                    {data.joinEnabled ? 'Link và QR đang sẵn sàng cho học viên.' : 'Link và QR vẫn hiển thị nhưng học viên mới không thể tham gia.'}
+                                </span>
+                            </div>
+
+                            <div className="teacher-share-layout">
+                                <div className="teacher-share-left">
+                                    <section className="teacher-share-code">
+                                        <span>Mã tham gia</span>
+                                        <strong>{data.joinCode}</strong>
+                                        <button
+                                            type="button"
+                                            className={copied === 'code' ? 'is-copied' : ''}
+                                            onClick={() => copyValue(data.joinCode, 'mã tham gia', 'code')}
+                                        >
+                                            {copied === 'code' ? <Check size={15} /> : <Copy size={15} />}
+                                            {copied === 'code' ? 'Đã copy' : 'Copy mã'}
+                                        </button>
+                                    </section>
+
+                                    <section className="teacher-share-link">
+                                        <div>
+                                            <span>Link tham gia</span>
+                                            <small>{data.joinLink || 'Chưa có link tham gia'}</small>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className={copied === 'link' ? 'is-copied' : ''}
+                                            onClick={() => copyValue(data.joinLink, 'link tham gia', 'link')}
+                                            disabled={!data.joinLink}
+                                        >
+                                            {copied === 'link' ? <Check size={15} /> : <Link2 size={15} />}
+                                            {copied === 'link' ? 'Đã copy' : 'Copy link'}
+                                        </button>
+                                    </section>
+
+                                    <p className="teacher-share-note">
+                                        QR chỉ chứa link tham gia. Không có dữ liệu nhạy cảm hoặc đáp án trong mã QR.
+                                    </p>
+                                </div>
+
+                                <aside className={`teacher-share-qr ${joinDisabled ? 'is-disabled' : ''}`}>
+                                    <div className="teacher-share-qr__frame">
+                                        {data.joinLink ? (
+                                            <QRCodeCanvas
+                                                id={`join-qr-${data.joinCode}`}
+                                                value={data.joinLink}
+                                                size={172}
+                                                level="M"
+                                                includeMargin
+                                            />
+                                        ) : (
+                                            <div className="teacher-share-qr__empty">Chưa có link</div>
+                                        )}
+                                    </div>
+                                    <strong>Quét QR để mở trang tham gia</strong>
+                                    <p>Học viên có thể quét QR để mở trang tham gia bài kiểm tra.</p>
+                                    <button type="button" onClick={downloadQr} disabled={!data.joinLink}>
+                                        <Download size={15} />
+                                        Tải QR
+                                    </button>
+                                    {joinDisabled && <span className="teacher-share-qr__disabled">Mã đã tắt</span>}
+                                </aside>
+                            </div>
+
+                            <div className="teacher-share-actions">
+                                {data.joinEnabled ? (
+                                    <button type="button" className="is-danger" onClick={disableCode} disabled={saving}>
+                                        {saving ? <Loader2 className="teacher-spin" size={15} /> : <Power size={15} />}
+                                        Tắt mã
+                                    </button>
+                                ) : (
+                                    <button type="button" onClick={enableCode} disabled={saving}>
+                                        {saving ? <Loader2 className="teacher-spin" size={15} /> : <Share2 size={15} />}
+                                        Bật lại mã
+                                    </button>
+                                )}
+                            </div>
+                        </>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 /* ════════════════ QUIZ PANEL ════════════════ */
 function QuizPanel() {
     const [quizzes, setQuizzes] = useState([]);
@@ -1572,11 +1811,13 @@ function QuizPanel() {
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    
+
     // Modals state
     const [showForm, setShowForm] = useState(false);
     const [editData, setEditData] = useState(null);
     const [wizardStep, setWizardStep] = useState(0);
+    const [shareQuiz, setShareQuiz] = useState(null);
+    const [savingPracticeId, setSavingPracticeId] = useState(null);
 
     const loadData = useCallback(async (page = 1) => {
         setLoading(true);
@@ -1607,6 +1848,27 @@ function QuizPanel() {
         } catch (e) { toast.error(e.message); }
     };
 
+    const togglePracticeVisibility = async (quiz) => {
+        const isPublicPractice = quiz.quiz_type === 'practice' && quiz.access_type === 'public';
+        const confirmMessage = isPublicPractice
+            ? 'Gỡ quiz này khỏi thư viện ôn tập công khai?'
+            : 'Công khai quiz này vào thư viện ôn tập miễn phí?';
+        if (!window.confirm(confirmMessage)) return;
+
+        setSavingPracticeId(quiz.id);
+        try {
+            const res = isPublicPractice
+                ? await api.unpublishPracticeQuiz(quiz.id)
+                : await api.publishPracticeQuiz(quiz.id);
+            toast.success(res.message || (isPublicPractice ? 'Đã gỡ khỏi thư viện ôn tập.' : 'Đã công khai quiz ôn tập.'));
+            loadData(pagination.page);
+        } catch (e) {
+            toast.error(e.message);
+        } finally {
+            setSavingPracticeId(null);
+        }
+    };
+
     return (
         <div>
             <div className="teacher-heading">
@@ -1619,15 +1881,15 @@ function QuizPanel() {
                 </button>
             </div>
 
-            <div className="qbank-table-container">
-                <table className="qbank-table">
+            <div className="qbank-table-container qbank-table-container--quizzes">
+                <table className="qbank-table qbank-table--quizzes">
                     <thead>
                         <tr>
                             <th>Tên bài thi</th>
                             <th>Trạng thái</th>
-                            <th>Thông tin</th>
+                            <th>Thời gian</th>
                             <th>Câu hỏi</th>
-                            <th>Thao tác</th>
+                            <th className="quiz-actions-col">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1638,39 +1900,74 @@ function QuizPanel() {
                         ) : quizzes.length === 0 ? (
                             <tr><td colSpan="5"><TeacherState icon={ClipboardList} title="Chưa có bài thi nào" description="Tạo bài thi mới bằng wizard để bắt đầu." /></td></tr>
                         ) : (
-                            quizzes.map((q) => (
-                                <tr key={q.id}>
-                                    <td>
-                                        <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 15, marginBottom: 4 }}>{q.title}</div>
-                                        <div style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Danh mục: {q.categoryName}</div>
-                                    </td>
-                                    <td>
-                                        <span className={`teacher-status teacher-status--${q.status}`}>
-                                            {q.status === 'published' ? 'Đang mở' : q.status === 'draft' ? 'Nháp' : 'Đã đóng'}
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <div style={{ fontSize: 13, color: '#475569', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                            <span>⏱ {q.duration} phút</span>
-                                            <span>🎯 Đỗ: {q.passing_score}%</span>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <div style={{ fontSize: 14, fontWeight: 700, color: '#2563eb' }}>{q.question_count} câu</div>
-                                    </td>
-                                    <td>
-                                        <div className="qbank-actions">
-                                            <button onClick={() => { setEditData(q); setWizardStep(1); setShowForm(true); }} style={{ color: '#059669' }}>Soạn câu hỏi</button>
-                                            <button onClick={() => { setEditData(q); setWizardStep(3); setShowForm(true); }}>
-                                                <Eye size={13} />
-                                                Preview
-                                            </button>
-                                            <button onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}>Sửa</button>
-                                            <button className="is-danger" onClick={() => handleDelete(q.id)}>Xóa</button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))
+                            quizzes.map((q) => {
+                                const isPublicPractice = q.quiz_type === 'practice' && q.access_type === 'public';
+                                const isCodeQuiz = q.access_type === 'code';
+                                const practiceSaving = savingPracticeId === q.id;
+
+                                return (
+                                    <tr key={q.id}>
+                                        <td className="teacher-quiz-main-cell">
+                                            <div className="teacher-quiz-title">{q.title}</div>
+                                            <div className="teacher-quiz-category">Danh mục: {q.categoryName || 'Chưa phân loại'}</div>
+                                            <div className="teacher-quiz-chips">
+                                                {isPublicPractice ? (
+                                                    <span className="teacher-quiz-chip is-practice">Ôn tập công khai</span>
+                                                ) : isCodeQuiz ? (
+                                                    <span className="teacher-quiz-chip is-code">Thi bằng mã</span>
+                                                ) : q.quiz_type === 'practice' ? (
+                                                    <span className="teacher-quiz-chip is-private">Ôn tập riêng tư</span>
+                                                ) : (
+                                                    <span className="teacher-quiz-chip is-private">Bài kiểm tra</span>
+                                                )}
+                                            </div>
+                                            {q.join_code && (
+                                                <div className={`teacher-join-chip ${q.join_enabled ? 'is-on' : 'is-off'}`}>
+                                                    {q.join_enabled ? 'Mã đang bật' : 'Mã đã tắt'} · {q.join_code}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td className="teacher-quiz-status-cell">
+                                            <span className={`teacher-status teacher-status--${q.status}`}>
+                                                {q.status === 'published' ? 'Đang mở' : q.status === 'draft' ? 'Nháp' : 'Đã đóng'}
+                                            </span>
+                                            <small>{Number(q.attempts || 0)} lượt nộp</small>
+                                        </td>
+                                        <td className="teacher-quiz-info-cell">
+                                            <span><Clock3 size={14} /> {q.duration || 0} phút</span>
+                                        </td>
+                                        <td className="teacher-quiz-count-cell">
+                                            <span><ClipboardList size={15} /> {q.question_count || 0}</span>
+                                            <small>câu hỏi</small>
+                                        </td>
+                                        <td className="quiz-actions-col">
+                                            <div className="qbank-actions qbank-actions--quiz">
+                                                <button className="quiz-action quiz-action--primary" onClick={() => setShareQuiz(q)}>
+                                                    <Share2 size={14} />
+                                                    Mã
+                                                </button>
+                                                <button
+                                                    className={`quiz-action quiz-action--practice ${isPublicPractice ? 'is-active' : ''}`}
+                                                    onClick={() => togglePracticeVisibility(q)}
+                                                    disabled={practiceSaving}
+                                                    title={isPublicPractice ? 'Gỡ khỏi thư viện ôn tập' : 'Công khai vào thư viện ôn tập'}
+                                                >
+                                                    {practiceSaving ? <Loader2 className="teacher-spin" size={14} /> : isPublicPractice ? <Power size={14} /> : <Sparkles size={14} />}
+                                                    {isPublicPractice ? 'Tắt' : 'Công khai'}
+                                                </button>
+                                                <button className="quiz-action" onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}>
+                                                    <Edit3 size={14} />
+                                                    Sửa
+                                                </button>
+                                                <button className="quiz-action is-danger" onClick={() => handleDelete(q.id)}>
+                                                    <Trash2 size={14} />
+                                                    Xóa
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })
                         )}
                     </tbody>
                 </table>
@@ -1694,6 +1991,14 @@ function QuizPanel() {
                 />
             )}
 
+            {shareQuiz && (
+                <ShareQuizModal
+                    quiz={shareQuiz}
+                    onClose={() => setShareQuiz(null)}
+                    onChanged={() => loadData(pagination.page)}
+                />
+            )}
+
         </div>
     );
 }
@@ -1704,7 +2009,12 @@ function ProfilePanel() {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    
+    const [avatarPreview, setAvatarPreview] = useState('');
+    const [avatarUploading, setAvatarUploading] = useState(false);
+    const [avatarProgress, setAvatarProgress] = useState(0);
+    const [avatarDragging, setAvatarDragging] = useState(false);
+    const avatarInputRef = useRef(null);
+
     const [form, setForm] = useState({
         name: '',
         phone: '',
@@ -1736,7 +2046,87 @@ function ProfilePanel() {
             .finally(() => setLoading(false));
     }, [user?.isDefaultPassword]);
 
+    useEffect(() => {
+        return () => {
+            if (avatarPreview?.startsWith('blob:')) URL.revokeObjectURL(avatarPreview);
+        };
+    }, [avatarPreview]);
+
+    const passwordStrength = useMemo(() => getPasswordStrength(form.newPassword), [form.newPassword]);
+
     const handleChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
+
+    const handleAvatarFile = async (file) => {
+        if (!file) return;
+
+        if (!AVATAR_UPLOAD_TYPES.includes(file.type)) {
+            toast.error('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.');
+            return;
+        }
+
+        if (file.size > MAX_AVATAR_UPLOAD_SIZE) {
+            toast.error('Dung lượng ảnh tối đa là 2MB.');
+            return;
+        }
+
+        const previewUrl = URL.createObjectURL(file);
+        setAvatarPreview(previewUrl);
+        setAvatarProgress(0);
+        setAvatarUploading(true);
+
+        try {
+            const result = await api.uploadTeacherAvatar(file, setAvatarProgress);
+            const updatedProfile = result.data || result.profile || {
+                ...(profile || {}),
+                avatar: result.avatarUrl,
+                avatarUrl: result.avatarUrl,
+            };
+
+            setProfile(updatedProfile);
+            setAvatarPreview('');
+            setAvatarProgress(100);
+            updateUser({
+                name: updatedProfile.name,
+                avatar: updatedProfile.avatar || updatedProfile.avatarUrl,
+                avatarUrl: updatedProfile.avatarUrl || updatedProfile.avatar,
+                isDefaultPassword: updatedProfile.isDefaultPassword,
+            });
+            toast.success(result.message || 'Cập nhật ảnh đại diện thành công.');
+        } catch (e) {
+            setAvatarPreview('');
+            setAvatarProgress(0);
+            toast.error(e.message || 'Upload ảnh đại diện thất bại.');
+        } finally {
+            setAvatarUploading(false);
+            setAvatarDragging(false);
+        }
+    };
+
+    const handleAvatarSelect = (e) => {
+        handleAvatarFile(e.target.files?.[0]);
+        e.target.value = '';
+    };
+
+    const handleAvatarDragEnter = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setAvatarDragging(true);
+    };
+
+    const handleAvatarDragLeave = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget)) {
+            setAvatarDragging(false);
+        }
+    };
+
+    const handleAvatarDrop = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setAvatarDragging(false);
+        handleAvatarFile(e.dataTransfer.files?.[0]);
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -1769,7 +2159,12 @@ function ProfilePanel() {
             };
             setProfile(updatedProfile);
             toast.success('Đã lưu hồ sơ thành công!');
-            updateUser({ name: updatedProfile.name, isDefaultPassword: updatedProfile.isDefaultPassword });
+            updateUser({
+                name: updatedProfile.name,
+                avatar: updatedProfile.avatar || updatedProfile.avatarUrl,
+                avatarUrl: updatedProfile.avatarUrl || updatedProfile.avatar,
+                isDefaultPassword: updatedProfile.isDefaultPassword,
+            });
             setForm(f => ({
                 ...f,
                 name: updatedProfile.name || '',
@@ -1789,14 +2184,15 @@ function ProfilePanel() {
     if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>Đang tải...</div>;
 
     const getInitials = (name = '') => name.trim().split(/\s+/).slice(-2).map((p) => p[0]).join('').toUpperCase() || 'GV';
-    const avatarSrc = profile?.avatar?.startsWith('/uploads') ? toBackendUrl(profile.avatar) : profile?.avatar;
+    const rawAvatar = avatarPreview || profile?.avatarUrl || profile?.avatar;
+    const avatarSrc = rawAvatar?.startsWith('/uploads') ? toBackendUrl(rawAvatar) : rawAvatar;
+    const liveProfileName = form.name.trim() || profile?.name || user?.name || 'Chưa cập nhật';
 
     return (
         <div>
             <div className="teacher-heading">
                 <div className="teacher-heading-text">
                     <h2>Hồ sơ giảng viên</h2>
-                    <p>Quản lý thông tin cá nhân và cài đặt tài khoản của bạn.</p>
                 </div>
             </div>
 
@@ -1808,64 +2204,129 @@ function ProfilePanel() {
             )}
 
             <div className="teacher-profile-wrap">
-                <div className="tprofile-card">
-                    <div className="tprofile-avatar">
-                        {avatarSrc ? <img src={avatarSrc} alt="Avatar" /> : <span>{getInitials(profile?.name || user?.name)}</span>}
+                <aside className="tprofile-card tprofile-avatar-card">
+                    <div className="tprofile-avatar-shell">
+                        <div className="tprofile-avatar tprofile-avatar--large">
+                            {avatarSrc ? <img src={avatarSrc} alt="Avatar giảng viên" /> : <span>{getInitials(liveProfileName)}</span>}
+                        </div>
+                        <span className="tprofile-avatar-badge">GV</span>
                     </div>
-                    <h3>{profile?.name || user?.name || 'Chưa cập nhật'}</h3>
-                    <p>{profile?.email || user?.email}</p>
-                    <p style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>{profile?.institution || 'Chưa cập nhật trường'}</p>
-                    <span className="teacher-status teacher-status--published">Giảng viên Active</span>
-                </div>
+
+                    <div className="tprofile-avatar-summary">
+                        <h3>{liveProfileName}</h3>
+                        <p>{profile?.email || user?.email}</p>
+                        <span>{profile?.institution || 'Chưa cập nhật đơn vị'}</span>
+                    </div>
+
+                    <div
+                        className={`tprofile-dropzone ${avatarDragging ? 'is-dragging' : ''} ${avatarUploading ? 'is-uploading' : ''}`}
+                        onDragEnter={handleAvatarDragEnter}
+                        onDragOver={handleAvatarDragEnter}
+                        onDragLeave={handleAvatarDragLeave}
+                        onDrop={handleAvatarDrop}
+                    >
+                        <p>Kéo thả avatar vào đây hoặc chọn ảnh</p>
+                        <small>JPG, PNG, WebP tối đa 2MB</small>
+                        <button
+                            type="button"
+                            className="tprofile-upload-btn"
+                            onClick={() => avatarInputRef.current?.click()}
+                            disabled={avatarUploading}
+                        >
+                            {avatarUploading ? 'Đang upload...' : 'Chọn ảnh'}
+                        </button>
+                        <input
+                            ref={avatarInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handleAvatarSelect}
+                            hidden
+                        />
+                    </div>
+
+                    {avatarUploading && (
+                        <div className="tprofile-upload-progress" aria-live="polite">
+                            <div className="tprofile-progress-head">
+                                <span>Tiến trình upload</span>
+                                <strong>{avatarProgress}%</strong>
+                            </div>
+                            <div className="tprofile-progress-track">
+                                <span style={{ width: `${avatarProgress}%` }} />
+                            </div>
+                        </div>
+                    )}
+                </aside>
 
                 <div className="tprofile-form-wrap">
-                    <div className="tprofile-form-head">
-                        <h3>Thông tin cơ bản</h3>
-                        <p>Cập nhật họ tên, liên hệ và giới thiệu.</p>
-                    </div>
                     <form className="tprofile-form" onSubmit={handleSubmit}>
-                        <div className="tprofile-grid">
-                            <div className="tprofile-field">
-                                <label>Họ và tên</label>
-                                <input type="text" name="name" value={form.name} onChange={handleChange} placeholder="VD: Trần Văn A" />
+                        <section className="tprofile-section">
+                            <div className="tprofile-form-head">
+                                <span>Thông tin cá nhân</span>
+                                <h3>Thông tin cơ bản</h3>
                             </div>
-                            <div className="tprofile-field">
-                                <label>Số điện thoại</label>
-                                <input type="text" name="phone" value={form.phone} onChange={handleChange} placeholder="09xxxxxxx" />
-                            </div>
-                            <div className="tprofile-field tprofile-full">
-                                <label>Tiểu sử / Giới thiệu</label>
-                                <textarea name="bio" value={form.bio} onChange={handleChange} rows="3" placeholder="Viết vài dòng giới thiệu về bạn..."></textarea>
-                            </div>
-                        </div>
-                        
-                        <div className="tprofile-form-head" style={{ padding: '24px 0', borderTop: '1px solid #f1f5f9', marginTop: 32 }}>
-                            <h3>Bảo mật</h3>
-                            <p>Thay đổi mật khẩu đăng nhập của bạn.</p>
-                        </div>
-                        <div className="tprofile-grid">
-                            <div className="tprofile-field tprofile-full">
-                                <label>Mật khẩu hiện tại</label>
-                                <input
-                                    type="password"
-                                    name="password"
-                                    value={form.password}
-                                    onChange={handleChange}
-                                    placeholder={profile?.isDefaultPassword ? 'Sử dụng mật khẩu mặc định' : 'Nhập để xác thực đổi mật khẩu...'}
-                                    disabled={profile?.isDefaultPassword}
-                                />
-                            </div>
-                            <div className="tprofile-field">
-                                <label>Mật khẩu mới</label>
-                                <input type="password" name="newPassword" value={form.newPassword} onChange={handleChange} placeholder="Nhập mật khẩu mới..." />
-                            </div>
-                            <div className="tprofile-field">
-                                <label>Xác nhận mật khẩu</label>
-                                <input type="password" name="confirmPassword" value={form.confirmPassword} onChange={handleChange} placeholder="Nhập lại mật khẩu mới..." />
-                            </div>
-                        </div>
 
-                        <div style={{ marginTop: 32, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+                            <div className="tprofile-grid">
+                                <div className="tprofile-field">
+                                    <label>Họ và tên</label>
+                                    <input type="text" name="name" value={form.name} onChange={handleChange} placeholder="VD: Trần Văn A" />
+                                </div>
+                                <div className="tprofile-field">
+                                    <label>Số điện thoại</label>
+                                    <input type="text" name="phone" value={form.phone} onChange={handleChange} placeholder="09xxxxxxxx" />
+                                </div>
+                                <div className="tprofile-field tprofile-full">
+                                    <label>Tiểu sử / Giới thiệu</label>
+                                    <textarea name="bio" value={form.bio} onChange={handleChange} rows="3" placeholder="Viết vài dòng giới thiệu về chuyên môn, học phần phụ trách..."></textarea>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section className="tprofile-section tprofile-section--security">
+                            <div className="tprofile-form-head">
+                                <span>Bảo mật</span>
+                                <h3>Đổi mật khẩu</h3>
+                            </div>
+
+                            <div className="tprofile-grid">
+                                <div className="tprofile-field tprofile-full">
+                                    <label>Mật khẩu hiện tại</label>
+                                    <input
+                                        type="password"
+                                        name="password"
+                                        value={form.password}
+                                        onChange={handleChange}
+                                        placeholder={profile?.isDefaultPassword ? 'Sử dụng mật khẩu mặc định' : 'Nhập để xác thực đổi mật khẩu...'}
+                                        disabled={profile?.isDefaultPassword}
+                                    />
+                                </div>
+                                <div className="tprofile-field">
+                                    <label>Mật khẩu mới</label>
+                                    <input type="password" name="newPassword" value={form.newPassword} onChange={handleChange} placeholder="Nhập mật khẩu mới..." />
+                                </div>
+                                <div className="tprofile-field">
+                                    <label>Xác nhận mật khẩu</label>
+                                    <input type="password" name="confirmPassword" value={form.confirmPassword} onChange={handleChange} placeholder="Nhập lại mật khẩu mới..." />
+                                </div>
+                            </div>
+
+                            {form.newPassword && (
+                                <div className={`tprofile-strength tprofile-strength--${passwordStrength.score}`}>
+                                    <div className="tprofile-strength-head">
+                                        <strong style={{ color: passwordStrength.color }}>{passwordStrength.label}</strong>
+                                    </div>
+                                    <div className="tprofile-strength-bars">
+                                        {[1, 2, 3, 4, 5].map((level) => (
+                                            <span
+                                                key={level}
+                                                style={{ background: level <= passwordStrength.score ? passwordStrength.color : '#e2e8f0' }}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </section>
+
+                        <div className="tprofile-actions">
                             <button type="submit" className="qform-btn qform-btn--save" disabled={saving}>
                                 {saving ? 'Đang lưu...' : 'Lưu hồ sơ'}
                             </button>
@@ -2055,6 +2516,7 @@ function ReportPanel() {
     const [securityKeyword, setSecurityKeyword] = useState('');
     const [securityDetail, setSecurityDetail] = useState(null);
     const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
+    const [releasingResults, setReleasingResults] = useState(false);
 
     const reportSummary = useMemo(() => {
         const attemptsCount = reports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
@@ -2115,6 +2577,28 @@ function ReportPanel() {
             .finally(() => setLoadingSecurityDetail(false));
     };
 
+    const releaseSelectedResults = async () => {
+        if (!selectedQuiz?.id) return;
+        setReleasingResults(true);
+        try {
+            const res = await api.releaseQuizResults(selectedQuiz.id);
+            toast.success(res.message || 'Đã trả điểm và mở đáp án cho học viên.');
+            const releasedPatch = {
+                results_released: 1,
+                show_explanation: 1,
+                show_result_after: 'immediately',
+            };
+            setSelectedQuiz((current) => current ? { ...current, ...releasedPatch } : current);
+            setReports((current) => current.map((item) => (
+                String(item.id) === String(selectedQuiz.id) ? { ...item, ...releasedPatch } : item
+            )));
+        } catch (error) {
+            toast.error(error.message);
+        } finally {
+            setReleasingResults(false);
+        }
+    };
+
     if (loading) return <TeacherState icon={Loader2} title="Đang tải báo cáo..." spinning />;
 
     if (selectedQuiz) {
@@ -2125,6 +2609,10 @@ function ReportPanel() {
         const passRate = attempts.length
             ? Math.round((attempts.filter((attempt) => attempt.result === 'passed').length / attempts.length) * 100)
             : 0;
+        const totalAttemptsForQuiz = Number(selectedQuiz.total_attempts || attempts.length || 0);
+        const resultsReleased = selectedQuiz.results_released === true
+            || selectedQuiz.results_released === 1
+            || selectedQuiz.results_released === '1';
 
         return (
             <div>
@@ -2133,9 +2621,20 @@ function ReportPanel() {
                         <h2>Chi tiết bài thi: {selectedQuiz.title}</h2>
                         <p>Xem danh sách kết quả học viên đã thi.</p>
                     </div>
-                    <button onClick={() => setSelectedQuiz(null)} className="qbank-header-btn" style={{ background: '#f1f5f9', color: '#0f172a' }}>
-                        ⬅ Quay lại
-                    </button>
+                    <div className="teacher-heading-actions">
+                        <button
+                            type="button"
+                            className={`teacher-release-button ${resultsReleased ? 'is-released' : ''}`}
+                            onClick={releaseSelectedResults}
+                            disabled={releasingResults || resultsReleased || totalAttemptsForQuiz === 0}
+                        >
+                            {releasingResults ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
+                            {resultsReleased ? 'Đã trả điểm' : totalAttemptsForQuiz === 0 ? 'Chưa có lượt nộp' : 'Trả điểm & đáp án'}
+                        </button>
+                        <button type="button" onClick={() => setSelectedQuiz(null)} className="teacher-report-back-button">
+                            ← Quay lại
+                        </button>
+                    </div>
                 </div>
 
                 <div className="teacher-insight-grid">
@@ -2165,71 +2664,71 @@ function ReportPanel() {
                         Chống gian lận
                     </button>
                 </div>
-                
-                {reportView === 'results' ? (
-                <div className="teacher-report-detail">
-                    <div className="qbank-table-container">
-                    {loadingAttempts ? (
-                        <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
-                    ) : (
-                        <table className="qbank-table">
-                            <thead>
-                                <tr>
-                                    <th>Học viên</th>
-                                    <th>Email</th>
-                                    <th>Điểm số</th>
-                                    <th>Thời gian</th>
-                                    <th>Kết quả</th>
-                                    <th>Vi phạm</th>
-                                    <th>Nộp bài lúc</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {attempts.map(a => (
-                                    <tr key={a.id}>
-                                        <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
-                                        <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
-                                        <td style={{ fontWeight: 'bold', color: '#0f172a' }}>{a.score}%</td>
-                                        <td style={{ fontSize: 13, color: '#64748b' }}>{Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s</td>
-                                        <td>
-                                            <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
-                                                {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
-                                            </span>
-                                        </td>
-                                        <td><ViolationBadge level={a.violation_level} /></td>
-                                        <td style={{ fontSize: 13, color: '#64748b' }}>{new Date(a.submitted_at).toLocaleString('vi-VN')}</td>
-                                    </tr>
-                                ))}
-                                {attempts.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: 20 }}>Chưa có học viên nào nộp bài.</td></tr>}
-                            </tbody>
-                        </table>
-                    )}
-                    </div>
 
-                    <div className="teacher-panel teacher-question-insights">
-                        <div className="teacher-panel__head">
-                            <h3>Câu sai nhiều nhất</h3>
+                {reportView === 'results' ? (
+                    <div className="teacher-report-detail">
+                        <div className="qbank-table-container teacher-attempts-table-wrap">
+                            {loadingAttempts ? (
+                                <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
+                            ) : (
+                                <table className="qbank-table teacher-attempts-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Học viên</th>
+                                            <th>Email</th>
+                                            <th>Điểm số</th>
+                                            <th>Thời gian</th>
+                                            <th>Kết quả</th>
+                                            <th>Vi phạm</th>
+                                            <th className="teacher-attempts-table__submitted">Nộp bài lúc</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {attempts.map(a => (
+                                            <tr key={a.id}>
+                                                <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
+                                                <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
+                                                <td style={{ fontWeight: 'bold', color: '#0f172a' }}>{a.score}%</td>
+                                                <td style={{ fontSize: 13, color: '#64748b' }}>{Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s</td>
+                                                <td>
+                                                    <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
+                                                        {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
+                                                    </span>
+                                                </td>
+                                                <td><ViolationBadge level={a.violation_level} /></td>
+                                                <td className="teacher-attempts-table__submitted">{formatDateTime(a.submitted_at)}</td>
+                                            </tr>
+                                        ))}
+                                        {attempts.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: 20 }}>Chưa có học viên nào nộp bài.</td></tr>}
+                                    </tbody>
+                                </table>
+                            )}
                         </div>
-                        {loadingQuestionStats ? (
-                            <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
-                        ) : questionStats.length === 0 ? (
-                            <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
-                        ) : (
-                            <div className="teacher-wrong-list">
-                                {questionStats.map((question, index) => (
-                                    <div key={question.id}>
-                                        <span>{index + 1}</span>
-                                        <div>
-                                            <strong>{question.content}</strong>
-                                            <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
-                                        </div>
-                                        <b>{question.wrong_rate}%</b>
-                                    </div>
-                                ))}
+
+                        <div className="teacher-panel teacher-question-insights">
+                            <div className="teacher-panel__head">
+                                <h3>Câu sai nhiều nhất</h3>
                             </div>
-                        )}
+                            {loadingQuestionStats ? (
+                                <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
+                            ) : questionStats.length === 0 ? (
+                                <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
+                            ) : (
+                                <div className="teacher-wrong-list">
+                                    {questionStats.map((question, index) => (
+                                        <div key={question.id}>
+                                            <span>{index + 1}</span>
+                                            <div>
+                                                <strong>{question.content}</strong>
+                                                <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
+                                            </div>
+                                            <b>{question.wrong_rate}%</b>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
                     </div>
-                </div>
                 ) : (
                     <SecurityReportSection
                         report={securityReport}
@@ -2316,7 +2815,7 @@ function ReportPanel() {
                                         </div>
                                     </td>
                                     <td style={{ textAlign: 'right' }}>
-                                        <button 
+                                        <button
                                             onClick={() => { setSelectedQuiz(r); loadAttempts(r.id); }}
                                             style={{ padding: '6px 12px', background: '#eff6ff', color: '#2563eb', borderRadius: 6, fontSize: 13, fontWeight: 600, border: 'none', cursor: 'pointer' }}>
                                             Xem chi tiết ➡
@@ -2360,17 +2859,31 @@ export default function TeacherDashboard() {
     return (
         <main className="teacher-dashboard">
             <div className="teacher-shell">
-                
+
                 {/* SIDEBAR */}
                 <aside className="teacher-sidebar">
-                    <nav className="teacher-sidebar__nav">
+                    <div className="teacher-brand">
+                        <div className="teacher-brand__eyebrow">
+                            <ShieldAlert size={14} />
+                            Teacher Portal
+                        </div>
+                        <h1>EZQuizzz Giảng viên</h1>
+                        <p>Quản lý ngân hàng câu hỏi, bài thi và báo cáo học viên.</p>
+                    </div>
+                    <nav className="teacher-sidebar__nav" aria-label="Teacher portal">
                         {tabs.map((tab) => (
                             <button key={tab.id} className={activeTab === tab.id ? 'is-active' : ''} onClick={() => setActiveTab(tab.id)}>
-                                <NavIcon d={tab.icon} />
-                                {tab.label}
+                                <span className="teacher-sidebar__nav-label">
+                                    <NavIcon d={tab.icon} />
+                                    {tab.label}
+                                </span>
                             </button>
                         ))}
                     </nav>
+                    <div className="teacher-sidebar__foot">
+                        <strong>{user?.name || 'Giảng viên'}</strong>
+                        <span>Tài khoản giảng viên</span>
+                    </div>
                 </aside>
 
                 {/* MAIN CONTENT WRAPPER */}

@@ -52,7 +52,6 @@ const tabs = [
 const myQuizFilters = [
     { value: 'all', label: 'Tất cả' },
     { value: 'joined', label: 'Chưa làm' },
-    { value: 'in_progress', label: 'Đang làm' },
     { value: 'submitted', label: 'Đã nộp' },
 ];
 
@@ -224,11 +223,16 @@ function DashboardShell({ user, activeTab, onTabChange, children }) {
 
 function JoinCodeCard({ joinCode, setJoinCode, onJoin, loading }) {
     return (
-        <form className="student-join-card" onSubmit={onJoin}>
-            <div>
-                <span className="student-kicker">Tham gia bằng mã</span>
-                <h2>Nhập mã bài kiểm tra</h2>
-                <p>Nhập mã do giảng viên cung cấp để thêm bài vào danh sách của bạn.</p>
+        <form className="student-join-card student-overview-card student-join-card--featured" onSubmit={onJoin}>
+            <div className="student-overview-card__head">
+                <div>
+                    <span className="student-kicker">Tham gia bằng mã</span>
+                    <h2>Nhập mã bài kiểm tra</h2>
+                    <p>Nhập mã do giảng viên cung cấp để thêm bài vào danh sách của bạn.</p>
+                </div>
+                <span className="student-overview-card__icon">
+                    <KeyRound size={18} />
+                </span>
             </div>
             <div className="student-join-card__form">
                 <input
@@ -273,85 +277,60 @@ function StartQuizConfirmModal({ quiz, onCancel, onConfirm }) {
     );
 }
 
-function RecentQuizCard({ quiz, onNavigate, onStartQuiz, navigate }) {
-    if (!quiz) {
-        return (
-            <article className="student-panel">
-                <div className="student-panel__head">
-                    <div>
-                        <span className="student-kicker">Bài gần đây</span>
-                        <h2>Chưa có bài đã tham gia</h2>
-                    </div>
-                </div>
-                <p className="student-muted">Khi bạn nhập mã thành công, bài kiểm tra sẽ xuất hiện tại đây.</p>
-                <button type="button" className="student-soft-button" onClick={() => onNavigate('quizzes')}>
-                    Xem bài kiểm tra
-                </button>
-            </article>
-        );
-    }
-
-    const isSubmitted = quiz.participantStatus === 'submitted';
-    const isInProgress = quiz.participantStatus === 'in_progress';
-    const latestAttemptId = quiz.latestAttempt?.id;
-
-    const handleAction = () => {
-        if (isSubmitted) {
-            if (latestAttemptId) {
-                navigate(`/quiz/${quiz.id}/result`, { state: { attemptId: latestAttemptId } });
-                return;
-            }
-            onNavigate('history');
-            return;
-        }
-
-        onStartQuiz(quiz);
-    };
-
+function OverviewMetric({ icon: Icon, label, value, hint, tone = 'blue' }) {
     return (
-        <article className="student-panel">
-            <div className="student-panel__head">
-                <div>
-                    <span className="student-kicker">Bài gần đây</span>
-                    <h2>{isInProgress ? 'Tiếp tục bài đang làm' : 'Bài kiểm tra mới nhất'}</h2>
-                </div>
-                <span className={`student-status student-status--${quiz.participantStatus}`}>{quiz.participantStatusLabel}</span>
+        <div className={`student-overview-metric student-overview-metric--${tone}`}>
+            <span className="student-overview-metric__icon">
+                <Icon size={18} />
+            </span>
+            <div>
+                <span>{label}</span>
+                <strong>{value}</strong>
+                <small>{hint}</small>
             </div>
-            <div className="student-recent-quiz">
-                <strong>{quiz.title}</strong>
-                <span>{quiz.teacherName} · {quiz.categoryName} · {quiz.questions} câu · {quiz.duration} phút</span>
-            </div>
-            <div className="student-card-actions">
-                <button type="button" onClick={handleAction}>
-                    <Play size={15} />
-                    {isSubmitted ? 'Xem bài' : isInProgress ? 'Tiếp tục' : 'Vào bài'}
-                </button>
-            </div>
-        </article>
+        </div>
     );
 }
 
-function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes, practiceQuizzes, history, onNavigate, onStartQuiz, navigate }) {
-    const recentQuiz = myQuizzes[0] || null;
+function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes, practiceQuizzes, history, onNavigate, onStartQuiz }) {
     const recentHistory = (history?.data || []).slice(0, 3);
     const practicePreview = practiceQuizzes.slice(0, 3);
+    const totalAttempts = safeNumber(history?.stats?.totalAttempts);
 
     return (
         <div className="student-view">
-            <header className="student-page-head">
-                <div>
+            <section className="student-overview-hero">
+                <div className="student-overview-hero__intro">
+                    <span className="student-overview-eyebrow">
+                        <GraduationCap size={16} />
+                        Student Portal
+                    </span>
                     <h1>Xin chào, {user?.name || 'Học viên'}</h1>
-                    <p>Nhập mã bài kiểm tra hoặc tiếp tục bài đang làm.</p>
+                    <p>Không gian theo dõi bài kiểm tra, tiếp tục bài đang làm và luyện tập nhanh trong một màn hình.</p>
+                    <div className="student-overview-hero__actions">
+                        <button type="button" onClick={() => onNavigate('quizzes')}>
+                            <BookOpen size={16} />
+                            Bài của tôi
+                        </button>
+                        <button type="button" onClick={() => onNavigate('practice')}>
+                            <LibraryBig size={16} />
+                            Ôn tập
+                        </button>
+                    </div>
                 </div>
-            </header>
+                <div className="student-overview-metrics">
+                    <OverviewMetric icon={BookOpen} label="Bài của tôi" value={myQuizzes.length} hint="Bài đã tham gia" tone="blue" />
+                    <OverviewMetric icon={LibraryBig} label="Quiz ôn tập" value={practiceQuizzes.length} hint="Nguồn công khai" tone="green" />
+                    <OverviewMetric icon={Award} label="Lượt nộp" value={totalAttempts} hint="Đã ghi nhận" tone="violet" />
+                </div>
+            </section>
 
             <section className="student-overview-grid">
                 <JoinCodeCard joinCode={joinCode} setJoinCode={setJoinCode} onJoin={onJoin} loading={joining} />
-                <RecentQuizCard quiz={recentQuiz} onNavigate={onNavigate} onStartQuiz={onStartQuiz} navigate={navigate} />
             </section>
 
             <section className="student-overview-columns">
-                <article className="student-panel">
+                <article className="student-panel student-overview-list-card">
                     <div className="student-panel__head">
                         <div>
                             <span className="student-kicker">Ôn tập miễn phí</span>
@@ -360,20 +339,29 @@ function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes
                         <button type="button" onClick={() => onNavigate('practice')}>Xem thêm</button>
                     </div>
                     {practicePreview.length ? (
-                        <div className="student-mini-list">
-                            {practicePreview.map((quiz) => (
-                                <button type="button" onClick={() => onStartQuiz(quiz)} key={quiz.id}>
-                                    <strong>{quiz.title}</strong>
-                                    <span>{quiz.categoryName} · {quiz.questions} câu · {difficultyLabel[quiz.difficulty] || 'Trung bình'}</span>
-                                </button>
-                            ))}
+                        <div className="student-mini-list student-mini-list--overview">
+                            {practicePreview.map((quiz) => {
+                                const difficulty = quiz.difficulty || 'medium';
+                                return (
+                                    <button type="button" onClick={() => onStartQuiz(quiz)} key={quiz.id}>
+                                        <strong>{quiz.title}</strong>
+                                        <span className="student-overview-practice-meta">
+                                            <span className="student-overview-practice-category">{quiz.categoryName}</span>
+                                            <span className="student-overview-practice-count">{quiz.questions} câu</span>
+                                            <span className={`student-overview-practice-difficulty is-${difficulty}`}>
+                                                {difficultyLabel[difficulty] || 'Trung bình'}
+                                            </span>
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     ) : (
                         <p className="student-muted">Chưa có quiz ôn tập công khai. Khu vực này đã sẵn sàng khi có dữ liệu practice.</p>
                     )}
                 </article>
 
-                <article className="student-panel">
+                <article className="student-panel student-overview-list-card">
                     <div className="student-panel__head">
                         <div>
                             <span className="student-kicker">Lịch sử gần đây</span>
@@ -382,15 +370,28 @@ function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes
                         <button type="button" onClick={() => onNavigate('history')}>Xem lịch sử</button>
                     </div>
                     {recentHistory.length ? (
-                        <div className="student-mini-list">
-                            {recentHistory.map((item) => (
-                                <Link to={`/quiz/${item.id}/result`} state={{ attemptId: item.attemptId }} key={`${item.attemptId}-${item.id}`}>
-                                    <strong>{item.title}</strong>
-                                    <span>
-                                        {item.date} · {item.canReviewAnswers === false ? '-' : `${safeNumber(item.score)}% · ${item.status}`}
-                                    </span>
-                                </Link>
-                            ))}
+                        <div className="student-mini-list student-mini-list--overview">
+                            {recentHistory.map((item) => {
+                                const canReview = item.canReviewAnswers !== false;
+                                const score = safeNumber(item.score);
+                                const isPassed = canReview && item.status === 'Đạt';
+                                return (
+                                    <Link to={`/quiz/${item.id}/result`} state={{ attemptId: item.attemptId }} key={`${item.attemptId}-${item.id}`}>
+                                        <strong>{item.title}</strong>
+                                        <span className="student-overview-result-meta">
+                                            <span className="student-overview-result-date">{item.date}</span>
+                                            {canReview ? (
+                                                <>
+                                                    <span className={`student-overview-result-score ${isPassed ? 'is-passed' : 'is-failed'}`}>{score}%</span>
+                                                    <span className={`student-overview-result-status ${isPassed ? 'is-passed' : 'is-failed'}`}>{item.status}</span>
+                                                </>
+                                            ) : (
+                                                <span className="student-overview-result-status is-pending">Chờ công bố</span>
+                                            )}
+                                        </span>
+                                    </Link>
+                                );
+                            })}
                         </div>
                     ) : (
                         <p className="student-muted">Bạn chưa nộp bài nào. Kết quả sẽ xuất hiện sau khi hoàn thành bài kiểm tra.</p>
@@ -483,11 +484,17 @@ function MyQuizRow({ quiz, navigate, onStartQuiz }) {
 
 function MyQuizzesPanel({ quizzes, stats, loading, filter, setFilter, navigate, onStartQuiz }) {
     const visibleQuizzes = filter === 'all' ? quizzes : quizzes.filter((quiz) => quiz.participantStatus === filter);
+    const bestScore = stats?.bestScore;
     const statItems = [
-        { label: 'Tổng bài', value: safeNumber(stats?.total) },
-        { label: 'Chưa làm', value: safeNumber(stats?.joined) },
-        { label: 'Đang làm', value: safeNumber(stats?.inProgress) },
-        { label: 'Đã nộp', value: safeNumber(stats?.submitted) },
+        { label: 'TỔNG BÀI', value: safeNumber(stats?.total), icon: BookOpen, tone: 'blue' },
+        { label: 'CHƯA LÀM', value: safeNumber(stats?.joined), icon: Inbox, tone: 'slate' },
+        { label: 'ĐÃ NỘP', value: safeNumber(stats?.submitted), icon: ShieldCheck, tone: 'green' },
+        {
+            label: 'ĐIỂM CAO NHẤT',
+            value: bestScore === null || bestScore === undefined ? '-' : `${safeNumber(bestScore)}%`,
+            icon: Award,
+            tone: 'amber',
+        },
     ];
 
     return (
@@ -499,12 +506,20 @@ function MyQuizzesPanel({ quizzes, stats, loading, filter, setFilter, navigate, 
                 </div>
             </header>
             <div className="student-stat-strip">
-                {statItems.map((item) => (
-                    <div key={item.label}>
-                        <span>{item.label}</span>
-                        <strong>{item.value}</strong>
+                {statItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                        <div className={`student-stat-card student-stat-card--${item.tone}`} key={item.label}>
+                            <div className="student-stat-card__main">
+                                <span>{item.label}</span>
+                                <strong>{item.value}</strong>
+                            </div>
+                            <span className="student-stat-card__icon">
+                                <Icon size={22} />
+                            </span>
                     </div>
-                ))}
+                    );
+                })}
             </div>
             <div className="student-filter-tabs">
                 {myQuizFilters.map((item) => (
@@ -957,7 +972,7 @@ function ProfilePanel({ user, profile, onProfileUpdated }) {
                     <form className="student-form-card" onSubmit={handleProfileSubmit}>
                         <div className="student-form-head">
                             <span className="student-kicker">Thông tin cá nhân</span>
-                            <h2>Cập nhật hồ sơ</h2>
+                            <h2>Thông tin cơ bản</h2>
                         </div>
                         <div className="student-form-grid">
                             <label>Họ tên<input name="name" value={profileForm.name} onChange={handleProfileChange} /></label>
@@ -984,9 +999,37 @@ function ProfilePanel({ user, profile, onProfileUpdated }) {
                             </div>
                         )}
                         <div className="student-form-grid">
-                            <label>Mật khẩu hiện tại<input name="currentPassword" type="password" value={passwordForm.currentPassword} onChange={handlePasswordChange} /></label>
-                            <label>Mật khẩu mới<input name="newPassword" type="password" value={passwordForm.newPassword} onChange={handlePasswordChange} /></label>
-                            <label>Xác nhận mật khẩu<input name="confirmPassword" type="password" value={passwordForm.confirmPassword} onChange={handlePasswordChange} /></label>
+                            <label className="student-form-field--full">
+                                Mật khẩu hiện tại
+                                <input
+                                    name="currentPassword"
+                                    type="password"
+                                    value={passwordForm.currentPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder={profileSource.isDefaultPassword ? 'Sử dụng mật khẩu mặc định' : 'Nhập để xác thực đổi mật khẩu...'}
+                                    disabled={profileSource.isDefaultPassword}
+                                />
+                            </label>
+                            <label>
+                                Mật khẩu mới
+                                <input
+                                    name="newPassword"
+                                    type="password"
+                                    value={passwordForm.newPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="Nhập mật khẩu mới..."
+                                />
+                            </label>
+                            <label>
+                                Xác nhận mật khẩu
+                                <input
+                                    name="confirmPassword"
+                                    type="password"
+                                    value={passwordForm.confirmPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="Nhập lại mật khẩu mới..."
+                                />
+                            </label>
                         </div>
                         {passwordForm.newPassword && (
                             <div className={`student-password-strength student-password-strength--${passwordStrength.score}`}>
@@ -1211,7 +1254,6 @@ export default function DashboardPage() {
                         history={history}
                         onNavigate={setActiveTab}
                         onStartQuiz={requestStartQuiz}
-                        navigate={navigate}
                     />
                 );
         }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
+    ArrowLeft,
     ArrowRight,
     BarChart3,
     CheckCircle2,
@@ -22,6 +23,13 @@ function formatDuration(seconds = 0) {
     const minutes = Math.floor(safeSeconds / 60);
     const remain = safeSeconds % 60;
     return `${minutes}p ${String(remain).padStart(2, '0')}s`;
+}
+
+function formatScorePercent(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return '-';
+    const rounded = Math.round(numeric * 100) / 100;
+    return `${rounded}%`;
 }
 
 function buildFocusSuggestions(questions = []) {
@@ -106,6 +114,13 @@ export default function ResultPage() {
     const accuracy = total ? Math.round((correctAnswers / total) * 100) : 0;
     const feedback = buildResultFeedback(score, passingScore, passed);
     const suggestions = useMemo(() => buildFocusSuggestions(reviewData?.questions || []), [reviewData]);
+    const goBack = () => {
+        if (window.history.length > 1) {
+            navigate(-1);
+            return;
+        }
+        navigate('/dashboard?tab=history');
+    };
 
     if (!stateData && !attemptId) {
         return (
@@ -151,8 +166,14 @@ export default function ResultPage() {
         return (
             <main className="result-shell">
                 <section className="result-hero is-pending">
+                    <div className="result-hero__quick-actions">
+                        <button type="button" onClick={goBack}>
+                            <ArrowLeft size={14} />
+                            Trở lại
+                        </button>
+                    </div>
                     <div className="result-hero__copy">
-                        <span>{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : 'Bài làm đã nộp'}</span>
+                        <span className="result-hero__kicker">{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : 'Bài làm đã nộp'}</span>
                         <h1>Chờ giảng viên phản hồi</h1>
                         <p>{message}</p>
                     </div>
@@ -190,13 +211,13 @@ export default function ResultPage() {
         <main className="result-shell">
             <section className={`result-hero ${passed ? 'is-passed' : 'is-failed'}`}>
                 <div className="result-hero__copy">
-                    <span>{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : feedback.kicker}</span>
+                    <span className="result-hero__kicker">{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : feedback.kicker}</span>
                     <h1>{feedback.title}</h1>
                     <p>{feedback.body}</p>
                 </div>
 
                 <div className="result-score-orb">
-                    <strong>{score}%</strong>
+                    <strong>{formatScorePercent(score)}</strong>
                     <span>Điểm số</span>
                 </div>
             </section>
@@ -260,11 +281,14 @@ export default function ResultPage() {
                             <RotateCcw size={16} />
                             Làm lại
                         </Link>
-                        <Link to="/dashboard" className="is-muted">Dashboard</Link>
+                        <button type="button" className="is-muted" onClick={goBack}>
+                            <ArrowLeft size={16} />
+                            Trở lại
+                        </button>
                     </div>
                 </div>
 
-                <aside className="result-panel">
+                <aside className="result-panel result-leaderboard-panel">
                     <div className="result-panel__head">
                         <Trophy size={19} />
                         <div>
@@ -275,17 +299,45 @@ export default function ResultPage() {
                     {leaderboard.length === 0 ? (
                         <div className="result-empty">Chưa có dữ liệu xếp hạng.</div>
                     ) : (
-                        <div className="result-leaderboard">
-                            {leaderboard.map((user, index) => (
-                                <div key={`${user.attemptId}-${index}`} className={user.isMe ? 'is-me' : ''}>
-                                    <span>{index + 1}</span>
-                                    <div>
-                                        <strong>{user.name}{user.isMe ? ' (Bạn)' : ''}</strong>
-                                        <small>{user.time}</small>
-                                    </div>
-                                    <b>{user.score}%</b>
-                                </div>
-                            ))}
+                        <div className="result-leaderboard-table">
+                            <table>
+                                <colgroup>
+                                    <col className="rank-col" />
+                                    <col />
+                                    <col className="time-col" />
+                                    <col className="score-col" />
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>Hạng</th>
+                                        <th>Học viên</th>
+                                        <th>Thời gian</th>
+                                        <th>Điểm</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {leaderboard.map((user, index) => {
+                                        const rank = index + 1;
+                                        const rowScore = Number(user.score);
+                                        const isPassedScore = Number.isFinite(rowScore) && rowScore >= Number(passingScore || 0);
+                                        return (
+                                            <tr key={`${user.attemptId}-${index}`} className={user.isMe ? 'is-me' : ''}>
+                                                <td>
+                                                    <span className={`result-rank result-rank--${rank <= 3 ? rank : 'default'}`}>#{rank}</span>
+                                                </td>
+                                                <td>
+                                                    <strong>{user.name}</strong>
+                                                    {user.isMe && <small>Bạn</small>}
+                                                </td>
+                                                <td>{user.time || '-'}</td>
+                                                <td>
+                                                    <b className={isPassedScore ? 'is-passed' : 'is-failed'}>{formatScorePercent(user.score)}</b>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         </div>
                     )}
                 </aside>

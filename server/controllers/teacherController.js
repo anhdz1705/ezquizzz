@@ -562,12 +562,41 @@ exports.getQuestions = async (req, res, next) => {
         if (difficulty && difficulty !== 'all') { conds.push('q.difficulty = ?'); vals.push(difficulty); }
 
         const where = conds.join(' AND ');
-        const [[countRow], [rows]] = await Promise.all([
+        const [[countRows], [statsRows], [rows]] = await Promise.all([
             db.query(`SELECT COUNT(*) AS total FROM questions q WHERE ${where}`, vals),
+            db.query(
+                `SELECT
+                    COUNT(DISTINCT q.category_id) AS categoryCount,
+                    COALESCE(SUM(CASE
+                        WHEN COALESCE(optionStats.optionCount, 0) < 2
+                          OR COALESCE(optionStats.correctCount, 0) < 1
+                        THEN 1 ELSE 0
+                    END), 0) AS needsCompletion
+                 FROM questions q
+                 LEFT JOIN (
+                    SELECT
+                        question_id,
+                        COUNT(*) AS optionCount,
+                        SUM(CASE WHEN is_correct = TRUE THEN 1 ELSE 0 END) AS correctCount
+                    FROM question_options
+                    GROUP BY question_id
+                 ) optionStats ON optionStats.question_id = q.id
+                 WHERE ${where}`,
+                vals
+            ),
             db.query(`SELECT q.id, q.content, q.category_id, c.name AS categoryName, c.color AS categoryColor, q.topic, q.difficulty, q.explanation, q.status, q.created_at, (SELECT COUNT(*) FROM question_options WHERE question_id = q.id) AS optionCount, (SELECT COUNT(*) FROM question_options WHERE question_id = q.id AND is_correct = TRUE) AS correctCount FROM questions q JOIN quiz_categories c ON c.id = q.category_id WHERE ${where} ORDER BY q.created_at DESC LIMIT ? OFFSET ?`, [...vals, limit, offset]),
         ]);
-        const total = Number(countRow[0]?.total || 0);
-        res.json({ success: true, data: rows, pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) } });
+        const total = Number(countRows[0]?.total || 0);
+        const statsRow = statsRows[0] || {};
+        res.json({
+            success: true,
+            data: rows,
+            pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
+            stats: {
+                categoryCount: Number(statsRow.categoryCount || 0),
+                needsCompletion: Number(statsRow.needsCompletion || 0),
+            },
+        });
     } catch (error) { next(error); }
 };
 

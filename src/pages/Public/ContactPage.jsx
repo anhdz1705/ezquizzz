@@ -62,7 +62,7 @@ export default function ContactPage() {
                     <div className="contact-details">
                         <div>
                             <span>Số điện thoại</span>
-                            <strong>0969 682 900</strong>
+                            <strong>0788 633 677</strong>
                         </div>
                         <div>
                             <span>Email</span>
@@ -70,7 +70,7 @@ export default function ContactPage() {
                         </div>
                         <div className="contact-details__wide">
                             <span>Văn phòng</span>
-                            <strong>Tầng 5, số 33, đường Trung Kính - TP. Đà Nẵng</strong>
+                            <strong>566 Núi Thành, Phường Hòa Cường, Thành phố Đà Nẵng</strong>
                         </div>
                     </div>
 

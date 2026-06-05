@@ -145,11 +145,6 @@ export default function ReviewPage() {
                         Kết quả
                     </Link>
                     <h1>{attempt?.quizTitle || 'Xem lại đáp án'}</h1>
-                    <p>Điểm {attempt?.score}% · {attempt?.correctAnswers}/{attempt?.totalQuestions} câu đúng · Điểm đạt {attempt?.passingScore}%</p>
-                </div>
-                <div className="review-score-card">
-                    <strong>{stats.accuracy}%</strong>
-                    <span>Độ chính xác</span>
                 </div>
             </header>
 
@@ -158,6 +153,7 @@ export default function ReviewPage() {
                 <div><XCircle size={20} /><span>Sai</span><strong>{stats.wrong}</strong></div>
                 <div><AlertTriangle size={20} /><span>Bỏ trống</span><strong>{stats.blank}</strong></div>
                 <div><Target size={20} /><span>Tổng câu</span><strong>{stats.total}</strong></div>
+                <div><ShieldCheck size={20} /><span>Độ chính xác</span><strong>{stats.accuracy}%</strong></div>
             </section>
 
             <section className="review-toolbar">
@@ -212,7 +208,9 @@ export default function ReviewPage() {
 
                                 {question.explanation && (
                                     <div className="review-explanation">
-                                        <Lightbulb size={17} />
+                                        <span className="review-explanation__icon">
+                                            <Lightbulb size={17} />
+                                        </span>
                                         <div>
                                             <strong>Giải thích</strong>
                                             <p>{question.explanation}</p>

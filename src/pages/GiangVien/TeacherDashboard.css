@@ -60,7 +60,7 @@
    .teacher-brand h1 {
        margin: 0;
        color: #0f172a;
-       font-size: 20px;
+       font-size: 18px;
        font-weight: 800;
        line-height: 1.2;
    }
@@ -176,11 +176,11 @@
    }
    
    .teacher-heading-text h2 {
-       font-size: 26px;
+       font-size: 24px;
        font-weight: 800;
        color: #0f172a;
        margin: 0;
-       letter-spacing: -0.02em;
+       letter-spacing: 0;
    }
    
    .teacher-heading-text p {
@@ -286,7 +286,7 @@
    }
    
    .teacher-stat-card__label {
-       font-size: 13px;
+       font-size: 12.5px;
        color: #64748b;
        font-weight: 600;
        text-transform: uppercase;
@@ -294,10 +294,10 @@
    }
    
    .teacher-stat-card__value {
-       font-size: 32px;
+       font-size: 28px;
        font-weight: 800;
        color: #0f172a;
-       letter-spacing: -0.02em;
+       letter-spacing: 0;
        line-height: 1;
    }
    
@@ -324,7 +324,7 @@
    }
 
    .teacher-stats--question-bank .teacher-stat-card__value {
-       font-size: 28px;
+       font-size: 24px;
    }
 
    .teacher-stats--question-bank .teacher-stat-card__icon {
@@ -367,7 +367,7 @@
    }
    
    .teacher-panel__head h3 {
-       font-size: 16px;
+       font-size: 15px;
        font-weight: 700;
        color: #0f172a;
        margin: 0;
@@ -1451,17 +1451,17 @@
 
    .teacher-profile-wrap {
        display: grid;
-       grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+       grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
        align-items: start;
        gap: 18px;
    }
 
    .tprofile-card,
    .tprofile-form-wrap {
-       border: 1px solid #dbe3ee;
+       border: 1px solid #e2e8f0;
        border-radius: 12px;
        background: #ffffff;
-       box-shadow: 0 18px 44px rgba(15, 23, 42, 0.06);
+       box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
    }
 
    .tprofile-card {
@@ -1470,30 +1470,16 @@
    }
 
    .tprofile-avatar-card {
-       position: sticky;
-       top: 18px;
+       align-self: start;
        display: grid;
-       gap: 12px;
        overflow: hidden;
-   }
-
-   .tprofile-avatar-card::before {
-       content: "";
-       position: absolute;
-       inset: 0 0 auto;
-       height: 92px;
-       background:
-           linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(20, 184, 166, 0.12)),
-           linear-gradient(180deg, #f8fbff, rgba(248, 250, 252, 0));
-       pointer-events: none;
    }
 
    .tprofile-avatar-shell {
        position: relative;
-       z-index: 1;
-       width: 112px;
-       height: 112px;
-       margin: 4px auto 0;
+       width: 108px;
+       height: 108px;
+       margin: 8px auto 2px;
    }
 
    .tprofile-avatar {
@@ -1506,9 +1492,9 @@
    }
 
    .tprofile-avatar--large {
-       width: 112px;
-       height: 112px;
-       border: 6px solid #ffffff;
+       width: 108px;
+       height: 108px;
+       border: 5px solid #ffffff;
        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.16);
    }
 
@@ -1532,7 +1518,7 @@
 
    .tprofile-avatar-badge {
        position: absolute;
-       right: 2px;
+       right: 0;
        bottom: 8px;
        display: inline-flex;
        align-items: center;
@@ -1549,8 +1535,6 @@
    }
 
    .tprofile-avatar-summary {
-       position: relative;
-       z-index: 1;
        display: grid;
        gap: 3px;
    }
@@ -1558,7 +1542,7 @@
    .tprofile-avatar-summary h3 {
        margin: 0;
        color: #0f172a;
-       font-size: 18px;
+       font-size: 17px;
        font-weight: 900;
    }
 
@@ -1573,38 +1557,42 @@
 
    .tprofile-dropzone {
        position: relative;
-       z-index: 1;
        display: grid;
        justify-items: center;
-       gap: 6px;
-       padding: 12px 14px;
-       border: 1.5px dashed #b8c7da;
+       gap: 8px;
+       min-height: 100%;
+       padding: 18px 16px;
+       border: 1px dashed #cbd5e1;
        border-radius: 12px;
-       background: #f8fafc;
+       background:
+           linear-gradient(180deg, rgba(37, 99, 235, 0.08), rgba(255, 255, 255, 0) 92px),
+           #f8fafc;
        color: #475569;
-       transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+       text-align: center;
+       transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
    }
 
    .tprofile-dropzone p {
-       margin: 0;
-       color: #0f172a;
+       margin: 8px 0 0;
+       color: #334155;
        font-size: 12px;
-       font-weight: 750;
-       line-height: 1.35;
+       font-weight: 850;
+       line-height: 1.45;
    }
 
    .tprofile-dropzone small {
        color: #64748b;
-       font-size: 11px;
-       font-weight: 650;
-       line-height: 1.35;
+       font-size: 12px;
+       font-weight: 700;
+       line-height: 1.45;
    }
 
    .tprofile-dropzone.is-dragging {
        border-color: #2563eb;
-       background: #eff6ff;
-       transform: translateY(-2px);
-       box-shadow: 0 14px 28px rgba(37, 99, 235, 0.12);
+       background:
+           linear-gradient(180deg, rgba(37, 99, 235, 0.13), rgba(255, 255, 255, 0) 92px),
+           #eff6ff;
+       box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.08);
    }
 
    .tprofile-dropzone.is-uploading {
@@ -1615,15 +1603,15 @@
        display: inline-flex;
        align-items: center;
        justify-content: center;
-       min-height: 34px;
-       margin-top: 2px;
-       padding: 0 14px;
+       min-height: 40px;
+       margin-top: 4px;
+       padding: 0 16px;
        border: 0;
-       border-radius: 10px;
+       border-radius: 11px;
        background: linear-gradient(135deg, #2563eb, #0891b2);
        color: #ffffff;
        font-family: inherit;
-       font-size: 12px;
+       font-size: 13px;
        font-weight: 850;
        cursor: pointer;
        box-shadow: 0 10px 20px rgba(37, 99, 235, 0.2);
@@ -1646,7 +1634,7 @@
        padding: 12px;
        border: 1px solid #e2e8f0;
        border-radius: 12px;
-       background: #f8fafc;
+       background: #ffffff;
    }
 
    .tprofile-progress-head,
@@ -1708,7 +1696,7 @@
 
    .tprofile-form-head > span {
        color: #2563eb;
-       font-size: 12px;
+       font-size: 11.5px;
        font-weight: 900;
        letter-spacing: 0.08em;
        text-transform: uppercase;
@@ -1717,7 +1705,7 @@
    .tprofile-form-head h3 {
        margin: 0;
        color: #0f172a;
-       font-size: 18px;
+       font-size: 16.5px;
        font-weight: 900;
    }
 
@@ -1725,14 +1713,14 @@
        max-width: 720px;
        margin: 0;
        color: #64748b;
-       font-size: 14px;
+       font-size: 13.5px;
        line-height: 1.55;
    }
 
    .tprofile-grid {
        display: grid;
        grid-template-columns: repeat(2, minmax(0, 1fr));
-       gap: 16px;
+       gap: 14px;
    }
 
    .tprofile-full {
@@ -1773,28 +1761,28 @@
 
    .tprofile-field label {
        color: #334155;
-       font-size: 13px;
+       font-size: 12.5px;
        font-weight: 800;
    }
 
    .tprofile-field input,
    .tprofile-field textarea {
        width: 100%;
-       padding: 11px 13px;
+       padding: 10px 12px;
        border: 1px solid #cbd5e1;
        border-radius: 10px;
        outline: none;
        background: #ffffff;
        color: #0f172a;
        font-family: inherit;
-       font-size: 14px;
+       font-size: 13.5px;
        font-weight: 650;
        line-height: 1.45;
        transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
    }
 
    .tprofile-field textarea {
-       min-height: 82px;
+       min-height: 74px;
        resize: vertical;
    }
 
@@ -2635,7 +2623,7 @@
    .twizard-preview__top h3 {
        margin: 7px 0 8px;
        color: #0f172a;
-       font-size: 26px;
+       font-size: 24px;
        line-height: 1.2;
        font-weight: 900;
    }
@@ -2869,7 +2857,7 @@
 
    .teacher-insight-card strong {
        color: #0f172a;
-       font-size: 26px;
+       font-size: 24px;
        line-height: 1;
        font-weight: 900;
    }
@@ -3357,7 +3345,7 @@
        .teacher-question-insights { position: static; }
        .teacher-overview-grid { grid-template-columns: 1fr; }
        .teacher-profile-wrap { grid-template-columns: 1fr; }
-       .tprofile-avatar-card { position: static; }
+       .tprofile-avatar-card { align-self: stretch; }
        .tprofile-grid { grid-template-columns: 1fr; }
        .tprofile-warning { align-items: flex-start; flex-direction: column; }
        .tprofile-warning span { text-align: left; }
@@ -3507,13 +3495,13 @@
        }
 
        .tprofile-avatar-shell {
-           width: 116px;
-           height: 116px;
+           width: 108px;
+           height: 108px;
        }
 
        .tprofile-avatar--large {
-           width: 116px;
-           height: 116px;
+           width: 108px;
+           height: 108px;
        }
 
        .qbank-table .quiz-actions-col {

@@ -262,12 +262,12 @@
 }
 
 .admin-stat {
-    min-height: 132px;
+    min-height: 96px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 18px;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px;
     background: #ffffff;
     border: 1px solid #e3e8f2;
     border-radius: 8px;
@@ -276,7 +276,7 @@
 
 .admin-stat__top {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
 }
@@ -288,15 +288,16 @@
 }
 
 .admin-stat__value {
-    margin-top: 8px;
+    margin-top: 7px;
     color: #0f172a;
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 850;
+    line-height: 1;
 }
 
 .admin-stat__icon {
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1015,7 +1016,28 @@
     text-align: center;
 }
 
-.admin-empty svg,
+.admin-empty__content {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+}
+
+.admin-empty__icon {
+    width: 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+    color: #94a3b8;
+}
+
+.admin-empty__icon svg {
+    width: 32px;
+    height: 32px;
+    display: block;
+}
+
 .admin-loading svg,
 .admin-error svg {
     margin-bottom: 10px;

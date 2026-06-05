@@ -1,138 +1,125 @@
-# EzQuizzz
+# EZQuizzz
 
-EzQuizzz là nền tảng thi trắc nghiệm trực tuyến phục vụ đồ án tốt nghiệp, tập trung vào quy trình tạo đề, tổ chức làm bài, chấm điểm tự động và phân tích kết quả học tập cho ba nhóm người dùng: học viên, giảng viên và quản trị viên.
+EZQuizzz là hệ thống thi trắc nghiệm trực tuyến phục vụ đồ án tốt nghiệp. Dự án hỗ trợ giảng viên tạo và quản lý bài kiểm tra, học viên tham gia bằng mã/link/QR, học viên tự ôn tập qua thư viện quiz công khai, admin quản lý hệ thống, AI hỗ trợ sinh câu hỏi, anti-cheat report và quy trình xác thực giảng viên.
 
-Mục tiêu của dự án là xây dựng một hệ thống quiz có thể demo end-to-end: giảng viên quản lý ngân hàng câu hỏi và bài thi, học viên làm bài có lưu tiến độ, hệ thống chấm điểm và trả kết quả, quản trị viên kiểm soát người dùng và duyệt tài khoản giảng viên.
+Hai luồng học viên chính:
 
-## Tính năng chính
+- Bài kiểm tra do giảng viên yêu cầu: học viên nhận mã, link hoặc QR để tham gia.
+- Ôn tập miễn phí: học viên vào thư viện public practice quiz và tự luyện tập.
 
-### Học viên
+## Tính Năng Chính
+
+### Student
 
 - Đăng ký, đăng nhập, đăng nhập Google và đặt lại mật khẩu.
-- Xem dashboard học tập, thống kê tiến độ, lịch sử làm bài và danh sách bài thi.
-- Lọc bài thi theo danh mục, độ khó, trạng thái và từ khóa.
-- Xem thông tin bài thi, số lượt làm, điểm đạt, lịch sử các lần nộp.
-- Làm bài với bộ đếm thời gian, tự động lưu đáp án, cắm cờ câu hỏi cần xem lại.
-- Tự động nộp khi hết giờ.
-- Xem kết quả, leaderboard và review đáp án kèm giải thích.
-- Cập nhật hồ sơ, đổi mật khẩu và upload ảnh đại diện.
+- Tham gia bài kiểm tra bằng mã tham gia.
+- Tham gia bằng link `/join/:code`.
+- Scan QR để mở link tham gia.
+- Xem danh sách bài kiểm tra đã tham gia trong Student Portal.
+- Làm bài, lưu câu trả lời, nộp bài, xem kết quả và review đáp án khi được phép.
+- Ôn tập miễn phí bằng public practice quiz.
+- Xem lịch sử làm bài.
+- Cập nhật hồ sơ học viên, ảnh đại diện và mật khẩu.
 
-### Giảng viên
+### Teacher
 
-- Dashboard thống kê số bài thi, câu hỏi, lượt nộp và điểm trung bình.
-- Quản lý ngân hàng câu hỏi: tạo, sửa, xóa mềm, tìm kiếm, lọc và import nhanh.
-- AI sinh câu hỏi nháp từ nội dung bài giảng, cho phép rà soát và lưu vào ngân hàng câu hỏi.
-- Tạo danh mục cá nhân theo môn/học phần riêng; vẫn dùng được danh mục hệ thống do admin tạo.
-- Quản lý bài thi: tạo/sửa/xóa, lưu nháp, xuất bản, cấu hình thời gian và điểm đạt.
-- Wizard tạo bài thi gồm thông tin đề, chọn câu hỏi, cài đặt và preview giao diện học viên.
-- Cấu hình shuffle câu hỏi, shuffle đáp án, giới hạn lượt làm và hiển thị giải thích.
-- Xem báo cáo bài thi, danh sách lượt nộp và thống kê câu hỏi có tỷ lệ sai cao.
-- Cập nhật hồ sơ giảng viên và đổi mật khẩu mặc định sau khi được duyệt.
+- Dashboard giảng viên với thống kê quiz, câu hỏi, lượt nộp và điểm.
+- Quản lý ngân hàng câu hỏi.
+- Import câu hỏi bằng CSV từ `samples/teacher_import_questions_sample.csv`.
+- AI sinh câu hỏi nháp bằng Gemini, cho phép review/chỉnh sửa trước khi lưu.
+- Tạo, sửa, xóa quiz.
+- Bật/tắt join code, join link và QR.
+- Công khai quiz thành bài ôn tập public practice.
+- Xem report bài làm và anti-cheat report.
+- Cập nhật hồ sơ giảng viên.
 
-### Quản trị viên
+### Admin
 
-- Dashboard tổng quan người dùng, bài thi, câu hỏi, danh mục và lượt làm bài.
-- Quản lý người dùng theo vai trò và trạng thái tài khoản.
-- Khóa hoặc mở tài khoản học viên/giảng viên.
-- Quản lý danh mục hệ thống dùng chung cho câu hỏi và bài thi.
-- Duyệt yêu cầu trở thành giảng viên.
-- Tạo tài khoản giảng viên sau khi duyệt và gửi email thông báo.
-- Nhận cập nhật realtime khi có yêu cầu giảng viên mới thông qua Server-Sent Events.
+- Quản lý user theo vai trò và trạng thái.
+- Quản lý category hệ thống.
+- Quản lý education institutions.
+- Quản lý teacher verification requests.
+- Duyệt, từ chối hoặc yêu cầu bổ sung hồ sơ giảng viên.
+- Nhận cập nhật realtime cho teacher requests bằng Server-Sent Events.
 
-### Trang công khai
-
-- Trang chủ giới thiệu sản phẩm.
-- Trang tính năng, bảng giá, FAQ và liên hệ.
-- Form liên hệ lưu dữ liệu vào backend.
-- Form đăng ký yêu cầu tài khoản giảng viên.
-
-## Công nghệ sử dụng
+## Công Nghệ Sử Dụng
 
 ### Frontend
 
-- React 19
+- React
 - Vite
 - React Router
 - React Toastify
 - Lucide React
 - Recharts
 - Joi
-- CSS thuần theo từng module giao diện
+- qrcode.react
+- CSS file riêng theo page/component
 
 ### Backend
 
 - Node.js
 - Express
-- MySQL 8
+- MySQL
 - mysql2/promise
 - JWT
 - bcryptjs
 - Nodemailer
 - Google Auth Library
-- Server-Sent Events cho realtime admin
+- Server-Sent Events
+- Gemini API qua `@google/genai`
 
-### Database
-
-Schema MySQL hiện có 19 bảng, bao gồm:
-
-- `users`, `student_profiles`, `teacher_profiles`
-- `teacher_requests`, `contact_messages`
-- `quiz_categories`, `questions`, `question_options`
-- `quizzes`, `quiz_questions`, `quiz_settings`
-- `quiz_attempts`, `attempt_answers`
-- `exam_sessions`, `question_reports`, `bookmarks`
-- `notifications`, `activity_logs`, `ai_feedbacks`
-
-Các bảng `exam_sessions` và `ai_feedbacks` đã được chuẩn bị để phát triển tiếp tính năng chống gian lận và phân tích học tập bằng AI.
-
-Danh mục bài thi/câu hỏi được tách theo phạm vi:
-
-- `system`: danh mục hệ thống do admin tạo, mọi giảng viên có thể sử dụng.
-- `teacher`: danh mục cá nhân do giảng viên tạo, chỉ tài khoản giảng viên đó nhìn thấy và sử dụng.
-
-## Cấu trúc thư mục
+## Cấu Trúc Thư Mục
 
 ```text
 ezquizzz/
-├── src/                    # Frontend React
-│   ├── components/         # Component dùng chung
-│   ├── contexts/           # Auth context
-│   ├── pages/              # Public, học viên, giảng viên, admin
-│   └── services/           # API client
-├── server/                 # Backend Express
-│   ├── controllers/        # Xử lý nghiệp vụ
-│   ├── middlewares/        # Auth và error handler
-│   ├── routes/             # API routes
-│   └── database_schema.sql # Schema và seed data MySQL
-├── public/                 # Static assets
-└── docs/                   # Tài liệu dự án
+├── src/                                  # Frontend React + Vite
+│   ├── components/                       # Component dùng chung
+│   ├── contexts/                         # Auth context
+│   ├── pages/                            # Public, Student, Teacher, Admin
+│   └── services/                         # API clients
+├── server/                               # Backend Express
+│   ├── controllers/                      # Business controllers
+│   ├── middlewares/                      # Auth/error middleware
+│   ├── routes/                           # API routes
+│   ├── services/                         # AI/service helpers
+│   ├── utils/                            # Notification/anti-cheat helpers
+│   ├── scripts/                          # DB utility scripts
+│   │   └── seed_demo_data.js             # Seed demo bằng bcrypt
+│   ├── uploads/                          # Runtime uploads, chỉ giữ .gitkeep
+│   └── database/
+│       ├── schema/
+│       │   └── database_schema.sql
+│       ├── migrations/
+│       └── seeds/
+│           ├── seed_education_institutions.sql
+│           └── seed_demo_data.sql         # Guard/no-op, dùng Node script để seed demo
+├── scripts/                              # Script tiện ích frontend/root
+├── samples/
+│   └── teacher_import_questions_sample.csv
+├── public/
+└── docs/
 ```
 
-## Yêu cầu môi trường
+## Cấu Hình Môi Trường
 
-- Node.js 20 trở lên
-- npm
-- MySQL 8 trở lên
-- Tài khoản Gmail app password nếu muốn gửi email thật bằng Nodemailer
-- Google OAuth Client ID nếu muốn bật đăng nhập Google
+Không ghi secret thật vào README hoặc commit lên repository. Chỉ commit `.env.example` và `server/.env.example`.
 
-## Cấu hình môi trường
-
-Tạo file `.env` ở thư mục gốc frontend:
+Frontend `.env` ở thư mục gốc:
 
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
+VITE_API_URL=http://localhost:5000/api
 VITE_BACKEND_URL=http://localhost:5000
-VITE_GOOGLE_CLIENT_ID=your_google_client_id
+VITE_GOOGLE_CLIENT_ID=your_google_client_id_here
 ```
 
-Tạo file `server/.env`:
+Backend `server/.env`:
 
 ```env
 PORT=5000
-
 DB_HOST=localhost
-DB_PORT=3306
+DB_PORT=3307
 DB_USER=root
 DB_PASSWORD=your_mysql_password
 DB_NAME=ezquizz
@@ -142,106 +129,294 @@ JWT_SECRET=replace_with_a_strong_secret
 FRONTEND_URL=http://localhost:5173
 TEACHER_LOGIN_URL=http://localhost:5173/teacher/login
 
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_gmail_app_password
+EMAIL_USER=your_email@example.com
+EMAIL_PASS=your_email_app_password_here
 
-GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_ID=your_google_client_id_here
+
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-2.5-flash
+AI_QUESTION_MAX_COUNT=10
+AI_QUESTION_MAX_CONTENT_LENGTH=8000
 ```
 
-## Cài đặt và chạy dự án
+## Cài Đặt Dependencies
 
-### 1. Cài dependencies frontend
+Root:
 
 ```bash
 npm install
 ```
 
-### 2. Cài dependencies backend
+Server:
 
 ```bash
 cd server
 npm install
 ```
 
-### 3. Khởi tạo database
+## Chạy Project
 
-Chạy file schema trong MySQL Workbench hoặc bằng terminal:
-
-```bash
-mysql -u root -p < server/database_schema.sql
-```
-
-File schema sẽ tạo database `ezquizz`, tạo bảng và thêm dữ liệu mẫu. Lưu ý: lệnh này có `DROP DATABASE IF EXISTS ezquizz`, vì vậy không chạy trên database đang chứa dữ liệu cần giữ.
-
-Nếu database đã tồn tại từ phiên bản cũ, chạy migration sau một lần để bổ sung phạm vi danh mục:
+Chạy cả backend và frontend từ root:
 
 ```bash
-mysql -u root -p ezquizz < server/migrate_category_scope.sql
+npm run dev:full
 ```
 
-Nếu database đã tồn tại trước bản nâng cấp trải nghiệm làm bài, chạy thêm migration bảo mật phiên thi:
-
-```bash
-mysql -u root -p ezquizz < server/migrate_quiz_security.sql
-```
-
-### Import CSV mẫu
-
-File `teacher_import_questions_sample.csv` ở thư mục gốc dùng để test import câu hỏi. Trước khi import, đăng nhập giảng viên và tạo danh mục cá nhân tên `Triết học Mác-Lênin`, sau đó vào Ngân hàng câu hỏi và chọn Import CSV.
-
-### AI sinh câu hỏi
-
-Trong dashboard giảng viên, vào Ngân hàng câu hỏi và chọn `AI sinh câu hỏi`. Phiên bản hiện tại sinh câu hỏi nháp từ nội dung đầu vào và yêu cầu giảng viên rà soát trước khi lưu vào ngân hàng câu hỏi.
-
-### 4. Chạy backend
+Chạy riêng backend:
 
 ```bash
 cd server
-npm start
+npm run dev
 ```
 
-Backend mặc định chạy tại:
-
-```text
-http://localhost:5000
-```
-
-Kiểm tra API:
-
-```text
-http://localhost:5000/api
-```
-
-### 5. Chạy frontend
-
-Mở terminal khác tại thư mục gốc dự án:
+Chạy riêng frontend:
 
 ```bash
 npm run dev
 ```
 
-Frontend mặc định chạy tại:
+Backend mặc định: `http://localhost:5000`
+
+Frontend mặc định: `http://localhost:5173`
+
+Kiểm tra API gốc: `http://localhost:5000/api`
+
+## Database Setup
+
+Schema chính nằm tại:
 
 ```text
-http://localhost:5173
+server/database/schema/database_schema.sql
 ```
 
-## Tài khoản demo
+Lệnh local với XAMPP/MySQL port `3307`:
 
-Nếu dùng seed data trong `server/database_schema.sql`, có thể đăng nhập bằng:
+```powershell
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root -P 3307 < server\database\schema\database_schema.sql"
+```
 
-| Vai trò | Email | Mật khẩu |
+Lưu ý quan trọng:
+
+- File schema hiện có `DROP DATABASE IF EXISTS ezquizz`.
+- Không chạy lệnh schema trên database có dữ liệu cần giữ.
+- Nên backup trước khi reset database.
+- Task seed demo không tự chạy schema, không DROP database và không DROP table.
+
+Nếu database đã tồn tại từ phiên bản cũ, chạy migration tương ứng trong `server/database/migrations/` thay vì reset DB.
+
+## Seed Education Institutions
+
+Seed danh mục cơ sở giáo dục:
+
+```powershell
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root -P 3307 ezquizz < server\database\seeds\seed_education_institutions.sql"
+```
+
+## Seed Demo Data
+
+Seed demo chính dùng Node script để hash mật khẩu bằng `bcryptjs`. Không insert plain text vào cột `users.password`.
+
+```bash
+cd server
+npm run db:seed:demo
+```
+
+File script:
+
+```text
+server/scripts/seed_demo_data.js
+```
+
+File `server/database/seeds/seed_demo_data.sql` chỉ là guard/no-op để nhắc không seed tài khoản demo bằng SQL plain text.
+
+Seed demo tạo/cập nhật:
+
+- 3 tài khoản demo: admin, teacher, student.
+- 5 categories: Cơ sở dữ liệu, Lập trình Java, Mạng máy tính, Công nghệ phần mềm, Tiếng Anh cơ bản.
+- 40 câu hỏi mẫu, mỗi câu có 4 options và đúng 1 option correct.
+- 4 public practice quizzes.
+- 2 exam quizzes có join code.
+- Quiz settings cho từng quiz.
+- Một vài attempt practice mẫu cho student demo.
+
+### Demo Accounts
+
+| Vai trò | Email | Password |
 | --- | --- | --- |
-| Admin | `admin@quizzonline.vn` | `admin123` |
-| Giảng viên | `minh@university.edu.vn` | `teacher123` |
-| Học viên | `student@ezquizzz.vn` | `student123` |
+| Admin | `admin@ezquizzz.local` | `admin123` |
+| Teacher | `teacher@ezquizzz.local` | `teacher123` |
+| Student | `student@ezquizzz.local` | `student123` |
 
-## Scripts thường dùng
+### Demo Quizzes
 
-Frontend:
+Public practice quizzes:
+
+- `On tap SQL JOIN co ban`
+- `On tap Java OOP`
+- `On tap Mang may tinh`
+- `On tap Tieng Anh CNTT`
+
+Exam quizzes có join code:
+
+- `Kiem tra Co so du lieu 15 phut` với code `SQL101`
+- `Kiem tra Java OOP chuong 1` với code `JAVA01`
+
+## API Chính
+
+Auth:
+
+- `POST /api/auth/login`
+- `POST /api/auth/register`
+- `POST /api/auth/google-login`
+- `POST /api/auth/forgot-password`
+- `POST /api/auth/reset-password`
+
+Student:
+
+- `GET /api/student-dashboard/summary`
+- `GET /api/student-dashboard/quizzes`
+- `GET /api/student-dashboard/history`
+- `POST /api/student-dashboard/join/lookup`
+- `POST /api/student-dashboard/join`
+- `GET /api/student-dashboard/my-quizzes`
+- `GET /api/student-dashboard/practice-quizzes`
+- `GET /api/student-dashboard/practice-quizzes/:id`
+- `GET /api/student-dashboard/quiz/:id`
+- `POST /api/student-dashboard/quiz/:id/start`
+- `POST /api/student-dashboard/quiz/:id/submit`
+- `POST /api/student-dashboard/quiz/save-answer`
+- `POST /api/student-dashboard/quiz/security-event`
+- `GET /api/student-dashboard/quiz/review/:attemptId`
+- `GET /api/join/:code`
+
+Teacher:
+
+- `GET /api/teacher/dashboard`
+- `GET /api/teacher/categories`
+- `POST /api/teacher/categories`
+- `GET /api/teacher/questions`
+- `POST /api/teacher/questions`
+- `POST /api/teacher/questions/bulk-create`
+- `POST /api/teacher/ai/generate-questions`
+- `GET /api/teacher/quizzes`
+- `POST /api/teacher/quizzes`
+- `POST /api/teacher/quizzes/:quizId/join-code`
+- `PUT /api/teacher/quizzes/:quizId/join-code/disable`
+- `PUT /api/teacher/quizzes/:quizId/publish-practice`
+- `PUT /api/teacher/quizzes/:quizId/unpublish-practice`
+- `GET /api/teacher/reports`
+- `GET /api/teacher/reports/:quizId/security`
+- `GET /api/teacher/reports/:quizId/security/:attemptId/events`
+
+Admin:
+
+- `GET /api/admin/dashboard`
+- `GET /api/admin/users`
+- `PATCH /api/admin/users/:id/status`
+- `GET /api/admin/categories`
+- `POST /api/admin/categories`
+- `GET /api/admin/institutions`
+- `POST /api/admin/institutions`
+- `PUT /api/admin/institutions/:id`
+- `GET /api/admin/teacher-requests`
+- `GET /api/admin/teacher-requests/stream`
+- `PUT /api/admin/teacher-requests/:id/approve`
+- `PUT /api/admin/teacher-requests/:id/reject`
+- `PUT /api/admin/teacher-requests/:id/request-more-info`
+
+Teacher requests:
+
+- `POST /api/teacher-requests/send-verification-code`
+- `POST /api/teacher-requests/verify-email`
+- `POST /api/teacher-requests/submit`
+- `GET /api/teacher-requests/status`
+- `PUT /api/teacher-requests/:id/supplement`
+
+Institutions/contact/notifications:
+
+- `GET /api/institutions/search`
+- `POST /api/institutions/verify-email-domain`
+- `POST /api/institutions/suggest`
+- `POST /api/contact`
+- `GET /api/notifications`
+- `GET /api/notifications/unread-count`
+
+## Flow Demo Nhanh
+
+Flow 1: Teacher tạo quiz, bật mã và QR
+
+- Login `teacher@ezquizzz.local`.
+- Vào dashboard giảng viên.
+- Tạo quiz hoặc mở quiz demo.
+- Bật mã tham gia.
+- Copy code/link hoặc scan QR.
+
+Flow 2: Student join quiz
+
+- Login `student@ezquizzz.local`.
+- Nhập code `SQL101` hoặc `JAVA01`, hoặc mở `/join/SQL101`.
+- Tham gia bài kiểm tra.
+- Làm bài.
+- Nộp bài.
+- Xem kết quả/review nếu setting cho phép.
+
+Flow 3: Public Practice
+
+- Teacher công khai quiz thành bài ôn tập.
+- Student vào mục Ôn tập.
+- Chọn quiz public practice.
+- Làm bài và xem kết quả.
+
+Flow 4: AI sinh câu hỏi
+
+- Teacher vào ngân hàng câu hỏi.
+- Chọn AI sinh câu hỏi.
+- Nhập nội dung/chủ đề.
+- Review và chỉnh sửa câu hỏi nháp.
+- Lưu vào ngân hàng câu hỏi.
+
+Flow 5: Teacher Verification
+
+- Người dùng gửi hồ sơ đăng ký giảng viên.
+- Hệ thống kiểm tra email/cơ sở giáo dục và ghi nhận hồ sơ.
+- Admin xem breakdown xác thực.
+- Admin duyệt, từ chối hoặc yêu cầu bổ sung.
+
+## Ghi Chú Bảo Mật
+
+Không commit:
+
+- `.env`
+- `server/.env`
+- `node_modules`
+- `server/node_modules`
+- `dist`
+- `.edge-profile`
+- logs
+- upload thật trong `server/uploads`
+
+Chỉ giữ trong repository:
+
+- `.env.example`
+- `server/.env.example`
+- `server/uploads/.gitkeep`
+
+Các điểm cần nhớ:
+
+- Mật khẩu trong `users.password` phải là bcrypt hash.
+- JWT secret, Gmail app password, Google Client ID và Gemini API key phải đặt trong `.env`.
+- Không đưa file upload thật như avatar hoặc teacher evidence lên GitHub.
+- API protected lấy danh tính từ JWT, không tin user id truyền từ client.
+
+## Scripts Thường Dùng
+
+Frontend/root:
 
 ```bash
 npm run dev
+npm run dev:full
 npm run build
 npm run lint
 npm run preview
@@ -253,48 +428,14 @@ Backend:
 cd server
 npm start
 npm run dev
+npm run db:seed:demo
 ```
 
-## API chính
+## Hướng Phát Triển Tiếp Theo
 
-- `POST /api/auth/login`
-- `POST /api/auth/register`
-- `POST /api/auth/google-login`
-- `POST /api/auth/forgot-password`
-- `POST /api/auth/reset-password`
-- `GET /api/student-dashboard/summary`
-- `GET /api/student-dashboard/quizzes`
-- `POST /api/student-dashboard/quiz/:id/start`
-- `POST /api/student-dashboard/quiz/:id/submit`
-- `POST /api/student-dashboard/quiz/save-answer`
-- `GET /api/student-dashboard/quiz/review/:attemptId`
-- `GET /api/teacher/dashboard`
-- `GET /api/teacher/questions`
-- `POST /api/teacher/questions`
-- `POST /api/teacher/ai/generate-questions`
-- `GET /api/teacher/quizzes`
-- `POST /api/teacher/quizzes`
-- `GET /api/teacher/reports`
-- `GET /api/admin/dashboard`
-- `GET /api/admin/users`
-- `GET /api/admin/categories`
-- `GET /api/admin/teacher-requests`
-- `POST /api/teacher-requests`
-- `POST /api/contact`
-
-## Định hướng phát triển tiếp theo
-
-Các chức năng nên ưu tiên để tăng điểm khác biệt cho đồ án:
-
-- AI Quiz Builder: giảng viên upload tài liệu hoặc nhập nội dung, hệ thống tạo câu hỏi trắc nghiệm có đáp án và giải thích.
-- Learning Analytics: phân tích điểm yếu theo chủ đề, độ khó và đề xuất bài luyện tiếp theo cho học viên.
-- Anti-cheat Lite: ghi nhận chuyển tab, copy, right click, thoát fullscreen vào `exam_sessions` và hiển thị cảnh báo trong báo cáo giảng viên.
-- Notification Center: thay dữ liệu thông báo mock bằng bảng `notifications`.
-- Question Reports: cho học viên báo lỗi câu hỏi và giảng viên xử lý phản hồi.
-
-## Ghi chú bảo mật
-
-- API học viên lấy danh tính từ JWT, không nhận `userId` từ query string để tránh truy cập dữ liệu của người dùng khác.
-- Route học viên chỉ cho phép role `student`.
-- Mật khẩu được hash bằng bcrypt.
-- JWT secret, tài khoản email và thông tin database phải đặt trong `.env`, không commit lên repository.
+- Quiz Contribution + Admin Review.
+- Export report CSV.
+- Learning Analytics.
+- Upload PDF/DOCX cho AI sinh câu hỏi.
+- QR nâng cao nếu cần.
+- Refactor component/controller lớn sau khi ổn định tính năng.

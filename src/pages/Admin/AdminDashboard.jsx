@@ -254,8 +254,8 @@ function EmptyBlock({ icon = Activity, title, description }) {
     const iconElement = createElement(icon, { size: 32 });
     return (
         <div className="admin-empty">
-            <div>
-                {iconElement}
+            <div className="admin-empty__content">
+                <span className="admin-empty__icon">{iconElement}</span>
                 <strong>{title}</strong>
                 <p>{description}</p>
             </div>
@@ -305,28 +305,24 @@ function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
         {
             label: 'Tổng người dùng',
             value: stats.totalUsers,
-            detail: `${formatNumber(stats.activeUsers)} đang hoạt động`,
             icon: Users,
             tone: 'tone-blue',
         },
         {
             label: 'Tổng bài thi',
             value: stats.totalQuizzes,
-            detail: `${formatNumber(stats.publishedQuizzes)} bài đã công khai`,
             icon: BookOpenCheck,
             tone: 'tone-green',
         },
         {
             label: 'Lượt thi hôm nay',
             value: stats.attemptsToday,
-            detail: `${stats.attemptsTodayDelta >= 0 ? '+' : ''}${formatNumber(stats.attemptsTodayDelta)} so với hôm qua`,
             icon: BarChart3,
             tone: 'tone-amber',
         },
         {
             label: 'Chờ duyệt GV',
             value: stats.pendingTeacherRequests,
-            detail: 'Yêu cầu cấp quyền giảng viên',
             icon: GraduationCap,
             tone: 'tone-violet',
         },
@@ -361,7 +357,6 @@ function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
                                     <Icon size={23} />
                                 </div>
                             </div>
-                            <div className="admin-stat__detail">{card.detail}</div>
                         </div>
                     );
                 })}
@@ -566,7 +561,6 @@ function UsersPanel({ onChanged }) {
                                     <Icon size={22} />
                                 </div>
                             </div>
-                            <div className="admin-stat__detail">Theo bảng users</div>
                         </div>
                     );
                 })}

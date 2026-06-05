@@ -14,6 +14,7 @@ import FeaturesPage from './pages/Public/FeaturesPage';
 import PricingPage from './pages/Public/PricingPage';
 import ContactPage from './pages/Public/ContactPage';
 import FAQPage from './pages/Public/FAQPage';
+import RandomWheelPage from './pages/Public/RandomWheelPage';
 // Đăng nhập
 import LoginPage from './pages/DangNhap/LoginPage';
 import TeacherLoginPage from './pages/DangNhap/TeacherLoginPage';
@@ -110,7 +111,30 @@ function ScrollToHash() {
 }
 
 function RouteLoader() {
-  return <div style={{ padding: 40, color: '#64748b', fontWeight: 700 }}>Đang tải giao diện...</div>;
+  return (
+    <div className="route-loader" role="status" aria-live="polite">
+      <div className="route-loader__panel">
+        <div className="route-loader__mark" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="route-loader__content">
+          <h1>
+            Loading
+            <span className="route-loader__dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          </h1>
+          <div className="route-loader__bar" aria-hidden="true">
+            <span />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /* —— App Routes ——————————————————————————————————— */
@@ -124,6 +148,8 @@ function AppRoutes() {
       <Route path="/pricing" element={<PricingPage />} />
       <Route path="/faq" element={<FAQPage />} />
       <Route path="/contact" element={<ContactPage />} />
+      <Route path="/tools" element={<Navigate to="/tools/random-wheel" replace />} />
+      <Route path="/tools/random-wheel" element={<RandomWheelPage />} />
       <Route path="/join/:code" element={<JoinQuizPage />} />
 
       {/* Đăng nhập */}

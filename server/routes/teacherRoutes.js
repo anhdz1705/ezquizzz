@@ -11,6 +11,9 @@ router.get('/dashboard', teacherController.getDashboardStats);
 router.get('/categories', teacherController.getCategories);
 router.post('/categories', teacherController.createCategory);
 router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI);
+router.get('/subscription/me', teacherController.getMySubscription);
+router.get('/subscription/plans', teacherController.getSubscriptionPlans);
+router.post('/subscription/mock-upgrade', teacherController.mockUpgradeSubscription);
 
 router.get('/questions', teacherController.getQuestions);
 router.get('/questions/:id', teacherController.getQuestion);

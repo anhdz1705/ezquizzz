@@ -6,6 +6,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const { safeCreateNotifications, safeNotifyStudents } = require('../utils/notifications');
 const aiQuestionService = require('../services/aiQuestionService');
+const subscriptionService = require('../services/subscriptionService');
 const { validateGeneratedQuestions } = require('../utils/aiQuestionValidator');
 const {
     buildSecuritySummary,
@@ -292,7 +293,7 @@ function normalizeAIQuestionPayload(body = {}) {
 
 async function logAIQuestionGeneration(payload = {}) {
     try {
-        await db.query(
+        const [result] = await db.query(
             `INSERT INTO ai_question_generations
              (teacher_id, category_id, topic, difficulty, question_count, provider, model, input_length, generated_count, status, error_message)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -310,11 +311,23 @@ async function logAIQuestionGeneration(payload = {}) {
                 payload.errorMessage ? String(payload.errorMessage).slice(0, 1000) : null,
             ]
         );
+        return result.insertId;
     } catch (error) {
         if (error.code !== 'ER_NO_SUCH_TABLE') {
             console.warn('AI question generation log skipped:', error.message);
         }
+        return null;
     }
+}
+
+function sendAiCreditError(res, error) {
+    return res.status(error.statusCode || 403).json({
+        success: false,
+        code: error.code || 'AI_CREDIT_LIMIT_EXCEEDED',
+        message: error.message,
+        subscription: error.subscription,
+        limitType: error.limitType,
+    });
 }
 
 function getBaseUrl(req) {
@@ -498,6 +511,37 @@ exports.createCategory = async (req, res, next) => {
     } catch (error) { next(error); }
 };
 
+// ─── Teacher Subscription / AI Credits ─────────────────────────
+exports.getMySubscription = async (req, res, next) => {
+    try {
+        const subscription = await subscriptionService.getTeacherSubscription(req.user.id);
+        res.json({ success: true, subscription });
+    } catch (error) { next(error); }
+};
+
+exports.getSubscriptionPlans = async (req, res, next) => {
+    try {
+        const plans = await subscriptionService.getSubscriptionPlans();
+        res.json({ success: true, plans, data: plans });
+    } catch (error) { next(error); }
+};
+
+exports.mockUpgradeSubscription = async (req, res, next) => {
+    try {
+        const planCode = String(req.body?.planCode || '').trim();
+        if (!planCode) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn gói cần nâng cấp.' });
+        }
+
+        const subscription = await subscriptionService.mockUpgradeSubscription(req.user.id, planCode);
+        res.json({
+            success: true,
+            message: `Đã nâng cấp gói ${subscription.planName}. Credits đã được cập nhật.`,
+            subscription,
+        });
+    } catch (error) { next(error); }
+};
+
 exports.generateQuestionsWithAI = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
@@ -511,11 +555,12 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
 
+        const creditAvailability = await subscriptionService.checkAiCreditAvailability(teacherId, value.questionCount);
         const result = await aiQuestionService.generateQuestionsWithAI({
             ...value,
             teacherId,
         });
-        await logAIQuestionGeneration({
+        const generationLogId = await logAIQuestionGeneration({
             teacherId,
             categoryId: value.categoryId,
             topic: value.topic,
@@ -529,6 +574,32 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             errorMessage: result.internalError,
         });
         const drafts = result.questions;
+        let subscription = creditAvailability.subscription;
+        let creditUsage = {
+            used: 0,
+            remaining: subscription.remainingCredits,
+        };
+
+        if (drafts.length > 0) {
+            const consumed = await subscriptionService.consumeAiCredits(teacherId, drafts.length, {
+                reason: 'AI question generation',
+                referenceType: 'ai_question_generation',
+                referenceId: generationLogId,
+                metadata: {
+                    requestedCount: value.questionCount,
+                    generatedCount: drafts.length,
+                    provider: result.provider,
+                    model: result.model,
+                    categoryId: value.categoryId,
+                },
+            });
+            subscription = await subscriptionService.getTeacherSubscription(teacherId);
+            creditUsage = {
+                used: consumed.used,
+                remaining: consumed.remaining,
+            };
+        }
+
         res.json({
             success: true,
             message: result.warning || `Đã sinh ${drafts.length} câu hỏi nháp.`,
@@ -536,13 +607,30 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             warning: result.warning,
             questions: drafts,
             data: drafts,
+            creditUsage,
+            subscription: {
+                planCode: subscription.planCode,
+                planName: subscription.planName,
+                remainingCredits: subscription.remainingCredits,
+                usedCredits: subscription.usedCredits,
+                aiCreditsPerMonth: subscription.aiCreditsPerMonth,
+                maxAiQuestionsPerRequest: subscription.maxAiQuestionsPerRequest,
+                periodStart: subscription.periodStart,
+                periodEnd: subscription.periodEnd,
+            },
             meta: {
                 requestedCount: value.questionCount,
                 generatedCount: drafts.length,
                 model: result.model,
+                creditUsage,
             },
         });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (error.code === 'AI_CREDIT_LIMIT_EXCEEDED') {
+            return sendAiCreditError(res, error);
+        }
+        next(error);
+    }
 };
 
 // ─── Questions CRUD ─────────────────────────────────

@@ -27,6 +27,7 @@ Hai luồng học viên chính:
 - Quản lý ngân hàng câu hỏi.
 - Import câu hỏi bằng CSV từ `samples/teacher_import_questions_sample.csv`.
 - AI sinh câu hỏi nháp bằng Gemini, cho phép review/chỉnh sửa trước khi lưu.
+- Subscription chỉ dành cho giảng viên: Free, Teacher Pro, Organization, AI Credits theo tháng và mock upgrade giai đoạn 1.
 - Tạo, sửa, xóa quiz.
 - Bật/tắt join code, join link và QR.
 - Công khai quiz thành bài ôn tập public practice.
@@ -137,7 +138,7 @@ GOOGLE_CLIENT_ID=your_google_client_id_here
 AI_PROVIDER=gemini
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-2.5-flash
-AI_QUESTION_MAX_COUNT=10
+AI_QUESTION_MAX_COUNT=50
 AI_QUESTION_MAX_CONTENT_LENGTH=8000
 ```
 
@@ -300,6 +301,9 @@ Teacher:
 - `POST /api/teacher/questions`
 - `POST /api/teacher/questions/bulk-create`
 - `POST /api/teacher/ai/generate-questions`
+- `GET /api/teacher/subscription/me`
+- `GET /api/teacher/subscription/plans`
+- `POST /api/teacher/subscription/mock-upgrade`
 - `GET /api/teacher/quizzes`
 - `POST /api/teacher/quizzes`
 - `POST /api/teacher/quizzes/:quizId/join-code`
@@ -374,8 +378,17 @@ Flow 4: AI sinh câu hỏi
 - Teacher vào ngân hàng câu hỏi.
 - Chọn AI sinh câu hỏi.
 - Nhập nội dung/chủ đề.
+- Backend kiểm tra gói, max câu/lần và AI Credits trước khi gọi provider.
 - Review và chỉnh sửa câu hỏi nháp.
 - Lưu vào ngân hàng câu hỏi.
+
+Flow 4.1: Teacher subscription + AI Credits
+
+- Gói Free có 10 AI Credits/tháng và tối đa 5 câu/lần sinh.
+- Gói Teacher Pro có 300 AI Credits/tháng và tối đa 20 câu/lần sinh.
+- Gói Organization có 2.000 AI Credits/tháng và tối đa 50 câu/lần sinh.
+- Giai đoạn 1 dùng mock upgrade, chưa tích hợp thanh toán thật.
+- Student không bị áp subscription; làm bài, join code/link/QR và ôn tập public practice vẫn miễn phí.
 
 Flow 5: Teacher Verification
 
@@ -434,6 +447,7 @@ npm run db:seed:demo
 ## Hướng Phát Triển Tiếp Theo
 
 - Quiz Contribution + Admin Review.
+- MoMo sandbox payment cho subscription teacher.
 - Export report CSV.
 - Learning Analytics.
 - Upload PDF/DOCX cho AI sinh câu hỏi.

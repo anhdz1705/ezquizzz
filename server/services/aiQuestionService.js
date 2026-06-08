@@ -1,11 +1,11 @@
 const { compactText, validateGeneratedQuestions } = require('../utils/aiQuestionValidator');
 
-const DEFAULT_MAX_COUNT = 10;
+const DEFAULT_MAX_COUNT = 50;
 const DEFAULT_MAX_CONTENT_LENGTH = 8000;
 const PERSONAL_DOMAINS = new Set(['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com']);
 
 function getMaxQuestionCount() {
-    return Math.max(1, Number(process.env.AI_QUESTION_MAX_COUNT || DEFAULT_MAX_COUNT));
+    return Math.max(DEFAULT_MAX_COUNT, Number(process.env.AI_QUESTION_MAX_COUNT || DEFAULT_MAX_COUNT) || DEFAULT_MAX_COUNT);
 }
 
 function getMaxContentLength() {

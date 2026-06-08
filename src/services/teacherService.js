@@ -10,7 +10,15 @@ function authHeaders() {
 async function request(url, options = {}) {
     const res = await fetch(url, { headers: authHeaders(), ...options });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.message || 'Lỗi kết nối server');
+    if (!res.ok) {
+        const error = new Error(data.message || 'Lỗi kết nối server');
+        error.status = res.status;
+        error.code = data.code;
+        error.subscription = data.subscription;
+        error.limitType = data.limitType;
+        error.response = data;
+        throw error;
+    }
     return data;
 }
 
@@ -18,6 +26,9 @@ export const getTeacherDashboard = () => request(`${API}/dashboard`);
 export const getCategories = () => request(`${API}/categories`);
 export const createCategory = (data) => request(`${API}/categories`, { method: 'POST', body: JSON.stringify(data) });
 export const generateQuestionsWithAI = (data) => request(`${API}/ai/generate-questions`, { method: 'POST', body: JSON.stringify(data) });
+export const getTeacherSubscription = () => request(`${API}/subscription/me`);
+export const getSubscriptionPlans = () => request(`${API}/subscription/plans`);
+export const mockUpgradeSubscription = (planCode) => request(`${API}/subscription/mock-upgrade`, { method: 'POST', body: JSON.stringify({ planCode }) });
 
 export const getQuestions = (params = {}) => {
     const qs = new URLSearchParams(params).toString();

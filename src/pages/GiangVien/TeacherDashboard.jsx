@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, BarChart3, Check, ClipboardList, Clock3, Copy, Download, Edit3, Eye, FileSpreadsheet, Link2, Loader2, Power, Search, Share2, ShieldAlert, Sparkles, Target, Trash2, TrendingUp, UploadCloud, Users, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Check, ClipboardList, Clock3, Copy, CreditCard, Crown, Download, Edit3, Eye, FileSpreadsheet, Link2, Loader2, Power, Search, Share2, ShieldAlert, Sparkles, Target, Trash2, TrendingUp, UploadCloud, Users, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toBackendUrl } from '../../services/apiConfig';
@@ -16,6 +16,34 @@ const tabs = [
     { id: 'quizzes', label: 'Quản lý bài thi', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
     { id: 'results', label: 'Báo cáo thống kê', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6m14 0v-10a2 2 0 00-2-2h-2a2 2 0 00-2 2v10m-6 0h12' },
     { id: 'profile', label: 'Hồ sơ', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' },
+];
+
+const FALLBACK_SUBSCRIPTION_PLANS = [
+    {
+        code: 'free',
+        name: 'Free',
+        description: 'Gói mặc định cho giảng viên mới bắt đầu.',
+        priceMonthly: 0,
+        aiCreditsPerMonth: 10,
+        maxAiQuestionsPerRequest: 5,
+    },
+    {
+        code: 'teacher_pro',
+        name: 'Teacher Pro',
+        description: 'Dành cho giảng viên tạo đề thường xuyên với AI.',
+        priceMonthly: 120000,
+        aiCreditsPerMonth: 300,
+        maxAiQuestionsPerRequest: 20,
+        popular: true,
+    },
+    {
+        code: 'organization',
+        name: 'Organization',
+        description: 'Dành cho trung tâm, tổ chức và nhóm giảng viên.',
+        priceMonthly: 400000,
+        aiCreditsPerMonth: 2000,
+        maxAiQuestionsPerRequest: 50,
+    },
 ];
 
 const diffLabel = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' };
@@ -321,6 +349,103 @@ async function readCsvFileText(file) {
 function getCategoryLabel(category) {
     const suffix = category.scope === 'teacher' || category.isPersonal ? ' (cá nhân)' : ' (hệ thống)';
     return `${category.name}${suffix}`;
+}
+
+function formatNumber(value = 0) {
+    return (Number(value) || 0).toLocaleString('vi-VN');
+}
+
+function formatVnd(value = 0) {
+    return `${formatNumber(value)}đ`;
+}
+
+function getPlanTone(planCode = '') {
+    if (planCode === 'organization') return 'organization';
+    if (planCode === 'teacher_pro') return 'pro';
+    return 'free';
+}
+
+function mergeSubscription(current, patch) {
+    if (!patch) return current;
+    return {
+        ...(current || {}),
+        ...patch,
+        remainingCredits: Number(patch.remainingCredits ?? current?.remainingCredits ?? 0),
+        usedCredits: Number(patch.usedCredits ?? current?.usedCredits ?? 0),
+        aiCreditsPerMonth: Number(patch.aiCreditsPerMonth ?? current?.aiCreditsPerMonth ?? 0),
+        maxAiQuestionsPerRequest: Number(patch.maxAiQuestionsPerRequest ?? current?.maxAiQuestionsPerRequest ?? 0),
+    };
+}
+
+function BillingModal({ plans, currentSubscription, loading, upgradingPlan, onUpgrade, onClose }) {
+    const displayPlans = plans?.length ? plans : FALLBACK_SUBSCRIPTION_PLANS;
+    const currentCode = currentSubscription?.planCode || 'free';
+
+    return (
+        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="qform-modal billing-modal">
+                <div className="qform-modal__head billing-modal__head">
+                    <div>
+                        <span><Crown size={15} /> Gói dịch vụ giảng viên</span>
+                        <h2>Subscription & AI Credits</h2>
+                        <p>Student vẫn miễn phí để làm bài, join bằng code/link/QR và ôn tập public practice.</p>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Đóng">
+                        <X size={20} />
+                    </button>
+                </div>
+
+                <div className="billing-modal__body">
+                    {loading ? (
+                        <TeacherState icon={Loader2} title="Đang tải danh sách gói..." spinning />
+                    ) : (
+                        <div className="billing-plan-grid">
+                            {displayPlans.map((plan) => {
+                                const isCurrent = currentCode === plan.code;
+                                const isPopular = plan.popular || plan.code === 'teacher_pro';
+                                const upgrading = upgradingPlan === plan.code;
+                                return (
+                                    <article
+                                        key={plan.code}
+                                        className={`billing-plan-card billing-plan-card--${getPlanTone(plan.code)} ${isPopular ? 'is-popular' : ''} ${isCurrent ? 'is-current' : ''}`}
+                                    >
+                                        <div className="billing-plan-card__head">
+                                            <div>
+                                                <h3>{plan.name}</h3>
+                                                <p>{plan.description}</p>
+                                            </div>
+                                            {isPopular && <span>Phổ biến</span>}
+                                            {isCurrent && <b>Đang dùng</b>}
+                                        </div>
+
+                                        <div className="billing-plan-card__price">
+                                            <strong>{formatVnd(plan.priceMonthly)}</strong>
+                                            <span>/tháng</span>
+                                        </div>
+
+                                        <ul>
+                                            <li><Check size={16} /> {formatNumber(plan.aiCreditsPerMonth)} AI Credits/tháng</li>
+                                            <li><Check size={16} /> Tối đa {formatNumber(plan.maxAiQuestionsPerRequest)} câu/lần sinh</li>
+                                            <li><Check size={16} /> Sinh câu hỏi nháp và kiểm duyệt trước khi lưu</li>
+                                        </ul>
+
+                                        <button
+                                            type="button"
+                                            disabled={isCurrent || Boolean(upgradingPlan)}
+                                            onClick={() => onUpgrade(plan.code)}
+                                        >
+                                            {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : <Sparkles size={16} />}
+                                            {isCurrent ? 'Gói hiện tại' : plan.code === 'free' ? 'Chuyển về Free' : 'Nâng cấp'}
+                                        </button>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
 }
 
 /* ════════════════ OVERVIEW ════════════════ */
@@ -762,7 +887,17 @@ function validateAIDraft(draft) {
     return '';
 }
 
-function AiQuestionModalV2({ categories, onClose, onSaved }) {
+function AiQuestionModalV2({
+    categories,
+    subscription,
+    subscriptionLoading,
+    subscriptionError,
+    onOpenBilling,
+    onSubscriptionChange,
+    onRefreshSubscription,
+    onClose,
+    onSaved,
+}) {
     const [form, setForm] = useState({
         category_id: categories[0]?.id || '',
         topic: '',
@@ -791,7 +926,24 @@ function AiQuestionModalV2({ categories, onClose, onSaved }) {
         return errors;
     }, [drafts]);
 
-    const canGenerate = Boolean(form.category_id && form.sourceText.trim().length >= 80 && !generating);
+    const requestedCount = Math.max(1, Number(form.count) || 1);
+    const maxPerRequest = Number(subscription?.maxAiQuestionsPerRequest || 0);
+    const remainingCredits = Number(subscription?.remainingCredits || 0);
+    const totalCredits = Number(subscription?.aiCreditsPerMonth || 0);
+    const quotaReady = Boolean(subscription) && !subscriptionLoading && !subscriptionError;
+    const quotaWarning = useMemo(() => {
+        if (subscriptionLoading) return 'Đang kiểm tra gói và AI Credits của bạn...';
+        if (subscriptionError) return 'Không tải được thông tin gói. Vui lòng thử lại trước khi sinh câu hỏi.';
+        if (!subscription) return 'Chưa có thông tin gói. Vui lòng tải lại subscription trước khi sinh câu hỏi.';
+        if (requestedCount > maxPerRequest) {
+            return `Gói ${subscription.planName} chỉ cho phép sinh tối đa ${maxPerRequest} câu mỗi lần.`;
+        }
+        if (requestedCount > remainingCredits) {
+            return 'Bạn không đủ AI Credits để sinh số câu hỏi này. Vui lòng nâng cấp gói.';
+        }
+        return '';
+    }, [maxPerRequest, remainingCredits, requestedCount, subscription, subscriptionError, subscriptionLoading]);
+    const canGenerate = Boolean(form.category_id && form.sourceText.trim().length >= 80 && !generating && quotaReady && !quotaWarning);
     const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
     const updateDraft = (tempId, patch) => setDrafts((current) => current.map((draft) => (draft.tempId === tempId ? { ...draft, ...patch } : draft)));
     const updateDraftOption = (tempId, optionIndex, optionText) => {
@@ -836,13 +988,27 @@ function AiQuestionModalV2({ categories, onClose, onSaved }) {
             });
             const generated = result.questions || result.data || [];
             setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty)));
-            setProviderInfo({ provider: result.provider || result.meta?.provider, warning: result.warning });
+            setProviderInfo({
+                provider: result.provider || result.meta?.provider,
+                warning: result.warning,
+                creditUsage: result.creditUsage,
+            });
+            if (result.subscription) {
+                onSubscriptionChange?.((current) => mergeSubscription(current, result.subscription));
+                window.dispatchEvent(new Event('teacher-subscription-updated'));
+            }
             if (result.provider === 'local-draft' || result.warning) {
                 toast.warning(result.warning || 'Hệ thống đang dùng bộ tạo câu hỏi nháp cục bộ.');
             } else {
-                toast.success(result.message || 'Đã sinh câu hỏi nháp.');
+                const usedCredits = Number(result.creditUsage?.used || generated.length || 0);
+                const remaining = Number(result.creditUsage?.remaining ?? result.subscription?.remainingCredits ?? 0);
+                toast.success(result.message || `Đã sinh câu hỏi nháp. Đã dùng ${usedCredits} credits, còn ${remaining}.`);
             }
         } catch (error) {
+            if (error.subscription) {
+                onSubscriptionChange?.((current) => mergeSubscription(current, error.subscription));
+                window.dispatchEvent(new Event('teacher-subscription-updated'));
+            }
             toast.error(error.message || 'Không thể sinh câu hỏi bằng AI lúc này. Vui lòng thử lại sau.');
         } finally {
             setGenerating(false);
@@ -892,7 +1058,7 @@ function AiQuestionModalV2({ categories, onClose, onSaved }) {
                 <div className="qform-modal__head aiq-head">
                     <div>
                         <h2>AI sinh câu hỏi</h2>
-                        <p>Tạo câu hỏi nháp từ nội dung bài học, giảng viên kiểm tra trước khi lưu.</p>
+                        <p>Tạo câu hỏi nháp từ nội dung bài học, vui lòng kiểm tra trước khi lưu.</p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng">
                         <X size={20} />
@@ -900,9 +1066,32 @@ function AiQuestionModalV2({ categories, onClose, onSaved }) {
                 </div>
 
                 <form className="qform-modal__body aiq-body" onSubmit={handleGenerate}>
-                    <div className="aiq-helper">
-                        Dán nội dung bài giảng, giáo trình hoặc ghi chú. AI sẽ tạo câu hỏi nháp để giảng viên kiểm tra trước khi lưu.
+                    <div className={`aiq-credit-strip ${quotaWarning ? 'has-warning' : ''}`}>
+                        <div>
+                            <span>Gói <b className={`aiq-plan-name aiq-plan-name--${getPlanTone(subscription?.planCode)}`}>{subscription?.planName || 'đang tải'}</b></span>
+                            <strong>{formatNumber(remainingCredits)} / {formatNumber(totalCredits)} AI Credits</strong>
+                        </div>
+                        <div>
+                            <span>Tối đa mỗi lần</span>
+                            <strong>{formatNumber(maxPerRequest || AI_QUESTION_MAX)} câu</strong>
+                        </div>
+                        <button type="button" onClick={onOpenBilling}>
+                            <CreditCard size={15} />
+                            Xem gói
+                        </button>
+                        {subscriptionError && (
+                            <button type="button" className="is-ghost" onClick={onRefreshSubscription}>
+                                Thử lại
+                            </button>
+                        )}
                     </div>
+
+                    {quotaWarning && (
+                        <div className="aiq-quota-warning">
+                            <AlertTriangle size={16} />
+                            <span>{quotaWarning}</span>
+                        </div>
+                    )}
 
                     <div className="aiq-form-grid aiq-form-grid--v2">
                         <div className="qform-field">
@@ -915,7 +1104,7 @@ function AiQuestionModalV2({ categories, onClose, onSaved }) {
                         </div>
                         <div className="qform-field">
                             <label>Số câu *</label>
-                            <input type="number" min="1" max={AI_QUESTION_MAX} value={form.count} onChange={(event) => update('count', event.target.value)} />
+                            <input type="number" min="1" max={maxPerRequest || AI_QUESTION_MAX} value={form.count} onChange={(event) => update('count', event.target.value)} />
                         </div>
                         <div className="qform-field">
                             <label>Độ khó *</label>
@@ -953,6 +1142,11 @@ function AiQuestionModalV2({ categories, onClose, onSaved }) {
                         {providerInfo?.provider && (
                             <span className={`aiq-provider aiq-provider--${providerInfo.provider === 'gemini' ? 'gemini' : 'fallback'}`}>
                                 {providerInfo.provider === 'gemini' ? 'Gemini' : 'Local draft'}
+                            </span>
+                        )}
+                        {providerInfo?.creditUsage && (
+                            <span className="aiq-credit-usage">
+                                Đã dùng {formatNumber(providerInfo.creditUsage.used)} credits • còn {formatNumber(providerInfo.creditUsage.remaining)}
                             </span>
                         )}
                     </div>
@@ -1047,7 +1241,14 @@ function AiQuestionModalV2({ categories, onClose, onSaved }) {
     );
 }
 
-function QuestionBankPanel() {
+function QuestionBankPanel({
+    subscription,
+    subscriptionLoading,
+    subscriptionError,
+    onOpenBilling,
+    onSubscriptionChange,
+    onRefreshSubscription,
+}) {
     const [questions, setQuestions] = useState([]);
     const [categories, setCategories] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
@@ -1365,6 +1566,12 @@ function QuestionBankPanel() {
             {showAiForm && (
                 <AiQuestionModalV2
                     categories={categories}
+                    subscription={subscription}
+                    subscriptionLoading={subscriptionLoading}
+                    subscriptionError={subscriptionError}
+                    onOpenBilling={onOpenBilling}
+                    onSubscriptionChange={onSubscriptionChange}
+                    onRefreshSubscription={onRefreshSubscription}
                     onClose={() => setShowAiForm(false)}
                     onSaved={handleAiSaved}
                 />
@@ -2846,12 +3053,51 @@ export default function TeacherDashboard() {
     const setActiveTab = (tab) => setSearchParams({ tab });
 
     const [dashData, setDashData] = useState(null);
+    const [subscription, setSubscription] = useState(null);
+    const [subscriptionPlans, setSubscriptionPlans] = useState([]);
+    const [subscriptionLoading, setSubscriptionLoading] = useState(true);
+    const [plansLoading, setPlansLoading] = useState(true);
+    const [subscriptionError, setSubscriptionError] = useState('');
+    const [showBilling, setShowBilling] = useState(false);
+    const [upgradingPlan, setUpgradingPlan] = useState('');
+
+    const loadSubscription = useCallback(async () => {
+        setSubscriptionLoading(true);
+        setSubscriptionError('');
+        try {
+            const res = await api.getTeacherSubscription();
+            setSubscription(res.subscription || null);
+            window.dispatchEvent(new Event('teacher-subscription-updated'));
+        } catch (error) {
+            setSubscriptionError(error.message || 'Không tải được subscription.');
+        } finally {
+            setSubscriptionLoading(false);
+        }
+    }, []);
+
+    const loadSubscriptionPlans = useCallback(async () => {
+        setPlansLoading(true);
+        try {
+            const res = await api.getSubscriptionPlans();
+            setSubscriptionPlans(res.plans || res.data || []);
+        } catch (error) {
+            console.error('Subscription plans load error:', error);
+            setSubscriptionPlans(FALLBACK_SUBSCRIPTION_PLANS);
+        } finally {
+            setPlansLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
         api.getTeacherDashboard()
             .then(setDashData)
             .catch((e) => console.error('Dashboard load error:', e));
     }, []);
+
+    useEffect(() => {
+        loadSubscription();
+        loadSubscriptionPlans();
+    }, [loadSubscription, loadSubscriptionPlans]);
 
     useEffect(() => {
         if (user?.isDefaultPassword) {
@@ -2861,6 +3107,20 @@ export default function TeacherDashboard() {
             });
         }
     }, [user?.isDefaultPassword]);
+
+    const handleMockUpgrade = async (planCode) => {
+        setUpgradingPlan(planCode);
+        try {
+            const res = await api.mockUpgradeSubscription(planCode);
+            setSubscription(res.subscription || null);
+            window.dispatchEvent(new Event('teacher-subscription-updated'));
+            toast.success(res.message || `Đã nâng cấp gói ${res.subscription?.planName || ''}. Credits đã được cập nhật.`);
+        } catch (error) {
+            toast.error(error.message || 'Không thể nâng cấp gói lúc này.');
+        } finally {
+            setUpgradingPlan('');
+        }
+    };
 
     return (
         <main className="teacher-dashboard">
@@ -2887,8 +3147,15 @@ export default function TeacherDashboard() {
                         ))}
                     </nav>
                     <div className="teacher-sidebar__foot">
-                        <strong>{user?.name || 'Giảng viên'}</strong>
-                        <span>Tài khoản giảng viên</span>
+                        <div className="teacher-sidebar__foot-main">
+                            <strong>{user?.name || 'Giảng viên'}</strong>
+                            {subscription && (
+                                <span className={`teacher-sidebar__plan-badge teacher-sidebar__plan-badge--${getPlanTone(subscription.planCode)}`}>
+                                    {subscription.planName || subscription.name || 'Free'}
+                                </span>
+                            )}
+                        </div>
+                        <span className="teacher-sidebar__foot-role">Tài khoản giảng viên</span>
                     </div>
                 </aside>
 
@@ -2897,13 +3164,32 @@ export default function TeacherDashboard() {
                     {/* DYNAMIC CONTENT */}
                     <section className="teacher-content">
                         {activeTab === 'overview' && <OverviewPanel stats={dashData?.stats} recentQuizzes={dashData?.recentQuizzes} onNavigate={setActiveTab} />}
-                        {activeTab === 'questions' && <QuestionBankPanel />}
+                        {activeTab === 'questions' && (
+                            <QuestionBankPanel
+                                subscription={subscription}
+                                subscriptionLoading={subscriptionLoading}
+                                subscriptionError={subscriptionError}
+                                onOpenBilling={() => setShowBilling(true)}
+                                onSubscriptionChange={setSubscription}
+                                onRefreshSubscription={loadSubscription}
+                            />
+                        )}
                         {activeTab === 'quizzes' && <QuizPanel />}
                         {activeTab === 'results' && <ReportPanel />}
                         {activeTab === 'profile' && <ProfilePanel />}
                     </section>
                 </div>
             </div>
+            {showBilling && (
+                <BillingModal
+                    plans={subscriptionPlans}
+                    currentSubscription={subscription}
+                    loading={plansLoading}
+                    upgradingPlan={upgradingPlan}
+                    onUpgrade={handleMockUpgrade}
+                    onClose={() => setShowBilling(false)}
+                />
+            )}
         </main>
     );
 }

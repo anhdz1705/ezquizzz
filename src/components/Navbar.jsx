@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, ListOrdered, Shuffle, Timer, Users } from 'lucide-react';
+import { ChevronDown, Coins, ListOrdered, Shuffle, Timer, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { toBackendUrl } from '../services/apiConfig';
 import {
@@ -8,6 +8,7 @@ import {
     markAllNotificationsAsRead,
     markNotificationAsRead,
 } from '../services/notificationService';
+import { getTeacherSubscription } from '../services/teacherService';
 import myLogo from '../assets/images/logo (2).png';
 
 function formatRelativeTime(value) {
@@ -26,6 +27,10 @@ function formatRelativeTime(value) {
     return date.toLocaleDateString('vi-VN');
 }
 
+function formatCreditCount(value = 0) {
+    return (Number(value) || 0).toLocaleString('vi-VN');
+}
+
 export default function Navbar() {
     const [isOpen, setIsOpen] = useState(false);
     const [toolsOpen, setToolsOpen] = useState(false);
@@ -34,6 +39,7 @@ export default function Navbar() {
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [notificationsLoading, setNotificationsLoading] = useState(false);
+    const [teacherCredits, setTeacherCredits] = useState(null);
     const notificationRef = useRef(null);
     const location = useLocation();
     const navigate = useNavigate();
@@ -53,6 +59,22 @@ export default function Navbar() {
         }
     }, [user]);
 
+    const loadTeacherCredits = useCallback(async () => {
+        if (user?.role !== 'teacher') {
+            setTeacherCredits(null);
+            return;
+        }
+
+        try {
+            const result = await getTeacherSubscription();
+            const currentSubscription = result.subscription || result.data;
+            setTeacherCredits(Number(currentSubscription?.remainingCredits ?? 0));
+        } catch (error) {
+            console.error('Không thể tải AI Credits:', error);
+            setTeacherCredits(null);
+        }
+    }, [user?.id, user?.role]);
+
     useEffect(() => {
         if (!user) {
             setNotifications([]);
@@ -64,6 +86,18 @@ export default function Navbar() {
         const timer = setInterval(loadNotifications, 60000);
         return () => clearInterval(timer);
     }, [loadNotifications, user]);
+
+    useEffect(() => {
+        loadTeacherCredits();
+    }, [loadTeacherCredits]);
+
+    useEffect(() => {
+        if (user?.role !== 'teacher') return undefined;
+
+        const handleSubscriptionUpdated = () => loadTeacherCredits();
+        window.addEventListener('teacher-subscription-updated', handleSubscriptionUpdated);
+        return () => window.removeEventListener('teacher-subscription-updated', handleSubscriptionUpdated);
+    }, [loadTeacherCredits, user?.role]);
 
     useEffect(() => {
         if (!showNotifications) return undefined;
@@ -320,6 +354,16 @@ export default function Navbar() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} className="nav-desktop">
                         {user ? (
                             <>
+                                {role === 'teacher' && teacherCredits !== null && (
+                                    <div
+                                        className="teacher-credit-pill"
+                                        title="AI Credits còn lại"
+                                        aria-label={`AI Credits còn lại: ${formatCreditCount(teacherCredits)}`}
+                                    >
+                                        <Coins size={17} strokeWidth={2.4} />
+                                        <span>{formatCreditCount(teacherCredits)}</span>
+                                    </div>
+                                )}
                                 <div ref={notificationRef} style={{ position: 'relative', marginRight: 8 }}>
                                     <button onClick={handleOpenNotifications} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, display: 'flex', position: 'relative' }} aria-label="Thông báo">
                                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
@@ -559,6 +603,22 @@ export default function Navbar() {
             )}
 
             <style>{`
+                .teacher-credit-pill {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 5px;
+                    padding: 8px 4px;
+                    color: #b45309;
+                    font-size: 13px;
+                    font-weight: 850;
+                    line-height: 1;
+                    white-space: nowrap;
+                }
+                .teacher-credit-pill svg {
+                    color: #d97706;
+                    flex: 0 0 auto;
+                }
                 .notification-item {
                     transition: all 0.2s ease;
                 }

@@ -38,6 +38,7 @@ import AdminDashboard from './pages/Admin/AdminDashboard';
 import AdminTeacherRequests from './pages/Admin/AdminTeacherRequests';
 
 const TeacherDashboard = lazy(() => import('./pages/GiangVien/TeacherDashboard'));
+const TeacherPaymentResult = lazy(() => import('./pages/GiangVien/TeacherPaymentResult'));
 
 /* —— Route Guards ——————————————————————————————— */
 
@@ -176,6 +177,7 @@ function AppRoutes() {
 
       {/* Giảng viên */}
       <Route path="/teacher/dashboard" element={<TeacherRoute><Suspense fallback={<RouteLoader />}><TeacherDashboard /></Suspense></TeacherRoute>} />
+      <Route path="/teacher/payment/result" element={<TeacherRoute><Suspense fallback={<RouteLoader />}><TeacherPaymentResult /></Suspense></TeacherRoute>} />
 
       {/* Admin */}
       <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />

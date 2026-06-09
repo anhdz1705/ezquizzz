@@ -387,8 +387,48 @@ Flow 4.1: Teacher subscription + AI Credits
 - Gói Free có 10 AI Credits/tháng và tối đa 5 câu/lần sinh.
 - Gói Teacher Pro có 300 AI Credits/tháng và tối đa 20 câu/lần sinh.
 - Gói Organization có 2.000 AI Credits/tháng và tối đa 50 câu/lần sinh.
-- Giai đoạn 1 dùng mock upgrade, chưa tích hợp thanh toán thật.
+- Teacher Pro và Organization thanh toán qua ZaloPay sandbox trong môi trường phát triển.
+- Sau khi payment callback hợp lệ hoặc status query xác nhận thành công, backend kích hoạt subscription và cấp AI Credits theo gói.
 - Student không bị áp subscription; làm bài, join code/link/QR và ôn tập public practice vẫn miễn phí.
+
+Flow 4.2: ZaloPay sandbox payment
+
+- Chạy migration:
+
+```powershell
+cmd /c "C:\xampp\mysql\bin\mysql.exe -u root -P 3307 ezquizz < server\database\migrations\migrate_zalopay_subscription_payment.sql"
+```
+
+- Cấu hình `server/.env` từ `server/.env.example`:
+
+```env
+PAYMENT_PROVIDER=zalopay
+ZALOPAY_APP_ID=2554
+ZALOPAY_KEY1=your_zalopay_key1
+ZALOPAY_KEY2=your_zalopay_key2
+ZALOPAY_CREATE_ORDER_ENDPOINT=https://sb-openapi.zalopay.vn/v2/create
+ZALOPAY_QUERY_ENDPOINT=https://sb-openapi.zalopay.vn/v2/query
+ZALOPAY_CALLBACK_URL=http://localhost:5000/api/payments/zalopay/callback
+ZALOPAY_REDIRECT_URL=http://localhost:5173/teacher/payment/result
+```
+
+- `ZALOPAY_CALLBACK_URL` cần là URL public khi test callback từ ZaloPay server. Khi chạy local, dùng:
+
+```powershell
+ngrok http 5000
+```
+
+- Sau đó đặt callback URL thành `https://<ngrok-domain>/api/payments/zalopay/callback`.
+- Không commit `ZALOPAY_KEY1`, `ZALOPAY_KEY2` hoặc credential thật.
+
+Payment endpoints:
+
+- `POST /api/teacher/subscription/payments/zalopay/create`
+- `POST /api/payments/zalopay/callback`
+- `GET /api/teacher/subscription/payments/:orderId`
+- `GET /api/teacher/subscription/payments`
+
+Hướng dẫn test chi tiết: `docs/zalopay-sandbox-testing.md`.
 
 Flow 5: Teacher Verification
 
@@ -447,7 +487,7 @@ npm run db:seed:demo
 ## Hướng Phát Triển Tiếp Theo
 
 - Quiz Contribution + Admin Review.
-- MoMo sandbox payment cho subscription teacher.
+- Payment production hardening, refund và invoice khi cần triển khai thương mại đầy đủ.
 - Export report CSV.
 - Learning Analytics.
 - Upload PDF/DOCX cho AI sinh câu hỏi.

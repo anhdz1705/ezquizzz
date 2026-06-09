@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, BarChart3, Check, ClipboardList, Clock3, Copy, CreditCard, Crown, Download, Edit3, Eye, FileSpreadsheet, Link2, Loader2, Power, Search, Share2, ShieldAlert, Sparkles, Target, Trash2, TrendingUp, UploadCloud, Users, X } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toBackendUrl } from '../../services/apiConfig';
 import * as api from '../../services/teacherService';
@@ -387,8 +387,8 @@ function BillingModal({ plans, currentSubscription, loading, upgradingPlan, onUp
                 <div className="qform-modal__head billing-modal__head">
                     <div>
                         <span><Crown size={15} /> Gói dịch vụ giảng viên</span>
-                        <h2>Subscription & AI Credits</h2>
-                        <p>Student vẫn miễn phí để làm bài, join bằng code/link/QR và ôn tập public practice.</p>
+                        <h2>Nâng cấp AI Credits</h2>
+                        <p>Thanh toán an toàn qua ZaloPay. Gói được kích hoạt sau khi giao dịch thành công.</p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng">
                         <X size={20} />
@@ -404,6 +404,7 @@ function BillingModal({ plans, currentSubscription, loading, upgradingPlan, onUp
                                 const isCurrent = currentCode === plan.code;
                                 const isPopular = plan.popular || plan.code === 'teacher_pro';
                                 const upgrading = upgradingPlan === plan.code;
+                                const isFree = plan.code === 'free';
                                 return (
                                     <article
                                         key={plan.code}
@@ -426,16 +427,16 @@ function BillingModal({ plans, currentSubscription, loading, upgradingPlan, onUp
                                         <ul>
                                             <li><Check size={16} /> {formatNumber(plan.aiCreditsPerMonth)} AI Credits/tháng</li>
                                             <li><Check size={16} /> Tối đa {formatNumber(plan.maxAiQuestionsPerRequest)} câu/lần sinh</li>
-                                            <li><Check size={16} /> Sinh câu hỏi nháp và kiểm duyệt trước khi lưu</li>
+                                            <li><Check size={16} /> AI Credits được cộng vào tài khoản giảng viên</li>
                                         </ul>
 
                                         <button
                                             type="button"
-                                            disabled={isCurrent || Boolean(upgradingPlan)}
+                                            disabled={isCurrent || isFree || Boolean(upgradingPlan)}
                                             onClick={() => onUpgrade(plan.code)}
                                         >
-                                            {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : <Sparkles size={16} />}
-                                            {isCurrent ? 'Gói hiện tại' : plan.code === 'free' ? 'Chuyển về Free' : 'Nâng cấp'}
+                                            {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : <CreditCard size={16} />}
+                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói miễn phí' : upgrading ? 'Đang tạo thanh toán...' : 'Thanh toán với ZaloPay'}
                                         </button>
                                     </article>
                                 );
@@ -2216,7 +2217,7 @@ function QuizPanel() {
 }
 
 /* ════════════════ PROFILE PANEL ════════════════ */
-function ProfilePanel() {
+function ProfilePanel({ subscription }) {
     const { user, updateUser } = useAuth();
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -2399,6 +2400,7 @@ function ProfilePanel() {
     const rawAvatar = avatarPreview || profile?.avatarUrl || profile?.avatar;
     const avatarSrc = rawAvatar?.startsWith('/uploads') ? toBackendUrl(rawAvatar) : rawAvatar;
     const liveProfileName = form.name.trim() || profile?.name || user?.name || 'Chưa cập nhật';
+    const hasTeacherProBadge = subscription?.planCode === 'teacher_pro';
 
     return (
         <div>
@@ -2425,15 +2427,22 @@ function ProfilePanel() {
                         onDragLeave={handleAvatarDragLeave}
                         onDrop={handleAvatarDrop}
                     >
-                        <div className="tprofile-avatar-shell">
+                        <div className={`tprofile-avatar-shell ${hasTeacherProBadge ? 'tprofile-avatar-shell--pro' : ''}`}>
                             <div className="tprofile-avatar tprofile-avatar--large">
                                 {avatarSrc ? <img src={avatarSrc} alt="Avatar giảng viên" /> : <span>{getInitials(liveProfileName)}</span>}
                             </div>
-                            <span className="tprofile-avatar-badge">GV</span>
+                            {hasTeacherProBadge && (
+                                <span className="tprofile-avatar-pro-seal" title="Teacher Pro" aria-label="Teacher Pro">
+                                    <Sparkles size={11} strokeWidth={2.5} />
+                                    <span>PRO</span>
+                                </span>
+                            )}
                         </div>
 
                         <div className="tprofile-avatar-summary">
-                            <h3>{liveProfileName}</h3>
+                            <h3>
+                                <span>{liveProfileName}</span>
+                            </h3>
                             <p>{profile?.email || user?.email}</p>
                             <span>{profile?.institution || 'Chưa cập nhật đơn vị'}</span>
                         </div>
@@ -2606,7 +2615,7 @@ function SecurityReportSection({ report, loading, filter, setFilter, keyword, se
             </div>
 
             <div className="teacher-security-note">
-                Mức vi phạm được tính từ số lần rời tab, copy/paste/phím tắt, chuột phải và thoát toàn màn hình. Hệ thống chỉ cảnh báo, không tự động nộp bài trong giai đoạn này.
+                Mức vi phạm được tính từ số lần rời tab, copy/paste/phím tắt, chuột phải và thoát toàn màn hình. Hệ thống ghi nhận cảnh báo để giảng viên đánh giá bài làm chính xác hơn.
             </div>
 
             <div className="qbank-table-container teacher-security-table-wrap">
@@ -3048,6 +3057,7 @@ function ReportPanel() {
 /* ════════════════ MAIN DASHBOARD ════════════════ */
 export default function TeacherDashboard() {
     const { user } = useAuth();
+    const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'overview';
     const setActiveTab = (tab) => setSearchParams({ tab });
@@ -3100,6 +3110,12 @@ export default function TeacherDashboard() {
     }, [loadSubscription, loadSubscriptionPlans]);
 
     useEffect(() => {
+        if (searchParams.get('billing') === '1') {
+            setShowBilling(true);
+        }
+    }, [searchParams]);
+
+    useEffect(() => {
         if (user?.isDefaultPassword) {
             toast.warning('Tài khoản giảng viên của bạn đang dùng mật khẩu mặc định. Hãy đổi mật khẩu ngay để bảo vệ thông tin!', {
                 autoClose: 10000,
@@ -3108,15 +3124,19 @@ export default function TeacherDashboard() {
         }
     }, [user?.isDefaultPassword]);
 
-    const handleMockUpgrade = async (planCode) => {
+    const handleCreateZaloPayPayment = async (planCode) => {
         setUpgradingPlan(planCode);
         try {
-            const res = await api.mockUpgradeSubscription(planCode);
-            setSubscription(res.subscription || null);
-            window.dispatchEvent(new Event('teacher-subscription-updated'));
-            toast.success(res.message || `Đã nâng cấp gói ${res.subscription?.planName || ''}. Credits đã được cập nhật.`);
+            const res = await api.createZaloPaySubscriptionPayment(planCode);
+            const paymentUrl = res.payment?.paymentUrl;
+            if (!paymentUrl) {
+                throw new Error('Không nhận được liên kết thanh toán từ ZaloPay.');
+            }
+            toast.info('Đang chuyển đến cổng thanh toán ZaloPay...');
+            window.location.assign(paymentUrl);
         } catch (error) {
-            toast.error(error.message || 'Không thể nâng cấp gói lúc này.');
+            toast.error(error.message || 'Không thể tạo giao dịch thanh toán lúc này.');
+            if (error.status === 401) navigate('/teacher/login');
         } finally {
             setUpgradingPlan('');
         }
@@ -3176,7 +3196,7 @@ export default function TeacherDashboard() {
                         )}
                         {activeTab === 'quizzes' && <QuizPanel />}
                         {activeTab === 'results' && <ReportPanel />}
-                        {activeTab === 'profile' && <ProfilePanel />}
+                        {activeTab === 'profile' && <ProfilePanel subscription={subscription} />}
                     </section>
                 </div>
             </div>
@@ -3186,7 +3206,7 @@ export default function TeacherDashboard() {
                     currentSubscription={subscription}
                     loading={plansLoading}
                     upgradingPlan={upgradingPlan}
-                    onUpgrade={handleMockUpgrade}
+                    onUpgrade={handleCreateZaloPayPayment}
                     onClose={() => setShowBilling(false)}
                 />
             )}

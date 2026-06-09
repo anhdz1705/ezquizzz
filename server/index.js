@@ -10,6 +10,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const studentDashboardRoutes = require('./routes/studentDashboardRoutes');
 const teacherRoutes = require('./routes/teacherRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 const joinRoutes = require('./routes/joinRoutes');
 const errorHandler = require('./middlewares/errorHandler');
 
@@ -36,6 +37,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/join', joinRoutes);
 app.use('/api/student-dashboard', studentDashboardRoutes);
 app.use('/api/teacher', teacherRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // Error Handler (MUST be after all routes)
 app.use(errorHandler);

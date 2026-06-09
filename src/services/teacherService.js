@@ -29,6 +29,9 @@ export const generateQuestionsWithAI = (data) => request(`${API}/ai/generate-que
 export const getTeacherSubscription = () => request(`${API}/subscription/me`);
 export const getSubscriptionPlans = () => request(`${API}/subscription/plans`);
 export const mockUpgradeSubscription = (planCode) => request(`${API}/subscription/mock-upgrade`, { method: 'POST', body: JSON.stringify({ planCode }) });
+export const createZaloPaySubscriptionPayment = (planCode) => request(`${API}/subscription/payments/zalopay/create`, { method: 'POST', body: JSON.stringify({ planCode }) });
+export const getPaymentStatus = (orderId) => request(`${API}/subscription/payments/${encodeURIComponent(orderId)}`);
+export const getPaymentHistory = () => request(`${API}/subscription/payments`);
 
 export const getQuestions = (params = {}) => {
     const qs = new URLSearchParams(params).toString();

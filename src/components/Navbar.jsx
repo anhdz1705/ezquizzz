@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, Coins, ListOrdered, Shuffle, Timer, Users } from 'lucide-react';
+import { ChevronDown, Coins, Crown, ListOrdered, Shuffle, Timer, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { toBackendUrl } from '../services/apiConfig';
 import {
@@ -40,6 +40,7 @@ export default function Navbar() {
     const [unreadCount, setUnreadCount] = useState(0);
     const [notificationsLoading, setNotificationsLoading] = useState(false);
     const [teacherCredits, setTeacherCredits] = useState(null);
+    const [teacherSubscription, setTeacherSubscription] = useState(null);
     const notificationRef = useRef(null);
     const location = useLocation();
     const navigate = useNavigate();
@@ -62,6 +63,7 @@ export default function Navbar() {
     const loadTeacherCredits = useCallback(async () => {
         if (user?.role !== 'teacher') {
             setTeacherCredits(null);
+            setTeacherSubscription(null);
             return;
         }
 
@@ -69,9 +71,11 @@ export default function Navbar() {
             const result = await getTeacherSubscription();
             const currentSubscription = result.subscription || result.data;
             setTeacherCredits(Number(currentSubscription?.remainingCredits ?? 0));
+            setTeacherSubscription(currentSubscription || null);
         } catch (error) {
             console.error('Không thể tải AI Credits:', error);
             setTeacherCredits(null);
+            setTeacherSubscription(null);
         }
     }, [user?.id, user?.role]);
 
@@ -121,6 +125,7 @@ export default function Navbar() {
     const accentColor = role === 'teacher' ? '#059669' : role === 'admin' ? '#6366f1' : '#3E65FE';
     const rawAvatarUrl = user?.avatarUrl || user?.avatar;
     const avatarUrl = rawAvatarUrl?.startsWith('/uploads') ? toBackendUrl(rawAvatarUrl) : rawAvatarUrl;
+    const hasTeacherProBadge = role === 'teacher' && teacherSubscription?.planCode === 'teacher_pro';
 
     const isActive = (path) => location.pathname === path;
 
@@ -398,33 +403,40 @@ export default function Navbar() {
                                         </div>
                                     )}
                                 </div>
-                                <div style={{
+                                <div
+                                    className="nav-user-chip"
+                                    style={{
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: 8,
                                     padding: '6px 14px 6px 6px',
                                     borderRadius: 50,
-                                    background: '#f6f8ff',
-                                    border: '1px solid #eef0f4',
                                 }}>
-                                    <div style={{
-                                        width: 28,
-                                        height: 28,
-                                        borderRadius: '50%',
-                                        background: accentGradient,
-                                        color: '#fff',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        fontSize: 11,
-                                        fontWeight: 800,
-                                        overflow: 'hidden',
-                                    }}>
-                                        {avatarUrl ? (
-                                            <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                        ) : user.name?.[0]}
+                                    <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : ''}`}>
+                                        <div className="nav-avatar" style={{
+                                            width: 28,
+                                            height: 28,
+                                            borderRadius: '50%',
+                                            background: accentGradient,
+                                            color: '#fff',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontSize: 11,
+                                            fontWeight: 800,
+                                            overflow: 'hidden',
+                                        }}>
+                                            {avatarUrl ? (
+                                                <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                            ) : user.name?.[0]}
+                                        </div>
                                     </div>
                                     <span style={{ fontSize: 13, fontWeight: 700, color: '#1a1a2e' }}>{user.name}</span>
+                                    {hasTeacherProBadge && (
+                                        <span className="nav-user-chip-pro-badge" title="Teacher Pro" aria-label="Teacher Pro">
+                                            <Crown size={9} strokeWidth={3} fill="#ffffff" color="#ffffff" />
+                                        </span>
+                                    )}
                                 </div>
                                 <button onClick={() => setShowLogoutConfirm(true)} className="logout-btn" style={{
                                     background: 'none',
@@ -475,13 +487,22 @@ export default function Navbar() {
                     {user ? (
                         <>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', marginBottom: 8 }}>
-                                <div style={{ width: 36, height: 36, borderRadius: '50%', background: accentGradient, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, overflow: 'hidden' }}>
-                                    {avatarUrl ? (
-                                        <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                    ) : user.name?.[0]}
+                                <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : ''}`}>
+                                    <div className="nav-avatar" style={{ width: 36, height: 36, borderRadius: '50%', background: accentGradient, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, overflow: 'hidden' }}>
+                                        {avatarUrl ? (
+                                            <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                        ) : user.name?.[0]}
+                                    </div>
+                                    {hasTeacherProBadge && (
+                                        <span className="nav-avatar-pro-badge nav-avatar-pro-badge--mobile" title="Teacher Pro" aria-label="Teacher Pro">
+                                            <Crown size={8} strokeWidth={3} fill="#ffffff" color="#ffffff" />
+                                        </span>
+                                    )}
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: 14, fontWeight: 700, color: '#1a1a2e' }}>{user.name}</div>
+                                    <div className="nav-mobile-user-name">
+                                        <span style={{ fontSize: 14, fontWeight: 700, color: '#1a1a2e' }}>{user.name}</span>
+                                    </div>
                                     <div style={{ fontSize: 12, color: '#94a3b8' }}>{user.email}</div>
                                 </div>
                             </div>
@@ -619,6 +640,263 @@ export default function Navbar() {
                     color: #d97706;
                     flex: 0 0 auto;
                 }
+                .nav-user-chip {
+                    position: relative;
+                    background: #f6f8ff;
+                    border: 1px solid #eef0f4;
+                    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
+                    transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+                }
+                .nav-user-chip-pro-badge {
+                    position: absolute;
+                    top: -8px;
+                    right: 4px;
+                    z-index: 3;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 18px;
+                    height: 18px;
+                    border: 1.5px solid #ffffff;
+                    border-radius: 50%;
+                    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+                    box-shadow: 0 4px 10px rgba(120, 53, 15, 0.25);
+                    pointer-events: none;
+                    color: #ffffff;
+                }
+                .nav-avatar-shell {
+                    position: relative;
+                    display: inline-flex;
+                    flex: 0 0 auto;
+                }
+                .nav-avatar-shell--pro {
+                    position: relative;
+                }
+                .nav-avatar-shell--pro::before {
+                    content: '';
+                    position: absolute;
+                    inset: -2px;
+                    border-radius: 50%;
+                    background: conic-gradient(from 0deg, #fbbf24, #f59e0b, #ec4899, #8b5cf6, #fbbf24);
+                    animation: tprofileProRotate 4s linear infinite;
+                    z-index: 0;
+                }
+                .nav-avatar-shell--pro::after {
+                    content: '';
+                    position: absolute;
+                    inset: -2px;
+                    border-radius: 50%;
+                    background: conic-gradient(from 0deg, #fbbf24, #f59e0b, #ec4899, #8b5cf6, #fbbf24);
+                    animation: tprofileProRotate 4s linear infinite;
+                    z-index: 0;
+                    filter: blur(3px);
+                    opacity: 0.6;
+                }
+                .nav-avatar-shell--pro .nav-avatar {
+                    border: 1.5px solid #ffffff;
+                    z-index: 1;
+                }
+                .nav-avatar {
+                    position: relative;
+                    isolation: isolate;
+                    transition: transform 180ms ease, box-shadow 180ms ease;
+                }
+                .nav-avatar img {
+                    border-radius: inherit;
+                }
+                .nav-avatar-pro-badge {
+                    position: absolute;
+                    right: -2px;
+                    bottom: -2px;
+                    z-index: 2;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 14px;
+                    height: 14px;
+                    border: 1.5px solid #ffffff;
+                    border-radius: 50%;
+                    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+                    box-shadow: 0 2px 6px rgba(120, 53, 15, 0.2);
+                    color: #ffffff;
+                }
+                .nav-avatar-pro-badge--mobile {
+                    right: -3px;
+                    bottom: -3px;
+                    width: 16px;
+                    height: 16px;
+                }
+                .nav-mobile-user-name {
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                    min-width: 0;
+                    flex-wrap: wrap;
+                }
+                .notification-item {
+                    transition: all 0.2s ease;
+                }
+                .notification-item:hover {
+                    background-color: #f1f5f9 !important;
+                }
+                .nav-guest-link {
+                    position: relative;
+                    border-radius: 10px;
+                    transition: color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+                }
+                .nav-guest-link::after {
+                    content: "";
+                    position: absolute;
+                    left: 18px;
+                    right: 18px;
+                    bottom: 2px;
+                    height: 2px;
+                    border-radius: 999px;
+                    background: linear-gradient(90deg, #3E65FE, #D23CFF);
+                    opacity: 0;
+                    transform: scaleX(0.35);
+                    transform-origin: center;
+                    transition: opacity 0.18s ease, transform 0.18s ease;
+                }
+                .nav-guest-link:hover,
+                .nav-guest-link.is-active,
+                .nav-tools:hover .nav-tools-button {
+                    background: #f3f7ff !important;
+                    color: #2563eb !important;
+                    transform: translateY(-1px);
+                }
+                .nav-guest-link:hover::after,
+                .nav-guest-link.is-active::after,
+                .nav-tools:hover .nav-tools-button::after {
+                    opacity: 1;
+                    transform: scaleX(1);
+                }
+                .nav-tools-button svg {
+                    transition: transform 0.18s ease;
+                }
+                .nav-tools:hover .nav-tools-button svg,
+                .nav-tools-button[aria-expanded="true"] svg {
+                    transform: rotate(180deg);
+                }
+                .nav-login-link:hover {
+                    color: #2563eb !important;
+                }
+                .nav-register-link {
+                    position: relative;
+                    overflow: hidden;
+                    box-shadow: 0 12px 22px rgba(62, 101, 254, 0.18);
+                    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+                }
+                .nav-register-link::before {
+                    content: "";
+                    position: absolute;
+                    inset: -50% auto -50% -70%;
+                    width: 48%;
+                    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+                    transform: skewX(-16deg);
+                    transition: left 0.42s ease;
+                    pointer-events: none;
+                }
+                .nav-register-link:hover {
+                    transform: translateY(-1px);
+                    box-shadow: 0 16px 28px rgba(62, 101, 254, 0.26);
+                    filter: saturate(1.08);
+                }
+                .nav-register-link:hover::before {
+                    left: 120%;
+                }
+                .nav-tools-menu {
+                    position: absolute;
+                    top: calc(100% + 12px);
+                    left: 50%;
+                    width: 330px;
+                    padding: 10px;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 14px;
+                    background: #ffffff;
+                    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.14);
+                    transform: translateX(-50%);
+                    animation: navToolsFade 0.16s ease-out;
+                }
+                .nav-tools-menu::before {
+                    content: "";
+                    position: absolute;
+                    left: 0;
+                    right: 0;
+                    top: -14px;
+                    height: 14px;
+                }
+                .nav-tools-menu__item {
+                    display: grid;
+                    grid-template-columns: 38px minmax(0, 1fr) auto;
+                    gap: 10px;
+                    align-items: center;
+                    min-height: 58px;
+                    padding: 9px 10px;
+                    border-radius: 11px;
+                    color: #334155;
+                    text-decoration: none;
+                    transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+                }
+                .nav-tools-menu__item:hover,
+                .nav-tools-menu__item.is-active {
+                    background: #eff6ff;
+                    color: #1d4ed8;
+                    transform: translateY(-1px);
+                }
+                .nav-tools-menu__item.is-disabled {
+                    color: #94a3b8;
+                    cursor: default;
+                    transform: none;
+                }
+                .nav-tools-menu__icon {
+                    width: 36px;
+                    height: 36px;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    border-radius: 10px;
+                    background: #eef2ff;
+                    color: #3E65FE;
+                }
+                .nav-tools-menu__item strong,
+                .nav-tools-menu__item small {
+                    display: block;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .nav-tools-menu__item strong {
+                    color: inherit;
+                    font-size: 13px;
+                    font-weight: 800;
+                }
+                .nav-tools-menu__item small {
+                    margin-top: 3px;
+                    color: #64748b;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                }
+                .nav-tools-menu__item em {
+                    padding: 4px 7px;
+                    border-radius: 999px;
+                    background: #f8fafc;
+                    color: #94a3b8;
+                    font-size: 10.5px;
+                    font-style: normal;
+                    font-weight: 800;
+                    white-space: nowrap;
+                }
+                .nav-mobile-tool {
+                    min-height: 38px;
+                    display: grid;
+                    grid-template-columns: 22px minmax(0, 1fr) auto;
+                    gap: 8px;
+                    align-items: center;
+                    padding: 8px 10px;
+                    border-radius: 10px;
+                    background: #f8fafc;
+                    color: #475569;
                 .notification-item {
                     transition: all 0.2s ease;
                 }
@@ -817,6 +1095,20 @@ export default function Navbar() {
                 @keyframes fadeInUp {
                     from { opacity: 0; transform: translateY(10px); }
                     to { opacity: 1; transform: translateY(0); }
+                }
+                @keyframes tprofileProRotate {
+                    from {
+                        transform: rotate(0deg);
+                    }
+                    to {
+                        transform: rotate(360deg);
+                    }
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .nav-avatar-shell--pro::before,
+                    .nav-avatar-shell--pro::after {
+                        animation: none;
+                    }
                 }
                 @keyframes navToolsFade {
                     from { opacity: 0; transform: translateX(-50%) translateY(10px); }

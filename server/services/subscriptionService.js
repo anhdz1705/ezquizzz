@@ -468,6 +468,114 @@ async function mockUpgradeSubscription(userId, planCode) {
     }
 }
 
+async function activatePaidSubscription({ userId, planId, paymentTransactionId, connection: externalConnection, plan: suppliedPlan }) {
+    if (!paymentTransactionId) {
+        const error = new Error('Thiếu mã giao dịch thanh toán để kích hoạt subscription.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const connection = externalConnection || await db.getConnection();
+    const shouldManageTransaction = !externalConnection;
+
+    try {
+        if (shouldManageTransaction) await connection.beginTransaction();
+
+        await assertTeacher(userId, connection);
+        const plan = suppliedPlan || await getPlanById(planId, connection);
+        if (!plan) {
+            const error = new Error('Gói dịch vụ không tồn tại hoặc đã ngừng hoạt động.');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        await connection.query(
+            `INSERT INTO user_subscriptions (user_id, plan_id, status, started_at, expires_at)
+             VALUES (?, ?, 'active', CURRENT_TIMESTAMP, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 MONTH))
+             ON DUPLICATE KEY UPDATE
+                 plan_id = VALUES(plan_id),
+                 status = 'active',
+                 started_at = CURRENT_TIMESTAMP,
+                 expires_at = VALUES(expires_at)`,
+            [userId, plan.id]
+        );
+
+        const [existingGrantRows] = await connection.query(
+            `SELECT id
+             FROM ai_credit_transactions
+             WHERE user_id = ?
+               AND type = 'grant'
+               AND reference_type = 'payment_transaction'
+               AND reference_id = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [userId, paymentTransactionId]
+        );
+
+        if (!existingGrantRows.length) {
+            const quota = Number(plan.ai_credits_per_month || 0);
+            const { start, end } = getCurrentPeriodBounds();
+
+            await connection.query(
+                `INSERT INTO ai_credit_balances
+                     (user_id, monthly_quota, remaining_credits, used_credits, period_start, period_end, last_reset_at)
+                 VALUES (?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
+                 ON DUPLICATE KEY UPDATE
+                     monthly_quota = VALUES(monthly_quota),
+                     remaining_credits = VALUES(remaining_credits),
+                     used_credits = 0,
+                     period_start = VALUES(period_start),
+                     period_end = VALUES(period_end),
+                     last_reset_at = CURRENT_TIMESTAMP,
+                     updated_at = CURRENT_TIMESTAMP`,
+                [userId, quota, quota, start, end]
+            );
+
+            await connection.query(
+                `INSERT INTO ai_credit_transactions
+                     (user_id, type, amount, balance_after, reason, reference_type, reference_id, metadata)
+                 VALUES (?, 'grant', ?, ?, ?, 'payment_transaction', ?, ?)`,
+                [
+                    userId,
+                    quota,
+                    quota,
+                    `Cấp AI Credits cho gói ${plan.name}`,
+                    paymentTransactionId,
+                    JSON.stringify({
+                        planCode: plan.code,
+                        planId: plan.id,
+                        source: 'subscription_payment',
+                    }),
+                ]
+            );
+        }
+
+        const [rows] = await connection.query(
+            `SELECT us.status AS subscription_status,
+                    p.*,
+                    b.monthly_quota,
+                    b.remaining_credits,
+                    b.used_credits,
+                    b.period_start,
+                    b.period_end
+             FROM user_subscriptions us
+             JOIN subscription_plans p ON p.id = us.plan_id
+             JOIN ai_credit_balances b ON b.user_id = us.user_id
+             WHERE us.user_id = ?
+             LIMIT 1`,
+            [userId]
+        );
+
+        if (shouldManageTransaction) await connection.commit();
+        return mapSubscription(rows[0] || { ...plan, subscription_status: 'active' });
+    } catch (error) {
+        if (shouldManageTransaction) await connection.rollback();
+        throw error;
+    } finally {
+        if (shouldManageTransaction) connection.release();
+    }
+}
+
 module.exports = {
     getTeacherSubscription,
     ensureTeacherHasSubscription,
@@ -475,6 +583,9 @@ module.exports = {
     consumeAiCredits,
     grantMonthlyCredits,
     getSubscriptionPlans,
+    getPlanByCode,
+    getPlanById,
+    activatePaidSubscription,
     mockUpgradeSubscription,
     summarizeSubscription,
 };

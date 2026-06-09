@@ -25,7 +25,7 @@ const plans = [
         monthlyPrice: 120000,
         limit: '300 AI Credits/tháng',
         maxPerRequest: 'Tối đa 20 câu/lần sinh AI',
-        gift: 'Mock upgrade trong giai đoạn 1, chưa thu phí thật',
+        gift: 'Thanh toán an toàn qua ZaloPay và kích hoạt gói sau khi giao dịch thành công',
         popular: true,
     },
     {
@@ -34,7 +34,7 @@ const plans = [
         monthlyPrice: 400000,
         limit: '2.000 AI Credits/tháng',
         maxPerRequest: 'Tối đa 50 câu/lần sinh AI',
-        gift: 'Chuẩn bị nền tảng cho tổ chức, thanh toán thật ở giai đoạn sau',
+        gift: 'Phù hợp cho đội ngũ giảng viên cần quota AI lớn và quản trị tập trung',
     },
 ];
 
@@ -44,7 +44,7 @@ const sharedFeatures = [
     'Student miễn phí để làm bài, join code/link/QR',
     'Public Practice Library miễn phí cho học viên',
     'Tạo quiz, quản lý câu hỏi và xem báo cáo cơ bản',
-    'Thanh toán MoMo sandbox sẽ tích hợp ở giai đoạn tiếp theo',
+    'Thanh toán gói giảng viên qua ZaloPay',
 ];
 
 function formatVnd(value) {
@@ -162,8 +162,8 @@ export default function PricingPage() {
 
             <section className="pricing-note">
                 <div>
-                    <strong>Giai đoạn 1 chưa xử lý thanh toán thật</strong>
-                    <p>Ba gói hiện dùng để chuẩn bị nền tảng subscription, AI Credits và mock upgrade cho giảng viên. MoMo sandbox sẽ được tích hợp ở giai đoạn tiếp theo.</p>
+                    <strong>Gói giảng viên linh hoạt cho lớp học số</strong>
+                    <p>Teacher Pro và Organization giúp mở rộng AI Credits, tăng giới hạn sinh câu hỏi mỗi lần và kích hoạt quyền lợi sau khi thanh toán thành công.</p>
                 </div>
                 <Link to="/contact">Liên hệ tư vấn</Link>
             </section>

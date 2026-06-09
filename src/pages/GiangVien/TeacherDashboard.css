@@ -1498,16 +1498,17 @@
    }
 
    .billing-modal {
-       width: min(1080px, calc(100vw - 28px));
-       max-width: 1080px;
+       width: min(960px, calc(100vw - 28px));
+       max-width: 960px;
        overflow: hidden;
-       border-radius: 16px;
+       border-radius: 14px;
        box-shadow: 0 28px 80px rgba(15, 23, 42, 0.24);
+       animation: billing-modal-in 220ms ease both;
    }
 
    .billing-modal__head {
        align-items: flex-start;
-       background: linear-gradient(135deg, #ffffff 0%, #eef2ff 100%);
+       background: linear-gradient(135deg, #ffffff 0%, #eef2ff 62%, #ecfdf5 100%);
    }
 
    .billing-modal__head span {
@@ -1536,8 +1537,8 @@
 
    .billing-modal__body {
        display: grid;
-       gap: 16px;
-       padding: 22px;
+       gap: 14px;
+       padding: 20px;
        background: #f8fafc;
    }
 
@@ -1552,10 +1553,10 @@
        min-width: 0;
        display: flex;
        flex-direction: column;
-       gap: 16px;
-       padding: 20px;
+       gap: 14px;
+       padding: 18px;
        border: 1px solid #e2e8f0;
-       border-radius: 12px;
+       border-radius: 8px;
        background: #ffffff;
        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.06);
        transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
@@ -1578,14 +1579,14 @@
 
    .billing-plan-card__head {
        display: grid;
-       gap: 10px;
-       min-height: 100px;
+       gap: 8px;
+       min-height: 94px;
    }
 
    .billing-plan-card__head h3 {
        margin: 0;
        color: #0f172a;
-       font-size: 18px;
+       font-size: 17px;
        line-height: 1.2;
        font-weight: 900;
    }
@@ -1630,9 +1631,21 @@
 
    .billing-plan-card__price strong {
        color: #1d4ed8;
-       font-size: 26px;
+       font-size: 29px;
        line-height: 1;
        font-weight: 900;
+   }
+
+   .billing-plan-card--free .billing-plan-card__price strong {
+       color: #475569;
+   }
+
+   .billing-plan-card--pro .billing-plan-card__price strong {
+       color: #4f46e5;
+   }
+
+   .billing-plan-card--organization .billing-plan-card__price strong {
+       color: #0f766e;
    }
 
    .billing-plan-card__price span {
@@ -1672,9 +1685,9 @@
        gap: 8px;
        min-height: 42px;
        margin-top: auto;
-       border: 1px solid #1d4ed8;
-       border-radius: 10px;
-       background: #1d4ed8;
+       border: 1px solid #4f46e5;
+       border-radius: 8px;
+       background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
        color: #ffffff;
        cursor: pointer;
        font: inherit;
@@ -1685,7 +1698,7 @@
 
    .billing-plan-card > button:hover:not(:disabled) {
        transform: translateY(-1px);
-       box-shadow: 0 12px 24px rgba(29, 78, 216, 0.18);
+       box-shadow: 0 12px 24px rgba(79, 70, 229, 0.22);
    }
 
    .billing-plan-card > button:disabled {
@@ -1693,6 +1706,17 @@
        border-color: #cbd5e1;
        background: #f1f5f9;
        color: #64748b;
+   }
+
+   @keyframes billing-modal-in {
+       from {
+           opacity: 0;
+           transform: translateY(8px) scale(0.98);
+       }
+       to {
+           opacity: 1;
+           transform: translateY(0) scale(1);
+       }
    }
    .aiq-draft-list--editable { gap: 12px; }
 
@@ -1846,6 +1870,7 @@
        align-self: start;
        display: grid;
        overflow: hidden;
+       transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
    }
 
    .tprofile-avatar-shell {
@@ -1853,7 +1878,101 @@
        width: 108px;
        height: 108px;
        margin: 8px auto 2px;
+       display: grid;
+       place-items: center;
    }
+
+    .tprofile-avatar-shell--pro {
+        isolation: isolate;
+    }
+
+    /* Rotating Gradient Border & Blur Glow Aura */
+    .tprofile-avatar-shell--pro::before {
+        content: '';
+        position: absolute;
+        inset: -4px;
+        border-radius: 50%;
+        background: conic-gradient(from 0deg, #fbbf24, #f59e0b, #ec4899, #8b5cf6, #fbbf24);
+        animation: tprofileProRotate 4s linear infinite;
+        z-index: 0;
+    }
+
+    .tprofile-avatar-shell--pro::after {
+        content: '';
+        position: absolute;
+        inset: -4px;
+        border-radius: 50%;
+        background: conic-gradient(from 0deg, #fbbf24, #f59e0b, #ec4899, #8b5cf6, #fbbf24);
+        animation: tprofileProRotate 4s linear infinite;
+        z-index: 0;
+        filter: blur(6px);
+        opacity: 0.6;
+    }
+
+    /* Light Sweep reflection effect */
+    .tprofile-avatar-shell--pro .tprofile-avatar::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 200%;
+        height: 200%;
+        background: linear-gradient(
+            45deg,
+            rgba(255, 255, 255, 0) 30%,
+            rgba(255, 255, 255, 0.35) 45%,
+            rgba(255, 255, 255, 0.55) 50%,
+            rgba(255, 255, 255, 0.35) 55%,
+            rgba(255, 255, 255, 0) 70%
+        );
+        z-index: 3;
+        transform: translate(-100%, -100%) rotate(45deg);
+        animation: tprofileProSweep 3.5s ease-in-out infinite;
+        pointer-events: none;
+    }
+
+    .tprofile-avatar-pro-seal {
+        position: absolute;
+        right: -8px;
+        bottom: -2px;
+        z-index: 4;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 3px 8px;
+        height: 22px;
+        border: 2px solid #ffffff;
+        border-radius: 999px;
+        background: linear-gradient(135deg, rgba(251, 191, 36, 0.95) 0%, rgba(245, 158, 11, 0.95) 100%);
+        backdrop-filter: blur(4px);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(120, 53, 15, 0.25);
+        pointer-events: none;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+    }
+
+    @keyframes tprofileProRotate {
+        from {
+            transform: rotate(0deg);
+        }
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @keyframes tprofileProSweep {
+        0% {
+            transform: translate(-100%, -100%) rotate(45deg);
+        }
+        20%, 100% {
+            transform: translate(100%, 100%) rotate(45deg);
+        }
+    }
+
+
 
    .tprofile-avatar {
        width: 100px;
@@ -1862,6 +1981,7 @@
        background: #e2e8f0;
        overflow: hidden;
        position: relative;
+       z-index: 2;
    }
 
    .tprofile-avatar--large {
@@ -1869,6 +1989,7 @@
        height: 108px;
        border: 5px solid #ffffff;
        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.16);
+       transition: transform 220ms ease, box-shadow 220ms ease;
    }
 
    .tprofile-avatar img {
@@ -1889,24 +2010,6 @@
        background: linear-gradient(135deg, #dbeafe, #ccfbf1);
    }
 
-   .tprofile-avatar-badge {
-       position: absolute;
-       right: 0;
-       bottom: 8px;
-       display: inline-flex;
-       align-items: center;
-       justify-content: center;
-       width: 34px;
-       height: 34px;
-       border: 3px solid #ffffff;
-       border-radius: 50%;
-       background: #16a34a;
-       color: #ffffff;
-       font-size: 11px;
-       font-weight: 900;
-       box-shadow: 0 10px 20px rgba(22, 163, 74, 0.24);
-   }
-
    .tprofile-avatar-summary {
        display: grid;
        gap: 3px;
@@ -1917,6 +2020,12 @@
        color: #0f172a;
        font-size: 17px;
        font-weight: 900;
+       display: inline-flex;
+       align-items: center;
+       justify-content: center;
+       gap: 8px;
+       flex-wrap: wrap;
+       min-width: 0;
    }
 
    .tprofile-avatar-summary p,

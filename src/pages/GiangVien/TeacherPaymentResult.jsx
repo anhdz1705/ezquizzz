@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, CreditCard, LayoutDashboard, Loader2, RefreshCw, XCircle } from 'lucide-react';
+import * as api from '../../services/teacherService';
+import './TeacherPaymentResult.css';
+
+const STATUS_META = {
+    pending: {
+        title: 'Đang xác nhận thanh toán',
+        description: 'Hệ thống đang đối soát giao dịch và sẽ cập nhật gói ngay khi thanh toán được xác nhận.',
+        tone: 'processing',
+        icon: Clock3,
+    },
+    success: {
+        title: 'Thanh toán thành công',
+        description: 'Gói dịch vụ đã được kích hoạt và AI Credits đã được cộng vào tài khoản giảng viên.',
+        tone: 'success',
+        icon: CheckCircle2,
+    },
+    failed: {
+        title: 'Thanh toán thất bại',
+        description: 'Giao dịch chưa hoàn tất. Bạn có thể quay lại trang gói dịch vụ để thực hiện lại.',
+        tone: 'failed',
+        icon: XCircle,
+    },
+    cancelled: {
+        title: 'Giao dịch đã hủy',
+        description: 'Gói dịch vụ chưa được kích hoạt. Bạn có thể chọn lại gói khi sẵn sàng thanh toán.',
+        tone: 'warning',
+        icon: AlertTriangle,
+    },
+};
+
+function formatNumber(value = 0) {
+    return (Number(value) || 0).toLocaleString('vi-VN');
+}
+
+function formatVnd(value = 0) {
+    return `${formatNumber(value)}đ`;
+}
+
+function formatDate(value) {
+    if (!value) return 'Đang cập nhật';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Đang cập nhật';
+    return date.toLocaleDateString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    });
+}
+
+function getOrderId(searchParams) {
+    return [
+        'orderId',
+        'order_id',
+        'app_trans_id',
+        'appTransId',
+        'apptransid',
+    ].map((key) => searchParams.get(key)).find(Boolean) || '';
+}
+
+export default function TeacherPaymentResult() {
+    const [searchParams] = useSearchParams();
+    const orderId = useMemo(() => getOrderId(searchParams), [searchParams]);
+    const [payment, setPayment] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [pollCount, setPollCount] = useState(0);
+
+    const loadStatus = useCallback(async ({ silent = false } = {}) => {
+        if (!orderId) {
+            setError('Không tìm thấy mã giao dịch trong đường dẫn thanh toán.');
+            setLoading(false);
+            return;
+        }
+
+        if (!silent) setLoading(true);
+        try {
+            const result = await api.getPaymentStatus(orderId);
+            setPayment(result.payment || null);
+            setError('');
+        } catch (requestError) {
+            setError(requestError.message || 'Không thể tải trạng thái thanh toán.');
+        } finally {
+            if (!silent) setLoading(false);
+        }
+    }, [orderId]);
+
+    useEffect(() => {
+        loadStatus();
+    }, [loadStatus]);
+
+    useEffect(() => {
+        if (!payment || payment.status !== 'pending' || pollCount >= 12) return undefined;
+
+        const timer = window.setTimeout(() => {
+            setPollCount((count) => count + 1);
+            loadStatus({ silent: true });
+        }, 4000);
+
+        return () => window.clearTimeout(timer);
+    }, [loadStatus, payment, pollCount]);
+
+    const status = payment?.status || (error ? 'failed' : 'pending');
+    const meta = STATUS_META[status] || STATUS_META.pending;
+    const Icon = meta.icon;
+    const subscription = payment?.subscription || null;
+
+    return (
+        <main className="teacher-payment-result">
+            <section className={`payment-result-card payment-result-card--${meta.tone}`}>
+                <div className="payment-result-card__top">
+                    <div className="payment-result-card__icon" aria-hidden="true">
+                        {loading ? <Loader2 className="payment-result-spin" size={34} /> : <Icon size={34} />}
+                    </div>
+                    <div>
+                        <span><CreditCard size={14} /> ZaloPay</span>
+                        <h1>{loading ? 'Đang tải trạng thái thanh toán' : meta.title}</h1>
+                        <p>{error || meta.description}</p>
+                    </div>
+                </div>
+
+                {payment && (
+                    <div className="payment-result-summary">
+                        <div>
+                            <span>Mã giao dịch</span>
+                            <strong>{payment.orderId}</strong>
+                        </div>
+                        <div>
+                            <span>Số tiền</span>
+                            <strong className="payment-result-summary__amount">{formatVnd(payment.amount)}</strong>
+                        </div>
+                        <div>
+                            <span>Gói dịch vụ</span>
+                            <strong className="payment-result-summary__plan">{payment.planName}</strong>
+                        </div>
+                    </div>
+                )}
+
+                {payment?.status === 'success' && (
+                    <div className="payment-result-success">
+                        <div>
+                            <span>Tên gói</span>
+                            <strong>{payment.planName}</strong>
+                        </div>
+                        <div>
+                            <span>AI Credits được cấp</span>
+                            <strong>{formatNumber(payment.aiCreditsGranted)} credits</strong>
+                        </div>
+                        <div>
+                            <span>Thời hạn gói</span>
+                            <strong>{formatDate(subscription?.periodEnd)}</strong>
+                        </div>
+                    </div>
+                )}
+
+                {payment?.status === 'pending' && !error && (
+                    <div className="payment-result-processing">
+                        <span />
+                    </div>
+                )}
+
+                <div className="payment-result-actions">
+                    <Link to="/teacher/dashboard?tab=questions&billing=1" className="payment-result-btn payment-result-btn--ghost">
+                        <ArrowLeft size={17} />
+                        Quay lại trang gói dịch vụ
+                    </Link>
+                    <Link to="/teacher/dashboard" className="payment-result-btn payment-result-btn--primary">
+                        <LayoutDashboard size={17} />
+                        Về Dashboard giảng viên
+                    </Link>
+                    {payment?.status === 'pending' && (
+                        <button type="button" className="payment-result-btn payment-result-btn--refresh" onClick={() => loadStatus()}>
+                            <RefreshCw size={17} />
+                            Cập nhật trạng thái
+                        </button>
+                    )}
+                </div>
+            </section>
+        </main>
+    );
+}

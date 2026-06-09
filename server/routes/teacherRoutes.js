@@ -1,5 +1,6 @@
 const express = require('express');
 const teacherController = require('../controllers/teacherController');
+const paymentController = require('../controllers/paymentController');
 const { protect, restrictTo } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
@@ -14,6 +15,9 @@ router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI)
 router.get('/subscription/me', teacherController.getMySubscription);
 router.get('/subscription/plans', teacherController.getSubscriptionPlans);
 router.post('/subscription/mock-upgrade', teacherController.mockUpgradeSubscription);
+router.post('/subscription/payments/zalopay/create', paymentController.createZaloPaySubscriptionPayment);
+router.get('/subscription/payments/:orderId', paymentController.getTeacherPaymentStatus);
+router.get('/subscription/payments', paymentController.getTeacherPaymentHistory);
 
 router.get('/questions', teacherController.getQuestions);
 router.get('/questions/:id', teacherController.getQuestion);

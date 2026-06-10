@@ -15,7 +15,7 @@ const sendResetEmail = async (toEmail, resetLink) => {
                 <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #3E65FE, #D23CFF); border-radius: 14px; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; color: white; font-size: 24px; font-weight: bold;">
                     Q
                 </div>
-                <h2 style="color: #1a1a2e; margin-bottom: 10px;">Đặt lại mật khẩu QuizzOnline</h2>
+                <h2 style="color: #1a1a2e; margin-bottom: 10px;">Đặt lại mật khẩu EZQuizz</h2>
                 <p style="color: #64748b; font-size: 15px; line-height: 1.6; margin-bottom: 30px;">
                     Bạn đã yêu cầu đặt lại mật khẩu cho tài khoản <strong>${toEmail}</strong>. 
                     Nhấn vào nút bên dưới để tạo mật khẩu mới. Liên kết này sẽ hết hạn sau 30 phút.
@@ -31,9 +31,9 @@ const sendResetEmail = async (toEmail, resetLink) => {
     `;
 
     const mailOptions = {
-        from: '"QuizzOnline" <' + process.env.EMAIL_USER + '>',
+        from: '"EZQuizz" <' + process.env.EMAIL_USER + '>',
         to: toEmail,
-        subject: 'QuizzOnline - Đặt lại mật khẩu',
+        subject: 'EZQuizz - Đặt lại mật khẩu',
         html: htmlContent
     };
 

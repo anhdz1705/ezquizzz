@@ -24,7 +24,7 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Base Route
 app.get('/api', (req, res) => {
-    res.json({ message: 'QuizzOnline API is running!' });
+    res.json({ message: 'EZQuizz API is running!' });
 });
 
 // Routes

@@ -22,6 +22,15 @@ async function request(url, options = {}) {
     return data;
 }
 
+function withQuery(url, params = {}) {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '' && value !== 'all') query.set(key, value);
+    });
+    const queryString = query.toString();
+    return queryString ? `${url}?${queryString}` : url;
+}
+
 export const getTeacherDashboard = () => request(`${API}/dashboard`);
 export const getCategories = () => request(`${API}/categories`);
 export const createCategory = (data) => request(`${API}/categories`, { method: 'POST', body: JSON.stringify(data) });
@@ -32,6 +41,9 @@ export const mockUpgradeSubscription = (planCode) => request(`${API}/subscriptio
 export const createZaloPaySubscriptionPayment = (planCode) => request(`${API}/subscription/payments/zalopay/create`, { method: 'POST', body: JSON.stringify({ planCode }) });
 export const getPaymentStatus = (orderId) => request(`${API}/subscription/payments/${encodeURIComponent(orderId)}`);
 export const getPaymentHistory = () => request(`${API}/subscription/payments`);
+export const getTeacherBillingOverview = () => request(`${API}/billing/overview`);
+export const getTeacherPaymentHistory = (params = {}) => request(withQuery(`${API}/billing/payments`, params));
+export const getTeacherCreditHistory = (params = {}) => request(withQuery(`${API}/billing/credits`, params));
 
 export const getQuestions = (params = {}) => {
     const qs = new URLSearchParams(params).toString();

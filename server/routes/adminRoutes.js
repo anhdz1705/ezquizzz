@@ -1,5 +1,6 @@
 const express = require('express');
 const adminController = require('../controllers/adminController');
+const adminPaymentController = require('../controllers/adminPaymentController');
 const teacherRequestController = require('../controllers/teacherRequestController');
 const institutionController = require('../controllers/institutionController');
 const { protect, restrictTo } = require('../middlewares/authMiddleware');
@@ -17,6 +18,11 @@ router.get('/categories', adminController.getCategories);
 router.post('/categories', adminController.createCategory);
 router.patch('/categories/:id', adminController.updateCategory);
 router.delete('/categories/:id', adminController.deleteCategory);
+
+// Payment Management
+router.get('/payments/summary', adminPaymentController.getPaymentSummary);
+router.get('/payments', adminPaymentController.getPayments);
+router.get('/payments/:id', adminPaymentController.getPaymentDetail);
 
 // Education Institution Management
 router.get('/institutions', institutionController.getAdminInstitutions);

@@ -15,6 +15,7 @@ const tabs = [
     { id: 'questions', label: 'Ngân hàng câu hỏi', icon: 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { id: 'quizzes', label: 'Quản lý bài thi', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
     { id: 'results', label: 'Báo cáo thống kê', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6m14 0v-10a2 2 0 00-2-2h-2a2 2 0 00-2 2v10m-6 0h12' },
+    { id: 'billing', label: 'Gói dịch vụ', icon: 'M3 10h18M7 15h.01M11 15h2M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z' },
     { id: 'profile', label: 'Hồ sơ', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' },
 ];
 
@@ -365,6 +366,50 @@ function getPlanTone(planCode = '') {
     return 'free';
 }
 
+const BILLING_TABS = [
+    { id: 'overview', label: 'Tổng quan', icon: BarChart3 },
+    { id: 'plans', label: 'Gói dịch vụ', icon: Crown },
+    { id: 'payments', label: 'Thanh toán', icon: CreditCard },
+    { id: 'credits', label: 'AI Credits', icon: Sparkles },
+];
+
+const PAYMENT_STATUS_META = {
+    success: { label: 'Thành công', className: 'success' },
+    pending: { label: 'Chờ xử lý', className: 'pending' },
+    failed: { label: 'Thất bại', className: 'failed' },
+    cancelled: { label: 'Đã hủy', className: 'cancelled' },
+};
+
+const CREDIT_TYPE_META = {
+    grant: { label: 'Cộng credits', className: 'grant' },
+    consume: { label: 'Dùng credits', className: 'consume' },
+    refund: { label: 'Hoàn credits', className: 'refund' },
+    adjustment: { label: 'Điều chỉnh', className: 'adjustment' },
+};
+
+function formatBillingDate(value, fallback = 'Chưa có') {
+    if (!value) return fallback;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return fallback;
+    return date.toLocaleString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+function BillingStatusBadge({ status }) {
+    const meta = PAYMENT_STATUS_META[status] || { label: status || 'Không rõ', className: 'cancelled' };
+    return <span className={`billing-status billing-status--${meta.className}`}>{meta.label}</span>;
+}
+
+function CreditTypeBadge({ type }) {
+    const meta = CREDIT_TYPE_META[type] || { label: type || 'Khác', className: 'adjustment' };
+    return <span className={`billing-credit-type billing-credit-type--${meta.className}`}>{meta.label}</span>;
+}
+
 function mergeSubscription(current, patch) {
     if (!patch) return current;
     return {
@@ -377,28 +422,158 @@ function mergeSubscription(current, patch) {
     };
 }
 
-function BillingModal({ plans, currentSubscription, loading, upgradingPlan, onUpgrade, onClose }) {
+function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUpgrade }) {
+    const [activeBillingTab, setActiveBillingTab] = useState('overview');
+    const [billingLoading, setBillingLoading] = useState(true);
+    const [billingError, setBillingError] = useState('');
+    const [overview, setOverview] = useState(null);
+    const [payments, setPayments] = useState([]);
+    const [credits, setCredits] = useState([]);
     const displayPlans = plans?.length ? plans : FALLBACK_SUBSCRIPTION_PLANS;
-    const currentCode = currentSubscription?.planCode || 'free';
+    const currentCode = overview?.currentPlan?.code || currentSubscription?.planCode || 'free';
+
+    const loadBillingData = useCallback(async () => {
+        setBillingLoading(true);
+        setBillingError('');
+        try {
+            const [overviewRes, paymentsRes, creditsRes] = await Promise.all([
+                api.getTeacherBillingOverview(),
+                api.getTeacherPaymentHistory({ limit: 8 }),
+                api.getTeacherCreditHistory({ limit: 8 }),
+            ]);
+            setOverview(overviewRes.overview || null);
+            setPayments(paymentsRes.payments || []);
+            setCredits(creditsRes.credits || []);
+        } catch (error) {
+            setBillingError(error.message || 'Không tải được dữ liệu billing.');
+        } finally {
+            setBillingLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadBillingData();
+    }, [loadBillingData]);
+
+    const currentPlan = overview?.currentPlan || {
+        code: currentSubscription?.planCode || 'free',
+        name: currentSubscription?.planName || 'Free',
+        priceMonthly: currentSubscription?.priceMonthly || 0,
+        status: currentSubscription?.status || 'active',
+        startedAt: currentSubscription?.periodStart || null,
+        expiresAt: currentSubscription?.periodEnd || null,
+    };
+    const aiCredits = overview?.aiCredits || {
+        monthlyQuota: currentSubscription?.aiCreditsPerMonth || 0,
+        remainingCredits: currentSubscription?.remainingCredits || 0,
+        usedCredits: currentSubscription?.usedCredits || 0,
+        periodStart: currentSubscription?.periodStart || null,
+        periodEnd: currentSubscription?.periodEnd || null,
+    };
+    const paymentSummary = overview?.paymentSummary || {
+        totalPaid: 0,
+        successPayments: 0,
+        pendingPayments: 0,
+        failedPayments: 0,
+    };
+    const quota = Number(aiCredits.monthlyQuota || 0);
+    const remaining = Number(aiCredits.remainingCredits || 0);
+    const creditPercent = quota > 0 ? Math.min(100, Math.max(0, Math.round((remaining / quota) * 100))) : 0;
 
     return (
-        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
-            <div className="qform-modal billing-modal">
+        <section className="billing-page">
+            <div className="billing-page__surface billing-modal billing-modal--history">
                 <div className="qform-modal__head billing-modal__head">
                     <div>
                         <span><Crown size={15} /> Gói dịch vụ giảng viên</span>
-                        <h2>Nâng cấp AI Credits</h2>
-                        <p>Thanh toán an toàn qua ZaloPay. Gói được kích hoạt sau khi giao dịch thành công.</p>
+                        <h2>Billing & Usage</h2>
+                        <p>Theo dõi gói hiện tại, thanh toán ZaloPay và lịch sử AI Credits.</p>
                     </div>
-                    <button type="button" onClick={onClose} aria-label="Đóng">
-                        <X size={20} />
-                    </button>
+                </div>
+
+                <div className="billing-modal__tabs" role="tablist" aria-label="Billing tabs">
+                    {BILLING_TABS.map((tab) => {
+                        const Icon = tab.icon;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                className={activeBillingTab === tab.id ? 'is-active' : ''}
+                                onClick={() => setActiveBillingTab(tab.id)}
+                            >
+                                <Icon size={15} />
+                                {tab.label}
+                            </button>
+                        );
+                    })}
                 </div>
 
                 <div className="billing-modal__body">
-                    {loading ? (
-                        <TeacherState icon={Loader2} title="Đang tải danh sách gói..." spinning />
-                    ) : (
+                    {billingError && activeBillingTab !== 'plans' ? (
+                        <TeacherState icon={AlertTriangle} title="Không tải được dữ liệu billing" description={billingError} tone="danger" />
+                    ) : activeBillingTab === 'overview' ? (
+                        billingLoading ? (
+                            <TeacherState icon={Loader2} title="Đang tải tổng quan billing..." spinning />
+                        ) : (
+                            <div className="billing-overview">
+                                <section className={`billing-overview-card billing-overview-card--${getPlanTone(currentPlan.code)}`}>
+                                    <div>
+                                        <span>Gói hiện tại</span>
+                                        <strong>{currentPlan.name || 'Free'}</strong>
+                                        <small>Hết hạn: {formatBillingDate(currentPlan.expiresAt, 'Không có thời hạn')}</small>
+                                    </div>
+                                    <BillingStatusBadge status={currentPlan.status === 'active' ? 'success' : currentPlan.status} />
+                                </section>
+
+                                <section className="billing-credit-card">
+                                    <div className="billing-credit-card__head">
+                                        <div>
+                                            <span>AI Credits còn lại</span>
+                                            <strong>{formatNumber(remaining)} / {formatNumber(quota)}</strong>
+                                        </div>
+                                        <Sparkles size={22} />
+                                    </div>
+                                    <div className="billing-credit-progress" aria-label="AI Credits còn lại">
+                                        <span style={{ width: `${creditPercent}%` }} />
+                                    </div>
+                                    <p>Đã dùng {formatNumber(aiCredits.usedCredits)} credits trong kỳ hiện tại.</p>
+                                </section>
+
+                                <div className="billing-summary-grid">
+                                    <div>
+                                        <span>Tổng đã thanh toán</span>
+                                        <strong>{formatVnd(paymentSummary.totalPaid)}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Thành công</span>
+                                        <strong>{formatNumber(paymentSummary.successPayments)}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Chờ xử lý</span>
+                                        <strong>{formatNumber(paymentSummary.pendingPayments)}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Thất bại</span>
+                                        <strong>{formatNumber(paymentSummary.failedPayments)}</strong>
+                                    </div>
+                                </div>
+
+                                <div className="billing-period">
+                                    <div>
+                                        <span>Bắt đầu gói</span>
+                                        <strong>{formatBillingDate(currentPlan.startedAt)}</strong>
+                                    </div>
+                                    <div>
+                                        <span>Kỳ credits</span>
+                                        <strong>{formatBillingDate(aiCredits.periodStart)} - {formatBillingDate(aiCredits.periodEnd)}</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        )
+                    ) : activeBillingTab === 'plans' ? (
+                        loading ? (
+                            <TeacherState icon={Loader2} title="Đang tải danh sách gói..." spinning />
+                        ) : (
                         <div className="billing-plan-grid">
                             {displayPlans.map((plan) => {
                                 const isCurrent = currentCode === plan.code;
@@ -442,10 +617,73 @@ function BillingModal({ plans, currentSubscription, loading, upgradingPlan, onUp
                                 );
                             })}
                         </div>
+                        )
+                    ) : activeBillingTab === 'payments' ? (
+                        billingLoading ? (
+                            <TeacherState icon={Loader2} title="Đang tải lịch sử thanh toán..." spinning />
+                        ) : payments.length ? (
+                            <div className="billing-table-wrap">
+                                <table className="billing-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Mã giao dịch</th>
+                                            <th>Gói</th>
+                                            <th>Số tiền</th>
+                                            <th>Trạng thái</th>
+                                            <th>Ngày tạo</th>
+                                            <th>Ngày thanh toán</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {payments.map((payment) => (
+                                            <tr key={payment.id}>
+                                                <td>
+                                                    <strong>{payment.orderId}</strong>
+                                                    <span>{payment.providerTransactionId || payment.provider}</span>
+                                                </td>
+                                                <td>{payment.planName}</td>
+                                                <td className="billing-table__money">{formatVnd(payment.amount)}</td>
+                                                <td><BillingStatusBadge status={payment.status} /></td>
+                                                <td>{formatBillingDate(payment.createdAt)}</td>
+                                                <td>{formatBillingDate(payment.paidAt)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <TeacherState icon={CreditCard} title="Chưa phát sinh giao dịch" description="Các thanh toán ZaloPay của bạn sẽ xuất hiện tại đây." />
+                        )
+                    ) : (
+                        billingLoading ? (
+                            <TeacherState icon={Loader2} title="Đang tải lịch sử AI Credits..." spinning />
+                        ) : credits.length ? (
+                            <div className="billing-credit-list">
+                                {credits.map((credit) => {
+                                    const isConsume = credit.type === 'consume';
+                                    const prefix = isConsume ? '-' : '+';
+                                    return (
+                                        <article className={`billing-credit-row billing-credit-row--${credit.type}`} key={credit.id}>
+                                            <div>
+                                                <CreditTypeBadge type={credit.type} />
+                                                <strong>{credit.reason || 'Giao dịch AI Credits'}</strong>
+                                                <span>{formatBillingDate(credit.createdAt)}</span>
+                                            </div>
+                                            <div>
+                                                <strong>{prefix}{formatNumber(credit.amount)}</strong>
+                                                <span>Còn lại {formatNumber(credit.balanceAfter)}</span>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <TeacherState icon={Sparkles} title="Chưa có lịch sử sử dụng credits" description="Các lần cộng hoặc dùng AI Credits sẽ hiển thị tại đây." />
+                        )
                     )}
                 </div>
             </div>
-        </div>
+        </section>
     );
 }
 
@@ -463,7 +701,7 @@ function OverviewPanel({ stats, recentQuizzes, onNavigate }) {
         <div>
             <div className="teacher-heading">
                 <div className="teacher-heading-text">
-                    <h2>Tổng quan Dashboard</h2>
+                    <h2>Tổng quan</h2>
                     <p>Theo dõi hoạt động, quản lý bài thi và kết quả học viên của bạn.</p>
                 </div>
                 <button className="teacher-btn-primary" onClick={() => onNavigate('quizzes')}>
@@ -931,7 +1169,6 @@ function AiQuestionModalV2({
     const maxPerRequest = Number(subscription?.maxAiQuestionsPerRequest || 0);
     const remainingCredits = Number(subscription?.remainingCredits || 0);
     const totalCredits = Number(subscription?.aiCreditsPerMonth || 0);
-    const quotaReady = Boolean(subscription) && !subscriptionLoading && !subscriptionError;
     const quotaWarning = useMemo(() => {
         if (subscriptionLoading) return 'Đang kiểm tra gói và AI Credits của bạn...';
         if (subscriptionError) return 'Không tải được thông tin gói. Vui lòng thử lại trước khi sinh câu hỏi.';
@@ -944,7 +1181,7 @@ function AiQuestionModalV2({
         }
         return '';
     }, [maxPerRequest, remainingCredits, requestedCount, subscription, subscriptionError, subscriptionLoading]);
-    const canGenerate = Boolean(form.category_id && form.sourceText.trim().length >= 80 && !generating && quotaReady && !quotaWarning);
+    const canGenerate = Boolean(form.category_id && form.sourceText.trim().length >= 80 && !generating);
     const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
     const updateDraft = (tempId, patch) => setDrafts((current) => current.map((draft) => (draft.tempId === tempId ? { ...draft, ...patch } : draft)));
     const updateDraftOption = (tempId, optionIndex, optionText) => {
@@ -988,6 +1225,11 @@ function AiQuestionModalV2({
                 content: form.sourceText.trim(),
             });
             const generated = result.questions || result.data || [];
+            if (!generated.length) {
+                setDrafts([]);
+                toast.error('AI chưa trả về câu hỏi hợp lệ. Vui lòng thử lại với nội dung cụ thể hơn.');
+                return;
+            }
             setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty)));
             setProviderInfo({
                 provider: result.provider || result.meta?.provider,
@@ -3068,7 +3310,6 @@ export default function TeacherDashboard() {
     const [subscriptionLoading, setSubscriptionLoading] = useState(true);
     const [plansLoading, setPlansLoading] = useState(true);
     const [subscriptionError, setSubscriptionError] = useState('');
-    const [showBilling, setShowBilling] = useState(false);
     const [upgradingPlan, setUpgradingPlan] = useState('');
 
     const loadSubscription = useCallback(async () => {
@@ -3111,9 +3352,9 @@ export default function TeacherDashboard() {
 
     useEffect(() => {
         if (searchParams.get('billing') === '1') {
-            setShowBilling(true);
+            setSearchParams({ tab: 'billing' }, { replace: true });
         }
-    }, [searchParams]);
+    }, [searchParams, setSearchParams]);
 
     useEffect(() => {
         if (user?.isDefaultPassword) {
@@ -3189,27 +3430,26 @@ export default function TeacherDashboard() {
                                 subscription={subscription}
                                 subscriptionLoading={subscriptionLoading}
                                 subscriptionError={subscriptionError}
-                                onOpenBilling={() => setShowBilling(true)}
+                                onOpenBilling={() => setActiveTab('billing')}
                                 onSubscriptionChange={setSubscription}
                                 onRefreshSubscription={loadSubscription}
                             />
                         )}
                         {activeTab === 'quizzes' && <QuizPanel />}
                         {activeTab === 'results' && <ReportPanel />}
+                        {activeTab === 'billing' && (
+                            <BillingPanel
+                                plans={subscriptionPlans}
+                                currentSubscription={subscription}
+                                loading={plansLoading}
+                                upgradingPlan={upgradingPlan}
+                                onUpgrade={handleCreateZaloPayPayment}
+                            />
+                        )}
                         {activeTab === 'profile' && <ProfilePanel subscription={subscription} />}
                     </section>
                 </div>
             </div>
-            {showBilling && (
-                <BillingModal
-                    plans={subscriptionPlans}
-                    currentSubscription={subscription}
-                    loading={plansLoading}
-                    upgradingPlan={upgradingPlan}
-                    onUpgrade={handleCreateZaloPayPayment}
-                    onClose={() => setShowBilling(false)}
-                />
-            )}
         </main>
     );
 }

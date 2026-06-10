@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import Joi from 'joi';
 export default function AdminLoginPage() {
@@ -10,7 +10,13 @@ export default function AdminLoginPage() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const location = useLocation();
     const { login } = useAuth();
+
+    const getRedirectPath = () => {
+        const from = location.state?.from;
+        return typeof from === 'string' && from.startsWith('/admin') ? from : '/admin/dashboard';
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -33,7 +39,7 @@ export default function AdminLoginPage() {
         setLoading(true);
         try {
             await login(email, password, 'admin');
-            navigate('/admin/dashboard');
+            navigate(getRedirectPath(), { replace: true });
         } catch (err) {
             setError(err.message || 'Thông tin đăng nhập không chính xác');
         }
@@ -65,7 +71,7 @@ export default function AdminLoginPage() {
                         boxShadow: '0 4px 16px rgba(62,101,254,0.2)',
                     }}>Q</div>
                     <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1a1a2e', margin: '0 0 6px' }}>Quản trị hệ thống</h1>
-                    <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Đăng nhập để truy cập bảng điều khiển QuizzOnline</p>
+                    <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Đăng nhập để truy cập bảng điều khiển EZQuizz</p>
                 </div>
 
                 <div style={{

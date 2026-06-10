@@ -10,6 +10,8 @@ import {
     ChevronRight,
     ClipboardCheck,
     Clock3,
+    Copy,
+    CreditCard,
     Edit3,
     ExternalLink,
     Eye,
@@ -71,6 +73,7 @@ const TABS = [
     { key: 'users', label: 'Người dùng', icon: Users },
     { key: 'categories', label: 'Danh mục', icon: FolderTree },
     { key: 'institutions', label: 'Cơ sở giáo dục', icon: School },
+    { key: 'payments', label: 'Thanh toán', icon: CreditCard },
     { key: 'requests', label: 'Xác minh giảng viên', icon: ClipboardCheck },
 ];
 
@@ -128,6 +131,10 @@ function formatNumber(value) {
     return numberFormatter.format(Number(value || 0));
 }
 
+function formatMoney(value) {
+    return `${formatNumber(value)}đ`;
+}
+
 function formatDate(value, fallback = 'Chưa có') {
     if (!value) return fallback;
     const date = new Date(value);
@@ -139,6 +146,18 @@ function formatDate(value, fallback = 'Chưa có') {
         hour: '2-digit',
         minute: '2-digit',
     });
+}
+
+const PAYMENT_STATUS = {
+    success: { label: 'Thành công', className: 'admin-badge--active' },
+    pending: { label: 'Chờ xử lý', className: 'admin-badge--pending' },
+    failed: { label: 'Thất bại', className: 'admin-badge--rejected' },
+    cancelled: { label: 'Đã hủy', className: 'admin-badge--inactive' },
+};
+
+function PaymentStatusBadge({ status }) {
+    const meta = PAYMENT_STATUS[status] || { label: status || 'Không rõ', className: 'admin-badge--inactive' };
+    return <span className={`admin-badge ${meta.className}`}>{meta.label}</span>;
 }
 
 function getInitial(name = '?') {
@@ -1483,6 +1502,364 @@ function RequestDetailModal({ request, loading, onClose, onAction }) {
     );
 }
 
+function PaymentJsonBlock({ title, data }) {
+    if (!data) return null;
+    return (
+        <details className="admin-payment-json">
+            <summary>{title}</summary>
+            <pre>{JSON.stringify(data, null, 2)}</pre>
+        </details>
+    );
+}
+
+function PaymentDetailModal({ detail, loading, onClose }) {
+    const payment = detail?.payment;
+    const teacher = detail?.teacher;
+    const plan = detail?.plan;
+    const subscription = detail?.subscriptionActivated;
+    const creditGrants = detail?.creditGrants || [];
+
+    const copyOrderId = async () => {
+        if (!payment?.orderId) return;
+        try {
+            await navigator.clipboard?.writeText(payment.orderId);
+            toast.success('Đã copy mã giao dịch.');
+        } catch {
+            toast.info(payment.orderId);
+        }
+    };
+
+    return (
+        <div className="admin-modal-backdrop" onClick={(event) => event.target === event.currentTarget && onClose()}>
+            <div className="admin-modal admin-modal--wide admin-payment-modal">
+                <div className="admin-modal__head">
+                    <h3>Chi tiết giao dịch</h3>
+                    <button className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+                {loading ? (
+                    <div className="admin-modal__body">
+                        <LoadingBlock label="Đang tải chi tiết giao dịch..." />
+                    </div>
+                ) : payment ? (
+                    <div className="admin-modal__body">
+                        <div className="admin-detail-summary">
+                            <div>
+                                <strong>{payment.orderId}</strong>
+                                <span>{payment.providerTransactionId || 'Chưa có provider transaction id'}</span>
+                            </div>
+                            <div className="admin-detail-badges">
+                                <PaymentStatusBadge status={payment.status} />
+                                <button className="admin-btn admin-btn--secondary" onClick={copyOrderId}>
+                                    <Copy size={14} />
+                                    Copy order id
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="admin-detail-grid">
+                            <section className="admin-detail-card">
+                                <h4>Giao dịch</h4>
+                                <div><span>Số tiền</span><strong>{formatMoney(payment.amount)}</strong></div>
+                                <div><span>Provider</span><strong>{payment.provider}</strong></div>
+                                <div><span>Ngày tạo</span><strong>{formatDate(payment.createdAt)}</strong></div>
+                                <div><span>Ngày thanh toán</span><strong>{formatDate(payment.paidAt)}</strong></div>
+                            </section>
+                            <section className="admin-detail-card">
+                                <h4>Giảng viên</h4>
+                                <div><span>Họ tên</span><strong>{teacher?.name || 'Không có dữ liệu'}</strong></div>
+                                <div><span>Email</span><strong>{teacher?.email || 'Không có dữ liệu'}</strong></div>
+                                <div><span>Trạng thái</span><strong>{teacher?.status || 'Không có dữ liệu'}</strong></div>
+                            </section>
+                            <section className="admin-detail-card">
+                                <h4>Gói dịch vụ</h4>
+                                <div><span>Tên gói</span><strong>{plan?.name || 'Không có dữ liệu'}</strong></div>
+                                <div><span>Mã gói</span><strong>{plan?.code || 'Không có dữ liệu'}</strong></div>
+                                <div><span>AI Credits</span><strong>{formatNumber(plan?.aiCreditsPerMonth)}</strong></div>
+                            </section>
+                            <section className="admin-detail-card">
+                                <h4>Subscription</h4>
+                                <div><span>Trạng thái</span><strong>{subscription?.status || 'Không có dữ liệu'}</strong></div>
+                                <div><span>Bắt đầu</span><strong>{formatDate(subscription?.startedAt)}</strong></div>
+                                <div><span>Hết hạn</span><strong>{formatDate(subscription?.expiresAt)}</strong></div>
+                            </section>
+                            <section className="admin-detail-card">
+                                <h4>Credit grant</h4>
+                                {creditGrants.length ? creditGrants.map((grant) => (
+                                    <div key={grant.id}>
+                                        <span>{formatDate(grant.createdAt)}</span>
+                                        <strong>+{formatNumber(grant.amount)} credits, còn lại {formatNumber(grant.balanceAfter)}</strong>
+                                    </div>
+                                )) : (
+                                    <div><span>Dữ liệu</span><strong>Không có dữ liệu</strong></div>
+                                )}
+                            </section>
+                            <section className="admin-detail-card admin-detail-card--full">
+                                <h4>Provider raw data</h4>
+                                <PaymentJsonBlock title="Raw request" data={payment.rawRequest} />
+                                <PaymentJsonBlock title="Raw response" data={payment.rawResponse} />
+                                <PaymentJsonBlock title="Raw callback" data={payment.rawCallback} />
+                                {!payment.rawRequest && !payment.rawResponse && !payment.rawCallback && (
+                                    <div><span>Dữ liệu</span><strong>Không có dữ liệu</strong></div>
+                                )}
+                            </section>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="admin-modal__body">
+                        <EmptyBlock icon={CreditCard} title="Không tìm thấy giao dịch" description="Giao dịch có thể đã bị xóa hoặc không còn tồn tại." />
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function PaymentsPanel() {
+    const initialFilters = { keyword: '', status: 'all', provider: 'all', planCode: 'all', fromDate: '', toDate: '', sort: 'newest' };
+    const [summary, setSummary] = useState(null);
+    const [payments, setPayments] = useState([]);
+    const [filters, setFilters] = useState(initialFilters);
+    const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, totalPages: 1 });
+    const [loading, setLoading] = useState(true);
+    const [summaryLoading, setSummaryLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [detail, setDetail] = useState({ open: false, data: null, loading: false });
+
+    const loadSummary = useCallback(async () => {
+        setSummaryLoading(true);
+        try {
+            const result = await adminApi.getAdminPaymentSummary();
+            setSummary(result.summary || null);
+        } catch (err) {
+            setSummary(null);
+        } finally {
+            setSummaryLoading(false);
+        }
+    }, []);
+
+    const loadPayments = useCallback(async () => {
+        setLoading(true);
+        try {
+            const result = await adminApi.getAdminPayments({
+                ...filters,
+                page: pagination.page,
+                limit: pagination.limit,
+            });
+            setPayments(result.payments || []);
+            setPagination((current) => ({
+                ...current,
+                ...(result.pagination || {}),
+            }));
+            setError('');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [filters, pagination.limit, pagination.page]);
+
+    useEffect(() => {
+        loadSummary();
+    }, [loadSummary]);
+
+    useEffect(() => {
+        loadPayments();
+    }, [loadPayments]);
+
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value }));
+        setPagination((current) => ({ ...current, page: 1 }));
+    };
+
+    const resetFilters = () => {
+        setFilters(initialFilters);
+        setPagination((current) => ({ ...current, page: 1 }));
+    };
+
+    const openDetail = async (payment) => {
+        setDetail({ open: true, data: null, loading: true });
+        try {
+            const result = await adminApi.getAdminPaymentDetail(payment.id);
+            setDetail({ open: true, data: result, loading: false });
+        } catch (err) {
+            toast.error(err.message);
+            setDetail({ open: true, data: null, loading: false });
+        }
+    };
+
+    const refreshAll = () => {
+        loadSummary();
+        loadPayments();
+    };
+
+    const summaryData = summary || {};
+    const summaryCards = [
+        { label: 'Tổng doanh thu', value: formatMoney(summaryData.totalRevenue), icon: BarChart3, tone: 'tone-blue' },
+        { label: 'Thành công', value: formatNumber(summaryData.successTransactions), icon: CheckCircle2, tone: 'tone-green' },
+        { label: 'Chờ xử lý', value: formatNumber(summaryData.pendingTransactions), icon: Clock3, tone: 'tone-amber' },
+        { label: 'Thất bại', value: formatNumber(summaryData.failedTransactions), icon: XCircle, tone: 'tone-rose' },
+        { label: 'Teacher Pro', value: formatNumber(summaryData.teacherProSubscriptions), icon: GraduationCap, tone: 'tone-violet' },
+        { label: 'Organization', value: formatNumber(summaryData.organizationSubscriptions), icon: School, tone: 'tone-cyan' },
+    ];
+
+    return (
+        <section className="admin-section">
+            <div className="admin-stat-grid admin-payment-stat-grid">
+                {summaryCards.map((card) => {
+                    const Icon = card.icon;
+                    return (
+                        <div className="admin-stat admin-payment-stat" key={card.label}>
+                            <div className="admin-stat__top">
+                                <div>
+                                    <div className="admin-stat__label">{card.label}</div>
+                                    <div className="admin-stat__value">{summaryLoading ? '...' : card.value}</div>
+                                </div>
+                                <div className={`admin-stat__icon ${card.tone}`}>
+                                    <Icon size={22} />
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="admin-toolbar admin-toolbar--payments">
+                <div className="admin-toolbar__filters">
+                    <div className="admin-search">
+                        <Search size={15} />
+                        <input
+                            value={filters.keyword}
+                            onChange={(event) => updateFilter('keyword', event.target.value)}
+                            placeholder="Tìm giảng viên, order id, provider transaction id..."
+                        />
+                    </div>
+                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="success">Thành công</option>
+                        <option value="pending">Chờ xử lý</option>
+                        <option value="failed">Thất bại</option>
+                        <option value="cancelled">Đã hủy</option>
+                    </select>
+                    <select className="admin-select" value={filters.provider} onChange={(event) => updateFilter('provider', event.target.value)}>
+                        <option value="all">Tất cả provider</option>
+                        <option value="zalopay">ZaloPay</option>
+                    </select>
+                    <select className="admin-select" value={filters.planCode} onChange={(event) => updateFilter('planCode', event.target.value)}>
+                        <option value="all">Tất cả gói</option>
+                        <option value="teacher_pro">Teacher Pro</option>
+                        <option value="organization">Organization</option>
+                        <option value="free">Free</option>
+                    </select>
+                    <input className="admin-input admin-date-input" type="date" value={filters.fromDate} onChange={(event) => updateFilter('fromDate', event.target.value)} />
+                    <input className="admin-input admin-date-input" type="date" value={filters.toDate} onChange={(event) => updateFilter('toDate', event.target.value)} />
+                    <select className="admin-select" value={filters.sort} onChange={(event) => updateFilter('sort', event.target.value)}>
+                        <option value="newest">Mới nhất</option>
+                        <option value="oldest">Cũ nhất</option>
+                        <option value="paid_newest">Thanh toán mới nhất</option>
+                        <option value="amount_desc">Số tiền giảm dần</option>
+                        <option value="amount_asc">Số tiền tăng dần</option>
+                    </select>
+                </div>
+                <div className="admin-toolbar__actions">
+                    <button className="admin-btn admin-btn--secondary" onClick={resetFilters}>Reset</button>
+                    <button className="admin-btn admin-btn--secondary" onClick={refreshAll}>
+                        <RefreshCw size={15} />
+                        Làm mới
+                    </button>
+                </div>
+            </div>
+
+            {error ? (
+                <ErrorBlock message={error} onRetry={loadPayments} />
+            ) : loading ? (
+                <LoadingBlock label="Đang tải danh sách giao dịch..." />
+            ) : payments.length ? (
+                <>
+                    <div className="admin-table-wrap">
+                        <table className="admin-table admin-payments-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã giao dịch</th>
+                                    <th>Giảng viên</th>
+                                    <th>Gói</th>
+                                    <th>Số tiền</th>
+                                    <th>Provider</th>
+                                    <th>Trạng thái</th>
+                                    <th>Ngày tạo</th>
+                                    <th>Ngày thanh toán</th>
+                                    <th>Hành động</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {payments.map((payment) => (
+                                    <tr key={payment.id}>
+                                        <td>
+                                            <strong>{payment.orderId}</strong>
+                                            <span className="admin-payment-sub">{payment.providerTransactionId || 'Chưa có provider transaction id'}</span>
+                                        </td>
+                                        <td>
+                                            <div className="admin-user">
+                                                <div className="admin-avatar">{getInitial(payment.teacherName)}</div>
+                                                <div>
+                                                    <strong>{payment.teacherName}</strong>
+                                                    <span>{payment.teacherEmail}</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <strong>{payment.planName}</strong>
+                                            <span className="admin-payment-sub">{payment.planCode}</span>
+                                        </td>
+                                        <td className="admin-payment-money">{formatMoney(payment.amount)}</td>
+                                        <td>{payment.provider}</td>
+                                        <td><PaymentStatusBadge status={payment.status} /></td>
+                                        <td>{formatDate(payment.createdAt)}</td>
+                                        <td>{formatDate(payment.paidAt)}</td>
+                                        <td>
+                                            <button className="admin-icon-btn" onClick={() => openDetail(payment)} title="Xem chi tiết" aria-label="Xem chi tiết giao dịch">
+                                                <Eye size={15} />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div className="admin-pagination">
+                        <button
+                            className="admin-btn admin-btn--secondary"
+                            disabled={pagination.page <= 1}
+                            onClick={() => setPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+                        >
+                            Trước
+                        </button>
+                        <span>Trang {formatNumber(pagination.page)} / {formatNumber(pagination.totalPages || 1)}</span>
+                        <button
+                            className="admin-btn admin-btn--secondary"
+                            disabled={pagination.page >= (pagination.totalPages || 1)}
+                            onClick={() => setPagination((current) => ({ ...current, page: current.page + 1 }))}
+                        >
+                            Sau
+                        </button>
+                    </div>
+                </>
+            ) : (
+                <EmptyBlock icon={CreditCard} title="Chưa phát sinh giao dịch" description="Các giao dịch thanh toán của giảng viên sẽ hiển thị tại đây." />
+            )}
+
+            {detail.open && (
+                <PaymentDetailModal
+                    detail={detail.data}
+                    loading={detail.loading}
+                    onClose={() => setDetail({ open: false, data: null, loading: false })}
+                />
+            )}
+        </section>
+    );
+}
+
 function RequestsPanel({ onChanged }) {
     const [requests, setRequests] = useState([]);
     const [filters, setFilters] = useState({ status: 'pending', verificationLevel: 'all', keyword: '' });
@@ -1786,10 +2163,11 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                                 {activeTab === 'users' && 'Khóa hoặc mở tài khoản học viên và giảng viên.'}
                                 {activeTab === 'categories' && 'Thêm, sửa, ẩn hoặc xóa danh mục hệ thống.'}
                                 {activeTab === 'institutions' && 'Chuẩn hóa danh sách cơ sở giáo dục, domain email và yêu cầu bổ sung từ giảng viên.'}
+                                {activeTab === 'payments' && 'Theo dõi doanh thu, trạng thái giao dịch và callback từ cổng thanh toán.'}
                                 {activeTab === 'requests' && 'Quản lý hồ sơ xác minh, điểm tin cậy và phê duyệt tài khoản giảng viên.'}
                             </p>
                         </div>
-                        {activeTab !== 'requests' && (
+                        {activeTab !== 'requests' && activeTab !== 'payments' && (
                             <div className="admin-topbar__actions">
                                 <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
                                     <RefreshCw size={15} />
@@ -1811,6 +2189,7 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
                     {activeTab === 'institutions' && <InstitutionsPanel onChanged={loadDashboard} />}
+                    {activeTab === 'payments' && <PaymentsPanel />}
                     {activeTab === 'requests' && <RequestsPanel onChanged={loadDashboard} />}
                 </div>
             </div>

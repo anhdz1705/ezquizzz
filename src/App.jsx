@@ -1,11 +1,11 @@
-﻿import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+﻿import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { lazy, Suspense, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Navbar from './components/Navbar';
 import FloatingSupportWidget from './components/FloatingSupportWidget';
+import AppLoadingScreen from './components/AppLoadingScreen';
 
 /* —— Pages —————————————————————————————————————————— */
 // Public
@@ -42,54 +42,73 @@ const TeacherPaymentResult = lazy(() => import('./pages/GiangVien/TeacherPayment
 
 /* —— Route Guards ——————————————————————————————— */
 
-function ProtectedRoute({ children }) {
+function getDefaultRouteByRole(role) {
+  if (role === 'teacher') return '/teacher/dashboard';
+  if (role === 'admin') return '/admin/dashboard';
+  return '/dashboard';
+}
+
+function getCurrentRouteTarget(location) {
+  return `${location.pathname}${location.search}${location.hash}`;
+}
+
+function ProtectedRoute({ children, allowedRoles, loginPath = '/login' }) {
   const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Navigate to="/login" replace />;
+  const location = useLocation();
+
+  if (loading) return <AppLoadingScreen />;
+  if (!user) {
+    return <Navigate to={loginPath} replace state={{ from: getCurrentRouteTarget(location) }} />;
+  }
+  if (allowedRoles?.length && !allowedRoles.includes(user.role)) {
+    return <Navigate to={getDefaultRouteByRole(user.role)} replace />;
+  }
+
   return children;
 }
 
 function GuestRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) return null;
-  if (user) {
-    if (user.role === 'teacher') return <Navigate to="/teacher/dashboard" replace />;
-    if (user.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
-    return <Navigate to="/dashboard" replace />;
-  }
+  if (loading) return <AppLoadingScreen />;
+  if (user) return <Navigate to={getDefaultRouteByRole(user.role)} replace />;
   return children;
 }
 
 function TeacherRoute({ children }) {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Navigate to="/teacher/login" replace />;
-  if (user.role !== 'teacher') return <Navigate to="/" replace />;
-  return children;
+  return (
+    <ProtectedRoute allowedRoles={['teacher']} loginPath="/teacher/login">
+      {children}
+    </ProtectedRoute>
+  );
 }
 
 function AdminRoute({ children }) {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Navigate to="/admin/login" replace />;
-  if (user.role !== 'admin') return <Navigate to="/" replace />;
-  return children;
+  return (
+    <ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login">
+      {children}
+    </ProtectedRoute>
+  );
 }
 
 function TeacherGuestRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) return null;
-  if (user && user.role === 'teacher') return <Navigate to="/teacher/dashboard" replace />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (loading) return <AppLoadingScreen />;
+  if (user) return <Navigate to={getDefaultRouteByRole(user.role)} replace />;
   return children;
 }
 
 function AdminGuestRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) return null;
-  if (user && user.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (loading) return <AppLoadingScreen />;
+  if (user) return <Navigate to={getDefaultRouteByRole(user.role)} replace />;
   return children;
+}
+
+function NotFoundRedirect() {
+  const { user, loading } = useAuth();
+
+  if (loading) return <AppLoadingScreen />;
+  return <Navigate to={user ? getDefaultRouteByRole(user.role) : '/'} replace />;
 }
 
 function ScrollToHash() {
@@ -112,30 +131,7 @@ function ScrollToHash() {
 }
 
 function RouteLoader() {
-  return (
-    <div className="route-loader" role="status" aria-live="polite">
-      <div className="route-loader__panel">
-        <div className="route-loader__mark" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
-        <div className="route-loader__content">
-          <h1>
-            Loading
-            <span className="route-loader__dots" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
-          </h1>
-          <div className="route-loader__bar" aria-hidden="true">
-            <span />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <AppLoadingScreen />;
 }
 
 /* —— App Routes ——————————————————————————————————— */
@@ -185,7 +181,7 @@ function AppRoutes() {
       <Route path="/admin/teacher-requests" element={<AdminRoute><AdminTeacherRequests /></AdminRoute>} />
 
       {/* Catch-all */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundRedirect />} />
     </Routes>
   );
 }

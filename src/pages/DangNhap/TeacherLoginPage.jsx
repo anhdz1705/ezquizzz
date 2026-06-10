@@ -1,6 +1,6 @@
 import Joi from 'joi';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
 export default function TeacherLoginPage() {
@@ -11,7 +11,13 @@ export default function TeacherLoginPage() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const location = useLocation();
     const { login } = useAuth();
+
+    const getRedirectPath = () => {
+        const from = location.state?.from;
+        return typeof from === 'string' && from.startsWith('/teacher') ? from : '/teacher/dashboard';
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -34,7 +40,7 @@ export default function TeacherLoginPage() {
         setLoading(true);
         try {
             await login(email, password, 'teacher');
-            navigate('/teacher/dashboard');
+            navigate(getRedirectPath(), { replace: true });
         } catch (err) {
             setError(err.message || 'Email hoặc mật khẩu không đúng');
         }

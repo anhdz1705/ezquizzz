@@ -8,9 +8,19 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const stored = authService.getCurrentUser();
-        if (stored) setUser(stored);
-        setLoading(false);
+        try {
+            const stored = authService.getCurrentUser();
+            const token = authService.getToken();
+
+            if (stored && token) {
+                setUser(stored);
+            } else if (stored || token) {
+                authService.logout();
+                setUser(null);
+            }
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
     const login = async (email, password, role = 'student') => {

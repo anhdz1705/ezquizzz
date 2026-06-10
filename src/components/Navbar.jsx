@@ -44,7 +44,7 @@ export default function Navbar() {
     const notificationRef = useRef(null);
     const location = useLocation();
     const navigate = useNavigate();
-    const { user, logout } = useAuth();
+    const { user, logout, loading: authLoading } = useAuth();
 
     const loadNotifications = useCallback(async () => {
         if (!user) return;
@@ -166,19 +166,15 @@ export default function Navbar() {
         },
     ];
 
-    const userLinks = role === 'teacher'
-        ? [{ path: '/teacher/dashboard', label: 'Dashboard' }]
-        : role === 'admin'
-            ? [{ path: '/admin/dashboard', label: 'Dashboard' }]
-            : [{ path: '/dashboard', label: 'Dashboard' }];
-
-    const homePath = user
-        ? role === 'teacher'
-            ? '/teacher/dashboard'
-            : role === 'admin'
-                ? '/admin/dashboard'
-                : '/dashboard'
-        : '/';
+    const homePath = authLoading
+        ? location.pathname || '/'
+        : user
+            ? role === 'teacher'
+                ? '/teacher/dashboard'
+                : role === 'admin'
+                    ? '/admin/dashboard'
+                    : '/dashboard'
+            : '/';
     const toolsActive = location.pathname.startsWith('/tools');
 
     const handleLogout = () => {
@@ -223,6 +219,9 @@ export default function Navbar() {
         }
     };
 
+    const isPortalNav = Boolean(user) && !authLoading;
+    const navShellClass = `nav-shell ${isPortalNav ? `nav-shell--portal nav-shell--${role}` : ''}`;
+
     return (
         <nav style={{
             position: 'sticky',
@@ -233,9 +232,9 @@ export default function Navbar() {
             boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)',
             fontFamily: "'Inter', sans-serif",
         }}>
-            <div style={{ maxWidth: '100%', margin: '0 auto', padding: '0 24px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 72 }}>
-                    <Link to={homePath} style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
+            <div className={navShellClass}>
+                <div className="nav-shell__inner">
+                    <Link to={homePath} className="nav-logo-link">
                         <img
                             src={myLogo}
                             alt="EzQuizzz Logo"
@@ -245,30 +244,7 @@ export default function Navbar() {
 
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="nav-desktop">
-                        {user ? userLinks.map((link) => (
-                            <Link key={link.path} to={link.path} style={{
-                                padding: '8px 18px',
-                                fontSize: 14,
-                                fontWeight: 600,
-                                textDecoration: 'none',
-                                color: isActive(link.path) ? accentColor : '#4a4a68',
-                                borderRadius: 8,
-                                position: 'relative',
-                            }}>
-                                {link.label}
-                                {isActive(link.path) && (
-                                    <span style={{
-                                        position: 'absolute',
-                                        bottom: 0,
-                                        left: 18,
-                                        right: 18,
-                                        height: 2,
-                                        background: accentGradient,
-                                        borderRadius: 2,
-                                    }} />
-                                )}
-                            </Link>
-                        )) : guestLinks.map((link) => {
+                        {!authLoading && !user && guestLinks.map((link) => {
                             if (link.type === 'tools') {
                                 return (
                                     <div
@@ -357,7 +333,12 @@ export default function Navbar() {
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} className="nav-desktop">
-                        {user ? (
+                        {authLoading ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} aria-hidden="true">
+                                <span style={{ width: 86, height: 12, borderRadius: 999, background: '#eef2f7' }} />
+                                <span style={{ width: 38, height: 38, borderRadius: '50%', background: '#eef2f7' }} />
+                            </div>
+                        ) : user ? (
                             <>
                                 {role === 'teacher' && teacherCredits !== null && (
                                     <div
@@ -465,13 +446,21 @@ export default function Navbar() {
                         )}
                     </div>
 
-                    <button onClick={() => setIsOpen(!isOpen)} className="nav-mobile-btn" style={{
+                    <button
+                        onClick={() => {
+                            if (!authLoading) setIsOpen(!isOpen);
+                        }}
+                        className="nav-mobile-btn"
+                        disabled={authLoading}
+                        aria-label={isOpen ? 'Đóng menu' : 'Mở menu'}
+                        style={{
                         display: 'none',
                         padding: 8,
                         background: 'none',
                         border: 'none',
-                        cursor: 'pointer',
+                        cursor: authLoading ? 'default' : 'pointer',
                         color: '#4a4a68',
+                        opacity: authLoading ? 0.45 : 1,
                     }}>
                         <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             {isOpen
@@ -482,7 +471,7 @@ export default function Navbar() {
                 </div>
             </div>
 
-            {isOpen && (
+            {isOpen && !authLoading && (
                 <div style={{ borderTop: '1px solid #eef0f4', padding: '16px 20px', background: '#fff' }} className="nav-mobile-menu">
                     {user ? (
                         <>
@@ -506,17 +495,6 @@ export default function Navbar() {
                                     <div style={{ fontSize: 12, color: '#94a3b8' }}>{user.email}</div>
                                 </div>
                             </div>
-                            {userLinks.map((link) => (
-                                <Link key={link.path} to={link.path} onClick={() => setIsOpen(false)} style={{
-                                    display: 'block',
-                                    padding: '12px 0',
-                                    fontSize: 14,
-                                    fontWeight: 600,
-                                    color: isActive(link.path) ? accentColor : '#4a4a68',
-                                    textDecoration: 'none',
-                                    borderBottom: '1px solid #f1f5f9',
-                                }}>{link.label}</Link>
-                            ))}
                             <button onClick={() => setShowLogoutConfirm(true)} className="logout-btn" style={{ display: 'block', padding: '12px 10px', fontSize: 14, fontWeight: 600, color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'Inter', sans-serif", marginTop: 4, width: '100%', textAlign: 'left', borderRadius: 8 }}>Đăng xuất</button>
                         </>
                     ) : (
@@ -624,6 +602,39 @@ export default function Navbar() {
             )}
 
             <style>{`
+                .nav-shell {
+                    max-width: 100%;
+                    margin: 0 auto;
+                    padding: 0 24px;
+                }
+                .nav-shell__inner {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    height: 72px;
+                }
+                .nav-logo-link {
+                    display: flex;
+                    align-items: center;
+                    flex: 0 0 auto;
+                    text-decoration: none;
+                }
+                .nav-shell--portal {
+                    padding: 0 32px;
+                }
+                .nav-shell--portal.nav-shell--teacher {
+                    max-width: 1520px;
+                    padding: 0 24px;
+                }
+                .nav-shell--portal .nav-shell__inner {
+                    display: grid;
+                    grid-template-columns: 260px minmax(0, 1fr) auto;
+                    gap: 24px;
+                }
+                .nav-shell--portal .nav-logo-link {
+                    width: 260px;
+                    justify-content: center;
+                }
                 .teacher-credit-pill {
                     display: inline-flex;
                     align-items: center;
@@ -1115,6 +1126,23 @@ export default function Navbar() {
                     to { opacity: 1; transform: translateX(-50%) translateY(0); }
                 }
                 @media (max-width: 1023px) {
+                    .nav-shell--portal {
+                        padding: 0 18px;
+                    }
+                    .nav-shell--portal .nav-shell__inner {
+                        display: grid;
+                        grid-template-columns: 44px minmax(0, 1fr) 44px;
+                        gap: 0;
+                    }
+                    .nav-shell--portal .nav-logo-link {
+                        grid-column: 2;
+                        justify-self: center;
+                        width: auto;
+                    }
+                    .nav-shell--portal .nav-mobile-btn {
+                        grid-column: 3;
+                        justify-self: end;
+                    }
                     .nav-desktop { display: none !important; }
                     .nav-mobile-btn { display: flex !important; }
                 }

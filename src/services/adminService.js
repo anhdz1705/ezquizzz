@@ -37,6 +37,12 @@ function withQuery(endpoint, params = {}) {
 
 export const getAdminDashboard = () => request('/dashboard');
 
+export const getAdminPaymentSummary = () => request('/payments/summary');
+
+export const getAdminPayments = (params = {}) => request(withQuery('/payments', params));
+
+export const getAdminPaymentDetail = (id) => request(`/payments/${id}`);
+
 export const getAdminUsers = (params = {}) => request(withQuery('/users', params));
 
 export const updateAdminUserStatus = (id, status) => request(`/users/${id}/status`, {

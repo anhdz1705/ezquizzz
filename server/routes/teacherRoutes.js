@@ -1,6 +1,7 @@
 const express = require('express');
 const teacherController = require('../controllers/teacherController');
 const paymentController = require('../controllers/paymentController');
+const teacherBillingController = require('../controllers/teacherBillingController');
 const { protect, restrictTo } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
@@ -18,6 +19,9 @@ router.post('/subscription/mock-upgrade', teacherController.mockUpgradeSubscript
 router.post('/subscription/payments/zalopay/create', paymentController.createZaloPaySubscriptionPayment);
 router.get('/subscription/payments/:orderId', paymentController.getTeacherPaymentStatus);
 router.get('/subscription/payments', paymentController.getTeacherPaymentHistory);
+router.get('/billing/overview', teacherBillingController.getBillingOverview);
+router.get('/billing/payments', teacherBillingController.getPaymentHistory);
+router.get('/billing/credits', teacherBillingController.getCreditHistory);
 
 router.get('/questions', teacherController.getQuestions);
 router.get('/questions/:id', teacherController.getQuestion);

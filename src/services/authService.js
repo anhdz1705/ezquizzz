@@ -90,7 +90,14 @@ export function logout() {
 
 export function getCurrentUser() {
     const data = localStorage.getItem(USER_KEY);
-    return data ? JSON.parse(data) : null;
+    if (!data) return null;
+
+    try {
+        return JSON.parse(data);
+    } catch (error) {
+        clearSession();
+        return null;
+    }
 }
 
 export function getToken() {

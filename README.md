@@ -27,7 +27,7 @@ Hai luồng học viên chính:
 - Quản lý ngân hàng câu hỏi.
 - Import câu hỏi bằng CSV từ `samples/teacher_import_questions_sample.csv`.
 - AI sinh câu hỏi nháp bằng Gemini, cho phép review/chỉnh sửa trước khi lưu.
-- Subscription chỉ dành cho giảng viên: Free, Teacher Pro, Organization, AI Credits theo tháng và mock upgrade giai đoạn 1.
+- Subscription chỉ dành cho giảng viên: Free, Teacher Pro, Organization, AI Credits theo tháng, thanh toán ZaloPay sandbox và lịch sử billing.
 - Tạo, sửa, xóa quiz.
 - Bật/tắt join code, join link và QR.
 - Công khai quiz thành bài ôn tập public practice.
@@ -39,6 +39,7 @@ Hai luồng học viên chính:
 - Quản lý user theo vai trò và trạng thái.
 - Quản lý category hệ thống.
 - Quản lý education institutions.
+- Quản lý giao dịch thanh toán, doanh thu nhanh và chi tiết callback provider.
 - Quản lý teacher verification requests.
 - Duyệt, từ chối hoặc yêu cầu bổ sung hồ sơ giảng viên.
 - Nhận cập nhật realtime cho teacher requests bằng Server-Sent Events.
@@ -304,6 +305,12 @@ Teacher:
 - `GET /api/teacher/subscription/me`
 - `GET /api/teacher/subscription/plans`
 - `POST /api/teacher/subscription/mock-upgrade`
+- `POST /api/teacher/subscription/payments/zalopay/create`
+- `GET /api/teacher/subscription/payments/:orderId`
+- `GET /api/teacher/subscription/payments`
+- `GET /api/teacher/billing/overview`
+- `GET /api/teacher/billing/payments`
+- `GET /api/teacher/billing/credits`
 - `GET /api/teacher/quizzes`
 - `POST /api/teacher/quizzes`
 - `POST /api/teacher/quizzes/:quizId/join-code`
@@ -324,6 +331,9 @@ Admin:
 - `GET /api/admin/institutions`
 - `POST /api/admin/institutions`
 - `PUT /api/admin/institutions/:id`
+- `GET /api/admin/payments/summary`
+- `GET /api/admin/payments`
+- `GET /api/admin/payments/:id`
 - `GET /api/admin/teacher-requests`
 - `GET /api/admin/teacher-requests/stream`
 - `PUT /api/admin/teacher-requests/:id/approve`
@@ -389,6 +399,7 @@ Flow 4.1: Teacher subscription + AI Credits
 - Gói Organization có 2.000 AI Credits/tháng và tối đa 50 câu/lần sinh.
 - Teacher Pro và Organization thanh toán qua ZaloPay sandbox trong môi trường phát triển.
 - Sau khi payment callback hợp lệ hoặc status query xác nhận thành công, backend kích hoạt subscription và cấp AI Credits theo gói.
+- Teacher xem Billing & Usage để kiểm tra gói hiện tại, ngày hết hạn, credits còn lại, lịch sử thanh toán và lịch sử cộng/trừ AI Credits.
 - Student không bị áp subscription; làm bài, join code/link/QR và ôn tập public practice vẫn miễn phí.
 
 Flow 4.2: ZaloPay sandbox payment
@@ -427,8 +438,20 @@ Payment endpoints:
 - `POST /api/payments/zalopay/callback`
 - `GET /api/teacher/subscription/payments/:orderId`
 - `GET /api/teacher/subscription/payments`
+- `GET /api/teacher/billing/overview`
+- `GET /api/teacher/billing/payments`
+- `GET /api/teacher/billing/credits`
+- `GET /api/admin/payments/summary`
+- `GET /api/admin/payments`
+- `GET /api/admin/payments/:id`
 
 Hướng dẫn test chi tiết: `docs/zalopay-sandbox-testing.md`.
+
+Flow 4.3: Billing History + Admin Payment Management
+
+- Teacher mở Billing & Usage trong dashboard để xem tổng quan gói, tổng đã thanh toán, payment history và AI credit usage.
+- Admin mở tab Thanh toán để xem summary doanh thu, lọc giao dịch theo trạng thái/provider/gói/thời gian và xem chi tiết giao dịch.
+- Raw request/response/callback chỉ hiển thị trong màn hình chi tiết của admin.
 
 Flow 5: Teacher Verification
 

@@ -297,7 +297,7 @@ export default function LandingPage() {
 
                             <p style={{ fontSize: 15, color: '#4a4a68', lineHeight: 1.75, maxWidth: 460, margin: '0 0 18px' }}>
 
-                                Tạo câu hỏi và đề thi nhanh với những giải pháp thông minh. QuizzOnline tận dụng sức mạnh công nghệ để nâng cao trình độ học tập của bạn.
+                                Tạo câu hỏi và đề thi nhanh với những giải pháp thông minh. EZQuizz tận dụng sức mạnh công nghệ để nâng cao trình độ học tập của bạn.
 
                             </p>
 
@@ -400,7 +400,7 @@ export default function LandingPage() {
 
                                     <span style={{ flex: 1 }} />
 
-                                    <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'monospace', background: '#f6f8ff', padding: '2px 10px', borderRadius: 6 }}>quizzonline.vn</span>
+                                    <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'monospace', background: '#f6f8ff', padding: '2px 10px', borderRadius: 6 }}>ezquizz.vn</span>
 
                                 </div>
 
@@ -885,7 +885,7 @@ export default function LandingPage() {
 
                         {[
 
-                            { name: 'Trần Minh Anh', school: 'ĐH Bách khoa Hà Nội', text: 'QuizzOnline giúp mình ôn thi cuối kỳ cực hiệu quả. Kho đề phong phú, giao diện dễ sử dụng. Mình đã đạt điểm A nhờ luyện tập trên đây!', avatar: '/assets/avatars/avatar_1.png' },
+                            { name: 'Trần Minh Anh', school: 'ĐH Bách khoa Hà Nội', text: 'EZQuizz giúp mình ôn thi cuối kỳ cực hiệu quả. Kho đề phong phú, giao diện dễ sử dụng. Mình đã đạt điểm A nhờ luyện tập trên đây!', avatar: '/assets/avatars/avatar_1.png' },
 
                             { name: 'Nguyễn Hải Yến', school: 'ĐH Kinh tế Quốc dân', text: 'Tính năng xem lại đáp án và giải thích chi tiết là điều mình thích nhất. Giúp mình hiểu sai ở đâu và cải thiện nhanh chóng.', avatar: '/assets/avatars/avatar_2.png' },
 

@@ -57,7 +57,7 @@ export default function PublicFooter({ className = '' }) {
             </div>
 
             <div className="public-footer__bottom">
-                <span>© 2026 QuizzOnline. All rights reserved.</span>
+                <span>© 2026 EZQuizz. All rights reserved.</span>
                 <div>
                     <Link to="/#about">Điều khoản</Link>
                     <Link to="/#about">Bảo mật</Link>

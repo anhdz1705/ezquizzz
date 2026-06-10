@@ -1,0 +1,70 @@
+.app-loading {
+    min-height: calc(100vh - 72px);
+    display: grid;
+    place-items: center;
+    padding: 32px;
+    background: #f5f7fb;
+}
+
+.app-loading__spinner {
+    position: relative;
+    width: 62px;
+    height: 62px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.app-loading__spinner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid rgba(20, 184, 166, 0.18);
+    border-top-color: #059669;
+    border-radius: 50%;
+    animation: appLoadingSpin 0.9s linear infinite;
+}
+
+.app-loading__spinner span {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #0891b2;
+    animation: appLoadingPulse 1.1s ease-in-out infinite;
+}
+
+.app-loading__spinner span:nth-child(2) {
+    animation-delay: 0.14s;
+}
+
+.app-loading__spinner span:nth-child(3) {
+    animation-delay: 0.28s;
+}
+
+@keyframes appLoadingSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes appLoadingPulse {
+    0%,
+    100% {
+        opacity: 0.45;
+        transform: scale(0.86);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (max-width: 480px) {
+    .app-loading {
+        padding: 24px 18px;
+    }
+}

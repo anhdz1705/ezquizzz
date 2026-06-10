@@ -21,7 +21,8 @@ export default function LoginPage() {
             localStorage.removeItem('ezquizzz_redirect_after_login');
             return storedRedirect;
         }
-        return location.state?.from || '/dashboard';
+        const from = location.state?.from;
+        return typeof from === 'string' ? from : '/dashboard';
     };
 
     const handleSubmit = async (e) => {
@@ -48,7 +49,7 @@ export default function LoginPage() {
         try {
             await login(email, password);
             toast.success('Đăng nhập thành công');
-            navigate(getRedirectPath());
+            navigate(getRedirectPath(), { replace: true });
         } catch (err) {
             toast.error(err.message || 'Email hoặc mật khẩu không đúng');
         }
@@ -61,7 +62,7 @@ export default function LoginPage() {
             try {
                 await loginWithGoogle(tokenResponse.access_token);
                 toast.success('Đăng nhập Google thành công');
-                navigate(getRedirectPath());
+                navigate(getRedirectPath(), { replace: true });
             } catch (err) {
                 toast.error(err.message || 'Lỗi đăng nhập Google');
             }
@@ -132,7 +133,7 @@ export default function LoginPage() {
                     </div>
 
                     <h2 style={{ color: '#fff', fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
-                        Chào mừng đến QuizzOnline
+                        Chào mừng đến EZQuizz
                     </h2>
                     <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 1.6 }}>
                         Luyện thi trắc nghiệm với hàng ngàn câu hỏi từ nhiều chủ đề khác nhau

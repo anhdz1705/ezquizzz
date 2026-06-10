@@ -135,7 +135,7 @@ export default function RegisterPage() {
                         </div>
                     </div>
                     <h2 style={{ color: '#fff', fontSize: 22, fontWeight: 700, marginBottom: 8 }}>Tham gia cộng đồng Học tập</h2>
-                    <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 1.6 }}>Hơn 200.000+ người dùng đã tin tưởng QuizzOnline</p>
+                    <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 1.6 }}>Hơn 200.000+ người dùng đã tin tưởng EZQuizz</p>
                 </div>
             </div>
 

@@ -20,8 +20,8 @@ export default function PublicFooter({ className = '' }) {
             <div className="public-footer__inner">
                 <div className="public-footer__brand">
                     <Link to="/" className="public-footer__logo" aria-label="Về trang chủ">
-                        <span>Q</span>
-                        <strong>Quizz<span>Online</span></strong>
+                        <span>EZ</span>
+                        <strong>EZ<span>Quizz</span></strong>
                     </Link>
                     <p>
                         Nền tảng tạo đề thi, giao bài tập và quản lý đánh giá trực tuyến cho giáo viên,
@@ -50,8 +50,8 @@ export default function PublicFooter({ className = '' }) {
 
                 <div className="public-footer__col">
                     <strong>Liên hệ</strong>
-                    <a href="tel:0969682900">0788 633 677</a>
-                    <a href="mailto:contact@ezquizzz.vn">contact@ezquizzz.vn</a>
+                    <a href="tel:0788633677">0788 633 677</a>
+                    <a href="mailto:contact@ezquizz.vn">contact@ezquizz.vn</a>
                     <span>TP. Đà Nẵng</span>
                 </div>
             </div>

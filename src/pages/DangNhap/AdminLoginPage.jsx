@@ -63,13 +63,6 @@ export default function AdminLoginPage() {
         }}>
             <div style={{ width: '100%', maxWidth: 420 }}>
                 <div style={{ textAlign: 'center', marginBottom: 32 }}>
-                    <div style={{
-                        width: 52, height: 52, borderRadius: 14, margin: '0 auto 16px',
-                        background: 'linear-gradient(135deg, #3E65FE, #D23CFF)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        color: '#fff', fontWeight: 800, fontSize: 22,
-                        boxShadow: '0 4px 16px rgba(62,101,254,0.2)',
-                    }}>Q</div>
                     <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1a1a2e', margin: '0 0 6px' }}>Quản trị hệ thống</h1>
                     <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Đăng nhập để truy cập bảng điều khiển EZQuizz</p>
                 </div>
@@ -120,7 +113,7 @@ export default function AdminLoginPage() {
                                 <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ width: 16, height: 16, accentColor: '#3E65FE', cursor: 'pointer' }} />
                                 <span style={{ fontSize: 13, color: '#64748b' }}>Ghi nhớ phiên đăng nhập</span>
                             </label>
-                            <Link to="/forgot-password" style={{ color: '#3E65FE', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link>
+                            {/* <Link to="/forgot-password" style={{ color: '#3E65FE', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link> */}
                         </div>
 
                         <button type="submit" disabled={loading || !email || !password} style={{
@@ -130,7 +123,7 @@ export default function AdminLoginPage() {
                             boxShadow: (!email || !password) ? 'none' : '0 2px 10px rgba(62,101,254,0.25)',
                             opacity: loading ? 0.7 : 1,
                         }}>
-                            {loading ? '�?ang xác thực...' : 'Đăng nhập'}
+                            {loading ? 'Đang xác thực...' : 'Đăng nhập'}
                         </button>
                     </form>
                 </div>

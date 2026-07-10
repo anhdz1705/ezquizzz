@@ -12,6 +12,13 @@ const SORTS = {
 const DEFAULT_LIMIT = 15;
 const MAX_LIMIT = 100;
 
+function getPublicAvatarUrl(req, avatarUrl) {
+    if (!avatarUrl) return null;
+    if (/^https?:\/\//i.test(avatarUrl)) return avatarUrl;
+    const baseUrl = req ? `${req.protocol}://${req.get('host')}` : '';
+    return baseUrl ? `${baseUrl}${avatarUrl}` : avatarUrl;
+}
+
 function toNumber(value) {
     return Number(value || 0);
 }
@@ -145,12 +152,13 @@ function getPaymentConditions(query = {}) {
     };
 }
 
-function mapPaymentRow(row = {}) {
+function mapPaymentRow(req, row = {}) {
     return {
         id: row.id,
         teacherId: row.teacher_id,
         teacherName: row.teacher_name || 'Không có dữ liệu',
         teacherEmail: row.teacher_email || '',
+        teacherAvatar: getPublicAvatarUrl(req, row.teacher_avatar),
         planName: row.plan_name || 'Không có dữ liệu',
         planCode: row.plan_code || null,
         provider: row.provider || 'zalopay',
@@ -257,6 +265,7 @@ exports.getPayments = async (req, res, next) => {
                         pt.user_id AS teacher_id,
                         u.name AS teacher_name,
                         u.email AS teacher_email,
+                        u.avatar AS teacher_avatar,
                         p.name AS plan_name,
                         p.code AS plan_code,
                         pt.provider,
@@ -280,7 +289,7 @@ exports.getPayments = async (req, res, next) => {
         const total = toNumber(countRows[0][0]?.total);
         res.json({
             success: true,
-            payments: paymentRows[0].map(mapPaymentRow),
+            payments: paymentRows[0].map((row) => mapPaymentRow(req, row)),
             pagination: {
                 page,
                 limit,

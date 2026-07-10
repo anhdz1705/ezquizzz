@@ -1,6 +1,7 @@
 import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import {
     Activity,
     AlertTriangle,
@@ -29,6 +30,7 @@ import {
     Shield,
     School,
     Trash2,
+    TrendingUp,
     Unlock,
     UserCheck,
     Users,
@@ -73,7 +75,7 @@ const TABS = [
     { key: 'users', label: 'Người dùng', icon: Users },
     { key: 'categories', label: 'Danh mục', icon: FolderTree },
     { key: 'institutions', label: 'Cơ sở giáo dục', icon: School },
-    { key: 'payments', label: 'Thanh toán', icon: CreditCard },
+    { key: 'payments', label: 'Giao dịch', icon: CreditCard },
     { key: 'requests', label: 'Xác minh giảng viên', icon: ClipboardCheck },
 ];
 
@@ -215,6 +217,26 @@ function buildTrend(rows = []) {
     });
 }
 
+function buildTrend30(rows = []) {
+    const mapped = new Map(
+        rows.map((row) => {
+            const date = new Date(row.date);
+            return [date.toISOString().slice(0, 10), Number(row.total || 0)];
+        })
+    );
+
+    return Array.from({ length: 30 }, (_, index) => {
+        const date = new Date();
+        date.setDate(date.getDate() - (29 - index));
+        const key = date.toISOString().slice(0, 10);
+        return {
+            key,
+            label: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
+            total: mapped.get(key) || 0,
+        };
+    });
+}
+
 function getActivityIcon(action = '') {
     if (action.includes('teacher_request')) return GraduationCap;
     if (action.includes('user')) return Users;
@@ -310,8 +332,7 @@ function InstitutionStatusBadge({ status }) {
 function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
     const stats = dashboard.stats;
     const trend = useMemo(() => buildTrend(dashboard.attemptTrend), [dashboard.attemptTrend]);
-    const maxTrend = Math.max(1, ...trend.map((item) => item.total));
-    const totalUsers = Math.max(1, Number(stats.totalUsers || 0));
+    const revenueTrend = useMemo(() => buildTrend30(dashboard.revenueTrend || []), [dashboard.revenueTrend]);
     const maxCategoryMetric = Math.max(
         1,
         ...dashboard.categoryStats.map((category) => Number(category.quizCount || 0) + Number(category.questionCount || 0))
@@ -388,20 +409,27 @@ function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
                             <BarChart3 size={18} />
                             Lượt thi 7 ngày
                         </h3>
-                        <span>{formatNumber(stats.submittedAttempts)} lượt đã nộp</span>
                     </div>
                     <div className="admin-panel__body">
-                        <div className="admin-chart" aria-label="Biểu đồ lượt thi 7 ngày">
-                            {trend.map((item) => (
-                                <div className="admin-chart__bar" key={item.key}>
-                                    <span>{formatNumber(item.total)}</span>
-                                    <div
-                                        className="admin-chart__bar-fill"
-                                        style={{ height: `${18 + (item.total / maxTrend) * 108}px` }}
+                        <div style={{ width: '100%', height: 150 }}>
+                            <ResponsiveContainer>
+                                <AreaChart data={trend} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                    <defs>
+                                        <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#6366f1" stopOpacity={0.5} />
+                                            <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }} dy={10} />
+                                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                                    <Tooltip
+                                        contentStyle={{ borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}
+                                        itemStyle={{ color: '#0f172a', fontWeight: 700 }}
+                                        labelStyle={{ color: '#64748b', fontWeight: 600, marginBottom: '4px' }}
                                     />
-                                    <span>{item.label}</span>
-                                </div>
-                            ))}
+                                    <Area type="monotone" dataKey="total" name="Lượt thi" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorTotal)" activeDot={{ r: 6, strokeWidth: 0, fill: '#4f46e5' }} />
+                                </AreaChart>
+                            </ResponsiveContainer>
                         </div>
                     </div>
                 </div>
@@ -412,28 +440,98 @@ function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
                             <Users size={18} />
                             Cơ cấu người dùng
                         </h3>
-                        <span>{formatNumber(stats.lockedUsers)} tài khoản bị khóa</span>
                     </div>
                     <div className="admin-panel__body">
-                        <div className="admin-progress-list">
-                            {dashboard.roleDistribution.map((role) => (
-                                <div className="admin-progress-row" key={role.role}>
-                                    <div className="admin-progress-row__meta">
-                                        <span>{ROLE_LABELS[role.role] || role.role}</span>
-                                        <span>{formatNumber(role.total)}</span>
-                                    </div>
-                                    <div className="admin-progress-track">
-                                        <div
-                                            className="admin-progress-fill"
-                                            style={{ width: `${Math.max(4, (role.total / totalUsers) * 100)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            ))}
+                        <div style={{ width: '100%', height: 150 }}>
+                            <ResponsiveContainer>
+                                <PieChart>
+                                    <Pie
+                                        data={dashboard.roleDistribution}
+                                        cx="40%"
+                                        cy="50%"
+                                        innerRadius={45}
+                                        outerRadius={65}
+                                        paddingAngle={5}
+                                        dataKey="total"
+                                        nameKey="role"
+                                        stroke="none"
+                                    >
+                                        {dashboard.roleDistribution.map((entry, index) => {
+                                            const COLORS = ['#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899'];
+                                            return <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />;
+                                        })}
+                                    </Pie>
+                                    <Tooltip
+                                        formatter={(value, name) => [formatNumber(value), ROLE_LABELS[name] || name]}
+                                        contentStyle={{ borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}
+                                        itemStyle={{ color: '#0f172a', fontWeight: 700 }}
+                                    />
+                                    <Legend
+                                        verticalAlign="middle"
+                                        align="right"
+                                        layout="vertical"
+                                        iconType="circle"
+                                        wrapperStyle={{ paddingLeft: '20px' }}
+                                        formatter={(value) => <span style={{ color: '#334155', fontWeight: 700, fontSize: '13px' }}>{ROLE_LABELS[value] || value}</span>}
+                                    />
+                                </PieChart>
+                            </ResponsiveContainer>
                         </div>
                     </div>
                 </div>
+            </div>
 
+            <div className="admin-panel admin-panel--full">
+                <div className="admin-panel__head">
+                    <h3>
+                        <TrendingUp size={18} />
+                        Doanh thu 30 ngày
+                    </h3>
+                    <span>Tổng hợp giao dịch thành công</span>
+                </div>
+                <div className="admin-panel__body">
+                    <div style={{ width: '100%', height: 180 }}>
+                        <ResponsiveContainer>
+                            <AreaChart data={revenueTrend} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                                <defs>
+                                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                                        <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                                    </linearGradient>
+                                </defs>
+                                <XAxis
+                                    dataKey="label"
+                                    axisLine={false}
+                                    tickLine={false}
+                                    tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }}
+                                    dy={10}
+                                    interval={4}
+                                />
+                                <YAxis
+                                    axisLine={false}
+                                    tickLine={false}
+                                    tick={{ fontSize: 11, fill: '#64748b' }}
+                                    tickFormatter={(val) => {
+                                        if (val === 0) return '0';
+                                        if (val >= 1000000) return `${(val / 1000000).toFixed(1)}M`;
+                                        if (val >= 1000) return `${(val / 1000).toFixed(0)}k`;
+                                        return val.toString();
+                                    }}
+                                />
+                                <Tooltip
+                                    formatter={(value) => [formatMoney(value), 'Doanh thu']}
+                                    contentStyle={{ borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}
+                                    itemStyle={{ color: '#0f172a', fontWeight: 700 }}
+                                    labelStyle={{ color: '#64748b', fontWeight: 600, marginBottom: '4px' }}
+                                />
+                                <Area type="monotone" dataKey="total" name="Doanh thu" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRevenue)" activeDot={{ r: 5, strokeWidth: 0, fill: '#059669' }} dot={false} />
+                            </AreaChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+            </div>
+
+            <div className="admin-grid">
                 <div className="admin-panel">
                     <div className="admin-panel__head">
                         <h3>
@@ -478,7 +576,6 @@ function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
                             <Activity size={18} />
                             Hoạt động gần đây
                         </h3>
-                        <span>Cập nhật theo database</span>
                     </div>
                     <div className="admin-panel__body">
                         {dashboard.recentActivities.length ? (
@@ -1271,7 +1368,7 @@ function VerificationBreakdownCard({ breakdown }) {
 function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
     const isApprove = action === 'approve';
     const isMoreInfo = action === 'more_info';
-    const defaultApproveNote = 'Đã xác minh. Chào mừng bạn đến với EZQuizzz.';
+    const defaultApproveNote = 'Đã xác minh. Chào mừng bạn đến với EZQuizz.';
     const [note, setNote] = useState(() => (isApprove ? defaultApproveNote : ''));
     const title = isApprove ? 'Duyệt hồ sơ giảng viên' : isMoreInfo ? 'Yêu cầu bổ sung thông tin' : 'Từ chối hồ sơ';
     const noteLabel = isApprove ? 'Ghi chú duyệt' : isMoreInfo ? 'Nội dung cần bổ sung' : 'Lý do từ chối';
@@ -1305,7 +1402,9 @@ function RequestActionModal({ request, action, saving, onClose, onConfirm }) {
                 </div>
                 <div className="admin-modal__body">
                     <div className="admin-request__identity">
-                        <div className="admin-avatar">{getInitial(request.full_name || request.fullName)}</div>
+                        <div className="admin-avatar">
+                            {getAvatarUrl(request.teacherAvatar) ? <img src={getAvatarUrl(request.teacherAvatar)} alt={request.full_name || request.fullName} /> : getInitial(request.full_name || request.fullName)}
+                        </div>
                         <div>
                             <strong>{request.full_name || request.fullName}</strong>
                             <span>{request.work_email || request.email}</span>
@@ -1415,7 +1514,6 @@ function RequestDetailModal({ request, loading, onClose, onAction }) {
                                 </div>
                                 <div className="admin-detail-badges">
                                     <RequestStatusBadge status={request.status} />
-                                    <VerificationLevelBadge level={request.verification_level} />
                                 </div>
                             </div>
 
@@ -1696,7 +1794,6 @@ function PaymentsPanel() {
 
     const summaryData = summary || {};
     const summaryCards = [
-        { label: 'Tổng doanh thu', value: formatMoney(summaryData.totalRevenue), icon: BarChart3, tone: 'tone-blue' },
         { label: 'Thành công', value: formatNumber(summaryData.successTransactions), icon: CheckCircle2, tone: 'tone-green' },
         { label: 'Chờ xử lý', value: formatNumber(summaryData.pendingTransactions), icon: Clock3, tone: 'tone-amber' },
         { label: 'Thất bại', value: formatNumber(summaryData.failedTransactions), icon: XCircle, tone: 'tone-rose' },
@@ -1707,17 +1804,17 @@ function PaymentsPanel() {
     return (
         <section className="admin-section">
             <div className="admin-stat-grid admin-payment-stat-grid">
-                {summaryCards.map((card) => {
+                {summaryCards.map((card, index) => {
                     const Icon = card.icon;
                     return (
-                        <div className="admin-stat admin-payment-stat" key={card.label}>
+                        <div className="admin-stat" key={index}>
                             <div className="admin-stat__top">
                                 <div>
                                     <div className="admin-stat__label">{card.label}</div>
                                     <div className="admin-stat__value">{summaryLoading ? '...' : card.value}</div>
                                 </div>
                                 <div className={`admin-stat__icon ${card.tone}`}>
-                                    <Icon size={22} />
+                                    <Icon size={23} />
                                 </div>
                             </div>
                         </div>
@@ -1726,15 +1823,17 @@ function PaymentsPanel() {
             </div>
 
             <div className="admin-toolbar admin-toolbar--payments">
-                <div className="admin-toolbar__filters">
+                <div className="admin-toolbar__row">
                     <div className="admin-search">
                         <Search size={15} />
                         <input
                             value={filters.keyword}
                             onChange={(event) => updateFilter('keyword', event.target.value)}
-                            placeholder="Tìm giảng viên, order id, provider transaction id..."
+                            placeholder="Tìm giảng viên, email, mã giao dịch..."
                         />
                     </div>
+                </div>
+                <div className="admin-toolbar__row admin-toolbar__filters">
                     <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
                         <option value="all">Tất cả trạng thái</option>
                         <option value="success">Thành công</option>
@@ -1761,13 +1860,13 @@ function PaymentsPanel() {
                         <option value="amount_desc">Số tiền giảm dần</option>
                         <option value="amount_asc">Số tiền tăng dần</option>
                     </select>
-                </div>
-                <div className="admin-toolbar__actions">
-                    <button className="admin-btn admin-btn--secondary" onClick={resetFilters}>Reset</button>
-                    <button className="admin-btn admin-btn--secondary" onClick={refreshAll}>
-                        <RefreshCw size={15} />
-                        Làm mới
-                    </button>
+                    <div className="admin-toolbar__actions">
+                        <button className="admin-btn admin-btn--secondary" onClick={resetFilters}>Reset</button>
+                        <button className="admin-btn admin-btn--secondary" onClick={refreshAll}>
+                            <RefreshCw size={15} />
+                            Làm mới
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -1796,12 +1895,18 @@ function PaymentsPanel() {
                                 {payments.map((payment) => (
                                     <tr key={payment.id}>
                                         <td>
-                                            <strong>{payment.orderId}</strong>
-                                            <span className="admin-payment-sub">{payment.providerTransactionId || 'Chưa có provider transaction id'}</span>
+                                            <div className="admin-payment-id-cell" title={payment.providerTransactionId ? `Provider ID: ${payment.providerTransactionId}` : 'Chưa có Provider ID'}>
+                                                <strong>{payment.orderId.substring(0, 20)}...</strong>
+                                                <button className="admin-icon-btn admin-icon-btn--small" onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(payment.orderId); toast.success('Đã copy Mã giao dịch') }} title="Copy mã giao dịch">
+                                                    <Copy size={13} />
+                                                </button>
+                                            </div>
                                         </td>
                                         <td>
                                             <div className="admin-user">
-                                                <div className="admin-avatar">{getInitial(payment.teacherName)}</div>
+                                                <div className="admin-avatar">
+                                                    {getAvatarUrl(payment.teacherAvatar) ? <img src={getAvatarUrl(payment.teacherAvatar)} alt={payment.teacherName} /> : getInitial(payment.teacherName)}
+                                                </div>
                                                 <div>
                                                     <strong>{payment.teacherName}</strong>
                                                     <span>{payment.teacherEmail}</span>
@@ -1892,7 +1997,7 @@ function RequestsPanel({ onChanged }) {
                 loadRequests({ silent: true });
                 onChanged();
             },
-            () => {}
+            () => { }
         );
         const fallback = setInterval(() => {
             loadRequests({ silent: true });
@@ -2006,7 +2111,9 @@ function RequestsPanel({ onChanged }) {
                                 <tr key={request.id}>
                                     <td>
                                         <div className="admin-request__identity">
-                                            <div className="admin-avatar">{getInitial(request.full_name)}</div>
+                                            <div className="admin-avatar">
+                                                {getAvatarUrl(request.teacherAvatar) ? <img src={getAvatarUrl(request.teacherAvatar)} alt={request.full_name} /> : getInitial(request.full_name)}
+                                            </div>
                                             <div>
                                                 <strong>{request.full_name}</strong>
                                                 <span>{request.department || 'Chưa có khoa/bộ môn'}</span>

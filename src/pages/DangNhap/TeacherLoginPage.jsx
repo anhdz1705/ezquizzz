@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { GraduationCap, Sparkles, Users, BarChart3, Target } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -78,13 +79,21 @@ export default function TeacherLoginPage() {
                         background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(20px)',
                         borderRadius: 20, padding: '32px 28px', border: '1px solid rgba(255,255,255,0.18)', marginBottom: 28,
                     }}>
-                        <div style={{ fontSize: 48, marginBottom: 16 }}>👨‍🏫📊📝🎯</div>
+                        <div style={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            width: 64, height: 64, borderRadius: 16,
+                            background: '#fff',
+                            boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+                            marginBottom: 20
+                        }}>
+                            <GraduationCap size={32} color="#0d9488" strokeWidth={2.5} />
+                        </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                             {[
-                                { icon: '🤖', text: 'Tạo đề thi nhanh với AI', desc: 'Nhập tài liệu, AI tạo đề' },
-                                { icon: '👥', text: 'Quản lý lớp Học', desc: 'Tạo lớp, giao bài tập' },
-                                { icon: '📊', text: 'Theo dõi kết quả sinh viên', desc: 'Biểu đồ & thống kê chi tiết' },
-                                { icon: '🎯', text: 'Chấm điểm tự động', desc: 'Kết quả real-time' },
+                                { icon: <Sparkles size={20} color="#fbbf24" strokeWidth={2.5} />, text: 'Tạo đề thi nhanh với AI', desc: 'Nhập tài liệu, AI tạo đề' },
+                                { icon: <Users size={20} color="#60a5fa" strokeWidth={2.5} />, text: 'Quản lý lớp Học', desc: 'Tạo lớp, giao bài tập' },
+                                { icon: <BarChart3 size={20} color="#34d399" strokeWidth={2.5} />, text: 'Theo dõi kết quả sinh viên', desc: 'Biểu đồ & thống kê chi tiết' },
+                                { icon: <Target size={20} color="#f87171" strokeWidth={2.5} />, text: 'Chấm điểm tự động', desc: 'Kết quả real-time' },
                             ].map((item, i) => (
                                 <div key={i} style={{
                                     display: 'flex', alignItems: 'center', gap: 14,
@@ -94,27 +103,19 @@ export default function TeacherLoginPage() {
                                     onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.15)'}
                                     onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.08)'}
                                 >
-                                    <span style={{ fontSize: 20, width: 40, height: 40, borderRadius: 10, background: 'rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{item.icon}</span>
+                                    <span style={{ width: 36, height: 36, borderRadius: 10, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>{item.icon}</span>
                                     <div>
-                                        <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{item.text}</div>
-                                        <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, marginTop: 1 }}>{item.desc}</div>
+                                        <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{item.text}</div>
+                                        <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 2 }}>{item.desc}</div>
                                     </div>
                                 </div>
                             ))}
                         </div>
                     </div>
-                    <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 8 }}>Cổng Giảng viên</h2>
+                    <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 8 }}>Không gian Giảng viên</h2>
                     <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 1.6 }}>
                         Nền tảng hỗ trợ giảng viên tạo đề thi, quản lý lớp học và đánh giá sinh viên hiệu quả
                     </p>
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: 28, marginTop: 24 }}>
-                        {[{ value: '5K+', label: 'Giảng viên' }, { value: '12K+', label: 'Đề thi' }, { value: '98%', label: 'Hài lòng' }].map((s, i) => (
-                            <div key={i} style={{ textAlign: 'center' }}>
-                                <div style={{ color: '#fff', fontSize: 20, fontWeight: 800 }}>{s.value}</div>
-                                <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, marginTop: 2 }}>{s.label}</div>
-                            </div>
-                        ))}
-                    </div>
                 </div>
             </div>
 

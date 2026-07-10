@@ -46,7 +46,7 @@ export default function ContactPage() {
         <main className="contact-page page-fade-in">
             <section className="contact-heading">
                 <h1>Liên hệ với chúng tôi</h1>
-                <p>Việc liên lạc với EzQuizzz chưa bao giờ dễ dàng hơn thế.</p>
+                <p>Việc liên lạc với EzQuizz chưa bao giờ dễ dàng hơn thế.</p>
             </section>
 
             <section className="contact-card">
@@ -66,7 +66,7 @@ export default function ContactPage() {
                         </div>
                         <div>
                             <span>Email</span>
-                            <strong>contact@ezquizzz.vn</strong>
+                            <strong>contact@ezquizz.vn</strong>
                         </div>
                         <div className="contact-details__wide">
                             <span>Văn phòng</span>

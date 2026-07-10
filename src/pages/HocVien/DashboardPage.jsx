@@ -6,6 +6,7 @@ import {
     BookOpen,
     Clock3,
     Eye,
+    Flame,
     FilePlus2,
     GraduationCap,
     History,
@@ -167,6 +168,17 @@ function getInitials(name = 'HV') {
     return (parts.length ? parts.slice(-2).map((part) => part[0]).join('') : 'HV').toUpperCase();
 }
 
+function getGreetingParams() {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 12) {
+        return { text: 'Chào buổi sáng', emoji: '☀️', gradient: 'linear-gradient(135deg, #f59e0b, #ea580c)' };
+    }
+    if (hour >= 12 && hour < 18) {
+        return { text: 'Chào buổi chiều', emoji: '🌤️', gradient: 'linear-gradient(135deg, #0ea5e9, #2563eb)' };
+    }
+    return { text: 'Chào buổi tối', emoji: '🌙', gradient: 'linear-gradient(135deg, #8b5cf6, #d946ef)' };
+}
+
 function EmptyState({ icon: Icon = Inbox, title, description, action }) {
     return (
         <div className="student-empty">
@@ -221,35 +233,7 @@ function DashboardShell({ user, activeTab, onTabChange, children }) {
     );
 }
 
-function JoinCodeCard({ joinCode, setJoinCode, onJoin, loading }) {
-    return (
-        <form className="student-join-card student-overview-card student-join-card--featured" onSubmit={onJoin}>
-            <div className="student-overview-card__head">
-                <div>
-                    <span className="student-kicker">Tham gia bằng mã</span>
-                    <h2>Nhập mã bài kiểm tra</h2>
-                    <p>Nhập mã do giảng viên cung cấp để thêm bài vào danh sách của bạn.</p>
-                </div>
-                <span className="student-overview-card__icon">
-                    <KeyRound size={18} />
-                </span>
-            </div>
-            <div className="student-join-card__form">
-                <input
-                    value={joinCode}
-                    onChange={(event) => setJoinCode(normalizeCode(event.target.value))}
-                    placeholder="VD: ABC123"
-                    aria-label="Mã bài kiểm tra"
-                />
-                <button type="submit" disabled={loading || !joinCode.trim()}>
-                    {loading ? <Loader2 className="student-spin" size={16} /> : <KeyRound size={16} />}
-                    Tham gia
-                </button>
-            </div>
-            <small>Nhập mã do giảng viên cung cấp. Link tham gia cũng sẽ mở được trên trình duyệt.</small>
-        </form>
-    );
-}
+
 
 function StartQuizConfirmModal({ quiz, onCancel, onConfirm }) {
     if (!quiz) return null;
@@ -281,7 +265,7 @@ function OverviewMetric({ icon: Icon, label, value, hint, tone = 'blue' }) {
     return (
         <div className={`student-overview-metric student-overview-metric--${tone}`}>
             <span className="student-overview-metric__icon">
-                <Icon size={18} />
+                <Icon size={22} />
             </span>
             <div>
                 <span>{label}</span>
@@ -292,42 +276,136 @@ function OverviewMetric({ icon: Icon, label, value, hint, tone = 'blue' }) {
     );
 }
 
+function formatLocalYYYYMMDD(d) {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function ActivityStreak({ history }) {
+    const activeDays = new Set();
+    (history?.data || []).forEach((item) => {
+        if (!item.date) return;
+        const parts = item.date.split('/'); // DD/MM/YYYY
+        if (parts.length === 3) {
+            const key = `${parts[2]}-${parts[1]}-${parts[0]}`; // YYYY-MM-DD
+            activeDays.add(key);
+        }
+    });
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayStr = formatLocalYYYYMMDD(today);
+
+    // Find Monday of current week
+    const currentDay = today.getDay(); // 0 is Sunday
+    const diffToMonday = currentDay === 0 ? -6 : 1 - currentDay;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + diffToMonday);
+
+    const currentWeek = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(monday);
+        d.setDate(monday.getDate() + i);
+        return d;
+    });
+
+    const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+    // Calculate streak backwards
+    let streakCount = 0;
+    let checkDate = new Date(today);
+
+    if (!activeDays.has(todayStr)) {
+        checkDate.setDate(checkDate.getDate() - 1);
+    }
+
+    for (let i = 0; i < 365; i++) {
+        const checkStr = formatLocalYYYYMMDD(checkDate);
+        if (activeDays.has(checkStr)) {
+            streakCount++;
+            checkDate.setDate(checkDate.getDate() - 1);
+        } else {
+            break;
+        }
+    }
+
+    const totalActiveThisWeek = currentWeek.filter((d) => activeDays.has(formatLocalYYYYMMDD(d))).length;
+
+    return (
+        <section className="student-streak">
+            <div className="student-streak__info">
+                <Flame size={20} className={streakCount > 0 ? 'student-streak__fire' : ''} />
+                <div>
+                    <strong>{streakCount > 0 ? `${streakCount} ngày liên tiếp` : 'Chưa có streak'}</strong>
+                    <span>{totalActiveThisWeek}/7 ngày hoạt động trong tuần</span>
+                </div>
+            </div>
+            <div className="student-streak__dots">
+                {currentWeek.map((d, i) => {
+                    const key = formatLocalYYYYMMDD(d);
+                    const isActive = activeDays.has(key);
+                    const isToday = key === todayStr;
+                    return (
+                        <div key={key} className={`student-streak__dot ${isActive ? 'is-active' : ''} ${isToday ? 'is-today' : ''}`}>
+                            <div className="student-streak__icon-wrapper">
+                                <Flame size={16} strokeWidth={isActive ? 2.5 : 2} />
+                            </div>
+                            <span>{dayLabels[i]}</span>
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
+    );
+}
+
 function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes, practiceQuizzes, history, onNavigate, onStartQuiz }) {
     const recentHistory = (history?.data || []).slice(0, 3);
     const practicePreview = practiceQuizzes.slice(0, 3);
     const totalAttempts = safeNumber(history?.stats?.totalAttempts);
+    const greetingParams = getGreetingParams();
 
     return (
         <div className="student-view">
             <section className="student-overview-hero">
                 <div className="student-overview-hero__intro">
-                    <span className="student-overview-eyebrow">
-                        <GraduationCap size={16} />
-                        Student Portal
-                    </span>
-                    <h1>Xin chào, {user?.name || 'Học viên'}</h1>
-                    <p>Không gian theo dõi bài kiểm tra, tiếp tục bài đang làm và luyện tập nhanh trong một màn hình.</p>
-                    <div className="student-overview-hero__actions">
-                        <button type="button" onClick={() => onNavigate('quizzes')}>
-                            <BookOpen size={16} />
-                            Bài của tôi
-                        </button>
-                        <button type="button" onClick={() => onNavigate('practice')}>
-                            <LibraryBig size={16} />
-                            Ôn tập
+                    <h1 className="student-dynamic-greeting">
+                        <span style={{ background: greetingParams.gradient, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', display: 'inline-block' }}>
+                            <span style={{ fontWeight: 800 }}>{greetingParams.text}, </span>
+                            <span style={{ fontWeight: 900 }}>{user?.name || 'Học viên'}</span>
+                        </span>
+                        {' '}
+                        <span className="student-greeting-emoji">{greetingParams.emoji}</span>
+                    </h1>
+                    <p>Không gian theo dõi bài kiểm tra, ôn tập và theo dõi kết quả học tập của bạn.</p>
+                </div>
+                <form className="student-quick-join" onSubmit={onJoin}>
+                    <div className="student-quick-join__header">
+                        <KeyRound size={18} />
+                        <span>Tham gia bằng mã</span>
+                    </div>
+                    <div className="student-quick-join__body">
+                        <input
+                            value={joinCode}
+                            onChange={(event) => setJoinCode(normalizeCode(event.target.value))}
+                            placeholder="VD: ABC123"
+                            aria-label="Mã bài kiểm tra"
+                        />
+                        <button type="submit" disabled={joining || !joinCode.trim()}>
+                            {joining ? <Loader2 className="student-spin" size={16} /> : <><KeyRound size={16} /> Tham gia</>}
                         </button>
                     </div>
-                </div>
-                <div className="student-overview-metrics">
-                    <OverviewMetric icon={BookOpen} label="Bài của tôi" value={myQuizzes.length} hint="Bài đã tham gia" tone="blue" />
-                    <OverviewMetric icon={LibraryBig} label="Quiz ôn tập" value={practiceQuizzes.length} hint="Nguồn công khai" tone="green" />
-                    <OverviewMetric icon={Award} label="Lượt nộp" value={totalAttempts} hint="Đã ghi nhận" tone="violet" />
-                </div>
+                </form>
             </section>
 
-            <section className="student-overview-grid">
-                <JoinCodeCard joinCode={joinCode} setJoinCode={setJoinCode} onJoin={onJoin} loading={joining} />
+            <section className="student-overview-metrics">
+                <OverviewMetric icon={BookOpen} label="Bài của tôi" value={myQuizzes.length} hint="Bài đã tham gia" tone="blue" />
+                <OverviewMetric icon={LibraryBig} label="Quiz ôn tập" value={practiceQuizzes.length} hint="Nguồn công khai" tone="green" />
+                <OverviewMetric icon={Award} label="Lượt nộp" value={totalAttempts} hint="Đã ghi nhận" tone="violet" />
             </section>
+
+            <ActivityStreak history={history} />
 
             <section className="student-overview-columns">
                 <article className="student-panel student-overview-list-card">
@@ -405,8 +483,6 @@ function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes
 function MyQuizRow({ quiz, navigate, onStartQuiz }) {
     const status = quiz.participantStatus || 'joined';
     const latestAttemptId = quiz.latestAttempt?.id;
-    const hasScore = quiz.latestAttempt?.score !== null && quiz.latestAttempt?.score !== undefined;
-    const awaitingFeedback = status === 'submitted' && quiz.latestAttempt?.canReviewAnswers === false;
 
     const goResult = () => {
         if (latestAttemptId) {
@@ -417,63 +493,34 @@ function MyQuizRow({ quiz, navigate, onStartQuiz }) {
     };
 
     return (
-        <article className={`student-quiz-row student-quiz-row--${status}`}>
-            <div className="student-quiz-row__main">
-                <div className="student-quiz-row__top">
-                    <span className={`student-status student-status--${status}`}>{quiz.participantStatusLabel || 'Chưa làm'}</span>
-                    {hasScore && (
-                        <span className="student-quiz-score">
-                            <Award size={13} />
-                            Điểm {quiz.latestAttempt.score}%
-                        </span>
-                    )}
-                    {!hasScore && awaitingFeedback && (
-                        <span className="student-quiz-score student-quiz-score--pending">
-                            <Clock3 size={13} />
-                            Chờ phản hồi
-                        </span>
-                    )}
-                </div>
-                <div className="student-quiz-title-block">
-                    <h3>{quiz.title}</h3>
-                    <p>{quiz.description || 'Bài kiểm tra do giảng viên giao qua mã hoặc link tham gia.'}</p>
-                </div>
-                <div className="student-quiz-facts">
-                    <span>
-                        <GraduationCap size={15} />
-                        <em>Giảng viên</em>
-                        <strong>{quiz.teacherName || 'Giảng viên'}</strong>
+        <article className="student-quiz-card">
+            <div className="quiz-card-content">
+                <h3 className="quiz-card-title">{quiz.title}</h3>
+                
+                <p className="quiz-card-desc">
+                    {quiz.description || 'Bài kiểm tra do giảng viên giao qua mã hoặc link tham gia.'}
+                </p>
+                
+                <div className="quiz-card-meta">
+                    <span className="meta-item meta-item--teacher">
+                        <UserRound size={14} strokeWidth={2.5} /> {quiz.teacherName || 'Giảng viên'}
                     </span>
-                    <span>
-                        <Tag size={15} />
-                        <em>Danh mục</em>
-                        <strong>{quiz.categoryName || 'Chưa phân loại'}</strong>
+                    <span className="meta-item meta-item--questions">
+                        <ListChecks size={14} strokeWidth={2.5} /> {safeNumber(quiz.questions)} câu
                     </span>
-                    <span>
-                        <ListChecks size={15} />
-                        <em>Số câu</em>
-                        <strong>{safeNumber(quiz.questions)} câu</strong>
-                    </span>
-                    <span>
-                        <Clock3 size={15} />
-                        <em>Thời gian</em>
-                        <strong>{safeNumber(quiz.duration)} phút</strong>
+                    <span className="meta-item meta-item--time">
+                        <Clock3 size={14} strokeWidth={2.5} /> {safeNumber(quiz.duration)} phút
                     </span>
                 </div>
             </div>
-            <div className="student-quiz-row__actions">
+
+            <div className="quiz-card-actions">
                 {status === 'submitted' ? (
-                    <button
-                        type="button"
-                        className={awaitingFeedback ? 'student-eye-button' : ''}
-                        title={awaitingFeedback ? 'Xem trạng thái' : 'Xem kết quả'}
-                        aria-label={awaitingFeedback ? 'Xem trạng thái' : 'Xem kết quả'}
-                        onClick={goResult}
-                    >
-                        {awaitingFeedback ? <Eye size={18} /> : 'Xem kết quả'}
+                    <button type="button" className="quiz-btn-secondary" onClick={goResult}>
+                        Xem kết quả
                     </button>
                 ) : (
-                    <button type="button" onClick={() => onStartQuiz(quiz)}>
+                    <button type="button" className="quiz-btn-primary" onClick={() => onStartQuiz(quiz)}>
                         {status === 'in_progress' ? 'Tiếp tục' : 'Vào bài'}
                     </button>
                 )}
@@ -517,7 +564,7 @@ function MyQuizzesPanel({ quizzes, stats, loading, filter, setFilter, navigate, 
                             <span className="student-stat-card__icon">
                                 <Icon size={22} />
                             </span>
-                    </div>
+                        </div>
                     );
                 })}
             </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, Coins, Crown, ListOrdered, Shuffle, Timer, Users } from 'lucide-react';
+import { ChevronDown, Coins, Crown, ListOrdered, LogOut, Settings, Shuffle, Timer, UserRound, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { toBackendUrl } from '../services/apiConfig';
 import {
@@ -36,12 +36,14 @@ export default function Navbar() {
     const [toolsOpen, setToolsOpen] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
+    const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [notificationsLoading, setNotificationsLoading] = useState(false);
     const [teacherCredits, setTeacherCredits] = useState(null);
     const [teacherSubscription, setTeacherSubscription] = useState(null);
     const notificationRef = useRef(null);
+    const profileMenuRef = useRef(null);
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout, loading: authLoading } = useAuth();
@@ -116,6 +118,26 @@ export default function Navbar() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [showNotifications]);
 
+    useEffect(() => {
+        if (!showProfileMenu) return undefined;
+
+        const handleClickOutside = (event) => {
+            if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+                setShowProfileMenu(false);
+            }
+        };
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') setShowProfileMenu(false);
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [showProfileMenu]);
+
     const role = user?.role || 'student';
     const accentGradient = role === 'teacher'
         ? 'linear-gradient(90deg, #059669, #0891b2)'
@@ -175,6 +197,12 @@ export default function Navbar() {
                     ? '/admin/dashboard'
                     : '/dashboard'
             : '/';
+    const profilePath = role === 'teacher'
+        ? '/teacher/dashboard?tab=profile'
+        : role === 'admin'
+            ? '/admin/dashboard'
+            : '/dashboard?tab=profile';
+    const settingsPath = role === 'admin' ? '/admin/dashboard' : profilePath;
     const toolsActive = location.pathname.startsWith('/tools');
 
     const handleLogout = () => {
@@ -182,9 +210,18 @@ export default function Navbar() {
         navigate('/');
         setIsOpen(false);
         setShowNotifications(false);
+        setShowProfileMenu(false);
+    };
+
+    const handleProfileMenuNavigate = (path) => {
+        navigate(path);
+        setShowProfileMenu(false);
+        setShowNotifications(false);
+        setIsOpen(false);
     };
 
     const handleOpenNotifications = () => {
+        setShowProfileMenu(false);
         setShowNotifications(true);
         loadNotifications();
     };
@@ -384,51 +421,70 @@ export default function Navbar() {
                                         </div>
                                     )}
                                 </div>
-                                <div
-                                    className="nav-user-chip"
-                                    style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8,
-                                    padding: '6px 14px 6px 6px',
-                                    borderRadius: 50,
-                                }}>
-                                    <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : ''}`}>
-                                        <div className="nav-avatar" style={{
-                                            width: 28,
-                                            height: 28,
-                                            borderRadius: '50%',
-                                            background: accentGradient,
-                                            color: '#fff',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            fontSize: 11,
-                                            fontWeight: 800,
-                                            overflow: 'hidden',
-                                        }}>
-                                            {avatarUrl ? (
-                                                <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                            ) : user.name?.[0]}
+                                <div className="nav-profile-menu-wrap" ref={profileMenuRef}>
+                                    <button
+                                        type="button"
+                                        className={`nav-user-chip ${showProfileMenu ? 'is-open' : ''}`}
+                                        onClick={() => {
+                                            setShowProfileMenu((open) => !open);
+                                            setShowNotifications(false);
+                                        }}
+                                        aria-haspopup="menu"
+                                        aria-expanded={showProfileMenu}
+                                    >
+                                        <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : ''}`}>
+                                            <div className="nav-avatar" style={{
+                                                width: 28,
+                                                height: 28,
+                                                borderRadius: '50%',
+                                                background: accentGradient,
+                                                color: '#fff',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                fontSize: 11,
+                                                fontWeight: 800,
+                                                overflow: 'hidden',
+                                            }}>
+                                                {avatarUrl ? (
+                                                    <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                ) : user.name?.[0]}
+                                            </div>
                                         </div>
-                                    </div>
-                                    <span style={{ fontSize: 13, fontWeight: 700, color: '#1a1a2e' }}>{user.name}</span>
-                                    {hasTeacherProBadge && (
-                                        <span className="nav-user-chip-pro-badge" title="Teacher Pro" aria-label="Teacher Pro">
-                                            <Crown size={9} strokeWidth={3} fill="#ffffff" color="#ffffff" />
-                                        </span>
+                                        <span className="nav-user-chip__name">{user.name}</span>
+                                        <ChevronDown className="nav-user-chip__chevron" size={14} strokeWidth={2.5} />
+                                        {hasTeacherProBadge && (
+                                            <span className="nav-user-chip-pro-badge" title="Teacher Pro" aria-label="Teacher Pro">
+                                                <Crown size={9} strokeWidth={3} fill="#ffffff" color="#ffffff" />
+                                            </span>
+                                        )}
+                                    </button>
+
+                                    {showProfileMenu && (
+                                        <div className="nav-profile-menu" role="menu">
+                                            <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => handleProfileMenuNavigate(profilePath)}>
+                                                <UserRound size={16} />
+                                                Hồ sơ cá nhân
+                                            </button>
+                                            <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => handleProfileMenuNavigate(settingsPath)}>
+                                                <Settings size={16} />
+                                                Cài đặt hệ thống
+                                            </button>
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                className="nav-profile-menu__item nav-profile-menu__item--danger"
+                                                onClick={() => {
+                                                    setShowProfileMenu(false);
+                                                    setShowLogoutConfirm(true);
+                                                }}
+                                            >
+                                                <LogOut size={16} />
+                                                Đăng xuất
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
-                                <button onClick={() => setShowLogoutConfirm(true)} className="logout-btn" style={{
-                                    background: 'none',
-                                    border: 'none',
-                                    fontSize: 13,
-                                    fontWeight: 600,
-                                    color: '#94a3b8',
-                                    cursor: 'pointer',
-                                    padding: '6px 10px',
-                                    fontFamily: "'Inter', sans-serif",
-                                }}>Đăng xuất</button>
                             </>
                         ) : (
                             <>
@@ -495,7 +551,27 @@ export default function Navbar() {
                                     <div style={{ fontSize: 12, color: '#94a3b8' }}>{user.email}</div>
                                 </div>
                             </div>
-                            <button onClick={() => setShowLogoutConfirm(true)} className="logout-btn" style={{ display: 'block', padding: '12px 10px', fontSize: 14, fontWeight: 600, color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'Inter', sans-serif", marginTop: 4, width: '100%', textAlign: 'left', borderRadius: 8 }}>Đăng xuất</button>
+                            <div className="nav-mobile-account-actions">
+                                <button type="button" onClick={() => handleProfileMenuNavigate(profilePath)}>
+                                    <UserRound size={16} />
+                                    Hồ sơ cá nhân
+                                </button>
+                                <button type="button" onClick={() => handleProfileMenuNavigate(settingsPath)}>
+                                    <Settings size={16} />
+                                    Cài đặt hệ thống
+                                </button>
+                                <button
+                                    type="button"
+                                    className="is-danger"
+                                    onClick={() => {
+                                        setIsOpen(false);
+                                        setShowLogoutConfirm(true);
+                                    }}
+                                >
+                                    <LogOut size={16} />
+                                    Đăng xuất
+                                </button>
+                            </div>
                         </>
                     ) : (
                         <>
@@ -556,7 +632,7 @@ export default function Navbar() {
                         boxShadow: '0 20px 40px rgba(0,0,0,0.1)',
                         animation: 'fadeInUp 0.2s ease-out'
                     }}>
-                        <h3 style={{ margin: '0 0 12px 0', fontSize: 18, color: '#1e293b' }}>Xác nhận đăng xuất</h3>
+                        <h3 style={{ margin: '0 0 12px 0', fontSize: 22, fontWeight: 700, color: '#0f172a' }}>Xác nhận đăng xuất</h3>
                         <p style={{ margin: '0 0 24px 0', fontSize: 14, color: '#64748b', lineHeight: 1.5 }}>
                             Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không?
                         </p>
@@ -653,10 +729,108 @@ export default function Navbar() {
                 }
                 .nav-user-chip {
                     position: relative;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 8px;
+                    min-height: 42px;
+                    max-width: 220px;
+                    padding: 6px 10px 6px 6px;
+                    border-radius: 999px;
                     background: #f6f8ff;
                     border: 1px solid #eef0f4;
                     box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
+                    color: #1a1a2e;
+                    cursor: pointer;
+                    font-family: 'Inter', sans-serif;
                     transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+                }
+                .nav-user-chip:hover,
+                .nav-user-chip.is-open {
+                    background: #ffffff;
+                    border-color: #dbe4ff;
+                    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+                }
+                .nav-user-chip__name {
+                    max-width: 118px;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                    font-size: 13px;
+                    font-weight: 750;
+                    color: #1a1a2e;
+                }
+                .nav-user-chip__chevron {
+                    flex: 0 0 auto;
+                    color: #94a3b8;
+                    transition: transform 180ms ease, color 180ms ease;
+                }
+                .nav-user-chip.is-open .nav-user-chip__chevron {
+                    color: #475569;
+                    transform: rotate(180deg);
+                }
+                .nav-profile-menu-wrap {
+                    position: relative;
+                }
+                .nav-profile-menu {
+                    position: absolute;
+                    top: calc(100% + 10px);
+                    right: 0;
+                    z-index: 70;
+                    width: 220px;
+                    padding: 8px;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 14px;
+                    background: #ffffff;
+                    box-shadow: 0 18px 45px rgba(15, 23, 42, 0.14);
+                    animation: fadeInUp 0.18s ease-out;
+                }
+                .nav-profile-menu::before {
+                    content: '';
+                    position: absolute;
+                    top: -6px;
+                    right: 22px;
+                    width: 10px;
+                    height: 10px;
+                    border-top: 1px solid #e2e8f0;
+                    border-left: 1px solid #e2e8f0;
+                    background: #ffffff;
+                    transform: rotate(45deg);
+                }
+                .nav-profile-menu__item {
+                    position: relative;
+                    z-index: 1;
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    width: 100%;
+                    min-height: 40px;
+                    padding: 0 10px;
+                    border: 0;
+                    border-radius: 10px;
+                    background: transparent;
+                    color: #334155;
+                    cursor: pointer;
+                    font-family: 'Inter', sans-serif;
+                    font-size: 13px;
+                    font-weight: 750;
+                    text-align: left;
+                    transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+                }
+                .nav-profile-menu__item:hover {
+                    background: #f8fafc;
+                    color: #1d4ed8;
+                    transform: translateX(2px);
+                }
+                .nav-profile-menu__item svg {
+                    color: currentColor;
+                    flex: 0 0 auto;
+                }
+                .nav-profile-menu__item--danger {
+                    color: #dc2626;
+                }
+                .nav-profile-menu__item--danger:hover {
+                    background: #fef2f2;
+                    color: #b91c1c;
                 }
                 .nav-user-chip-pro-badge {
                     position: absolute;
@@ -898,6 +1072,34 @@ export default function Navbar() {
                     font-weight: 800;
                     white-space: nowrap;
                 }
+                .nav-mobile-account-actions {
+                    display: grid;
+                    gap: 6px;
+                    margin-top: 8px;
+                    padding-top: 8px;
+                    border-top: 1px solid #f1f5f9;
+                }
+                .nav-mobile-account-actions button {
+                    display: flex;
+                    align-items: center;
+                    gap: 9px;
+                    width: 100%;
+                    min-height: 40px;
+                    padding: 0 10px;
+                    border: 0;
+                    border-radius: 10px;
+                    background: #f8fafc;
+                    color: #334155;
+                    cursor: pointer;
+                    font-family: 'Inter', sans-serif;
+                    font-size: 13px;
+                    font-weight: 750;
+                    text-align: left;
+                }
+                .nav-mobile-account-actions button.is-danger {
+                    background: #fff7f7;
+                    color: #dc2626;
+                }
                 .nav-mobile-tool {
                     min-height: 38px;
                     display: grid;
@@ -1082,14 +1284,6 @@ export default function Navbar() {
                 .nav-mobile-tool small {
                     font-size: 10.5px;
                     font-weight: 800;
-                }
-                .logout-btn {
-                    transition: all 0.2s ease;
-                    border-radius: 6px;
-                }
-                .logout-btn:hover {
-                    color: #ef4444 !important;
-                    background-color: #fef2f2 !important;
                 }
                 .modal-cancel-btn {
                     transition: all 0.2s ease;

@@ -327,7 +327,7 @@ export default function FeaturesPage() {
 
     return (
 
-        <div style={{ fontFamily: "'Be Vietnam Pro', 'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden' }}>
+        <div style={{ fontFamily: "'Be Vietnam Pro', 'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden', zoom: 0.9 }}>
 
 
 
@@ -607,7 +607,7 @@ export default function FeaturesPage() {
 
                                 label: 'Trắc nghiệm đúng sai',
 
-                                sublabel: 'Lựa ch?n đáp án đúng - sai.',
+                                sublabel: 'Lựa chọn đáp án đúng - sai.',
 
                             },
 

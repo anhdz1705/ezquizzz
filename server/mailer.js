@@ -93,7 +93,7 @@ const sendTeacherApprovalEmail = async ({
         <div style="font-family: Inter, Arial, sans-serif; background: #f5f7fb; padding: 40px 20px;">
             <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 18px 45px rgba(15,23,42,0.08);">
                 <div style="background: linear-gradient(135deg, #2563eb, #0f766e); padding: 28px 32px; color: #ffffff;">
-                    <div style="font-size: 13px; font-weight: 800; opacity: .86; text-transform: uppercase; letter-spacing: .08em;">EZQuizzz Teacher Portal</div>
+                    <div style="font-size: 13px; font-weight: 800; opacity: .86; text-transform: uppercase; letter-spacing: .08em;">EZQuizz Teacher Portal</div>
                     <h1 style="margin: 10px 0 0; font-size: 24px; line-height: 1.3;">Chào mừng ${safeName}</h1>
                 </div>
                 <div style="padding: 30px 32px;">

@@ -53,6 +53,7 @@ exports.getDashboard = async (req, res, next) => {
             [requestRows],
             [trendRows],
             [activityRows],
+            [revenueTrendRows],
         ] = await Promise.all([
             db.query(`
                 SELECT
@@ -174,6 +175,22 @@ exports.getDashboard = async (req, res, next) => {
                 ORDER BY createdAt DESC
                 LIMIT 10
             `),
+            db.query(`
+                WITH RECURSIVE dates AS (
+                    SELECT DATE_SUB(CURRENT_DATE, INTERVAL 29 DAY) AS date
+                    UNION ALL
+                    SELECT DATE_ADD(date, INTERVAL 1 DAY)
+                    FROM dates
+                    WHERE date < CURRENT_DATE
+                )
+                SELECT d.date, COALESCE(SUM(pt.amount), 0) AS totalRevenue
+                FROM dates d
+                LEFT JOIN payment_transactions pt
+                    ON DATE(pt.created_at) = d.date
+                    AND pt.status = 'success'
+                GROUP BY d.date
+                ORDER BY d.date ASC
+            `),
         ]);
 
         const userStats = userRows[0] || {};
@@ -229,6 +246,10 @@ exports.getDashboard = async (req, res, next) => {
             attemptTrend: trendRows.map((row) => ({
                 date: row.date,
                 total: toNumber(row.total),
+            })),
+            revenueTrend: revenueTrendRows.map((row) => ({
+                date: row.date,
+                total: toNumber(row.totalRevenue),
             })),
             recentActivities: activityRows,
         });

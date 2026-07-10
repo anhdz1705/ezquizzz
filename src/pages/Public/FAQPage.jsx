@@ -9,7 +9,7 @@ const faqGroups = [
         items: [
             {
                 question: 'Làm thế nào để tạo bài tập và đề thi tự động bằng AI?',
-                answer: 'Bạn chỉ cần upload đề thi trắc nghiệm, tài liệu giảng dạy như PDF, Word, hình ảnh hoặc nhập prompt. AI của EzQuizzz sẽ phân tích nội dung và tạo câu hỏi trắc nghiệm trong vài phút. Bạn vẫn có thể chỉnh độ khó, số lượng câu hỏi và dạng bài theo nhu cầu.',
+                answer: 'Bạn chỉ cần upload đề thi trắc nghiệm, tài liệu giảng dạy như PDF, Word, hình ảnh hoặc nhập prompt. AI của EzQuizz sẽ phân tích nội dung và tạo câu hỏi trắc nghiệm trong vài phút. Bạn vẫn có thể chỉnh độ khó, số lượng câu hỏi và dạng bài theo nhu cầu.',
             },
             {
                 question: 'Hệ thống hỗ trợ tối đa bao nhiêu học sinh trong một lớp?',
@@ -26,7 +26,7 @@ const faqGroups = [
         items: [
             {
                 question: 'Có hỗ trợ thanh toán theo tháng không?',
-                answer: 'Có. Bạn có thể liên hệ đội ngũ EzQuizzz để được tư vấn gói dùng theo tháng hoặc theo nhu cầu triển khai của lớp học, trung tâm và nhà trường.',
+                answer: 'Có. Bạn có thể liên hệ đội ngũ EzQuizz để được tư vấn gói dùng theo tháng hoặc theo nhu cầu triển khai của lớp học, trung tâm và nhà trường.',
             },
             {
                 question: 'Có chương trình dùng thử miễn phí không?',
@@ -34,7 +34,7 @@ const faqGroups = [
             },
             {
                 question: 'Có chương trình giảm giá cho trường học và tổ chức giáo dục không?',
-                answer: 'Có. Với trường học, trung tâm hoặc tổ chức giáo dục, EzQuizzz có thể tư vấn gói phù hợp theo quy mô sử dụng.',
+                answer: 'Có. Với trường học, trung tâm hoặc tổ chức giáo dục, EzQuizz có thể tư vấn gói phù hợp theo quy mô sử dụng.',
             },
         ],
     },
@@ -56,11 +56,11 @@ const faqGroups = [
         items: [
             {
                 question: 'Làm sao để liên hệ đội ngũ hỗ trợ kỹ thuật?',
-                answer: 'Bạn có thể gửi yêu cầu tại trang Liên hệ, hoặc gửi email tới contact@ezquizzz.vn. Nội dung liên hệ sẽ được lưu lại để đội ngũ hỗ trợ theo dõi và phản hồi.',
+                answer: 'Bạn có thể gửi yêu cầu tại trang Liên hệ, hoặc gửi email tới contact@ezquizz.vn. Nội dung liên hệ sẽ được lưu lại để đội ngũ hỗ trợ theo dõi và phản hồi.',
             },
             {
                 question: 'Thời gian phản hồi hỗ trợ là bao lâu?',
-                answer: 'Thông thường đội ngũ EzQuizzz sẽ phản hồi trong vòng 24 giờ làm việc. Các yêu cầu có đủ email, số điện thoại và mô tả cụ thể sẽ được xử lý nhanh hơn.',
+                answer: 'Thông thường đội ngũ EzQuizz sẽ phản hồi trong vòng 24 giờ làm việc. Các yêu cầu có đủ email, số điện thoại và mô tả cụ thể sẽ được xử lý nhanh hơn.',
             },
         ],
     },
@@ -86,7 +86,7 @@ export default function FAQPage() {
             <section className="faq-hero">
                 <h1>Câu hỏi thường gặp</h1>
                 <p>
-                    Tìm câu trả lời cho các thắc mắc về EzQuizzz LMS. Không tìm thấy câu trả lời
+                    Tìm câu trả lời cho các thắc mắc về EzQuizz. Không tìm thấy câu trả lời
                     bạn đang tìm? Vui lòng liên hệ với đội ngũ hỗ trợ của chúng tôi.
                 </p>
             </section>
@@ -115,7 +115,7 @@ export default function FAQPage() {
             <section className="faq-cta">
                 <div>
                     <strong>Vẫn còn thắc mắc?</strong>
-                    <p>Gửi nội dung cần tư vấn, đội ngũ EzQuizzz sẽ phản hồi và lưu lại yêu cầu hỗ trợ của bạn.</p>
+                    <p>Gửi nội dung cần tư vấn, đội ngũ EzQuizz sẽ phản hồi và lưu lại yêu cầu hỗ trợ của bạn.</p>
                 </div>
                 <Link to="/contact">Liên hệ hỗ trợ</Link>
             </section>

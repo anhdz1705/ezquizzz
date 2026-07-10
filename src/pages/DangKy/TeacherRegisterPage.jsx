@@ -217,16 +217,17 @@ export default function TeacherRegisterPage() {
         }
     };
 
-    const handleVerifyEmail = async () => {
+    const handleVerifyEmail = async (overrideOtp = null) => {
         const email = form.workEmail.trim().toLowerCase();
-        if (!/^\d{6}$/.test(form.otp.trim())) {
+        const currentOtp = (typeof overrideOtp === 'string' ? overrideOtp : form.otp).trim();
+        if (!/^\d{6}$/.test(currentOtp)) {
             toast.error('Vui lòng nhập mã OTP 6 chữ số.');
             return;
         }
 
         setLoading((current) => ({ ...current, verify: true }));
         try {
-            const result = await verifyTeacherWorkEmail(email, form.otp.trim());
+            const result = await verifyTeacherWorkEmail(email, currentOtp);
             setEmailVerified(true);
             setVerifiedEmail(email);
             toast.success(result.message || 'Email công tác đã được xác minh.');
@@ -391,7 +392,7 @@ export default function TeacherRegisterPage() {
                                     <FieldLabel required>Số điện thoại</FieldLabel>
                                     <input value={form.phone} onChange={(event) => update('phone', event.target.value)} placeholder="0901234567" />
                                 </label>
-                                <label className="teacher-form-wide">
+                                <label>
                                     <FieldLabel required>Email công tác</FieldLabel>
                                     <div className="teacher-inline-control">
                                         <input type="email" value={form.workEmail} onChange={(event) => update('workEmail', event.target.value)} placeholder="teacher@university.edu.vn" />
@@ -401,26 +402,47 @@ export default function TeacherRegisterPage() {
                                         </button>
                                     </div>
                                 </label>
-                                <label className="teacher-form-wide">
+                                <label>
                                     <FieldLabel required>Mã OTP</FieldLabel>
-                                    <div className="teacher-inline-control">
-                                        <input value={form.otp} onChange={(event) => update('otp', event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Nhập 6 chữ số" inputMode="numeric" />
-                                        <button type="button" onClick={handleVerifyEmail} disabled={loading.verify || emailVerified}>
-                                            <ShieldCheck size={15} />
-                                            {loading.verify ? 'Đang xác minh...' : 'Xác minh'}
-                                        </button>
+                                    <div className="teacher-inline-control" style={{ alignItems: 'center', gap: 16 }}>
+                                        <input 
+                                            value={form.otp} 
+                                            onChange={(event) => {
+                                                const val = event.target.value.replace(/\D/g, '').slice(0, 6);
+                                                update('otp', val);
+                                                if (val.length === 6 && !emailVerified && !loading.verify) {
+                                                    handleVerifyEmail(val);
+                                                }
+                                            }}
+                                            placeholder="------" 
+                                            inputMode="numeric"
+                                            disabled={emailVerified || loading.verify}
+                                            style={{
+                                                maxWidth: 140,
+                                                textAlign: 'center',
+                                                letterSpacing: form.otp ? '6px' : 'normal',
+                                                fontWeight: 700,
+                                                fontFamily: 'monospace',
+                                            }}
+                                        />
+                                        {loading.verify && (
+                                            <div style={{ display: 'flex', alignItems: 'center', color: '#64748b', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                Đang xác minh...
+                                            </div>
+                                        )}
+                                        {emailVerified && (
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#059669', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                <CheckCircle2 size={18} /> Đã xác minh
+                                            </div>
+                                        )}
                                     </div>
                                 </label>
                                 {domainStatus && (
-                                    <div className={`teacher-status ${domainStatus === 'recognized' ? 'teacher-status--success' : 'teacher-status--warning'}`}>
-                                        {domainStatus === 'recognized' && <CheckCircle2 size={16} />}
-                                        {domainStatus === 'recognized' ? 'Domain email thuộc nhóm giáo dục hoặc đã được công nhận.' : 'Domain email chưa có trong danh sách trường, admin sẽ kiểm tra kỹ hơn.'}
-                                    </div>
-                                )}
-                                {emailVerified && (
-                                    <div className="teacher-status teacher-status--success">
-                                        <CheckCircle2 size={16} />
-                                        Email công tác đã được xác minh
+                                    <div className="teacher-form-wide">
+                                        <div className={`teacher-status ${domainStatus === 'recognized' ? 'teacher-status--success' : 'teacher-status--warning'}`}>
+                                            {domainStatus === 'recognized' && <CheckCircle2 size={16} />}
+                                            {domainStatus === 'recognized' ? 'Domain email thuộc nhóm giáo dục hoặc đã được công nhận.' : 'Domain email chưa có trong danh sách trường, admin sẽ kiểm tra kỹ hơn.'}
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -436,11 +458,10 @@ export default function TeacherRegisterPage() {
                                         onChange={handleInstitutionSelect}
                                     />
                                     {(loading.domain || institutionDomainCheck) && (
-                                        <div className={`teacher-status ${
-                                            institutionDomainCheck?.status === 'matched'
+                                        <div className={`teacher-status ${institutionDomainCheck?.status === 'matched'
                                                 ? 'teacher-status--success'
                                                 : 'teacher-status--warning'
-                                        }`}>
+                                            }`}>
                                             {loading.domain && <Loader2 size={15} className="teacher-spin" />}
                                             {!loading.domain && institutionDomainCheck?.status === 'matched' && <CheckCircle2 size={16} />}
                                             {loading.domain ? 'Đang kiểm tra domain email...' : institutionDomainCheck?.message}

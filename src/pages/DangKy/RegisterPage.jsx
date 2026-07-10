@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'react-toastify';
+import { Rocket, Lightbulb, LibraryBig, Trophy } from 'lucide-react';
 
 export default function RegisterPage() {
     const [name, setName] = useState('');
@@ -117,19 +118,31 @@ export default function RegisterPage() {
                         background: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(16px)',
                         borderRadius: 20, padding: '32px 28px', border: '1px solid rgba(255,255,255,0.2)', marginBottom: 28,
                     }}>
-                        <div style={{ fontSize: 48, marginBottom: 16 }}>🚀</div>
+                        <div style={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            width: 64, height: 64, borderRadius: 16,
+                            background: '#fff',
+                            boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+                            marginBottom: 20
+                        }}>
+                            <Rocket size={32} color="#764ba2" strokeWidth={2.5} />
+                        </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                             {[
-                                { icon: '💡', text: 'Hoàn toàn miễn phí' },
-                                { icon: '📚', text: 'Hàng ngàn đề thi đa dạng' },
-                                { icon: '?', text: 'Xếp hạng và chứng chỉ' },
+                                { icon: <Lightbulb size={20} color="#fbbf24" strokeWidth={2.5} />, text: 'Hoàn toàn miễn phí' },
+                                { icon: <LibraryBig size={20} color="#4ade80" strokeWidth={2.5} />, text: 'Hàng ngàn đề thi đa dạng' },
+                                { icon: <Trophy size={20} color="#f472b6" strokeWidth={2.5} />, text: 'Xếp hạng và chứng chỉ' },
                             ].map((item, i) => (
                                 <div key={i} style={{
                                     display: 'flex', alignItems: 'center', gap: 12,
-                                    background: 'rgba(255,255,255,0.1)', borderRadius: 12, padding: '10px 16px',
-                                }}>
-                                    <span style={{ fontSize: 16 }}>{item.icon}</span>
-                                    <span style={{ color: '#fff', fontSize: 13, fontWeight: 500, textAlign: 'left' }}>{item.text}</span>
+                                    background: 'rgba(255,255,255,0.1)', borderRadius: 12, padding: '12px 16px',
+                                    transition: 'background 0.2s',
+                                }}
+                                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.15)'}
+                                    onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
+                                >
+                                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, background: '#fff', borderRadius: 10, flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>{item.icon}</span>
+                                    <span style={{ color: '#fff', fontSize: 14, fontWeight: 600, textAlign: 'left' }}>{item.text}</span>
                                 </div>
                             ))}
                         </div>

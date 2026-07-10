@@ -6,6 +6,7 @@
     background:
         linear-gradient(180deg, #ffffff 0%, #f8faff 52%, #ffffff 100%);
     color: #0f172a;
+    zoom: 0.9;
 }
 
 .faq-page::before {

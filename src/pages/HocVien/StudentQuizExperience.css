@@ -2042,3 +2042,304 @@
         justify-self: start;
     }
 }
+
+/* Result Page Bento Box Dashboard */
+.result-bento-shell {
+    width: 100%;
+    min-height: 100vh;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Vùng Tổng Quan */
+.bento-grid {
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 32px 24px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    align-items: stretch;
+}
+
+.bento-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 24px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.02);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Bento Hero */
+.bento-card--hero {
+    color: #ffffff;
+    padding: 32px;
+}
+.bento-card--hero.is-passed {
+    background: linear-gradient(135deg, #064e3b 0%, #065f46 100%);
+    border: none;
+}
+.bento-card--hero.is-failed {
+    background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%);
+    border: none;
+}
+
+.bento-hero-top {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.bento-radial-progress {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: conic-gradient(#ffffff var(--progress), rgba(255, 255, 255, 0.2) 0deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.bento-radial-progress__inner {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+}
+.is-passed .bento-radial-progress__inner { background: #064e3b; }
+.is-failed .bento-radial-progress__inner { background: #7f1d1d; }
+.bento-radial-progress__inner strong {
+    font-size: 24px;
+    font-weight: 900;
+}
+
+.bento-hero-text {
+    flex: 1;
+}
+.bento-kicker {
+    display: inline-block;
+    padding: 4px 10px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+.bento-hero-text h2 {
+    margin: 0 0 4px 0;
+    font-size: 22px;
+    font-weight: 850;
+    line-height: 1.2;
+}
+.bento-hero-text p {
+    margin: 0;
+    font-size: 14px;
+    opacity: 0.9;
+    line-height: 1.4;
+}
+
+.bento-hero-metrics {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+}
+.bento-metric-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.bento-hero-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: auto;
+}
+.bento-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+}
+.bento-btn--primary {
+    background: #ffffff;
+    color: #0f172a;
+}
+.bento-btn--primary:hover { background: #f1f5f9; }
+.bento-btn--ghost {
+    background: transparent;
+    color: #ffffff;
+    border: 1px solid rgba(255,255,255,0.3);
+}
+.bento-btn--ghost:hover { background: rgba(255,255,255,0.2); }
+
+/* Bento Cards Header & Body */
+.bento-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 20px 24px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #0f172a;
+}
+.bento-card-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+}
+.bento-card-header svg {
+    color: #3b82f6;
+}
+
+.bento-card-body {
+    padding: 24px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+.bento-empty {
+    text-align: center;
+    color: #64748b;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 24px 0;
+    margin: auto 0;
+}
+
+/* Insight List */
+.bento-insight-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.bento-insight-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+.bento-insight-list li span {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #eff6ff;
+    color: #3b82f6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+.bento-insight-list li p {
+    margin: 0;
+    font-size: 14px;
+    color: #334155;
+    line-height: 1.5;
+    font-weight: 500;
+}
+
+/* Leaderboard List */
+.bento-leaderboard-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.bento-leaderboard-item {
+    display: grid;
+    grid-template-columns: 24px 1fr auto auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+.bento-leaderboard-item.is-me {
+    background: #fffbeb;
+    border: 1px solid #fef3c7;
+}
+.bento-leaderboard-item .rank {
+    font-size: 13px;
+    font-weight: 850;
+    color: #94a3b8;
+    text-align: center;
+}
+.bento-leaderboard-item .rank-1 { color: #fbbf24; }
+.bento-leaderboard-item .rank-2 { color: #94a3b8; }
+.bento-leaderboard-item .rank-3 { color: #b45309; }
+.bento-leaderboard-item .user {
+    display: flex;
+    flex-direction: column;
+}
+.bento-leaderboard-item .user strong {
+    font-size: 13px;
+    font-weight: 750;
+    color: #0f172a;
+}
+.bento-leaderboard-item .user .badge-me {
+    font-size: 10px;
+    font-style: normal;
+    color: #d97706;
+    background: #fef3c7;
+    padding: 2px 6px;
+    border-radius: 4px;
+    width: max-content;
+    margin-top: 2px;
+    font-weight: 800;
+}
+.bento-leaderboard-item .time {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 600;
+}
+.bento-leaderboard-item .score {
+    font-size: 14px;
+    font-weight: 850;
+    text-align: right;
+    min-width: 40px;
+}
+.bento-leaderboard-item .score-passed { color: #059669; }
+.bento-leaderboard-item .score-failed { color: #dc2626; }
+
+/* Vùng Chi Tiết (Câu hỏi) */
+.bento-questions-section {
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    padding: 40px 24px 64px;
+    flex: 1;
+}
+.bento-questions-container {
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+@media (max-width: 1024px) {
+    .bento-grid {
+        grid-template-columns: 1fr;
+    }
+}

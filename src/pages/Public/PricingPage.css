@@ -5,6 +5,7 @@
     overflow: hidden;
     background: linear-gradient(180deg, #ffffff 0%, #f7f9ff 58%, #ffffff 100%);
     color: #0f172a;
+    zoom: 0.9;
 }
 
 .pricing-page::before {

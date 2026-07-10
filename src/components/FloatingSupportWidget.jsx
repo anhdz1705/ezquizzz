@@ -43,7 +43,7 @@ export default function FloatingSupportWidget() {
                         </button>
                     </div>
 
-                    <a className="floating-support__item" href="tel:0969682900">
+                    <a className="floating-support__item" href="tel:0788633677">
                         <span><Phone size={17} /></span>
                         <div>
                             <strong>Gọi ngay</strong>
@@ -51,7 +51,7 @@ export default function FloatingSupportWidget() {
                         </div>
                     </a>
 
-                    <a className="floating-support__item" href="https://zalo.me/0969682900" target="_blank" rel="noreferrer">
+                    <a className="floating-support__item" href="https://zalo.me/0788633677" target="_blank" rel="noreferrer">
                         <span><MessageCircle size={17} /></span>
                         <div>
                             <strong>Zalo</strong>

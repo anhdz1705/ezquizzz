@@ -211,7 +211,7 @@ export default function LandingPage() {
 
     return (
 
-        <div style={{ fontFamily: "'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden' }}>
+        <div style={{ fontFamily: "'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden', zoom: 0.9 }}>
 
 
 

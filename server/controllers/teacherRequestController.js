@@ -18,7 +18,15 @@ const TEACHER_LOGIN_URL = process.env.TEACHER_LOGIN_URL || `${FRONTEND_URL}/teac
 const PASSWORD_SETUP_TOKEN_TTL_MINUTES = Number(process.env.TEACHER_PASSWORD_SETUP_TOKEN_TTL_MINUTES || 24 * 60);
 const OTP_TTL_MINUTES = Number(process.env.TEACHER_VERIFICATION_OTP_TTL_MINUTES || 10);
 const MAX_EVIDENCE_SIZE = 5 * 1024 * 1024;
+const REQUIRED_EVIDENCE_SCORE = 20;
 const EVIDENCE_DIR = path.join(__dirname, '..', 'uploads', 'teacher-evidence');
+
+function getPublicAvatarUrl(req, avatarUrl) {
+    if (!avatarUrl) return null;
+    if (/^https?:\/\//i.test(avatarUrl)) return avatarUrl;
+    const baseUrl = req ? `${req.protocol}://${req.get('host')}` : '';
+    return baseUrl ? `${baseUrl}${avatarUrl}` : avatarUrl;
+}
 
 const PERSONAL_EMAIL_DOMAINS = new Set([
     'gmail.com',
@@ -571,6 +579,7 @@ function mapRequestRow(row = {}) {
         adminNote,
         createdAt,
         updatedAt: row.updated_at,
+        teacherAvatar: row.teacher_avatar || null,
     };
 }
 
@@ -906,7 +915,7 @@ function toPublicRequestStatus(request) {
     return {
         id: request.id,
         fullName: request.full_name || request.fullName,
-        workEmail: request.work_email || request.email,
+        workEmail: request.work_email || request.workEmail,
         phone: request.phone,
         institutionName: request.institutionName,
         institutionNameSnapshot: request.institutionNameSnapshot,
@@ -922,6 +931,7 @@ function toPublicRequestStatus(request) {
         verificationBreakdown: request.verificationBreakdown,
         createdAt: request.createdAt || request.created_at,
         updatedAt: request.updatedAt || request.updated_at,
+        teacherAvatar: request.teacherAvatar,
     };
 }
 
@@ -941,6 +951,7 @@ exports.getRequestStatus = async (req, res, next) => {
                    COALESCE(tr.teacher_code, tr.employee_id) AS teacher_code,
                    COALESCE(tr.admin_note, tr.review_note) AS admin_note,
                    COALESCE(tr.created_at, tr.submitted_at) AS created_at,
+                   u.avatar AS teacher_avatar,
                    ei.id AS selected_institution_id,
                    ei.name AS selected_institution_name,
                    ei.short_name AS selected_institution_short_name,
@@ -951,6 +962,7 @@ exports.getRequestStatus = async (req, res, next) => {
                    ei.status AS selected_institution_status
             FROM teacher_requests tr
             LEFT JOIN education_institutions ei ON ei.id = tr.institution_id
+            LEFT JOIN users u ON u.email = COALESCE(tr.work_email, tr.email)
             WHERE LOWER(COALESCE(tr.work_email, tr.email)) = ?
             ORDER BY COALESCE(tr.updated_at, tr.created_at, tr.submitted_at) DESC
             LIMIT 1
@@ -962,9 +974,12 @@ exports.getRequestStatus = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy hồ sơ xác minh theo email này.' });
         }
 
+        const mapped = mapRequestRow(rows[0]);
+        mapped.teacherAvatar = getPublicAvatarUrl(req, mapped.teacherAvatar);
+
         res.json({
             success: true,
-            request: toPublicRequestStatus(mapRequestRow(rows[0])),
+            request: toPublicRequestStatus(mapped),
         });
     } catch (error) {
         next(error);
@@ -1172,7 +1187,11 @@ exports.getAllRequests = async (req, res, next) => {
             `,
             values
         );
-        res.json(rows.map(mapRequestRow));
+        res.json(rows.map(row => {
+            const mapped = mapRequestRow(row);
+            mapped.teacherAvatar = getPublicAvatarUrl(req, mapped.teacherAvatar);
+            return mapped;
+        }));
     } catch (error) {
         next(error);
     }
@@ -1191,6 +1210,7 @@ exports.getRequestById = async (req, res, next) => {
                    COALESCE(tr.created_at, tr.submitted_at) AS created_at,
                    reviewer.name AS reviewed_by_name,
                    teacher.status AS teacher_status,
+                   teacher.avatar AS teacher_avatar,
                    ei.id AS selected_institution_id,
                    ei.name AS selected_institution_name,
                    ei.short_name AS selected_institution_short_name,
@@ -1214,6 +1234,7 @@ exports.getRequestById = async (req, res, next) => {
         }
 
         const request = mapRequestRow(rows[0]);
+        request.teacherAvatar = getPublicAvatarUrl(req, request.teacherAvatar);
         const activityHistory = await getTeacherRequestActivities(req.params.id);
         let domainStatus = 'unrecognized';
         let recognizedInstitution = null;

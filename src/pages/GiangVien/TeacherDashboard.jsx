@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, BarChart3, Check, ClipboardList, Clock3, Copy, CreditCard, Crown, Download, Edit3, Eye, FileSpreadsheet, Link2, Loader2, Power, Search, Share2, ShieldAlert, Sparkles, Target, Trash2, TrendingUp, UploadCloud, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Building2, Check, ClipboardList, Clock3, Copy, CreditCard, Crown, Download, Edit3, Eye, FileSpreadsheet, Link2, Loader2, Power, Search, Share2, ShieldAlert, Sparkles, Star, Target, Trash2, TrendingUp, UploadCloud, Users, X, Zap } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toBackendUrl } from '../../services/apiConfig';
@@ -587,11 +587,12 @@ function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUp
                                     >
                                         <div className="billing-plan-card__head">
                                             <div>
-                                                <h3>{plan.name}</h3>
+                                                <h3>
+                                                    {plan.code === 'organization' && <Building2 size={18} className="billing-plan-card__title-icon" />}
+                                                    {plan.name}
+                                                </h3>
                                                 <p>{plan.description}</p>
                                             </div>
-                                            {isPopular && <span>Phổ biến</span>}
-                                            {isCurrent && <b>Đang dùng</b>}
                                         </div>
 
                                         <div className="billing-plan-card__price">
@@ -607,11 +608,13 @@ function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUp
 
                                         <button
                                             type="button"
+                                            className={`billing-plan-btn billing-plan-btn--${getPlanTone(plan.code)}${isCurrent ? ' billing-plan-btn--active' : ''}`}
                                             disabled={isCurrent || isFree || Boolean(upgradingPlan)}
                                             onClick={() => onUpgrade(plan.code)}
                                         >
-                                            {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : <CreditCard size={16} />}
-                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói miễn phí' : upgrading ? 'Đang tạo thanh toán...' : 'Thanh toán với ZaloPay'}
+                                            {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : isFree ? <Zap size={16} /> : <CreditCard size={16} />}
+                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói cơ bản' : upgrading ? 'Đang tạo thanh toán...' : 'Thanh toán với ZaloPay'}
+                                            {!isCurrent && !isFree && !upgrading && <ArrowRight size={15} className="billing-btn-arrow" />}
                                         </button>
                                     </article>
                                 );

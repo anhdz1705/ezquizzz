@@ -691,75 +691,228 @@ function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUp
 }
 
 /* ════════════════ OVERVIEW ════════════════ */
-function OverviewPanel({ stats, recentQuizzes, onNavigate }) {
+function OverviewPanel({ stats, recentQuizzes, loading = false, error = '', onNavigate, onRetry }) {
     const s = stats || {};
-    const cards = [
-        { label: 'TỔNG SỐ BÀI THI', value: s.quizzes, icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', tone: 'blue' },
-        { label: 'HỌC VIÊN THAM GIA', value: s.students || 0, icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z', tone: 'green' },
-        { label: 'NGÂN HÀNG CÂU HỎI', value: s.questions, icon: 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', tone: 'amber' },
-        { label: 'ĐIỂM TRUNG BÌNH', value: `${s.avgScore || 0}%`, icon: 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6', tone: 'purple' },
+    const quizzes = Number(s.quizzes || 0);
+    const students = Number(s.students || 0);
+    const questions = Number(s.questions || 0);
+    const avgScore = Number(s.avgScore || 0);
+    const safeRecentQuizzes = Array.isArray(recentQuizzes) ? recentQuizzes : [];
+    const visibleQuizzes = safeRecentQuizzes.slice(0, 5);
+    const openQuizzes = safeRecentQuizzes.filter((quiz) => quiz.status === 'published').length;
+    const draftQuizzes = safeRecentQuizzes.filter((quiz) => quiz.status === 'draft').length;
+    const recentAttempts = safeRecentQuizzes.reduce((total, quiz) => total + Number(quiz.attempts || 0), 0);
+    const hasQuestions = questions > 0;
+    const primaryAction = hasQuestions
+        ? { label: 'Tạo bài thi', tab: 'quizzes', Icon: Zap }
+        : { label: 'Thêm câu hỏi', tab: 'questions', Icon: FileSpreadsheet };
+    const PrimaryActionIcon = primaryAction.Icon;
+    const readinessPercent = questions >= 30 ? 100 : questions >= 10 ? 72 : questions > 0 ? 42 : 0;
+    const readinessTone = questions >= 30 ? 'high' : questions >= 10 ? 'medium' : questions > 0 ? 'low' : 'empty';
+    const readinessLabel = questions >= 30
+        ? 'Rất sẵn sàng'
+        : questions >= 10
+            ? 'Đủ để tạo đề'
+            : questions > 0
+                ? 'Cần bổ sung'
+                : 'Chưa sẵn sàng';
+    const commandTitle = hasQuestions
+        ? 'Sẵn sàng ra đề từ ngân hàng hiện có'
+        : 'Bắt đầu bằng một ngân hàng câu hỏi gọn gàng';
+    const commandCopy = hasQuestions
+        ? `${formatNumber(questions)} câu hỏi đã sẵn sàng. Chọn nhóm câu hỏi, cấu hình thời gian và theo dõi kết quả ngay trong portal.`
+        : 'Chưa có câu hỏi để tạo bài thi. Hãy nhập câu hỏi trước để phần Tổng quan bắt đầu có tín hiệu vận hành.';
+    const statCards = [
+        { label: 'Bài thi', value: formatNumber(quizzes), Icon: ClipboardList, tone: 'blue' },
+        { label: 'Học viên', value: formatNumber(students), Icon: Users, tone: 'green' },
+        { label: 'Câu hỏi', value: formatNumber(questions), Icon: FileSpreadsheet, tone: 'amber' },
+        { label: 'Điểm TB', value: `${avgScore}%`, Icon: Target, tone: 'slate' },
     ];
+    const signalItems = [
+        {
+            label: 'Sẵn sàng tạo đề',
+            value: readinessLabel,
+            Icon: Sparkles,
+        },
+        {
+            label: 'Bài đang mở',
+            value: formatNumber(openQuizzes),
+            Icon: Clock3,
+        },
+        {
+            label: 'Lượt nộp gần đây',
+            value: formatNumber(recentAttempts),
+            Icon: TrendingUp,
+        },
+        {
+            label: 'Bản nháp',
+            value: formatNumber(draftQuizzes),
+            Icon: ClipboardList,
+        },
+    ];
+    const statusMeta = {
+        published: { label: 'Đang mở', tone: 'active' },
+        draft: { label: 'Nháp', tone: 'draft' },
+        closed: { label: 'Đã đóng', tone: 'closed' },
+        archived: { label: 'Đã đóng', tone: 'closed' },
+    };
+
+    if (loading) {
+        return (
+            <section className="teacher-overview teacher-overview--loading" aria-busy="true">
+                <div className="teacher-overview-skeleton teacher-overview-skeleton--command" />
+                <div className="teacher-overview-skeleton-row">
+                    <div className="teacher-overview-skeleton" />
+                    <div className="teacher-overview-skeleton" />
+                    <div className="teacher-overview-skeleton" />
+                    <div className="teacher-overview-skeleton" />
+                </div>
+                <div className="teacher-overview-skeleton-grid">
+                    <div className="teacher-overview-skeleton teacher-overview-skeleton--panel" />
+                    <div className="teacher-overview-skeleton teacher-overview-skeleton--panel" />
+                </div>
+            </section>
+        );
+    }
+
+    if (error) {
+        return (
+            <section className="teacher-overview">
+                <div className="teacher-overview-error" role="alert">
+                    <span className="teacher-overview-error__icon"><AlertTriangle size={22} /></span>
+                    <div>
+                        <h2>Chưa tải được dữ liệu tổng quan</h2>
+                        <p>{error}</p>
+                    </div>
+                    <button type="button" onClick={onRetry}>Thử tải lại</button>
+                </div>
+            </section>
+        );
+    }
 
     return (
-        <div>
-            <div className="teacher-heading">
-                <div className="teacher-heading-text">
-                    <h2>Tổng quan</h2>
-                    <p>Theo dõi hoạt động, quản lý bài thi và kết quả học viên của bạn.</p>
+        <section className="teacher-overview">
+            <header className="teacher-overview-command">
+                <div className="teacher-overview-command__copy">
+                    <span className="teacher-overview-kicker">
+                        <BarChart3 size={15} />
+                        Sẵn sàng ra đề
+                    </span>
+                    <h2>{commandTitle}</h2>
+                    <p>{commandCopy}</p>
                 </div>
-                <button className="teacher-btn-primary" onClick={() => onNavigate('quizzes')}>
-                    ➡ Chuyển tới Quản lý bài thi
-                </button>
-            </div>
-
-            <div className="teacher-stats">
-                {cards.map((c) => (
-                    <div key={c.label} className="teacher-stat-card">
-                        <div className="teacher-stat-card__info">
-                            <div className="teacher-stat-card__label">{c.label}</div>
-                            <div className="teacher-stat-card__value">{c.value ?? 0}</div>
+                <div className="teacher-overview-command__aside">
+                    <div className="teacher-overview-readiness" aria-label={`Mức sẵn sàng: ${readinessLabel}`}>
+                        <div>
+                            <span>Mức sẵn sàng</span>
+                            <strong>{readinessLabel}</strong>
                         </div>
-                        <div className={`teacher-stat-card__icon icon-${c.tone}`}>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={c.icon} /></svg>
+                        <div
+                            className={`teacher-overview-readiness__track teacher-overview-readiness__track--${readinessTone}`}
+                            role="progressbar"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuenow={readinessPercent}
+                        >
+                            <span />
                         </div>
                     </div>
-                ))}
-            </div>
-
-            <div className="teacher-overview-grid">
-                <div className="teacher-panel">
-                    <div className="teacher-panel__head">
-                        <h3>Bài thi gần đây</h3>
-                        <a href="#viewall" style={{ fontSize: 13, color: '#2563eb', fontWeight: 600, textDecoration: 'none' }}>Xem tất cả</a>
+                    <div className="teacher-overview-actions">
+                        <button type="button" className="teacher-overview-action teacher-overview-action--primary" onClick={() => onNavigate(primaryAction.tab)}>
+                            <PrimaryActionIcon size={17} />
+                            {primaryAction.label}
+                            <ArrowRight size={16} />
+                        </button>
+                        <button type="button" className="teacher-overview-action" onClick={() => onNavigate('questions')}>
+                            <FileSpreadsheet size={16} />
+                            Câu hỏi
+                        </button>
+                        <button type="button" className="teacher-overview-action" onClick={() => onNavigate('results')}>
+                            <BarChart3 size={16} />
+                            Báo cáo
+                        </button>
                     </div>
-                    <div>
-                        {(recentQuizzes || []).length === 0 ? (
-                            <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8', fontSize: 14 }}>Chưa có bài thi nào.</div>
-                        ) : (recentQuizzes || []).map((q) => (
-                            <div className="teacher-recent__row" key={q.id}>
-                                <div className="teacher-recent__info">
-                                    <strong>{q.title}</strong>
-                                    <small>{q.categoryName} • {q.question_count} Câu hỏi • {q.attempts || 0} Lượt nộp</small>
-                                </div>
-                                <span className={`teacher-status teacher-status--${q.status}`}>
-                                    {q.status === 'published' ? 'Đang mở' : q.status === 'draft' ? 'Nháp' : 'Đã đóng'}
-                                </span>
+                </div>
+            </header>
+
+            <div className="teacher-overview-stats" aria-label="Chỉ số tổng quan">
+                {statCards.map((card) => {
+                    const Icon = card.Icon;
+                    return (
+                        <article key={card.label} className={`teacher-overview-stat teacher-overview-stat--${card.tone}`}>
+                            <div>
+                                <span>{card.label}</span>
+                                <strong>{card.value}</strong>
                             </div>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="teacher-panel" style={{ background: '#2563eb', color: '#fff', border: 'none', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: 32 }}>
-                    <div>
-                        <h3 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 12px', color: '#fff' }}>Ngân hàng đề mẫu</h3>
-                        <p style={{ fontSize: 14, opacity: 0.9, lineHeight: 1.5, margin: 0, color: '#e2e8f0' }}>Khám phá hơn 500+ câu hỏi trắc nghiệm đã được kiểm duyệt cho bài kiểm tra tiếp theo của bạn.</p>
-                    </div>
-                    <button style={{ alignSelf: 'flex-start', marginTop: 24, padding: '10px 24px', background: '#fff', color: '#2563eb', border: 'none', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}>
-                        Khám phá ngay
-                    </button>
-                </div>
+                            <span className="teacher-overview-stat__icon"><Icon size={20} /></span>
+                        </article>
+                    );
+                })}
             </div>
-        </div>
+
+            <div className="teacher-overview-workspace">
+                <section className="teacher-overview-panel teacher-overview-panel--wide">
+                    <div className="teacher-overview-panel__head">
+                        <div>
+                            <h3>Bài thi cần chú ý</h3>
+                        </div>
+                        <button type="button" onClick={() => onNavigate('quizzes')}>
+                            Xem tất cả
+                            <ArrowRight size={15} />
+                        </button>
+                    </div>
+
+                    {visibleQuizzes.length ? (
+                        <div className="teacher-overview-quiz-list">
+                            {visibleQuizzes.map((quiz, index) => {
+                                const meta = statusMeta[quiz.status] || { label: 'Không rõ', tone: 'closed' };
+                                const attempts = Number(quiz.attempts || 0);
+                                return (
+                                    <article key={quiz.id || `${quiz.title}-${index}`} className={`teacher-overview-quiz teacher-overview-quiz--${meta.tone}`}>
+                                        <span className="teacher-overview-quiz__rank">{String(index + 1).padStart(2, '0')}</span>
+                                        <div className="teacher-overview-quiz__body">
+                                            <h4>{quiz.title}</h4>
+                                            <p>{quiz.categoryName || 'Chưa phân loại'} · {formatNumber(quiz.question_count || 0)} câu hỏi · {formatNumber(attempts)} lượt nộp</p>
+                                        </div>
+                                        <span className={`teacher-overview-status teacher-overview-status--${meta.tone}`}>
+                                            {meta.label}
+                                        </span>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <div className="teacher-overview-empty">
+                            <Clock3 size={22} />
+                            <strong>Chưa có bài thi nào</strong>
+                            <span>Khi bạn tạo hoặc giao bài thi, các mục cần xử lý sẽ xuất hiện tại đây.</span>
+                        </div>
+                    )}
+                </section>
+
+                <aside className="teacher-overview-panel teacher-overview-panel--signals">
+                    <div className="teacher-overview-panel__head">
+                        <div>
+                            <h3>Tín hiệu vận hành</h3>
+                        </div>
+                    </div>
+                    <div className="teacher-overview-signals">
+                        {signalItems.map((item) => {
+                            const Icon = item.Icon;
+                            return (
+                                <article key={item.label} className="teacher-overview-signal">
+                                    <span><Icon size={16} /></span>
+                                    <div>
+                                        <small>{item.label}</small>
+                                        <strong>{item.value}</strong>
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                </aside>
+            </div>
+        </section>
     );
 }
 
@@ -3308,6 +3461,8 @@ export default function TeacherDashboard() {
     const setActiveTab = (tab) => setSearchParams({ tab });
 
     const [dashData, setDashData] = useState(null);
+    const [dashboardLoading, setDashboardLoading] = useState(true);
+    const [dashboardError, setDashboardError] = useState('');
     const [subscription, setSubscription] = useState(null);
     const [subscriptionPlans, setSubscriptionPlans] = useState([]);
     const [subscriptionLoading, setSubscriptionLoading] = useState(true);
@@ -3342,11 +3497,23 @@ export default function TeacherDashboard() {
         }
     }, []);
 
-    useEffect(() => {
-        api.getTeacherDashboard()
-            .then(setDashData)
-            .catch((e) => console.error('Dashboard load error:', e));
+    const loadDashboard = useCallback(async () => {
+        setDashboardLoading(true);
+        setDashboardError('');
+        try {
+            const data = await api.getTeacherDashboard();
+            setDashData(data);
+        } catch (error) {
+            console.error('Dashboard load error:', error);
+            setDashboardError(error.message || 'Không tải được dữ liệu tổng quan.');
+        } finally {
+            setDashboardLoading(false);
+        }
     }, []);
+
+    useEffect(() => {
+        loadDashboard();
+    }, [loadDashboard]);
 
     useEffect(() => {
         loadSubscription();
@@ -3427,7 +3594,16 @@ export default function TeacherDashboard() {
                 <div className="teacher-main">
                     {/* DYNAMIC CONTENT */}
                     <section className="teacher-content">
-                        {activeTab === 'overview' && <OverviewPanel stats={dashData?.stats} recentQuizzes={dashData?.recentQuizzes} onNavigate={setActiveTab} />}
+                        {activeTab === 'overview' && (
+                            <OverviewPanel
+                                stats={dashData?.stats}
+                                recentQuizzes={dashData?.recentQuizzes}
+                                loading={dashboardLoading}
+                                error={dashboardError}
+                                onNavigate={setActiveTab}
+                                onRetry={loadDashboard}
+                            />
+                        )}
                         {activeTab === 'questions' && (
                             <QuestionBankPanel
                                 subscription={subscription}

@@ -10,9 +10,13 @@ async function createQuizAttemptFixture(pool, options = {}) {
     const duration = Number(options.duration ?? 10);
     const maxAttempts = Number(options.maxAttempts ?? 3);
     const questionCount = Number(options.questionCount ?? 2);
+    const optionCount = Number(options.optionCount ?? 2);
 
     if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) {
         throw new Error('Fixture questionCount must be an integer between 1 and 50.');
+    }
+    if (!Number.isInteger(optionCount) || optionCount < 2 || optionCount > 20) {
+        throw new Error('Fixture optionCount must be an integer between 2 and 20.');
     }
 
     const connection = await pool.getConnection();
@@ -60,8 +64,8 @@ async function createQuizAttemptFixture(pool, options = {}) {
             `INSERT INTO quiz_settings
                 (quiz_id, max_attempts, shuffle_questions, shuffle_options,
                  show_result_after, show_explanation, anti_cheat_enabled)
-             VALUES (?, ?, FALSE, FALSE, 'immediately', TRUE, FALSE)`,
-            [quizId, maxAttempts]
+             VALUES (?, ?, ?, ?, 'immediately', TRUE, FALSE)`,
+            [quizId, maxAttempts, !!options.shuffleQuestions, !!options.shuffleOptions]
         );
         await connection.query(
             `INSERT INTO quiz_participants (quiz_id, student_id, joined_by, status)
@@ -79,18 +83,24 @@ async function createQuizAttemptFixture(pool, options = {}) {
             );
             const questionId = questionResult.insertId;
 
-            const [optionResult] = await connection.query(
-                `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
-                 VALUES (?, ?, TRUE, 1), (?, ?, FALSE, 2)`,
-                [
-                    questionId,
-                    `Correct ${index}`,
-                    questionId,
-                    `Incorrect ${index}`,
-                ]
-            );
-            const correctOptionId = optionResult.insertId;
-            const incorrectOptionId = optionResult.insertId + 1;
+            const optionIds = [];
+            for (let optionIndex = 1; optionIndex <= optionCount; optionIndex += 1) {
+                const isCorrect = optionIndex === 1;
+                const [optionResult] = await connection.query(
+                    `INSERT INTO question_options
+                        (question_id, option_text, is_correct, sort_order)
+                     VALUES (?, ?, ?, ?)`,
+                    [
+                        questionId,
+                        `${isCorrect ? 'Correct' : 'Incorrect'} ${index}.${optionIndex}`,
+                        isCorrect,
+                        optionIndex,
+                    ]
+                );
+                optionIds.push(optionResult.insertId);
+            }
+            const correctOptionId = optionIds[0];
+            const incorrectOptionId = optionIds[1];
 
             await connection.query(
                 `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
@@ -98,7 +108,7 @@ async function createQuizAttemptFixture(pool, options = {}) {
                 [quizId, questionId, index]
             );
 
-            questions.push({ questionId, correctOptionId, incorrectOptionId });
+            questions.push({ questionId, optionIds, correctOptionId, incorrectOptionId });
         }
 
         const sessionId = crypto.randomUUID();
@@ -132,7 +142,62 @@ async function createQuizAttemptFixture(pool, options = {}) {
             quizId,
             questions,
             token,
+            studentIds: [studentId],
         };
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+async function createAdditionalStudent(pool, fixture) {
+    const suffix = makeSuffix();
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+
+        const [studentResult] = await connection.query(
+            `INSERT INTO users (name, email, password, role, status)
+             VALUES (?, ?, NULL, 'student', 'active')`,
+            [`Integration Student ${suffix}`, `student-${suffix}@integration.test`]
+        );
+        const studentId = studentResult.insertId;
+
+        await connection.query(
+            `INSERT INTO quiz_participants (quiz_id, student_id, joined_by, status)
+             VALUES (?, ?, 'assigned', 'joined')`,
+            [fixture.quizId, studentId]
+        );
+
+        const sessionId = crypto.randomUUID();
+        const refreshHash = crypto.createHash('sha256').update(crypto.randomBytes(48)).digest('hex');
+        await connection.query(
+            `INSERT INTO auth_sessions
+                (id, user_id, refresh_token_hash, token_version, expires_at)
+             VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL 1 DAY))`,
+            [sessionId, studentId, refreshHash]
+        );
+
+        await connection.commit();
+
+        fixture.studentIds = fixture.studentIds || [fixture.studentId];
+        fixture.studentIds.push(studentId);
+
+        const token = jwt.sign(
+            {
+                id: studentId,
+                email: `student-${suffix}@integration.test`,
+                role: 'student',
+                sessionId,
+                tokenVersion: 0,
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: '15m' }
+        );
+
+        return { studentId, token };
     } catch (error) {
         await connection.rollback();
         throw error;
@@ -153,7 +218,10 @@ async function cleanupQuizAttemptFixture(pool, fixture) {
             [fixture.questions.map((question) => question.questionId)]
         );
         await connection.query('DELETE FROM quiz_categories WHERE id = ?', [fixture.categoryId]);
-        await connection.query('DELETE FROM users WHERE id IN (?, ?)', [fixture.teacherId, fixture.studentId]);
+        await connection.query(
+            'DELETE FROM users WHERE id IN (?)',
+            [[fixture.teacherId, ...(fixture.studentIds || [fixture.studentId])]]
+        );
         await connection.commit();
     } catch (error) {
         await connection.rollback();
@@ -165,5 +233,6 @@ async function cleanupQuizAttemptFixture(pool, fixture) {
 
 module.exports = {
     cleanupQuizAttemptFixture,
+    createAdditionalStudent,
     createQuizAttemptFixture,
 };

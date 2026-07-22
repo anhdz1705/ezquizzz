@@ -373,6 +373,7 @@ CREATE TABLE attempt_option_snapshots (
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_attempt_option_snapshot (attempt_id, option_id),
     INDEX idx_attempt_option_snapshot_question (attempt_id, question_id),
+    INDEX idx_attempt_option_snapshot_order (attempt_id, question_id, option_order),
     INDEX idx_attempt_option_snapshot_option (option_id),
     FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE,
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE

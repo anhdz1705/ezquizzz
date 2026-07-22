@@ -5,6 +5,7 @@ const dotenv = require('dotenv');
 
 const SERVER_ROOT = path.resolve(__dirname, '..', '..');
 const SCHEMA_PATH = path.join(SERVER_ROOT, 'database', 'schema', 'database_schema.sql');
+const MIGRATIONS_DIRECTORY = path.join(SERVER_ROOT, 'database', 'migrations');
 
 dotenv.config({ path: path.join(SERVER_ROOT, '.env') });
 
@@ -125,10 +126,34 @@ function createTestPool(config = getTestDatabaseConfig()) {
     });
 }
 
+async function runDatabaseMigration(filename, config = getTestDatabaseConfig()) {
+    const safeFilename = path.basename(String(filename || ''));
+    if (safeFilename !== filename || !safeFilename.endsWith('.sql')) {
+        throw new Error('Migration filename must be a SQL file in server/database/migrations.');
+    }
+
+    const migration = await fs.readFile(path.join(MIGRATIONS_DIRECTORY, safeFilename), 'utf8');
+    const connection = await mysql.createConnection({
+        host: config.host,
+        port: config.port,
+        user: config.user,
+        password: config.password,
+        database: config.database,
+        multipleStatements: true,
+    });
+
+    try {
+        await connection.query(migration);
+    } finally {
+        await connection.end();
+    }
+}
+
 module.exports = {
     SERVER_ROOT,
     createTestDatabase,
     createTestPool,
     dropTestDatabase,
     getTestDatabaseConfig,
+    runDatabaseMigration,
 };

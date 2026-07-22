@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
+    "test": "npm run test:integration",
+    "test:integration": "node test/run-integration-tests.js",
     "db:seed:demo": "node scripts/seed_demo_data.js"
   },
   "dependencies": {

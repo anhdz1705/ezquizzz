@@ -1,0 +1,157 @@
+const crypto = require('node:crypto');
+const jwt = require('jsonwebtoken');
+
+function makeSuffix() {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+}
+
+async function createQuizAttemptFixture(pool, options = {}) {
+    const connection = await pool.getConnection();
+    const suffix = makeSuffix();
+    const duration = Number(options.duration ?? 10);
+    const maxAttempts = Number(options.maxAttempts ?? 3);
+
+    try {
+        await connection.beginTransaction();
+
+        const [teacherResult] = await connection.query(
+            `INSERT INTO users (name, email, password, role, status)
+             VALUES (?, ?, NULL, 'teacher', 'active')`,
+            [`Integration Teacher ${suffix}`, `teacher-${suffix}@integration.test`]
+        );
+        const teacherId = teacherResult.insertId;
+
+        const [studentResult] = await connection.query(
+            `INSERT INTO users (name, email, password, role, status)
+             VALUES (?, ?, NULL, 'student', 'active')`,
+            [`Integration Student ${suffix}`, `student-${suffix}@integration.test`]
+        );
+        const studentId = studentResult.insertId;
+
+        const [categoryResult] = await connection.query(
+            `INSERT INTO quiz_categories (slug, name, scope, created_by, is_active)
+             VALUES (?, ?, 'teacher', ?, TRUE)`,
+            [`integration-${suffix}`, `Integration ${suffix}`, teacherId]
+        );
+        const categoryId = categoryResult.insertId;
+
+        const [quizResult] = await connection.query(
+            `INSERT INTO quizzes
+                (title, description, category_id, question_count, duration, passing_score,
+                 status, access_type, quiz_type, community_status, created_by)
+             VALUES (?, ?, ?, 2, ?, 60, 'published', 'private', 'exam', 'none', ?)`,
+            [`Integration Quiz ${suffix}`, 'Quiz attempt integration fixture', categoryId, duration, teacherId]
+        );
+        const quizId = quizResult.insertId;
+
+        await connection.query(
+            `INSERT INTO quiz_settings
+                (quiz_id, max_attempts, shuffle_questions, shuffle_options,
+                 show_result_after, show_explanation, anti_cheat_enabled)
+             VALUES (?, ?, FALSE, FALSE, 'immediately', TRUE, FALSE)`,
+            [quizId, maxAttempts]
+        );
+        await connection.query(
+            `INSERT INTO quiz_participants (quiz_id, student_id, joined_by, status)
+             VALUES (?, ?, 'assigned', 'joined')`,
+            [quizId, studentId]
+        );
+
+        const questions = [];
+        for (let index = 1; index <= 2; index += 1) {
+            const [questionResult] = await connection.query(
+                `INSERT INTO questions
+                    (content, category_id, difficulty, explanation, status, created_by)
+                 VALUES (?, ?, 'easy', ?, 'active', ?)`,
+                [`Integration question ${index} ${suffix}`, categoryId, `Explanation ${index}`, teacherId]
+            );
+            const questionId = questionResult.insertId;
+
+            const [optionResult] = await connection.query(
+                `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
+                 VALUES (?, ?, TRUE, 1), (?, ?, FALSE, 2)`,
+                [
+                    questionId,
+                    `Correct ${index}`,
+                    questionId,
+                    `Incorrect ${index}`,
+                ]
+            );
+            const correctOptionId = optionResult.insertId;
+            const incorrectOptionId = optionResult.insertId + 1;
+
+            await connection.query(
+                `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
+                 VALUES (?, ?, ?, 1)`,
+                [quizId, questionId, index]
+            );
+
+            questions.push({ questionId, correctOptionId, incorrectOptionId });
+        }
+
+        const sessionId = crypto.randomUUID();
+        const refreshHash = crypto.createHash('sha256').update(crypto.randomBytes(48)).digest('hex');
+        await connection.query(
+            `INSERT INTO auth_sessions
+                (id, user_id, refresh_token_hash, token_version, expires_at)
+             VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL 1 DAY))`,
+            [sessionId, studentId, refreshHash]
+        );
+
+        await connection.commit();
+
+        const token = jwt.sign(
+            {
+                id: studentId,
+                email: `student-${suffix}@integration.test`,
+                role: 'student',
+                sessionId,
+                tokenVersion: 0,
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: '15m' }
+        );
+
+        return {
+            suffix,
+            teacherId,
+            studentId,
+            categoryId,
+            quizId,
+            questions,
+            token,
+        };
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+async function cleanupQuizAttemptFixture(pool, fixture) {
+    if (!fixture) return;
+
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        await connection.query('DELETE FROM quizzes WHERE id = ?', [fixture.quizId]);
+        await connection.query(
+            'DELETE FROM questions WHERE id IN (?)',
+            [fixture.questions.map((question) => question.questionId)]
+        );
+        await connection.query('DELETE FROM quiz_categories WHERE id = ?', [fixture.categoryId]);
+        await connection.query('DELETE FROM users WHERE id IN (?, ?)', [fixture.teacherId, fixture.studentId]);
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+module.exports = {
+    cleanupQuizAttemptFixture,
+    createQuizAttemptFixture,
+};

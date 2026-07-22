@@ -66,6 +66,20 @@ export const deleteAdminCategory = (id) => request(`/categories/${id}`, {
     method: 'DELETE',
 });
 
+export const getAdminCommunityContributions = (params = {}) => request(withQuery('/community-contributions', params));
+
+export const getAdminCommunityContribution = (id) => request(`/community-contributions/${id}`);
+
+export const approveAdminCommunityContribution = (id, adminNote = '') => request(`/community-contributions/${id}/approve`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
+});
+
+export const rejectAdminCommunityContribution = (id, adminNote) => request(`/community-contributions/${id}/reject`, {
+    method: 'PUT',
+    body: JSON.stringify({ adminNote }),
+});
+
 export const getAdminInstitutions = (params = {}) => request(withQuery('/institutions', params));
 
 export const createAdminInstitution = (data) => request('/institutions', {
@@ -122,17 +136,80 @@ export const requestMoreInfoTeacherRequest = (id, adminNote = '') => request(`/t
 });
 
 export function subscribeTeacherRequestUpdates(onUpdate, onError) {
-    const token = localStorage.getItem('quizz_token');
-    if (!token || typeof EventSource === 'undefined') return () => {};
+    let closed = false;
+    let retryTimer = null;
+    let controller = null;
 
-    const source = new EventSource(`${API_URL}/teacher-requests/stream?token=${encodeURIComponent(token)}`);
-    source.addEventListener('teacher_requests_changed', (event) => {
-        const payload = event.data ? JSON.parse(event.data) : {};
-        onUpdate?.(payload);
-    });
-    source.onerror = (event) => {
-        onError?.(event);
+    const handleFrame = (frame) => {
+        if (!frame.trim()) return;
+        let eventName = 'message';
+        const dataLines = [];
+
+        frame.split(/\r?\n/).forEach((line) => {
+            if (!line || line.startsWith(':')) return;
+            const separatorIndex = line.indexOf(':');
+            const field = separatorIndex === -1 ? line : line.slice(0, separatorIndex);
+            const rawValue = separatorIndex === -1 ? '' : line.slice(separatorIndex + 1);
+            const value = rawValue.startsWith(' ') ? rawValue.slice(1) : rawValue;
+            if (field === 'event') eventName = value;
+            if (field === 'data') dataLines.push(value);
+        });
+
+        if (eventName !== 'teacher_requests_changed') return;
+        try {
+            onUpdate?.(dataLines.length ? JSON.parse(dataLines.join('\n')) : {});
+        } catch (error) {
+            onError?.(error);
+        }
     };
 
-    return () => source.close();
+    const connect = async () => {
+        const token = localStorage.getItem('quizz_token');
+        if (!token || closed) return;
+
+        controller = new AbortController();
+        try {
+            const response = await fetch(`${API_URL}/teacher-requests/stream`, {
+                method: 'GET',
+                headers: {
+                    Accept: 'text/event-stream',
+                    Authorization: `Bearer ${token}`,
+                },
+                signal: controller.signal,
+            });
+
+            if (!response.ok || !response.body) {
+                throw new Error('Khong the mo kenh cap nhat Admin.');
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+
+            while (!closed) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const frames = buffer.split(/\r?\n\r?\n/);
+                buffer = frames.pop() || '';
+                frames.forEach(handleFrame);
+            }
+        } catch (error) {
+            if (!closed && error.name !== 'AbortError') {
+                onError?.(error);
+            }
+        } finally {
+            if (!closed) {
+                retryTimer = window.setTimeout(connect, 2000);
+            }
+        }
+    };
+
+    connect();
+
+    return () => {
+        closed = true;
+        if (retryTimer) window.clearTimeout(retryTimer);
+        if (controller) controller.abort();
+    };
 }

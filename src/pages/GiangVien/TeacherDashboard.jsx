@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Building2, Check, ClipboardList, Clock3, Copy, CreditCard, Crown, Download, Edit3, Eye, FileSpreadsheet, Link2, Loader2, Power, Search, Share2, ShieldAlert, Sparkles, Star, Target, Trash2, TrendingUp, UploadCloud, Users, X, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Building2, Check, ClipboardList, Clock3, Copy, CreditCard, Crown, Download, Edit3, Eye, FileSpreadsheet, Globe2, Link2, Loader2, Power, RotateCcw, Search, Send, Share2, ShieldAlert, Sparkles, Star, Target, Trash2, TrendingUp, UploadCloud, Users, X, Zap } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { toBackendUrl } from '../../services/apiConfig';
@@ -14,6 +14,7 @@ const tabs = [
     { id: 'overview', label: 'Tổng quan', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0h4' },
     { id: 'questions', label: 'Ngân hàng câu hỏi', icon: 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { id: 'quizzes', label: 'Quản lý bài thi', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
+    { id: 'contributions', label: 'Đóng góp cộng đồng', icon: 'M12 21a9 9 0 100-18 9 9 0 000 18zm0 0c2.2-2.46 3.33-5.46 3.33-9S14.2 5.46 12 3m0 18c-2.2-2.46-3.33-5.46-3.33-9S9.8 5.46 12 3M3.6 9h16.8M3.6 15h16.8' },
     { id: 'results', label: 'Báo cáo thống kê', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6m14 0v-10a2 2 0 00-2-2h-2a2 2 0 00-2 2v10m-6 0h12' },
     { id: 'billing', label: 'Gói dịch vụ', icon: 'M3 10h18M7 15h.01M11 15h2M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z' },
     { id: 'profile', label: 'Hồ sơ', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' },
@@ -416,6 +417,7 @@ function mergeSubscription(current, patch) {
         ...(current || {}),
         ...patch,
         remainingCredits: Number(patch.remainingCredits ?? current?.remainingCredits ?? 0),
+        bonusCredits: Number(patch.bonusCredits ?? current?.bonusCredits ?? 0),
         usedCredits: Number(patch.usedCredits ?? current?.usedCredits ?? 0),
         aiCreditsPerMonth: Number(patch.aiCreditsPerMonth ?? current?.aiCreditsPerMonth ?? 0),
         maxAiQuestionsPerRequest: Number(patch.maxAiQuestionsPerRequest ?? current?.maxAiQuestionsPerRequest ?? 0),
@@ -466,6 +468,7 @@ function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUp
     const aiCredits = overview?.aiCredits || {
         monthlyQuota: currentSubscription?.aiCreditsPerMonth || 0,
         remainingCredits: currentSubscription?.remainingCredits || 0,
+        bonusCredits: currentSubscription?.bonusCredits || 0,
         usedCredits: currentSubscription?.usedCredits || 0,
         periodStart: currentSubscription?.periodStart || null,
         periodEnd: currentSubscription?.periodEnd || null,
@@ -478,7 +481,14 @@ function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUp
     };
     const quota = Number(aiCredits.monthlyQuota || 0);
     const remaining = Number(aiCredits.remainingCredits || 0);
-    const creditPercent = quota > 0 ? Math.min(100, Math.max(0, Math.round((remaining / quota) * 100))) : 0;
+    const bonusCredits = Number(aiCredits.bonusCredits || 0);
+    const visibleCapacity = Math.max(
+        quota + bonusCredits,
+        remaining + Number(aiCredits.usedCredits || 0),
+        remaining,
+        1
+    );
+    const creditPercent = Math.min(100, Math.max(0, Math.round((remaining / visibleCapacity) * 100)));
 
     return (
         <section className="billing-page">
@@ -529,7 +539,8 @@ function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUp
                                     <div className="billing-credit-card__head">
                                         <div>
                                             <span>AI Credits còn lại</span>
-                                            <strong>{formatNumber(remaining)} / {formatNumber(quota)}</strong>
+                                            <strong>{formatNumber(remaining)} credits</strong>
+                                            <small>{formatNumber(quota)} theo gói{bonusCredits > 0 ? ` · ${formatNumber(bonusCredits)} thưởng còn lại` : ''}</small>
                                         </div>
                                         <Sparkles size={22} />
                                     </div>
@@ -2428,7 +2439,6 @@ function QuizPanel() {
     const [editData, setEditData] = useState(null);
     const [wizardStep, setWizardStep] = useState(0);
     const [shareQuiz, setShareQuiz] = useState(null);
-    const [savingPracticeId, setSavingPracticeId] = useState(null);
 
     const loadData = useCallback(async (page = 1) => {
         setLoading(true);
@@ -2457,27 +2467,6 @@ function QuizPanel() {
             toast.success('Đã xóa bài thi.');
             loadData(pagination.page);
         } catch (e) { toast.error(e.message); }
-    };
-
-    const togglePracticeVisibility = async (quiz) => {
-        const isPublicPractice = quiz.quiz_type === 'practice' && quiz.access_type === 'public';
-        const confirmMessage = isPublicPractice
-            ? 'Gỡ quiz này khỏi thư viện ôn tập công khai?'
-            : 'Công khai quiz này vào thư viện ôn tập miễn phí?';
-        if (!window.confirm(confirmMessage)) return;
-
-        setSavingPracticeId(quiz.id);
-        try {
-            const res = isPublicPractice
-                ? await api.unpublishPracticeQuiz(quiz.id)
-                : await api.publishPracticeQuiz(quiz.id);
-            toast.success(res.message || (isPublicPractice ? 'Đã gỡ khỏi thư viện ôn tập.' : 'Đã công khai quiz ôn tập.'));
-            loadData(pagination.page);
-        } catch (e) {
-            toast.error(e.message);
-        } finally {
-            setSavingPracticeId(null);
-        }
     };
 
     return (
@@ -2514,7 +2503,7 @@ function QuizPanel() {
                             quizzes.map((q) => {
                                 const isPublicPractice = q.quiz_type === 'practice' && q.access_type === 'public';
                                 const isCodeQuiz = q.access_type === 'code';
-                                const practiceSaving = savingPracticeId === q.id;
+                                const communityStatus = q.community_status || 'none';
 
                                 return (
                                     <tr key={q.id}>
@@ -2522,7 +2511,11 @@ function QuizPanel() {
                                             <div className="teacher-quiz-title">{q.title}</div>
                                             <div className="teacher-quiz-category">Danh mục: {q.categoryName || 'Chưa phân loại'}</div>
                                             <div className="teacher-quiz-chips">
-                                                {isPublicPractice ? (
+                                                {communityStatus === 'pending' ? (
+                                                    <span className="teacher-quiz-chip is-pending">Đang chờ duyệt cộng đồng</span>
+                                                ) : communityStatus === 'rejected' ? (
+                                                    <span className="teacher-quiz-chip is-rejected">Cần chỉnh sửa</span>
+                                                ) : isPublicPractice ? (
                                                     <span className="teacher-quiz-chip is-practice">Ôn tập công khai</span>
                                                 ) : isCodeQuiz ? (
                                                     <span className="teacher-quiz-chip is-code">Thi bằng mã</span>
@@ -2556,15 +2549,6 @@ function QuizPanel() {
                                                 <button className="quiz-action quiz-action--primary" onClick={() => setShareQuiz(q)}>
                                                     <Share2 size={14} />
                                                     Mã
-                                                </button>
-                                                <button
-                                                    className={`quiz-action quiz-action--practice ${isPublicPractice ? 'is-active' : ''}`}
-                                                    onClick={() => togglePracticeVisibility(q)}
-                                                    disabled={practiceSaving}
-                                                    title={isPublicPractice ? 'Gỡ khỏi thư viện ôn tập' : 'Công khai vào thư viện ôn tập'}
-                                                >
-                                                    {practiceSaving ? <Loader2 className="teacher-spin" size={14} /> : isPublicPractice ? <Power size={14} /> : <Sparkles size={14} />}
-                                                    {isPublicPractice ? 'Tắt' : 'Công khai'}
                                                 </button>
                                                 <button className="quiz-action" onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}>
                                                     <Edit3 size={14} />
@@ -2610,6 +2594,245 @@ function QuizPanel() {
                 />
             )}
 
+        </div>
+    );
+}
+
+const contributionStatusMeta = {
+    none: { label: 'Chưa gửi', tone: 'neutral' },
+    pending: { label: 'Chờ Admin duyệt', tone: 'pending' },
+    approved: { label: 'Đang công khai', tone: 'approved' },
+    rejected: { label: 'Cần chỉnh sửa', tone: 'rejected' },
+    withdrawn: { label: 'Đã rút', tone: 'withdrawn' },
+};
+
+function CommunityContributionPanel() {
+    const [items, setItems] = useState([]);
+    const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, rejected: 0 });
+    const [minimumQuestions, setMinimumQuestions] = useState(3);
+    const [approvalRewardCredits, setApprovalRewardCredits] = useState(5);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [selectedQuiz, setSelectedQuiz] = useState(null);
+    const [submissionNote, setSubmissionNote] = useState('');
+    const [savingId, setSavingId] = useState(null);
+
+    const loadContributions = useCallback(async () => {
+        setLoading(true);
+        setError('');
+        try {
+            const result = await api.getCommunityContributions();
+            setItems(result.data || []);
+            setStats(result.stats || {});
+            setMinimumQuestions(Number(result.minimumQuestions || 3));
+            setApprovalRewardCredits(Number(result.approvalRewardCredits || 5));
+        } catch (loadError) {
+            setError(loadError.message || 'Không tải được danh sách quiz đóng góp.');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadContributions();
+    }, [loadContributions]);
+
+    const openSubmission = (quiz) => {
+        if (Number(quiz.questionCount || 0) < minimumQuestions) {
+            toast.error(`Quiz cần ít nhất ${minimumQuestions} câu hỏi trước khi gửi duyệt.`);
+            return;
+        }
+        setSelectedQuiz(quiz);
+        setSubmissionNote(quiz.submissionNote || '');
+    };
+
+    const submitContribution = async (event) => {
+        event.preventDefault();
+        if (!selectedQuiz) return;
+        setSavingId(selectedQuiz.id);
+        try {
+            const result = await api.submitCommunityContribution(selectedQuiz.id, submissionNote.trim());
+            toast.success(result.message || 'Đã gửi quiz cho Admin kiểm duyệt.');
+            setSelectedQuiz(null);
+            setSubmissionNote('');
+            await loadContributions();
+        } catch (submitError) {
+            toast.error(submitError.message);
+        } finally {
+            setSavingId(null);
+        }
+    };
+
+    const withdrawContribution = async (quiz) => {
+        const message = quiz.communityStatus === 'approved'
+            ? 'Gỡ quiz này khỏi thư viện cộng đồng? Học viên sẽ không còn thấy quiz trong mục Ôn tập.'
+            : 'Rút yêu cầu đóng góp quiz này?';
+        if (!window.confirm(message)) return;
+
+        setSavingId(quiz.id);
+        try {
+            const result = await api.withdrawCommunityContribution(quiz.id);
+            toast.success(result.message || 'Đã rút quiz khỏi luồng đóng góp.');
+            await loadContributions();
+        } catch (withdrawError) {
+            toast.error(withdrawError.message);
+        } finally {
+            setSavingId(null);
+        }
+    };
+
+    return (
+        <div className="teacher-community-view">
+            <div className="teacher-heading teacher-heading--community">
+                <div className="teacher-heading-text">
+                    <span className="teacher-community-kicker"><Globe2 size={15} /> Thư viện cộng đồng</span>
+                    <h2>Đóng góp quiz miễn phí</h2>
+                    <p>Chọn quiz chất lượng để gửi Admin kiểm duyệt. Quiz được duyệt lần đầu nhận thưởng và mở miễn phí cho cộng đồng.</p>
+                </div>
+                <button type="button" className="teacher-btn-secondary" onClick={loadContributions} disabled={loading}>
+                    <RotateCcw size={15} /> Làm mới
+                </button>
+            </div>
+
+            <div className="teacher-community-stats">
+                <div><span>Quiz của bạn</span><strong>{formatNumber(stats.total)}</strong></div>
+                <div><span>Chờ duyệt</span><strong>{formatNumber(stats.pending)}</strong></div>
+                <div><span>Đang công khai</span><strong>{formatNumber(stats.approved)}</strong></div>
+                <div><span>Cần chỉnh sửa</span><strong>{formatNumber(stats.rejected)}</strong></div>
+            </div>
+
+            <div className="teacher-community-guidelines">
+                <div className="teacher-community-guideline">
+                    <Check size={18} />
+                    <div>
+                        <strong>Tiêu chuẩn tối thiểu</strong>
+                        <span>Từ {minimumQuestions} câu hỏi, mỗi câu có ít nhất 2 lựa chọn và 1 đáp án đúng. Nội dung sửa sau khi duyệt sẽ tự động chuyển về chờ duyệt lại.</span>
+                    </div>
+                </div>
+                <div className="teacher-community-guideline teacher-community-guideline--reward">
+                    <Sparkles size={18} />
+                    <div>
+                        <strong>Thưởng {formatNumber(approvalRewardCredits)} AI Credits</strong>
+                        <span>Mỗi quiz được thưởng một lần ở lần duyệt đầu. Học viên xem kết quả và bảng xếp hạng ngay sau khi nộp bài.</span>
+                    </div>
+                </div>
+            </div>
+
+            <div className="qbank-table-container teacher-community-table-wrap">
+                <table className="qbank-table teacher-community-table">
+                    <thead>
+                        <tr>
+                            <th>Quiz đóng góp</th>
+                            <th>Nội dung</th>
+                            <th>Trạng thái duyệt</th>
+                            <th>Phản hồi Admin</th>
+                            <th>Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {loading ? (
+                            <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải danh sách đóng góp..." spinning /></td></tr>
+                        ) : error ? (
+                            <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
+                        ) : items.length === 0 ? (
+                            <tr><td colSpan="5"><TeacherState icon={Globe2} title="Chưa có quiz để đóng góp" description="Tạo quiz và thêm câu hỏi trong mục Quản lý bài thi trước." /></td></tr>
+                        ) : items.map((quiz) => {
+                            const status = quiz.communityStatus || 'none';
+                            const meta = contributionStatusMeta[status] || contributionStatusMeta.none;
+                            const isSaving = savingId === quiz.id;
+                            const canSubmit = ['none', 'rejected', 'withdrawn'].includes(status);
+                            return (
+                                <tr key={quiz.id}>
+                                    <td>
+                                        <div className="teacher-community-quiz">
+                                            <strong>{quiz.title}</strong>
+                                            <span>{quiz.categoryName || 'Chưa phân loại'} · {diffLabel[quiz.difficulty] || 'Trung bình'}</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div className="teacher-community-quality">
+                                            <strong>{formatNumber(quiz.questionCount)} câu</strong>
+                                            <span>{formatNumber(quiz.attemptCount)} lượt làm · {formatNumber(quiz.duration)} phút</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span className={`teacher-community-status teacher-community-status--${meta.tone}`}>{meta.label}</span>
+                                        {Number(quiz.rewardCredits || 0) > 0 && quiz.rewardGrantedAt && (
+                                            <small className="teacher-community-reward"><Sparkles size={12} /> +{formatNumber(quiz.rewardCredits)} AI Credits đã nhận</small>
+                                        )}
+                                        {quiz.submittedAt && <small className="teacher-community-date">{formatDateTime(quiz.submittedAt)}</small>}
+                                    </td>
+                                    <td>
+                                        <p className={`teacher-community-note ${quiz.adminNote ? 'has-note' : ''}`}>
+                                            {quiz.adminNote || (status === 'pending' ? 'Admin đang kiểm tra nội dung.' : 'Chưa có phản hồi.')}
+                                        </p>
+                                    </td>
+                                    <td>
+                                        <div className="teacher-community-actions">
+                                            {canSubmit && (
+                                                <button type="button" className="teacher-btn-primary" onClick={() => openSubmission(quiz)} disabled={isSaving}>
+                                                    <Send size={14} /> {status === 'rejected' ? 'Gửi duyệt lại' : 'Gửi duyệt'}
+                                                </button>
+                                            )}
+                                            {['pending', 'approved'].includes(status) && (
+                                                <button type="button" className="teacher-btn-secondary" onClick={() => withdrawContribution(quiz)} disabled={isSaving}>
+                                                    {isSaving ? <Loader2 className="teacher-spin" size={14} /> : <Power size={14} />}
+                                                    {status === 'approved' ? 'Gỡ công khai' : 'Rút yêu cầu'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+
+            {selectedQuiz && (
+                <div className="teacher-community-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setSelectedQuiz(null)}>
+                    <form className="teacher-community-modal" onSubmit={submitContribution}>
+                        <div className="teacher-community-modal__head">
+                            <div>
+                                <span>Gửi kiểm duyệt</span>
+                                <h3>{selectedQuiz.title}</h3>
+                            </div>
+                            <button type="button" onClick={() => setSelectedQuiz(null)} aria-label="Đóng"><X size={18} /></button>
+                        </div>
+                        <div className="teacher-community-modal__body">
+                            <div className="teacher-community-review-summary">
+                                <div><strong>{selectedQuiz.questionCount}</strong><span>Câu hỏi</span></div>
+                                <div><strong>{diffLabel[selectedQuiz.difficulty] || 'Trung bình'}</strong><span>Độ khó</span></div>
+                                <div><strong>{selectedQuiz.duration || 0}</strong><span>Phút</span></div>
+                            </div>
+                            <label>
+                                Lời nhắn cho Admin <span>(không bắt buộc)</span>
+                                <textarea
+                                    value={submissionNote}
+                                    onChange={(event) => setSubmissionNote(event.target.value.slice(0, 500))}
+                                    placeholder="Mô tả đối tượng học, chủ đề hoặc điểm thú vị của quiz..."
+                                    rows="4"
+                                />
+                                <small>{submissionNote.length}/500</small>
+                            </label>
+                            <p className="teacher-community-reward-policy">
+                                <Sparkles size={15} />
+                                {selectedQuiz.rewardGrantedAt
+                                    ? 'Quiz này đã nhận thưởng ở lần duyệt đầu; gửi duyệt lại không cộng thêm credits.'
+                                    : `Nếu được duyệt, bạn nhận một lần +${formatNumber(approvalRewardCredits)} AI Credits.`}
+                            </p>
+                            <p><AlertTriangle size={15} /> Trong thời gian chờ duyệt, quiz chưa xuất hiện trong thư viện công khai.</p>
+                        </div>
+                        <div className="teacher-community-modal__footer">
+                            <button type="button" className="teacher-btn-secondary" onClick={() => setSelectedQuiz(null)}>Hủy</button>
+                            <button type="submit" className="teacher-btn-primary" disabled={savingId === selectedQuiz.id}>
+                                {savingId === selectedQuiz.id ? <Loader2 className="teacher-spin" size={15} /> : <Send size={15} />}
+                                Gửi Admin duyệt
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
         </div>
     );
 }
@@ -3615,6 +3838,7 @@ export default function TeacherDashboard() {
                             />
                         )}
                         {activeTab === 'quizzes' && <QuizPanel />}
+                        {activeTab === 'contributions' && <CommunityContributionPanel />}
                         {activeTab === 'results' && <ReportPanel />}
                         {activeTab === 'billing' && (
                             <BillingPanel

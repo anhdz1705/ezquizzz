@@ -8,6 +8,7 @@ import { API_BASE_URL } from './apiConfig';
 const API_URL = `${API_BASE_URL}/auth`;
 const USER_KEY = 'quizUser';
 const TOKEN_KEY = 'quizz_token';
+let refreshRequest = null;
 
 // Lưu user và token vào localStorage
 function setSession(user, token) {
@@ -26,6 +27,7 @@ function clearSession() {
 async function fetchAPI(endpoint, data) {
     const response = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
             'Content-Type': 'application/json',
         },
@@ -66,7 +68,12 @@ export async function loginWithGoogle(credential) {
 /* ── Register (Student) ────────────────────────────── */
 
 export async function registerStudent(name, email, password) {
-    const data = await fetchAPI('/register', { name, email, password });
+    const data = await fetchAPI('/register', { name, email, password, role: 'student' });
+    return setSession(data.user, data.token);
+}
+
+export async function registerTeacher(name, email, password) {
+    const data = await fetchAPI('/register', { name, email, password, role: 'teacher' });
     return setSession(data.user, data.token);
 }
 
@@ -82,7 +89,34 @@ export async function resetPassword(token, newPassword) {
 
 /* ── Logout ─────────────────────────────────────────── */
 
+export function refreshSession() {
+    // React Strict Mode can mount providers twice in development. Sharing the
+    // in-flight request prevents a refresh-token rotation race between mounts.
+    if (!refreshRequest) {
+        refreshRequest = fetch(`${API_URL}/refresh`, {
+            method: 'POST',
+            credentials: 'include',
+        })
+            .then(async (response) => {
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(result.message || 'Phien dang nhap da het han');
+                }
+                return setSession(result.user, result.token);
+            })
+            .finally(() => {
+                refreshRequest = null;
+            });
+    }
+
+    return refreshRequest;
+}
+
 export function logout() {
+    fetch(`${API_URL}/logout`, {
+        method: 'POST',
+        credentials: 'include',
+    }).catch(() => {});
     clearSession();
 }
 
@@ -94,7 +128,7 @@ export function getCurrentUser() {
 
     try {
         return JSON.parse(data);
-    } catch (error) {
+    } catch {
         clearSession();
         return null;
     }

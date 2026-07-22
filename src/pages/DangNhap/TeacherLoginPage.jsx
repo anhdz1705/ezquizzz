@@ -8,7 +8,6 @@ export default function TeacherLoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [remember, setRemember] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
@@ -132,7 +131,7 @@ export default function TeacherLoginPage() {
                     </div>
 
                     <h1 style={{ fontSize: 28, fontWeight: 800, color: '#1a1a2e', margin: '0 0 6px', letterSpacing: '-0.02em' }}>Đăng nhập</h1>
-                    <p style={{ fontSize: 14, color: '#94a3b8', marginBottom: 28 }}>Sử dụng tài khoản được cấp bởi quản trị viên</p>
+                    <p style={{ fontSize: 14, color: '#94a3b8', marginBottom: 28 }}>Đăng nhập để tiếp tục không gian làm việc của bạn</p>
 
                     {/* Error */}
                     {error && (
@@ -173,11 +172,7 @@ export default function TeacherLoginPage() {
                             </div>
                         </div>
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                                <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ width: 16, height: 16, accentColor: '#059669', cursor: 'pointer' }} />
-                                <span style={{ fontSize: 13, color: '#64748b' }}>Ghi nhớ đăng nhập</span>
-                            </label>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 22 }}>
                             <Link to="/forgot-password" style={{ background: 'none', border: 'none', color: '#059669', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link>
                         </div>
 
@@ -193,7 +188,7 @@ export default function TeacherLoginPage() {
                         </button>
                     </form>
 
-                    {/* Register request */}
+                    {/* Direct teacher registration */}
                     <div style={{ borderTop: '1px solid #f1f5f9', margin: '24px 0 18px' }} />
                     <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b', marginBottom: 14 }}>Chưa có tài khoản giảng viên?</p>
                     <Link to="/teacher/register" style={{
@@ -204,7 +199,7 @@ export default function TeacherLoginPage() {
                         onMouseLeave={e => { e.currentTarget.style.borderColor = '#d1d5db'; e.currentTarget.style.background = '#fff'; }}
                     >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-                        <span style={{ fontSize: 14, fontWeight: 600, color: '#1a1a2e' }}>Yêu cầu cấp tài khoản Giảng viên</span>
+                        <span style={{ fontSize: 14, fontWeight: 600, color: '#1a1a2e' }}>Tạo tài khoản Giảng viên</span>
                     </Link>
                     <p style={{ textAlign: 'center', fontSize: 13, color: '#94a3b8', marginTop: 14 }}>
                         Bạn là sinh viên?{' '}

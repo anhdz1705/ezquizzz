@@ -1558,7 +1558,7 @@ exports.requestMoreInfo = async (req, res, next) => {
                 title: 'Hồ sơ giảng viên cần bổ sung thông tin',
                 message: note,
                 type: 'warning',
-                link: '/teacher-request/status',
+                link: '/teacher/login',
             });
         }
 

@@ -87,6 +87,21 @@ export function getPracticeQuizDetail(id) {
     return request(`/practice-quizzes/${id}`);
 }
 
+export function getCommunityQuizReviews(quizId, params) {
+    return request(`/practice-quizzes/${quizId}/reviews${buildQuery(params)}`);
+}
+
+export function saveCommunityQuizReview(quizId, review) {
+    return request(`/practice-quizzes/${quizId}/review`, {
+        method: 'PUT',
+        body: JSON.stringify(review),
+    });
+}
+
+export function deleteCommunityQuizReview(quizId) {
+    return request(`/practice-quizzes/${quizId}/review`, { method: 'DELETE' });
+}
+
 export function publicJoinLookup(code) {
     return publicRequest(`/join/${encodeURIComponent(code)}`);
 }

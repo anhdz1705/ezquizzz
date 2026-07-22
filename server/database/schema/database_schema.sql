@@ -12,12 +12,13 @@ CREATE TABLE users (
     id            INT AUTO_INCREMENT PRIMARY KEY,
     name          VARCHAR(255) NOT NULL,
     email         VARCHAR(255) NOT NULL UNIQUE,
-    password      VARCHAR(255) NOT NULL,
+    password      VARCHAR(255) DEFAULT NULL,
     role          ENUM('admin','teacher','student') NOT NULL DEFAULT 'student',
     status        ENUM('active','locked','inactive') NOT NULL DEFAULT 'active',
     avatar        VARCHAR(500) DEFAULT NULL,
     provider      ENUM('local','google') NOT NULL DEFAULT 'local',
     google_id     VARCHAR(100) DEFAULT NULL,
+    token_version INT NOT NULL DEFAULT 0,
     reset_token        VARCHAR(255) DEFAULT NULL,
     reset_token_expiry DATETIME DEFAULT NULL,
     last_login_at DATETIME DEFAULT NULL,
@@ -25,7 +26,8 @@ CREATE TABLE users (
     updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_users_email (email),
     INDEX idx_users_role (role),
-    INDEX idx_users_status (status)
+    INDEX idx_users_status (status),
+    UNIQUE KEY uq_users_google_id (google_id)
 ) ENGINE=InnoDB;
 
 -- 2. STUDENT_PROFILES
@@ -37,6 +39,26 @@ CREATE TABLE student_profiles (
     bio        TEXT DEFAULT NULL,
     join_date  DATE DEFAULT NULL,
     avatar_url VARCHAR(500) DEFAULT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 2A. AUTH SESSIONS
+CREATE TABLE auth_sessions (
+    id                 CHAR(36) PRIMARY KEY,
+    user_id            INT NOT NULL,
+    refresh_token_hash CHAR(64) NOT NULL,
+    token_version      INT NOT NULL DEFAULT 0,
+    user_agent         VARCHAR(255) DEFAULT NULL,
+    ip_address         VARCHAR(64) DEFAULT NULL,
+    expires_at         DATETIME NOT NULL,
+    revoked_at         DATETIME DEFAULT NULL,
+    last_used_at       DATETIME DEFAULT NULL,
+    created_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_auth_sessions_refresh_hash (refresh_token_hash),
+    INDEX idx_auth_sessions_user (user_id),
+    INDEX idx_auth_sessions_expires (expires_at),
+    INDEX idx_auth_sessions_revoked (revoked_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -233,15 +255,26 @@ CREATE TABLE quizzes (
     join_expires_at DATETIME DEFAULT NULL,
     access_type     VARCHAR(20) NOT NULL DEFAULT 'private',
     quiz_type       VARCHAR(20) NOT NULL DEFAULT 'exam',
+    community_status ENUM('none','pending','approved','rejected','withdrawn') NOT NULL DEFAULT 'none',
+    community_submission_note TEXT DEFAULT NULL,
+    community_admin_note TEXT DEFAULT NULL,
+    community_submitted_at DATETIME DEFAULT NULL,
+    community_reviewed_at DATETIME DEFAULT NULL,
+    community_reviewed_by INT DEFAULT NULL,
+    community_reward_credits INT NOT NULL DEFAULT 0,
+    community_reward_granted_at DATETIME DEFAULT NULL,
+    community_version INT NOT NULL DEFAULT 1,
     created_by      INT DEFAULT NULL,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_quiz_category (category_id),
     INDEX idx_quiz_status (status),
     INDEX idx_quiz_access (quiz_type, access_type, status),
+    INDEX idx_quiz_community_status (community_status, community_submitted_at),
     INDEX idx_quiz_created_by (created_by),
     FOREIGN KEY (category_id) REFERENCES quiz_categories(id) ON DELETE RESTRICT,
-    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (community_reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- 10. QUIZ_QUESTIONS (many-to-many)
@@ -296,6 +329,7 @@ CREATE TABLE quiz_attempts (
     id                 INT AUTO_INCREMENT PRIMARY KEY,
     user_id            INT NOT NULL,
     quiz_id            INT NOT NULL,
+    quiz_version       INT NOT NULL DEFAULT 1,
     started_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     submitted_at       DATETIME DEFAULT NULL,
     score              DECIMAL(5,2) DEFAULT NULL COMMENT '0-100 %',
@@ -308,8 +342,76 @@ CREATE TABLE quiz_attempts (
     INDEX idx_qa_quiz (quiz_id),
     INDEX idx_qa_status (status),
     INDEX idx_qa_user_quiz (user_id, quiz_id),
+    INDEX idx_qa_quiz_version_status (quiz_id, quiz_version, status),
+    INDEX idx_qa_quiz_user_version (quiz_id, user_id, quiz_version),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 13A. ATTEMPT_QUESTION_SNAPSHOTS
+CREATE TABLE attempt_question_snapshots (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    attempt_id     INT NOT NULL,
+    question_id    INT NOT NULL,
+    question_order INT NOT NULL DEFAULT 0,
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_attempt_snapshot_question (attempt_id, question_id),
+    INDEX idx_attempt_snapshot_order (attempt_id, question_order),
+    INDEX idx_attempt_snapshot_question (question_id),
+    FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE,
+    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 13B. ATTEMPT_OPTION_SNAPSHOTS
+CREATE TABLE attempt_option_snapshots (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    attempt_id   INT NOT NULL,
+    question_id  INT NOT NULL,
+    option_id    INT NOT NULL,
+    is_correct   BOOLEAN NOT NULL DEFAULT FALSE,
+    option_order TINYINT NOT NULL DEFAULT 0,
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_attempt_option_snapshot (attempt_id, option_id),
+    INDEX idx_attempt_option_snapshot_question (attempt_id, question_id),
+    INDEX idx_attempt_option_snapshot_option (option_id),
+    FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE,
+    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 13C. COMMUNITY QUIZ REVIEWS
+CREATE TABLE community_quiz_reviews (
+    id                  INT AUTO_INCREMENT PRIMARY KEY,
+    quiz_id             INT NOT NULL,
+    student_id          INT NOT NULL,
+    quiz_version        INT NOT NULL,
+    verified_attempt_id INT DEFAULT NULL,
+    rating              TINYINT UNSIGNED NOT NULL,
+    comment             VARCHAR(1000) DEFAULT NULL,
+    status              ENUM('visible','hidden') NOT NULL DEFAULT 'visible',
+    created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_community_review_student_version (quiz_id, student_id, quiz_version),
+    INDEX idx_community_reviews_quiz_version (quiz_id, quiz_version, status, updated_at),
+    INDEX idx_community_reviews_student (student_id, updated_at),
+    CONSTRAINT chk_community_review_rating CHECK (rating BETWEEN 1 AND 5),
+    FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (verified_attempt_id) REFERENCES quiz_attempts(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- 13D. POPULAR COMMUNITY QUIZ VERSION SNAPSHOTS
+CREATE TABLE quiz_versions (
+    id                       INT AUTO_INCREMENT PRIMARY KEY,
+    quiz_id                  INT NOT NULL,
+    version_number           INT NOT NULL,
+    snapshot                 JSON NOT NULL,
+    review_count_at_snapshot INT NOT NULL DEFAULT 0,
+    created_by               INT DEFAULT NULL,
+    created_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_quiz_version (quiz_id, version_number),
+    INDEX idx_quiz_versions_created (quiz_id, created_at),
+    FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- 14. ATTEMPT_ANSWERS

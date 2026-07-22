@@ -24,17 +24,21 @@ CREATE TABLE IF NOT EXISTS subscription_plans (
 
 INSERT INTO subscription_plans
     (code, name, description, price_monthly, ai_credits_per_month, max_ai_questions_per_request,
+     max_quizzes, max_questions, max_public_practice_quizzes,
      can_export_reports, can_use_advanced_anticheat, can_manage_organization, is_active)
 VALUES
-    ('free', 'Free', 'Gói mặc định miễn phí cho giảng viên mới bắt đầu với AI credits cơ bản.', 0, 10, 5, FALSE, FALSE, FALSE, TRUE),
-    ('teacher_pro', 'Teacher Pro', 'Gói nâng cao cho giảng viên cần sinh nhiều câu hỏi AI hơn mỗi tháng.', 120000, 300, 20, TRUE, FALSE, FALSE, TRUE),
-    ('organization', 'Organization', 'Gói dành cho tổ chức, trung tâm và nhóm giảng viên quy mô lớn.', 400000, 2000, 50, TRUE, TRUE, TRUE, TRUE)
+    ('free', 'Free', 'Gói mặc định miễn phí cho giảng viên mới bắt đầu với AI credits cơ bản.', 0, 10, 5, 10, 100, 3, FALSE, FALSE, FALSE, TRUE),
+    ('teacher_pro', 'Teacher Pro', 'Gói nâng cao cho giảng viên cần sinh nhiều câu hỏi AI hơn mỗi tháng.', 120000, 300, 20, 100, 1000, 20, TRUE, FALSE, FALSE, TRUE),
+    ('organization', 'Organization', 'Gói dành cho tổ chức, trung tâm và nhóm giảng viên quy mô lớn.', 400000, 2000, 50, NULL, NULL, NULL, TRUE, TRUE, TRUE, TRUE)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     description = VALUES(description),
     price_monthly = VALUES(price_monthly),
     ai_credits_per_month = VALUES(ai_credits_per_month),
     max_ai_questions_per_request = VALUES(max_ai_questions_per_request),
+    max_quizzes = VALUES(max_quizzes),
+    max_questions = VALUES(max_questions),
+    max_public_practice_quizzes = VALUES(max_public_practice_quizzes),
     can_export_reports = VALUES(can_export_reports),
     can_use_advanced_anticheat = VALUES(can_use_advanced_anticheat),
     can_manage_organization = VALUES(can_manage_organization),
@@ -61,6 +65,7 @@ CREATE TABLE IF NOT EXISTS ai_credit_balances (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL UNIQUE,
     monthly_quota INT NOT NULL,
+    bonus_credits INT NOT NULL DEFAULT 0,
     remaining_credits INT NOT NULL,
     used_credits INT NOT NULL DEFAULT 0,
     period_start DATETIME NOT NULL,
@@ -71,6 +76,9 @@ CREATE TABLE IF NOT EXISTS ai_credit_balances (
     INDEX idx_ai_credit_period (period_start, period_end),
     CONSTRAINT fk_ai_credit_balances_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE ai_credit_balances
+    ADD COLUMN IF NOT EXISTS bonus_credits INT NOT NULL DEFAULT 0 AFTER monthly_quota;
 
 CREATE TABLE IF NOT EXISTS ai_credit_transactions (
     id INT AUTO_INCREMENT PRIMARY KEY,

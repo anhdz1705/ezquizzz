@@ -153,6 +153,7 @@ exports.getBillingOverview = async (req, res, next) => {
                         p.name AS plan_name,
                         p.price_monthly,
                         b.monthly_quota,
+                        b.bonus_credits,
                         b.remaining_credits,
                         b.used_credits,
                         b.period_start,
@@ -198,6 +199,7 @@ exports.getBillingOverview = async (req, res, next) => {
                 aiCredits: {
                     monthlyQuota,
                     remainingCredits,
+                    bonusCredits: toNumber(row.bonus_credits),
                     usedCredits,
                     periodStart: toIso(row.period_start),
                     periodEnd: toIso(row.period_end),

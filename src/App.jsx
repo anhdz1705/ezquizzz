@@ -22,7 +22,6 @@ import AdminLoginPage from './pages/DangNhap/AdminLoginPage';
 // Đăng ký
 import RegisterPage from './pages/DangKy/RegisterPage';
 import TeacherRegisterPage from './pages/DangKy/TeacherRegisterPage';
-import TeacherRequestStatusPage from './pages/DangKy/TeacherRequestStatusPage';
 // Quên mật khẩu
 import ForgotPasswordPage from './pages/QuenMatKhau/ForgotPasswordPage';
 import ResetPasswordPage from './pages/QuenMatKhau/ResetPasswordPage';
@@ -35,7 +34,6 @@ import ProfilePage from './pages/HocVien/ProfilePage';
 import JoinQuizPage from './pages/HocVien/JoinQuizPage';
 // Admin
 import AdminDashboard from './pages/Admin/AdminDashboard';
-import AdminTeacherRequests from './pages/Admin/AdminTeacherRequests';
 
 const TeacherDashboard = lazy(() => import('./pages/GiangVien/TeacherDashboard'));
 const TeacherPaymentResult = lazy(() => import('./pages/GiangVien/TeacherPaymentResult'));
@@ -156,8 +154,7 @@ function AppRoutes() {
 
       {/* Đăng ký */}
       <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
-      <Route path="/teacher/register" element={<TeacherRegisterPage />} />
-      <Route path="/teacher-request/status" element={<TeacherRequestStatusPage />} />
+      <Route path="/teacher/register" element={<GuestRoute><TeacherRegisterPage /></GuestRoute>} />
 
       {/* Quên mật khẩu */}
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -177,8 +174,8 @@ function AppRoutes() {
 
       {/* Admin */}
       <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-      <Route path="/admin/institutions" element={<AdminRoute><AdminDashboard initialTab="institutions" /></AdminRoute>} />
-      <Route path="/admin/teacher-requests" element={<AdminRoute><AdminTeacherRequests /></AdminRoute>} />
+      <Route path="/admin/institutions" element={<Navigate to="/admin/dashboard" replace />} />
+      <Route path="/admin/teacher-requests" element={<Navigate to="/admin/dashboard" replace />} />
 
       {/* Catch-all */}
       <Route path="*" element={<NotFoundRedirect />} />

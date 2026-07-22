@@ -7,7 +7,6 @@ import {
     Clock3,
     Eye,
     Flame,
-    FilePlus2,
     GraduationCap,
     History,
     Inbox,
@@ -45,7 +44,6 @@ const tabs = [
     { id: 'overview', label: 'Tổng quan', hint: 'Nhập mã và tiếp tục bài', icon: KeyRound },
     { id: 'quizzes', label: 'Bài kiểm tra', hint: 'Bài đã tham gia', icon: BookOpen },
     { id: 'practice', label: 'Ôn tập', hint: 'Quiz công khai', icon: LibraryBig },
-    { id: 'contribute', label: 'Đóng góp', hint: 'Sắp ra mắt', icon: FilePlus2 },
     { id: 'history', label: 'Lịch sử', hint: 'Kết quả đã nộp', icon: History },
     { id: 'profile', label: 'Hồ sơ', hint: 'Tài khoản cá nhân', icon: UserRound },
 ];
@@ -66,6 +64,7 @@ const difficultyFilters = [
 const practiceSortFilters = [
     { value: 'newest', label: 'Mới nhất' },
     { value: 'popular', label: 'Nhiều lượt làm' },
+    { value: 'rating', label: 'Đánh giá cao' },
     { value: 'title', label: 'Tên A-Z' },
 ];
 
@@ -150,13 +149,6 @@ const studentPasswordSchema = Joi.object({
 function safeNumber(value, fallback = 0) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function formatDate(value) {
-    if (!value) return 'Chưa có dữ liệu';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return 'Chưa có dữ liệu';
-    return date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 function normalizeCode(value = '') {
@@ -630,7 +622,8 @@ function PracticePanel({ data, categories, filters, setFilters, loading, onStart
                         const questions = safeNumber(quiz.totalQuestions ?? quiz.questions);
                         const duration = safeNumber(quiz.durationMinutes ?? quiz.duration);
                         const attempts = safeNumber(quiz.attemptCount ?? quiz.participants);
-                        const averageScore = quiz.averageScore === null || quiz.averageScore === undefined ? null : safeNumber(quiz.averageScore);
+                        const rating = safeNumber(quiz.rating);
+                        const reviewCount = safeNumber(quiz.reviewCount);
 
                         return (
                             <article className="student-practice-card" key={quiz.id}>
@@ -654,7 +647,10 @@ function PracticePanel({ data, categories, filters, setFilters, loading, onStart
                                 </div>
                                 <div className="student-practice-foot">
                                     <span><Users size={14} /> {quiz.teacherName || 'Cộng đồng'}</span>
-                                    <span><Star size={14} /> {averageScore === null ? '-' : `${averageScore}%`}</span>
+                                    <span>
+                                        <Star size={14} fill={reviewCount ? 'currentColor' : 'none'} />
+                                        {reviewCount ? `${rating.toFixed(1)} (${reviewCount})` : 'Chưa có đánh giá'}
+                                    </span>
                                 </div>
                                 <div className="student-practice-actions">
                                     <button type="button" className="student-practice-secondary" onClick={() => onOpenDetail(quiz)}>
@@ -688,6 +684,10 @@ function PracticeDetailModal({ quiz, loading, onClose, onStartQuiz }) {
     const duration = safeNumber(quiz.durationMinutes ?? quiz.duration);
     const attempts = safeNumber(quiz.attemptCount ?? quiz.participants);
     const averageScore = quiz.averageScore === null || quiz.averageScore === undefined ? null : safeNumber(quiz.averageScore);
+    const feedback = quiz.communityFeedback;
+    const reviewSummary = feedback?.summary || {};
+    const reviewCount = safeNumber(reviewSummary.reviewCount ?? quiz.reviewCount);
+    const rating = safeNumber(reviewSummary.averageRating ?? quiz.rating);
 
     return (
         <div className="student-confirm-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -711,6 +711,29 @@ function PracticeDetailModal({ quiz, loading, onClose, onStartQuiz }) {
                     <div><strong>{averageScore === null ? '-' : `${averageScore}%`}</strong><span>Điểm TB</span></div>
                     <div><strong>{quiz.teacherName || 'Cộng đồng'}</strong><span>Nguồn</span></div>
                 </div>
+                <section className="student-practice-review-block">
+                    <div className="student-practice-review-head">
+                        <div>
+                            <Star size={18} fill={reviewCount ? 'currentColor' : 'none'} />
+                            <strong>{reviewCount ? rating.toFixed(1) : '-'}</strong>
+                            <span>{reviewCount} đánh giá đã xác thực</span>
+                        </div>
+                        <span>{feedback?.versionLabel || quiz.versionLabel || 'v1'}</span>
+                    </div>
+                    {feedback?.reviews?.length ? (
+                        <div className="student-practice-review-list">
+                            {feedback.reviews.map((review) => (
+                                <div key={review.id}>
+                                    <strong>{review.studentName}</strong>
+                                    <span><Star size={12} fill="currentColor" /> {review.rating}/5</span>
+                                    <p>{review.comment || 'Học viên chỉ để lại đánh giá sao.'}</p>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="student-practice-review-empty">Chưa có nhận xét cho phiên bản này.</p>
+                    )}
+                </section>
                 {loading && (
                     <div className="student-practice-modal__loading">
                         <Loader2 className="student-spin" size={16} />
@@ -724,32 +747,6 @@ function PracticeDetailModal({ quiz, loading, onClose, onStartQuiz }) {
                         Làm quiz
                     </button>
                 </div>
-            </section>
-        </div>
-    );
-}
-
-function ContributionPanel() {
-    return (
-        <div className="student-view">
-            <header className="student-page-head">
-                <div>
-                    <h1>Đóng góp quiz</h1>
-                    <p>Định hướng cộng đồng ôn tập, có kiểm duyệt trước khi công khai.</p>
-                </div>
-            </header>
-            <section className="student-contribution">
-                <div>
-                    <span className="student-kicker">Sắp ra mắt</span>
-                    <h2>Đóng góp quiz cho cộng đồng</h2>
-                    <p>Người học có thể tạo bộ câu hỏi ôn tập, gửi duyệt và chỉ được công khai sau khi admin phê duyệt.</p>
-                </div>
-                <div className="student-contribution__steps">
-                    <div><strong>1</strong><span>Tạo bản nháp quiz</span></div>
-                    <div><strong>2</strong><span>Gửi admin kiểm duyệt</span></div>
-                    <div><strong>3</strong><span>Công khai sau khi được duyệt</span></div>
-                </div>
-                <button type="button" disabled>Sắp ra mắt</button>
             </section>
         </div>
     );
@@ -843,12 +840,6 @@ function ProfilePanel({ user, profile, onProfileUpdated }) {
             bio: profileSource.bio || '',
         });
     }, [profileSource.bio, profileSource.email, profileSource.major, profileSource.name, profileSource.phone, profileSource.school, user?.email, user?.name]);
-
-    useEffect(() => {
-        if (profileSource.isDefaultPassword) {
-            setPasswordForm((current) => ({ ...current, currentPassword: '12345678' }));
-        }
-    }, [profileSource.isDefaultPassword]);
 
     useEffect(() => () => {
         if (avatarPreview) URL.revokeObjectURL(avatarPreview);
@@ -963,7 +954,7 @@ function ProfilePanel({ user, profile, onProfileUpdated }) {
                 newPassword: value.newPassword,
             });
             toast.success(result.message || 'Đổi mật khẩu thành công.');
-            setPasswordForm({ currentPassword: profileSource.isDefaultPassword ? '12345678' : '', newPassword: '', confirmPassword: '' });
+            setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
             onProfileUpdated?.(result.profile);
         } catch (error) {
             toast.error(error.message);
@@ -1034,67 +1025,77 @@ function ProfilePanel({ user, profile, onProfileUpdated }) {
                         </div>
                         <button type="submit" disabled={savingProfile}>{savingProfile ? 'Đang lưu...' : 'Cập nhật hồ sơ'}</button>
                     </form>
-                    <form className="student-form-card" onSubmit={handlePasswordSubmit}>
-                        <div className="student-form-head">
-                            <span className="student-kicker">Bảo mật</span>
-                            <h2>{profileSource.isDefaultPassword ? 'Thiết lập mật khẩu mới' : 'Đổi mật khẩu'}</h2>
-                        </div>
-                        {profileSource.isDefaultPassword && (
+                    {profileSource.provider === 'google' ? (
+                        <div className="student-form-card">
+                            <div className="student-form-head">
+                                <span className="student-kicker">Bảo mật</span>
+                                <h2>Thiết lập mật khẩu</h2>
+                            </div>
                             <div className="student-inline-note">
                                 <ShieldCheck size={16} />
-                                Tài khoản đang dùng mật khẩu mặc định. Hãy đổi mật khẩu để bảo vệ tài khoản.
+                                <span>
+                                    Tài khoản Google chỉ có thể thiết lập mật khẩu qua liên kết một lần gửi đến email.
+                                    {' '}
+                                    <Link to="/forgot-password">Gửi liên kết thiết lập mật khẩu</Link>
+                                </span>
                             </div>
-                        )}
-                        <div className="student-form-grid">
-                            <label className="student-form-field--full">
-                                Mật khẩu hiện tại
-                                <input
-                                    name="currentPassword"
-                                    type="password"
-                                    value={passwordForm.currentPassword}
-                                    onChange={handlePasswordChange}
-                                    placeholder={profileSource.isDefaultPassword ? 'Sử dụng mật khẩu mặc định' : 'Nhập để xác thực đổi mật khẩu...'}
-                                    disabled={profileSource.isDefaultPassword}
-                                />
-                            </label>
-                            <label>
-                                Mật khẩu mới
-                                <input
-                                    name="newPassword"
-                                    type="password"
-                                    value={passwordForm.newPassword}
-                                    onChange={handlePasswordChange}
-                                    placeholder="Nhập mật khẩu mới..."
-                                />
-                            </label>
-                            <label>
-                                Xác nhận mật khẩu
-                                <input
-                                    name="confirmPassword"
-                                    type="password"
-                                    value={passwordForm.confirmPassword}
-                                    onChange={handlePasswordChange}
-                                    placeholder="Nhập lại mật khẩu mới..."
-                                />
-                            </label>
                         </div>
-                        {passwordForm.newPassword && (
-                            <div className={`student-password-strength student-password-strength--${passwordStrength.score}`}>
-                                <div className="student-password-strength__head">
-                                    <strong style={{ color: passwordStrength.color }}>{passwordStrength.label}</strong>
-                                </div>
-                                <div className="student-password-strength__bars">
-                                    {[1, 2, 3, 4, 5].map((level) => (
-                                        <span
-                                            key={level}
-                                            style={{ background: level <= passwordStrength.score ? passwordStrength.color : '#e2e8f0' }}
-                                        />
-                                    ))}
-                                </div>
+                    ) : (
+                        <form className="student-form-card" onSubmit={handlePasswordSubmit}>
+                            <div className="student-form-head">
+                                <span className="student-kicker">Bảo mật</span>
+                                <h2>Đổi mật khẩu</h2>
                             </div>
-                        )}
-                        <button type="submit">Đổi mật khẩu</button>
-                    </form>
+                            <div className="student-form-grid">
+                                <label className="student-form-field--full">
+                                    Mật khẩu hiện tại
+                                    <input
+                                        name="currentPassword"
+                                        type="password"
+                                        value={passwordForm.currentPassword}
+                                        onChange={handlePasswordChange}
+                                        placeholder="Nhập để xác thực đổi mật khẩu..."
+                                    />
+                                </label>
+                                <label>
+                                    Mật khẩu mới
+                                    <input
+                                        name="newPassword"
+                                        type="password"
+                                        value={passwordForm.newPassword}
+                                        onChange={handlePasswordChange}
+                                        placeholder="Nhập mật khẩu mới..."
+                                    />
+                                </label>
+                                <label>
+                                    Xác nhận mật khẩu
+                                    <input
+                                        name="confirmPassword"
+                                        type="password"
+                                        value={passwordForm.confirmPassword}
+                                        onChange={handlePasswordChange}
+                                        placeholder="Nhập lại mật khẩu mới..."
+                                    />
+                                </label>
+                            </div>
+                            {passwordForm.newPassword && (
+                                <div className={`student-password-strength student-password-strength--${passwordStrength.score}`}>
+                                    <div className="student-password-strength__head">
+                                        <strong style={{ color: passwordStrength.color }}>{passwordStrength.label}</strong>
+                                    </div>
+                                    <div className="student-password-strength__bars">
+                                        {[1, 2, 3, 4, 5].map((level) => (
+                                            <span
+                                                key={level}
+                                                style={{ background: level <= passwordStrength.score ? passwordStrength.color : '#e2e8f0' }}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            <button type="submit">Đổi mật khẩu</button>
+                        </form>
+                    )}
                 </div>
             </div>
         </div>
@@ -1162,12 +1163,6 @@ export default function DashboardPage() {
                 if (ignore) return;
                 setSummary(summaryData);
                 setHistory(historyData);
-                if (summaryData?.profile?.isDefaultPassword) {
-                    toast.warning('Tài khoản của bạn đang dùng mật khẩu mặc định. Hãy đổi mật khẩu trong tab Hồ sơ.', {
-                        autoClose: 8000,
-                        position: 'top-center',
-                    });
-                }
             })
             .catch((error) => console.error('Không thể tải tổng quan học viên:', error));
         loadMyQuizzes();
@@ -1282,8 +1277,6 @@ export default function DashboardPage() {
                         pagination={practiceResponse.pagination}
                     />
                 );
-            case 'contribute':
-                return <ContributionPanel />;
             case 'history':
                 return <HistoryPanel history={history} navigate={navigate} />;
             case 'profile':

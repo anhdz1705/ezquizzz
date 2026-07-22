@@ -45,8 +45,15 @@ function mapSubscription(row = {}) {
         priceMonthly: plan.priceMonthly,
         aiCreditsPerMonth: plan.aiCreditsPerMonth,
         remainingCredits: Number(row.remaining_credits || 0),
+        bonusCredits: Number(row.bonus_credits || 0),
         usedCredits: Number(row.used_credits || 0),
         maxAiQuestionsPerRequest: plan.maxAiQuestionsPerRequest,
+        maxQuizzes: plan.maxQuizzes,
+        maxQuestions: plan.maxQuestions,
+        maxPublicPracticeQuizzes: plan.maxPublicPracticeQuizzes,
+        canExportReports: plan.canExportReports,
+        canUseAdvancedAnticheat: plan.canUseAdvancedAnticheat,
+        canManageOrganization: plan.canManageOrganization,
         periodStart: toIso(row.period_start),
         periodEnd: toIso(row.period_end),
         status: row.subscription_status || row.status || 'active',
@@ -58,9 +65,16 @@ function summarizeSubscription(subscription = {}) {
         planCode: subscription.planCode,
         planName: subscription.planName,
         remainingCredits: Number(subscription.remainingCredits || 0),
+        bonusCredits: Number(subscription.bonusCredits || 0),
         usedCredits: Number(subscription.usedCredits || 0),
         aiCreditsPerMonth: Number(subscription.aiCreditsPerMonth || 0),
         maxAiQuestionsPerRequest: Number(subscription.maxAiQuestionsPerRequest || 0),
+        maxQuizzes: subscription.maxQuizzes ?? null,
+        maxQuestions: subscription.maxQuestions ?? null,
+        maxPublicPracticeQuizzes: subscription.maxPublicPracticeQuizzes ?? null,
+        canExportReports: Boolean(subscription.canExportReports),
+        canUseAdvancedAnticheat: Boolean(subscription.canUseAdvancedAnticheat),
+        canManageOrganization: Boolean(subscription.canManageOrganization),
     };
 }
 
@@ -149,13 +163,23 @@ async function grantMonthlyCredits(userId, planId, options = {}) {
              VALUES (?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
              ON DUPLICATE KEY UPDATE
                  monthly_quota = VALUES(monthly_quota),
-                 remaining_credits = VALUES(remaining_credits),
+                 remaining_credits = VALUES(remaining_credits) + bonus_credits,
                  used_credits = 0,
                  period_start = VALUES(period_start),
                  period_end = VALUES(period_end),
                  last_reset_at = CURRENT_TIMESTAMP`,
             [userId, quota, quota, start, end]
         );
+
+        const [balanceRows] = await connection.query(
+            `SELECT remaining_credits, bonus_credits
+             FROM ai_credit_balances
+             WHERE user_id = ?
+             LIMIT 1`,
+            [userId]
+        );
+        const balanceAfter = Number(balanceRows[0]?.remaining_credits || quota);
+        const bonusCredits = Number(balanceRows[0]?.bonus_credits || 0);
 
         await connection.query(
             `INSERT INTO ai_credit_transactions
@@ -164,7 +188,7 @@ async function grantMonthlyCredits(userId, planId, options = {}) {
             [
                 userId,
                 quota,
-                quota,
+                balanceAfter,
                 options.reason || `Cấp AI Credits tháng cho gói ${plan.name}`,
                 options.referenceType || 'subscription_plan',
                 options.referenceId || plan.id,
@@ -175,7 +199,8 @@ async function grantMonthlyCredits(userId, planId, options = {}) {
         if (shouldManageTransaction) await connection.commit();
         return {
             monthlyQuota: quota,
-            remainingCredits: quota,
+            remainingCredits: balanceAfter,
+            bonusCredits,
             usedCredits: 0,
             periodStart: toIso(start),
             periodEnd: toIso(end),
@@ -214,11 +239,13 @@ async function ensureBalanceForPlan(userId, plan, connection = db) {
     }
 }
 
-async function ensureTeacherHasSubscription(userId) {
-    const connection = await db.getConnection();
+async function ensureTeacherHasSubscription(userId, options = {}) {
+    const externalConnection = options.connection;
+    const connection = externalConnection || await db.getConnection();
+    const shouldManageTransaction = !externalConnection;
 
     try {
-        await connection.beginTransaction();
+        if (shouldManageTransaction) await connection.beginTransaction();
         await assertTeacher(userId, connection);
 
         let subscription = await getActiveSubscriptionRow(userId, connection);
@@ -244,13 +271,13 @@ async function ensureTeacherHasSubscription(userId) {
         }
 
         await ensureBalanceForPlan(userId, subscription, connection);
-        await connection.commit();
+        if (shouldManageTransaction) await connection.commit();
         return subscription;
     } catch (error) {
-        await connection.rollback();
+        if (shouldManageTransaction) await connection.rollback();
         throw error;
     } finally {
-        connection.release();
+        if (shouldManageTransaction) connection.release();
     }
 }
 
@@ -261,6 +288,7 @@ async function getTeacherSubscription(userId) {
         `SELECT us.status AS subscription_status,
                 p.*,
                 b.monthly_quota,
+                b.bonus_credits,
                 b.remaining_credits,
                 b.used_credits,
                 b.period_start,
@@ -280,6 +308,26 @@ async function getTeacherSubscription(userId) {
     }
 
     return mapSubscription(rows[0]);
+}
+
+async function getTeacherEntitlements(userId, options = {}) {
+    const subscription = await ensureTeacherHasSubscription(userId, options);
+    return {
+        planCode: subscription.code,
+        planName: subscription.name,
+        maxQuizzes: subscription.max_quizzes === null || subscription.max_quizzes === undefined
+            ? null
+            : Number(subscription.max_quizzes),
+        maxQuestions: subscription.max_questions === null || subscription.max_questions === undefined
+            ? null
+            : Number(subscription.max_questions),
+        maxPublicPracticeQuizzes: subscription.max_public_practice_quizzes === null || subscription.max_public_practice_quizzes === undefined
+            ? null
+            : Number(subscription.max_public_practice_quizzes),
+        canExportReports: Boolean(subscription.can_export_reports),
+        canUseAdvancedAnticheat: Boolean(subscription.can_use_advanced_anticheat),
+        canManageOrganization: Boolean(subscription.can_manage_organization),
+    };
 }
 
 async function getSubscriptionPlans() {
@@ -324,6 +372,105 @@ async function checkAiCreditAvailability(userId, requestedQuestionCount) {
         ok: true,
         subscription,
     };
+}
+
+async function grantBonusCredits(userId, amount, referenceInfo = {}, options = {}) {
+    const creditAmount = Math.max(0, Number(amount) || 0);
+    const referenceType = String(referenceInfo.referenceType || '').trim();
+    const referenceId = Number(referenceInfo.referenceId);
+    if (!Number.isInteger(creditAmount) || creditAmount <= 0) {
+        const error = new Error('Số AI Credits thưởng không hợp lệ.');
+        error.statusCode = 400;
+        throw error;
+    }
+    if (!referenceType || !Number.isInteger(referenceId) || referenceId <= 0) {
+        const error = new Error('Thiếu mã tham chiếu duy nhất cho giao dịch thưởng AI Credits.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const externalConnection = options.connection;
+    const connection = externalConnection || await db.getConnection();
+    const shouldManageTransaction = !externalConnection;
+
+    try {
+        if (shouldManageTransaction) await connection.beginTransaction();
+        await ensureTeacherHasSubscription(userId, { connection });
+
+        const [balanceRows] = await connection.query(
+            `SELECT remaining_credits, bonus_credits
+             FROM ai_credit_balances
+             WHERE user_id = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [userId]
+        );
+        if (!balanceRows.length) {
+            const error = new Error('Không tìm thấy số dư AI Credits của Giảng viên.');
+            error.statusCode = 500;
+            throw error;
+        }
+
+        const [existingRows] = await connection.query(
+            `SELECT id, amount, balance_after
+             FROM ai_credit_transactions
+             WHERE user_id = ?
+               AND type = 'grant'
+               AND reference_type = ?
+               AND reference_id = ?
+             LIMIT 1`,
+            [userId, referenceType, referenceId]
+        );
+        if (existingRows.length) {
+            if (shouldManageTransaction) await connection.commit();
+            return {
+                granted: false,
+                amount: Number(existingRows[0].amount || 0),
+                remaining: Number(balanceRows[0].remaining_credits || 0),
+                bonusCredits: Number(balanceRows[0].bonus_credits || 0),
+                transactionId: existingRows[0].id,
+            };
+        }
+
+        const balanceAfter = Number(balanceRows[0].remaining_credits || 0) + creditAmount;
+        const bonusAfter = Number(balanceRows[0].bonus_credits || 0) + creditAmount;
+        await connection.query(
+            `UPDATE ai_credit_balances
+             SET remaining_credits = ?,
+                 bonus_credits = ?,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = ?`,
+            [balanceAfter, bonusAfter, userId]
+        );
+        const [transactionResult] = await connection.query(
+            `INSERT INTO ai_credit_transactions
+                 (user_id, type, amount, balance_after, reason, reference_type, reference_id, metadata)
+             VALUES (?, 'grant', ?, ?, ?, ?, ?, ?)`,
+            [
+                userId,
+                creditAmount,
+                balanceAfter,
+                referenceInfo.reason || 'Thưởng đóng góp quiz cộng đồng',
+                referenceType,
+                referenceId,
+                JSON.stringify(referenceInfo.metadata || {}),
+            ]
+        );
+
+        if (shouldManageTransaction) await connection.commit();
+        return {
+            granted: true,
+            amount: creditAmount,
+            remaining: balanceAfter,
+            bonusCredits: bonusAfter,
+            transactionId: transactionResult.insertId,
+        };
+    } catch (error) {
+        if (shouldManageTransaction) await connection.rollback();
+        throw error;
+    } finally {
+        if (shouldManageTransaction) connection.release();
+    }
 }
 
 async function consumeAiCredits(userId, amount, referenceInfo = {}) {
@@ -374,6 +521,7 @@ async function consumeAiCredits(userId, amount, referenceInfo = {}) {
                     planCode: balance.plan_code,
                     planName: balance.plan_name,
                     remainingCredits: remaining,
+                    bonusCredits: Number(balance.bonus_credits || 0),
                     usedCredits: Number(balance.used_credits || 0),
                     aiCreditsPerMonth: Number(balance.ai_credits_per_month || 0),
                     maxAiQuestionsPerRequest: Number(balance.max_ai_questions_per_request || 0),
@@ -384,15 +532,22 @@ async function consumeAiCredits(userId, amount, referenceInfo = {}) {
 
         const balanceAfter = remaining - creditAmount;
         const usedAfter = Number(balance.used_credits || 0) + creditAmount;
+        const monthlyRemaining = Math.max(
+            Number(balance.monthly_quota || 0) - Number(balance.used_credits || 0),
+            0
+        );
+        const bonusUsed = Math.max(creditAmount - monthlyRemaining, 0);
+        const bonusAfter = Math.max(Number(balance.bonus_credits || 0) - bonusUsed, 0);
 
         await connection.query(
             `UPDATE ai_credit_balances
              SET remaining_credits = ?,
+                 bonus_credits = ?,
                  used_credits = ?,
                  updated_at = CURRENT_TIMESTAMP
              WHERE user_id = ?
                AND remaining_credits >= ?`,
-            [balanceAfter, usedAfter, userId, creditAmount]
+            [balanceAfter, bonusAfter, usedAfter, userId, creditAmount]
         );
 
         await connection.query(
@@ -414,52 +569,9 @@ async function consumeAiCredits(userId, amount, referenceInfo = {}) {
         return {
             used: creditAmount,
             remaining: balanceAfter,
+            bonusCredits: bonusAfter,
             usedCredits: usedAfter,
         };
-    } catch (error) {
-        await connection.rollback();
-        throw error;
-    } finally {
-        connection.release();
-    }
-}
-
-async function mockUpgradeSubscription(userId, planCode) {
-    const connection = await db.getConnection();
-
-    try {
-        await connection.beginTransaction();
-        await assertTeacher(userId, connection);
-
-        const plan = await getPlanByCode(planCode, connection);
-        if (!plan) {
-            const error = new Error('Gói dịch vụ không tồn tại hoặc đã ngừng hoạt động.');
-            error.statusCode = 404;
-            throw error;
-        }
-
-        await connection.query(
-            `INSERT INTO user_subscriptions (user_id, plan_id, status, started_at, expires_at)
-             VALUES (?, ?, 'active', CURRENT_TIMESTAMP, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 MONTH))
-             ON DUPLICATE KEY UPDATE
-                 plan_id = VALUES(plan_id),
-                 status = 'active',
-                 started_at = CURRENT_TIMESTAMP,
-                 expires_at = VALUES(expires_at)`,
-            [userId, plan.id]
-        );
-
-        await grantMonthlyCredits(userId, plan.id, {
-            connection,
-            plan,
-            reason: `Mock upgrade sang gói ${plan.name}`,
-            referenceType: 'mock_subscription_upgrade',
-            referenceId: plan.id,
-            metadata: { planCode: plan.code, mock: true },
-        });
-
-        await connection.commit();
-        return getTeacherSubscription(userId);
     } catch (error) {
         await connection.rollback();
         throw error;
@@ -522,7 +634,7 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
                  VALUES (?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
                  ON DUPLICATE KEY UPDATE
                      monthly_quota = VALUES(monthly_quota),
-                     remaining_credits = VALUES(remaining_credits),
+                     remaining_credits = VALUES(remaining_credits) + bonus_credits,
                      used_credits = 0,
                      period_start = VALUES(period_start),
                      period_end = VALUES(period_end),
@@ -531,6 +643,15 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
                 [userId, quota, quota, start, end]
             );
 
+            const [balanceRows] = await connection.query(
+                `SELECT remaining_credits
+                 FROM ai_credit_balances
+                 WHERE user_id = ?
+                 LIMIT 1`,
+                [userId]
+            );
+            const balanceAfter = Number(balanceRows[0]?.remaining_credits || quota);
+
             await connection.query(
                 `INSERT INTO ai_credit_transactions
                      (user_id, type, amount, balance_after, reason, reference_type, reference_id, metadata)
@@ -538,7 +659,7 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
                 [
                     userId,
                     quota,
-                    quota,
+                    balanceAfter,
                     `Cấp AI Credits cho gói ${plan.name}`,
                     paymentTransactionId,
                     JSON.stringify({
@@ -554,6 +675,7 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
             `SELECT us.status AS subscription_status,
                     p.*,
                     b.monthly_quota,
+                    b.bonus_credits,
                     b.remaining_credits,
                     b.used_credits,
                     b.period_start,
@@ -578,14 +700,15 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
 
 module.exports = {
     getTeacherSubscription,
+    getTeacherEntitlements,
     ensureTeacherHasSubscription,
     checkAiCreditAvailability,
     consumeAiCredits,
+    grantBonusCredits,
     grantMonthlyCredits,
     getSubscriptionPlans,
     getPlanByCode,
     getPlanById,
     activatePaidSubscription,
-    mockUpgradeSubscription,
     summarizeSubscription,
 };

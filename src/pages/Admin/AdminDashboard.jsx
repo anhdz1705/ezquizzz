@@ -8,6 +8,7 @@ import {
     BarChart3,
     BookOpenCheck,
     CheckCircle2,
+    ChevronLeft,
     ChevronRight,
     ClipboardCheck,
     Clock3,
@@ -29,6 +30,7 @@ import {
     Send,
     Shield,
     School,
+    Sparkles,
     Trash2,
     TrendingUp,
     Unlock,
@@ -56,6 +58,7 @@ const EMPTY_DASHBOARD = {
         activeQuestions: 0,
         activeCategories: 0,
         pendingTeacherRequests: 0,
+        pendingCommunityContributions: 0,
         submittedAttempts: 0,
         attemptsToday: 0,
         attemptsYesterday: 0,
@@ -74,9 +77,8 @@ const TABS = [
     { key: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
     { key: 'users', label: 'Người dùng', icon: Users },
     { key: 'categories', label: 'Danh mục', icon: FolderTree },
-    { key: 'institutions', label: 'Cơ sở giáo dục', icon: School },
+    { key: 'community', label: 'Quiz cộng đồng', icon: BookOpenCheck },
     { key: 'payments', label: 'Giao dịch', icon: CreditCard },
-    { key: 'requests', label: 'Xác minh giảng viên', icon: ClipboardCheck },
 ];
 
 const ROLE_LABELS = {
@@ -157,8 +159,20 @@ const PAYMENT_STATUS = {
     cancelled: { label: 'Đã hủy', className: 'admin-badge--inactive' },
 };
 
+const COMMUNITY_STATUS = {
+    pending: { label: 'Chờ duyệt', className: 'admin-badge--pending' },
+    approved: { label: 'Đang công khai', className: 'admin-badge--approved' },
+    rejected: { label: 'Cần chỉnh sửa', className: 'admin-badge--rejected' },
+    withdrawn: { label: 'Đã rút', className: 'admin-badge--inactive' },
+};
+
 function PaymentStatusBadge({ status }) {
     const meta = PAYMENT_STATUS[status] || { label: status || 'Không rõ', className: 'admin-badge--inactive' };
+    return <span className={`admin-badge ${meta.className}`}>{meta.label}</span>;
+}
+
+function CommunityStatusBadge({ status }) {
+    const meta = COMMUNITY_STATUS[status] || { label: status || 'Không rõ', className: 'admin-badge--inactive' };
     return <span className={`admin-badge ${meta.className}`}>{meta.label}</span>;
 }
 
@@ -197,18 +211,34 @@ function normalizeDashboard(payload) {
     };
 }
 
+function formatLocalDateKey(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function getChartDateKey(value) {
+    const valueText = String(value || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(valueText)) return valueText;
+
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : formatLocalDateKey(date);
+}
+
 function buildTrend(rows = []) {
     const mapped = new Map(
-        rows.map((row) => {
-            const date = new Date(row.date);
-            return [date.toISOString().slice(0, 10), Number(row.total || 0)];
-        })
+        rows
+            .map((row) => [getChartDateKey(row.date), Number(row.total || 0)])
+            .filter(([date]) => date)
     );
 
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
     return Array.from({ length: 7 }, (_, index) => {
-        const date = new Date();
+        const date = new Date(today);
         date.setDate(date.getDate() - (6 - index));
-        const key = date.toISOString().slice(0, 10);
+        const key = formatLocalDateKey(date);
         return {
             key,
             label: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
@@ -219,16 +249,17 @@ function buildTrend(rows = []) {
 
 function buildTrend30(rows = []) {
     const mapped = new Map(
-        rows.map((row) => {
-            const date = new Date(row.date);
-            return [date.toISOString().slice(0, 10), Number(row.total || 0)];
-        })
+        rows
+            .map((row) => [getChartDateKey(row.date), Number(row.total || 0)])
+            .filter(([date]) => date)
     );
 
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
     return Array.from({ length: 30 }, (_, index) => {
-        const date = new Date();
+        const date = new Date(today);
         date.setDate(date.getDate() - (29 - index));
-        const key = date.toISOString().slice(0, 10);
+        const key = formatLocalDateKey(date);
         return {
             key,
             label: date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
@@ -259,6 +290,9 @@ function getActivityTitle(activity) {
     if (action === 'category_updated') return `Đã cập nhật danh mục: ${activity.title}`;
     if (action === 'category_archived') return `Đã ẩn danh mục: ${activity.title}`;
     if (action === 'category_deleted') return `Đã xóa danh mục: ${activity.title}`;
+    if (action === 'community_quiz_submitted') return `Quiz cộng đồng chờ duyệt: ${activity.title}`;
+    if (action === 'community_quiz_approved') return `Đã duyệt quiz cộng đồng: ${activity.title}`;
+    if (action === 'community_quiz_rejected') return `Đã từ chối quiz cộng đồng: ${activity.title}`;
     return activity.title || 'Hoạt động hệ thống';
 }
 
@@ -329,7 +363,7 @@ function InstitutionStatusBadge({ status }) {
     return <span className={`admin-badge ${meta.className}`}>{meta.label}</span>;
 }
 
-function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
+function OverviewPanel({ dashboard, loading, error, onRefresh }) {
     const stats = dashboard.stats;
     const trend = useMemo(() => buildTrend(dashboard.attemptTrend), [dashboard.attemptTrend]);
     const revenueTrend = useMemo(() => buildTrend30(dashboard.revenueTrend || []), [dashboard.revenueTrend]);
@@ -360,30 +394,11 @@ function OverviewPanel({ dashboard, loading, error, onRefresh, onNavigate }) {
             icon: BarChart3,
             tone: 'tone-amber',
         },
-        {
-            label: 'Chờ duyệt GV',
-            value: stats.pendingTeacherRequests,
-            icon: GraduationCap,
-            tone: 'tone-violet',
-        },
     ];
 
     return (
         <section className="admin-section">
-            {stats.pendingTeacherRequests > 0 && (
-                <div className="admin-alert">
-                    <div>
-                        <strong>{formatNumber(stats.pendingTeacherRequests)} yêu cầu giảng viên đang chờ xử lý</strong>
-                        <span>Duyệt đúng lúc giúp giảng viên bắt đầu tạo câu hỏi và bài thi nhanh hơn.</span>
-                    </div>
-                    <button className="admin-btn admin-btn--warning" onClick={() => onNavigate('requests')}>
-                        Xem yêu cầu
-                        <ChevronRight size={16} />
-                    </button>
-                </div>
-            )}
-
-            <div className="admin-stat-grid">
+            <div className="admin-stat-grid admin-overview-stat-grid">
                 {statCards.map((card) => {
                     const Icon = card.icon;
                     return (
@@ -1042,6 +1057,313 @@ function CategoriesPanel({ onChanged }) {
                     saving={saving}
                     onClose={() => setModal(null)}
                     onSubmit={saveCategory}
+                />
+            )}
+        </section>
+    );
+}
+
+function CommunityContributionDetailModal({ detail, loading, saving, onClose, onReview }) {
+    const [adminNote, setAdminNote] = useState('');
+
+    useEffect(() => {
+        setAdminNote(detail?.community_admin_note || detail?.adminNote || '');
+    }, [detail?.id, detail?.community_admin_note, detail?.adminNote]);
+
+    if (!detail && !loading) return null;
+    const status = detail?.community_status || detail?.communityStatus;
+    const questions = detail?.questions || [];
+    const rewardCredits = Number(detail?.approvalRewardCredits || 5);
+    const rewardGrantedAt = detail?.community_reward_granted_at || detail?.rewardGrantedAt;
+    const rewardAlreadyGranted = Boolean(rewardGrantedAt);
+
+    const review = (action) => {
+        if (action === 'reject' && !adminNote.trim()) {
+            toast.error('Vui lòng nhập lý do từ chối để Giảng viên có thể chỉnh sửa.');
+            return;
+        }
+        onReview(action, adminNote.trim());
+    };
+
+    return (
+        <div className="admin-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+            <section className="admin-modal admin-community-detail-modal" aria-modal="true" role="dialog" aria-labelledby="community-detail-title">
+                <div className="admin-modal__head">
+                    <div>
+                        <span className="admin-community-kicker">Kiểm duyệt nội dung</span>
+                        <h3 id="community-detail-title">{detail?.title || 'Quiz cộng đồng'}</h3>
+                    </div>
+                    <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng"><X size={17} /></button>
+                </div>
+
+                {loading ? (
+                    <div className="admin-modal__body"><LoadingBlock label="Đang tải nội dung quiz..." /></div>
+                ) : (
+                    <div className="admin-community-detail-body">
+                        <div className="admin-community-summary">
+                            <div><span>Giảng viên</span><strong>{detail.teacherName}</strong><small>{detail.teacherEmail}</small></div>
+                            <div><span>Danh mục</span><strong>{detail.categoryName || 'Chưa phân loại'}</strong><small>{detail.difficulty || 'medium'}</small></div>
+                            <div><span>Cấu trúc</span><strong>{questions.length} câu hỏi</strong><small>{detail.duration || 0} phút</small></div>
+                            <div><span>Trạng thái</span><CommunityStatusBadge status={status} /><small>{formatDate(detail.community_submitted_at || detail.submittedAt)}</small></div>
+                        </div>
+
+                        <section className="admin-community-description">
+                            <h4>Mô tả quiz</h4>
+                            <p>{detail.description || 'Giảng viên chưa thêm mô tả.'}</p>
+                            {(detail.community_submission_note || detail.submissionNote) && (
+                                <div><strong>Lời nhắn của Giảng viên:</strong> {detail.community_submission_note || detail.submissionNote}</div>
+                            )}
+                        </section>
+
+                        <section className="admin-community-question-section">
+                            <div className="admin-community-section-head">
+                                <h4>Nội dung câu hỏi</h4>
+                                <span>{questions.length} câu</span>
+                            </div>
+                            <div className="admin-community-question-list">
+                                {questions.map((question, index) => (
+                                    <article key={question.id} className="admin-community-question">
+                                        <div className="admin-community-question__title">
+                                            <span>{String(index + 1).padStart(2, '0')}</span>
+                                            <div>
+                                                <strong>{question.content}</strong>
+                                                <small>{question.topic || 'Chưa có chủ đề'} · {question.difficulty || 'medium'}</small>
+                                            </div>
+                                        </div>
+                                        <div className="admin-community-options">
+                                            {(question.options || []).map((option, optionIndex) => (
+                                                <div key={option.id || optionIndex} className={option.isCorrect ? 'is-correct' : ''}>
+                                                    {option.isCorrect ? <CheckCircle2 size={15} /> : <span>{String.fromCharCode(65 + optionIndex)}</span>}
+                                                    <p>{option.optionText}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        {question.explanation && <p className="admin-community-explanation"><strong>Giải thích:</strong> {question.explanation}</p>}
+                                    </article>
+                                ))}
+                            </div>
+                        </section>
+
+                        {status === 'pending' && (
+                            <section className="admin-community-review-box">
+                                <div className={`admin-community-approval-policy${rewardAlreadyGranted ? ' is-repeat' : ''}`}>
+                                    <Sparkles size={17} />
+                                    <div>
+                                        <strong>
+                                            {rewardAlreadyGranted
+                                                ? 'Quiz đã nhận thưởng ở lần duyệt đầu'
+                                                : `Duyệt lần đầu sẽ thưởng +${formatNumber(rewardCredits)} AI Credits`}
+                                        </strong>
+                                        <span>
+                                            Sau khi duyệt, Học viên được xem ngay kết quả, lời giải và bảng xếp hạng. Duyệt lại không cộng thêm credits.
+                                        </span>
+                                    </div>
+                                </div>
+                                <label htmlFor="community-admin-note">Nhận xét kiểm duyệt</label>
+                                <textarea
+                                    id="community-admin-note"
+                                    value={adminNote}
+                                    onChange={(event) => setAdminNote(event.target.value.slice(0, 1000))}
+                                    placeholder="Ghi chú khi duyệt hoặc nhập rõ lý do cần chỉnh sửa khi từ chối..."
+                                    rows="4"
+                                />
+                                <small>{adminNote.length}/1000 · Lý do là bắt buộc khi từ chối.</small>
+                            </section>
+                        )}
+                    </div>
+                )}
+
+                <div className="admin-modal__footer admin-community-detail-footer">
+                    <button type="button" className="admin-btn admin-btn--secondary" onClick={onClose}>Đóng</button>
+                    {!loading && status === 'pending' && (
+                        <>
+                            <button type="button" className="admin-btn admin-btn--danger" disabled={saving} onClick={() => review('reject')}>
+                                <XCircle size={15} /> Từ chối
+                            </button>
+                             <button type="button" className="admin-btn admin-btn--success" disabled={saving} onClick={() => review('approve')}>
+                                 {saving ? <Loader2 className="admin-spin" size={15} /> : <CheckCircle2 size={15} />}
+                                 {rewardAlreadyGranted
+                                     ? 'Duyệt lại nội dung'
+                                     : `Duyệt & thưởng ${formatNumber(rewardCredits)} credits`}
+                             </button>
+                        </>
+                    )}
+                </div>
+            </section>
+        </div>
+    );
+}
+
+function CommunityContributionsPanel({ onChanged }) {
+    const [items, setItems] = useState([]);
+    const [stats, setStats] = useState({ pending: 0, approved: 0, rejected: 0, withdrawn: 0 });
+    const [filters, setFilters] = useState({ status: 'pending', search: '', page: 1 });
+    const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [detail, setDetail] = useState({ open: false, data: null, loading: false });
+    const [saving, setSaving] = useState(false);
+
+    const loadContributions = useCallback(async () => {
+        setLoading(true);
+        setError('');
+        try {
+            const result = await adminApi.getAdminCommunityContributions({ ...filters, limit: 20 });
+            setItems(result.data || []);
+            setStats(result.stats || {});
+            setPagination(result.pagination || { page: 1, totalPages: 1, total: 0 });
+        } catch (loadError) {
+            setError(loadError.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [filters]);
+
+    useEffect(() => {
+        const timer = setTimeout(loadContributions, 220);
+        return () => clearTimeout(timer);
+    }, [loadContributions]);
+
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value, page: 1 }));
+    };
+
+    const openDetail = async (item) => {
+        setDetail({ open: true, data: item, loading: true });
+        try {
+            const result = await adminApi.getAdminCommunityContribution(item.id);
+            setDetail({ open: true, data: result.data || item, loading: false });
+        } catch (detailError) {
+            toast.error(detailError.message);
+            setDetail({ open: false, data: null, loading: false });
+        }
+    };
+
+    const reviewContribution = async (action, adminNote) => {
+        if (!detail.data?.id) return;
+        setSaving(true);
+        try {
+            const result = action === 'approve'
+                ? await adminApi.approveAdminCommunityContribution(detail.data.id, adminNote)
+                : await adminApi.rejectAdminCommunityContribution(detail.data.id, adminNote);
+            toast.success(result.message || 'Đã xử lý quiz cộng đồng.');
+            setDetail({ open: false, data: null, loading: false });
+            await loadContributions();
+            onChanged();
+        } catch (reviewError) {
+            toast.error(reviewError.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className="admin-section admin-community-section">
+            <div className="admin-community-stats">
+                <button type="button" className={filters.status === 'pending' ? 'is-active' : ''} onClick={() => updateFilter('status', 'pending')}>
+                    <span>Chờ duyệt</span><strong>{formatNumber(stats.pending)}</strong>
+                </button>
+                <button type="button" className={filters.status === 'approved' ? 'is-active' : ''} onClick={() => updateFilter('status', 'approved')}>
+                    <span>Đang công khai</span><strong>{formatNumber(stats.approved)}</strong>
+                </button>
+                <button type="button" className={filters.status === 'rejected' ? 'is-active' : ''} onClick={() => updateFilter('status', 'rejected')}>
+                    <span>Cần chỉnh sửa</span><strong>{formatNumber(stats.rejected)}</strong>
+                </button>
+                <button type="button" className={filters.status === 'all' ? 'is-active' : ''} onClick={() => updateFilter('status', 'all')}>
+                    <span>Tất cả lịch sử</span><strong>{formatNumber(Object.values(stats).reduce((sum, value) => sum + Number(value || 0), 0))}</strong>
+                </button>
+            </div>
+
+            <div className="admin-toolbar admin-toolbar--single-line">
+                <div className="admin-search">
+                    <Search size={15} />
+                    <input
+                        value={filters.search}
+                        onChange={(event) => updateFilter('search', event.target.value)}
+                        placeholder="Tìm quiz, Giảng viên hoặc email..."
+                    />
+                </div>
+                <button type="button" className="admin-btn admin-btn--secondary" onClick={loadContributions} disabled={loading}>
+                    <RefreshCw size={15} /> Làm mới
+                </button>
+            </div>
+
+            {error ? (
+                <ErrorBlock message={error} onRetry={loadContributions} />
+            ) : loading ? (
+                <LoadingBlock label="Đang tải quiz cộng đồng..." />
+            ) : items.length ? (
+                <>
+                    <div className="admin-table-wrap">
+                        <table className="admin-table admin-community-table">
+                            <thead>
+                                <tr>
+                                    <th>Quiz</th>
+                                    <th>Giảng viên</th>
+                                    <th>Nội dung</th>
+                                    <th>Trạng thái</th>
+                                    <th>Ngày gửi</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {items.map((item) => (
+                                    <tr key={item.id}>
+                                        <td><div className="admin-community-quiz-cell"><strong>{item.title}</strong><span>{item.categoryName || 'Chưa phân loại'}</span></div></td>
+                                        <td><div className="admin-community-teacher-cell"><strong>{item.teacherName}</strong><span>{item.teacherEmail}</span></div></td>
+                                        <td><strong>{formatNumber(item.questionCount)} câu</strong><span className="admin-community-sub">{item.difficulty || 'medium'} · {item.duration || 0} phút</span></td>
+                                        <td>
+                                            <div className="admin-community-status-cell">
+                                                <CommunityStatusBadge status={item.communityStatus} />
+                                                {item.rewardGrantedAt && Number(item.rewardCredits) > 0 && (
+                                                    <small><Sparkles size={11} /> +{formatNumber(item.rewardCredits)} credits</small>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td>{formatDate(item.submittedAt)}</td>
+                                        <td>
+                                            <button type="button" className="admin-icon-btn" onClick={() => openDetail(item)} title="Xem và kiểm duyệt" aria-label={`Xem quiz ${item.title}`}>
+                                                <Eye size={15} />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {pagination.totalPages > 1 && (
+                        <div className="admin-pagination">
+                            <button
+                                type="button"
+                                className="admin-btn admin-btn--secondary"
+                                disabled={pagination.page <= 1}
+                                onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
+                            >
+                                <ChevronLeft size={15} /> Trước
+                            </button>
+                            <span>Trang {formatNumber(pagination.page)} / {formatNumber(pagination.totalPages)} · {formatNumber(pagination.total)} quiz</span>
+                            <button
+                                type="button"
+                                className="admin-btn admin-btn--secondary"
+                                disabled={pagination.page >= pagination.totalPages}
+                                onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
+                            >
+                                Sau <ChevronRight size={15} />
+                            </button>
+                        </div>
+                    )}
+                </>
+            ) : (
+                <EmptyBlock icon={BookOpenCheck} title="Không có quiz phù hợp" description="Quiz do Giảng viên gửi duyệt sẽ xuất hiện tại đây." />
+            )}
+
+            {detail.open && (
+                <CommunityContributionDetailModal
+                    detail={detail.data}
+                    loading={detail.loading}
+                    saving={saving}
+                    onClose={() => setDetail({ open: false, data: null, loading: false })}
+                    onReview={reviewContribution}
                 />
             )}
         </section>
@@ -2207,10 +2529,16 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
 
     useEffect(() => {
         const tabFromUrl = getValidTab(searchParams.get('tab'));
+        if (searchParams.get('tab') && !tabFromUrl) {
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.set('tab', 'overview');
+            setSearchParams(nextParams, { replace: true });
+            return;
+        }
         if (tabFromUrl && tabFromUrl !== activeTab) {
             setActiveTab(tabFromUrl);
         }
-    }, [activeTab, getValidTab, searchParams]);
+    }, [activeTab, getValidTab, searchParams, setSearchParams]);
 
     const handleTabChange = useCallback((tab) => {
         const validTab = getValidTab(tab) || 'overview';
@@ -2221,7 +2549,7 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
     }, [getValidTab, searchParams, setSearchParams]);
 
     const currentTab = TABS.find((tab) => tab.key === activeTab) || TABS[0];
-    const pendingRequests = dashboard.stats.pendingTeacherRequests || 0;
+    const pendingCommunityContributions = dashboard.stats.pendingCommunityContributions || 0;
 
     return (
         <main className="admin-portal">
@@ -2238,7 +2566,7 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                     <nav className="admin-nav" aria-label="Admin portal">
                         {TABS.map((tab) => {
                             const Icon = tab.icon;
-                            const badge = tab.key === 'requests' ? pendingRequests : 0;
+                            const badge = tab.key === 'community' ? pendingCommunityContributions : 0;
                             return (
                                 <button
                                     key={tab.key}
@@ -2269,12 +2597,11 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                                 {activeTab === 'overview' && 'Theo dõi sức khỏe vận hành của hệ thống.'}
                                 {activeTab === 'users' && 'Khóa hoặc mở tài khoản học viên và giảng viên.'}
                                 {activeTab === 'categories' && 'Thêm, sửa, ẩn hoặc xóa danh mục hệ thống.'}
-                                {activeTab === 'institutions' && 'Chuẩn hóa danh sách cơ sở giáo dục, domain email và yêu cầu bổ sung từ giảng viên.'}
+                                {activeTab === 'community' && 'Kiểm tra nội dung trước khi công khai quiz miễn phí cho cộng đồng.'}
                                 {activeTab === 'payments' && 'Theo dõi doanh thu, trạng thái giao dịch và callback từ cổng thanh toán.'}
-                                {activeTab === 'requests' && 'Quản lý hồ sơ xác minh, điểm tin cậy và phê duyệt tài khoản giảng viên.'}
                             </p>
                         </div>
-                        {activeTab !== 'requests' && activeTab !== 'payments' && (
+                        {activeTab !== 'payments' && activeTab !== 'community' && (
                             <div className="admin-topbar__actions">
                                 <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
                                     <RefreshCw size={15} />
@@ -2290,14 +2617,12 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
                             loading={dashboardLoading}
                             error={dashboardError}
                             onRefresh={loadDashboard}
-                            onNavigate={handleTabChange}
                         />
                     )}
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
-                    {activeTab === 'institutions' && <InstitutionsPanel onChanged={loadDashboard} />}
+                    {activeTab === 'community' && <CommunityContributionsPanel onChanged={loadDashboard} />}
                     {activeTab === 'payments' && <PaymentsPanel />}
-                    {activeTab === 'requests' && <RequestsPanel onChanged={loadDashboard} />}
                 </div>
             </div>
         </main>

@@ -1,5 +1,6 @@
 const express = require('express');
 const teacherController = require('../controllers/teacherController');
+const communityContributionController = require('../controllers/communityContributionController');
 const paymentController = require('../controllers/paymentController');
 const teacherBillingController = require('../controllers/teacherBillingController');
 const { protect, restrictTo } = require('../middlewares/authMiddleware');
@@ -15,7 +16,6 @@ router.post('/categories', teacherController.createCategory);
 router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI);
 router.get('/subscription/me', teacherController.getMySubscription);
 router.get('/subscription/plans', teacherController.getSubscriptionPlans);
-router.post('/subscription/mock-upgrade', teacherController.mockUpgradeSubscription);
 router.post('/subscription/payments/zalopay/create', paymentController.createZaloPaySubscriptionPayment);
 router.get('/subscription/payments/:orderId', paymentController.getTeacherPaymentStatus);
 router.get('/subscription/payments', paymentController.getTeacherPaymentHistory);
@@ -31,11 +31,12 @@ router.patch('/questions/:id', teacherController.updateQuestion);
 router.delete('/questions/:id', teacherController.deleteQuestion);
 
 router.get('/quizzes', teacherController.getQuizzes);
+router.get('/community-contributions', communityContributionController.getTeacherContributions);
 router.get('/quizzes/:quizId/join-code', teacherController.getQuizJoinCode);
 router.post('/quizzes/:quizId/join-code', teacherController.enableQuizJoinCode);
 router.put('/quizzes/:quizId/join-code/disable', teacherController.disableQuizJoinCode);
-router.put('/quizzes/:quizId/publish-practice', teacherController.publishPracticeQuiz);
-router.put('/quizzes/:quizId/unpublish-practice', teacherController.unpublishPracticeQuiz);
+router.put('/quizzes/:quizId/submit-contribution', communityContributionController.submitContribution);
+router.put('/quizzes/:quizId/withdraw-contribution', communityContributionController.withdrawContribution);
 router.get('/quizzes/:id', teacherController.getQuiz);
 router.post('/quizzes', teacherController.createQuiz);
 router.patch('/quizzes/:id', teacherController.updateQuiz);
@@ -45,6 +46,7 @@ router.put('/quizzes/:id/release-results', teacherController.releaseQuizResults)
 
 // Reports
 router.get('/reports', teacherController.getReports);
+router.get('/reports/:id/export', teacherController.exportQuizReport);
 router.get('/reports/:quizId/security', teacherController.getQuizSecurityReport);
 router.get('/reports/:quizId/security/:attemptId/events', teacherController.getQuizSecurityEvents);
 router.get('/reports/:id/attempts', teacherController.getQuizAttempts);

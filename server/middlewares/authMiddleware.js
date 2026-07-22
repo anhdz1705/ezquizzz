@@ -1,30 +1,68 @@
 const jwt = require('jsonwebtoken');
+const db = require('../db');
 
-exports.protect = (req, res, next) => {
+exports.protect = async (req, res, next) => {
     let token;
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
         token = req.headers.authorization.split(' ')[1];
-    } else if (req.query?.token) {
-        token = Array.isArray(req.query.token) ? req.query.token[0] : req.query.token;
     }
 
     if (!token) {
-        return res.status(401).json({ message: 'Bạn cần đăng nhập để truy cập.' });
+        return res.status(401).json({ message: 'Ban can dang nhap de truy cap.' });
     }
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded;
+        if (!decoded?.id || !decoded?.sessionId || decoded.tokenVersion === undefined) {
+            return res.status(401).json({ message: 'Token khong hop le hoac da het han.' });
+        }
+
+        const [rows] = await db.query(
+            `SELECT u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider, u.token_version,
+                    s.id AS session_id, s.token_version AS session_token_version,
+                    s.expires_at, s.revoked_at
+             FROM users u
+             JOIN auth_sessions s ON s.user_id = u.id AND s.id = ?
+             WHERE u.id = ?
+             LIMIT 1`,
+            [decoded.sessionId, decoded.id]
+        );
+
+        const session = rows[0];
+        if (!session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) {
+            return res.status(401).json({ message: 'Phien dang nhap da het han.' });
+        }
+
+        if (session.status !== 'active') {
+            return res.status(403).json({ message: 'Tai khoan khong con hoat dong.' });
+        }
+
+        if (
+            Number(session.token_version || 0) !== Number(decoded.tokenVersion || 0)
+            || Number(session.session_token_version || 0) !== Number(session.token_version || 0)
+        ) {
+            return res.status(401).json({ message: 'Phien dang nhap da bi thu hoi.' });
+        }
+
+        req.user = {
+            id: session.id,
+            name: session.name,
+            email: session.email,
+            role: session.role,
+            avatar: session.avatar,
+            provider: session.provider,
+            sessionId: session.session_id,
+        };
         next();
-    } catch (error) {
-        return res.status(401).json({ message: 'Token không hợp lệ hoặc đã hết hạn.' });
+    } catch {
+        return res.status(401).json({ message: 'Token khong hop le hoac da het han.' });
     }
 };
 
 exports.restrictTo = (...roles) => {
     return (req, res, next) => {
         if (!roles.includes(req.user.role)) {
-            return res.status(403).json({ message: 'Bạn không có quyền thực hiện hành động này.' });
+            return res.status(403).json({ message: 'Ban khong co quyen thuc hien hanh dong nay.' });
         }
         next();
     };

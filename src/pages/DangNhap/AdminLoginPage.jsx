@@ -86,7 +86,7 @@ export default function AdminLoginPage() {
                             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Tài khoản quản trị</label>
                             <div style={{ position: 'relative' }}>
                                 <svg style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-                                <input type="email" placeholder="admin@quizzonline.vn" value={email} onChange={e => setEmail(e.target.value)}
+                                <input type="email" placeholder="admin@gmail.com" value={email} onChange={e => setEmail(e.target.value)}
                                     style={{ ...inputStyle, paddingLeft: 42 }} onFocus={focusInput} onBlur={blurInput} />
                             </div>
                         </div>

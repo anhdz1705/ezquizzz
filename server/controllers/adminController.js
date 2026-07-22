@@ -1,5 +1,6 @@
 const db = require('../db');
 const { safeCreateNotification } = require('../utils/notifications');
+const authSessionService = require('../services/authSessionService');
 
 const USER_STATUSES = ['active', 'locked', 'inactive'];
 const USER_ROLES = ['admin', 'teacher', 'student'];
@@ -73,6 +74,7 @@ exports.getDashboard = async (req, res, next) => {
                     (SELECT COUNT(*) FROM questions WHERE status = 'active') AS activeQuestions,
                     (SELECT COUNT(*) FROM quiz_categories WHERE is_active = TRUE) AS activeCategories,
                     (SELECT COUNT(*) FROM teacher_requests WHERE status IN ('pending', 'under_review', 'need_more_info')) AS pendingTeacherRequests,
+                    (SELECT COUNT(*) FROM quizzes WHERE community_status = 'pending') AS pendingCommunityContributions,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE status = 'submitted') AS submittedAttempts,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = CURDATE()) AS attemptsToday,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)) AS attemptsYesterday,
@@ -110,11 +112,11 @@ exports.getDashboard = async (req, res, next) => {
                 GROUP BY status
             `),
             db.query(`
-                SELECT DATE(started_at) AS date, COUNT(*) AS total
+                SELECT DATE_FORMAT(started_at, '%Y-%m-%d') AS date, COUNT(*) AS total
                 FROM quiz_attempts
                 WHERE started_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
                 GROUP BY DATE(started_at)
-                ORDER BY date ASC
+                ORDER BY DATE(started_at) ASC
             `),
             db.query(`
                 SELECT action, targetType, targetId, title, subtitle, createdAt
@@ -183,10 +185,11 @@ exports.getDashboard = async (req, res, next) => {
                     FROM dates
                     WHERE date < CURRENT_DATE
                 )
-                SELECT d.date, COALESCE(SUM(pt.amount), 0) AS totalRevenue
+                SELECT DATE_FORMAT(d.date, '%Y-%m-%d') AS date,
+                       COALESCE(SUM(pt.amount), 0) AS totalRevenue
                 FROM dates d
                 LEFT JOIN payment_transactions pt
-                    ON DATE(pt.created_at) = d.date
+                    ON DATE(COALESCE(pt.paid_at, pt.created_at)) = d.date
                     AND pt.status = 'success'
                 GROUP BY d.date
                 ORDER BY d.date ASC
@@ -219,6 +222,7 @@ exports.getDashboard = async (req, res, next) => {
                 activeQuestions: toNumber(contentStats.activeQuestions),
                 activeCategories: toNumber(contentStats.activeCategories),
                 pendingTeacherRequests: toNumber(contentStats.pendingTeacherRequests),
+                pendingCommunityContributions: toNumber(contentStats.pendingCommunityContributions),
                 submittedAttempts: toNumber(contentStats.submittedAttempts),
                 attemptsToday,
                 attemptsYesterday,
@@ -369,7 +373,15 @@ exports.updateUserStatus = async (req, res, next) => {
             return res.status(400).json({ message: 'Không thể tự thay đổi trạng thái tài khoản của chính bạn.' });
         }
 
-        await db.query('UPDATE users SET status = ? WHERE id = ?', [status, userId]);
+        if (status === 'locked') {
+            await db.query(
+                'UPDATE users SET status = ?, token_version = token_version + 1 WHERE id = ?',
+                [status, userId]
+            );
+            await authSessionService.revokeUserSessions(userId);
+        } else {
+            await db.query('UPDATE users SET status = ? WHERE id = ?', [status, userId]);
+        }
         await logActivity(req, status === 'locked' ? 'user_locked' : 'user_status_updated', 'user', userId, {
             from: user.status,
             to: status,

@@ -2146,3 +2146,82 @@
     color: #3b82f6;
     font-weight: 850;
 }
+
+.student-practice-review-block {
+    padding: 14px 0;
+    border-top: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.student-practice-review-head,
+.student-practice-review-head > div {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.student-practice-review-head {
+    justify-content: space-between;
+}
+
+.student-practice-review-head > div {
+    min-width: 0;
+    color: #d97706;
+}
+
+.student-practice-review-head strong {
+    color: #0f172a;
+    font-size: 18px;
+}
+
+.student-practice-review-head span {
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 750;
+}
+
+.student-practice-review-head > span {
+    flex-shrink: 0;
+    color: #0f766e;
+}
+
+.student-practice-review-list {
+    margin-top: 9px;
+}
+
+.student-practice-review-list > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    padding: 9px 0;
+    border-top: 1px solid #eef2f7;
+}
+
+.student-practice-review-list strong {
+    overflow-wrap: anywhere;
+    color: #334155;
+    font-size: 12px;
+}
+
+.student-practice-review-list span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: #d97706;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.student-practice-review-list p,
+.student-practice-review-empty {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.student-practice-review-empty {
+    margin-top: 10px;
+}

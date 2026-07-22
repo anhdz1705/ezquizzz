@@ -7,6 +7,12 @@ const path = require('path');
 const { safeCreateNotifications, safeNotifyStudents } = require('../utils/notifications');
 const aiQuestionService = require('../services/aiQuestionService');
 const subscriptionService = require('../services/subscriptionService');
+const authSessionService = require('../services/authSessionService');
+const subscriptionPolicy = require('../services/subscriptionPolicy');
+const {
+    invalidateQuizApproval,
+    invalidateQuestionApprovals,
+} = require('./communityContributionController');
 const { validateGeneratedQuestions } = require('../utils/aiQuestionValidator');
 const {
     buildSecuritySummary,
@@ -57,7 +63,8 @@ function normalizeResultVisibility(value, showExplanation = true) {
 
 async function ensureTeacherOwnsQuiz(teacherId, quizId) {
     const [rows] = await db.query(
-        `SELECT id, title, status, join_code, join_enabled, join_expires_at, access_type, quiz_type
+        `SELECT id, title, status, join_code, join_enabled, join_expires_at, access_type, quiz_type,
+                community_status
          FROM quizzes
          WHERE id = ? AND created_by = ?
          LIMIT 1`,
@@ -78,18 +85,6 @@ function mapJoinCodeResponse(req, quiz) {
         accessType: quiz.access_type || 'private',
         quizType: quiz.quiz_type || 'exam',
         joinLink: quiz.join_code ? buildJoinLink(req, quiz.join_code) : null,
-    };
-}
-
-function mapPracticeVisibilityResponse(quiz) {
-    return {
-        quizId: quiz.id,
-        title: quiz.title,
-        status: quiz.status || 'draft',
-        accessType: quiz.access_type || 'private',
-        quizType: quiz.quiz_type || 'exam',
-        joinEnabled: !!quiz.join_enabled,
-        isPublicPractice: quiz.quiz_type === 'practice' && quiz.access_type === 'public',
     };
 }
 
@@ -597,22 +592,6 @@ exports.getSubscriptionPlans = async (req, res, next) => {
     } catch (error) { next(error); }
 };
 
-exports.mockUpgradeSubscription = async (req, res, next) => {
-    try {
-        const planCode = String(req.body?.planCode || '').trim();
-        if (!planCode) {
-            return res.status(400).json({ success: false, message: 'Vui lòng chọn gói cần nâng cấp.' });
-        }
-
-        const subscription = await subscriptionService.mockUpgradeSubscription(req.user.id, planCode);
-        res.json({
-            success: true,
-            message: `Đã nâng cấp gói ${subscription.planName}. Credits đã được cập nhật.`,
-            subscription,
-        });
-    } catch (error) { next(error); }
-};
-
 exports.generateQuestionsWithAI = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
@@ -782,6 +761,7 @@ exports.createQuestion = async (req, res, next) => {
         const hasCorrect = options.some(o => o.is_correct);
         if (!hasCorrect) return res.status(400).json({ message: 'Phải có ít nhất 1 đáp án đúng.' });
 
+        await subscriptionPolicy.assertCanCreateQuestion(teacherId, 1);
         const [result] = await db.query(`INSERT INTO questions (content, category_id, topic, difficulty, explanation, created_by) VALUES (?, ?, ?, ?, ?, ?)`, [content.trim(), category_id, topic?.trim() || null, difficulty || 'medium', explanation?.trim() || null, teacherId]);
         const questionId = result.insertId;
 
@@ -807,6 +787,7 @@ exports.bulkCreateQuestions = async (req, res, next) => {
         const questions = validateGeneratedQuestions(req.body.questions || [], maxCount, { maxCount });
         connection = await db.getConnection();
         await connection.beginTransaction();
+        await subscriptionPolicy.assertCanCreateQuestion(teacherId, questions.length, { connection });
 
         const questionIds = [];
         for (const question of questions) {
@@ -859,6 +840,7 @@ exports.bulkCreateQuestions = async (req, res, next) => {
 };
 
 exports.updateQuestion = async (req, res, next) => {
+    let connection;
     try {
         const teacherId = req.user.id;
         const { content, category_id, topic, difficulty, explanation, options } = req.body;
@@ -867,27 +849,49 @@ exports.updateQuestion = async (req, res, next) => {
         if (category_id && !await ensureTeacherCanUseCategory(teacherId, category_id)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
+        if (options && (options.length < 2 || !options.some((option) => option.is_correct))) {
+            return res.status(400).json({ message: 'Câu hỏi cần ít nhất 2 đáp án và 1 đáp án đúng.' });
+        }
 
-        await db.query(`UPDATE questions SET content = ?, category_id = ?, topic = ?, difficulty = ?, explanation = ? WHERE id = ?`, [content?.trim(), category_id, topic?.trim() || null, difficulty || 'medium', explanation?.trim() || null, req.params.id]);
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        await connection.query(`UPDATE questions SET content = ?, category_id = ?, topic = ?, difficulty = ?, explanation = ? WHERE id = ?`, [content?.trim(), category_id, topic?.trim() || null, difficulty || 'medium', explanation?.trim() || null, req.params.id]);
 
         if (options && options.length >= 2) {
-            await db.query(`DELETE FROM question_options WHERE question_id = ?`, [req.params.id]);
+            await connection.query(`DELETE FROM question_options WHERE question_id = ?`, [req.params.id]);
             for (let i = 0; i < options.length; i++) {
-                await db.query(`INSERT INTO question_options (question_id, option_text, is_correct, sort_order) VALUES (?, ?, ?, ?)`, [req.params.id, options[i].option_text, options[i].is_correct ? 1 : 0, i + 1]);
+                await connection.query(`INSERT INTO question_options (question_id, option_text, is_correct, sort_order) VALUES (?, ?, ?, ?)`, [req.params.id, options[i].option_text, options[i].is_correct ? 1 : 0, i + 1]);
             }
         }
+        await invalidateQuestionApprovals(req.params.id, teacherId, connection);
+        await connection.commit();
         res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (connection) await connection.rollback();
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
 };
 
 exports.deleteQuestion = async (req, res, next) => {
+    let connection;
     try {
         const teacherId = req.user.id;
         const [existing] = await db.query(`SELECT id FROM questions WHERE id = ? AND created_by = ?`, [req.params.id, teacherId]);
         if (!existing.length) return res.status(404).json({ message: 'Không tìm thấy câu hỏi.' });
-        await db.query(`UPDATE questions SET status = 'inactive' WHERE id = ?`, [req.params.id]);
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        await connection.query(`UPDATE questions SET status = 'inactive' WHERE id = ?`, [req.params.id]);
+        await invalidateQuestionApprovals(req.params.id, teacherId, connection);
+        await connection.commit();
         res.json({ success: true, message: 'Đã xóa câu hỏi.' });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (connection) await connection.rollback();
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
 };
 
 // ─── Quizzes CRUD ───────────────────────────────────
@@ -903,7 +907,9 @@ exports.getQuizzes = async (req, res, next) => {
             db.query(`
                 SELECT q.id, q.title, q.category_id, c.name AS categoryName, q.difficulty,
                        q.question_count, q.duration, q.passing_score, q.status, q.created_at,
-                       q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
+                        q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
+                        q.community_status, q.community_submission_note, q.community_admin_note,
+                        q.community_submitted_at, q.community_reviewed_at,
                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts
                 FROM quizzes q 
                 JOIN quiz_categories c ON c.id = q.category_id 
@@ -958,6 +964,9 @@ exports.enableQuizJoinCode = async (req, res, next) => {
         const quizId = req.params.quizId;
         const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        if (['pending', 'approved'].includes(quiz.community_status)) {
+            return res.status(409).json({ message: 'Hãy rút quiz khỏi luồng đóng góp cộng đồng trước khi bật mã tham gia.' });
+        }
 
         const joinCode = quiz.join_code || await generateUniqueJoinCode();
         await db.query(
@@ -1009,58 +1018,6 @@ exports.disableQuizJoinCode = async (req, res, next) => {
     } catch (error) { next(error); }
 };
 
-exports.publishPracticeQuiz = async (req, res, next) => {
-    try {
-        const teacherId = req.user.id;
-        const quizId = req.params.quizId;
-        const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
-        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
-
-        await db.query(
-            `UPDATE quizzes
-             SET quiz_type = 'practice',
-                 access_type = 'public',
-                 status = 'published',
-                 join_enabled = FALSE,
-                 updated_at = CURRENT_TIMESTAMP
-             WHERE id = ? AND created_by = ?`,
-            [quizId, teacherId]
-        );
-
-        const updated = await ensureTeacherOwnsQuiz(teacherId, quizId);
-        res.json({
-            success: true,
-            message: 'Đã công khai quiz vào thư viện ôn tập.',
-            data: mapPracticeVisibilityResponse(updated),
-        });
-    } catch (error) { next(error); }
-};
-
-exports.unpublishPracticeQuiz = async (req, res, next) => {
-    try {
-        const teacherId = req.user.id;
-        const quizId = req.params.quizId;
-        const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
-        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
-
-        await db.query(
-            `UPDATE quizzes
-             SET access_type = 'private',
-                 join_enabled = FALSE,
-                 updated_at = CURRENT_TIMESTAMP
-             WHERE id = ? AND created_by = ?`,
-            [quizId, teacherId]
-        );
-
-        const updated = await ensureTeacherOwnsQuiz(teacherId, quizId);
-        res.json({
-            success: true,
-            message: 'Đã gỡ quiz khỏi thư viện ôn tập.',
-            data: mapPracticeVisibilityResponse(updated),
-        });
-    } catch (error) { next(error); }
-};
-
 exports.createQuiz = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
@@ -1070,6 +1027,12 @@ exports.createQuiz = async (req, res, next) => {
         if (!category_id) return res.status(400).json({ message: 'Vui lòng chọn danh mục.' });
         if (!await ensureTeacherCanUseCategory(teacherId, category_id)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
+
+        const requestedSettings = settings || {};
+        await subscriptionPolicy.assertCanCreateQuiz(teacherId);
+        if (requestedSettings.anti_cheat_enabled) {
+            await subscriptionPolicy.assertCanUseAdvancedAntiCheat(teacherId);
         }
 
         const [result] = await db.query(`
@@ -1123,18 +1086,25 @@ exports.createQuiz = async (req, res, next) => {
 };
 
 exports.updateQuiz = async (req, res, next) => {
+    let connection;
     try {
         const teacherId = req.user.id;
         const quizId = req.params.id;
         const { title, description, category_id, difficulty, duration, passing_score, status, settings } = req.body;
         
-        const [existing] = await db.query(`SELECT id, title, status FROM quizzes WHERE id = ? AND created_by = ?`, [quizId, teacherId]);
+        const [existing] = await db.query(`SELECT id, title, status, community_status FROM quizzes WHERE id = ? AND created_by = ?`, [quizId, teacherId]);
         if (!existing.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
         if (category_id && !await ensureTeacherCanUseCategory(teacherId, category_id)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
 
-        await db.query(`
+        if (settings?.anti_cheat_enabled) {
+            await subscriptionPolicy.assertCanUseAdvancedAntiCheat(teacherId);
+        }
+
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        await connection.query(`
             UPDATE quizzes 
             SET title = COALESCE(?, title), description = ?, category_id = COALESCE(?, category_id), 
                 difficulty = COALESCE(?, difficulty), duration = COALESCE(?, duration), 
@@ -1158,7 +1128,7 @@ exports.updateQuiz = async (req, res, next) => {
             const resultVisibility = show_result_after !== undefined
                 ? normalizeResultVisibility(show_result_after, show_explanation !== false)
                 : null;
-            await db.query(`
+            await connection.query(`
                 UPDATE quiz_settings 
                 SET shuffle_questions = COALESCE(?, shuffle_questions),
                     shuffle_options = COALESCE(?, shuffle_options),
@@ -1182,8 +1152,15 @@ exports.updateQuiz = async (req, res, next) => {
             ]);
         }
 
+        await invalidateQuizApproval(quizId, connection);
+        await connection.commit();
+
         const previousQuiz = existing[0];
-        if (status === 'published' && previousQuiz.status !== 'published') {
+        if (
+            status === 'published'
+            && previousQuiz.status !== 'published'
+            && !['pending', 'approved', 'rejected'].includes(previousQuiz.community_status)
+        ) {
             await safeNotifyStudents({
                 title: 'Bài thi mới đã được mở',
                 message: `Bài thi "${title?.trim() || previousQuiz.title}" đã được xuất bản.`,
@@ -1193,7 +1170,12 @@ exports.updateQuiz = async (req, res, next) => {
         }
 
         res.json({ success: true, message: 'Cập nhật bài thi thành công.' });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (connection) await connection.rollback();
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
 };
 
 exports.releaseQuizResults = async (req, res, next) => {
@@ -1254,6 +1236,7 @@ exports.deleteQuiz = async (req, res, next) => {
 };
 
 exports.updateQuizQuestions = async (req, res, next) => {
+    let connection;
     try {
         const teacherId = req.user.id;
         const quizId = req.params.id;
@@ -1267,16 +1250,25 @@ exports.updateQuizQuestions = async (req, res, next) => {
             return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng của bạn.' });
         }
 
-        await db.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [quizId]);
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        await connection.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [quizId]);
         
         for (let i = 0; i < questionIds.length; i++) {
-            await db.query(`INSERT INTO quiz_questions (quiz_id, question_id, order_number) VALUES (?, ?, ?)`, [quizId, questionIds[i], i + 1]);
+            await connection.query(`INSERT INTO quiz_questions (quiz_id, question_id, order_number) VALUES (?, ?, ?)`, [quizId, questionIds[i], i + 1]);
         }
 
-        await db.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionIds.length, quizId]);
+        await connection.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionIds.length, quizId]);
+        await invalidateQuizApproval(quizId, connection);
+        await connection.commit();
 
         res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (connection) await connection.rollback();
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
 };
 
 // ─── Reports ────────────────────────────────────────
@@ -1485,6 +1477,66 @@ exports.getReports = async (req, res, next) => {
             },
         });
     } catch (error) { next(error); }
+};
+
+exports.exportQuizReport = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = Number(req.params.id);
+
+        if (!quizId) {
+            return res.status(400).json({ message: 'Ma quiz khong hop le.' });
+        }
+
+        const [quizRows] = await db.query(
+            `SELECT id, title
+             FROM quizzes
+             WHERE id = ? AND created_by = ?
+             LIMIT 1`,
+            [quizId, teacherId]
+        );
+        if (!quizRows.length) {
+            return res.status(404).json({ message: 'Khong tim thay bai thi.' });
+        }
+
+        await subscriptionPolicy.assertCanExportReport(teacherId);
+
+        const [attemptRows] = await db.query(
+            `SELECT a.id AS attempt_id, u.name AS student_name, u.email AS student_email,
+                    a.score, a.correct_answers, a.total_questions, a.time_taken_seconds,
+                    a.result, a.submitted_at
+             FROM quiz_attempts a
+             JOIN users u ON u.id = a.user_id
+             WHERE a.quiz_id = ? AND a.status = 'submitted'
+             ORDER BY a.submitted_at DESC, a.id DESC`,
+            [quizId]
+        );
+
+        const escapeCsv = (value) => {
+            const text = String(value ?? '');
+            return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+        };
+        const header = [
+            'attempt_id',
+            'student_name',
+            'student_email',
+            'score',
+            'correct_answers',
+            'total_questions',
+            'time_taken_seconds',
+            'result',
+            'submitted_at',
+        ];
+        const rows = attemptRows.map((attempt) => header.map((key) => escapeCsv(attempt[key])).join(','));
+        const csv = [header.join(','), ...rows].join('\r\n');
+        const filename = `quiz-${quizId}-report.csv`;
+
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        return res.send(csv);
+    } catch (error) {
+        next(error);
+    }
 };
 
 exports.getQuizAttempts = async (req, res, next) => {
@@ -1750,7 +1802,10 @@ exports.updateProfile = async (req, res, next) => {
                 return res.status(400).json({ message: 'Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.' });
             }
 
-            const [user] = await db.query('SELECT password FROM users WHERE id = ?', [teacherId]);
+            const [user] = await db.query('SELECT password, provider FROM users WHERE id = ? LIMIT 1', [teacherId]);
+            if (!user[0]?.password || user[0]?.provider === 'google') {
+                return res.status(403).json({ message: 'Tai khoan chua thiet lap mat khau local. Vui long dung lien ket dat lai mat khau mot lan.' });
+            }
             if (user[0]?.password) {
                 const isMatch = await bcrypt.compare(password, user[0].password);
                 if (!isMatch) return res.status(400).json({ message: 'Mật khẩu cũ không đúng.' });
@@ -1766,7 +1821,11 @@ exports.updateProfile = async (req, res, next) => {
         `, [teacherId, phone || null, bio || null]);
 
         if (hashedPassword) {
-            await db.query('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, teacherId]);
+            await db.query(
+                'UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?',
+                [hashedPassword, teacherId]
+            );
+            await authSessionService.revokeUserSessions(teacherId);
         }
 
         const profile = await getTeacherProfileData(teacherId, req.user, req);

@@ -3,6 +3,7 @@ const adminController = require('../controllers/adminController');
 const adminPaymentController = require('../controllers/adminPaymentController');
 const teacherRequestController = require('../controllers/teacherRequestController');
 const institutionController = require('../controllers/institutionController');
+const communityContributionController = require('../controllers/communityContributionController');
 const { protect, restrictTo } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
@@ -18,6 +19,10 @@ router.get('/categories', adminController.getCategories);
 router.post('/categories', adminController.createCategory);
 router.patch('/categories/:id', adminController.updateCategory);
 router.delete('/categories/:id', adminController.deleteCategory);
+router.get('/community-contributions', communityContributionController.getAdminContributions);
+router.get('/community-contributions/:quizId', communityContributionController.getAdminContributionDetail);
+router.put('/community-contributions/:quizId/approve', communityContributionController.approveContribution);
+router.put('/community-contributions/:quizId/reject', communityContributionController.rejectContribution);
 
 // Payment Management
 router.get('/payments/summary', adminPaymentController.getPaymentSummary);

@@ -139,7 +139,7 @@ GOOGLE_CLIENT_ID=your_google_client_id_here
 AI_PROVIDER=gemini
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-2.5-flash
-AI_QUESTION_MAX_COUNT=50
+AI_QUESTION_MAX_COUNT=10
 AI_QUESTION_MAX_CONTENT_LENGTH=8000
 ```
 
@@ -304,7 +304,6 @@ Teacher:
 - `POST /api/teacher/ai/generate-questions`
 - `GET /api/teacher/subscription/me`
 - `GET /api/teacher/subscription/plans`
-- `POST /api/teacher/subscription/mock-upgrade`
 - `POST /api/teacher/subscription/payments/zalopay/create`
 - `GET /api/teacher/subscription/payments/:orderId`
 - `GET /api/teacher/subscription/payments`

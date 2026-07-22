@@ -50,6 +50,7 @@ router.get('/reports/:id/export', teacherController.exportQuizReport);
 router.get('/reports/:quizId/security', teacherController.getQuizSecurityReport);
 router.get('/reports/:quizId/security/:attemptId/events', teacherController.getQuizSecurityEvents);
 router.get('/reports/:id/attempts', teacherController.getQuizAttempts);
+router.post('/reports/:quizId/attempts/:attemptId/invalidate', teacherController.invalidateQuizAttempt);
 router.get('/reports/:id/question-stats', teacherController.getQuizQuestionStats);
 
 // Profile

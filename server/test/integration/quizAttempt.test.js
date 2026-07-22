@@ -75,6 +75,14 @@ async function reviewAttempt(attemptId, token = fixture.token) {
     return get(`/api/student-dashboard/quiz/review/${attemptId}`, token);
 }
 
+async function invalidateAttempt(attemptId, reason = 'Confirmed policy violation') {
+    return post(
+        `/api/teacher/reports/${fixture.quizId}/attempts/${attemptId}/invalidate`,
+        { reason },
+        fixture.teacherToken
+    );
+}
+
 async function startAttempt(token = fixture.token) {
     const response = await post(`/api/student-dashboard/quiz/${fixture.quizId}/start`, {}, token);
     if (token === fixture.token && response.status === 200) latestPrimaryStart = response;
@@ -833,7 +841,8 @@ test('submit attempt grades server snapshots and stores the final result', async
     assert.equal(submitted.body.result, 'passed');
 
     const [[attempt]] = await pool.query(
-        `SELECT status, score, correct_answers, total_questions, result, submitted_at
+        `SELECT status, score, correct_answers, total_questions, result, submitted_at,
+                submission_reason
          FROM quiz_attempts
          WHERE id = ?`,
         [start.body.attemptId]
@@ -851,6 +860,7 @@ test('submit attempt grades server snapshots and stores the final result', async
     assert.equal(Number(attempt.total_questions), 2);
     assert.equal(attempt.result, 'passed');
     assert.ok(attempt.submitted_at);
+    assert.equal(attempt.submission_reason, 'student_submit');
     assert.equal(Number(answerCount.total), 2);
     assert.equal(Number(answerCount.correct_total), 2);
 });
@@ -1019,7 +1029,8 @@ test('save answer after submit is rejected and cannot mutate persisted answers',
         question,
         question.incorrectOptionId
     );
-    assert.equal(savedAfterSubmit.status, 404, JSON.stringify(savedAfterSubmit.body));
+    assert.equal(savedAfterSubmit.status, 409, JSON.stringify(savedAfterSubmit.body));
+    assert.equal(savedAfterSubmit.body.code, 'ATTEMPT_ALREADY_SUBMITTED');
 
     const [[answer]] = await pool.query(
         `SELECT selected_option_id, is_correct
@@ -1029,6 +1040,146 @@ test('save answer after submit is rejected and cannot mutate persisted answers',
     );
     assert.equal(Number(answer.selected_option_id), question.correctOptionId);
     assert.equal(Number(answer.is_correct), 1);
+});
+
+test('invalidated attempt rejects submit and records actor with reason', async () => {
+    const start = await startAttempt();
+    assert.equal(start.status, 200, JSON.stringify(start.body));
+
+    const reason = 'Student identity could not be verified';
+    const invalidated = await invalidateAttempt(start.body.attemptId, reason);
+    assert.equal(invalidated.status, 200, JSON.stringify(invalidated.body));
+    assert.equal(invalidated.body.previousStatus, 'in_progress');
+    assert.equal(invalidated.body.status, 'invalidated');
+    assert.equal(invalidated.body.invalidatedBy, fixture.teacherId);
+    assert.equal(invalidated.body.invalidationReason, reason);
+
+    const submitted = await submitAttempt(start.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 409, JSON.stringify(submitted.body));
+    assert.equal(submitted.body.code, 'ATTEMPT_INVALIDATED');
+
+    const saved = await saveAnswer(
+        start.body.attemptId,
+        fixture.questions[0],
+        fixture.questions[0].correctOptionId
+    );
+    assert.equal(saved.status, 409, JSON.stringify(saved.body));
+    assert.equal(saved.body.code, 'ATTEMPT_INVALIDATED');
+
+    const reviewed = await reviewAttempt(start.body.attemptId);
+    assert.equal(reviewed.status, 409, JSON.stringify(reviewed.body));
+    assert.equal(reviewed.body.code, 'ATTEMPT_INVALIDATED');
+
+    const [[attempt]] = await pool.query(
+        `SELECT status, invalidated_at, invalidated_by, invalidation_reason, submitted_at
+         FROM quiz_attempts
+         WHERE id = ?`,
+        [start.body.attemptId]
+    );
+    assert.equal(attempt.status, 'invalidated');
+    assert.ok(attempt.invalidated_at);
+    assert.equal(Number(attempt.invalidated_by), fixture.teacherId);
+    assert.equal(attempt.invalidation_reason, reason);
+    assert.equal(attempt.submitted_at, null);
+});
+
+test('terminal invalidated attempt rejects a repeated invalidation transition', async () => {
+    const start = await startAttempt();
+    assert.equal(start.status, 200, JSON.stringify(start.body));
+
+    const first = await invalidateAttempt(start.body.attemptId, 'First invalidation');
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+
+    const second = await invalidateAttempt(start.body.attemptId, 'Attempted overwrite');
+    assert.equal(second.status, 409, JSON.stringify(second.body));
+    assert.equal(second.body.code, 'INVALID_ATTEMPT_TRANSITION');
+
+    const [[attempt]] = await pool.query(
+        `SELECT status, invalidation_reason
+         FROM quiz_attempts
+         WHERE id = ?`,
+        [start.body.attemptId]
+    );
+    assert.equal(attempt.status, 'invalidated');
+    assert.equal(attempt.invalidation_reason, 'First invalidation');
+});
+
+test('concurrent submit and invalidation are serialized by the attempt row lock', async () => {
+    const start = await startAttempt();
+    assert.equal(start.status, 200, JSON.stringify(start.body));
+
+    const [submitted, invalidated] = await Promise.all([
+        submitAttempt(start.body.attemptId, correctAnswers()),
+        invalidateAttempt(start.body.attemptId, 'Concurrent proctor invalidation'),
+    ]);
+
+    assert.ok([200, 409].includes(submitted.status), JSON.stringify(submitted.body));
+    if (submitted.status === 409) {
+        assert.equal(submitted.body.code, 'ATTEMPT_INVALIDATED');
+    }
+    assert.equal(invalidated.status, 200, JSON.stringify(invalidated.body));
+
+    const [[attempt]] = await pool.query(
+        `SELECT status, invalidated_by, invalidation_reason
+         FROM quiz_attempts
+         WHERE id = ?`,
+        [start.body.attemptId]
+    );
+    assert.equal(attempt.status, 'invalidated');
+    assert.equal(Number(attempt.invalidated_by), fixture.teacherId);
+    assert.equal(attempt.invalidation_reason, 'Concurrent proctor invalidation');
+});
+
+test('submitted attempt snapshot remains unchanged after every rejected mutation', async () => {
+    const start = await startAttempt();
+    assert.equal(start.status, 200, JSON.stringify(start.body));
+
+    const [questionsBefore] = await pool.query(
+        `SELECT id, original_question_id, question_text, explanation, points, display_order
+         FROM attempt_question_snapshots
+         WHERE attempt_id = ?
+         ORDER BY id`,
+        [start.body.attemptId]
+    );
+    const [optionsBefore] = await pool.query(
+        `SELECT id, attempt_question_snapshot_id, original_option_id, option_text,
+                is_correct, display_order
+         FROM attempt_option_snapshots
+         WHERE attempt_id = ?
+         ORDER BY id`,
+        [start.body.attemptId]
+    );
+
+    const submitted = await submitAttempt(start.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+
+    const repeated = await submitAttempt(start.body.attemptId, []);
+    assert.equal(repeated.status, 200, JSON.stringify(repeated.body));
+    const rejectedSave = await saveAnswer(
+        start.body.attemptId,
+        fixture.questions[0],
+        fixture.questions[0].incorrectOptionId
+    );
+    assert.equal(rejectedSave.status, 409, JSON.stringify(rejectedSave.body));
+
+    const [questionsAfter] = await pool.query(
+        `SELECT id, original_question_id, question_text, explanation, points, display_order
+         FROM attempt_question_snapshots
+         WHERE attempt_id = ?
+         ORDER BY id`,
+        [start.body.attemptId]
+    );
+    const [optionsAfter] = await pool.query(
+        `SELECT id, attempt_question_snapshot_id, original_option_id, option_text,
+                is_correct, display_order
+         FROM attempt_option_snapshots
+         WHERE attempt_id = ?
+         ORDER BY id`,
+        [start.body.attemptId]
+    );
+
+    assert.deepEqual(questionsAfter, questionsBefore);
+    assert.deepEqual(optionsAfter, optionsBefore);
 });
 
 test('submit transaction rolls back answer and result changes when persistence fails', async () => {
@@ -1101,13 +1252,13 @@ test('submit transaction rolls back answer and result changes when persistence f
     assert.equal(Number(notificationCount.total), 0);
 });
 
-test('submit after the server deadline expires the attempt and rejects new answers', async () => {
+test('server deadline auto-submits only persisted answers and ignores late payload answers', async () => {
     await pool.query('UPDATE quizzes SET duration = 1 WHERE id = ?', [fixture.quizId]);
     const start = await startAttempt();
     assert.equal(start.status, 200, JSON.stringify(start.body));
 
     const question = fixture.questions[0];
-    const saved = await saveAnswer(start.body.attemptId, question, question.incorrectOptionId);
+    const saved = await saveAnswer(start.body.attemptId, question, question.correctOptionId);
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
 
     await pool.query(
@@ -1118,11 +1269,14 @@ test('submit after the server deadline expires the attempt and rejects new answe
     );
 
     const submitted = await submitAttempt(start.body.attemptId, correctAnswers());
-    assert.equal(submitted.status, 409, JSON.stringify(submitted.body));
-    assert.equal(submitted.body.code, 'ATTEMPT_EXPIRED');
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    assert.equal(submitted.body.autoSubmitted, true);
+    assert.equal(submitted.body.submissionReason, 'duration_elapsed');
+    assert.equal(submitted.body.score, 50);
+    assert.equal(submitted.body.correctAnswers, 1);
 
     const [[attempt]] = await pool.query(
-        `SELECT status, score, correct_answers, result, submitted_at
+        `SELECT status, score, correct_answers, result, submitted_at, submission_reason
          FROM quiz_attempts
          WHERE id = ?`,
         [start.body.attemptId]
@@ -1134,10 +1288,68 @@ test('submit after the server deadline expires the attempt and rejects new answe
         [start.body.attemptId, question.questionId]
     );
 
-    assert.equal(attempt.status, 'expired');
-    assert.equal(Number(attempt.score), 0);
-    assert.equal(Number(attempt.correct_answers), 0);
+    const [[session]] = await pool.query(
+        `SELECT is_auto_submitted
+         FROM exam_sessions
+         WHERE attempt_id = ?`,
+        [start.body.attemptId]
+    );
+
+    assert.equal(attempt.status, 'submitted');
+    assert.equal(Number(attempt.score), 50);
+    assert.equal(Number(attempt.correct_answers), 1);
     assert.equal(attempt.result, 'failed');
     assert.ok(attempt.submitted_at);
-    assert.equal(Number(answer.selected_option_id), question.incorrectOptionId);
+    assert.equal(attempt.submission_reason, 'duration_elapsed');
+    assert.equal(Number(answer.selected_option_id), question.correctOptionId);
+    assert.equal(Number(session.is_auto_submitted), 1);
+});
+
+test('late autosave triggers auto-submit without persisting the late answer', async () => {
+    await pool.query('UPDATE quizzes SET duration = 1 WHERE id = ?', [fixture.quizId]);
+    const start = await startAttempt();
+    assert.equal(start.status, 200, JSON.stringify(start.body));
+
+    const firstQuestion = fixture.questions[0];
+    const secondQuestion = fixture.questions[1];
+    const saved = await saveAnswer(
+        start.body.attemptId,
+        firstQuestion,
+        firstQuestion.correctOptionId
+    );
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+
+    await pool.query(
+        `UPDATE quiz_attempts
+         SET started_at = DATE_SUB(NOW(), INTERVAL 2 MINUTE)
+         WHERE id = ?`,
+        [start.body.attemptId]
+    );
+
+    const lateSave = await saveAnswer(
+        start.body.attemptId,
+        secondQuestion,
+        secondQuestion.correctOptionId
+    );
+    assert.equal(lateSave.status, 409, JSON.stringify(lateSave.body));
+    assert.equal(lateSave.body.code, 'ATTEMPT_AUTO_SUBMITTED');
+    assert.equal(lateSave.body.result.autoSubmitted, true);
+    assert.equal(lateSave.body.result.score, 50);
+
+    const [[attempt]] = await pool.query(
+        `SELECT status, score, submission_reason
+         FROM quiz_attempts
+         WHERE id = ?`,
+        [start.body.attemptId]
+    );
+    const [[answerCount]] = await pool.query(
+        `SELECT COUNT(*) AS total
+         FROM attempt_answers
+         WHERE attempt_id = ?`,
+        [start.body.attemptId]
+    );
+    assert.equal(attempt.status, 'submitted');
+    assert.equal(Number(attempt.score), 50);
+    assert.equal(attempt.submission_reason, 'duration_elapsed');
+    assert.equal(Number(answerCount.total), 1);
 });

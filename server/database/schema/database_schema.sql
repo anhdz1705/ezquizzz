@@ -336,15 +336,34 @@ CREATE TABLE quiz_attempts (
     total_questions    INT NOT NULL DEFAULT 0,
     correct_answers    INT NOT NULL DEFAULT 0,
     time_taken_seconds INT DEFAULT NULL,
-    status             ENUM('in_progress','submitted','expired') NOT NULL DEFAULT 'in_progress',
+    status             ENUM('in_progress','submitted','expired','invalidated') NOT NULL DEFAULT 'in_progress',
     result             ENUM('passed','failed') DEFAULT NULL,
+    submission_reason  VARCHAR(40) DEFAULT NULL,
+    expired_at         DATETIME DEFAULT NULL,
+    expiration_reason  VARCHAR(255) DEFAULT NULL,
+    invalidated_at     DATETIME DEFAULT NULL,
+    invalidated_by     INT DEFAULT NULL,
+    invalidation_reason VARCHAR(500) DEFAULT NULL,
     INDEX idx_qa_user (user_id),
     INDEX idx_qa_quiz (quiz_id),
     INDEX idx_qa_status (status),
     INDEX idx_qa_user_quiz (user_id, quiz_id),
     INDEX idx_qa_quiz_version_status (quiz_id, quiz_version, status),
     INDEX idx_qa_quiz_user_version (quiz_id, user_id, quiz_version),
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    INDEX idx_qa_invalidated_by (invalidated_by),
+    CONSTRAINT chk_qa_submitted_at
+        CHECK (status <> 'submitted' OR submitted_at IS NOT NULL),
+    CONSTRAINT chk_qa_invalidation_metadata
+        CHECK (
+            status <> 'invalidated'
+            OR (
+                invalidated_at IS NOT NULL
+                AND CHAR_LENGTH(TRIM(COALESCE(invalidation_reason, ''))) > 0
+            )
+        ),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_qa_invalidated_by
+        FOREIGN KEY (invalidated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- 13A. ATTEMPT_CONFIG_SNAPSHOTS

@@ -3214,7 +3214,7 @@ function SecurityReportSection({ report, loading, filter, setFilter, keyword, se
                 <SecurityMetricCard label="Tổng lượt nộp" value={summary.totalAttempts || 0} hint="Phiên đã hoàn thành" />
                 <SecurityMetricCard label="Có vi phạm" value={summary.attemptsWithViolations || 0} hint="Cần rà soát" tone="warning" />
                 <SecurityMetricCard label="Mức cao" value={summary.highCount || 0} hint="Ưu tiên kiểm tra" tone="danger" />
-                <SecurityMetricCard label="Tự nộp" value={summary.autoSubmittedCount || 0} hint="Hiện chưa tự động nộp" />
+                <SecurityMetricCard label="Tự nộp" value={summary.autoSubmittedCount || 0} hint="Tự động nộp khi hết thời gian" />
             </div>
 
             <div className="teacher-security-toolbar">

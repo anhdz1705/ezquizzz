@@ -9,6 +9,7 @@ const aiQuestionService = require('../services/aiQuestionService');
 const subscriptionService = require('../services/subscriptionService');
 const authSessionService = require('../services/authSessionService');
 const subscriptionPolicy = require('../services/subscriptionPolicy');
+const attemptStateService = require('../services/attemptStateService');
 const {
     invalidateQuizApproval,
     invalidateQuestionApprovals,
@@ -1564,6 +1565,107 @@ exports.getQuizAttempts = async (req, res, next) => {
         `, [quizId]);
         res.json({ success: true, data: attempts });
     } catch (error) { next(error); }
+};
+
+exports.invalidateQuizAttempt = async (req, res, next) => {
+    let connection;
+    let transactionOpen = false;
+
+    try {
+        const teacherId = Number(req.user.id);
+        const quizId = Number(req.params.quizId);
+        const attemptId = Number(req.params.attemptId);
+        const reason = String(req.body?.reason || '').trim();
+
+        if (!Number.isInteger(quizId) || quizId <= 0 || !Number.isInteger(attemptId) || attemptId <= 0) {
+            return res.status(400).json({ message: 'Ma bai thi hoac luot thi khong hop le.' });
+        }
+        if (!reason || reason.length > 500) {
+            return res.status(400).json({
+                code: 'INVALIDATION_REASON_REQUIRED',
+                message: 'Ly do vo hieu hoa phai co tu 1 den 500 ky tu.',
+            });
+        }
+
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        transactionOpen = true;
+
+        const [attemptRows] = await connection.query(
+            `SELECT a.id, a.quiz_id, a.user_id, a.status
+             FROM quiz_attempts a
+             JOIN quizzes q ON q.id = a.quiz_id
+             WHERE a.id = ? AND a.quiz_id = ? AND q.created_by = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [attemptId, quizId, teacherId]
+        );
+        if (!attemptRows.length) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(404).json({ message: 'Khong tim thay luot thi thuoc bai thi nay.' });
+        }
+
+        const attempt = attemptRows[0];
+        if (!attemptStateService.canTransition(
+            attempt.status,
+            attemptStateService.ATTEMPT_STATUS.INVALIDATED
+        )) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(409).json({
+                code: 'INVALID_ATTEMPT_TRANSITION',
+                message: `Khong the vo hieu hoa luot thi dang o trang thai ${attempt.status}.`,
+            });
+        }
+
+        const invalidatedAttempt = await attemptStateService.markInvalidated(connection, attempt, {
+            actorId: teacherId,
+            reason,
+        });
+
+        await connection.query(
+            `UPDATE quiz_participants qp
+             SET qp.status = CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM quiz_attempts submitted_attempt
+                        WHERE submitted_attempt.quiz_id = qp.quiz_id
+                          AND submitted_attempt.user_id = qp.student_id
+                          AND submitted_attempt.status = 'submitted'
+                    ) THEN 'submitted'
+                    WHEN EXISTS (
+                        SELECT 1 FROM quiz_attempts active_attempt
+                        WHERE active_attempt.quiz_id = qp.quiz_id
+                          AND active_attempt.user_id = qp.student_id
+                          AND active_attempt.status = 'in_progress'
+                    ) THEN 'in_progress'
+                    ELSE 'joined'
+                 END,
+                 qp.updated_at = CURRENT_TIMESTAMP
+             WHERE qp.quiz_id = ? AND qp.student_id = ?`,
+            [attempt.quiz_id, attempt.user_id]
+        );
+
+        await connection.commit();
+        transactionOpen = false;
+
+        return res.json({
+            success: true,
+            attemptId: invalidatedAttempt.id,
+            previousStatus: attempt.status,
+            status: invalidatedAttempt.status,
+            invalidatedBy: teacherId,
+            invalidationReason: invalidatedAttempt.invalidation_reason,
+        });
+    } catch (error) {
+        if (connection && transactionOpen) await connection.rollback();
+        if (error.statusCode && error.code) {
+            return res.status(error.statusCode).json({ code: error.code, message: error.message });
+        }
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
 };
 
 exports.getQuizQuestionStats = async (req, res, next) => {

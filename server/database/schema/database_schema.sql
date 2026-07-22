@@ -344,42 +344,80 @@ CREATE TABLE quiz_attempts (
     INDEX idx_qa_user_quiz (user_id, quiz_id),
     INDEX idx_qa_quiz_version_status (quiz_id, quiz_version, status),
     INDEX idx_qa_quiz_user_version (quiz_id, user_id, quiz_version),
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE CASCADE
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 13A. ATTEMPT_QUESTION_SNAPSHOTS
+-- 13A. ATTEMPT_CONFIG_SNAPSHOTS
+CREATE TABLE attempt_config_snapshots (
+    attempt_id           INT PRIMARY KEY,
+    quiz_title           VARCHAR(255) NOT NULL,
+    quiz_type            VARCHAR(20) NOT NULL DEFAULT 'exam',
+    access_type          VARCHAR(20) NOT NULL DEFAULT 'private',
+    community_status     VARCHAR(20) NOT NULL DEFAULT 'none',
+    duration_minutes     INT NOT NULL DEFAULT 0,
+    passing_score        INT NOT NULL DEFAULT 60,
+    show_result_after    ENUM('immediately','after_close','never') NOT NULL DEFAULT 'immediately',
+    show_explanation     BOOLEAN NOT NULL DEFAULT TRUE,
+    close_at             DATETIME DEFAULT NULL,
+    shuffle_questions    BOOLEAN NOT NULL DEFAULT FALSE,
+    shuffle_options      BOOLEAN NOT NULL DEFAULT FALSE,
+    scoring_policy       VARCHAR(40) NOT NULL DEFAULT 'equal_weight_percent',
+    anti_cheat_enabled   BOOLEAN NOT NULL DEFAULT FALSE,
+    max_tab_switches     INT NOT NULL DEFAULT 5,
+    fullscreen_mode      BOOLEAN NOT NULL DEFAULT FALSE,
+    owner_user_id        INT DEFAULT NULL,
+    snapshot_source      ENUM('captured_at_start','legacy_current_backfill') NOT NULL DEFAULT 'captured_at_start',
+    created_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 13B. ATTEMPT_QUESTION_SNAPSHOTS
 CREATE TABLE attempt_question_snapshots (
-    id             INT AUTO_INCREMENT PRIMARY KEY,
-    attempt_id     INT NOT NULL,
-    question_id    INT NOT NULL,
-    question_order INT NOT NULL DEFAULT 0,
-    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    id                   INT AUTO_INCREMENT PRIMARY KEY,
+    attempt_id           INT NOT NULL,
+    question_id          INT NOT NULL COMMENT 'legacy original id; trace only',
+    original_question_id INT NOT NULL,
+    question_text        TEXT NOT NULL,
+    question_type        VARCHAR(30) NOT NULL DEFAULT 'single_choice',
+    difficulty           ENUM('easy','medium','hard') NOT NULL DEFAULT 'medium',
+    explanation          TEXT DEFAULT NULL,
+    points               DECIMAL(8,2) NOT NULL DEFAULT 1.00,
+    question_order       INT NOT NULL DEFAULT 0 COMMENT 'legacy display order',
+    display_order        INT NOT NULL DEFAULT 0,
+    created_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_attempt_snapshot_question (attempt_id, question_id),
+    UNIQUE KEY uq_attempt_snapshot_original_question (attempt_id, original_question_id),
     INDEX idx_attempt_snapshot_order (attempt_id, question_order),
+    INDEX idx_attempt_snapshot_display_order (attempt_id, display_order),
     INDEX idx_attempt_snapshot_question (question_id),
-    FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE,
-    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+    FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 13B. ATTEMPT_OPTION_SNAPSHOTS
+-- 13C. ATTEMPT_OPTION_SNAPSHOTS
 CREATE TABLE attempt_option_snapshots (
-    id           INT AUTO_INCREMENT PRIMARY KEY,
-    attempt_id   INT NOT NULL,
-    question_id  INT NOT NULL,
-    option_id    INT NOT NULL,
-    is_correct   BOOLEAN NOT NULL DEFAULT FALSE,
-    option_order TINYINT NOT NULL DEFAULT 0,
-    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    id                           INT AUTO_INCREMENT PRIMARY KEY,
+    attempt_id                   INT NOT NULL,
+    question_id                  INT NOT NULL COMMENT 'legacy original id; trace only',
+    option_id                    INT NOT NULL COMMENT 'legacy original id; trace only',
+    attempt_question_snapshot_id INT NOT NULL,
+    original_question_id         INT NOT NULL,
+    original_option_id           INT NOT NULL,
+    option_text                  VARCHAR(1000) NOT NULL,
+    is_correct                   BOOLEAN NOT NULL DEFAULT FALSE,
+    option_order                 TINYINT NOT NULL DEFAULT 0 COMMENT 'legacy display order',
+    display_order                TINYINT NOT NULL DEFAULT 0,
+    created_at                   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_attempt_option_snapshot (attempt_id, option_id),
+    UNIQUE KEY uq_attempt_snapshot_original_option (attempt_question_snapshot_id, original_option_id),
     INDEX idx_attempt_option_snapshot_question (attempt_id, question_id),
     INDEX idx_attempt_option_snapshot_order (attempt_id, question_id, option_order),
+    INDEX idx_attempt_option_snapshot_display_order (attempt_question_snapshot_id, display_order),
     INDEX idx_attempt_option_snapshot_option (option_id),
     FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE,
-    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+    FOREIGN KEY (attempt_question_snapshot_id) REFERENCES attempt_question_snapshots(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 13C. COMMUNITY QUIZ REVIEWS
+-- 13D. COMMUNITY QUIZ REVIEWS
 CREATE TABLE community_quiz_reviews (
     id                  INT AUTO_INCREMENT PRIMARY KEY,
     quiz_id             INT NOT NULL,
@@ -417,19 +455,24 @@ CREATE TABLE quiz_versions (
 
 -- 14. ATTEMPT_ANSWERS
 CREATE TABLE attempt_answers (
-    id                 INT AUTO_INCREMENT PRIMARY KEY,
-    attempt_id         INT NOT NULL,
-    question_id        INT NOT NULL,
-    selected_option_id INT DEFAULT NULL,
-    is_correct         BOOLEAN DEFAULT NULL,
-    is_flagged         BOOLEAN NOT NULL DEFAULT FALSE,
-    answered_at        DATETIME DEFAULT NULL,
+    id                           INT AUTO_INCREMENT PRIMARY KEY,
+    attempt_id                   INT NOT NULL,
+    question_id                  INT NOT NULL COMMENT 'legacy original id; trace only',
+    selected_option_id           INT DEFAULT NULL COMMENT 'legacy original id; trace only',
+    attempt_question_snapshot_id INT NOT NULL,
+    selected_option_snapshot_id  INT DEFAULT NULL,
+    is_correct                   BOOLEAN DEFAULT NULL,
+    is_flagged                   BOOLEAN NOT NULL DEFAULT FALSE,
+    answered_at                  DATETIME DEFAULT NULL,
     UNIQUE KEY uq_attempt_question (attempt_id, question_id),
+    UNIQUE KEY uq_attempt_snapshot_answer (attempt_id, attempt_question_snapshot_id),
     INDEX idx_aa_attempt (attempt_id),
     INDEX idx_aa_question (question_id),
+    INDEX idx_aa_snapshot_question (attempt_question_snapshot_id),
+    INDEX idx_aa_snapshot_option (selected_option_snapshot_id),
     FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE,
-    FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE,
-    FOREIGN KEY (selected_option_id) REFERENCES question_options(id) ON DELETE SET NULL
+    FOREIGN KEY (attempt_question_snapshot_id) REFERENCES attempt_question_snapshots(id) ON DELETE CASCADE,
+    FOREIGN KEY (selected_option_snapshot_id) REFERENCES attempt_option_snapshots(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- 15. EXAM_SESSIONS (anti-cheat)

@@ -11,6 +11,7 @@ const API_BASE_URL = process.env.TEST_API_BASE_URL;
 
 let pool;
 let fixture;
+let latestPrimaryStart;
 
 before(() => {
     assert.ok(API_BASE_URL, 'TEST_API_BASE_URL is required. Run tests through npm run test:integration.');
@@ -19,6 +20,7 @@ before(() => {
 
 beforeEach(async () => {
     fixture = await createQuizAttemptFixture(pool);
+    latestPrimaryStart = null;
 });
 
 afterEach(async () => {
@@ -52,13 +54,59 @@ async function post(pathname, body, token = fixture.token) {
     return { status: response.status, body: responseBody };
 }
 
+async function get(pathname, token = fixture.token) {
+    const response = await fetch(`${API_BASE_URL}${pathname}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    const text = await response.text();
+    let responseBody = null;
+    if (text) {
+        try {
+            responseBody = JSON.parse(text);
+        } catch {
+            responseBody = text;
+        }
+    }
+
+    return { status: response.status, body: responseBody };
+}
+
+async function reviewAttempt(attemptId, token = fixture.token) {
+    return get(`/api/student-dashboard/quiz/review/${attemptId}`, token);
+}
+
 async function startAttempt(token = fixture.token) {
-    return post(`/api/student-dashboard/quiz/${fixture.quizId}/start`, {}, token);
+    const response = await post(`/api/student-dashboard/quiz/${fixture.quizId}/start`, {}, token);
+    if (token === fixture.token && response.status === 200) latestPrimaryStart = response;
+    return response;
 }
 
 async function recreateFixture(options) {
     await cleanupQuizAttemptFixture(pool, fixture);
     fixture = await createQuizAttemptFixture(pool, options);
+    latestPrimaryStart = null;
+}
+
+function getSnapshotQuestion(
+    question,
+    response = latestPrimaryStart,
+    preferOriginalId = question?.questionId !== undefined
+) {
+    const questions = response?.body?.questions || [];
+    const suppliedId = Number(question?.id ?? question?.questionId);
+    const primaryKey = preferOriginalId ? 'originalQuestionId' : 'id';
+    const fallbackKey = preferOriginalId ? 'id' : 'originalQuestionId';
+    return questions.find((candidate) => Number(candidate[primaryKey]) === suppliedId)
+        || questions.find((candidate) => Number(candidate[fallbackKey]) === suppliedId);
+}
+
+function getSnapshotOption(snapshotQuestion, optionId, preferOriginalId = true) {
+    const suppliedId = Number(optionId);
+    const options = snapshotQuestion?.options || [];
+    const primaryKey = preferOriginalId ? 'originalOptionId' : 'id';
+    const fallbackKey = preferOriginalId ? 'id' : 'originalOptionId';
+    return options.find((option) => Number(option[primaryKey]) === suppliedId)
+        || options.find((option) => Number(option[fallbackKey]) === suppliedId);
 }
 
 async function saveAnswer(
@@ -68,26 +116,46 @@ async function saveAnswer(
     isFlagged = false,
     token = fixture.token
 ) {
+    const snapshotQuestion = getSnapshotQuestion(question);
+    const usesOriginalIds = question?.questionId !== undefined;
+    const snapshotOption = selectedOptionId
+        ? getSnapshotOption(snapshotQuestion, selectedOptionId, usesOriginalIds)
+        : null;
     return post('/api/student-dashboard/quiz/save-answer', {
         attemptId,
-        questionId: question.questionId,
-        selectedOptionId,
+        questionId: snapshotQuestion?.id ?? question.id ?? question.questionId,
+        selectedOptionId: snapshotOption?.id ?? selectedOptionId,
         isFlagged,
     }, token);
 }
 
 async function submitAttempt(attemptId, answers) {
+    const snapshotAnswers = (answers || []).map((answer) => {
+        const snapshotQuestion = getSnapshotQuestion({ id: answer.questionId });
+        const usesSnapshotQuestionId = Number(snapshotQuestion?.id) === Number(answer.questionId);
+        const snapshotOption = answer.selectedOptionId
+            ? getSnapshotOption(snapshotQuestion, answer.selectedOptionId, !usesSnapshotQuestionId)
+            : null;
+        return {
+            questionId: snapshotQuestion?.id ?? answer.questionId,
+            selectedOptionId: snapshotOption?.id ?? answer.selectedOptionId,
+        };
+    });
     return post(`/api/student-dashboard/quiz/${fixture.quizId}/submit`, {
         attemptId,
-        answers,
+        answers: snapshotAnswers,
     });
 }
 
 function correctAnswers() {
-    return fixture.questions.map((question) => ({
-        questionId: question.questionId,
-        selectedOptionId: question.correctOptionId,
-    }));
+    return fixture.questions.map((question) => {
+        const snapshotQuestion = getSnapshotQuestion(question);
+        const snapshotOption = getSnapshotOption(snapshotQuestion, question.correctOptionId);
+        return {
+            questionId: snapshotQuestion.id,
+            selectedOptionId: snapshotOption.id,
+        };
+    });
 }
 
 function questionOrder(response) {
@@ -101,11 +169,38 @@ function optionOrder(response) {
     }));
 }
 
+function originalQuestionOrder(response) {
+    return response.body.questions.map((question) => Number(question.originalQuestionId));
+}
+
+function originalOptionOrder(response) {
+    return response.body.questions.map((question) => ({
+        questionId: Number(question.originalQuestionId),
+        optionIds: question.options.map((option) => Number(option.originalOptionId)),
+    }));
+}
+
 function displayOrderSignature(response) {
     return JSON.stringify({
         questions: questionOrder(response),
         options: optionOrder(response),
     });
+}
+
+function immutableContent(response) {
+    return response.body.questions.map((question) => ({
+        id: Number(question.id),
+        originalQuestionId: Number(question.originalQuestionId),
+        content: question.content,
+        questionType: question.questionType,
+        explanation: question.explanation,
+        points: Number(question.points),
+        options: question.options.map((option) => ({
+            id: Number(option.id),
+            originalOptionId: Number(option.originalOptionId),
+            optionText: option.option_text,
+        })),
+    }));
 }
 
 test('start attempt creates one in-progress attempt and immutable question snapshots', async () => {
@@ -128,10 +223,50 @@ test('start attempt creates one in-progress attempt and immutable question snaps
          WHERE attempt_id = ?`,
         [response.body.attemptId]
     );
+    const [[questionSnapshot]] = await pool.query(
+        `SELECT original_question_id, question_text, question_type,
+                explanation, points, display_order
+         FROM attempt_question_snapshots
+         WHERE attempt_id = ?
+         ORDER BY display_order
+         LIMIT 1`,
+        [response.body.attemptId]
+    );
+    const [[optionSnapshot]] = await pool.query(
+        `SELECT original_option_id, option_text, is_correct, display_order,
+                attempt_question_snapshot_id
+         FROM attempt_option_snapshots
+         WHERE attempt_id = ?
+         ORDER BY attempt_question_snapshot_id, display_order
+         LIMIT 1`,
+        [response.body.attemptId]
+    );
+    const [[configSnapshot]] = await pool.query(
+        `SELECT duration_minutes, passing_score, show_result_after,
+                show_explanation, shuffle_questions, shuffle_options,
+                scoring_policy, snapshot_source
+         FROM attempt_config_snapshots
+         WHERE attempt_id = ?`,
+        [response.body.attemptId]
+    );
 
     assert.equal(attempt.status, 'in_progress');
     assert.equal(Number(attempt.total_questions), 2);
     assert.equal(Number(snapshotCount.total), 2);
+    assert.equal(Number(questionSnapshot.original_question_id), fixture.questions[0].questionId);
+    assert.equal(questionSnapshot.question_text.includes('Integration question 1'), true);
+    assert.equal(questionSnapshot.question_type, 'single_choice');
+    assert.equal(Number(questionSnapshot.points), 1);
+    assert.equal(Number(questionSnapshot.display_order), 1);
+    assert.equal(Number(optionSnapshot.original_option_id), fixture.questions[0].correctOptionId);
+    assert.ok(optionSnapshot.option_text);
+    assert.equal(Number(optionSnapshot.is_correct), 1);
+    assert.ok(Number(optionSnapshot.attempt_question_snapshot_id) > 0);
+    assert.equal(Number(configSnapshot.duration_minutes), 10);
+    assert.equal(Number(configSnapshot.passing_score), 60);
+    assert.equal(configSnapshot.show_result_after, 'immediately');
+    assert.equal(configSnapshot.scoring_policy, 'equal_weight_percent');
+    assert.equal(configSnapshot.snapshot_source, 'captured_at_start');
 });
 
 test('reloading the same shuffled attempt preserves question order', async () => {
@@ -151,15 +286,15 @@ test('reloading the same shuffled attempt preserves question order', async () =>
     assert.deepEqual(questionOrder(secondLoad), questionOrder(firstLoad));
 
     const [persistedOrder] = await pool.query(
-        `SELECT question_id
+        `SELECT id
          FROM attempt_question_snapshots
          WHERE attempt_id = ?
-         ORDER BY question_order ASC`,
+         ORDER BY display_order ASC`,
         [firstLoad.body.attemptId]
     );
     assert.deepEqual(
         questionOrder(firstLoad),
-        persistedOrder.map((row) => Number(row.question_id))
+        persistedOrder.map((row) => Number(row.id))
     );
 });
 
@@ -180,15 +315,15 @@ test('reloading the same shuffled attempt preserves option order', async () => {
 
     for (const question of firstLoad.body.questions) {
         const [persistedOptions] = await pool.query(
-            `SELECT option_id
+            `SELECT id
              FROM attempt_option_snapshots
-             WHERE attempt_id = ? AND question_id = ?
-             ORDER BY option_order ASC`,
+             WHERE attempt_id = ? AND attempt_question_snapshot_id = ?
+             ORDER BY display_order ASC`,
             [firstLoad.body.attemptId, question.id]
         );
         assert.deepEqual(
             question.options.map((option) => Number(option.id)),
-            persistedOptions.map((row) => Number(row.option_id))
+            persistedOptions.map((row) => Number(row.id))
         );
     }
 });
@@ -222,11 +357,11 @@ test('quiz without shuffle keeps its original question and option order', async 
 
     assert.equal(response.status, 200, JSON.stringify(response.body));
     assert.deepEqual(
-        questionOrder(response),
+        originalQuestionOrder(response),
         fixture.questions.map((question) => question.questionId)
     );
     assert.deepEqual(
-        optionOrder(response),
+        originalOptionOrder(response),
         fixture.questions.map((question) => ({
             questionId: question.questionId,
             optionIds: question.optionIds,
@@ -285,9 +420,11 @@ test('resume attempt returns the same attempt and its saved answers', async () =
     const resumed = await startAttempt();
     assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
     assert.equal(resumed.body.attemptId, firstStart.body.attemptId);
+    const snapshotQuestion = getSnapshotQuestion(question, firstStart);
+    const snapshotOption = getSnapshotOption(snapshotQuestion, question.correctOptionId);
     assert.deepEqual(resumed.body.savedAnswers, [{
-        questionId: question.questionId,
-        selectedOptionId: question.correctOptionId,
+        questionId: Number(snapshotQuestion.id),
+        selectedOptionId: Number(snapshotOption.id),
         isFlagged: false,
     }]);
 
@@ -312,12 +449,9 @@ test('saved answer still points to the same option after a shuffled refresh', as
 
     const displayedQuestion = firstLoad.body.questions[0];
     const selectedOption = displayedQuestion.options[displayedQuestion.options.length - 1];
-    const fixtureQuestion = fixture.questions.find(
-        (question) => question.questionId === Number(displayedQuestion.id)
-    );
     const saved = await saveAnswer(
         firstLoad.body.attemptId,
-        fixtureQuestion,
+        displayedQuestion,
         Number(selectedOption.id)
     );
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
@@ -338,16 +472,15 @@ test('saved answer still points to the same option after a shuffled refresh', as
     assert.equal(Number(refreshedAnswer.selectedOptionId), Number(selectedOption.id));
 
     const [[persistedAnswer]] = await pool.query(
-        `SELECT aa.selected_option_id, aos.question_id
+        `SELECT aa.selected_option_snapshot_id, aos.attempt_question_snapshot_id
          FROM attempt_answers aa
          JOIN attempt_option_snapshots aos
-           ON aos.attempt_id = aa.attempt_id
-          AND aos.option_id = aa.selected_option_id
-         WHERE aa.attempt_id = ? AND aa.question_id = ?`,
+           ON aos.id = aa.selected_option_snapshot_id
+         WHERE aa.attempt_id = ? AND aa.attempt_question_snapshot_id = ?`,
         [firstLoad.body.attemptId, displayedQuestion.id]
     );
-    assert.equal(Number(persistedAnswer.selected_option_id), Number(selectedOption.id));
-    assert.equal(Number(persistedAnswer.question_id), Number(displayedQuestion.id));
+    assert.equal(Number(persistedAnswer.selected_option_snapshot_id), Number(selectedOption.id));
+    assert.equal(Number(persistedAnswer.attempt_question_snapshot_id), Number(displayedQuestion.id));
 });
 
 test('resume keeps the complete shuffled display order', async () => {
@@ -361,12 +494,9 @@ test('resume keeps the complete shuffled display order', async () => {
     assert.equal(firstLoad.status, 200, JSON.stringify(firstLoad.body));
 
     const firstDisplayedQuestion = firstLoad.body.questions[0];
-    const fixtureQuestion = fixture.questions.find(
-        (question) => question.questionId === Number(firstDisplayedQuestion.id)
-    );
     const saved = await saveAnswer(
         firstLoad.body.attemptId,
-        fixtureQuestion,
+        firstDisplayedQuestion,
         Number(firstDisplayedQuestion.options[0].id),
         true
     );
@@ -380,7 +510,7 @@ test('resume keeps the complete shuffled display order', async () => {
     assert.equal(resumed.body.savedAnswers[0].isFlagged, true);
 });
 
-test('legacy in-progress attempt is readable after snapshot order migrations', async () => {
+test('legacy in-progress attempt is readable after immutable snapshot migration', async () => {
     await recreateFixture({
         questionCount: 4,
         optionCount: 3,
@@ -405,47 +535,289 @@ test('legacy in-progress attempt is readable after snapshot order migrations', a
     );
     const legacyAttemptId = attemptResult.insertId;
 
-    await runDatabaseMigration('migrate_attempt_answer_snapshots.sql');
-    await runDatabaseMigration('migrate_persist_attempt_shuffle_order.sql');
-    await runDatabaseMigration('migrate_persist_attempt_shuffle_order.sql');
+    await runDatabaseMigration('migrate_quiz_attempt_immutable_snapshot.sql');
+    await runDatabaseMigration('migrate_quiz_attempt_immutable_snapshot.sql');
 
     const resumed = await startAttempt();
     assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
     assert.equal(resumed.body.attemptId, legacyAttemptId);
 
     const [persistedQuestions] = await pool.query(
-        `SELECT question_id, question_order
+        `SELECT id, display_order
          FROM attempt_question_snapshots
          WHERE attempt_id = ?
-         ORDER BY question_order ASC`,
+         ORDER BY display_order ASC`,
         [legacyAttemptId]
     );
     assert.deepEqual(
         questionOrder(resumed),
-        persistedQuestions.map((row) => Number(row.question_id))
+        persistedQuestions.map((row) => Number(row.id))
     );
     assert.deepEqual(
-        persistedQuestions.map((row) => Number(row.question_order)),
+        persistedQuestions.map((row) => Number(row.display_order)),
         [1, 2, 3, 4]
     );
 
     for (const question of resumed.body.questions) {
         const [persistedOptions] = await pool.query(
-            `SELECT option_id, option_order
+            `SELECT id, display_order
              FROM attempt_option_snapshots
-             WHERE attempt_id = ? AND question_id = ?
-             ORDER BY option_order ASC`,
+             WHERE attempt_id = ? AND attempt_question_snapshot_id = ?
+             ORDER BY display_order ASC`,
             [legacyAttemptId, question.id]
         );
         assert.deepEqual(
             question.options.map((option) => Number(option.id)),
-            persistedOptions.map((row) => Number(row.option_id))
+            persistedOptions.map((row) => Number(row.id))
         );
         assert.deepEqual(
-            persistedOptions.map((row) => Number(row.option_order)),
+            persistedOptions.map((row) => Number(row.display_order)),
             [1, 2, 3]
         );
     }
+});
+
+test('editing source question text does not change an existing attempt', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const snapshotQuestion = getSnapshotQuestion(fixture.questions[0], started);
+    const originalText = snapshotQuestion.content;
+
+    await pool.query(
+        'UPDATE questions SET content = ? WHERE id = ?',
+        ['Teacher edited question text', fixture.questions[0].questionId]
+    );
+
+    const resumed = await startAttempt();
+    assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+    const resumedQuestion = getSnapshotQuestion(fixture.questions[0], resumed);
+    assert.equal(resumedQuestion.id, snapshotQuestion.id);
+    assert.equal(resumedQuestion.content, originalText);
+    assert.notEqual(resumedQuestion.content, 'Teacher edited question text');
+});
+
+test('editing source option text does not change an existing attempt', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const snapshotQuestion = getSnapshotQuestion(fixture.questions[0], started);
+    const snapshotOption = getSnapshotOption(
+        snapshotQuestion,
+        fixture.questions[0].correctOptionId
+    );
+    const originalText = snapshotOption.option_text;
+
+    await pool.query(
+        'UPDATE question_options SET option_text = ? WHERE id = ?',
+        ['Teacher edited option text', fixture.questions[0].correctOptionId]
+    );
+
+    const resumed = await startAttempt();
+    assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+    const resumedOption = getSnapshotOption(
+        getSnapshotQuestion(fixture.questions[0], resumed),
+        fixture.questions[0].correctOptionId
+    );
+    assert.equal(resumedOption.id, snapshotOption.id);
+    assert.equal(resumedOption.option_text, originalText);
+    assert.notEqual(resumedOption.option_text, 'Teacher edited option text');
+});
+
+test('grading uses the correct option captured when the attempt started', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const capturedCorrectAnswers = correctAnswers();
+
+    for (const question of fixture.questions) {
+        await pool.query(
+            `UPDATE question_options
+             SET is_correct = CASE WHEN id = ? THEN TRUE ELSE FALSE END
+             WHERE question_id = ?`,
+            [question.incorrectOptionId, question.questionId]
+        );
+    }
+
+    const submitted = await submitAttempt(started.body.attemptId, capturedCorrectAnswers);
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    assert.equal(submitted.body.score, 100);
+    assert.equal(submitted.body.correctAnswers, fixture.questions.length);
+
+    const [[capturedAnswerKey]] = await pool.query(
+        `SELECT is_correct
+         FROM attempt_option_snapshots
+         WHERE attempt_id = ? AND original_option_id = ?`,
+        [started.body.attemptId, fixture.questions[0].correctOptionId]
+    );
+    assert.equal(Number(capturedAnswerKey.is_correct), 1);
+});
+
+test('deleting source quiz questions and options does not break resume submit or review', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const capturedContent = immutableContent(started);
+
+    const firstQuestion = fixture.questions[0];
+    const firstSave = await saveAnswer(
+        started.body.attemptId,
+        firstQuestion,
+        firstQuestion.correctOptionId
+    );
+    assert.equal(firstSave.status, 200, JSON.stringify(firstSave.body));
+
+    await pool.query('DELETE FROM quizzes WHERE id = ?', [fixture.quizId]);
+    await pool.query(
+        'DELETE FROM questions WHERE id IN (?)',
+        [fixture.questions.map((question) => question.questionId)]
+    );
+
+    const resumed = await startAttempt();
+    assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+    assert.equal(resumed.body.attemptId, started.body.attemptId);
+    assert.deepEqual(immutableContent(resumed), capturedContent);
+
+    const secondQuestion = fixture.questions[1];
+    const secondSave = await saveAnswer(
+        started.body.attemptId,
+        secondQuestion,
+        secondQuestion.correctOptionId
+    );
+    assert.equal(secondSave.status, 200, JSON.stringify(secondSave.body));
+
+    const submitted = await submitAttempt(started.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    assert.equal(submitted.body.score, 100);
+
+    const review = await reviewAttempt(started.body.attemptId);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    assert.equal(review.body.canReviewAnswers, true);
+    assert.deepEqual(immutableContent(review), capturedContent);
+});
+
+test('students starting before and after an edit receive different immutable content', async () => {
+    const firstStudentAttempt = await startAttempt();
+    assert.equal(firstStudentAttempt.status, 200, JSON.stringify(firstStudentAttempt.body));
+    const firstQuestionBeforeEdit = getSnapshotQuestion(
+        fixture.questions[0],
+        firstStudentAttempt
+    );
+    const firstOptionBeforeEdit = getSnapshotOption(
+        firstQuestionBeforeEdit,
+        fixture.questions[0].correctOptionId
+    );
+
+    await pool.query(
+        'UPDATE questions SET content = ? WHERE id = ?',
+        ['Question text for later students', fixture.questions[0].questionId]
+    );
+    await pool.query(
+        'UPDATE question_options SET option_text = ? WHERE id = ?',
+        ['Option text for later students', fixture.questions[0].correctOptionId]
+    );
+    const secondStudent = await createAdditionalStudent(pool, fixture);
+    const secondStudentAttempt = await startAttempt(secondStudent.token);
+    assert.equal(secondStudentAttempt.status, 200, JSON.stringify(secondStudentAttempt.body));
+
+    const firstStudentResume = await startAttempt();
+    const firstQuestionAfterEdit = getSnapshotQuestion(
+        fixture.questions[0],
+        firstStudentResume
+    );
+    const secondQuestion = getSnapshotQuestion(
+        fixture.questions[0],
+        secondStudentAttempt
+    );
+    const secondOption = getSnapshotOption(
+        secondQuestion,
+        fixture.questions[0].correctOptionId
+    );
+
+    assert.equal(firstQuestionAfterEdit.content, firstQuestionBeforeEdit.content);
+    assert.equal(
+        getSnapshotOption(firstQuestionAfterEdit, fixture.questions[0].correctOptionId).option_text,
+        firstOptionBeforeEdit.option_text
+    );
+    assert.equal(secondQuestion.content, 'Question text for later students');
+    assert.equal(secondOption.option_text, 'Option text for later students');
+    assert.notEqual(secondQuestion.id, firstQuestionAfterEdit.id);
+    assert.notEqual(secondOption.id, firstOptionBeforeEdit.id);
+});
+
+test('review always renders the exact content shown during the attempt', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const capturedContent = immutableContent(started);
+
+    const submitted = await submitAttempt(started.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+
+    await pool.query(
+        'UPDATE questions SET content = CONCAT(content, ?) WHERE id IN (?)',
+        [' - edited after submit', fixture.questions.map((question) => question.questionId)]
+    );
+    await pool.query(
+        `UPDATE question_options
+         SET option_text = CONCAT(option_text, ' - edited after submit')
+         WHERE question_id IN (?)`,
+        [fixture.questions.map((question) => question.questionId)]
+    );
+
+    const review = await reviewAttempt(started.body.attemptId);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    assert.deepEqual(immutableContent(review), capturedContent);
+});
+
+test('attempt grading deadline and review policy use captured configuration', async () => {
+    await pool.query(
+        `UPDATE quizzes
+         SET title = 'Captured quiz title', duration = 10, passing_score = 40
+         WHERE id = ?`,
+        [fixture.quizId]
+    );
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+
+    await pool.query(
+        `UPDATE quizzes
+         SET title = 'Mutable quiz title', duration = 1, passing_score = 100
+         WHERE id = ?`,
+        [fixture.quizId]
+    );
+    await pool.query(
+        `UPDATE quiz_settings
+         SET show_result_after = 'never', show_explanation = FALSE,
+             close_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE)
+         WHERE quiz_id = ?`,
+        [fixture.quizId]
+    );
+    await pool.query(
+        `UPDATE quiz_attempts
+         SET started_at = DATE_SUB(NOW(), INTERVAL 2 MINUTE)
+         WHERE id = ?`,
+        [started.body.attemptId]
+    );
+
+    const answers = correctAnswers();
+    const secondSnapshotQuestion = getSnapshotQuestion(fixture.questions[1], started);
+    const secondWrongOption = getSnapshotOption(
+        secondSnapshotQuestion,
+        fixture.questions[1].incorrectOptionId
+    );
+    answers[1] = {
+        questionId: secondSnapshotQuestion.id,
+        selectedOptionId: secondWrongOption.id,
+    };
+
+    const submitted = await submitAttempt(started.body.attemptId, answers);
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    assert.equal(submitted.body.score, 50);
+    assert.equal(submitted.body.result, 'passed');
+    assert.equal(submitted.body.passingScore, 40);
+    assert.equal(submitted.body.canReviewAnswers, true);
+
+    const review = await reviewAttempt(started.body.attemptId);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    assert.equal(review.body.canReviewAnswers, true);
+    assert.equal(review.body.attempt.quizTitle, 'Captured quiz title');
+    assert.equal(review.body.attempt.passingScore, 40);
 });
 
 test('submit attempt grades server snapshots and stores the final result', async () => {
@@ -504,10 +876,16 @@ test('submitting an already submitted attempt is idempotent', async () => {
         [start.body.attemptId]
     );
 
-    const wrongAnswers = fixture.questions.map((question) => ({
-        questionId: question.questionId,
-        selectedOptionId: question.incorrectOptionId,
-    }));
+    const wrongAnswers = fixture.questions.map((question) => {
+        const snapshotQuestion = getSnapshotQuestion(question);
+        return {
+            questionId: snapshotQuestion.id,
+            selectedOptionId: getSnapshotOption(
+                snapshotQuestion,
+                question.incorrectOptionId
+            ).id,
+        };
+    });
     const secondSubmit = await submitAttempt(start.body.attemptId, wrongAnswers);
     assert.equal(secondSubmit.status, 200, JSON.stringify(secondSubmit.body));
     assert.equal(secondSubmit.body.score, firstSubmit.body.score);
@@ -543,10 +921,16 @@ test('submit preserves five autosaved answers when the payload only contains thr
         assert.equal(saved.status, 200, JSON.stringify(saved.body));
     }
 
-    const payloadAnswers = fixture.questions.slice(0, 3).map((question, index) => ({
-        questionId: question.questionId,
-        selectedOptionId: index === 1 ? question.incorrectOptionId : question.correctOptionId,
-    }));
+    const payloadAnswers = fixture.questions.slice(0, 3).map((question, index) => {
+        const snapshotQuestion = getSnapshotQuestion(question);
+        const originalOptionId = index === 1
+            ? question.incorrectOptionId
+            : question.correctOptionId;
+        return {
+            questionId: snapshotQuestion.id,
+            selectedOptionId: getSnapshotOption(snapshotQuestion, originalOptionId).id,
+        };
+    });
     const submitted = await submitAttempt(start.body.attemptId, payloadAnswers);
 
     assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
@@ -580,10 +964,16 @@ test('two concurrent submit requests produce one persisted result', async () => 
     const start = await startAttempt();
     assert.equal(start.status, 200, JSON.stringify(start.body));
 
-    const wrongAnswers = fixture.questions.map((question) => ({
-        questionId: question.questionId,
-        selectedOptionId: question.incorrectOptionId,
-    }));
+    const wrongAnswers = fixture.questions.map((question) => {
+        const snapshotQuestion = getSnapshotQuestion(question);
+        return {
+            questionId: snapshotQuestion.id,
+            selectedOptionId: getSnapshotOption(
+                snapshotQuestion,
+                question.incorrectOptionId
+            ).id,
+        };
+    });
     const [firstResponse, secondResponse] = await Promise.all([
         submitAttempt(start.body.attemptId, correctAnswers()),
         submitAttempt(start.body.attemptId, wrongAnswers),

@@ -15,7 +15,7 @@ function requireSafeTestDatabaseName(value) {
     }
 
     const developmentDatabase = String(
-        process.env.DEVELOPMENT_DB_NAME || process.env.DB_NAME || ''
+        process.env.DEVELOPMENT_DB_NAME ?? process.env.DB_NAME ?? ''
     ).trim().toLowerCase();
     if (developmentDatabase && database.toLowerCase() === developmentDatabase) {
         throw new Error('Refusing to run integration tests against DB_NAME (development database).');

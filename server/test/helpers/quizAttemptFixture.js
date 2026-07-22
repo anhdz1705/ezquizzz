@@ -6,11 +6,16 @@ function makeSuffix() {
 }
 
 async function createQuizAttemptFixture(pool, options = {}) {
-    const connection = await pool.getConnection();
     const suffix = makeSuffix();
     const duration = Number(options.duration ?? 10);
     const maxAttempts = Number(options.maxAttempts ?? 3);
+    const questionCount = Number(options.questionCount ?? 2);
 
+    if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) {
+        throw new Error('Fixture questionCount must be an integer between 1 and 50.');
+    }
+
+    const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
 
@@ -39,8 +44,15 @@ async function createQuizAttemptFixture(pool, options = {}) {
             `INSERT INTO quizzes
                 (title, description, category_id, question_count, duration, passing_score,
                  status, access_type, quiz_type, community_status, created_by)
-             VALUES (?, ?, ?, 2, ?, 60, 'published', 'private', 'exam', 'none', ?)`,
-            [`Integration Quiz ${suffix}`, 'Quiz attempt integration fixture', categoryId, duration, teacherId]
+             VALUES (?, ?, ?, ?, ?, 60, 'published', 'private', 'exam', 'none', ?)`,
+            [
+                `Integration Quiz ${suffix}`,
+                'Quiz attempt integration fixture',
+                categoryId,
+                questionCount,
+                duration,
+                teacherId,
+            ]
         );
         const quizId = quizResult.insertId;
 
@@ -58,7 +70,7 @@ async function createQuizAttemptFixture(pool, options = {}) {
         );
 
         const questions = [];
-        for (let index = 1; index <= 2; index += 1) {
+        for (let index = 1; index <= questionCount; index += 1) {
             const [questionResult] = await connection.query(
                 `INSERT INTO questions
                     (content, category_id, difficulty, explanation, status, created_by)

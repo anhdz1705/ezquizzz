@@ -2581,13 +2581,8 @@ exports.submitQuiz = async (req, res, next) => {
         const answerMap = buildSubmittedAnswerMap(answers, allowedQuestionIds);
         const optionMap = await loadSnapshotOptionMap(connection, attempt.id);
 
-        let correctCount = 0;
-        const answerRows = [];
-        for (const question of snapshotQuestions) {
-            const questionId = Number(question.id);
-            const selectedOptionId = answerMap.has(questionId) ? answerMap.get(questionId) : null;
-            let isCorrect = null;
-
+        const submittedAnswerRows = [];
+        for (const [questionId, selectedOptionId] of answerMap) {
             if (selectedOptionId) {
                 const option = optionMap.get(questionId)?.get(selectedOptionId);
                 if (!option) {
@@ -2595,25 +2590,78 @@ exports.submitQuiz = async (req, res, next) => {
                     transactionOpen = false;
                     return res.status(400).json({ message: 'Dap an khong thuoc cau hoi trong luot thi.' });
                 }
-
-                isCorrect = !!option.isCorrect;
-                if (isCorrect) correctCount += 1;
             }
 
-            answerRows.push([attempt.id, questionId, selectedOptionId, isCorrect]);
+            submittedAnswerRows.push([attempt.id, questionId, selectedOptionId]);
         }
 
+        if (submittedAnswerRows.length) {
+            const valuePlaceholders = submittedAnswerRows
+                .map(() => '(?, ?, ?, NOW())')
+                .join(', ');
+            await connection.query(
+                `INSERT INTO attempt_answers
+                    (attempt_id, question_id, selected_option_id, answered_at)
+                 VALUES ${valuePlaceholders}
+                 ON DUPLICATE KEY UPDATE
+                    selected_option_id = VALUES(selected_option_id),
+                    is_correct = NULL,
+                    answered_at = NOW()`,
+                submittedAnswerRows.flat()
+            );
+        }
+
+        const [persistedAnswers] = await connection.query(
+            `SELECT aa.question_id, aa.selected_option_id,
+                    aos.option_id AS snapshot_option_id, aos.is_correct
+             FROM attempt_answers aa
+             JOIN attempt_question_snapshots aqs
+               ON aqs.attempt_id = aa.attempt_id
+              AND aqs.question_id = aa.question_id
+             LEFT JOIN attempt_option_snapshots aos
+               ON aos.attempt_id = aa.attempt_id
+              AND aos.question_id = aa.question_id
+              AND aos.option_id = aa.selected_option_id
+             WHERE aa.attempt_id = ?
+             ORDER BY aqs.question_order ASC, aa.question_id ASC`,
+            [attempt.id]
+        );
+
+        const hasInvalidPersistedAnswer = persistedAnswers.some((answer) => (
+            answer.selected_option_id && !answer.snapshot_option_id
+        ));
+        if (hasInvalidPersistedAnswer) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(409).json({
+                code: 'INVALID_ATTEMPT_ANSWER',
+                message: 'Du lieu cau tra loi da luu khong con phu hop voi luot thi.',
+            });
+        }
+
+        const correctCount = persistedAnswers.reduce((total, answer) => (
+            total + (answer.selected_option_id && answer.is_correct ? 1 : 0)
+        ), 0);
         const totalQuestions = snapshotQuestions.length;
         const scorePercent = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
         const result = scorePercent >= passingScore ? 'passed' : 'failed';
 
-        await connection.query('DELETE FROM attempt_answers WHERE attempt_id = ?', [attempt.id]);
-        if (answerRows.length) {
+        if (persistedAnswers.length) {
             await connection.query(
-                `INSERT INTO attempt_answers
-                    (attempt_id, question_id, selected_option_id, is_correct, answered_at)
-                 VALUES ?`,
-                [answerRows.map((row) => [...row, new Date()])]
+                `UPDATE attempt_answers aa
+                 JOIN attempt_question_snapshots aqs
+                   ON aqs.attempt_id = aa.attempt_id
+                  AND aqs.question_id = aa.question_id
+                 LEFT JOIN attempt_option_snapshots aos
+                   ON aos.attempt_id = aa.attempt_id
+                  AND aos.question_id = aa.question_id
+                  AND aos.option_id = aa.selected_option_id
+                 SET aa.is_correct = CASE
+                     WHEN aa.selected_option_id IS NULL THEN NULL
+                     ELSE aos.is_correct
+                 END
+                 WHERE aa.attempt_id = ?`,
+                [attempt.id]
             );
         }
 

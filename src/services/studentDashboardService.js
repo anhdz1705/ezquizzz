@@ -18,7 +18,11 @@ async function request(endpoint, options = {}) {
     const result = await response.json();
 
     if (!response.ok) {
-        throw new Error(result.message || 'Không thể tải dữ liệu Dashboard');
+        const error = new Error(result.message || 'Không thể tải dữ liệu Dashboard');
+        error.code = result.code || null;
+        error.status = response.status;
+        error.data = result;
+        throw error;
     }
 
     return result;

@@ -111,6 +111,15 @@ async function createQuizAttemptFixture(pool, options = {}) {
             questions.push({ questionId, optionIds, correctOptionId, incorrectOptionId });
         }
 
+        const teacherSessionId = crypto.randomUUID();
+        const teacherRefreshHash = crypto.createHash('sha256').update(crypto.randomBytes(48)).digest('hex');
+        await connection.query(
+            `INSERT INTO auth_sessions
+                (id, user_id, refresh_token_hash, token_version, expires_at)
+             VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL 1 DAY))`,
+            [teacherSessionId, teacherId, teacherRefreshHash]
+        );
+
         const sessionId = crypto.randomUUID();
         const refreshHash = crypto.createHash('sha256').update(crypto.randomBytes(48)).digest('hex');
         await connection.query(
@@ -133,6 +142,17 @@ async function createQuizAttemptFixture(pool, options = {}) {
             process.env.JWT_SECRET,
             { expiresIn: '15m' }
         );
+        const teacherToken = jwt.sign(
+            {
+                id: teacherId,
+                email: `teacher-${suffix}@integration.test`,
+                role: 'teacher',
+                sessionId: teacherSessionId,
+                tokenVersion: 0,
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: '15m' }
+        );
 
         return {
             suffix,
@@ -142,6 +162,7 @@ async function createQuizAttemptFixture(pool, options = {}) {
             quizId,
             questions,
             token,
+            teacherToken,
             studentIds: [studentId],
         };
     } catch (error) {

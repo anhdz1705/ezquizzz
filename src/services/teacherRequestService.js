@@ -25,9 +25,14 @@ async function fetchJson(endpoint, options = {}, includeAuth = false) {
     return result;
 }
 
-async function fetchForm(endpoint, formData, method = 'POST') {
+async function fetchForm(endpoint, formData, method = 'POST', includeAuth = false) {
+    const token = localStorage.getItem('quizz_token');
+    const headers = {};
+    if (includeAuth && token) headers.Authorization = `Bearer ${token}`;
+
     const response = await fetch(`${API_URL}${endpoint}`, {
         method,
+        headers,
         body: formData,
     });
 
@@ -66,7 +71,7 @@ export async function submitTeacherVerificationRequest(form, evidenceFile) {
 
 export async function getTeacherVerificationStatus(email) {
     const query = new URLSearchParams({ email }).toString();
-    return fetchJson(`/teacher-requests/status?${query}`);
+    return fetchJson(`/teacher-requests/status?${query}`, {}, true);
 }
 
 export async function supplementTeacherVerificationRequest(id, form, evidenceFile) {
@@ -78,7 +83,7 @@ export async function supplementTeacherVerificationRequest(id, form, evidenceFil
     });
     if (evidenceFile) formData.append('evidenceFile', evidenceFile);
 
-    return fetchForm(`/teacher-requests/${id}/supplement`, formData, 'PUT');
+    return fetchForm(`/teacher-requests/${id}/supplement`, formData, 'PUT', true);
 }
 
 export async function getTeacherRequests() {

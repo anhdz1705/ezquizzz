@@ -9,7 +9,10 @@ const {
     getTestDatabaseConfig,
 } = require('./helpers/testDatabase');
 
-const TEST_FILE = path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js');
+const TEST_FILES = [
+    path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'authorizationMatrix.test.js'),
+];
 
 function getTestPort() {
     const port = Number(process.env.TEST_PORT || 5101);
@@ -62,7 +65,7 @@ async function waitForServer(serverProcess, baseUrl) {
 async function runTests(environment) {
     const testProcess = spawn(
         process.execPath,
-        ['--test', '--test-concurrency=1', TEST_FILE],
+        ['--test', '--test-concurrency=1', ...TEST_FILES],
         {
             cwd: SERVER_ROOT,
             env: environment,

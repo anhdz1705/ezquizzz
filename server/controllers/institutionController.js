@@ -75,6 +75,23 @@ function mapInstitution(row = {}) {
     };
 }
 
+function mapPublicInstitution(row = {}) {
+    return {
+        id: row.id,
+        name: row.name,
+        shortName: row.short_name,
+        short_name: row.short_name,
+        institutionCode: row.institution_code,
+        institution_code: row.institution_code,
+        type: row.type,
+        province: row.province,
+        website: row.website,
+        emailDomain: row.email_domain,
+        email_domain: row.email_domain,
+        status: row.status,
+    };
+}
+
 function buildInstitutionFilters(query = {}, { activeOnly = false } = {}) {
     const conditions = [];
     const values = [];
@@ -160,8 +177,7 @@ exports.searchInstitutions = async (req, res, next) => {
         const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 20);
         const { whereSql, values } = buildInstitutionFilters(req.query, { activeOnly: true });
         const [rows] = await db.query(
-            `SELECT id, name, short_name, institution_code, type, province, website, email_domain, status, source,
-                    suggested_by_name, suggested_by_email, admin_note, created_at, updated_at
+            `SELECT id, name, short_name, institution_code, type, province, website, email_domain, status
              FROM education_institutions
              ${whereSql}
              ORDER BY
@@ -171,7 +187,7 @@ exports.searchInstitutions = async (req, res, next) => {
             [...values, clean(req.query.keyword || req.query.q) || '', limit]
         );
 
-        res.json(rows.map(mapInstitution));
+        res.json(rows.map(mapPublicInstitution));
     } catch (error) {
         next(error);
     }
@@ -180,8 +196,7 @@ exports.searchInstitutions = async (req, res, next) => {
 exports.getInstitution = async (req, res, next) => {
     try {
         const [rows] = await db.query(
-            `SELECT id, name, short_name, institution_code, type, province, website, email_domain, status, source,
-                    suggested_by_name, suggested_by_email, admin_note, created_at, updated_at
+            `SELECT id, name, short_name, institution_code, type, province, website, email_domain, status
              FROM education_institutions
              WHERE id = ? AND status = 'active'
              LIMIT 1`,
@@ -192,7 +207,7 @@ exports.getInstitution = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy cơ sở giáo dục.' });
         }
 
-        res.json({ success: true, data: mapInstitution(rows[0]) });
+        res.json({ success: true, data: mapPublicInstitution(rows[0]) });
     } catch (error) {
         next(error);
     }
@@ -264,7 +279,7 @@ exports.suggestInstitution = async (req, res, next) => {
         if (duplicate) {
             return res.status(409).json({
                 message: 'Cơ sở giáo dục này có thể đã tồn tại trong hệ thống. Vui lòng thử tìm lại bằng tên viết tắt, tỉnh/thành phố hoặc domain.',
-                duplicate: mapInstitution(duplicate),
+                duplicate: mapPublicInstitution(duplicate),
             });
         }
 
@@ -282,10 +297,10 @@ exports.suggestInstitution = async (req, res, next) => {
                 payload.province || null,
                 payload.website || null,
                 payload.email_domain || null,
-                payload.source || 'teacher_suggestion',
+                'public_suggestion',
                 payload.suggested_by_name || null,
                 payload.suggested_by_email || null,
-                payload.admin_note || null,
+                null,
             ]
         );
 

@@ -937,9 +937,13 @@ function toPublicRequestStatus(request) {
 
 exports.getRequestStatus = async (req, res, next) => {
     try {
-        const email = cleanLower(req.query?.email || req.body?.email);
-        if (!isValidEmail(email)) {
-            return res.status(400).json({ message: 'Email công tác không hợp lệ.' });
+        const authenticatedEmail = cleanLower(req.user?.email);
+        const requestedEmail = cleanLower(req.query?.email || req.body?.email);
+        if (!isValidEmail(authenticatedEmail)) {
+            return res.status(401).json({ message: 'Phiên đăng nhập không có email hợp lệ.' });
+        }
+        if (requestedEmail && requestedEmail !== authenticatedEmail) {
+            return res.status(403).json({ message: 'Bạn không có quyền xem hồ sơ của tài khoản khác.' });
         }
 
         const [rows] = await db.query(
@@ -967,7 +971,7 @@ exports.getRequestStatus = async (req, res, next) => {
             ORDER BY COALESCE(tr.updated_at, tr.created_at, tr.submitted_at) DESC
             LIMIT 1
             `,
-            [email]
+            [authenticatedEmail]
         );
 
         if (!rows.length) {
@@ -1002,9 +1006,16 @@ exports.supplementRequest = async (req, res, next) => {
         const teachingFields = clean(fields.teachingFields || fields.teaching_fields);
         const publicProfileUrl = clean(fields.publicProfileUrl || fields.public_profile_url);
         const reason = clean(fields.reason);
+        const authenticatedEmail = cleanLower(req.user?.email);
 
+        if (!isValidEmail(authenticatedEmail)) {
+            return res.status(401).json({ message: 'Phiên đăng nhập không có email hợp lệ.' });
+        }
         if (email && !isValidEmail(email)) {
             return res.status(400).json({ message: 'Email công tác không hợp lệ.' });
+        }
+        if (email && email !== authenticatedEmail) {
+            return res.status(403).json({ message: 'Bạn không có quyền cập nhật hồ sơ của tài khoản khác.' });
         }
         if (phone && !/^[0-9+\-\s()]{9,20}$/.test(phone)) {
             return res.status(400).json({ message: 'Số điện thoại không hợp lệ.' });
@@ -1029,8 +1040,9 @@ exports.supplementRequest = async (req, res, next) => {
              FROM teacher_requests tr
              LEFT JOIN education_institutions ei ON ei.id = tr.institution_id
              WHERE tr.id = ?
+               AND LOWER(COALESCE(tr.work_email, tr.email)) = ?
              FOR UPDATE`,
-            [requestId]
+            [requestId, authenticatedEmail]
         );
 
         if (!rows.length) {
@@ -1040,10 +1052,6 @@ exports.supplementRequest = async (req, res, next) => {
 
         const existing = rows[0];
         const existingEmail = cleanLower(getRequestEmail(existing));
-        if (email && email !== existingEmail) {
-            await connection.rollback();
-            return res.status(403).json({ message: 'Email không khớp với hồ sơ cần bổ sung.' });
-        }
         if (existing.status !== 'need_more_info') {
             await connection.rollback();
             return res.status(400).json({ message: 'Chỉ hồ sơ đang cần bổ sung mới được cập nhật.' });

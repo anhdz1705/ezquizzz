@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const db = require('../db');
+const db = require('../../infrastructure/database/pool');
 
 const ACCESS_TOKEN_TTL = process.env.JWT_ACCESS_TOKEN_TTL || '15m';
 const REFRESH_TOKEN_DAYS = Math.max(Number(process.env.JWT_REFRESH_TOKEN_TTL_DAYS || 30), 1);

@@ -2014,50 +2014,7 @@ exports.getHistory = async (req, res, next) => {
     }
 };
 
-exports.updatePassword = async (req, res, next) => {
-    try {
-        const studentId = await getStudentId(req);
-        const { currentPassword, newPassword } = req.body;
-
-        if (!newPassword || newPassword.length < 8) {
-            return res.status(400).json({ message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
-        }
-
-        const [rows] = await db.query('SELECT password, provider FROM users WHERE id = ? LIMIT 1', [studentId]);
-        if (!rows.length) {
-            return res.status(404).json({ message: 'Không tìm thấy người dùng.' });
-        }
-
-        const { password: userPassword, provider } = rows[0];
-
-        if (provider === 'google' || !userPassword) {
-            return res.status(403).json({
-                message: 'Tài khoản Google chưa thiết lập mật khẩu email. Vui lòng dùng chức năng Quên mật khẩu để nhận liên kết thiết lập một lần.',
-            });
-        }
-
-        if (!currentPassword) {
-            return res.status(400).json({ message: 'Vui lòng nhập mật khẩu hiện tại.' });
-        }
-        const isMatch = await bcrypt.compare(currentPassword, userPassword);
-        if (!isMatch) {
-            return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng.' });
-        }
-
-        const hashedPassword = await bcrypt.hash(newPassword, 10);
-        await db.query('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, studentId]);
-
-        res.json({
-            success: true,
-            message: 'Đổi mật khẩu thành công.',
-            profile: await getProfile(studentId, req),
-        });
-    } catch (error) {
-        next(error);
-    }
-};
-
-// ─── Quiz Info (for QuizInfoPage) ───────────────────
+// ─── Update Password ────────────────────────────────
 exports.updatePassword = async (req, res, next) => {
     let connection;
     let transactionOpen = false;
@@ -2128,6 +2085,7 @@ exports.updatePassword = async (req, res, next) => {
     }
 };
 
+// ─── Quiz Info (for QuizInfoPage) ───────────────────
 exports.getQuizInfo = async (req, res, next) => {
     try {
         const quizId = req.params.id;

@@ -21,18 +21,18 @@ import EmailVerificationPage from '@/pages/auth/EmailVerificationPage';
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/auth/ResetPasswordPage';
 // Học viên
-import QuizPlayPage from '@/pages/HocVien/QuizPlayPage';
-import ResultPage from '@/pages/HocVien/ResultPage';
-import ReviewPage from '@/pages/HocVien/ReviewPage';
-import ProfilePage from '@/pages/HocVien/ProfilePage';
-import JoinQuizPage from '@/pages/HocVien/JoinQuizPage';
+import QuizPlayPage from '@/pages/student/QuizPlayPage';
+import ResultPage from '@/pages/student/ResultPage';
+import ReviewPage from '@/pages/student/ReviewPage';
+import ProfilePage from '@/pages/student/ProfilePage';
+import JoinQuizPage from '@/pages/student/JoinQuizPage';
 
 // Ba dashboard đều lazy — đồng nhất chiến lược code-split theo role
 // (trước đây chỉ teacher lazy; AdminDashboard kéo cả recharts vào initial bundle).
 const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
 const TeacherPaymentResult = lazy(() => import('@/pages/teacher/TeacherPaymentResultPage'));
-const AdminDashboard = lazy(() => import('@/pages/Admin/AdminDashboard'));
-const DashboardPage = lazy(() => import('@/pages/HocVien/DashboardPage'));
+const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboardPage'));
+const DashboardPage = lazy(() => import('@/pages/student/DashboardPage'));
 
 function RouteLoader() {
   return <AppLoadingScreen />;

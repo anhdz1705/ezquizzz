@@ -1,5 +1,5 @@
 const express = require('express');
-const contactController = require('../../../controllers/contactController');
+const contactController = require('../../modules/contact/contact.controller');
 
 const router = express.Router();
 

@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { GraduationCap, Sparkles, Users, BarChart3, Target } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 
 export default function TeacherLoginPage() {
     const [email, setEmail] = useState('');

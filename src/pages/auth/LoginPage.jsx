@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 import { forgotPassword as forgotPw } from '../../services/authService';
 import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';

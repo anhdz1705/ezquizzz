@@ -1,0 +1,98 @@
+/**
+ * Test harness dùng chung cho smoke test.
+ *
+ * Nguyên tắc: mock ở TẦNG MẠNG (global fetch) thay vì mock module —
+ * network contract là thứ ổn định xuyên suốt quá trình tái cấu trúc,
+ * nên các smoke test này không cần sửa khi file/module được di chuyển.
+ */
+import { render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { GoogleOAuthProvider } from '@react-oauth/google';
+import { vi } from 'vitest';
+import { AuthProvider } from '@/features/auth';
+
+const USERS = {
+    student: { id: 9101, name: 'Học viên Smoke', email: 'student.smoke@test.local', role: 'student' },
+    teacher: { id: 9102, name: 'Giảng viên Smoke', email: 'teacher.smoke@test.local', role: 'teacher' },
+    admin: { id: 9103, name: 'Admin Smoke', email: 'admin.smoke@test.local', role: 'admin' },
+};
+
+export function seedAuth(role) {
+    const user = USERS[role];
+    if (!user) throw new Error(`Unknown role: ${role}`);
+    localStorage.setItem('quizUser', JSON.stringify(user));
+    localStorage.setItem('quizz_token', `test-token-${role}`);
+    return user;
+}
+
+function jsonResponse(status, body) {
+    return {
+        ok: status >= 200 && status < 300,
+        status,
+        json: async () => body,
+    };
+}
+
+/**
+ * Cài stub cho global fetch với bảng route.
+ * routes: [{ url: string|RegExp, method?: 'GET'|'POST'|..., status?: number, body: object|fn(url, options) }]
+ * - /auth/refresh được xử lý sẵn: trả về user đã seed (giữ phiên đăng nhập).
+ * - Endpoint không khớp trả 404 — component phải tự xử lý lỗi (đúng như production).
+ */
+export function mockApi(routes = []) {
+    const fetchMock = vi.fn(async (input, options = {}) => {
+        const url = String(input);
+        const method = (options.method || 'GET').toUpperCase();
+
+        if (url.includes('/auth/refresh')) {
+            const stored = localStorage.getItem('quizUser');
+            if (!stored) return jsonResponse(401, { message: 'Phiên đăng nhập đã hết hạn' });
+            return jsonResponse(200, {
+                user: JSON.parse(stored),
+                token: localStorage.getItem('quizz_token'),
+            });
+        }
+        if (url.includes('/auth/logout')) {
+            return jsonResponse(200, { success: true });
+        }
+
+        for (const route of routes) {
+            const matchesUrl = typeof route.url === 'string' ? url.includes(route.url) : route.url.test(url);
+            const matchesMethod = !route.method || route.method.toUpperCase() === method;
+            if (matchesUrl && matchesMethod) {
+                const body = typeof route.body === 'function' ? route.body(url, options) : route.body;
+                return jsonResponse(route.status || 200, body);
+            }
+        }
+
+        return jsonResponse(404, { message: `Chưa mock endpoint: ${method} ${url}` });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+}
+
+/** Các endpoint nền hay bị gọi khi render dashboard — shape tối thiểu, dữ liệu rỗng. */
+export const DEFAULT_API_ROUTES = [
+    { url: '/api/notifications', body: { data: [], unreadCount: 0 } },
+    { url: '/api/teacher/subscription/me', body: { success: true, subscription: null } },
+    { url: '/api/teacher/subscription/plans', body: { success: true, plans: [], data: [] } },
+    { url: '/api/student-dashboard/my-quizzes', body: { data: [], stats: {} } },
+    { url: '/api/student-dashboard/practice-quizzes', body: { data: [], categories: [], pagination: null } },
+];
+
+/**
+ * Render `ui` trong đúng bộ provider của App:
+ * GoogleOAuthProvider > AuthProvider > MemoryRouter (AuthProvider nằm ngoài Router như App thật).
+ */
+export function renderWithProviders(ui, { route = '/', routes = [] } = {}) {
+    const fetchMock = mockApi(routes);
+    const result = render(
+        <GoogleOAuthProvider clientId="test-client-id">
+            <AuthProvider>
+                <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
+            </AuthProvider>
+        </GoogleOAuthProvider>
+    );
+    return { ...result, fetchMock };
+}

@@ -135,7 +135,7 @@ function RouteLoader() {
 
 /* —— App Routes ——————————————————————————————————— */
 
-function AppRoutes() {
+export function AppRoutes() {
   return (
     <Routes>
       {/* Public */}

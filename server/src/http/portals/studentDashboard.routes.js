@@ -1,5 +1,5 @@
 const express = require('express');
-const studentDashboardController = require('../../../controllers/studentDashboardController');
+const attemptsController = require('../../modules/attempts/attempts.controller');
 const communityReviewController = require('../../modules/community/reviews.controller');
 const joinController = require('../../modules/quizzes/join.controller');
 const usersStudentController = require('../../modules/users/student.controller');
@@ -31,11 +31,11 @@ router.post('/profile/avatar', usersStudentController.uploadAvatar);
 router.patch('/profile/password', usersStudentController.updatePassword);
 
 // Quiz flow (real quiz taking)
-router.get('/quiz/:id', studentDashboardController.getQuizInfo);
-router.post('/quiz/:id/start', studentDashboardController.startQuiz);
-router.post('/quiz/:id/submit', studentDashboardController.submitQuiz);
-router.post('/quiz/save-answer', studentDashboardController.saveAnswer);
-router.post('/quiz/security-event', studentDashboardController.logQuizSecurityEvent);
-router.get('/quiz/review/:attemptId', studentDashboardController.reviewAttempt);
+router.get('/quiz/:id', attemptsController.getQuizInfo);
+router.post('/quiz/:id/start', attemptsController.startQuiz);
+router.post('/quiz/:id/submit', attemptsController.submitQuiz);
+router.post('/quiz/save-answer', attemptsController.saveAnswer);
+router.post('/quiz/security-event', attemptsController.logQuizSecurityEvent);
+router.get('/quiz/review/:attemptId', attemptsController.reviewAttempt);
 
 module.exports = router;

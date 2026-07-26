@@ -1,6 +1,6 @@
 const db = require('../../infrastructure/database/pool');
 const subscriptionPolicy = require('../subscriptions/policy');
-const attemptStateService = require('../../../services/attemptStateService');
+const attemptStateService = require('../attempts/attemptState');
 const {
     buildSecuritySummary,
     calculateViolationLevel,
@@ -10,7 +10,6 @@ const { mapSecurityAttempt, buildSecurityReportSummary } = require('./security.s
 const { roundOneDecimal, percentChange, pointChange } = require('./reports.service');
 
 // 7 handler báo cáo move nguyên văn từ controllers/teacherController.js (ARCH-019).
-// attemptStateService còn require qua services/ (facade) tới ARCH-022.
 
 exports.getReports = async (req, res, next) => {
     try {

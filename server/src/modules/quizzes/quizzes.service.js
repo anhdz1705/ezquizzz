@@ -1,0 +1,304 @@
+const db = require('../../infrastructure/database/pool');
+const subscriptionPolicy = require('../../../services/subscriptionPolicy');
+const { invalidateQuizApproval } = require('../community/approval.service');
+const {
+    safeNotifyStudents,
+    safeCreateNotifications,
+} = require('../notifications/notifications.service');
+
+/**
+ * Quizzes module service — business rule + SQL chuyển NGUYÊN VĂN từ
+ * teacherController (ARCH-015). Transaction giữ hand-rolled như bản gốc
+ * (chưa có integration test riêng cho quiz CRUD — quy tắc adopt
+ * withTransaction của ADR-0001). `ensureTeacherOwnsQuiz` được modules/reports
+ * dùng lại ở PR sau.
+ */
+
+const RESULT_VISIBILITY_VALUES = new Set(['immediately', 'after_close', 'never']);
+
+function normalizeResultVisibility(value, showExplanation = true) {
+    if (RESULT_VISIBILITY_VALUES.has(value)) return value;
+    return showExplanation ? 'immediately' : 'never';
+}
+
+async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
+    const [rows] = await connection.query(
+        `SELECT id, title, status, join_code, join_enabled, join_expires_at, access_type, quiz_type,
+                community_status
+         FROM quizzes
+         WHERE id = ? AND created_by = ?
+         LIMIT 1`,
+        [quizId, teacherId]
+    );
+
+    return rows[0] || null;
+}
+
+async function listQuizzes(teacherId, { limit, offset }) {
+    const [[countRow], [rows]] = await Promise.all([
+        db.query(`SELECT COUNT(*) AS total FROM quizzes WHERE created_by = ?`, [teacherId]),
+        db.query(`
+            SELECT q.id, q.title, q.category_id, c.name AS categoryName, q.difficulty,
+                   q.question_count, q.duration, q.passing_score, q.status, q.created_at,
+                    q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
+                    q.community_status, q.community_submission_note, q.community_admin_note,
+                    q.community_submitted_at, q.community_reviewed_at,
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts
+            FROM quizzes q
+            JOIN quiz_categories c ON c.id = q.category_id
+            WHERE q.created_by = ?
+            ORDER BY q.created_at DESC
+            LIMIT ? OFFSET ?
+        `, [teacherId, limit, offset]),
+    ]);
+    const total = Number(countRow[0]?.total || 0);
+    return { rows, total };
+}
+
+async function getQuizDetail(teacherId, quizId) {
+    const [qRows] = await db.query(`SELECT q.*, c.name AS categoryName FROM quizzes q JOIN quiz_categories c ON c.id = q.category_id WHERE q.id = ? AND q.created_by = ?`, [quizId, teacherId]);
+    if (!qRows.length) return null;
+
+    const [settings] = await db.query(`SELECT * FROM quiz_settings WHERE quiz_id = ?`, [quizId]);
+    const [questions] = await db.query(`
+        SELECT q.id, q.content, q.difficulty, qq.order_number, qq.score
+        FROM quiz_questions qq
+        JOIN questions q ON q.id = qq.question_id
+        WHERE qq.quiz_id = ?
+        ORDER BY qq.order_number ASC
+    `, [quizId]);
+
+    return { ...qRows[0], settings: settings[0] || {}, questions };
+}
+
+async function enableJoinCode(teacherId, quizId, joinCode) {
+    await db.query(
+        `UPDATE quizzes
+         SET join_code = ?, join_enabled = TRUE, access_type = 'code', quiz_type = 'exam'
+         WHERE id = ? AND created_by = ?`,
+        [joinCode, quizId, teacherId]
+    );
+}
+
+async function disableJoinCode(teacherId, quizId) {
+    await db.query(
+        `UPDATE quizzes
+         SET join_enabled = FALSE,
+             access_type = CASE WHEN access_type = 'code' THEN 'private' ELSE access_type END
+         WHERE id = ? AND created_by = ?`,
+        [quizId, teacherId]
+    );
+}
+
+async function createQuiz(teacherId, { title, description, category_id, difficulty, duration, passing_score, status, settings }) {
+    const requestedSettings = settings || {};
+    await subscriptionPolicy.assertCanCreateQuiz(teacherId);
+    if (requestedSettings.anti_cheat_enabled) {
+        await subscriptionPolicy.assertCanUseAdvancedAntiCheat(teacherId);
+    }
+
+    const [result] = await db.query(`
+        INSERT INTO quizzes (title, description, category_id, difficulty, duration, passing_score, status, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `, [title.trim(), description?.trim() || null, category_id, difficulty || 'medium', duration || 20, passing_score || 60, status || 'draft', teacherId]);
+
+    const quizId = result.insertId;
+
+    // Save settings
+    const {
+        shuffle_questions = false,
+        shuffle_options = false,
+        max_attempts = 0,
+        show_explanation = true,
+        show_result_after,
+        anti_cheat_enabled = false,
+        max_tab_switches = 5,
+        fullscreen_mode = false,
+    } = settings || {};
+    const resultVisibility = normalizeResultVisibility(show_result_after, show_explanation);
+    await db.query(`
+        INSERT INTO quiz_settings (
+            quiz_id, shuffle_questions, shuffle_options, max_attempts, show_result_after, show_explanation,
+            anti_cheat_enabled, max_tab_switches, fullscreen_mode
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+        quizId,
+        shuffle_questions ? 1 : 0,
+        shuffle_options ? 1 : 0,
+        max_attempts,
+        resultVisibility,
+        show_explanation ? 1 : 0,
+        anti_cheat_enabled ? 1 : 0,
+        Number(max_tab_switches) || 5,
+        fullscreen_mode ? 1 : 0,
+    ]);
+
+    if ((status || 'draft') === 'published') {
+        await safeNotifyStudents({
+            title: 'Bài thi mới đã được mở',
+            message: `Bài thi "${title.trim()}" đã sẵn sàng để làm.`,
+            type: 'quiz',
+            link: `/quiz/${quizId}`,
+        });
+    }
+
+    return quizId;
+}
+
+async function findOwnQuiz(teacherId, quizId, connection = db) {
+    const [existing] = await connection.query(
+        `SELECT id, title, status, community_status FROM quizzes WHERE id = ? AND created_by = ?`,
+        [quizId, teacherId]
+    );
+    return existing[0] || null;
+}
+
+async function updateQuiz(teacherId, quizId, { title, description, category_id, difficulty, duration, passing_score, status, settings }, previousQuiz) {
+    if (settings?.anti_cheat_enabled) {
+        await subscriptionPolicy.assertCanUseAdvancedAntiCheat(teacherId);
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        await connection.query(`
+            UPDATE quizzes
+            SET title = COALESCE(?, title), description = ?, category_id = COALESCE(?, category_id),
+                difficulty = COALESCE(?, difficulty), duration = COALESCE(?, duration),
+                passing_score = COALESCE(?, passing_score), status = COALESCE(?, status),
+                join_enabled = CASE WHEN ? = 'archived' THEN FALSE ELSE join_enabled END,
+                access_type = CASE WHEN ? = 'archived' AND access_type = 'code' THEN 'private' ELSE access_type END
+            WHERE id = ?
+        `, [title?.trim(), description?.trim() || null, category_id, difficulty, duration, passing_score, status, status || null, status || null, quizId]);
+
+        if (settings) {
+            const {
+                shuffle_questions,
+                shuffle_options,
+                max_attempts,
+                show_explanation,
+                show_result_after,
+                anti_cheat_enabled,
+                max_tab_switches,
+                fullscreen_mode,
+            } = settings;
+            const resultVisibility = show_result_after !== undefined
+                ? normalizeResultVisibility(show_result_after, show_explanation !== false)
+                : null;
+            await connection.query(`
+                UPDATE quiz_settings
+                SET shuffle_questions = COALESCE(?, shuffle_questions),
+                    shuffle_options = COALESCE(?, shuffle_options),
+                    max_attempts = COALESCE(?, max_attempts),
+                    show_result_after = COALESCE(?, show_result_after),
+                    show_explanation = COALESCE(?, show_explanation),
+                    anti_cheat_enabled = COALESCE(?, anti_cheat_enabled),
+                    max_tab_switches = COALESCE(?, max_tab_switches),
+                    fullscreen_mode = COALESCE(?, fullscreen_mode)
+                WHERE quiz_id = ?
+            `, [
+                shuffle_questions !== undefined ? (shuffle_questions ? 1 : 0) : null,
+                shuffle_options !== undefined ? (shuffle_options ? 1 : 0) : null,
+                max_attempts !== undefined ? max_attempts : null,
+                resultVisibility,
+                show_explanation !== undefined ? (show_explanation ? 1 : 0) : null,
+                anti_cheat_enabled !== undefined ? (anti_cheat_enabled ? 1 : 0) : null,
+                max_tab_switches !== undefined ? (Number(max_tab_switches) || 5) : null,
+                fullscreen_mode !== undefined ? (fullscreen_mode ? 1 : 0) : null,
+                quizId
+            ]);
+        }
+
+        await invalidateQuizApproval(quizId, connection);
+        await connection.commit();
+    } catch (error) {
+        if (connection) await connection.rollback();
+        throw error;
+    } finally {
+        if (connection) connection.release();
+    }
+
+    if (
+        status === 'published'
+        && previousQuiz.status !== 'published'
+        && !['pending', 'approved', 'rejected'].includes(previousQuiz.community_status)
+    ) {
+        await safeNotifyStudents({
+            title: 'Bài thi mới đã được mở',
+            message: `Bài thi "${title?.trim() || previousQuiz.title}" đã được xuất bản.`,
+            type: 'quiz',
+            link: `/quiz/${quizId}`,
+        });
+    }
+}
+
+async function releaseQuizResults(quizId, quizTitle) {
+    await db.query(
+        `INSERT INTO quiz_settings (quiz_id, show_result_after, show_explanation)
+         VALUES (?, 'immediately', TRUE)
+         ON DUPLICATE KEY UPDATE
+            show_result_after = 'immediately',
+            show_explanation = TRUE`,
+        [quizId]
+    );
+
+    const [studentRows] = await db.query(
+        `SELECT DISTINCT user_id
+         FROM quiz_attempts
+         WHERE quiz_id = ? AND status = 'submitted'`,
+        [quizId]
+    );
+    const studentIds = studentRows.map((row) => row.user_id);
+
+    await safeCreateNotifications(studentIds, {
+        title: 'Điểm bài thi đã được công bố',
+        message: `Giảng viên đã trả điểm và đáp án cho bài "${quizTitle}".`,
+        type: 'quiz',
+        link: '/dashboard?tab=history',
+    });
+
+    return studentIds.length;
+}
+
+async function deleteQuiz(quizId) {
+    await db.query(`DELETE FROM quizzes WHERE id = ?`, [quizId]);
+}
+
+async function setQuizQuestions(quizId, questionIds) {
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        await connection.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [quizId]);
+
+        for (let i = 0; i < questionIds.length; i++) {
+            await connection.query(`INSERT INTO quiz_questions (quiz_id, question_id, order_number) VALUES (?, ?, ?)`, [quizId, questionIds[i], i + 1]);
+        }
+
+        await connection.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionIds.length, quizId]);
+        await invalidateQuizApproval(quizId, connection);
+        await connection.commit();
+    } catch (error) {
+        if (connection) await connection.rollback();
+        throw error;
+    } finally {
+        if (connection) connection.release();
+    }
+}
+
+module.exports = {
+    normalizeResultVisibility,
+    ensureTeacherOwnsQuiz,
+    listQuizzes,
+    getQuizDetail,
+    enableJoinCode,
+    disableJoinCode,
+    createQuiz,
+    findOwnQuiz,
+    updateQuiz,
+    releaseQuizResults,
+    deleteQuiz,
+    setQuizQuestions,
+};

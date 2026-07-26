@@ -2,6 +2,7 @@ const express = require('express');
 const teacherController = require('../../../controllers/teacherController');
 const categoriesTeacherController = require('../../modules/categories/teacher.controller');
 const questionsController = require('../../modules/questions/questions.controller');
+const quizzesTeacherController = require('../../modules/quizzes/teacher.controller');
 const communityContributionController = require('../../../controllers/communityContributionController');
 const paymentController = require('../../../controllers/paymentController');
 const teacherBillingController = require('../../../controllers/teacherBillingController');
@@ -32,19 +33,19 @@ router.post('/questions/bulk-create', questionsController.bulkCreateQuestions);
 router.patch('/questions/:id', questionsController.updateQuestion);
 router.delete('/questions/:id', questionsController.deleteQuestion);
 
-router.get('/quizzes', teacherController.getQuizzes);
+router.get('/quizzes', quizzesTeacherController.getQuizzes);
 router.get('/community-contributions', communityContributionController.getTeacherContributions);
-router.get('/quizzes/:quizId/join-code', teacherController.getQuizJoinCode);
-router.post('/quizzes/:quizId/join-code', teacherController.enableQuizJoinCode);
-router.put('/quizzes/:quizId/join-code/disable', teacherController.disableQuizJoinCode);
+router.get('/quizzes/:quizId/join-code', quizzesTeacherController.getQuizJoinCode);
+router.post('/quizzes/:quizId/join-code', quizzesTeacherController.enableQuizJoinCode);
+router.put('/quizzes/:quizId/join-code/disable', quizzesTeacherController.disableQuizJoinCode);
 router.put('/quizzes/:quizId/submit-contribution', communityContributionController.submitContribution);
 router.put('/quizzes/:quizId/withdraw-contribution', communityContributionController.withdrawContribution);
-router.get('/quizzes/:id', teacherController.getQuiz);
-router.post('/quizzes', teacherController.createQuiz);
-router.patch('/quizzes/:id', teacherController.updateQuiz);
-router.delete('/quizzes/:id', teacherController.deleteQuiz);
-router.put('/quizzes/:id/questions', teacherController.updateQuizQuestions);
-router.put('/quizzes/:id/release-results', teacherController.releaseQuizResults);
+router.get('/quizzes/:id', quizzesTeacherController.getQuiz);
+router.post('/quizzes', quizzesTeacherController.createQuiz);
+router.patch('/quizzes/:id', quizzesTeacherController.updateQuiz);
+router.delete('/quizzes/:id', quizzesTeacherController.deleteQuiz);
+router.put('/quizzes/:id/questions', quizzesTeacherController.updateQuizQuestions);
+router.put('/quizzes/:id/release-results', quizzesTeacherController.releaseQuizResults);
 
 // Reports
 router.get('/reports', teacherController.getReports);

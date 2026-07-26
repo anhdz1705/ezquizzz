@@ -1,7 +1,10 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const path = require('path');
+const {
+    AVATAR_DIR,
+    AVATAR_PUBLIC_PREFIX,
+} = require('./src/config/paths');
 const authRoutes = require('./routes/authRoutes');
 const contactRoutes = require('./routes/contactRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
@@ -22,7 +25,7 @@ app.use(cors({
     credentials: true,
 }));
 app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use(AVATAR_PUBLIC_PREFIX, express.static(AVATAR_DIR));
 
 // Base Route
 app.get('/api', (req, res) => {

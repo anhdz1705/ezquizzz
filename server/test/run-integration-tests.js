@@ -1,6 +1,8 @@
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const fs = require('node:fs/promises');
+const os = require('node:os');
 const { setTimeout: delay } = require('node:timers/promises');
 const {
     SERVER_ROOT,
@@ -10,6 +12,7 @@ const {
 } = require('./helpers/testDatabase');
 
 const TEST_FILES = [
+    path.join(SERVER_ROOT, 'test', 'integration', 'avatarStorage.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authorizationMatrix.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'removeTeacherVerificationMigration.test.js'),
@@ -23,7 +26,7 @@ function getTestPort() {
     return port;
 }
 
-function buildTestEnvironment(config, port) {
+function buildTestEnvironment(config, port, uploadsDirectory) {
     return {
         ...process.env,
         NODE_ENV: 'test',
@@ -43,6 +46,7 @@ function buildTestEnvironment(config, port) {
         TEST_EMAIL_VERIFICATION_TOKEN: process.env.TEST_EMAIL_VERIFICATION_TOKEN
             || 'ezquizz_integration_email_verification_token',
         TEST_API_BASE_URL: `http://127.0.0.1:${port}`,
+        UPLOADS_DIR: uploadsDirectory,
     };
 }
 
@@ -96,14 +100,30 @@ async function stopProcess(childProcess) {
     }
 }
 
+async function removeTestUploads(uploadsDirectory) {
+    if (!uploadsDirectory) return;
+
+    const resolvedDirectory = path.resolve(uploadsDirectory);
+    const expectedPrefix = path.join(path.resolve(os.tmpdir()), 'ezquizzz-test-uploads-');
+    if (!resolvedDirectory.startsWith(expectedPrefix)) {
+        throw new Error(`Refusing to remove unexpected test uploads directory: ${resolvedDirectory}`);
+    }
+    await fs.rm(resolvedDirectory, { recursive: true, force: true });
+}
+
 async function main() {
     const config = getTestDatabaseConfig();
     const port = getTestPort();
-    const environment = buildTestEnvironment(config, port);
     let serverProcess;
+    let uploadsDirectory;
     let testExitCode = 1;
 
     try {
+        uploadsDirectory = await fs.mkdtemp(
+            path.join(os.tmpdir(), 'ezquizzz-test-uploads-')
+        );
+        const environment = buildTestEnvironment(config, port, uploadsDirectory);
+
         console.log(`Creating isolated test database: ${config.database}`);
         await createTestDatabase(config);
 
@@ -124,6 +144,12 @@ async function main() {
             console.log(`Removed isolated test database: ${config.database}`);
         } catch (cleanupError) {
             console.error('Failed to remove the test database:', cleanupError);
+            testExitCode = 1;
+        }
+        try {
+            await removeTestUploads(uploadsDirectory);
+        } catch (cleanupError) {
+            console.error('Failed to remove the test uploads directory:', cleanupError);
             testExitCode = 1;
         }
     }

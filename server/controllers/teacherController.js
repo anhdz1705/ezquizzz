@@ -2,9 +2,8 @@ const db = require('../db');
 const Joi = require('joi');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const fs = require('fs/promises');
-const path = require('path');
 const { safeCreateNotifications, safeNotifyStudents } = require('../utils/notifications');
+const { writeAvatarFile } = require('../src/infrastructure/storage/avatarStorage');
 const aiQuestionService = require('../services/aiQuestionService');
 const subscriptionService = require('../services/subscriptionService');
 const authSessionService = require('../services/authSessionService');
@@ -23,7 +22,6 @@ const {
 } = require('../utils/antiCheatUtils');
 
 const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
-const AVATAR_DIR = path.join(__dirname, '..', 'uploads', 'avatars');
 const allowedAvatarTypes = {
     'image/jpeg': '.jpg',
     'image/png': '.png',
@@ -1854,13 +1852,8 @@ exports.uploadAvatar = async (req, res, next) => {
             return res.status(413).json({ message: 'Dung lượng ảnh tối đa là 2MB.' });
         }
 
-        await fs.mkdir(AVATAR_DIR, { recursive: true });
-
         const filename = `teacher-${teacherId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${allowedAvatarTypes[file.mimeType]}`;
-        const filePath = path.join(AVATAR_DIR, filename);
-        const publicPath = `/uploads/avatars/${filename}`;
-
-        await fs.writeFile(filePath, file.buffer);
+        const { publicPath } = await writeAvatarFile(filename, file.buffer);
         await db.query('UPDATE users SET avatar = ? WHERE id = ?', [publicPath, teacherId]);
 
         const profile = await getTeacherProfileData(teacherId, req.user, req);

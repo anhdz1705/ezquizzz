@@ -2,6 +2,7 @@ const express = require('express');
 const studentDashboardController = require('../../../controllers/studentDashboardController');
 const communityReviewController = require('../../modules/community/reviews.controller');
 const joinController = require('../../modules/quizzes/join.controller');
+const usersStudentController = require('../../modules/users/student.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 
 const router = express.Router();
@@ -24,9 +25,9 @@ router.put('/practice-quizzes/:quizId/review', communityReviewController.saveRev
 router.delete('/practice-quizzes/:quizId/review', communityReviewController.deleteReview);
 
 // Profile
-router.patch('/profile', studentDashboardController.updateProfile);
-router.post('/profile/avatar', studentDashboardController.uploadAvatar);
-router.patch('/profile/password', studentDashboardController.updatePassword);
+router.patch('/profile', usersStudentController.updateProfile);
+router.post('/profile/avatar', usersStudentController.uploadAvatar);
+router.patch('/profile/password', usersStudentController.updatePassword);
 
 // Quiz flow (real quiz taking)
 router.get('/quiz/:id', studentDashboardController.getQuizInfo);

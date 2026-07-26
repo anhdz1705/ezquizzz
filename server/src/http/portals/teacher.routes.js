@@ -7,6 +7,7 @@ const communityTeacherController = require('../../modules/community/teacher.cont
 const paymentController = require('../../../controllers/paymentController');
 const subscriptionsTeacherController = require('../../modules/subscriptions/teacher.controller');
 const billingController = require('../../modules/subscriptions/billing.controller');
+const usersTeacherController = require('../../modules/users/teacher.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 
 const router = express.Router();
@@ -58,8 +59,8 @@ router.post('/reports/:quizId/attempts/:attemptId/invalidate', teacherController
 router.get('/reports/:id/question-stats', teacherController.getQuizQuestionStats);
 
 // Profile
-router.get('/profile', teacherController.getProfile);
-router.post('/profile/avatar', teacherController.uploadAvatar);
-router.patch('/profile', teacherController.updateProfile);
+router.get('/profile', usersTeacherController.getProfile);
+router.post('/profile/avatar', usersTeacherController.uploadAvatar);
+router.patch('/profile', usersTeacherController.updateProfile);
 
 module.exports = router;

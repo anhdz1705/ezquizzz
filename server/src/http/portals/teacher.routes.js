@@ -8,6 +8,8 @@ const paymentController = require('../../../controllers/paymentController');
 const subscriptionsTeacherController = require('../../modules/subscriptions/teacher.controller');
 const billingController = require('../../modules/subscriptions/billing.controller');
 const usersTeacherController = require('../../modules/users/teacher.controller');
+const dashboardsTeacherController = require('../../modules/dashboards/teacher.controller');
+const reportsTeacherController = require('../../modules/reports/teacher.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 
 const router = express.Router();
@@ -15,7 +17,7 @@ const router = express.Router();
 router.use(protect);
 router.use(restrictTo('teacher'));
 
-router.get('/dashboard', teacherController.getDashboardStats);
+router.get('/dashboard', dashboardsTeacherController.getDashboardStats);
 router.get('/categories', categoriesTeacherController.getCategories);
 router.post('/categories', categoriesTeacherController.createCategory);
 router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI);
@@ -50,13 +52,13 @@ router.put('/quizzes/:id/questions', quizzesTeacherController.updateQuizQuestion
 router.put('/quizzes/:id/release-results', quizzesTeacherController.releaseQuizResults);
 
 // Reports
-router.get('/reports', teacherController.getReports);
-router.get('/reports/:id/export', teacherController.exportQuizReport);
-router.get('/reports/:quizId/security', teacherController.getQuizSecurityReport);
-router.get('/reports/:quizId/security/:attemptId/events', teacherController.getQuizSecurityEvents);
-router.get('/reports/:id/attempts', teacherController.getQuizAttempts);
-router.post('/reports/:quizId/attempts/:attemptId/invalidate', teacherController.invalidateQuizAttempt);
-router.get('/reports/:id/question-stats', teacherController.getQuizQuestionStats);
+router.get('/reports', reportsTeacherController.getReports);
+router.get('/reports/:id/export', reportsTeacherController.exportQuizReport);
+router.get('/reports/:quizId/security', reportsTeacherController.getQuizSecurityReport);
+router.get('/reports/:quizId/security/:attemptId/events', reportsTeacherController.getQuizSecurityEvents);
+router.get('/reports/:id/attempts', reportsTeacherController.getQuizAttempts);
+router.post('/reports/:quizId/attempts/:attemptId/invalidate', reportsTeacherController.invalidateQuizAttempt);
+router.get('/reports/:id/question-stats', reportsTeacherController.getQuizQuestionStats);
 
 // Profile
 router.get('/profile', usersTeacherController.getProfile);

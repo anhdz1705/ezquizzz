@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
-import Navbar from '../components/Navbar';
+import Navbar from '@/widgets/navbar';
 import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
 
 test('Navbar cho khách hiển thị đủ link công khai', async () => {

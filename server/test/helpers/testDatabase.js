@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const mysql = require('mysql2/promise');
 const dotenv = require('dotenv');
+const migrator = require('../../src/infrastructure/database/migrator');
 
 const SERVER_ROOT = path.resolve(__dirname, '..', '..');
 const SCHEMA_PATH = path.join(SERVER_ROOT, 'database', 'schema', 'database_schema.sql');
@@ -96,6 +97,12 @@ async function createTestDatabase(config = getTestDatabaseConfig()) {
     } finally {
         await schemaConnection.end();
     }
+
+    // The schema snapshot lags behind the migrations directory (billing tables
+    // live only in migrations). Bring the test database fully up to date the
+    // same way a fresh deployment does, and let CI continuously verify that
+    // pending migrations run on MySQL 8.
+    await migrator.up(config, { baselineFromSchema: true, logger: null });
 }
 
 async function dropTestDatabase(config = getTestDatabaseConfig()) {

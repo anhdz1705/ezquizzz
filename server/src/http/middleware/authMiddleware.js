@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const db = require('../db');
+const db = require('../../infrastructure/database/pool');
 
 exports.protect = async (req, res, next) => {
     let token;

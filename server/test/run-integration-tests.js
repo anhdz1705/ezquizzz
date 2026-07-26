@@ -17,6 +17,7 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authorizationMatrix.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'removeTeacherVerificationMigration.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'billingSmoke.test.js'),
 ];
 
 function getTestPort() {

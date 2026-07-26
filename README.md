@@ -202,7 +202,18 @@ Lưu ý quan trọng:
 - Nên backup trước khi reset database.
 - Task seed demo không tự chạy schema, không DROP database và không DROP table.
 
-Nếu database đã tồn tại từ phiên bản cũ, chạy migration tương ứng trong `server/database/migrations/` thay vì reset DB.
+### Migration ledger (từ ARCH-005)
+
+Migrations được quản lý bằng bảng `schema_migrations` và runner `server/scripts/db-migrate.js`; thứ tự thực thi nằm trong `server/database/migrations/manifest.js`. Engine chính thức là MySQL 8 (xem `docs/adr/ADR-0002-db-engine-migrations.md`). Chạy các lệnh trong thư mục `server/`:
+
+| Tình huống | Lệnh |
+|---|---|
+| Database mới vừa dựng từ `database_schema.sql` | `node scripts/db-migrate.js up --baseline-from-schema` |
+| Database đang dùng từ trước, chưa có ledger (đã đủ bảng) | `npm run db:migrate:baseline` |
+| Áp dụng migration mới | `npm run db:migrate` |
+| Xem trạng thái đã chạy/chưa chạy | `npm run db:migrate:status` |
+
+Không cần chạy tay từng file `migrate_*.sql` bằng mysql CLI nữa. Migration mới phải tương thích MySQL 8 và mysql2 (không `DELIMITER`, không `ADD COLUMN IF NOT EXISTS` kiểu MariaDB) — runner sẽ từ chối nếu vi phạm.
 
 Hướng dẫn migration loại bỏ Teacher Verification/Institution:
 `docs/teacher-verification-institution-removal.md`.
@@ -381,10 +392,11 @@ Flow 4.1: Teacher subscription + AI Credits
 
 Flow 4.2: ZaloPay sandbox payment
 
-- Chạy migration:
+- Chạy migration (qua migration runner — xem mục "Migration ledger" ở trên):
 
 ```powershell
-cmd /c "C:\xampp\mysql\bin\mysql.exe -u root -P 3307 ezquizz < server\database\migrations\migrate_zalopay_subscription_payment.sql"
+cd server
+npm run db:migrate
 ```
 
 - Cấu hình `server/.env` từ `server/.env.example`:

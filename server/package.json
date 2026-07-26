@@ -8,6 +8,9 @@
     "dev": "nodemon index.js",
     "test": "npm run test:integration",
     "test:integration": "node test/run-integration-tests.js",
+    "db:migrate": "node scripts/db-migrate.js up",
+    "db:migrate:status": "node scripts/db-migrate.js status",
+    "db:migrate:baseline": "node scripts/db-migrate.js baseline",
     "db:seed:demo": "node scripts/seed_demo_data.js"
   },
   "dependencies": {

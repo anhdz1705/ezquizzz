@@ -1,7 +1,9 @@
 # Backend Authorization Matrix
 
-This document inventories the routes mounted by `server/index.js`. Authorization is
-enforced by the backend. Frontend route guards are not part of the security boundary.
+This document inventories the routes mounted by `server/src/app.js` (ordered mount
+list in `server/src/http/api.routes.js`, routers in `server/src/http/portals/`).
+Authorization is enforced by the backend. Frontend route guards are not part of the
+security boundary.
 
 ## Enforcement Rules
 

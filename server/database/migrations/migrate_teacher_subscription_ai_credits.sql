@@ -77,9 +77,6 @@ CREATE TABLE IF NOT EXISTS ai_credit_balances (
     CONSTRAINT fk_ai_credit_balances_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-ALTER TABLE ai_credit_balances
-    ADD COLUMN IF NOT EXISTS bonus_credits INT NOT NULL DEFAULT 0 AFTER monthly_quota;
-
 CREATE TABLE IF NOT EXISTS ai_credit_transactions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,

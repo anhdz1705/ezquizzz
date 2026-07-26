@@ -76,41 +76,6 @@ async function writeActivity(connection, req, action, quizId, details = {}) {
     );
 }
 
-async function invalidateQuizApproval(quizId, connection = db) {
-    const [result] = await connection.query(
-        `UPDATE quizzes
-         SET community_status = 'pending',
-             access_type = 'private',
-             join_enabled = FALSE,
-             community_admin_note = NULL,
-             community_reviewed_at = NULL,
-             community_reviewed_by = NULL,
-             community_submitted_at = CURRENT_TIMESTAMP
-         WHERE id = ? AND community_status = 'approved'`,
-        [quizId]
-    );
-    return result.affectedRows > 0;
-}
-
-async function invalidateQuestionApprovals(questionId, teacherId, connection = db) {
-    const [result] = await connection.query(
-        `UPDATE quizzes q
-         JOIN quiz_questions qq ON qq.quiz_id = q.id
-         SET q.community_status = 'pending',
-             q.access_type = 'private',
-             q.join_enabled = FALSE,
-             q.community_admin_note = NULL,
-             q.community_reviewed_at = NULL,
-             q.community_reviewed_by = NULL,
-             q.community_submitted_at = CURRENT_TIMESTAMP
-         WHERE qq.question_id = ?
-           AND q.created_by = ?
-           AND q.community_status = 'approved'`,
-        [questionId, teacherId]
-    );
-    return result.affectedRows;
-}
-
 exports.getTeacherContributions = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
@@ -615,8 +580,3 @@ exports.rejectContribution = async (req, res, next) => {
         if (connection) connection.release();
     }
 };
-
-exports.invalidateQuizApproval = invalidateQuizApproval;
-exports.invalidateQuestionApprovals = invalidateQuestionApprovals;
-exports.MIN_COMMUNITY_QUESTIONS = MIN_COMMUNITY_QUESTIONS;
-exports.COMMUNITY_APPROVAL_REWARD_CREDITS = COMMUNITY_APPROVAL_REWARD_CREDITS;

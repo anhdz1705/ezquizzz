@@ -1,5 +1,7 @@
 const express = require('express');
 const teacherController = require('../../../controllers/teacherController');
+const categoriesTeacherController = require('../../modules/categories/teacher.controller');
+const questionsController = require('../../modules/questions/questions.controller');
 const communityContributionController = require('../../../controllers/communityContributionController');
 const paymentController = require('../../../controllers/paymentController');
 const teacherBillingController = require('../../../controllers/teacherBillingController');
@@ -11,8 +13,8 @@ router.use(protect);
 router.use(restrictTo('teacher'));
 
 router.get('/dashboard', teacherController.getDashboardStats);
-router.get('/categories', teacherController.getCategories);
-router.post('/categories', teacherController.createCategory);
+router.get('/categories', categoriesTeacherController.getCategories);
+router.post('/categories', categoriesTeacherController.createCategory);
 router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI);
 router.get('/subscription/me', teacherController.getMySubscription);
 router.get('/subscription/plans', teacherController.getSubscriptionPlans);
@@ -23,12 +25,12 @@ router.get('/billing/overview', teacherBillingController.getBillingOverview);
 router.get('/billing/payments', teacherBillingController.getPaymentHistory);
 router.get('/billing/credits', teacherBillingController.getCreditHistory);
 
-router.get('/questions', teacherController.getQuestions);
-router.get('/questions/:id', teacherController.getQuestion);
-router.post('/questions', teacherController.createQuestion);
-router.post('/questions/bulk-create', teacherController.bulkCreateQuestions);
-router.patch('/questions/:id', teacherController.updateQuestion);
-router.delete('/questions/:id', teacherController.deleteQuestion);
+router.get('/questions', questionsController.getQuestions);
+router.get('/questions/:id', questionsController.getQuestion);
+router.post('/questions', questionsController.createQuestion);
+router.post('/questions/bulk-create', questionsController.bulkCreateQuestions);
+router.patch('/questions/:id', questionsController.updateQuestion);
+router.delete('/questions/:id', questionsController.deleteQuestion);
 
 router.get('/quizzes', teacherController.getQuizzes);
 router.get('/community-contributions', communityContributionController.getTeacherContributions);

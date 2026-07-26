@@ -1,7 +1,7 @@
 const express = require('express');
 const adminController = require('../../../controllers/adminController');
 const categoriesAdminController = require('../../modules/categories/admin.controller');
-const adminPaymentController = require('../../../controllers/adminPaymentController');
+const paymentsAdminController = require('../../modules/payments/admin.controller');
 const communityContributionController = require('../../../controllers/communityContributionController');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 
@@ -24,8 +24,8 @@ router.put('/community-contributions/:quizId/approve', communityContributionCont
 router.put('/community-contributions/:quizId/reject', communityContributionController.rejectContribution);
 
 // Payment Management
-router.get('/payments/summary', adminPaymentController.getPaymentSummary);
-router.get('/payments', adminPaymentController.getPayments);
-router.get('/payments/:id', adminPaymentController.getPaymentDetail);
+router.get('/payments/summary', paymentsAdminController.getPaymentSummary);
+router.get('/payments', paymentsAdminController.getPayments);
+router.get('/payments/:id', paymentsAdminController.getPaymentDetail);
 
 module.exports = router;

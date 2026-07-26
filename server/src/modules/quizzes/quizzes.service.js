@@ -1,5 +1,5 @@
 const db = require('../../infrastructure/database/pool');
-const subscriptionPolicy = require('../../../services/subscriptionPolicy');
+const subscriptionPolicy = require('../subscriptions/policy');
 const { invalidateQuizApproval } = require('../community/approval.service');
 const {
     safeNotifyStudents,

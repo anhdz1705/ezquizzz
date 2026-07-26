@@ -1,0 +1,159 @@
+/* ── Feature list ── */
+.billing-plan-card ul {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.billing-plan-card li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    align-items: start;
+    color: #334155;
+    font-size: 13.5px;
+    line-height: 1.45;
+    font-weight: 700;
+}
+
+.billing-plan-card--free li svg {
+    margin-top: 1px;
+    color: #94a3b8;
+}
+
+.billing-plan-card--pro li svg {
+    margin-top: 1px;
+    color: #6366f1;
+}
+
+.billing-plan-card--organization li svg {
+    margin-top: 1px;
+    color: #0d9488;
+}
+
+/* ══════ BUTTON CTA — Base ══════ */
+.billing-plan-card>button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    margin-top: auto;
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
+    color: #ffffff;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 900;
+    position: relative;
+    overflow: hidden;
+    transition: transform 220ms cubic-bezier(.4,0,.2,1),
+                box-shadow 220ms cubic-bezier(.4,0,.2,1),
+                background 220ms ease,
+                border-color 220ms ease;
+}
+
+/* Shimmer effect on hover */
+.billing-plan-card>button::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.15) 50%,
+        transparent 100%);
+    transition: left 0.5s ease;
+    pointer-events: none;
+}
+
+.billing-plan-card>button:hover:not(:disabled)::after {
+    left: 100%;
+}
+
+.billing-plan-card>button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(79, 70, 229, 0.25);
+}
+
+.billing-plan-card>button:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+/* ── Arrow animation ── */
+.billing-btn-arrow {
+    transition: transform 200ms ease;
+    flex-shrink: 0;
+}
+
+.billing-plan-card>button:hover:not(:disabled) .billing-btn-arrow {
+    transform: translateX(3px);
+}
+
+/* ══════ BUTTON — Free (Outline style) ══════ */
+.billing-plan-btn--free {
+    background: transparent !important;
+    border: 1.5px solid #cbd5e1 !important;
+    color: #64748b !important;
+}
+
+.billing-plan-btn--free:hover:not(:disabled) {
+    background: #f8fafc !important;
+    border-color: #94a3b8 !important;
+    color: #475569 !important;
+    box-shadow: 0 8px 20px rgba(100, 116, 139, 0.12) !important;
+}
+
+/* ══════ BUTTON — Pro (Indigo gradient) ══════ */
+.billing-plan-btn--pro {
+    border-color: #4f46e5 !important;
+    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 50%, #7c3aed 100%) !important;
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.2);
+}
+
+.billing-plan-btn--pro:hover:not(:disabled) {
+    box-shadow: 0 14px 32px rgba(79, 70, 229, 0.3) !important;
+}
+
+/* ══════ BUTTON — Organization (Teal gradient) ══════ */
+.billing-plan-btn--organization {
+    border-color: #0d9488 !important;
+    background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%) !important;
+    box-shadow: 0 4px 14px rgba(13, 148, 136, 0.2);
+}
+
+.billing-plan-btn--organization:hover:not(:disabled) {
+    box-shadow: 0 14px 32px rgba(13, 148, 136, 0.3) !important;
+}
+
+/* ══════ BUTTON — Active plan (green style) ══════ */
+.billing-plan-btn--active {
+    background: linear-gradient(135deg, #ecfdf5, #d1fae5) !important;
+    border: 1.5px solid #34d399 !important;
+    color: #047857 !important;
+    cursor: default !important;
+}
+
+.billing-plan-btn--active svg {
+    color: #059669;
+}
+
+/* ══════ BUTTON — Disabled (generic) ══════ */
+.billing-plan-card>button:disabled:not(.billing-plan-btn--active) {
+    cursor: not-allowed;
+    border-color: #e2e8f0 !important;
+    background: #f8fafc !important;
+    color: #94a3b8 !important;
+    box-shadow: none !important;
+}
+
+.billing-plan-card>button:disabled::after {
+    display: none;
+}
+

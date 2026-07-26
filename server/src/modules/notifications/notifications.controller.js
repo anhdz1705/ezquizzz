@@ -1,4 +1,7 @@
-const db = require('../db');
+const notificationsService = require('./notifications.service');
+
+// Controller chỉ chuyển đổi HTTP input/output (ADR-0001) — status code và
+// message tiếng Việt giữ nguyên văn từ controllers/notificationController.js cũ.
 
 function getUserId(req) {
     const userId = Number(req.user?.id);
@@ -27,27 +30,15 @@ exports.getNotifications = async (req, res, next) => {
         const userId = getUserId(req);
         const limit = Math.min(Math.max(Number(req.query.limit) || 8, 1), 30);
 
-        const [[notifications], [unreadRows]] = await Promise.all([
-            db.query(
-                `SELECT id, title, message, type, link, is_read, created_at
-                 FROM notifications
-                 WHERE user_id = ?
-                 ORDER BY created_at DESC
-                 LIMIT ?`,
-                [userId, limit]
-            ),
-            db.query(
-                `SELECT COUNT(*) AS total
-                 FROM notifications
-                 WHERE user_id = ? AND is_read = FALSE`,
-                [userId]
-            ),
+        const [notifications, unreadCount] = await Promise.all([
+            notificationsService.listForUser(userId, limit),
+            notificationsService.countUnread(userId),
         ]);
 
         res.json({
             success: true,
             data: notifications.map(mapNotification),
-            unreadCount: Number(unreadRows[0]?.total || 0),
+            unreadCount,
         });
     } catch (error) {
         next(error);
@@ -57,14 +48,9 @@ exports.getNotifications = async (req, res, next) => {
 exports.getUnreadCount = async (req, res, next) => {
     try {
         const userId = getUserId(req);
-        const [rows] = await db.query(
-            `SELECT COUNT(*) AS total
-             FROM notifications
-             WHERE user_id = ? AND is_read = FALSE`,
-            [userId]
-        );
+        const unreadCount = await notificationsService.countUnread(userId);
 
-        res.json({ success: true, unreadCount: Number(rows[0]?.total || 0) });
+        res.json({ success: true, unreadCount });
     } catch (error) {
         next(error);
     }
@@ -79,14 +65,8 @@ exports.markAsRead = async (req, res, next) => {
             return res.status(400).json({ message: 'Mã thông báo không hợp lệ.' });
         }
 
-        const [result] = await db.query(
-            `UPDATE notifications
-             SET is_read = TRUE
-             WHERE id = ? AND user_id = ?`,
-            [notificationId, userId]
-        );
-
-        if (result.affectedRows === 0) {
+        const affectedRows = await notificationsService.markRead(userId, notificationId);
+        if (affectedRows === 0) {
             return res.status(404).json({ message: 'Không tìm thấy thông báo.' });
         }
 
@@ -99,12 +79,7 @@ exports.markAsRead = async (req, res, next) => {
 exports.markAllAsRead = async (req, res, next) => {
     try {
         const userId = getUserId(req);
-        await db.query(
-            `UPDATE notifications
-             SET is_read = TRUE
-             WHERE user_id = ? AND is_read = FALSE`,
-            [userId]
-        );
+        await notificationsService.markAllRead(userId);
 
         res.json({ success: true });
     } catch (error) {

@@ -1,5 +1,5 @@
 const express = require('express');
-const notificationController = require('../../../controllers/notificationController');
+const notificationController = require('../../modules/notifications/notifications.controller');
 const { protect } = require('../middleware/authMiddleware');
 
 const router = express.Router();

@@ -22,6 +22,7 @@ import AdminLoginPage from './pages/DangNhap/AdminLoginPage';
 // Đăng ký
 import RegisterPage from './pages/DangKy/RegisterPage';
 import TeacherRegisterPage from './pages/DangKy/TeacherRegisterPage';
+import EmailVerificationPage from './pages/DangKy/EmailVerificationPage';
 // Quên mật khẩu
 import ForgotPasswordPage from './pages/QuenMatKhau/ForgotPasswordPage';
 import ResetPasswordPage from './pages/QuenMatKhau/ResetPasswordPage';
@@ -155,6 +156,7 @@ function AppRoutes() {
       {/* Đăng ký */}
       <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
       <Route path="/teacher/register" element={<GuestRoute><TeacherRegisterPage /></GuestRoute>} />
+      <Route path="/verify-email" element={<GuestRoute><EmailVerificationPage /></GuestRoute>} />
 
       {/* Quên mật khẩu */}
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -174,8 +176,6 @@ function AppRoutes() {
 
       {/* Admin */}
       <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
-      <Route path="/admin/institutions" element={<Navigate to="/admin/dashboard" replace />} />
-      <Route path="/admin/teacher-requests" element={<Navigate to="/admin/dashboard" replace />} />
 
       {/* Catch-all */}
       <Route path="*" element={<NotFoundRedirect />} />

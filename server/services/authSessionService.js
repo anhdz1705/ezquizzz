@@ -15,6 +15,13 @@ function createUnauthorizedError(message = 'Phien dang nhap khong hop le hoac da
     return error;
 }
 
+function createForbiddenError(message, code) {
+    const error = new Error(message);
+    error.statusCode = 403;
+    error.code = code;
+    return error;
+}
+
 function getRefreshExpiry() {
     return new Date(Date.now() + REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000);
 }
@@ -108,7 +115,8 @@ async function rotateRefreshSession(refreshToken, options = {}) {
         const [rows] = await connection.query(
             `SELECT s.id AS session_id, s.refresh_token_hash, s.token_version AS session_token_version,
                     s.expires_at, s.revoked_at,
-                    u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider, u.token_version
+                    u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
+                    u.token_version, u.email_verified_at
              FROM auth_sessions s
              JOIN users u ON u.id = s.user_id
              WHERE s.id = ?
@@ -135,6 +143,13 @@ async function rotateRefreshSession(refreshToken, options = {}) {
 
         if (row.status !== 'active') {
             throw createUnauthorizedError('Tai khoan khong con hoat dong.');
+        }
+
+        if (row.role === 'teacher' && !row.email_verified_at) {
+            throw createForbiddenError(
+                'Vui long xac minh email de su dung Teacher Portal.',
+                'EMAIL_VERIFICATION_REQUIRED'
+            );
         }
 
         if (Number(row.session_token_version || 0) !== Number(row.token_version || 0)) {
@@ -168,6 +183,7 @@ async function rotateRefreshSession(refreshToken, options = {}) {
             avatar: row.avatar,
             provider: row.provider,
             token_version: row.token_version,
+            email_verified_at: row.email_verified_at,
         };
 
         if (shouldManageConnection) {

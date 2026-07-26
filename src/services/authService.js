@@ -36,7 +36,10 @@ async function fetchAPI(endpoint, data) {
 
     const result = await response.json();
     if (!response.ok) {
-        throw new Error(result.message || 'Lỗi kết nối đến máy chủ');
+        const error = new Error(result.message || 'Lỗi kết nối đến máy chủ');
+        error.status = response.status;
+        error.code = result.code;
+        throw error;
     }
     return result;
 }
@@ -73,8 +76,16 @@ export async function registerStudent(name, email, password) {
 }
 
 export async function registerTeacher(name, email, password) {
-    const data = await fetchAPI('/register', { name, email, password, role: 'teacher' });
+    return fetchAPI('/register/teacher', { name, email, password });
+}
+
+export async function verifyEmail(token) {
+    const data = await fetchAPI('/verify-email', { token });
     return setSession(data.user, data.token);
+}
+
+export async function resendEmailVerification(email) {
+    return fetchAPI('/resend-verification', { email });
 }
 
 /* ── Forgot Password ───────────────────────────────── */

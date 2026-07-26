@@ -23,12 +23,7 @@ const demoUsers = [
         status: 'active',
         profile: {
             phone: '0901002003',
-            institution: 'Truong Dai hoc Demo EZQuizzz',
-            department: 'Khoa Cong nghe thong tin',
-            title: 'Giang vien',
-            employee_id: 'GV-DEMO-001',
             bio: 'Tai khoan giang vien demo dung cho bao ve do an.',
-            specialization: 'Co so du lieu, Lap trinh Java',
         },
     },
     {
@@ -827,15 +822,23 @@ async function createConnection() {
 async function upsertUser(connection, user) {
     const hashedPassword = await bcrypt.hash(user.password, PASSWORD_SALT_ROUNDS);
     await connection.execute(
-        `INSERT INTO users (name, email, password, role, status, provider)
-         VALUES (?, ?, ?, ?, ?, 'local')
+        `INSERT INTO users (name, email, password, role, status, provider, email_verified_at)
+         VALUES (?, ?, ?, ?, ?, 'local', ?)
          ON DUPLICATE KEY UPDATE
             name = VALUES(name),
             password = VALUES(password),
             role = VALUES(role),
             status = VALUES(status),
-            provider = 'local'`,
-        [user.name, user.email, hashedPassword, user.role, user.status]
+            provider = 'local',
+            email_verified_at = COALESCE(email_verified_at, VALUES(email_verified_at))`,
+        [
+            user.name,
+            user.email,
+            hashedPassword,
+            user.role,
+            user.status,
+            user.role === 'teacher' || user.role === 'admin' ? new Date() : null,
+        ]
     );
 
     const [rows] = await connection.execute(
@@ -848,25 +851,15 @@ async function upsertUser(connection, user) {
 async function upsertTeacherProfile(connection, userId, profile) {
     await connection.execute(
         `INSERT INTO teacher_profiles
-            (user_id, phone, institution, department, title, employee_id, bio, specialization)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (user_id, phone, bio)
+         VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE
             phone = VALUES(phone),
-            institution = VALUES(institution),
-            department = VALUES(department),
-            title = VALUES(title),
-            employee_id = VALUES(employee_id),
-            bio = VALUES(bio),
-            specialization = VALUES(specialization)`,
+            bio = VALUES(bio)`,
         [
             userId,
             profile.phone,
-            profile.institution,
-            profile.department,
-            profile.title,
-            profile.employee_id,
             profile.bio,
-            profile.specialization,
         ]
     );
 }

@@ -1,6 +1,6 @@
 -- ============================================================
--- EZQuiz Database Schema v2.1
--- DROP & CREATE — English ENUMs — 21 Tables
+-- EZQuiz Database Schema
+-- DROP & CREATE — English ENUMs
 -- ============================================================
 
 DROP DATABASE IF EXISTS ezquizz;
@@ -21,12 +21,16 @@ CREATE TABLE users (
     token_version INT NOT NULL DEFAULT 0,
     reset_token        VARCHAR(255) DEFAULT NULL,
     reset_token_expiry DATETIME DEFAULT NULL,
+    email_verified_at DATETIME DEFAULT NULL,
+    email_verification_token_hash CHAR(64) DEFAULT NULL,
+    email_verification_expires_at DATETIME DEFAULT NULL,
     last_login_at DATETIME DEFAULT NULL,
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_users_email (email),
     INDEX idx_users_role (role),
     INDEX idx_users_status (status),
+    UNIQUE KEY uq_users_email_verification_token_hash (email_verification_token_hash),
     UNIQUE KEY uq_users_google_id (google_id)
 ) ENGINE=InnoDB;
 
@@ -66,103 +70,9 @@ CREATE TABLE auth_sessions (
 CREATE TABLE teacher_profiles (
     user_id        INT PRIMARY KEY,
     phone          VARCHAR(20) DEFAULT NULL,
-    institution    VARCHAR(255) DEFAULT NULL,
-    department     VARCHAR(255) DEFAULT NULL,
-    title          VARCHAR(255) DEFAULT NULL,
-    employee_id    VARCHAR(100) DEFAULT NULL,
     bio            TEXT DEFAULT NULL,
-    specialization VARCHAR(255) DEFAULT NULL,
     avatar_url     VARCHAR(500) DEFAULT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- 4. TEACHER_REQUESTS
-CREATE TABLE teacher_requests (
-    id                  INT AUTO_INCREMENT PRIMARY KEY,
-    user_id             INT DEFAULT NULL,
-    full_name           VARCHAR(255) NOT NULL,
-    email               VARCHAR(255) NOT NULL,
-    work_email          VARCHAR(255) DEFAULT NULL,
-    phone               VARCHAR(20) DEFAULT NULL,
-    institution         VARCHAR(255) NOT NULL,
-    institution_id      INT DEFAULT NULL,
-    institution_name_snapshot VARCHAR(255) DEFAULT NULL,
-    institution_domain_snapshot VARCHAR(255) DEFAULT NULL,
-    department          VARCHAR(255) NOT NULL,
-    title               VARCHAR(255) NOT NULL,
-    academic_degree     VARCHAR(100) DEFAULT NULL,
-    position            VARCHAR(100) DEFAULT NULL,
-    teaching_fields     VARCHAR(500) DEFAULT NULL,
-    employee_id         VARCHAR(100) DEFAULT NULL,
-    teacher_code        VARCHAR(100) DEFAULT NULL,
-    institution_domain  VARCHAR(255) DEFAULT NULL,
-    email_verified      BOOLEAN NOT NULL DEFAULT FALSE,
-    verification_score  INT NOT NULL DEFAULT 0,
-    verification_level  ENUM('high','medium','low') NOT NULL DEFAULT 'low',
-    public_profile_url  VARCHAR(500) DEFAULT NULL,
-    evidence_file_url   VARCHAR(500) DEFAULT NULL,
-    reason              TEXT DEFAULT NULL,
-    commitment_accepted BOOLEAN NOT NULL DEFAULT FALSE,
-    status              ENUM('pending','under_review','need_more_info','approved','rejected') NOT NULL DEFAULT 'pending',
-    review_note         TEXT DEFAULT NULL,
-    admin_note          TEXT DEFAULT NULL,
-    reviewed_by         INT DEFAULT NULL,
-    submitted_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    reviewed_at         TIMESTAMP NULL DEFAULT NULL,
-    created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_tr_status (status),
-    INDEX idx_tr_email (email),
-    INDEX idx_tr_work_email (work_email),
-    INDEX idx_tr_institution_id (institution_id),
-    INDEX idx_tr_verification_level (verification_level),
-    FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
-
--- 5. TEACHER_EMAIL_VERIFICATIONS
-CREATE TABLE teacher_email_verifications (
-    id         INT AUTO_INCREMENT PRIMARY KEY,
-    email      VARCHAR(255) NOT NULL,
-    code       VARCHAR(255) NOT NULL,
-    expires_at DATETIME NOT NULL,
-    verified   BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_tev_email (email),
-    INDEX idx_tev_expires (expires_at)
-) ENGINE=InnoDB;
-
--- 6. INSTITUTION_DOMAINS
-CREATE TABLE institution_domains (
-    id               INT AUTO_INCREMENT PRIMARY KEY,
-    institution_name VARCHAR(255) NOT NULL,
-    domain           VARCHAR(255) NOT NULL UNIQUE,
-    status           ENUM('active','inactive') NOT NULL DEFAULT 'active',
-    created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_institution_domains_status (status)
-) ENGINE=InnoDB;
-
--- 7. EDUCATION_INSTITUTIONS
-CREATE TABLE education_institutions (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    short_name VARCHAR(100),
-    institution_code VARCHAR(50),
-    type ENUM('university', 'college', 'academy', 'institute', 'other') DEFAULT 'university',
-    province VARCHAR(100),
-    website VARCHAR(255),
-    email_domain VARCHAR(255) NULL,
-    status ENUM('active', 'inactive', 'pending', 'rejected') DEFAULT 'active',
-    source VARCHAR(255),
-    suggested_by_name VARCHAR(255) NULL,
-    suggested_by_email VARCHAR(255) NULL,
-    admin_note TEXT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_education_institutions_name (name),
-    INDEX idx_education_status (status),
-    INDEX idx_education_type (type),
-    INDEX idx_education_province (province),
-    INDEX idx_education_domain (email_domain)
 ) ENGINE=InnoDB;
 
 -- 8. CONTACT_MESSAGES
@@ -624,18 +534,12 @@ INSERT INTO users (name, email, password, role, status) VALUES
 ('GV Trần Minh', 'minh@university.edu.vn', '$2a$10$kUGmdhLE6ectdhq.HzBigOQMYez/UsSEuisUtRMKaXDGqDKJCJbnm', 'teacher', 'active'),
 ('Lê Ngọc Ánh', 'student@ezquizzz.vn', '$2a$10$mfuH6aOm5r9B9QDGwwcuruKyQvRoiZwNtrBIBZkviy8C9VL4H6TOK', 'student', 'active');
 
-INSERT INTO teacher_profiles (user_id, institution, department, title) VALUES
-((SELECT id FROM users WHERE email='minh@university.edu.vn'), 'ĐH Kiến trúc Đà Nẵng', 'Khoa CNTT', 'Giảng viên');
+UPDATE users
+SET email_verified_at = NOW()
+WHERE role IN ('admin', 'teacher');
 
-INSERT INTO institution_domains (institution_name, domain, status) VALUES
-('Đại học Bách khoa Hà Nội', 'hust.edu.vn', 'active'),
-('Đại học Bách khoa Đà Nẵng', 'dut.udn.vn', 'active'),
-('Đại học Việt - Hàn', 'vku.udn.vn', 'active'),
-('Đại học Công nghệ Thông tin', 'uit.edu.vn', 'active'),
-('Học viện Công nghệ Bưu chính Viễn thông', 'ptit.edu.vn', 'active'),
-('Đại học Sư phạm Kỹ thuật TP.HCM', 'hcmute.edu.vn', 'active'),
-('Đại học Sư phạm Đà Nẵng', 'ued.udn.vn', 'active'),
-('Đại học Ngoại ngữ Đà Nẵng', 'ufl.udn.vn', 'active');
+INSERT INTO teacher_profiles (user_id) VALUES
+((SELECT id FROM users WHERE email='minh@university.edu.vn'));
 
 INSERT INTO student_profiles (user_id, phone, school, major, bio, join_date) VALUES
 ((SELECT id FROM users WHERE email='student@ezquizzz.vn'), '0905123456', 'ĐH Kiến trúc Đà Nẵng', 'Công nghệ thông tin', 'Học viên luyện tập bài kiểm tra nền tảng.', '2025-09-15');

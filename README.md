@@ -1,6 +1,6 @@
 # EZQuizzz
 
-EZQuizzz là hệ thống thi trắc nghiệm trực tuyến phục vụ đồ án tốt nghiệp. Dự án hỗ trợ giảng viên tạo và quản lý bài kiểm tra, học viên tham gia bằng mã/link/QR, học viên tự ôn tập qua thư viện quiz công khai, admin quản lý hệ thống, AI hỗ trợ sinh câu hỏi, anti-cheat report và quy trình xác thực giảng viên.
+EZQuizzz là hệ thống thi trắc nghiệm trực tuyến phục vụ đồ án tốt nghiệp. Dự án hỗ trợ giảng viên tạo và quản lý bài kiểm tra, học viên tham gia bằng mã/link/QR, học viên tự ôn tập qua thư viện quiz công khai, admin quản lý hệ thống, AI hỗ trợ sinh câu hỏi, anti-cheat report và xác minh email tài khoản.
 
 Hai luồng học viên chính:
 
@@ -23,6 +23,7 @@ Hai luồng học viên chính:
 
 ### Teacher
 
+- Đăng ký trực tiếp, xác minh email một lần rồi sử dụng Teacher Portal, không cần admin phê duyệt.
 - Dashboard giảng viên với thống kê quiz, câu hỏi, lượt nộp và điểm.
 - Quản lý ngân hàng câu hỏi.
 - Import câu hỏi bằng CSV từ `samples/teacher_import_questions_sample.csv`.
@@ -38,11 +39,8 @@ Hai luồng học viên chính:
 
 - Quản lý user theo vai trò và trạng thái.
 - Quản lý category hệ thống.
-- Quản lý education institutions.
 - Quản lý giao dịch thanh toán, doanh thu nhanh và chi tiết callback provider.
-- Quản lý teacher verification requests.
-- Duyệt, từ chối hoặc yêu cầu bổ sung hồ sơ giảng viên.
-- Nhận cập nhật realtime cho teacher requests bằng Server-Sent Events.
+- Duyệt hoặc từ chối nội dung quiz cộng đồng.
 
 ## Công Nghệ Sử Dụng
 
@@ -68,7 +66,6 @@ Hai luồng học viên chính:
 - bcryptjs
 - Nodemailer
 - Google Auth Library
-- Server-Sent Events
 - Gemini API qua `@google/genai`
 
 ## Cấu Trúc Thư Mục
@@ -94,7 +91,6 @@ ezquizzz/
 │       │   └── database_schema.sql
 │       ├── migrations/
 │       └── seeds/
-│           ├── seed_education_institutions.sql
 │           └── seed_demo_data.sql         # Guard/no-op, dùng Node script để seed demo
 ├── scripts/                              # Script tiện ích frontend/root
 ├── samples/
@@ -129,7 +125,7 @@ DB_NAME=ezquizz
 JWT_SECRET=replace_with_a_strong_secret
 
 FRONTEND_URL=http://localhost:5173
-TEACHER_LOGIN_URL=http://localhost:5173/teacher/login
+EMAIL_VERIFICATION_TTL_HOURS=24
 
 EMAIL_USER=your_email@example.com
 EMAIL_PASS=your_email_app_password_here
@@ -208,13 +204,8 @@ Lưu ý quan trọng:
 
 Nếu database đã tồn tại từ phiên bản cũ, chạy migration tương ứng trong `server/database/migrations/` thay vì reset DB.
 
-## Seed Education Institutions
-
-Seed danh mục cơ sở giáo dục:
-
-```powershell
-cmd /c "C:\xampp\mysql\bin\mysql.exe -u root -P 3307 ezquizz < server\database\seeds\seed_education_institutions.sql"
-```
+Hướng dẫn migration loại bỏ Teacher Verification/Institution:
+`docs/teacher-verification-institution-removal.md`.
 
 ## Seed Demo Data
 
@@ -271,6 +262,9 @@ Auth:
 
 - `POST /api/auth/login`
 - `POST /api/auth/register`
+- `POST /api/auth/register/teacher`
+- `POST /api/auth/verify-email`
+- `POST /api/auth/resend-verification`
 - `POST /api/auth/google-login`
 - `POST /api/auth/forgot-password`
 - `POST /api/auth/reset-password`
@@ -327,31 +321,15 @@ Admin:
 - `PATCH /api/admin/users/:id/status`
 - `GET /api/admin/categories`
 - `POST /api/admin/categories`
-- `GET /api/admin/institutions`
-- `POST /api/admin/institutions`
-- `PUT /api/admin/institutions/:id`
+- `GET /api/admin/community-contributions`
+- `PUT /api/admin/community-contributions/:quizId/approve`
+- `PUT /api/admin/community-contributions/:quizId/reject`
 - `GET /api/admin/payments/summary`
 - `GET /api/admin/payments`
 - `GET /api/admin/payments/:id`
-- `GET /api/admin/teacher-requests`
-- `GET /api/admin/teacher-requests/stream`
-- `PUT /api/admin/teacher-requests/:id/approve`
-- `PUT /api/admin/teacher-requests/:id/reject`
-- `PUT /api/admin/teacher-requests/:id/request-more-info`
 
-Teacher requests:
+Contact/notifications:
 
-- `POST /api/teacher-requests/send-verification-code`
-- `POST /api/teacher-requests/verify-email`
-- `POST /api/teacher-requests/submit`
-- `GET /api/teacher-requests/status`
-- `PUT /api/teacher-requests/:id/supplement`
-
-Institutions/contact/notifications:
-
-- `GET /api/institutions/search`
-- `POST /api/institutions/verify-email-domain`
-- `POST /api/institutions/suggest`
 - `POST /api/contact`
 - `GET /api/notifications`
 - `GET /api/notifications/unread-count`
@@ -452,12 +430,12 @@ Flow 4.3: Billing History + Admin Payment Management
 - Admin mở tab Thanh toán để xem summary doanh thu, lọc giao dịch theo trạng thái/provider/gói/thời gian và xem chi tiết giao dịch.
 - Raw request/response/callback chỉ hiển thị trong màn hình chi tiết của admin.
 
-Flow 5: Teacher Verification
+Flow 5: Đăng ký Teacher
 
-- Người dùng gửi hồ sơ đăng ký giảng viên.
-- Hệ thống kiểm tra email/cơ sở giáo dục và ghi nhận hồ sơ.
-- Admin xem breakdown xác thực.
-- Admin duyệt, từ chối hoặc yêu cầu bổ sung.
+- Người dùng đăng ký tại `/teacher/register`.
+- Backend tự gán role `teacher` và gửi liên kết xác minh email một lần.
+- Sau khi xác minh thành công, hệ thống tạo session và mở Teacher Portal.
+- Không có bước chọn cơ sở giáo dục hoặc admin phê duyệt.
 
 ## Ghi Chú Bảo Mật
 
@@ -482,7 +460,7 @@ Các điểm cần nhớ:
 
 - Mật khẩu trong `users.password` phải là bcrypt hash.
 - JWT secret, Gmail app password, Google Client ID và Gemini API key phải đặt trong `.env`.
-- Không đưa file upload thật như avatar hoặc teacher evidence lên GitHub.
+- Không đưa file upload thật như avatar lên GitHub.
 - API protected lấy danh tính từ JWT, không tin user id truyền từ client.
 
 ## Scripts Thường Dùng

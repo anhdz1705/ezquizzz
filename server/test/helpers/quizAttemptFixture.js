@@ -24,8 +24,8 @@ async function createQuizAttemptFixture(pool, options = {}) {
         await connection.beginTransaction();
 
         const [teacherResult] = await connection.query(
-            `INSERT INTO users (name, email, password, role, status)
-             VALUES (?, ?, NULL, 'teacher', 'active')`,
+            `INSERT INTO users (name, email, password, role, status, email_verified_at)
+             VALUES (?, ?, NULL, 'teacher', 'active', NOW())`,
             [`Integration Teacher ${suffix}`, `teacher-${suffix}@integration.test`]
         );
         const teacherId = teacherResult.insertId;

@@ -49,7 +49,6 @@ const FALLBACK_SUBSCRIPTION_PLANS = [
 ];
 
 const diffLabel = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' };
-const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
 const violationMeta = {
     none: { label: 'Không có', className: 'none' },
     low: { label: 'Thấp', className: 'low' },
@@ -2867,18 +2866,12 @@ function ProfilePanel({ subscription }) {
                     name: res.data.name || '',
                     phone: res.data.phone || '',
                     bio: res.data.bio || '',
-                    password: res.data.isDefaultPassword ? TEACHER_DEFAULT_PASSWORD : ''
+                    password: ''
                 }));
-                if (res.data.isDefaultPassword && !user?.isDefaultPassword) {
-                    toast.warning('Tài khoản giảng viên của bạn đang dùng mật khẩu mặc định. Hãy đổi mật khẩu ngay để bảo vệ thông tin!', {
-                        autoClose: 10000,
-                        position: 'top-center'
-                    });
-                }
             })
             .catch(e => toast.error('Lỗi tải hồ sơ: ' + e.message))
             .finally(() => setLoading(false));
-    }, [user?.isDefaultPassword]);
+    }, []);
 
     useEffect(() => {
         return () => {
@@ -2923,7 +2916,6 @@ function ProfilePanel({ subscription }) {
                 name: updatedProfile.name,
                 avatar: updatedProfile.avatar || updatedProfile.avatarUrl,
                 avatarUrl: updatedProfile.avatarUrl || updatedProfile.avatar,
-                isDefaultPassword: updatedProfile.isDefaultPassword,
             });
             toast.success(result.message || 'Cập nhật ảnh đại diện thành công.');
         } catch (e) {
@@ -2981,7 +2973,7 @@ function ProfilePanel({ subscription }) {
                 name: value.name,
                 phone: value.phone,
                 bio: value.bio,
-                password: value.newPassword && profile?.isDefaultPassword ? TEACHER_DEFAULT_PASSWORD : value.password,
+                password: value.password,
                 newPassword: value.newPassword
             });
             const updatedProfile = result.data || result.profile || {
@@ -2989,7 +2981,6 @@ function ProfilePanel({ subscription }) {
                 name: value.name,
                 phone: value.phone,
                 bio: value.bio,
-                isDefaultPassword: value.newPassword ? false : profile?.isDefaultPassword
             };
             setProfile(updatedProfile);
             toast.success('Đã lưu hồ sơ thành công!');
@@ -2997,14 +2988,13 @@ function ProfilePanel({ subscription }) {
                 name: updatedProfile.name,
                 avatar: updatedProfile.avatar || updatedProfile.avatarUrl,
                 avatarUrl: updatedProfile.avatarUrl || updatedProfile.avatar,
-                isDefaultPassword: updatedProfile.isDefaultPassword,
             });
             setForm(f => ({
                 ...f,
                 name: updatedProfile.name || '',
                 phone: updatedProfile.phone || '',
                 bio: updatedProfile.bio || '',
-                password: updatedProfile.isDefaultPassword ? TEACHER_DEFAULT_PASSWORD : '',
+                password: '',
                 newPassword: '',
                 confirmPassword: ''
             }));
@@ -3032,13 +3022,6 @@ function ProfilePanel({ subscription }) {
                 </div>
             </div>
 
-            {profile?.isDefaultPassword && (
-                <div className="tprofile-warning">
-                    <strong>Đang dùng mật khẩu mặc định</strong>
-                    <span>Vui lòng thiết lập mật khẩu mới trong phần Bảo mật để bảo vệ tài khoản giảng viên.</span>
-                </div>
-            )}
-
             <div className="teacher-profile-wrap">
                 <aside className="tprofile-card tprofile-avatar-card">
                     <div
@@ -3065,7 +3048,7 @@ function ProfilePanel({ subscription }) {
                                 <span>{liveProfileName}</span>
                             </h3>
                             <p>{profile?.email || user?.email}</p>
-                            <span>{profile?.institution || 'Chưa cập nhật đơn vị'}</span>
+                            <span>Tài khoản Giảng viên EZQuizzz</span>
                         </div>
 
                         <p>Kéo thả avatar vào đây hoặc chọn ảnh</p>
@@ -3138,8 +3121,7 @@ function ProfilePanel({ subscription }) {
                                         name="password"
                                         value={form.password}
                                         onChange={handleChange}
-                                        placeholder={profile?.isDefaultPassword ? 'Sử dụng mật khẩu mặc định' : 'Nhập để xác thực đổi mật khẩu...'}
-                                        disabled={profile?.isDefaultPassword}
+                                        placeholder="Nhập để xác thực đổi mật khẩu..."
                                     />
                                 </div>
                                 <div className="tprofile-field">
@@ -3748,15 +3730,6 @@ export default function TeacherDashboard() {
             setSearchParams({ tab: 'billing' }, { replace: true });
         }
     }, [searchParams, setSearchParams]);
-
-    useEffect(() => {
-        if (user?.isDefaultPassword) {
-            toast.warning('Tài khoản giảng viên của bạn đang dùng mật khẩu mặc định. Hãy đổi mật khẩu ngay để bảo vệ thông tin!', {
-                autoClose: 10000,
-                position: 'top-center'
-            });
-        }
-    }, [user?.isDefaultPassword]);
 
     const handleCreateZaloPayPayment = async (planCode) => {
         setUpgradingPlan(planCode);

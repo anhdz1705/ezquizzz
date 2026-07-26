@@ -1562,7 +1562,7 @@ exports.getSummary = async (req, res, next) => {
                  LIMIT 1`
             ),
             db.query(
-                `SELECT CONCAT('T', MONTH(submitted_at)) AS month,
+                `SELECT CONCAT('T', MONTH(MIN(submitted_at))) AS month,
                         ROUND(AVG(score)) AS score,
                         LEAST(85, 56 + COUNT(*) * 4) AS target,
                         MIN(submitted_at) AS firstDate

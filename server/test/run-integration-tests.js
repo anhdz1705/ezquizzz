@@ -12,6 +12,7 @@ const {
 const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authorizationMatrix.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'removeTeacherVerificationMigration.test.js'),
 ];
 
 function getTestPort() {
@@ -39,6 +40,8 @@ function buildTestEnvironment(config, port) {
         TEST_DB_PASSWORD: config.password,
         TEST_DB_NAME: config.database,
         JWT_SECRET: process.env.TEST_JWT_SECRET || 'ezquizz_integration_test_secret',
+        TEST_EMAIL_VERIFICATION_TOKEN: process.env.TEST_EMAIL_VERIFICATION_TOKEN
+            || 'ezquizz_integration_email_verification_token',
         TEST_API_BASE_URL: `http://127.0.0.1:${port}`,
     };
 }

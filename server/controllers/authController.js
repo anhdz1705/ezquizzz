@@ -2,16 +2,19 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const https = require('https');
 const db = require('../db');
-const { sendResetEmail } = require('../mailer');
+const { sendResetEmail, sendEmailVerificationEmail } = require('../mailer');
 const { OAuth2Client } = require('google-auth-library');
 const authSessionService = require('../services/authSessionService');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
 const LOGIN_ROLES = new Set(['student', 'teacher', 'admin']);
-const REGISTERABLE_ROLES = new Set(['student', 'teacher']);
 const REFRESH_COOKIE_NAME = 'ezquizz_refresh';
+const configuredEmailVerificationTtl = Number(process.env.EMAIL_VERIFICATION_TTL_HOURS || 24);
+const EMAIL_VERIFICATION_TTL_HOURS = Number.isFinite(configuredEmailVerificationTtl)
+    && configuredEmailVerificationTtl >= 1
+    ? configuredEmailVerificationTtl
+    : 24;
 
 function normalizeEmail(email) {
     return String(email || '').trim().toLowerCase();
@@ -21,8 +24,37 @@ function normalizeRole(role) {
     return String(role || '').trim().toLowerCase();
 }
 
+function isValidEmail(email) {
+    return email.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 function isVerifiedGoogleEmail(payload) {
     return payload?.email_verified === true || payload?.email_verified === 'true';
+}
+
+function createEmailVerificationToken() {
+    if (process.env.NODE_ENV === 'test' && process.env.TEST_EMAIL_VERIFICATION_TOKEN) {
+        return process.env.TEST_EMAIL_VERIFICATION_TOKEN;
+    }
+    return crypto.randomBytes(32).toString('hex');
+}
+
+function hashOneTimeToken(token) {
+    return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+function getEmailVerificationExpiry() {
+    return new Date(Date.now() + EMAIL_VERIFICATION_TTL_HOURS * 60 * 60 * 1000);
+}
+
+async function deliverEmailVerification(email, token) {
+    const verificationLink = `${FRONTEND_URL}/verify-email?token=${encodeURIComponent(token)}`;
+    try {
+        await sendEmailVerificationEmail(email, verificationLink);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function getRefreshCookieOptions() {
@@ -74,6 +106,7 @@ function formatAuthUser(user, extras = {}) {
         role: user.role,
         avatar: user.avatar || null,
         provider: user.provider || 'local',
+        emailVerified: Boolean(user.email_verified_at),
         ...extras,
     };
 }
@@ -163,12 +196,15 @@ exports.login = async (req, res, next) => {
             return res.status(401).json({ message: 'Mat khau khong chinh xac.' });
         }
 
-        await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
-        const isDefaultPassword = user.role === 'teacher'
-            ? await bcrypt.compare(TEACHER_DEFAULT_PASSWORD, user.password)
-            : false;
+        if (user.role === 'teacher' && !user.email_verified_at) {
+            return res.status(403).json({
+                code: 'EMAIL_VERIFICATION_REQUIRED',
+                message: 'Vui long xac minh email truoc khi dang nhap Teacher Portal.',
+            });
+        }
 
-        return respondWithSession(req, res, user, { userExtras: { isDefaultPassword } });
+        await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
+        return respondWithSession(req, res, user);
     } catch (error) {
         next(error);
     }
@@ -203,7 +239,9 @@ exports.googleLogin = async (req, res) => {
 
         if (!user) {
             const [result] = await db.query(
-                'INSERT INTO users (name, email, password, role, provider, google_id) VALUES (?, ?, NULL, ?, ?, ?)',
+                `INSERT INTO users
+                    (name, email, password, role, provider, google_id, email_verified_at)
+                 VALUES (?, ?, NULL, ?, ?, ?, NOW())`,
                 [payload.name || email.split('@')[0], email, 'student', 'google', googleId]
             );
             user = {
@@ -217,6 +255,7 @@ exports.googleLogin = async (req, res) => {
                 status: 'active',
                 avatar: null,
                 token_version: 0,
+                email_verified_at: new Date(),
             };
         } else if (user.provider === 'google' || !user.password) {
             await db.query(
@@ -250,8 +289,10 @@ exports.register = async (req, res, next) => {
     const role = normalizeRole(req.body?.role || 'student');
     let connection;
 
-    if (!REGISTERABLE_ROLES.has(role)) {
-        return res.status(400).json({ message: 'Loai tai khoan dang ky khong hop le.' });
+    if (role !== 'student') {
+        return res.status(400).json({
+            message: 'Endpoint dang ky cong khai nay chi tao tai khoan hoc vien.',
+        });
     }
     if (!name || !email || !password || password.length < 6) {
         return res.status(400).json({ message: 'Vui long nhap day du thong tin va mat khau co it nhat 6 ky tu.' });
@@ -269,24 +310,18 @@ exports.register = async (req, res, next) => {
 
         const [result] = await connection.query(
             'INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)',
-            [name, email, hashedPassword, role]
+            [name, email, hashedPassword, 'student']
         );
-
-        if (role === 'teacher') {
-            await connection.query(
-                'INSERT INTO teacher_profiles (user_id) VALUES (?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)',
-                [result.insertId]
-            );
-        }
 
         const user = {
             id: result.insertId,
             name,
             email,
-            role,
+            role: 'student',
             avatar: null,
             provider: 'local',
             token_version: 0,
+            email_verified_at: null,
         };
         const session = await authSessionService.issueAuthSession(user, {
             connection,
@@ -308,6 +343,182 @@ exports.register = async (req, res, next) => {
         next(error);
     } finally {
         if (connection) connection.release();
+    }
+};
+
+exports.registerTeacher = async (req, res, next) => {
+    const { password } = req.body || {};
+    const name = String(req.body?.name || '').trim();
+    const email = normalizeEmail(req.body?.email);
+    let connection;
+
+    if (
+        !name
+        || name.length > 100
+        || !isValidEmail(email)
+        || typeof password !== 'string'
+        || password.length < 6
+    ) {
+        return res.status(400).json({
+            message: 'Vui long nhap day du thong tin va mat khau co it nhat 6 ky tu.',
+        });
+    }
+
+    try {
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const verificationToken = createEmailVerificationToken();
+        const verificationTokenHash = hashOneTimeToken(verificationToken);
+
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        const [result] = await connection.query(
+            `INSERT INTO users
+                (name, email, password, role, email_verification_token_hash, email_verification_expires_at)
+             VALUES (?, ?, ?, 'teacher', ?, ?)`,
+            [
+                name,
+                email,
+                hashedPassword,
+                verificationTokenHash,
+                getEmailVerificationExpiry(),
+            ]
+        );
+        await connection.query(
+            'INSERT INTO teacher_profiles (user_id) VALUES (?)',
+            [result.insertId]
+        );
+        await connection.commit();
+
+        const emailSent = await deliverEmailVerification(email, verificationToken);
+        return res.status(201).json({
+            message: emailSent
+                ? 'Dang ky thanh cong. Vui long kiem tra email de xac minh tai khoan.'
+                : 'Tai khoan da duoc tao. Vui long yeu cau gui lai email xac minh.',
+            email,
+            emailSent,
+            requiresEmailVerification: true,
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        if (error.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ message: 'Email nay da duoc su dung.' });
+        }
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
+};
+
+exports.verifyEmail = async (req, res, next) => {
+    const token = String(req.body?.token || '').trim();
+    let connection;
+
+    if (!token || token.length > 512) {
+        return res.status(400).json({ message: 'Token xac minh email khong hop le.' });
+    }
+
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        const [rows] = await connection.query(
+            `SELECT id, name, email, role, status, avatar, provider, token_version,
+                    email_verified_at, email_verification_expires_at
+             FROM users
+             WHERE email_verification_token_hash = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [hashOneTimeToken(token)]
+        );
+        const user = rows[0];
+
+        if (
+            !user
+            || user.role !== 'teacher'
+            || user.email_verified_at
+            || !user.email_verification_expires_at
+            || new Date(user.email_verification_expires_at).getTime() <= Date.now()
+        ) {
+            await connection.rollback();
+            return res.status(400).json({
+                message: 'Lien ket xac minh khong hop le, da het han hoac da duoc su dung.',
+            });
+        }
+        if (user.status !== 'active') {
+            await connection.rollback();
+            return res.status(403).json({ message: 'Tai khoan khong con hoat dong.' });
+        }
+
+        await connection.query(
+            `UPDATE users
+             SET email_verified_at = NOW(),
+                 email_verification_token_hash = NULL,
+                 email_verification_expires_at = NULL
+             WHERE id = ?`,
+            [user.id]
+        );
+        user.email_verified_at = new Date();
+
+        const session = await authSessionService.issueAuthSession(user, {
+            connection,
+            requestMetadata: authSessionService.getRequestMetadata(req),
+        });
+        await connection.commit();
+
+        setRefreshCookie(res, session.refreshToken);
+        return res.json({
+            message: 'Xac minh email thanh cong.',
+            token: session.accessToken,
+            user: formatAuthUser(user),
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        next(error);
+    } finally {
+        if (connection) connection.release();
+    }
+};
+
+exports.resendEmailVerification = async (req, res, next) => {
+    const email = normalizeEmail(req.body?.email);
+    const genericResponse = {
+        message: 'Neu tai khoan hop le va chua xac minh, email moi se duoc gui.',
+    };
+
+    if (!isValidEmail(email)) {
+        return res.status(400).json({ message: 'Email khong hop le.' });
+    }
+
+    try {
+        const [rows] = await db.query(
+            `SELECT id
+             FROM users
+             WHERE email = ?
+               AND role = 'teacher'
+               AND status = 'active'
+               AND email_verified_at IS NULL
+             LIMIT 1`,
+            [email]
+        );
+        if (!rows[0]) return res.json(genericResponse);
+
+        const verificationToken = createEmailVerificationToken();
+        await db.query(
+            `UPDATE users
+             SET email_verification_token_hash = ?,
+                 email_verification_expires_at = ?
+             WHERE id = ? AND email_verified_at IS NULL`,
+            [
+                hashOneTimeToken(verificationToken),
+                getEmailVerificationExpiry(),
+                rows[0].id,
+            ]
+        );
+        await deliverEmailVerification(email, verificationToken);
+        return res.json(genericResponse);
+    } catch (error) {
+        next(error);
     }
 };
 
@@ -394,8 +605,9 @@ exports.refresh = async (req, res, next) => {
         });
     } catch (error) {
         clearRefreshCookie(res);
-        if (error.statusCode === 401) {
-            return res.status(401).json({
+        if (error.statusCode === 401 || error.statusCode === 403) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
                 message: error.message || 'Phien dang nhap khong hop le hoac da het han.',
             });
         }

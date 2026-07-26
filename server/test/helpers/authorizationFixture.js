@@ -27,9 +27,14 @@ function signAccessToken(user, sessionId, roleClaim = user.role) {
 async function createUserWithSession(connection, role, suffix) {
     const email = `${role}-${suffix}@authorization.test`;
     const [userResult] = await connection.query(
-        `INSERT INTO users (name, email, password, role, status)
-         VALUES (?, ?, NULL, ?, 'active')`,
-        [`Authorization ${role} ${suffix}`, email, role]
+        `INSERT INTO users (name, email, password, role, status, email_verified_at)
+         VALUES (?, ?, NULL, ?, 'active', ?)`,
+        [
+            `Authorization ${role} ${suffix}`,
+            email,
+            role,
+            role === 'teacher' ? new Date() : null,
+        ]
     );
     const user = { id: userResult.insertId, email, role };
     const sessionId = crypto.randomUUID();
@@ -70,42 +75,6 @@ async function createAuthorizationFixture(pool) {
              VALUES (?, 'Private notification', 'Only the owner may read this.', 'info')`,
             [otherStudent.studentId]
         );
-        const [requestResult] = await connection.query(
-            `INSERT INTO teacher_requests (
-                user_id, full_name, email, work_email, phone, institution,
-                department, title, status, admin_note
-             )
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'need_more_info', ?)`,
-            [
-                fixture.teacherId,
-                `Integration Teacher ${fixture.suffix}`,
-                `teacher-${fixture.suffix}@integration.test`,
-                `teacher-${fixture.suffix}@integration.test`,
-                '0900000000',
-                'Authorization University',
-                'Computer Science',
-                'Lecturer',
-                'Private review note',
-            ]
-        );
-        const [institutionResult] = await connection.query(
-            `INSERT INTO education_institutions (
-                name, short_name, institution_code, type, province, website,
-                email_domain, status, source, suggested_by_name,
-                suggested_by_email, admin_note
-             )
-             VALUES (?, ?, ?, 'university', 'Ho Chi Minh City', ?, ?, 'active',
-                     'internal_import', 'Private Suggester', 'private@authorization.test',
-                     'Private admin note')`,
-            [
-                `Authorization University ${suffix}`,
-                `AU-${suffix.slice(0, 6)}`,
-                `AUTH-${suffix.slice(0, 8)}`,
-                `https://university-${suffix}.test`,
-                `university-${suffix}.test`,
-            ]
-        );
-
         await connection.commit();
 
         const decodedStudentToken = jwt.decode(fixture.token);
@@ -130,8 +99,6 @@ async function createAuthorizationFixture(pool) {
             adminId: admin.id,
             adminToken: admin.token,
             notificationId: notificationResult.insertId,
-            teacherRequestId: requestResult.insertId,
-            institutionIds: [institutionResult.insertId],
             extraUserIds: [otherTeacher.id, admin.id],
             studentSessionId: decodedStudentToken.sessionId,
             spoofedTeacherToken,
@@ -151,15 +118,6 @@ async function cleanupAuthorizationFixture(pool, fixture) {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
-        if (fixture.teacherRequestId) {
-            await connection.query('DELETE FROM teacher_requests WHERE id = ?', [fixture.teacherRequestId]);
-        }
-        if (fixture.institutionIds?.length) {
-            await connection.query(
-                'DELETE FROM education_institutions WHERE id IN (?)',
-                [fixture.institutionIds]
-            );
-        }
         if (fixture.extraUserIds?.length) {
             await connection.query('DELETE FROM users WHERE id IN (?)', [fixture.extraUserIds]);
         }

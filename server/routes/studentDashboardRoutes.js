@@ -1,5 +1,6 @@
 const express = require('express');
 const studentDashboardController = require('../controllers/studentDashboardController');
+const communityReviewController = require('../controllers/communityReviewController');
 const { protect, restrictTo } = require('../middlewares/authMiddleware');
 
 const router = express.Router();
@@ -12,6 +13,14 @@ router.use(restrictTo('student'));
 router.get('/summary', studentDashboardController.getSummary);
 router.get('/quizzes', studentDashboardController.getQuizzes);
 router.get('/history', studentDashboardController.getHistory);
+router.post('/join/lookup', studentDashboardController.lookupJoinCode);
+router.post('/join', studentDashboardController.joinByCode);
+router.get('/my-quizzes', studentDashboardController.getMyQuizzes);
+router.get('/practice-quizzes', studentDashboardController.getPracticeQuizzes);
+router.get('/practice-quizzes/:id', studentDashboardController.getPracticeQuizDetail);
+router.get('/practice-quizzes/:quizId/reviews', communityReviewController.getReviews);
+router.put('/practice-quizzes/:quizId/review', communityReviewController.saveReview);
+router.delete('/practice-quizzes/:quizId/review', communityReviewController.deleteReview);
 
 // Profile
 router.patch('/profile', studentDashboardController.updateProfile);

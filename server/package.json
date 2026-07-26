@@ -5,7 +5,10 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "nodemon index.js"
+    "dev": "nodemon index.js",
+    "test": "npm run test:integration",
+    "test:integration": "node test/run-integration-tests.js",
+    "db:seed:demo": "node scripts/seed_demo_data.js"
   },
   "dependencies": {
     "@google/genai": "^2.7.0",
@@ -14,6 +17,7 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "google-auth-library": "^10.6.2",
+    "joi": "^18.2.3",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.14.0",
     "nodemailer": "^8.0.7"

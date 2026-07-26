@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import './FloatingSupportWidget.css';
 
-const PUBLIC_SUPPORT_PATHS = ['/', '/features', '/pricing', '/faq', '/contact'];
+const PUBLIC_SUPPORT_PATHS = ['/', '/features', '/pricing', '/faq', '/contact', '/tools/random-wheel'];
 
 export default function FloatingSupportWidget() {
     const { pathname } = useLocation();
@@ -43,15 +43,15 @@ export default function FloatingSupportWidget() {
                         </button>
                     </div>
 
-                    <a className="floating-support__item" href="tel:0969682900">
+                    <a className="floating-support__item" href="tel:0788633677">
                         <span><Phone size={17} /></span>
                         <div>
                             <strong>Gọi ngay</strong>
-                            <small>0969 682 900</small>
+                            <small>0788 633 677</small>
                         </div>
                     </a>
 
-                    <a className="floating-support__item" href="https://zalo.me/0969682900" target="_blank" rel="noreferrer">
+                    <a className="floating-support__item" href="https://zalo.me/0788633677" target="_blank" rel="noreferrer">
                         <span><MessageCircle size={17} /></span>
                         <div>
                             <strong>Zalo</strong>

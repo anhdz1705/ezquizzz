@@ -1,18 +1,29 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { forgotPassword as forgotPw } from '../../services/authService';
 import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';
 import { toast } from 'react-toastify';
-
+import { BookOpen, CheckCircle2, BarChart3, Target } from 'lucide-react';
 export default function LoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const location = useLocation();
     const { login, loginWithGoogle } = useAuth();
+
+    const getRedirectPath = () => {
+        const storedRedirect = localStorage.getItem('ezquizzz_redirect_after_login');
+        if (storedRedirect) {
+            localStorage.removeItem('ezquizzz_redirect_after_login');
+            return storedRedirect;
+        }
+        const from = location.state?.from;
+        return typeof from === 'string' ? from : '/dashboard';
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -38,7 +49,7 @@ export default function LoginPage() {
         try {
             await login(email, password);
             toast.success('Đăng nhập thành công');
-            navigate('/dashboard');
+            navigate(getRedirectPath(), { replace: true });
         } catch (err) {
             toast.error(err.message || 'Email hoặc mật khẩu không đúng');
         }
@@ -51,7 +62,7 @@ export default function LoginPage() {
             try {
                 await loginWithGoogle(tokenResponse.access_token);
                 toast.success('Đăng nhập Google thành công');
-                navigate('/dashboard');
+                navigate(getRedirectPath(), { replace: true });
             } catch (err) {
                 toast.error(err.message || 'Lỗi đăng nhập Google');
             }
@@ -100,29 +111,40 @@ export default function LoginPage() {
                         borderRadius: 20, padding: '32px 28px', border: '1px solid rgba(255,255,255,0.2)',
                         marginBottom: 28,
                     }}>
-                        <div style={{ fontSize: 48, marginBottom: 16 }}>📚</div>
+                        <div style={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            width: 64, height: 64, borderRadius: 16,
+                            background: '#fff',
+                            boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+                            marginBottom: 20
+                        }}>
+                            <BookOpen size={32} color="#764ba2" strokeWidth={2.5} />
+                        </div>
                         <div style={{
                             display: 'flex', flexDirection: 'column', gap: 12,
                         }}>
                             {[
-                                { icon: '✅', text: 'Thi trắc nghiệm nhanh chóng' },
-                                { icon: '📊', text: 'Theo dõi tiến độ Học tập' },
-                                { icon: '🎯', text: 'Chấm điểm tự động' },
+                                { icon: <CheckCircle2 size={20} color="#4ade80" strokeWidth={2.5} />, text: 'Thi trắc nghiệm nhanh chóng' },
+                                { icon: <BarChart3 size={20} color="#60a5fa" strokeWidth={2.5} />, text: 'Theo dõi tiến độ Học tập' },
+                                { icon: <Target size={20} color="#f472b6" strokeWidth={2.5} />, text: 'Chấm điểm tự động' },
                             ].map((item, i) => (
                                 <div key={i} style={{
                                     display: 'flex', alignItems: 'center', gap: 12,
                                     background: 'rgba(255,255,255,0.1)', borderRadius: 12,
-                                    padding: '10px 16px',
-                                }}>
-                                    <span style={{ fontSize: 16 }}>{item.icon}</span>
-                                    <span style={{ color: '#fff', fontSize: 13, fontWeight: 500, textAlign: 'left' }}>{item.text}</span>
+                                    padding: '12px 16px', transition: 'background 0.2s',
+                                }}
+                                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.15)'}
+                                    onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
+                                >
+                                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, background: '#fff', borderRadius: 10, flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>{item.icon}</span>
+                                    <span style={{ color: '#fff', fontSize: 14, fontWeight: 600, textAlign: 'left' }}>{item.text}</span>
                                 </div>
                             ))}
                         </div>
                     </div>
 
                     <h2 style={{ color: '#fff', fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
-                        Chào mừng đến QuizzOnline
+                        Chào mừng đến EZQuizz
                     </h2>
                     <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 1.6 }}>
                         Luyện thi trắc nghiệm với hàng ngàn câu hỏi từ nhiều chủ đề khác nhau

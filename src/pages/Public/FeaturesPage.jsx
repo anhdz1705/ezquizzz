@@ -327,7 +327,7 @@ export default function FeaturesPage() {
 
     return (
 
-        <div style={{ fontFamily: "'Be Vietnam Pro', 'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden' }}>
+        <div style={{ fontFamily: "'Be Vietnam Pro', 'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden', zoom: 0.9 }}>
 
 
 
@@ -395,7 +395,7 @@ export default function FeaturesPage() {
 
                         <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.8)', maxWidth: 560, margin: '0 auto 40px', lineHeight: 1.7 }}>
 
-                            Khám phá bộ tính năng vượt trội của QuizzOnline giúp bạn quản lý, học tập và thi trắc nghiệm hiệu quả hơn
+                            Khám phá bộ tính năng vượt trội của EZQuizz giúp bạn quản lý, học tập và thi trắc nghiệm hiệu quả hơn
 
                         </p>
 
@@ -419,7 +419,7 @@ export default function FeaturesPage() {
 
                             {/* 👨\u201cố Thay hình: public/assets/features/banner.png */}
 
-                            <img src="/assets/features/banner.png" alt="QuizzOnline Dashboard"
+                            <img src="/assets/features/banner.png" alt="EZQuizz Dashboard"
 
                                 style={{ width: '100%', height: 'auto', display: 'block' }} />
 
@@ -463,7 +463,7 @@ export default function FeaturesPage() {
 
                         <h2 style={{ textAlign: 'center', fontSize: 'clamp(24px, 3vw, 34px)', fontWeight: 800, marginBottom: 48, color: '#1a1a2e' }}>
 
-                            Toàn bộ giải pháp từ <span style={grad}>QuizzOnline</span>
+                            Toàn bộ giải pháp từ <span style={grad}>EZQuizz</span>
 
                         </h2>
 
@@ -529,7 +529,7 @@ export default function FeaturesPage() {
 
                                 badge: 'Tối ưu', heading: 'Tạo đề thi với AI',
 
-                                text: 'QuizzOnline đã tích hợp công cụ AI thông minh giúp bạn tối ưu hoá quá trình tạo đề thi. AI có thể phân tích đề thi từ tài liệu dạng văn bản hoặc chụp ảnh và xuất trên hệ thống.',
+                                text: 'EZQuizz đã tích hợp công cụ AI thông minh giúp bạn tối ưu hoá quá trình tạo đề thi. AI có thể phân tích đề thi từ tài liệu dạng văn bản hoặc chụp ảnh và xuất trên hệ thống.',
 
                                 image: '/assets/features/solution_ai.png',
 
@@ -585,7 +585,7 @@ export default function FeaturesPage() {
 
                         title="Mọi hình thức trắc nghiệm"
 
-                        desc="Hệ thống đề thi trên QuizzOnline đa dạng các lĩnh vực của nhiều cấp học, trường đại học. đọc thi luôn được cập nhật đa dạng, mới nhất bởi người dùng là các giảng viên, học viên."
+                        desc="Hệ thống đề thi trên EZQuizz đa dạng các lĩnh vực của nhiều cấp học, trường đại học. đọc thi luôn được cập nhật đa dạng, mới nhất bởi người dùng là các giảng viên, học viên."
 
                         bgColor="#f6f8ff"
 
@@ -607,7 +607,7 @@ export default function FeaturesPage() {
 
                                 label: 'Trắc nghiệm đúng sai',
 
-                                sublabel: 'Lựa ch?n đáp án đúng - sai.',
+                                sublabel: 'Lựa chọn đáp án đúng - sai.',
 
                             },
 
@@ -695,7 +695,7 @@ export default function FeaturesPage() {
 
                         title="Chế độ thi"
 
-                        desc="Với nhiều hình thức thi, QuizzOnline mang lại cho bạn trải nghiệm thi như thi thật, đồng th?i giúp bạn ôn bài tốt trước khi vào phòng thi."
+                        desc="Với nhiều hình thức thi, EZQuizz mang lại cho bạn trải nghiệm thi như thi thật, đồng th?i giúp bạn ôn bài tốt trước khi vào phòng thi."
 
                         tabs={[
 

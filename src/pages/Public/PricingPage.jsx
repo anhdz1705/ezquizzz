@@ -12,36 +12,39 @@ const durations = [
 
 const plans = [
     {
-        name: 'Gói Free',
-        description: 'Phù hợp cho cá nhân mới bắt đầu. Quản lý học viên cơ bản với chi phí 0đ.',
+        name: 'Free',
+        description: 'Gói mặc định cho giảng viên mới bắt đầu với AI credits cơ bản.',
         monthlyPrice: 0,
-        limit: 'Số lượng học viên tối đa 30',
+        limit: '10 AI Credits/tháng',
+        maxPerRequest: 'Tối đa 5 câu/lần sinh AI',
         gift: '',
     },
     {
-        name: 'Gói VIP',
-        description: 'Phù hợp cho gia sư và giáo viên cá nhân. Quản lý học viên dễ dàng, chi phí hợp lý.',
+        name: 'Teacher Pro',
+        description: 'Dành cho giảng viên tạo đề thường xuyên và cần quota AI rộng hơn.',
         monthlyPrice: 120000,
-        limit: 'Số lượng học viên tối đa 100',
-        gift: 'Tặng 250.000 EduToken tạo đề thi bằng AI',
+        limit: '300 AI Credits/tháng',
+        maxPerRequest: 'Tối đa 20 câu/lần sinh AI',
+        gift: 'Thanh toán an toàn qua ZaloPay và kích hoạt gói sau khi giao dịch thành công',
         popular: true,
     },
     {
-        name: 'Gói PRO',
-        description: 'Phù hợp cho trung tâm và trường học với quy mô quản lý học viên lớn.',
+        name: 'Organization',
+        description: 'Dành cho trung tâm, tổ chức và nhóm giảng viên có nhu cầu sinh AI lớn.',
         monthlyPrice: 400000,
-        limit: 'Số lượng học viên tối đa 500',
-        gift: 'Tặng 500.000 EduToken tạo đề thi bằng AI',
+        limit: '2.000 AI Credits/tháng',
+        maxPerRequest: 'Tối đa 50 câu/lần sinh AI',
+        gift: 'Phù hợp cho đội ngũ giảng viên cần quota AI lớn và quản trị tập trung',
     },
 ];
 
 const defaultSelectedPlanName = plans.find((plan) => plan.popular)?.name || plans[0].name;
 
 const sharedFeatures = [
-    'Không giới hạn số lượng lớp học',
-    'Không giới hạn thiết bị truy cập',
-    'Không giới hạn số lượng đề thi và bài tập',
-    'Không giới hạn lượt ôn thi và kiểm tra',
+    'Student miễn phí để làm bài, join code/link/QR',
+    'Public Practice Library miễn phí cho học viên',
+    'Tạo quiz, quản lý câu hỏi và xem báo cáo cơ bản',
+    'Thanh toán gói giảng viên qua ZaloPay',
 ];
 
 function formatVnd(value) {
@@ -91,11 +94,11 @@ function PricingCard({ plan, selectedDuration, selected, onSelect }) {
 
             <div className="pricing-card__total">
                 <ReceiptText size={15} />
-                <span>Tổng thanh toán: <strong>{formatVnd(price.total)}</strong></span>
+                <span>Chi phí dự kiến: <strong>{formatVnd(price.total)}</strong></span>
             </div>
 
             <ul className="pricing-card__features">
-                {[plan.limit, ...sharedFeatures].map((feature) => (
+                {[plan.limit, plan.maxPerRequest, ...sharedFeatures].map((feature) => (
                     <li key={feature}>
                         <CheckCircle2 size={16} />
                         <span>{feature}</span>
@@ -125,8 +128,8 @@ export default function PricingPage() {
     return (
         <main className="pricing-page page-fade-in">
             <section className="pricing-hero">
-                <h1>Gói dịch vụ và bảng giá</h1>
-                <p>Tạo đề thi nhanh và giao bài tập kiểm tra online hiệu quả với giải pháp của chúng tôi.</p>
+                <h1>Gói dịch vụ giảng viên</h1>
+                <p>Subscription chỉ áp dụng cho giảng viên. Học viên vẫn miễn phí để làm bài, xem kết quả và ôn tập public practice.</p>
 
                 <div className="pricing-duration" role="tablist" aria-label="Chọn chu kỳ thanh toán">
                     {durations.map((duration) => (
@@ -159,8 +162,8 @@ export default function PricingPage() {
 
             <section className="pricing-note">
                 <div>
-                    <strong>Cần gói riêng cho trung tâm hoặc trường học?</strong>
-                    <p>Đội ngũ EzQuizzz có thể tư vấn cấu hình phù hợp theo quy mô học viên, giáo viên và nhu cầu kiểm tra.</p>
+                    <strong>Gói giảng viên linh hoạt cho lớp học số</strong>
+                    <p>Teacher Pro và Organization giúp mở rộng AI Credits, tăng giới hạn sinh câu hỏi mỗi lần và kích hoạt quyền lợi sau khi thanh toán thành công.</p>
                 </div>
                 <Link to="/contact">Liên hệ tư vấn</Link>
             </section>

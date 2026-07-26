@@ -18,7 +18,22 @@ async function request(endpoint, options = {}) {
     const result = await response.json();
 
     if (!response.ok) {
-        throw new Error(result.message || 'Không thể tải dữ liệu Dashboard');
+        const error = new Error(result.message || 'Không thể tải dữ liệu Dashboard');
+        error.code = result.code || null;
+        error.status = response.status;
+        error.data = result;
+        throw error;
+    }
+
+    return result;
+}
+
+async function publicRequest(endpoint) {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`);
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(result.message || 'Không thể tải thông tin bài kiểm tra');
     }
 
     return result;
@@ -48,6 +63,51 @@ export function getDashboardQuizzes(params) {
 
 export function getDashboardHistory() {
     return request('/history');
+}
+
+export function lookupJoinCode(code) {
+    return request('/join/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+    });
+}
+
+export function joinQuizByCode(code, joinedBy = 'code') {
+    return request('/join', {
+        method: 'POST',
+        body: JSON.stringify({ code, joinedBy }),
+    });
+}
+
+export function getMyQuizzes() {
+    return request('/my-quizzes');
+}
+
+export function getPracticeQuizzes(params) {
+    return request(`/practice-quizzes${buildQuery(params)}`);
+}
+
+export function getPracticeQuizDetail(id) {
+    return request(`/practice-quizzes/${id}`);
+}
+
+export function getCommunityQuizReviews(quizId, params) {
+    return request(`/practice-quizzes/${quizId}/reviews${buildQuery(params)}`);
+}
+
+export function saveCommunityQuizReview(quizId, review) {
+    return request(`/practice-quizzes/${quizId}/review`, {
+        method: 'PUT',
+        body: JSON.stringify(review),
+    });
+}
+
+export function deleteCommunityQuizReview(quizId) {
+    return request(`/practice-quizzes/${quizId}/review`, { method: 'DELETE' });
+}
+
+export function publicJoinLookup(code) {
+    return publicRequest(`/join/${encodeURIComponent(code)}`);
 }
 
 // ─── Profile ────────────────────────────────────────

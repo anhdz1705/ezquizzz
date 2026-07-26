@@ -1,43 +1,21 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const path = require('path');
-const authRoutes = require('./routes/authRoutes');
-const teacherRequestRoutes = require('./routes/teacherRequestRoutes');
-const institutionRoutes = require('./routes/institutionRoutes');
-const contactRoutes = require('./routes/contactRoutes');
-const notificationRoutes = require('./routes/notificationRoutes');
-const adminRoutes = require('./routes/adminRoutes');
-const studentDashboardRoutes = require('./routes/studentDashboardRoutes');
-const teacherRoutes = require('./routes/teacherRoutes');
-const errorHandler = require('./middlewares/errorHandler');
+require('./src/config/env');
 
-const app = express();
-const PORT = process.env.PORT || 5000;
+const {
+    registerShutdownHandlers,
+    startServer,
+} = require('./src/server');
 
-// Middleware
-app.use(cors());
-app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+function runServer() {
+    const httpServer = startServer();
+    registerShutdownHandlers(httpServer);
+    return httpServer;
+}
 
-// Base Route
-app.get('/api', (req, res) => {
-    res.json({ message: 'QuizzOnline API is running!' });
-});
+if (require.main === module) {
+    runServer();
+}
 
-// Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/teacher-requests', teacherRequestRoutes);
-app.use('/api/institutions', institutionRoutes);
-app.use('/api/contact', contactRoutes);
-app.use('/api/notifications', notificationRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/student-dashboard', studentDashboardRoutes);
-app.use('/api/teacher', teacherRoutes);
-
-// Error Handler (MUST be after all routes)
-app.use(errorHandler);
-
-app.listen(PORT, () => {
-    console.log(`🚀 Server is running on http://localhost:${PORT}`);
-});
+module.exports = {
+    runServer,
+    startServer,
+};

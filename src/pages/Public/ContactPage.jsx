@@ -46,7 +46,7 @@ export default function ContactPage() {
         <main className="contact-page page-fade-in">
             <section className="contact-heading">
                 <h1>Liên hệ với chúng tôi</h1>
-                <p>Việc liên lạc với EzQuizzz chưa bao giờ dễ dàng hơn thế.</p>
+                <p>Việc liên lạc với EzQuizz chưa bao giờ dễ dàng hơn thế.</p>
             </section>
 
             <section className="contact-card">
@@ -62,15 +62,15 @@ export default function ContactPage() {
                     <div className="contact-details">
                         <div>
                             <span>Số điện thoại</span>
-                            <strong>0969 682 900</strong>
+                            <strong>0788 633 677</strong>
                         </div>
                         <div>
                             <span>Email</span>
-                            <strong>contact@ezquizzz.vn</strong>
+                            <strong>contact@ezquizz.vn</strong>
                         </div>
                         <div className="contact-details__wide">
                             <span>Văn phòng</span>
-                            <strong>Tầng 5, số 33, đường Trung Kính - TP. Đà Nẵng</strong>
+                            <strong>566 Núi Thành, Phường Hòa Cường, Thành phố Đà Nẵng</strong>
                         </div>
                     </div>
 

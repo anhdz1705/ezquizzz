@@ -1,21 +1,29 @@
 import Joi from 'joi';
+import { GraduationCap, Sparkles, Users, BarChart3, Target } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
 export default function TeacherLoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [remember, setRemember] = useState(false);
     const [error, setError] = useState('');
+    const [verificationRequired, setVerificationRequired] = useState(false);
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const location = useLocation();
     const { login } = useAuth();
+
+    const getRedirectPath = () => {
+        const from = location.state?.from;
+        return typeof from === 'string' && from.startsWith('/teacher') ? from : '/teacher/dashboard';
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        setVerificationRequired(false);
         const schema = Joi.object({
             email: Joi.string().email({ tlds: { allow: false } }).required().messages({
                 'string.empty': 'Vui lòng nhập email',
@@ -34,9 +42,10 @@ export default function TeacherLoginPage() {
         setLoading(true);
         try {
             await login(email, password, 'teacher');
-            navigate('/teacher/dashboard');
+            navigate(getRedirectPath(), { replace: true });
         } catch (err) {
             setError(err.message || 'Email hoặc mật khẩu không đúng');
+            setVerificationRequired(err.code === 'EMAIL_VERIFICATION_REQUIRED');
         }
         setLoading(false);
     };
@@ -72,13 +81,21 @@ export default function TeacherLoginPage() {
                         background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(20px)',
                         borderRadius: 20, padding: '32px 28px', border: '1px solid rgba(255,255,255,0.18)', marginBottom: 28,
                     }}>
-                        <div style={{ fontSize: 48, marginBottom: 16 }}>👨‍🏫📊📝🎯</div>
+                        <div style={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            width: 64, height: 64, borderRadius: 16,
+                            background: '#fff',
+                            boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+                            marginBottom: 20
+                        }}>
+                            <GraduationCap size={32} color="#0d9488" strokeWidth={2.5} />
+                        </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                             {[
-                                { icon: '🤖', text: 'Tạo đề thi nhanh với AI', desc: 'Nhập tài liệu, AI tạo đề' },
-                                { icon: '👥', text: 'Quản lý lớp Học', desc: 'Tạo lớp, giao bài tập' },
-                                { icon: '📊', text: 'Theo dõi kết quả sinh viên', desc: 'Biểu đồ & thống kê chi tiết' },
-                                { icon: '🎯', text: 'Chấm điểm tự động', desc: 'Kết quả real-time' },
+                                { icon: <Sparkles size={20} color="#fbbf24" strokeWidth={2.5} />, text: 'Tạo đề thi nhanh với AI', desc: 'Nhập tài liệu, AI tạo đề' },
+                                { icon: <Users size={20} color="#60a5fa" strokeWidth={2.5} />, text: 'Quản lý lớp Học', desc: 'Tạo lớp, giao bài tập' },
+                                { icon: <BarChart3 size={20} color="#34d399" strokeWidth={2.5} />, text: 'Theo dõi kết quả sinh viên', desc: 'Biểu đồ & thống kê chi tiết' },
+                                { icon: <Target size={20} color="#f87171" strokeWidth={2.5} />, text: 'Chấm điểm tự động', desc: 'Kết quả real-time' },
                             ].map((item, i) => (
                                 <div key={i} style={{
                                     display: 'flex', alignItems: 'center', gap: 14,
@@ -88,27 +105,19 @@ export default function TeacherLoginPage() {
                                     onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.15)'}
                                     onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.08)'}
                                 >
-                                    <span style={{ fontSize: 20, width: 40, height: 40, borderRadius: 10, background: 'rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{item.icon}</span>
+                                    <span style={{ width: 36, height: 36, borderRadius: 10, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>{item.icon}</span>
                                     <div>
-                                        <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{item.text}</div>
-                                        <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, marginTop: 1 }}>{item.desc}</div>
+                                        <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{item.text}</div>
+                                        <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 2 }}>{item.desc}</div>
                                     </div>
                                 </div>
                             ))}
                         </div>
                     </div>
-                    <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 8 }}>Cổng Giảng viên</h2>
+                    <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 8 }}>Không gian Giảng viên</h2>
                     <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 1.6 }}>
                         Nền tảng hỗ trợ giảng viên tạo đề thi, quản lý lớp học và đánh giá sinh viên hiệu quả
                     </p>
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: 28, marginTop: 24 }}>
-                        {[{ value: '5K+', label: 'Giảng viên' }, { value: '12K+', label: 'Đề thi' }, { value: '98%', label: 'Hài lòng' }].map((s, i) => (
-                            <div key={i} style={{ textAlign: 'center' }}>
-                                <div style={{ color: '#fff', fontSize: 20, fontWeight: 800 }}>{s.value}</div>
-                                <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, marginTop: 2 }}>{s.label}</div>
-                            </div>
-                        ))}
-                    </div>
                 </div>
             </div>
 
@@ -125,16 +134,26 @@ export default function TeacherLoginPage() {
                     </div>
 
                     <h1 style={{ fontSize: 28, fontWeight: 800, color: '#1a1a2e', margin: '0 0 6px', letterSpacing: '-0.02em' }}>Đăng nhập</h1>
-                    <p style={{ fontSize: 14, color: '#94a3b8', marginBottom: 28 }}>Sử dụng tài khoản được cấp bởi quản trị viên</p>
+                    <p style={{ fontSize: 14, color: '#94a3b8', marginBottom: 28 }}>Đăng nhập để tiếp tục không gian làm việc của bạn</p>
 
                     {/* Error */}
                     {error && (
                         <div className="animate-slide-down" style={{
                             background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', fontSize: 13, fontWeight: 500,
-                            padding: '10px 14px', borderRadius: 8, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8,
+                            padding: '10px 14px', borderRadius: 8, marginBottom: 16,
                         }}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v4m0 4h.01" /></svg>
-                            {error}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v4m0 4h.01" /></svg>
+                                <span>{error}</span>
+                            </div>
+                            {verificationRequired && (
+                                <Link
+                                    to={`/verify-email?email=${encodeURIComponent(email.trim())}`}
+                                    style={{ display: 'inline-block', marginTop: 8, color: '#0f766e', fontWeight: 700 }}
+                                >
+                                    Gửi lại liên kết xác minh
+                                </Link>
+                            )}
                         </div>
                     )}
 
@@ -166,11 +185,7 @@ export default function TeacherLoginPage() {
                             </div>
                         </div>
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                                <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ width: 16, height: 16, accentColor: '#059669', cursor: 'pointer' }} />
-                                <span style={{ fontSize: 13, color: '#64748b' }}>Ghi nhớ đăng nhập</span>
-                            </label>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 22 }}>
                             <Link to="/forgot-password" style={{ background: 'none', border: 'none', color: '#059669', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link>
                         </div>
 
@@ -186,7 +201,7 @@ export default function TeacherLoginPage() {
                         </button>
                     </form>
 
-                    {/* Register request */}
+                    {/* Direct teacher registration */}
                     <div style={{ borderTop: '1px solid #f1f5f9', margin: '24px 0 18px' }} />
                     <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b', marginBottom: 14 }}>Chưa có tài khoản giảng viên?</p>
                     <Link to="/teacher/register" style={{
@@ -197,7 +212,7 @@ export default function TeacherLoginPage() {
                         onMouseLeave={e => { e.currentTarget.style.borderColor = '#d1d5db'; e.currentTarget.style.background = '#fff'; }}
                     >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-                        <span style={{ fontSize: 14, fontWeight: 600, color: '#1a1a2e' }}>Yêu cầu cấp tài khoản Giảng viên</span>
+                        <span style={{ fontSize: 14, fontWeight: 600, color: '#1a1a2e' }}>Tạo tài khoản Giảng viên</span>
                     </Link>
                     <p style={{ textAlign: 'center', fontSize: 13, color: '#94a3b8', marginTop: 14 }}>
                         Bạn là sinh viên?{' '}

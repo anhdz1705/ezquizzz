@@ -385,10 +385,31 @@ export default function QuizPlayPage() {
             setLastSavedAt(new Date());
             setSaveState('saved');
         } catch (err) {
+            const autoSubmitResult = err.code === 'ATTEMPT_AUTO_SUBMITTED'
+                ? err.data?.result
+                : null;
+            if (autoSubmitResult?.attemptId) {
+                submittedRef.current = true;
+                setSubmitting(true);
+                await exitFullscreen().catch(() => {});
+                navigate(`/quiz/${id}/result`, {
+                    state: {
+                        attemptId: autoSubmitResult.attemptId,
+                        score: autoSubmitResult.score,
+                        correctAnswers: autoSubmitResult.correctAnswers,
+                        totalQuestions: autoSubmitResult.totalQuestions,
+                        timeTakenSeconds: autoSubmitResult.timeTakenSeconds,
+                        result: autoSubmitResult.result,
+                        passingScore: autoSubmitResult.passingScore,
+                        submittedByTimer: true,
+                    },
+                });
+                return;
+            }
             setSaveState('error');
             setSaveMessage(err.message || 'Không thể lưu đáp án. Kiểm tra kết nối rồi thử lại.');
         }
-    }, [attemptId, questions]);
+    }, [attemptId, id, navigate, questions]);
 
     const scheduleSave = useCallback((questionIndex, optionId, isFlagged) => {
         if (saveTimeoutRef.current[questionIndex]) {

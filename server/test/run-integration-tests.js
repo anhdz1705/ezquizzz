@@ -12,6 +12,7 @@ const {
 } = require('./helpers/testDatabase');
 
 const TEST_FILES = [
+    path.join(SERVER_ROOT, 'test', 'integration', 'serverBootstrap.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'avatarStorage.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authorizationMatrix.test.js'),
@@ -47,6 +48,7 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
             || 'ezquizz_integration_email_verification_token',
         TEST_API_BASE_URL: `http://127.0.0.1:${port}`,
         UPLOADS_DIR: uploadsDirectory,
+        SHUTDOWN_TIMEOUT_MS: '3000',
     };
 }
 
@@ -85,19 +87,65 @@ async function runTests(environment) {
 }
 
 async function stopProcess(childProcess) {
-    if (!childProcess || childProcess.exitCode !== null || childProcess.signalCode !== null) return;
+    if (!childProcess) {
+        return {
+            forced: false,
+            exitCode: null,
+            signalCode: null,
+        };
+    }
+    if (childProcess.exitCode !== null || childProcess.signalCode !== null) {
+        return {
+            forced: false,
+            exitCode: childProcess.exitCode,
+            signalCode: childProcess.signalCode,
+        };
+    }
 
-    const exitPromise = once(childProcess, 'exit').catch(() => null);
+    const exitPromise = once(childProcess, 'exit')
+        .then(([exitCode, signalCode]) => ({
+            exited: true,
+            exitCode,
+            signalCode,
+        }))
+        .catch(() => ({
+            exited: true,
+            exitCode: childProcess.exitCode,
+            signalCode: childProcess.signalCode,
+        }));
     childProcess.kill('SIGTERM');
-    const stopped = await Promise.race([
-        exitPromise.then(() => true),
-        delay(5000).then(() => false),
+    const stopResult = await Promise.race([
+        exitPromise,
+        delay(5000, undefined, { ref: false })
+            .then(() => ({ exited: false })),
     ]);
 
-    if (!stopped && childProcess.exitCode === null) {
-        childProcess.kill('SIGKILL');
-        await once(childProcess, 'exit').catch(() => null);
+    if (stopResult.exited) {
+        return {
+            forced: false,
+            exitCode: stopResult.exitCode,
+            signalCode: stopResult.signalCode,
+        };
     }
+
+    if (
+        childProcess.exitCode === null
+        && childProcess.signalCode === null
+    ) {
+        const forceKillSent = childProcess.kill('SIGKILL');
+        const forcedExit = await exitPromise;
+        return {
+            forced: forceKillSent,
+            exitCode: forcedExit.exitCode,
+            signalCode: forcedExit.signalCode,
+        };
+    }
+
+    return {
+        forced: false,
+        exitCode: childProcess.exitCode,
+        signalCode: childProcess.signalCode,
+    };
 }
 
 async function removeTestUploads(uploadsDirectory) {
@@ -138,7 +186,27 @@ async function main() {
         console.error(error);
         testExitCode = 1;
     } finally {
-        await stopProcess(serverProcess);
+        const stopResult = await stopProcess(serverProcess);
+        if (stopResult.forced) {
+            console.error('Test server required SIGKILL after graceful shutdown timed out.');
+            testExitCode = 1;
+        }
+        if (stopResult.exitCode !== null && stopResult.exitCode !== 0) {
+            console.error(`Test server exited with code ${stopResult.exitCode} during shutdown.`);
+            testExitCode = 1;
+        }
+        if (
+            stopResult.signalCode
+            && (
+                stopResult.signalCode === 'SIGKILL'
+                || process.platform !== 'win32'
+            )
+        ) {
+            console.error(
+                `Test server did not complete graceful shutdown (signal ${stopResult.signalCode}).`
+            );
+            testExitCode = 1;
+        }
         try {
             await dropTestDatabase(config);
             console.log(`Removed isolated test database: ${config.database}`);

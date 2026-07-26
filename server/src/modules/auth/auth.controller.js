@@ -4,6 +4,7 @@ const db = require('../../infrastructure/database/pool');
 const { sendResetEmail, sendEmailVerificationEmail } = require('../../infrastructure/email/mailer');
 const authSessionService = require('./session.service');
 const { getGooglePayload, isVerifiedGoogleEmail } = require('./googleIdentity');
+const { validatePassword } = require('../../shared/passwordPolicy');
 
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
 const LOGIN_ROLES = new Set(['student', 'teacher', 'admin']);
@@ -35,6 +36,25 @@ function createEmailVerificationToken() {
 
 function hashOneTimeToken(token) {
     return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+// SEC-001: mọi lý do đăng nhập thất bại phải trả về CÙNG một phản hồi. Trước bản
+// vá, "Email khong ton tai" khác với "Mat khau khong chinh xac", và
+// forgot-password trả 404 cho email lạ nhưng 200 cho email có thật — cả hai đều
+// là oracle cho phép dò sạch danh sách email đã đăng ký.
+const INVALID_CREDENTIALS_MESSAGE = 'Email hoặc mật khẩu không đúng.';
+
+// Hash bcrypt của một chuỗi không ai dùng. So sánh với nó khi không tìm thấy tài
+// khoản để thời gian phản hồi không tiết lộ email có tồn tại hay không (nhánh
+// có tài khoản luôn tốn ~60-100ms cho bcrypt.compare).
+const DUMMY_PASSWORD_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+
+async function equalizeFailureTiming(password) {
+    try {
+        await bcrypt.compare(String(password || ''), DUMMY_PASSWORD_HASH);
+    } catch {
+        // Chỉ để cân bằng thời gian; lỗi ở đây không ảnh hưởng kết quả.
+    }
 }
 
 function getEmailVerificationExpiry() {
@@ -128,29 +148,29 @@ exports.login = async (req, res, next) => {
 
     try {
         const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
-        if (rows.length === 0) {
-            return res.status(401).json({ message: 'Email khong ton tai.' });
-        }
-
         const user = rows[0];
-        if (user.role !== requestedRole) {
-            return res.status(401).json({ message: 'Email hoac mat khau khong dung voi loai tai khoan nay.' });
-        }
-        if (user.status === 'locked') {
-            return res.status(403).json({ message: 'Tai khoan da bi khoa. Vui long lien he quan tri vien.' });
-        }
-        if (user.status === 'inactive') {
-            return res.status(403).json({ message: 'Tai khoan chua duoc kich hoat.' });
-        }
-        if (!user.password || user.provider === 'google') {
-            return res.status(401).json({
-                message: 'Tai khoan nay chua thiet lap mat khau dang nhap bang email. Vui long dung Google hoac dat lai mat khau.',
-            });
+
+        // SEC-001: bốn nhánh dưới đây đều là "không chứng minh được danh tính" —
+        // email lạ, sai vai trò, tài khoản chỉ đăng nhập bằng Google, hoặc sai
+        // mật khẩu. Chúng phải KHÔNG phân biệt được với nhau từ phía client, cả
+        // về nội dung lẫn thời gian phản hồi.
+        if (!user || user.role !== requestedRole || !user.password || user.provider === 'google') {
+            await equalizeFailureTiming(password);
+            return res.status(401).json({ message: INVALID_CREDENTIALS_MESSAGE });
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
-            return res.status(401).json({ message: 'Mat khau khong chinh xac.' });
+            return res.status(401).json({ message: INVALID_CREDENTIALS_MESSAGE });
+        }
+
+        // Chỉ sau khi mật khẩu ĐÚNG mới tiết lộ trạng thái tài khoản: người dùng
+        // hợp lệ cần biết vì sao bị chặn, còn kẻ dò thì không học được gì.
+        if (user.status === 'locked') {
+            return res.status(403).json({ message: 'Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.' });
+        }
+        if (user.status === 'inactive') {
+            return res.status(403).json({ message: 'Tài khoản chưa được kích hoạt.' });
         }
 
         if (user.role === 'teacher' && !user.email_verified_at) {
@@ -251,8 +271,12 @@ exports.register = async (req, res, next) => {
             message: 'Endpoint dang ky cong khai nay chi tao tai khoan hoc vien.',
         });
     }
-    if (!name || !email || !password || password.length < 6) {
-        return res.status(400).json({ message: 'Vui long nhap day du thong tin va mat khau co it nhat 6 ky tu.' });
+    if (!name || !email) {
+        return res.status(400).json({ message: 'Vui lòng nhập đầy đủ họ tên và email.' });
+    }
+    const passwordCheck = validatePassword(password);
+    if (!passwordCheck.valid) {
+        return res.status(400).json({ message: passwordCheck.message });
     }
 
     try {
@@ -309,16 +333,14 @@ exports.registerTeacher = async (req, res, next) => {
     const email = normalizeEmail(req.body?.email);
     let connection;
 
-    if (
-        !name
-        || name.length > 100
-        || !isValidEmail(email)
-        || typeof password !== 'string'
-        || password.length < 6
-    ) {
+    if (!name || name.length > 100 || !isValidEmail(email)) {
         return res.status(400).json({
-            message: 'Vui long nhap day du thong tin va mat khau co it nhat 6 ky tu.',
+            message: 'Vui lòng nhập họ tên hợp lệ và email đúng định dạng.',
         });
+    }
+    const passwordCheck = validatePassword(password);
+    if (!passwordCheck.valid) {
+        return res.status(400).json({ message: passwordCheck.message });
     }
 
     try {
@@ -481,22 +503,37 @@ exports.resendEmailVerification = async (req, res, next) => {
 
 exports.forgotPassword = async (req, res, next) => {
     const email = normalizeEmail(req.body?.email);
+    // SEC-001: luôn trả cùng một phản hồi dù email có tồn tại hay không — trước
+    // đây 404 với email lạ và 200 với email có thật là oracle dò tài khoản
+    // không cần đăng nhập. Mẫu này lấy từ resendEmailVerification vốn đã đúng.
+    const genericResponse = {
+        message: 'Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu sẽ được gửi tới hộp thư của bạn.',
+    };
+
     try {
         const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
-        if (rows.length === 0) {
-            return res.status(404).json({ message: 'Khong tim thay tai khoan voi email nay.' });
-        }
-
         const user = rows[0];
-        const resetToken = crypto.randomBytes(32).toString('hex');
-        const tokenExpiry = new Date(Date.now() + 30 * 60000);
+        if (!user) return res.json(genericResponse);
 
-        await db.query('UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?', [resetToken, tokenExpiry, user.id]);
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        // Rút từ 30 xuống 15 phút: cửa sổ khai thác hẹp hơn mà vẫn đủ cho người
+        // dùng mở hộp thư.
+        const tokenExpiry = new Date(Date.now() + 15 * 60000);
+
+        // Chỉ băm mới được lưu; token bản rõ chỉ tồn tại trong email gửi đi.
+        await db.query(
+            'UPDATE users SET reset_token = NULL, reset_token_hash = ?, reset_token_expiry = ? WHERE id = ?',
+            [hashOneTimeToken(resetToken), tokenExpiry, user.id]
+        );
 
         const resetLink = `${FRONTEND_URL}/reset-password?token=${resetToken}`;
-        await sendResetEmail(email, resetLink);
+        try {
+            await sendResetEmail(email, resetLink);
+        } catch {
+            // Không để lỗi gửi mail biến thành tín hiệu phân biệt email tồn tại.
+        }
 
-        res.json({ message: 'Lien ket dat lai mat khau da duoc gui den email cua ban.' });
+        res.json(genericResponse);
     } catch (error) {
         next(error);
     }
@@ -506,17 +543,25 @@ exports.resetPassword = async (req, res, next) => {
     const { token, newPassword } = req.body;
     let connection;
 
+    // SEC-001: trước bản vá luồng này KHÔNG kiểm mật khẩu mới, nên đặt được mật
+    // khẩu 1 ký tự và phá vỡ policy của mọi luồng khác.
+    const passwordCheck = validatePassword(newPassword);
+    if (!passwordCheck.valid) {
+        return res.status(400).json({ message: passwordCheck.message });
+    }
+
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
 
+        const tokenHash = hashOneTimeToken(token);
         const [rows] = await connection.query(
-            'SELECT id FROM users WHERE reset_token = ? AND reset_token_expiry > NOW() LIMIT 1 FOR UPDATE',
-            [token]
+            'SELECT id FROM users WHERE reset_token_hash = ? AND reset_token_expiry > NOW() LIMIT 1 FOR UPDATE',
+            [tokenHash]
         );
         if (rows.length === 0) {
             await connection.rollback();
-            return res.status(400).json({ message: 'Lien ket da het han hoac khong hop le.' });
+            return res.status(400).json({ message: 'Liên kết đã hết hạn hoặc không hợp lệ.' });
         }
 
         const hashedPassword = await bcrypt.hash(newPassword, 10);
@@ -526,14 +571,15 @@ exports.resetPassword = async (req, res, next) => {
                  provider = CASE WHEN provider = 'google' THEN 'local' ELSE provider END,
                  token_version = token_version + 1,
                  reset_token = NULL,
+                 reset_token_hash = NULL,
                  reset_token_expiry = NULL
-             WHERE id = ? AND reset_token = ? AND reset_token_expiry > NOW()`,
-            [hashedPassword, rows[0].id, token]
+             WHERE id = ? AND reset_token_hash = ? AND reset_token_expiry > NOW()`,
+            [hashedPassword, rows[0].id, tokenHash]
         );
 
         if (result.affectedRows !== 1) {
             await connection.rollback();
-            return res.status(400).json({ message: 'Lien ket da het han hoac khong hop le.' });
+            return res.status(400).json({ message: 'Liên kết đã hết hạn hoặc không hợp lệ.' });
         }
 
         await authSessionService.revokeUserSessions(rows[0].id, connection);

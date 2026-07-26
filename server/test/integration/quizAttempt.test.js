@@ -195,13 +195,16 @@ function displayOrderSignature(response) {
     });
 }
 
+// SEC-001: `explanation` CỐ Ý không nằm trong phép so sánh này. Lời giải bị giữ
+// lại khi đang làm bài và chỉ xuất hiện ở bước xem lại, nên nó không còn là
+// phần "nội dung bất biến" chung giữa hai luồng. Hành vi mới được khóa riêng
+// bởi test 'answer explanations are withheld while the attempt is in progress'.
 function immutableContent(response) {
     return response.body.questions.map((question) => ({
         id: Number(question.id),
         originalQuestionId: Number(question.originalQuestionId),
         content: question.content,
         questionType: question.questionType,
-        explanation: question.explanation,
         points: Number(question.points),
         options: question.options.map((option) => ({
             id: Number(option.id),
@@ -771,6 +774,68 @@ test('review always renders the exact content shown during the attempt', async (
     const review = await reviewAttempt(started.body.attemptId);
     assert.equal(review.status, 200, JSON.stringify(review.body));
     assert.deepEqual(immutableContent(review), capturedContent);
+});
+
+// SEC-001: đề gửi cho thí sinh đang làm bài không được chứa bất cứ thứ gì tiết
+// lộ đáp án. `is_correct` vốn đã bị loại; `explanation` thì không, và lời giải
+// trong ngân hàng câu hỏi thường nêu thẳng đáp án đúng.
+test('answer explanations are withheld while the attempt is in progress', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.ok(started.body.questions.length > 0, 'fixture must provide questions');
+
+    for (const question of started.body.questions) {
+        assert.equal(
+            Object.prototype.hasOwnProperty.call(question, 'explanation'),
+            false,
+            'in-progress payload must not expose the answer explanation'
+        );
+        for (const option of question.options) {
+            assert.equal(
+                Object.prototype.hasOwnProperty.call(option, 'is_correct'),
+                false,
+                'in-progress payload must not expose which option is correct'
+            );
+        }
+    }
+
+    const submitted = await submitAttempt(started.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+
+    // Sau khi nộp và được phép xem lại, lời giải phải quay lại đầy đủ.
+    const review = await reviewAttempt(started.body.attemptId);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    assert.equal(review.body.canReviewAnswers, true);
+    for (const question of review.body.questions) {
+        assert.equal(
+            Object.prototype.hasOwnProperty.call(question, 'explanation'),
+            true,
+            'review payload must restore the answer explanation'
+        );
+    }
+});
+
+test('explanations stay hidden in review when the teacher disables them', async () => {
+    await pool.query(
+        'UPDATE quiz_settings SET show_explanation = FALSE WHERE quiz_id = ?',
+        [fixture.quizId]
+    );
+
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+
+    const submitted = await submitAttempt(started.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+
+    const review = await reviewAttempt(started.body.attemptId);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    for (const question of review.body.questions) {
+        assert.equal(
+            Object.prototype.hasOwnProperty.call(question, 'explanation'),
+            false,
+            'review must respect show_explanation captured in the snapshot'
+        );
+    }
 });
 
 test('attempt grading deadline and review policy use captured configuration', async () => {

@@ -11,6 +11,7 @@ const usersTeacherController = require('../../modules/users/teacher.controller')
 const dashboardsTeacherController = require('../../modules/dashboards/teacher.controller');
 const reportsTeacherController = require('../../modules/reports/teacher.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
+const { aiGenerationLimiter, paymentPollLimiter } = require('../middleware/rateLimiters');
 
 const router = express.Router();
 
@@ -20,11 +21,11 @@ router.use(restrictTo('teacher'));
 router.get('/dashboard', dashboardsTeacherController.getDashboardStats);
 router.get('/categories', categoriesTeacherController.getCategories);
 router.post('/categories', categoriesTeacherController.createCategory);
-router.post('/ai/generate-questions', aiGenerationController.generateQuestionsWithAI);
+router.post('/ai/generate-questions', aiGenerationLimiter, aiGenerationController.generateQuestionsWithAI);
 router.get('/subscription/me', subscriptionsTeacherController.getMySubscription);
 router.get('/subscription/plans', subscriptionsTeacherController.getSubscriptionPlans);
 router.post('/subscription/payments/zalopay/create', paymentsTeacherController.createZaloPaySubscriptionPayment);
-router.get('/subscription/payments/:orderId', paymentsTeacherController.getTeacherPaymentStatus);
+router.get('/subscription/payments/:orderId', paymentPollLimiter, paymentsTeacherController.getTeacherPaymentStatus);
 router.get('/subscription/payments', paymentsTeacherController.getTeacherPaymentHistory);
 router.get('/billing/overview', billingController.getBillingOverview);
 router.get('/billing/payments', billingController.getPaymentHistory);

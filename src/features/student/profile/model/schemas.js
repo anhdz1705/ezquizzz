@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { passwordField } from '@/shared/validation/passwordPolicy';
 
 export const studentProfileSchema = Joi.object({
     name: Joi.string().trim().min(2).max(100).required().messages({
@@ -31,12 +32,7 @@ export const studentPasswordSchema = Joi.object({
         'string.empty': 'Vui lòng nhập mật khẩu hiện tại.',
         'any.required': 'Vui lòng nhập mật khẩu hiện tại.',
     }),
-    newPassword: Joi.string().min(8).max(72).required().messages({
-        'string.empty': 'Vui lòng nhập mật khẩu mới.',
-        'string.min': 'Mật khẩu mới cần tối thiểu 8 ký tự.',
-        'string.max': 'Mật khẩu mới không được vượt quá 72 ký tự.',
-        'any.required': 'Vui lòng nhập mật khẩu mới.',
-    }),
+    newPassword: passwordField,
     confirmPassword: Joi.any().valid(Joi.ref('newPassword')).required().messages({
         'any.only': 'Mật khẩu xác nhận không khớp.',
         'any.required': 'Vui lòng xác nhận mật khẩu mới.',

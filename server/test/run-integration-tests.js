@@ -22,6 +22,12 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'communityContribution.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'zalopayCallback.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'aiGeneration.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'googleIdentity.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'authHardening.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'envValidation.test.js'),
+    // Chạy CUỐI: file này cố ý làm cạn hạn mức joinLookup, nên phải đứng sau
+    // mọi test khác để không ảnh hưởng chúng.
+    path.join(SERVER_ROOT, 'test', 'integration', 'rateLimit.test.js'),
 ];
 
 function getTestPort() {
@@ -48,10 +54,15 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         TEST_DB_USER: config.user,
         TEST_DB_PASSWORD: config.password,
         TEST_DB_NAME: config.database,
-        JWT_SECRET: process.env.TEST_JWT_SECRET || 'ezquizz_integration_test_secret',
+        // Tối thiểu 32 ký tự để qua validateEnv (SEC-001). Đây là giá trị dùng
+        // cho test cục bộ, không phải bí mật thật.
+        JWT_SECRET: process.env.TEST_JWT_SECRET || 'ezquizz_integration_test_secret_local',
         TEST_EMAIL_VERIFICATION_TOKEN: process.env.TEST_EMAIL_VERIFICATION_TOKEN
             || 'ezquizz_integration_email_verification_token',
         TEST_API_BASE_URL: `http://127.0.0.1:${port}`,
+        // Trước đây dựa vào giá trị mặc định trong app.js; validateEnv (SEC-001)
+        // nay yêu cầu khai báo tường minh.
+        FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
         UPLOADS_DIR: uploadsDirectory,
         SHUTDOWN_TIMEOUT_MS: '3000',
         // Key giả cố định cho test HMAC callback ZaloPay (không phải key thật).
@@ -59,6 +70,18 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         // Test không được gọi AI provider thật — ép đường fallback cục bộ.
         AI_PROVIDER: 'local',
         GEMINI_API_KEY: '',
+        // Rate limit (SEC-001): bộ test gọi cùng một endpoint hàng chục lần nên
+        // ngưỡng production sẽ làm chúng đỏ oan. Nới rộng tất cả, TRỪ
+        // joinLookup — endpoint này không được test nào khác dùng nên giữ ngưỡng
+        // thấp để rateLimit.test.js kiểm chứng được cơ chế thật sự chặn.
+        RATE_LIMIT_AUTH_LIMIT: '10000',
+        RATE_LIMIT_ACCOUNT_RECOVERY_LIMIT: '10000',
+        RATE_LIMIT_REGISTER_LIMIT: '10000',
+        RATE_LIMIT_CONTACT_LIMIT: '10000',
+        RATE_LIMIT_AI_GENERATION_LIMIT: '10000',
+        RATE_LIMIT_PAYMENT_POLL_LIMIT: '10000',
+        RATE_LIMIT_GLOBAL_API_LIMIT: '100000',
+        RATE_LIMIT_JOIN_LOOKUP_LIMIT: '5',
     };
 }
 

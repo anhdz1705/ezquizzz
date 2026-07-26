@@ -828,7 +828,11 @@ exports.reviewAttempt = async (req, res, next) => {
                 !currentQuiz
                 || Number(attempt.quiz_version || 1) !== Number(currentQuiz.community_version || 1)
             );
-        let questions = await loadSnapshotQuestions(db, attempt.id);
+        // Lời giải chỉ đi kèm khi bài đã nộp, đã được phép xem đáp án, và giảng
+        // viên bật show_explanation cho lượt thi này (giá trị lấy từ snapshot).
+        let questions = await loadSnapshotQuestions(db, attempt.id, {
+            includeExplanation: !!attempt.show_explanation,
+        });
         if (questions.length > 0) {
             const [answerRows] = await db.query(
                 `SELECT attempt_question_snapshot_id AS questionId,

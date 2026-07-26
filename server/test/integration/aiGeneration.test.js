@@ -56,7 +56,10 @@ async function postGenerate(token, payload) {
     return { response, body };
 }
 
-test('AI generation falls back to the local draft generator and consumes credits', async () => {
+// DATA-5.1: bộ sinh cục bộ là lưới an toàn để buổi demo không đứng khi Gemini
+// lỗi — nó chỉ cắt câu từ chính văn bản đầu vào rồi ghép phương án nhiễu cố
+// định. Trước đây nó vẫn trừ đủ AI Credits mà giảng viên mua bằng tiền thật.
+test('AI generation falls back to the local draft generator WITHOUT consuming credits', async () => {
     const { response, body } = await postGenerate(fixture.teacherToken, {
         categoryId: fixture.categoryId,
         difficulty: 'easy',
@@ -76,7 +79,10 @@ test('AI generation falls back to the local draft generator and consumes credits
             'every draft has exactly 1 correct option'
         );
     }
-    assert.equal(body.creditUsage.used, body.questions.length, 'credits are charged per generated question');
+    assert.equal(body.aiGenerated, false, 'bản nháp cục bộ không được coi là do AI sinh');
+    assert.equal(body.creditCharged, false, 'phải nói rõ cho giảng viên là không bị trừ credits');
+    assert.equal(body.creditUsage.used, 0, 'bộ sinh cục bộ không tiêu thụ credits');
+    assert.match(body.message, /KHÔNG trừ AI Credits/, 'thông báo phải nêu rõ điều này');
     assert.equal(body.subscription.planCode, 'free', 'teacher is auto-provisioned on the free plan');
 
     const [creditRows] = await pool.query(
@@ -84,7 +90,14 @@ test('AI generation falls back to the local draft generator and consumes credits
          WHERE user_id = ? AND reference_type = 'ai_question_generation'`,
         [fixture.teacherId]
     );
-    assert.equal(creditRows.length, 1, 'one credit consumption row is written');
+    assert.equal(creditRows.length, 0, 'không ghi giao dịch trừ credits nào');
+
+    // Số dư phải nguyên vẹn so với hạn mức của gói.
+    const [balanceRows] = await pool.query(
+        'SELECT remaining_credits, used_credits FROM ai_credit_balances WHERE user_id = ? LIMIT 1',
+        [fixture.teacherId]
+    );
+    assert.equal(Number(balanceRows[0].used_credits), 0, 'số credits đã dùng vẫn là 0');
 });
 
 test('requesting more questions than the per-request plan limit returns the credit error contract', async () => {

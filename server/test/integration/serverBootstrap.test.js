@@ -105,12 +105,18 @@ test('createApp preserves environment anchoring, middleware order, and all 92 AP
 
     assert.equal(SERVER_ROOT, expectedServerRoot);
     assert.equal(ENV_FILE, path.join(expectedServerRoot, '.env'));
+    // SEC-001: helmet chạy trước cors để mọi phản hồi (kể cả preflight bị từ
+    // chối) đều mang security header; globalApiLimiter đặt sau serveStatic để
+    // không tính avatar tĩnh vào hạn mức API. Các limiter còn lại gắn trực tiếp
+    // vào từng route nên KHÔNG làm đổi số nested layer của router bên dưới.
     assert.deepEqual(getAppLayerManifest(app), [
         ['query', null, [], '^\\/?(?=\\/|$)', false, 0, 0],
         ['expressInit', null, [], '^\\/?(?=\\/|$)', false, 0, 0],
+        ['helmetMiddleware', null, [], '^\\/?(?=\\/|$)', false, 0, 0],
         ['corsMiddleware', null, [], '^\\/?(?=\\/|$)', false, 0, 0],
         ['jsonParser', null, [], '^\\/?(?=\\/|$)', false, 0, 0],
         ['serveStatic', null, [], '^\\/uploads\\/avatars\\/?(?=\\/|$)', false, 0, 0],
+        ['globalApiLimiter', null, [], '^\\/api\\/?(?=\\/|$)', false, 0, 0],
         ['bound dispatch', '/api', ['get'], '^\\/api\\/?$', false, 0, 0],
         ['router', null, [], '^\\/api\\/auth\\/?(?=\\/|$)', false, 0, 10],
         ['router', null, [], '^\\/api\\/contact\\/?(?=\\/|$)', false, 0, 1],

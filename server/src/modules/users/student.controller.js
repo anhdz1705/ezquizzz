@@ -1,17 +1,14 @@
 const crypto = require('crypto');
 const { writeAvatarFile } = require('../../infrastructure/storage/avatarStorage');
 const profileService = require('./profile.service');
+const { validatePassword } = require('../../shared/passwordPolicy');
+const { verifyImageUpload } = require('../../shared/imageSignature');
 
 // HTTP shell hồ sơ Học viên — flow, status code và message tiếng Việt giữ
 // nguyên văn từ studentDashboardController cũ. Multipart parser là BIẾN THỂ
 // STUDENT (giữ filename thô, không lowercase mimeType) — khác bản teacher.
 
 const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
-const allowedAvatarTypes = {
-    'image/jpeg': '.jpg',
-    'image/png': '.png',
-    'image/webp': '.webp',
-};
 
 function getStudentId(req) {
     const studentId = Number(req.user?.id);
@@ -130,15 +127,17 @@ exports.uploadAvatar = async (req, res, next) => {
             return res.status(400).json({ message: 'Vui lòng chọn ảnh đại diện.' });
         }
 
-        if (!allowedAvatarTypes[file.mimeType]) {
-            return res.status(400).json({ message: 'Chỉ hỗ trợ JPG, PNG hoặc WebP.' });
-        }
-
         if (file.buffer.length > MAX_AVATAR_SIZE) {
             return res.status(413).json({ message: 'Dung lượng ảnh tối đa là 2MB.' });
         }
 
-        const filename = `${studentId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${allowedAvatarTypes[file.mimeType]}`;
+        // SEC-001: nội dung thật quyết định, không tin Content-Type client khai.
+        const imageCheck = verifyImageUpload(file.buffer, file.mimeType);
+        if (!imageCheck.valid) {
+            return res.status(400).json({ message: imageCheck.message });
+        }
+
+        const filename = `${studentId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${imageCheck.extension}`;
         const { publicPath } = await writeAvatarFile(filename, file.buffer);
 
         await profileService.saveStudentAvatar(studentId, publicPath);
@@ -159,8 +158,10 @@ exports.updatePassword = async (req, res, next) => {
         const studentId = await getStudentId(req);
         const { currentPassword, newPassword } = req.body;
 
-        if (!newPassword || newPassword.length < 8) {
-            return res.status(400).json({ message: 'Mat khau moi phai co it nhat 8 ky tu.' });
+        // SEC-001: dùng chung policy với đăng ký/đặt lại mật khẩu.
+        const passwordCheck = validatePassword(newPassword);
+        if (!passwordCheck.valid) {
+            return res.status(400).json({ message: passwordCheck.message });
         }
 
         await profileService.changeStudentPassword(studentId, { currentPassword, newPassword });

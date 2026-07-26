@@ -52,6 +52,7 @@ const MIGRATIONS = [
     { name: 'migrate_quiz_attempt_immutable_snapshot.sql', inSchemaSnapshot: true },
     { name: 'migrate_attempt_state_machine.sql', inSchemaSnapshot: true },
     { name: 'migrate_remove_teacher_verification_institution.sql', inSchemaSnapshot: true },
+    { name: 'migrate_hash_password_reset_token.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

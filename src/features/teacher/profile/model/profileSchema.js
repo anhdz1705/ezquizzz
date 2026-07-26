@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { PASSWORD_MESSAGES, passwordField } from '@/shared/validation/passwordPolicy';
 
 export const teacherProfileSchema = Joi.object({
     name: Joi.string().trim().min(2).max(100).required().messages({
@@ -14,9 +15,9 @@ export const teacherProfileSchema = Joi.object({
         'string.max': 'Giới thiệu không được vượt quá 500 ký tự.',
     }),
     password: Joi.string().allow(''),
-    newPassword: Joi.string().min(8).max(72).allow('').messages({
-        'string.min': 'Mật khẩu mới cần tối thiểu 8 ký tự.',
-        'string.max': 'Mật khẩu mới không được vượt quá 72 ký tự.',
+    // Đổi mật khẩu là tùy chọn trong form hồ sơ, nên vẫn cho phép để trống.
+    newPassword: Joi.alternatives().try(Joi.string().valid(''), passwordField).messages({
+        'alternatives.match': PASSWORD_MESSAGES.min,
     }),
     confirmPassword: Joi.any().valid(Joi.ref('newPassword')).when('newPassword', {
         is: Joi.string().min(1),

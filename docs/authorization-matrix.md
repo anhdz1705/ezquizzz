@@ -36,13 +36,13 @@ Ownership always comes from `req.user`:
 | Method | Route | Access | Resource rule |
 | --- | --- | --- | --- |
 | GET | `/api` | Public | Health response only |
-| POST | `/api/auth/login` | Public | Requested role must match the user's database role |
+| POST | `/api/auth/login` | Public | Requested role must match the user's database role. Every failure to prove identity — unknown email, wrong role, Google-only account, wrong password — returns one indistinguishable `401`; account status is only revealed after the password verifies |
 | POST | `/api/auth/google-login` | Public | Verified Google email; Google login is student-only |
 | POST | `/api/auth/register` | Public | Student-only; any requested non-student role is rejected |
 | POST | `/api/auth/register/teacher` | Public | Server always assigns `teacher`; creates no session before email verification |
 | POST | `/api/auth/verify-email` | Public | Valid, unexpired, one-time teacher email token; then creates a session |
 | POST | `/api/auth/resend-verification` | Public | Rotates the token for an active, unverified teacher; generic response prevents enumeration |
-| POST | `/api/auth/forgot-password` | Public | One-time reset token flow |
+| POST | `/api/auth/forgot-password` | Public | One-time reset token flow; the token is stored SHA-256 hashed and the response is generic whether or not the email exists |
 | POST | `/api/auth/reset-password` | Public | Valid, unexpired reset token required |
 | POST | `/api/auth/refresh` | Public | Rotates a valid refresh session cookie |
 | POST | `/api/auth/logout` | Public | Revokes the supplied refresh session; idempotent |
@@ -185,8 +185,12 @@ and return `404`. Teacher evidence upload and teacher-request SSE are also remov
 
 - `/uploads` remains a public static mount because avatars are intentionally public.
   No teacher-evidence route or directory is part of the application.
-- Public registration, login, email verification, resend, contact, and
-  password-reset endpoints should be protected by deployment-level and/or
-  application rate limiting.
+- Application rate limiting is in place (SEC-001): login, registration, account
+  recovery, join-code lookup, contact, AI generation, and payment polling each
+  have a named limiter, plus a global cap on `/api`. Thresholds are overridable
+  per environment. Deployment-level limiting is still recommended in front of it.
+- `POST /api/auth/google-login` verifies the token audience against
+  `GOOGLE_CLIENT_ID` before trusting any identity claim, and fails closed when
+  that variable is unset.
 - Email delivery failure does not roll back a successfully created teacher account;
   the user must use the resend endpoint after mail service recovery.

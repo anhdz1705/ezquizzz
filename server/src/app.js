@@ -6,15 +6,8 @@ const {
     AVATAR_DIR,
     AVATAR_PUBLIC_PREFIX,
 } = require('./config/paths');
-const authRoutes = require('../routes/authRoutes');
-const contactRoutes = require('../routes/contactRoutes');
-const notificationRoutes = require('../routes/notificationRoutes');
-const adminRoutes = require('../routes/adminRoutes');
-const studentDashboardRoutes = require('../routes/studentDashboardRoutes');
-const teacherRoutes = require('../routes/teacherRoutes');
-const paymentRoutes = require('../routes/paymentRoutes');
-const joinRoutes = require('../routes/joinRoutes');
-const errorHandler = require('../middlewares/errorHandler');
+const { API_ROUTE_MOUNTS } = require('./http/api.routes');
+const errorHandler = require('./http/middleware/errorHandler');
 
 function createApp({
     frontendOrigin = process.env.FRONTEND_URL || 'http://localhost:5173',
@@ -29,18 +22,15 @@ function createApp({
     app.use(express.json());
     app.use(AVATAR_PUBLIC_PREFIX, express.static(AVATAR_DIR));
 
+    // Health check giữ inline TRƯỚC vòng lặp mount — vị trí layer 'bound dispatch'
+    // nằm trong snapshot của serverBootstrap.test.js.
     app.get('/api', (req, res) => {
         res.json({ message: 'EZQuizz API is running!' });
     });
 
-    app.use('/api/auth', authRoutes);
-    app.use('/api/contact', contactRoutes);
-    app.use('/api/notifications', notificationRoutes);
-    app.use('/api/admin', adminRoutes);
-    app.use('/api/join', joinRoutes);
-    app.use('/api/student-dashboard', studentDashboardRoutes);
-    app.use('/api/teacher', teacherRoutes);
-    app.use('/api/payments', paymentRoutes);
+    for (const { prefix, router } of API_ROUTE_MOUNTS) {
+        app.use(prefix, router);
+    }
 
     app.use(errorHandler);
 

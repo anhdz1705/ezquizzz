@@ -31,7 +31,7 @@ import JoinQuizPage from '@/pages/HocVien/JoinQuizPage';
 // (trước đây chỉ teacher lazy; AdminDashboard kéo cả recharts vào initial bundle).
 const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
 const TeacherPaymentResult = lazy(() => import('@/pages/teacher/TeacherPaymentResultPage'));
-const AdminDashboard = lazy(() => import('@/pages/Admin/AdminDashboard'));
+const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboardPage'));
 const DashboardPage = lazy(() => import('@/pages/HocVien/DashboardPage'));
 
 function RouteLoader() {

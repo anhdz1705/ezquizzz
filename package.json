@@ -11,6 +11,7 @@
     "test:backend": "npm run test:integration --prefix server",
     "build": "vite build",
     "lint": "eslint .",
+    "verify": "npm run lint && npm run build && npm run test:backend",
     "preview": "vite preview",
     "clean": "node scripts/clean-local.cjs"
   },

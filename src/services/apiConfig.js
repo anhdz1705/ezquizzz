@@ -1,16 +1,3 @@
-export const API_BASE_URL = (
-    import.meta.env.VITE_API_BASE_URL ||
-    import.meta.env.VITE_API_URL ||
-    '/api'
-).replace(/\/+$/, '');
-
-export const BACKEND_BASE_URL = (
-    import.meta.env.VITE_BACKEND_URL ||
-    API_BASE_URL.replace(/\/api$/, '')
-).replace(/\/+$/, '');
-
-export function toBackendUrl(path) {
-    if (!path) return null;
-    if (/^https?:\/\//i.test(path)) return path;
-    return `${BACKEND_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
-}
+// Facade tạm thời — nguồn thật đã chuyển sang shared/api/config (ARCH-006).
+// Sẽ bị xóa ở PR cleanup cuối khi mọi consumer import từ '@/shared/api/config'.
+export * from '../shared/api/config';

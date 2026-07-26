@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, Clock3, Loader2, UserRound } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 import { joinQuizByCode, lookupJoinCode, publicJoinLookup } from '../../services/studentDashboardService';
 import './JoinQuizPage.css';
 

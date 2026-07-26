@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import Joi from 'joi';
 import { toast } from 'react-toastify';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '../../services/apiConfig';
 import {
     getDashboardHistory,

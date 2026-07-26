@@ -1,0 +1,59 @@
+import { test, expect } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import { AppRoutes } from '../App';
+import LocationProbe from './LocationProbe';
+import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
+
+function renderAt(route) {
+    return renderWithProviders(
+        <>
+            <AppRoutes />
+            <LocationProbe />
+        </>,
+        { route, routes: DEFAULT_API_ROUTES }
+    );
+}
+
+async function expectLocation(expected) {
+    await waitFor(() => {
+        expect(screen.getByTestId('location-probe').textContent).toBe(expected);
+    });
+}
+
+test('khách vào /dashboard bị chuyển về /login kèm đường dẫn quay lại', async () => {
+    renderAt('/dashboard');
+    await expectLocation('/login||/dashboard');
+});
+
+test('khách vào /teacher/dashboard bị chuyển về /teacher/login, giữ nguyên query trong state.from', async () => {
+    renderAt('/teacher/dashboard?tab=billing');
+    await expectLocation('/teacher/login||/teacher/dashboard?tab=billing');
+});
+
+test('khách vào /admin/dashboard bị chuyển về /admin/login', async () => {
+    renderAt('/admin/dashboard');
+    await expectLocation('/admin/login||/admin/dashboard');
+});
+
+test('học viên vào khu giảng viên bị đưa về trang chủ theo vai trò (/dashboard)', async () => {
+    seedAuth('student');
+    renderAt('/teacher/dashboard');
+    await expectLocation('/dashboard||');
+});
+
+test('giảng viên đã đăng nhập vào trang chủ được đưa thẳng tới /teacher/dashboard', async () => {
+    seedAuth('teacher');
+    renderAt('/');
+    await expectLocation('/teacher/dashboard||');
+});
+
+test('admin vào đường dẫn không tồn tại được đưa về /admin/dashboard', async () => {
+    seedAuth('admin');
+    renderAt('/duong-dan-khong-ton-tai');
+    await expectLocation('/admin/dashboard||');
+});
+
+test('khách vào đường dẫn không tồn tại được đưa về trang chủ', async () => {
+    renderAt('/duong-dan-khong-ton-tai');
+    await expectLocation('/||');
+});

@@ -1,11 +1,7 @@
 const db = require('../db');
 const Joi = require('joi');
-const bcrypt = require('bcryptjs');
-const crypto = require('crypto');
-const { writeAvatarFile } = require('../src/infrastructure/storage/avatarStorage');
 const aiQuestionService = require('../services/aiQuestionService');
 const subscriptionService = require('../services/subscriptionService');
-const authSessionService = require('../services/authSessionService');
 const subscriptionPolicy = require('../services/subscriptionPolicy');
 const attemptStateService = require('../services/attemptStateService');
 const { ensureTeacherCanUseCategory } = require('../src/modules/categories/categories.service');
@@ -15,13 +11,6 @@ const {
     getMostCommonViolation,
     parseSecurityLog,
 } = require('../utils/antiCheatUtils');
-
-const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
-const allowedAvatarTypes = {
-    'image/jpeg': '.jpg',
-    'image/png': '.png',
-    'image/webp': '.webp',
-};
 
 const VIETNAMESE_STOP_WORDS = new Set([
     'của', 'và', 'là', 'có', 'cho', 'trong', 'với', 'được', 'những', 'các',
@@ -113,26 +102,6 @@ function buildGeneratedQuestionDrafts({ sourceText, count, difficulty }) {
     });
 }
 
-const teacherProfileSchema = Joi.object({
-    name: Joi.string().trim().min(2).max(100).required().messages({
-        'string.empty': 'Vui lòng nhập họ tên.',
-        'string.min': 'Họ tên phải có ít nhất 2 ký tự.',
-        'string.max': 'Họ tên không được vượt quá 100 ký tự.',
-        'any.required': 'Vui lòng nhập họ tên.',
-    }),
-    phone: Joi.string().trim().pattern(/^0(3|5|7|8|9)\d{8}$/).allow('', null).messages({
-        'string.pattern.base': 'Số điện thoại không hợp lệ. Vui lòng nhập số 10 chữ số bắt đầu bằng 03, 05, 07, 08 hoặc 09.',
-    }),
-    bio: Joi.string().trim().max(500).allow('', null).messages({
-        'string.max': 'Giới thiệu không được vượt quá 500 ký tự.',
-    }),
-    password: Joi.string().allow('', null),
-    newPassword: Joi.string().min(8).max(72).allow('', null).messages({
-        'string.min': 'Mật khẩu mới cần tối thiểu 8 ký tự.',
-        'string.max': 'Mật khẩu mới không được vượt quá 72 ký tự.',
-    }),
-}).unknown(false);
-
 const aiQuestionSchema = Joi.object({
     sourceText: Joi.string().trim().min(80).max(12000).required().messages({
         'string.empty': 'Vui lòng nhập nội dung tài liệu.',
@@ -217,93 +186,6 @@ function sendAiCreditError(res, error) {
         subscription: error.subscription,
         limitType: error.limitType,
     });
-}
-
-function getBaseUrl(req) {
-    if (!req) return '';
-    return `${req.protocol}://${req.get('host')}`;
-}
-
-function getPublicAvatarUrl(req, avatarUrl) {
-    if (!avatarUrl) return null;
-    if (/^https?:\/\//i.test(avatarUrl)) return avatarUrl;
-    const baseUrl = getBaseUrl(req);
-    return baseUrl ? `${baseUrl}${avatarUrl}` : avatarUrl;
-}
-
-async function readRequestBody(req, maxBytes) {
-    const chunks = [];
-    let size = 0;
-
-    for await (const chunk of req) {
-        size += chunk.length;
-        if (size > maxBytes) {
-            const error = new Error('File ảnh vượt quá dung lượng 2MB.');
-            error.statusCode = 413;
-            throw error;
-        }
-        chunks.push(chunk);
-    }
-
-    return Buffer.concat(chunks);
-}
-
-function parseMultipartBody(buffer, boundary) {
-    const body = buffer.toString('latin1');
-    const parts = body.split(`--${boundary}`);
-    const fields = {};
-    let file = null;
-
-    parts.forEach((part) => {
-        if (!part || part === '--\r\n' || part === '--') return;
-        const headerEnd = part.indexOf('\r\n\r\n');
-        if (headerEnd === -1) return;
-
-        const rawHeaders = part.slice(0, headerEnd);
-        let content = part.slice(headerEnd + 4);
-        if (content.endsWith('\r\n')) content = content.slice(0, -2);
-        if (content.endsWith('--')) content = content.slice(0, -2);
-
-        const nameMatch = rawHeaders.match(/name="([^"]+)"/);
-        if (!nameMatch) return;
-
-        const fieldName = nameMatch[1];
-        const fileNameMatch = rawHeaders.match(/filename="([^"]*)"/);
-        const typeMatch = rawHeaders.match(/Content-Type:\s*([^\r\n]+)/i);
-
-        if (fileNameMatch && fileNameMatch[1]) {
-            file = {
-                fieldName,
-                originalName: Buffer.from(fileNameMatch[1], 'latin1').toString('utf8'),
-                mimeType: typeMatch?.[1]?.trim().toLowerCase() || 'application/octet-stream',
-                buffer: Buffer.from(content, 'latin1'),
-            };
-        } else {
-            fields[fieldName] = Buffer.from(content, 'latin1').toString('utf8').trim();
-        }
-    });
-
-    return { fields, file };
-}
-
-async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
-    const [rows] = await db.query(`
-        SELECT u.id, u.name, u.email, u.avatar, p.phone, p.bio
-        FROM users u
-        LEFT JOIN teacher_profiles p ON p.user_id = u.id
-        WHERE u.id = ?
-    `, [teacherId]);
-
-    const row = rows[0] || {
-        id: teacherId,
-        name: fallback.name,
-        email: fallback.email,
-        avatar: fallback.avatar || null,
-    };
-    return {
-        ...row,
-        avatarUrl: getPublicAvatarUrl(req, row.avatar),
-    };
 }
 
 // ─── Dashboard Stats ────────────────────────────────
@@ -1051,105 +933,4 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
     } catch (error) {
         next(error);
     }
-};
-
-exports.getProfile = async (req, res, next) => {
-    try {
-        const teacherId = req.user.id;
-        const profile = await getTeacherProfileData(teacherId, req.user, req);
-        res.json({ success: true, data: profile });
-    } catch (error) { next(error); }
-};
-
-exports.uploadAvatar = async (req, res, next) => {
-    try {
-        const teacherId = req.user.id;
-        const contentType = req.headers['content-type'] || '';
-        const boundary = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[1]
-            || contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[2];
-
-        if (!boundary) {
-            return res.status(400).json({ message: 'Thiếu multipart boundary.' });
-        }
-
-        const body = await readRequestBody(req, MAX_AVATAR_SIZE + 1024 * 128);
-        const { file } = parseMultipartBody(body, boundary);
-
-        if (!file || file.fieldName !== 'avatar') {
-            return res.status(400).json({ message: 'Vui lòng chọn ảnh đại diện.' });
-        }
-
-        if (!allowedAvatarTypes[file.mimeType]) {
-            return res.status(400).json({ message: 'Chỉ hỗ trợ JPG, PNG hoặc WebP.' });
-        }
-
-        if (file.buffer.length > MAX_AVATAR_SIZE) {
-            return res.status(413).json({ message: 'Dung lượng ảnh tối đa là 2MB.' });
-        }
-
-        const filename = `teacher-${teacherId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${allowedAvatarTypes[file.mimeType]}`;
-        const { publicPath } = await writeAvatarFile(filename, file.buffer);
-        await db.query('UPDATE users SET avatar = ? WHERE id = ?', [publicPath, teacherId]);
-
-        const profile = await getTeacherProfileData(teacherId, req.user, req);
-        res.json({
-            success: true,
-            message: 'Cập nhật ảnh đại diện thành công.',
-            avatarUrl: getPublicAvatarUrl(req, publicPath),
-            data: profile,
-            profile,
-        });
-    } catch (error) {
-        next(error);
-    }
-};
-
-exports.updateProfile = async (req, res, next) => {
-    try {
-        const teacherId = req.user.id;
-        const { error, value } = teacherProfileSchema.validate(req.body || {}, {
-            abortEarly: true,
-            stripUnknown: true,
-        });
-        if (error) {
-            return res.status(400).json({ message: error.details[0].message });
-        }
-
-        const { name, phone, bio, password, newPassword } = value;
-        let hashedPassword = null;
-
-        if (newPassword) {
-            if (!password) {
-                return res.status(400).json({ message: 'Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.' });
-            }
-
-            const [user] = await db.query('SELECT password, provider FROM users WHERE id = ? LIMIT 1', [teacherId]);
-            if (!user[0]?.password || user[0]?.provider === 'google') {
-                return res.status(403).json({ message: 'Tai khoan chua thiet lap mat khau local. Vui long dung lien ket dat lai mat khau mot lan.' });
-            }
-            if (user[0]?.password) {
-                const isMatch = await bcrypt.compare(password, user[0].password);
-                if (!isMatch) return res.status(400).json({ message: 'Mật khẩu cũ không đúng.' });
-            }
-            hashedPassword = await bcrypt.hash(newPassword, 10);
-        }
-
-        await db.query(`UPDATE users SET name = ? WHERE id = ?`, [name, teacherId]);
-
-        await db.query(`
-            INSERT INTO teacher_profiles (user_id, phone, bio) VALUES (?, ?, ?)
-            ON DUPLICATE KEY UPDATE phone = VALUES(phone), bio = VALUES(bio)
-        `, [teacherId, phone || null, bio || null]);
-
-        if (hashedPassword) {
-            await db.query(
-                'UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?',
-                [hashedPassword, teacherId]
-            );
-            await authSessionService.revokeUserSessions(teacherId);
-        }
-
-        const profile = await getTeacherProfileData(teacherId, req.user, req);
-        res.json({ success: true, message: 'Cập nhật hồ sơ thành công.', data: profile, profile });
-    } catch (error) { next(error); }
 };

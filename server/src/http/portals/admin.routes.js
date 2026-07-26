@@ -1,6 +1,7 @@
 const express = require('express');
 const adminController = require('../../../controllers/adminController');
 const categoriesAdminController = require('../../modules/categories/admin.controller');
+const usersAdminController = require('../../modules/users/admin.controller');
 const paymentsAdminController = require('../../modules/payments/admin.controller');
 const communityAdminController = require('../../modules/community/admin.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
@@ -12,8 +13,8 @@ router.use(restrictTo('admin'));
 
 // Admin Portal
 router.get('/dashboard', adminController.getDashboard);
-router.get('/users', adminController.getUsers);
-router.patch('/users/:id/status', adminController.updateUserStatus);
+router.get('/users', usersAdminController.getUsers);
+router.patch('/users/:id/status', usersAdminController.updateUserStatus);
 router.get('/categories', categoriesAdminController.getCategories);
 router.post('/categories', categoriesAdminController.createCategory);
 router.patch('/categories/:id', categoriesAdminController.updateCategory);

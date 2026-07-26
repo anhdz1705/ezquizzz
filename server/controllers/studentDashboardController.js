@@ -1,11 +1,10 @@
 const crypto = require('crypto');
 const db = require('../db');
 const { canStartQuizByAccess } = require('../src/modules/quizzes/joinCode.service');
-const bcrypt = require('bcryptjs');
+// getSummary vẫn dùng getProfile — alias giữ nguyên call site tới khi tách module attempts.
+const { getStudentProfile: getProfile } = require('../src/modules/users/profile.service');
 const { safeCreateNotification } = require('../utils/notifications');
-const { writeAvatarFile } = require('../src/infrastructure/storage/avatarStorage');
 const communityReviewService = require('../services/communityReviewService');
-const authSessionService = require('../services/authSessionService');
 const attemptStateService = require('../services/attemptStateService');
 const {
     SECURITY_EVENT_TYPES,
@@ -15,13 +14,6 @@ const {
     parseSecurityLog,
     sanitizeSecurityMetadata,
 } = require('../utils/antiCheatUtils');
-
-const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
-const allowedAvatarTypes = {
-    'image/jpeg': '.jpg',
-    'image/png': '.png',
-    'image/webp': '.webp',
-};
 
 const sortMap = {
     recommended: 'participants DESC, q.created_at DESC',
@@ -122,16 +114,6 @@ async function safeEnsureExamSession(attemptId) {
         }
         throw error;
     }
-}
-
-function getBaseUrl(req) {
-    return `${req.protocol}://${req.get('host')}`;
-}
-
-function getPublicAvatarUrl(req, avatarUrl) {
-    if (!avatarUrl) return null;
-    if (/^https?:\/\//i.test(avatarUrl)) return avatarUrl;
-    return `${getBaseUrl(req)}${avatarUrl}`;
 }
 
 function canShowAttemptFeedback(settings = {}) {
@@ -791,83 +773,6 @@ async function notifyAttemptSubmitted(req, attempt, connection) {
         type: 'quiz',
         link: `/teacher/dashboard?tab=results`,
     }, connection);
-}
-
-async function getProfile(studentId, req) {
-    const [rows] = await db.query(
-        `SELECT u.id, u.name, u.email, u.role, u.avatar, u.provider,
-                p.phone, p.school, p.major, p.bio,
-                DATE_FORMAT(COALESCE(p.join_date, DATE(u.created_at)), '%d/%m/%Y') AS joinDate,
-                p.avatar_url AS avatarUrl
-         FROM users u
-         LEFT JOIN student_profiles p ON p.user_id = u.id
-         WHERE u.id = ?
-         LIMIT 1`,
-        [studentId]
-    );
-
-    if (!rows[0]) return null;
-    const userData = rows[0];
-
-    return {
-        ...userData,
-        avatarUrl: getPublicAvatarUrl(req, userData.avatarUrl || userData.avatar),
-    };
-}
-
-async function readRequestBody(req, maxBytes) {
-    const chunks = [];
-    let size = 0;
-
-    for await (const chunk of req) {
-        size += chunk.length;
-        if (size > maxBytes) {
-            const error = new Error('File ảnh vượt quá dung lượng 2MB.');
-            error.statusCode = 413;
-            throw error;
-        }
-        chunks.push(chunk);
-    }
-
-    return Buffer.concat(chunks);
-}
-
-function parseMultipartBody(buffer, boundary) {
-    const body = buffer.toString('latin1');
-    const parts = body.split(`--${boundary}`);
-    const fields = {};
-    let file = null;
-
-    parts.forEach((part) => {
-        if (!part || part === '--\r\n' || part === '--') return;
-        const headerEnd = part.indexOf('\r\n\r\n');
-        if (headerEnd === -1) return;
-
-        const rawHeaders = part.slice(0, headerEnd);
-        let content = part.slice(headerEnd + 4);
-        if (content.endsWith('\r\n')) content = content.slice(0, -2);
-        if (content.endsWith('--')) content = content.slice(0, -2);
-
-        const nameMatch = rawHeaders.match(/name="([^"]+)"/);
-        if (!nameMatch) return;
-
-        const fieldName = nameMatch[1];
-        const fileNameMatch = rawHeaders.match(/filename="([^"]*)"/);
-        const typeMatch = rawHeaders.match(/Content-Type:\s*([^\r\n]+)/i);
-
-        if (fileNameMatch && fileNameMatch[1]) {
-            file = {
-                fieldName,
-                originalName: fileNameMatch[1],
-                mimeType: typeMatch?.[1]?.trim() || 'application/octet-stream',
-                buffer: Buffer.from(content, 'latin1'),
-            };
-        } else {
-            fields[fieldName] = Buffer.from(content, 'latin1').toString('utf8').trim();
-        }
-    });
-
-    return { fields, file };
 }
 
 function mapQuiz(row) {
@@ -1542,112 +1447,6 @@ exports.getSummary = async (req, res, next) => {
     }
 };
 
-exports.updateProfile = async (req, res, next) => {
-    try {
-        const studentId = await getStudentId(req);
-        const { name, email, phone, school, major, bio } = req.body;
-
-        if (!name?.trim()) {
-            return res.status(400).json({ message: 'Họ tên không được để trống.' });
-        }
-
-        if (!email?.trim()) {
-            return res.status(400).json({ message: 'Email không được để trống.' });
-        }
-
-        const [duplicated] = await db.query(
-            'SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1',
-            [email.trim(), studentId]
-        );
-
-        if (duplicated.length > 0) {
-            return res.status(409).json({ message: 'Email này đã được sử dụng bởi tài khoản khác.' });
-        }
-
-        await db.query(
-            'UPDATE users SET name = ?, email = ? WHERE id = ?',
-            [name.trim(), email.trim(), studentId]
-        );
-
-        await db.query(
-            `INSERT INTO student_profiles (user_id, phone, school, major, bio, join_date)
-             VALUES (?, ?, ?, ?, ?, COALESCE((SELECT current_profile.join_date FROM (SELECT join_date FROM student_profiles WHERE user_id = ?) AS current_profile), CURRENT_DATE))
-             ON DUPLICATE KEY UPDATE
-                phone = VALUES(phone),
-                school = VALUES(school),
-                major = VALUES(major),
-                bio = VALUES(bio)`,
-            [
-                studentId,
-                phone?.trim() || null,
-                school?.trim() || null,
-                major?.trim() || null,
-                bio?.trim() || null,
-                studentId,
-            ]
-        );
-
-        res.json({
-            success: true,
-            message: 'Cập nhật hồ sơ thành công.',
-            profile: await getProfile(studentId, req),
-        });
-    } catch (error) {
-        next(error);
-    }
-};
-
-exports.uploadAvatar = async (req, res, next) => {
-    try {
-        const contentType = req.headers['content-type'] || '';
-        const boundary = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[1] || contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[2];
-
-        if (!boundary) {
-            return res.status(400).json({ message: 'Thiếu multipart boundary.' });
-        }
-
-        const body = await readRequestBody(req, MAX_AVATAR_SIZE + 1024 * 128);
-        const { file } = parseMultipartBody(body, boundary);
-        const studentId = await getStudentId(req);
-
-        if (!file || file.fieldName !== 'avatar') {
-            return res.status(400).json({ message: 'Vui lòng chọn ảnh đại diện.' });
-        }
-
-        if (!allowedAvatarTypes[file.mimeType]) {
-            return res.status(400).json({ message: 'Chỉ hỗ trợ JPG, PNG hoặc WebP.' });
-        }
-
-        if (file.buffer.length > MAX_AVATAR_SIZE) {
-            return res.status(413).json({ message: 'Dung lượng ảnh tối đa là 2MB.' });
-        }
-
-        const filename = `${studentId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${allowedAvatarTypes[file.mimeType]}`;
-        const { publicPath } = await writeAvatarFile(filename, file.buffer);
-
-        await db.query(
-            `INSERT INTO student_profiles (user_id, avatar_url, join_date)
-             VALUES (?, ?, CURRENT_DATE)
-             ON DUPLICATE KEY UPDATE avatar_url = VALUES(avatar_url)`,
-            [studentId, publicPath]
-        );
-
-        await db.query(
-            'UPDATE users SET avatar = ? WHERE id = ?',
-            [publicPath, studentId]
-        );
-
-        res.json({
-            success: true,
-            message: 'Cập nhật ảnh đại diện thành công.',
-            avatarUrl: getPublicAvatarUrl(req, publicPath),
-            profile: await getProfile(studentId, req),
-        });
-    } catch (error) {
-        next(error);
-    }
-};
-
 exports.getQuizzes = async (req, res, next) => {
     try {
         const studentId = await getStudentId(req);
@@ -1823,75 +1622,6 @@ exports.getHistory = async (req, res, next) => {
 };
 
 // ─── Update Password ────────────────────────────────
-exports.updatePassword = async (req, res, next) => {
-    let connection;
-    let transactionOpen = false;
-
-    try {
-        const studentId = await getStudentId(req);
-        const { currentPassword, newPassword } = req.body;
-
-        if (!newPassword || newPassword.length < 8) {
-            return res.status(400).json({ message: 'Mat khau moi phai co it nhat 8 ky tu.' });
-        }
-
-        connection = await db.getConnection();
-        await connection.beginTransaction();
-        transactionOpen = true;
-
-        const [rows] = await connection.query(
-            'SELECT password, provider FROM users WHERE id = ? LIMIT 1 FOR UPDATE',
-            [studentId]
-        );
-        if (!rows.length) {
-            await connection.rollback();
-            transactionOpen = false;
-            return res.status(404).json({ message: 'Khong tim thay nguoi dung.' });
-        }
-
-        const { password: userPassword, provider } = rows[0];
-        if (provider === 'google' || !userPassword) {
-            await connection.rollback();
-            transactionOpen = false;
-            return res.status(403).json({
-                message: 'Tai khoan Google chua thiet lap mat khau email. Vui long dung chuc nang Quen mat khau de nhan lien ket thiet lap mot lan.',
-            });
-        }
-
-        if (!currentPassword) {
-            await connection.rollback();
-            transactionOpen = false;
-            return res.status(400).json({ message: 'Vui long nhap mat khau hien tai.' });
-        }
-
-        const isMatch = await bcrypt.compare(currentPassword, userPassword);
-        if (!isMatch) {
-            await connection.rollback();
-            transactionOpen = false;
-            return res.status(400).json({ message: 'Mat khau hien tai khong dung.' });
-        }
-
-        const hashedPassword = await bcrypt.hash(newPassword, 10);
-        await connection.query(
-            'UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?',
-            [hashedPassword, studentId]
-        );
-        await authSessionService.revokeUserSessions(studentId, connection);
-        await connection.commit();
-        transactionOpen = false;
-
-        res.json({
-            success: true,
-            message: 'Doi mat khau thanh cong.',
-            profile: await getProfile(studentId, req),
-        });
-    } catch (error) {
-        if (connection && transactionOpen) await connection.rollback();
-        next(error);
-    } finally {
-        if (connection) connection.release();
-    }
-};
 
 // ─── Quiz Info (for QuizInfoPage) ───────────────────
 exports.getQuizInfo = async (req, res, next) => {

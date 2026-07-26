@@ -29,8 +29,8 @@ import JoinQuizPage from '@/pages/HocVien/JoinQuizPage';
 
 // Ba dashboard đều lazy — đồng nhất chiến lược code-split theo role
 // (trước đây chỉ teacher lazy; AdminDashboard kéo cả recharts vào initial bundle).
-const TeacherDashboard = lazy(() => import('@/pages/GiangVien/TeacherDashboard'));
-const TeacherPaymentResult = lazy(() => import('@/pages/GiangVien/TeacherPaymentResult'));
+const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
+const TeacherPaymentResult = lazy(() => import('@/pages/teacher/TeacherPaymentResultPage'));
 const AdminDashboard = lazy(() => import('@/pages/Admin/AdminDashboard'));
 const DashboardPage = lazy(() => import('@/pages/HocVien/DashboardPage'));
 

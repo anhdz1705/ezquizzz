@@ -31,10 +31,34 @@ function withQuery(url, params = {}) {
     return queryString ? `${url}?${queryString}` : url;
 }
 
+/* ── Đã chuyển sang feature API (ARCH-009) — re-export để giữ nguyên bề mặt module.
+      Các nhóm còn lại chuyển nốt ở các PR teacher tiếp theo; facade xóa ở PR cleanup. ── */
+export { getCategories, createCategory } from '../features/teacher/shared/api/categoriesApi';
+export {
+    getQuestions,
+    getQuestion,
+    createQuestion,
+    bulkCreateQuestions,
+    updateQuestion,
+    deleteQuestion,
+    generateQuestionsWithAI,
+} from '../features/teacher/question-bank/api/questionsApi';
+export {
+    getQuizzes,
+    getQuiz,
+    createQuiz,
+    updateQuiz,
+    deleteQuiz,
+    updateQuizQuestions,
+    getQuizJoinCode,
+    enableQuizJoinCode,
+    disableQuizJoinCode,
+    releaseQuizResults,
+    submitCommunityContribution,
+    withdrawCommunityContribution,
+} from '../features/teacher/quiz-management/api/quizzesApi';
+
 export const getTeacherDashboard = () => request(`${API}/dashboard`);
-export const getCategories = () => request(`${API}/categories`);
-export const createCategory = (data) => request(`${API}/categories`, { method: 'POST', body: JSON.stringify(data) });
-export const generateQuestionsWithAI = (data) => request(`${API}/ai/generate-questions`, { method: 'POST', body: JSON.stringify(data) });
 export const getTeacherSubscription = () => request(`${API}/subscription/me`);
 export const getSubscriptionPlans = () => request(`${API}/subscription/plans`);
 export const createZaloPaySubscriptionPayment = (planCode) => request(`${API}/subscription/payments/zalopay/create`, { method: 'POST', body: JSON.stringify({ planCode }) });
@@ -44,36 +68,7 @@ export const getTeacherBillingOverview = () => request(`${API}/billing/overview`
 export const getTeacherPaymentHistory = (params = {}) => request(withQuery(`${API}/billing/payments`, params));
 export const getTeacherCreditHistory = (params = {}) => request(withQuery(`${API}/billing/credits`, params));
 
-export const getQuestions = (params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return request(`${API}/questions?${qs}`);
-};
-export const getQuestion = (id) => request(`${API}/questions/${id}`);
-export const createQuestion = (data) => request(`${API}/questions`, { method: 'POST', body: JSON.stringify(data) });
-export const bulkCreateQuestions = (data) => request(`${API}/questions/bulk-create`, { method: 'POST', body: JSON.stringify(data) });
-export const updateQuestion = (id, data) => request(`${API}/questions/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
-export const deleteQuestion = (id) => request(`${API}/questions/${id}`, { method: 'DELETE' });
-
-// Quizzes
-export const getQuizzes = (params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return request(`${API}/quizzes?${qs}`);
-};
 export const getCommunityContributions = () => request(`${API}/community-contributions`);
-export const submitCommunityContribution = (id, submissionNote = '') => request(`${API}/quizzes/${id}/submit-contribution`, {
-    method: 'PUT',
-    body: JSON.stringify({ submissionNote }),
-});
-export const withdrawCommunityContribution = (id) => request(`${API}/quizzes/${id}/withdraw-contribution`, { method: 'PUT' });
-export const getQuiz = (id) => request(`${API}/quizzes/${id}`);
-export const createQuiz = (data) => request(`${API}/quizzes`, { method: 'POST', body: JSON.stringify(data) });
-export const updateQuiz = (id, data) => request(`${API}/quizzes/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
-export const deleteQuiz = (id) => request(`${API}/quizzes/${id}`, { method: 'DELETE' });
-export const updateQuizQuestions = (id, questionIds) => request(`${API}/quizzes/${id}/questions`, { method: 'PUT', body: JSON.stringify({ questionIds }) });
-export const getQuizJoinCode = (id) => request(`${API}/quizzes/${id}/join-code`);
-export const enableQuizJoinCode = (id) => request(`${API}/quizzes/${id}/join-code`, { method: 'POST' });
-export const disableQuizJoinCode = (id) => request(`${API}/quizzes/${id}/join-code/disable`, { method: 'PUT' });
-export const releaseQuizResults = (id) => request(`${API}/quizzes/${id}/release-results`, { method: 'PUT' });
 
 // Reports
 export const getReports = () => request(`${API}/reports`);

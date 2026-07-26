@@ -54,8 +54,8 @@ async function createUserWithSession(connection, role, suffix) {
     };
 }
 
-async function createAuthorizationFixture(pool) {
-    const fixture = await createQuizAttemptFixture(pool);
+async function createAuthorizationFixture(pool, options = {}) {
+    const fixture = await createQuizAttemptFixture(pool, options);
     const otherStudent = await createAdditionalStudent(pool, fixture);
     const suffix = makeSuffix();
     const connection = await pool.getConnection();

@@ -1,6 +1,6 @@
 const express = require('express');
 const studentDashboardController = require('../../../controllers/studentDashboardController');
-const communityReviewController = require('../../../controllers/communityReviewController');
+const communityReviewController = require('../../modules/community/reviews.controller');
 const joinController = require('../../modules/quizzes/join.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 

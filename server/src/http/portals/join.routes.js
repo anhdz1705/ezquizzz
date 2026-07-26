@@ -1,8 +1,8 @@
 const express = require('express');
-const studentDashboardController = require('../../../controllers/studentDashboardController');
+const joinController = require('../../modules/quizzes/join.controller');
 
 const router = express.Router();
 
-router.get('/:code', studentDashboardController.publicJoinLookup);
+router.get('/:code', joinController.publicJoinLookup);
 
 module.exports = router;

@@ -1,0 +1,200 @@
+const quizzesService = require('./quizzes.service');
+const { generateUniqueJoinCode } = require('./joinCode.service');
+const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
+const { ensureTeacherQuestions } = require('../questions/questions.service');
+
+// HTTP shell — status code + message tiếng Việt giữ nguyên văn từ teacherController cũ.
+
+function getFrontendBaseUrl() {
+    return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+}
+
+function buildJoinLink(req, joinCode) {
+    return `${getFrontendBaseUrl(req)}/join/${encodeURIComponent(joinCode)}`;
+}
+
+function mapJoinCodeResponse(req, quiz) {
+    return {
+        quizId: quiz.id,
+        title: quiz.title,
+        joinCode: quiz.join_code || null,
+        joinEnabled: !!quiz.join_enabled,
+        joinExpiresAt: quiz.join_expires_at || null,
+        expiresAt: quiz.join_expires_at || null,
+        accessType: quiz.access_type || 'private',
+        quizType: quiz.quiz_type || 'exam',
+        joinLink: quiz.join_code ? buildJoinLink(req, quiz.join_code) : null,
+    };
+}
+
+exports.getQuizzes = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const page = Math.max(Number(req.query.page) || 1, 1);
+        const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
+        const offset = (page - 1) * limit;
+
+        const { rows, total } = await quizzesService.listQuizzes(teacherId, { limit, offset });
+        res.json({ success: true, data: rows, pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) } });
+    } catch (error) { next(error); }
+};
+
+exports.getQuiz = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quiz = await quizzesService.getQuizDetail(teacherId, req.params.id);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        res.json({ success: true, data: quiz });
+    } catch (error) { next(error); }
+};
+
+exports.getQuizJoinCode = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quiz = await quizzesService.ensureTeacherOwnsQuiz(teacherId, req.params.quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        const payload = mapJoinCodeResponse(req, quiz);
+
+        res.json({
+            success: true,
+            ...payload,
+            data: payload,
+        });
+    } catch (error) { next(error); }
+};
+
+exports.enableQuizJoinCode = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.quizId;
+        const quiz = await quizzesService.ensureTeacherOwnsQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        if (['pending', 'approved'].includes(quiz.community_status)) {
+            return res.status(409).json({ message: 'Hãy rút quiz khỏi luồng đóng góp cộng đồng trước khi bật mã tham gia.' });
+        }
+
+        const joinCode = quiz.join_code || await generateUniqueJoinCode();
+        await quizzesService.enableJoinCode(teacherId, quizId, joinCode);
+
+        const updated = await quizzesService.ensureTeacherOwnsQuiz(teacherId, quizId);
+        const payload = mapJoinCodeResponse(req, updated);
+        res.json({
+            success: true,
+            message: 'Đã bật mã tham gia.',
+            ...payload,
+            data: payload,
+        });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
+        next(error);
+    }
+};
+
+exports.disableQuizJoinCode = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.quizId;
+        const quiz = await quizzesService.ensureTeacherOwnsQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        await quizzesService.disableJoinCode(teacherId, quizId);
+
+        const updated = await quizzesService.ensureTeacherOwnsQuiz(teacherId, quizId);
+        const payload = mapJoinCodeResponse(req, updated);
+        res.json({
+            success: true,
+            message: 'Đã tắt mã tham gia.',
+            ...payload,
+            data: payload,
+        });
+    } catch (error) { next(error); }
+};
+
+exports.createQuiz = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const { title, category_id } = req.body;
+
+        if (!title?.trim()) return res.status(400).json({ message: 'Tên bài thi không được để trống.' });
+        if (!category_id) return res.status(400).json({ message: 'Vui lòng chọn danh mục.' });
+        if (!await ensureTeacherCanUseCategory(teacherId, category_id)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
+
+        const quizId = await quizzesService.createQuiz(teacherId, req.body);
+        res.status(201).json({ success: true, message: 'Tạo bài thi thành công.', quizId });
+    } catch (error) { next(error); }
+};
+
+exports.updateQuiz = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const { category_id } = req.body;
+
+        const previousQuiz = await quizzesService.findOwnQuiz(teacherId, quizId);
+        if (!previousQuiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        if (category_id && !await ensureTeacherCanUseCategory(teacherId, category_id)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
+
+        await quizzesService.updateQuiz(teacherId, quizId, req.body, previousQuiz);
+
+        res.json({ success: true, message: 'Cập nhật bài thi thành công.' });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.releaseQuizResults = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const quiz = await quizzesService.findOwnQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        const releasedCount = await quizzesService.releaseQuizResults(quizId, quiz.title);
+
+        res.json({
+            success: true,
+            message: 'Đã trả điểm và mở đáp án cho học viên.',
+            releasedCount,
+        });
+    } catch (error) { next(error); }
+};
+
+exports.deleteQuiz = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const quiz = await quizzesService.findOwnQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+
+        await quizzesService.deleteQuiz(quizId);
+        res.json({ success: true, message: 'Đã xóa bài thi.' });
+    } catch (error) { next(error); }
+};
+
+exports.updateQuizQuestions = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const { questionIds } = req.body;
+
+        if (!Array.isArray(questionIds)) return res.status(400).json({ message: 'Danh sách câu hỏi không hợp lệ.' });
+
+        const quiz = await quizzesService.findOwnQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        if (!await ensureTeacherQuestions(teacherId, questionIds)) {
+            return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng của bạn.' });
+        }
+
+        await quizzesService.setQuizQuestions(quizId, questionIds);
+
+        res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
+    } catch (error) {
+        next(error);
+    }
+};

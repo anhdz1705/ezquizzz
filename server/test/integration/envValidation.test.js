@@ -52,21 +52,38 @@ test('giá trị mẫu còn sót trong .env bị từ chối', () => {
 test('báo mọi lỗi cùng lúc thay vì dừng ở lỗi đầu tiên', () => {
     try {
         validateEnv(
-            { ...VALID_ENV, DB_HOST: undefined, DB_NAME: undefined, FRONTEND_URL: undefined },
+            { ...VALID_ENV, DB_HOST: undefined, DB_NAME: undefined, DB_USER: undefined },
             { logger: silentLogger }
         );
         assert.fail('phải ném lỗi khi thiếu cấu hình bắt buộc');
     } catch (error) {
         assert.match(error.message, /DB_HOST/);
         assert.match(error.message, /DB_NAME/);
-        assert.match(error.message, /FRONTEND_URL/);
+        assert.match(error.message, /DB_USER/);
     }
 });
 
-test('NODE_ENV phải là một trong ba giá trị hợp lệ', () => {
+test('NODE_ENV sai giá trị thì chặn, nhưng thiếu hẳn thì chỉ cảnh báo', () => {
     assert.throws(
         () => validateEnv({ ...VALID_ENV, NODE_ENV: 'prod' }, { logger: silentLogger }),
         /NODE_ENV/
+    );
+
+    // Thiếu NODE_ENV/FRONTEND_URL KHÔNG được chặn khởi động: cả hai đã có mặc
+    // định hợp lý trong mã, và bắt buộc chúng sẽ làm hỏng những bản cài đặt
+    // đang chạy tốt — đúng tình huống đã xảy ra khi ràng buộc này quá chặt.
+    const warnings = [];
+    const result = validateEnv(
+        { ...VALID_ENV, NODE_ENV: undefined, FRONTEND_URL: undefined },
+        { logger: { warn: (message) => warnings.push(message) } }
+    );
+
+    assert.equal(result.warnings.length, 2);
+    assert.ok(warnings.some((message) => message.includes('NODE_ENV')));
+    assert.ok(warnings.some((message) => message.includes('FRONTEND_URL')));
+    assert.ok(
+        warnings.some((message) => message.includes('Secure')),
+        'phải nói rõ hệ quả bảo mật khi deploy mà thiếu NODE_ENV'
     );
 });
 

@@ -84,7 +84,14 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             remaining: subscription.remainingCredits,
         };
 
-        if (drafts.length > 0) {
+        // DATA-5.1: chỉ trừ AI Credits khi câu hỏi THỰC SỰ do AI sinh ra. Khi
+        // Gemini lỗi, generateQuestionsWithAI âm thầm rơi về bộ sinh cục bộ —
+        // thuật toán cắt câu từ chính văn bản đầu vào rồi ghép mấy phương án
+        // nhiễu cố định. Đó là lưới an toàn để buổi demo không đứng, không phải
+        // dịch vụ AI, nên giảng viên không phải trả credits mua bằng tiền thật.
+        const isRealAiResult = result.status === 'success' && result.provider !== 'local-draft';
+
+        if (drafts.length > 0 && isRealAiResult) {
             const consumed = await subscriptionService.consumeAiCredits(teacherId, drafts.length, {
                 reason: 'AI question generation',
                 referenceType: 'ai_question_generation',
@@ -104,11 +111,21 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             };
         }
 
+        const fallbackNotice = drafts.length > 0
+            ? 'AI hiện chưa khả dụng. Hệ thống đã tạo câu hỏi nháp bằng bộ sinh cục bộ và KHÔNG trừ AI Credits — vui lòng rà soát kỹ trước khi dùng.'
+            : null;
+
         res.json({
             success: true,
-            message: result.warning || `Đã sinh ${drafts.length} câu hỏi nháp.`,
+            message: isRealAiResult
+                ? (result.warning || `Đã sinh ${drafts.length} câu hỏi nháp.`)
+                : (fallbackNotice || result.warning || 'Không tạo được câu hỏi nháp.'),
             provider: result.provider,
-            warning: result.warning,
+            warning: isRealAiResult ? result.warning : (fallbackNotice || result.warning),
+            // Để giao diện phân biệt rõ "AI sinh" với "bộ sinh cục bộ", và nói
+            // đúng cho giảng viên biết lần này có bị trừ credits hay không.
+            aiGenerated: isRealAiResult,
+            creditCharged: isRealAiResult && drafts.length > 0,
             questions: drafts,
             data: drafts,
             creditUsage,
@@ -126,6 +143,8 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
                 requestedCount: value.questionCount,
                 generatedCount: drafts.length,
                 model: result.model,
+                aiGenerated: isRealAiResult,
+                creditCharged: isRealAiResult && drafts.length > 0,
                 creditUsage,
             },
         });

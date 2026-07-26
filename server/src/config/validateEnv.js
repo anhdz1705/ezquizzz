@@ -15,9 +15,16 @@ function rejectPlaceholder(value, helpers) {
         : value;
 }
 
-// Bắt buộc: thiếu là hệ thống không thể hoạt động đúng hoặc mất an toàn.
+// Bắt buộc: thiếu là hệ thống KHÔNG THỂ hoạt động đúng hoặc mất an toàn, và
+// không có giá trị mặc định nào hợp lý để đoán thay.
+//
+// NODE_ENV và FRONTEND_URL cố ý KHÔNG nằm ở đây: cả hai đã có mặc định hợp lý
+// trong mã (app.js dùng 'http://localhost:5173'; errorHandler và cờ Secure của
+// cookie coi mọi giá trị khác 'production' là môi trường phát triển). Bắt buộc
+// chúng chỉ làm hỏng các bản cài đặt đang chạy tốt mà không đổi lại được gì về
+// an toàn — thay vào đó chúng được cảnh báo ở dưới.
 const requiredSchema = Joi.object({
-    NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
+    NODE_ENV: Joi.string().valid('development', 'test', 'production').optional(),
     JWT_SECRET: Joi.string().min(32).custom(rejectPlaceholder).required().messages({
         'string.min': 'JWT_SECRET phải dài tối thiểu 32 ký tự.',
         'any.invalid': 'JWT_SECRET vẫn đang là giá trị mẫu trong .env.example.',
@@ -25,7 +32,7 @@ const requiredSchema = Joi.object({
     DB_HOST: Joi.string().required(),
     DB_USER: Joi.string().required(),
     DB_NAME: Joi.string().required(),
-    FRONTEND_URL: Joi.string().uri().required(),
+    FRONTEND_URL: Joi.string().uri().optional(),
 }).unknown(true);
 
 // Tùy chọn: thiếu chỉ làm mất tính năng tương ứng, không chặn khởi động — để
@@ -51,6 +58,27 @@ function collectFeatureWarnings(env) {
         });
 }
 
+// Không chặn khởi động, nhưng phải nói rõ vì hai biến này quyết định hành vi
+// bảo mật khi chạy thật.
+function collectDeploymentWarnings(env) {
+    const warnings = [];
+
+    if (isMissing(env.NODE_ENV)) {
+        warnings.push(
+            'Thiếu NODE_ENV — hệ thống chạy ở chế độ phát triển. Khi deploy phải đặt '
+            + "NODE_ENV=production, nếu không cookie phiên đăng nhập sẽ KHÔNG có cờ Secure."
+        );
+    }
+    if (isMissing(env.FRONTEND_URL)) {
+        warnings.push(
+            'Thiếu FRONTEND_URL — CORS đang dùng mặc định http://localhost:5173. '
+            + 'Khi deploy phải đặt đúng tên miền của giao diện.'
+        );
+    }
+
+    return warnings;
+}
+
 /**
  * Kiểm tra biến môi trường. Ném lỗi nếu thiếu cấu hình bắt buộc.
  * @returns {{ warnings: string[] }}
@@ -62,7 +90,7 @@ function validateEnv(env = process.env, { logger = console } = {}) {
         throw new Error(`Cấu hình môi trường không hợp lệ:\n${details}`);
     }
 
-    const warnings = collectFeatureWarnings(env);
+    const warnings = [...collectDeploymentWarnings(env), ...collectFeatureWarnings(env)];
     warnings.forEach((warning) => logger.warn(`[cấu hình] ${warning}`));
     return { warnings };
 }

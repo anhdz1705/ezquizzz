@@ -28,69 +28,25 @@ async function request(endpoint, options = {}) {
     return result;
 }
 
-async function publicRequest(endpoint) {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`);
-    const result = await response.json();
+/* ── Đã chuyển sang feature API (ARCH-012) — re-export giữ nguyên bề mặt module.
+      Nhóm quiz-flow + community review chuyển nốt ở PR quiz-attempt-hooks; facade xóa ở cleanup. ── */
+export {
+    getDashboardSummary,
+    getDashboardQuizzes,
+    getDashboardHistory,
+    lookupJoinCode,
+    joinQuizByCode,
+    publicJoinLookup,
+} from '../features/student/dashboard-overview/api/summaryApi';
+export { getMyQuizzes } from '../features/student/my-quizzes/api/myQuizzesApi';
+export { getPracticeQuizzes, getPracticeQuizDetail } from '../features/student/practice-quizzes/api/practiceApi';
+export {
+    updateDashboardProfile,
+    updateDashboardPassword,
+    uploadDashboardAvatar,
+} from '../features/student/profile/api/profileApi';
 
-    if (!response.ok) {
-        throw new Error(result.message || 'Không thể tải thông tin bài kiểm tra');
-    }
-
-    return result;
-}
-
-function buildQuery(params = {}) {
-    const searchParams = new URLSearchParams();
-
-    Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== null && value !== '') {
-            searchParams.set(key, String(value));
-        }
-    });
-
-    const query = searchParams.toString();
-    return query ? `?${query}` : '';
-}
-
-// ─── Dashboard ──────────────────────────────────────
-export function getDashboardSummary() {
-    return request('/summary');
-}
-
-export function getDashboardQuizzes(params) {
-    return request(`/quizzes${buildQuery(params)}`);
-}
-
-export function getDashboardHistory() {
-    return request('/history');
-}
-
-export function lookupJoinCode(code) {
-    return request('/join/lookup', {
-        method: 'POST',
-        body: JSON.stringify({ code }),
-    });
-}
-
-export function joinQuizByCode(code, joinedBy = 'code') {
-    return request('/join', {
-        method: 'POST',
-        body: JSON.stringify({ code, joinedBy }),
-    });
-}
-
-export function getMyQuizzes() {
-    return request('/my-quizzes');
-}
-
-export function getPracticeQuizzes(params) {
-    return request(`/practice-quizzes${buildQuery(params)}`);
-}
-
-export function getPracticeQuizDetail(id) {
-    return request(`/practice-quizzes/${id}`);
-}
-
+// ─── Community reviews (chuyển ở PR quiz-attempt-hooks) ─────
 export function getCommunityQuizReviews(quizId, params) {
     return request(`/practice-quizzes/${quizId}/reviews${buildQuery(params)}`);
 }
@@ -106,64 +62,20 @@ export function deleteCommunityQuizReview(quizId) {
     return request(`/practice-quizzes/${quizId}/review`, { method: 'DELETE' });
 }
 
-export function publicJoinLookup(code) {
-    return publicRequest(`/join/${encodeURIComponent(code)}`);
-}
+function buildQuery(params = {}) {
+    const searchParams = new URLSearchParams();
 
-// ─── Profile ────────────────────────────────────────
-export function updateDashboardProfile(profile) {
-    return request('/profile', {
-        method: 'PATCH',
-        body: JSON.stringify(profile),
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+            searchParams.set(key, String(value));
+        }
     });
+
+    const query = searchParams.toString();
+    return query ? `?${query}` : '';
 }
 
-export function updateDashboardPassword(passwordData) {
-    return request('/profile/password', {
-        method: 'PATCH',
-        body: JSON.stringify(passwordData),
-    });
-}
-
-export function uploadDashboardAvatar(file, onProgress) {
-    return new Promise((resolve, reject) => {
-        const formData = new FormData();
-        formData.append('avatar', file);
-
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', `${API_URL}/profile/avatar`);
-
-        // Add auth header
-        const token = localStorage.getItem('quizz_token');
-        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-
-        xhr.upload.onprogress = (event) => {
-            if (!event.lengthComputable || !onProgress) return;
-            onProgress(Math.round((event.loaded / event.total) * 100));
-        };
-
-        xhr.onload = () => {
-            let result;
-            try {
-                result = JSON.parse(xhr.responseText);
-            } catch {
-                reject(new Error('Phản hồi upload không hợp lệ.'));
-                return;
-            }
-
-            if (xhr.status >= 200 && xhr.status < 300) {
-                resolve(result);
-            } else {
-                reject(new Error(result.message || 'Không thể upload ảnh đại diện.'));
-            }
-        };
-
-        xhr.onerror = () => reject(new Error('Không thể kết nối máy chủ upload.'));
-        xhr.send(formData);
-    });
-}
-
-// ─── Quiz Flow ──────────────────────────────────────
+// ─── Quiz Flow (chuyển ở PR quiz-attempt-hooks) ──────────────
 export function getQuizInfo(quizId) {
     return request(`/quiz/${quizId}`);
 }

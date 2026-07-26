@@ -51,7 +51,6 @@ exports.getDashboard = async (req, res, next) => {
             [roleRows],
             [statusRows],
             [categoryRows],
-            [requestRows],
             [trendRows],
             [activityRows],
             [revenueTrendRows],
@@ -73,7 +72,6 @@ exports.getDashboard = async (req, res, next) => {
                     (SELECT COUNT(*) FROM quizzes WHERE status = 'published') AS publishedQuizzes,
                     (SELECT COUNT(*) FROM questions WHERE status = 'active') AS activeQuestions,
                     (SELECT COUNT(*) FROM quiz_categories WHERE is_active = TRUE) AS activeCategories,
-                    (SELECT COUNT(*) FROM teacher_requests WHERE status IN ('pending', 'under_review', 'need_more_info')) AS pendingTeacherRequests,
                     (SELECT COUNT(*) FROM quizzes WHERE community_status = 'pending') AS pendingCommunityContributions,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE status = 'submitted') AS submittedAttempts,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = CURDATE()) AS attemptsToday,
@@ -105,11 +103,6 @@ exports.getDashboard = async (req, res, next) => {
                 GROUP BY c.id
                 ORDER BY c.sort_order ASC, c.name ASC
                 LIMIT 8
-            `),
-            db.query(`
-                SELECT status, COUNT(*) AS total
-                FROM teacher_requests
-                GROUP BY status
             `),
             db.query(`
                 SELECT DATE_FORMAT(started_at, '%Y-%m-%d') AS date, COUNT(*) AS total
@@ -163,16 +156,6 @@ exports.getDashboard = async (req, res, next) => {
                     JOIN quizzes q ON q.id = qa.quiz_id
                     JOIN users u ON u.id = qa.user_id
                     WHERE qa.status = 'submitted'
-
-                    UNION ALL
-
-                    SELECT CONCAT('teacher_request_', tr.status) AS action,
-                           'teacher_request' AS targetType,
-                           tr.id AS targetId,
-                           tr.full_name AS title,
-                           COALESCE(tr.work_email, tr.email) AS subtitle,
-                           COALESCE(tr.created_at, tr.submitted_at) AS createdAt
-                    FROM teacher_requests tr
                 ) recent
                 ORDER BY createdAt DESC
                 LIMIT 10
@@ -201,11 +184,6 @@ exports.getDashboard = async (req, res, next) => {
         const attemptsToday = toNumber(contentStats.attemptsToday);
         const attemptsYesterday = toNumber(contentStats.attemptsYesterday);
 
-        const requestStats = requestRows.reduce((acc, row) => {
-            acc[row.status] = toNumber(row.total);
-            return acc;
-        }, { pending: 0, under_review: 0, need_more_info: 0, approved: 0, rejected: 0 });
-
         res.json({
             success: true,
             generatedAt: new Date().toISOString(),
@@ -221,7 +199,6 @@ exports.getDashboard = async (req, res, next) => {
                 publishedQuizzes: toNumber(contentStats.publishedQuizzes),
                 activeQuestions: toNumber(contentStats.activeQuestions),
                 activeCategories: toNumber(contentStats.activeCategories),
-                pendingTeacherRequests: toNumber(contentStats.pendingTeacherRequests),
                 pendingCommunityContributions: toNumber(contentStats.pendingCommunityContributions),
                 submittedAttempts: toNumber(contentStats.submittedAttempts),
                 attemptsToday,
@@ -246,7 +223,6 @@ exports.getDashboard = async (req, res, next) => {
                 questionCount: toNumber(row.questionCount),
                 attemptCount: toNumber(row.attemptCount),
             })),
-            requestStats,
             attemptTrend: trendRows.map((row) => ({
                 date: row.date,
                 total: toNumber(row.total),
@@ -277,8 +253,8 @@ exports.getUsers = async (req, res, next) => {
 
         if (search.trim()) {
             const keyword = `%${search.trim()}%`;
-            conditions.push('(u.name LIKE ? OR u.email LIKE ? OR tp.institution LIKE ? OR sp.school LIKE ?)');
-            values.push(keyword, keyword, keyword, keyword);
+            conditions.push('(u.name LIKE ? OR u.email LIKE ? OR sp.school LIKE ?)');
+            values.push(keyword, keyword, keyword);
         }
 
         if (role !== 'all' && USER_ROLES.includes(role)) {
@@ -304,7 +280,6 @@ exports.getUsers = async (req, res, next) => {
                 SELECT u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
                        u.created_at, u.last_login_at,
                        COALESCE(tp.phone, sp.phone) AS phone,
-                       tp.institution, tp.department, tp.title, tp.employee_id,
                        sp.school, sp.major,
                        (SELECT COUNT(*) FROM quizzes q WHERE q.created_by = u.id) AS quiz_count,
                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.user_id = u.id) AS attempt_count

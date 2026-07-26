@@ -18,7 +18,8 @@ exports.protect = async (req, res, next) => {
         }
 
         const [rows] = await db.query(
-            `SELECT u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider, u.token_version,
+            `SELECT u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
+                    u.token_version, u.email_verified_at,
                     s.id AS session_id, s.token_version AS session_token_version,
                     s.expires_at, s.revoked_at
              FROM users u
@@ -37,6 +38,13 @@ exports.protect = async (req, res, next) => {
             return res.status(403).json({ message: 'Tai khoan khong con hoat dong.' });
         }
 
+        if (session.role === 'teacher' && !session.email_verified_at) {
+            return res.status(403).json({
+                code: 'EMAIL_VERIFICATION_REQUIRED',
+                message: 'Vui long xac minh email de su dung Teacher Portal.',
+            });
+        }
+
         if (
             Number(session.token_version || 0) !== Number(decoded.tokenVersion || 0)
             || Number(session.session_token_version || 0) !== Number(session.token_version || 0)
@@ -51,6 +59,7 @@ exports.protect = async (req, res, next) => {
             role: session.role,
             avatar: session.avatar,
             provider: session.provider,
+            emailVerified: Boolean(session.email_verified_at),
             sessionId: session.session_id,
         };
         next();

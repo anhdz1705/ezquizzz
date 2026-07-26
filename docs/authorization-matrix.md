@@ -10,11 +10,13 @@ enforced by the backend. Frontend route guards are not part of the security boun
 | Missing, malformed, expired, or revoked session token | `401` |
 | Authenticated user with the wrong database role | `403` |
 | Locked or inactive authenticated account | `403` |
+| Teacher whose email is not verified | `403` with `EMAIL_VERIFICATION_REQUIRED` |
 | Owned resource is absent or belongs to another user | `404` where hiding existence is appropriate |
 | Request explicitly supplies another user's identity | `403` |
 
-`protect` reloads the user, role, status, token version, and session from MySQL on
-every protected request. The JWT role claim is not trusted for authorization.
+`protect` reloads the user, role, status, email-verification state, token version,
+and session from MySQL on every protected request. The JWT role claim is not trusted
+for authorization.
 
 Ownership always comes from `req.user`:
 
@@ -34,7 +36,10 @@ Ownership always comes from `req.user`:
 | GET | `/api` | Public | Health response only |
 | POST | `/api/auth/login` | Public | Requested role must match the user's database role |
 | POST | `/api/auth/google-login` | Public | Verified Google email; Google login is student-only |
-| POST | `/api/auth/register` | Public | Only `student` or `teacher`; `admin` is rejected |
+| POST | `/api/auth/register` | Public | Student-only; any requested non-student role is rejected |
+| POST | `/api/auth/register/teacher` | Public | Server always assigns `teacher`; creates no session before email verification |
+| POST | `/api/auth/verify-email` | Public | Valid, unexpired, one-time teacher email token; then creates a session |
+| POST | `/api/auth/resend-verification` | Public | Rotates the token for an active, unverified teacher; generic response prevents enumeration |
 | POST | `/api/auth/forgot-password` | Public | One-time reset token flow |
 | POST | `/api/auth/reset-password` | Public | Valid, unexpired reset token required |
 | POST | `/api/auth/refresh` | Public | Rotates a valid refresh session cookie |
@@ -42,21 +47,6 @@ Ownership always comes from `req.user`:
 | GET | `/api/join/:code` | Public | Join code is the capability; only limited quiz metadata |
 | POST | `/api/contact` | Public | Creates a contact message only |
 | POST | `/api/payments/zalopay/callback` | Public | ZaloPay MAC must verify before any payment mutation |
-
-## Teacher Request And Institution Routes
-
-| Method | Route | Access | Resource rule |
-| --- | --- | --- | --- |
-| POST | `/api/teacher-requests/send-verification-code` | Public | Starts email OTP verification |
-| POST | `/api/teacher-requests/verify-email` | Public | Valid OTP for the submitted email |
-| POST | `/api/teacher-requests/submit` | Public | Requires the strict verified-email submission flow |
-| POST | `/api/teacher-requests` | Public, legacy | Creates only a teacher request; cannot create a user or role |
-| GET | `/api/teacher-requests/status` | Teacher | Session email must own the request; foreign email is `403` |
-| PUT | `/api/teacher-requests/:id/supplement` | Teacher | Request ID and session email must match in the locked query |
-| GET | `/api/institutions/search` | Public | Active institutions; public fields only |
-| POST | `/api/institutions/verify-email-domain` | Public | Active institution lookup; no mutation |
-| POST | `/api/institutions/suggest` | Public | Always `pending`; client cannot set source or admin note |
-| GET | `/api/institutions/:id` | Public | Active institution; public fields only |
 
 ## Shared Authenticated Routes
 
@@ -100,6 +90,8 @@ Every route below first runs `protect` and `restrictTo('student')`.
 ## Teacher Routes
 
 Every route below first runs `protect` and `restrictTo('teacher')`.
+Teacher authorization depends on the database role and `email_verified_at`; it does
+not depend on an admin approval or verification-request status.
 
 | Method | Route | Resource rule |
 | --- | --- | --- |
@@ -166,23 +158,6 @@ global by design.
 | GET | `/api/admin/payments/summary` |
 | GET | `/api/admin/payments` |
 | GET | `/api/admin/payments/:id` |
-| GET | `/api/admin/institutions` |
-| POST | `/api/admin/institutions` |
-| PUT | `/api/admin/institutions/:id` |
-| PUT | `/api/admin/institutions/:id/approve` |
-| PUT | `/api/admin/institutions/:id/reject` |
-| PUT | `/api/admin/institutions/:id/deactivate` |
-| GET | `/api/admin/teacher-requests` |
-| GET | `/api/admin/teacher-requests/stream` |
-| GET | `/api/admin/teacher-requests/:id` |
-| PUT | `/api/admin/teacher-requests/:id/approve` |
-| PUT | `/api/admin/teacher-requests/:id/reject` |
-| PUT | `/api/admin/teacher-requests/:id/request-more-info` |
-| POST | `/api/admin/teacher-requests/:id/approve` |
-| POST | `/api/admin/teacher-requests/:id/reject` |
-
-The admin SSE route uses the same authenticated admin middleware as the other admin
-routes. It does not accept JWTs in the query string.
 
 ## Sensitive Capability Coverage
 
@@ -195,30 +170,21 @@ routes. It does not accept JWTs in the query string.
 | Subscription | Teacher-only route group and current teacher `user_id` |
 | AI generation | Teacher-only route group plus subscription/credit policy |
 | Avatar upload | Role-protected; destination user comes from session |
-| Teacher evidence upload | Public strict submission or teacher-owned supplement request |
 | Import | No backend import endpoint is currently mounted |
 | Export | Teacher-only, owned quiz, then export entitlement check |
 
-## Findings Closed By This Review
+## Retired Route Groups
 
-1. `GET /api/teacher-requests/status` was public and allowed personal-data lookup by
-   arbitrary email. It now requires a teacher session and uses the session email.
-2. `PUT /api/teacher-requests/:id/supplement` was public and accepted a request ID
-   without authenticated ownership. It now requires a teacher session and locks only
-   a row whose ID and email both match the session.
-3. Public institution search/detail responses exposed suggester identity and admin
-   notes. Public queries now select a dedicated public projection.
-4. Public institution suggestions could set `source` and `admin_note`. The backend
-   now forces `source = public_suggestion`, `status = pending`, and a null admin note.
+All `/api/teacher-requests`, `/api/institutions`,
+`/api/admin/teacher-requests`, and `/api/admin/institutions` endpoints are unmounted
+and return `404`. Teacher evidence upload and teacher-request SSE are also removed.
 
 ## Remaining Risks
 
-- `/uploads` is a public static mount. Avatar files are intended to be public, but
-  teacher evidence files also use unguessable static URLs rather than authenticated,
-  expiring downloads. Moving evidence to a private download endpoint requires a
-  coordinated frontend download flow.
-- The backward-compatible `POST /api/teacher-requests` route does not use the strict
-  OTP submission path. It cannot create an account or assign a role, but it should be
-  removed once legacy callers are formally retired.
-- Public OTP, contact, institution suggestion, login, and password-reset endpoints
-  should be protected by deployment-level and/or application rate limiting.
+- `/uploads` remains a public static mount because avatars are intentionally public.
+  No teacher-evidence route or directory is part of the application.
+- Public registration, login, email verification, resend, contact, and
+  password-reset endpoints should be protected by deployment-level and/or
+  application rate limiting.
+- Email delivery failure does not roll back a successfully created teacher account;
+  the user must use the resend endpoint after mail service recovery.

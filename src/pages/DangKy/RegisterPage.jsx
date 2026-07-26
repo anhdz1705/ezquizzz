@@ -96,8 +96,8 @@ export default function RegisterPage({ role = 'student' }) {
         setLoading(true);
         try {
             await register(name.trim(), email.trim(), password, role);
-            toast.success(isTeacher ? 'Tạo tài khoản Giảng viên thành công' : 'Chào mừng! Đăng ký thành công');
-            navigate(isTeacher ? '/teacher/dashboard' : '/dashboard');
+            toast.success(isTeacher ? 'Tài khoản đã được tạo. Hãy xác minh email.' : 'Chào mừng! Đăng ký thành công');
+            navigate(isTeacher ? `/verify-email?email=${encodeURIComponent(email.trim())}` : '/dashboard');
         } catch (err) {
             toast.error(err.message || 'Đăng ký thất bại');
         }

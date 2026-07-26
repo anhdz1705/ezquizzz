@@ -70,9 +70,16 @@ export function AuthProvider({ children }) {
     };
 
     const register = async (name, email, password, role = 'student') => {
-        const userData = role === 'teacher'
-            ? await authService.registerTeacher(name, email, password)
-            : await authService.registerStudent(name, email, password);
+        if (role === 'teacher') {
+            return authService.registerTeacher(name, email, password);
+        }
+        const userData = await authService.registerStudent(name, email, password);
+        setUser(userData);
+        return userData;
+    };
+
+    const verifyEmail = async (token) => {
+        const userData = await authService.verifyEmail(token);
         setUser(userData);
         return userData;
     };
@@ -91,7 +98,7 @@ export function AuthProvider({ children }) {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, loginWithGoogle, register, logout, updateUser, loading }}>
+        <AuthContext.Provider value={{ user, login, loginWithGoogle, register, verifyEmail, logout, updateUser, loading }}>
             {children}
         </AuthContext.Provider>
     );

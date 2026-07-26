@@ -55,6 +55,29 @@ async function request(pathname, options = {}) {
     return { status: response.status, body };
 }
 
+async function registerUnverifiedTeacher(label = 'teacher') {
+    const email = `${label}-${fixture.authorizationSuffix}@authorization.test`;
+    const response = await request('/api/auth/register/teacher', {
+        method: 'POST',
+        token: null,
+        body: {
+            name: `Authorization Teacher ${label}`,
+            email,
+            password: 'StrongPassword123!',
+            role: 'admin',
+        },
+    });
+
+    const [rows] = await pool.query(
+        `SELECT id, role, email_verified_at, email_verification_token_hash
+         FROM users
+         WHERE email = ?`,
+        [email]
+    );
+    if (rows[0]) fixture.extraUserIds.push(rows[0].id);
+    return { email, response, user: rows[0] };
+}
+
 test('student cannot call teacher API', async () => {
     const response = await request('/api/teacher/dashboard');
     assert.equal(response.status, 403, JSON.stringify(response.body));
@@ -139,6 +162,82 @@ test('public registration cannot create an admin account', async () => {
     assert.equal(rows.length, 0);
 });
 
+test('teacher registration assigns teacher role and requires email verification', async () => {
+    const registration = await registerUnverifiedTeacher('registration');
+
+    assert.equal(registration.response.status, 201, JSON.stringify(registration.response.body));
+    assert.equal(registration.response.body?.requiresEmailVerification, true);
+    assert.equal(registration.response.body?.token, undefined);
+    assert.equal(registration.user?.role, 'teacher');
+    assert.equal(registration.user?.email_verified_at, null);
+    assert.ok(registration.user?.email_verification_token_hash);
+});
+
+test('unverified teacher cannot log in', async () => {
+    const registration = await registerUnverifiedTeacher('unverified');
+    assert.equal(registration.response.status, 201, JSON.stringify(registration.response.body));
+
+    const loginResponse = await request('/api/auth/login', {
+        method: 'POST',
+        token: null,
+        body: {
+            email: registration.email,
+            password: 'StrongPassword123!',
+            role: 'teacher',
+        },
+    });
+
+    assert.equal(loginResponse.status, 403, JSON.stringify(loginResponse.body));
+    assert.equal(loginResponse.body?.code, 'EMAIL_VERIFICATION_REQUIRED');
+
+    await pool.query(
+        'UPDATE users SET email_verified_at = NULL WHERE id = ?',
+        [fixture.teacherId]
+    );
+    const protectedResponse = await request('/api/teacher/dashboard', {
+        token: fixture.teacherToken,
+    });
+    assert.equal(protectedResponse.status, 403, JSON.stringify(protectedResponse.body));
+    assert.equal(protectedResponse.body?.code, 'EMAIL_VERIFICATION_REQUIRED');
+});
+
+test('verified teacher receives a session and can access Teacher Portal API', async () => {
+    const registration = await registerUnverifiedTeacher('verified');
+    assert.equal(registration.response.status, 201, JSON.stringify(registration.response.body));
+
+    const verificationResponse = await request('/api/auth/verify-email', {
+        method: 'POST',
+        token: null,
+        body: { token: process.env.TEST_EMAIL_VERIFICATION_TOKEN },
+    });
+    assert.equal(verificationResponse.status, 200, JSON.stringify(verificationResponse.body));
+    assert.equal(verificationResponse.body?.user?.role, 'teacher');
+    assert.equal(verificationResponse.body?.user?.emailVerified, true);
+    assert.ok(verificationResponse.body?.token);
+
+    const teacherResponse = await request('/api/teacher/dashboard', {
+        token: verificationResponse.body.token,
+    });
+    assert.equal(teacherResponse.status, 200, JSON.stringify(teacherResponse.body));
+
+    const [rows] = await pool.query(
+        `SELECT email_verified_at, email_verification_token_hash, email_verification_expires_at
+         FROM users
+         WHERE id = ?`,
+        [registration.user.id]
+    );
+    assert.ok(rows[0].email_verified_at);
+    assert.equal(rows[0].email_verification_token_hash, null);
+    assert.equal(rows[0].email_verification_expires_at, null);
+
+    const reusedTokenResponse = await request('/api/auth/verify-email', {
+        method: 'POST',
+        token: null,
+        body: { token: process.env.TEST_EMAIL_VERIFICATION_TOKEN },
+    });
+    assert.equal(reusedTokenResponse.status, 400, JSON.stringify(reusedTokenResponse.body));
+});
+
 test('changing notification resource id cannot read another user notification', async () => {
     const response = await request(`/api/notifications/${fixture.notificationId}/read`, {
         method: 'PATCH',
@@ -164,114 +263,60 @@ test('correct student, teacher and admin roles keep access to their APIs', async
     assert.equal(adminResponse.status, 200, JSON.stringify(adminResponse.body));
 });
 
-test('teacher request status is private to the authenticated teacher email', async () => {
-    const publicResponse = await request(
-        `/api/teacher-requests/status?email=teacher-${fixture.suffix}@integration.test`,
-        { token: null }
-    );
-    assert.equal(publicResponse.status, 401, JSON.stringify(publicResponse.body));
+test('retired teacher verification endpoints return 404', async () => {
+    const retiredEndpoints = [
+        { method: 'POST', path: '/api/teacher-requests/send-verification-code', token: null },
+        { method: 'POST', path: '/api/teacher-requests/verify-email', token: null },
+        { method: 'POST', path: '/api/teacher-requests/submit', token: null },
+        { method: 'POST', path: '/api/teacher-requests', token: null },
+        { method: 'GET', path: '/api/teacher-requests/status', token: fixture.teacherToken },
+        { method: 'PUT', path: '/api/teacher-requests/1/supplement', token: fixture.teacherToken },
+        { method: 'GET', path: '/api/admin/teacher-requests', token: fixture.adminToken },
+        { method: 'GET', path: '/api/admin/teacher-requests/stream', token: fixture.adminToken },
+        { method: 'GET', path: '/api/admin/teacher-requests/1', token: fixture.adminToken },
+        { method: 'PUT', path: '/api/admin/teacher-requests/1/approve', token: fixture.adminToken },
+        { method: 'PUT', path: '/api/admin/teacher-requests/1/reject', token: fixture.adminToken },
+        { method: 'PUT', path: '/api/admin/teacher-requests/1/request-more-info', token: fixture.adminToken },
+    ];
 
-    const ownerResponse = await request('/api/teacher-requests/status', {
-        token: fixture.teacherToken,
-    });
-    assert.equal(ownerResponse.status, 200, JSON.stringify(ownerResponse.body));
-    assert.equal(ownerResponse.body.request.id, fixture.teacherRequestId);
-
-    const foreignResponse = await request(
-        `/api/teacher-requests/status?email=teacher-${fixture.suffix}@integration.test`,
-        { token: fixture.otherTeacherToken }
-    );
-    assert.equal(foreignResponse.status, 403, JSON.stringify(foreignResponse.body));
-    assert.equal(foreignResponse.body?.request, undefined);
+    for (const endpoint of retiredEndpoints) {
+        const response = await request(endpoint.path, {
+            method: endpoint.method,
+            token: endpoint.token,
+            body: endpoint.method === 'GET' ? undefined : {},
+        });
+        assert.equal(
+            response.status,
+            404,
+            `${endpoint.method} ${endpoint.path}: ${JSON.stringify(response.body)}`
+        );
+    }
 });
 
-test('teacher cannot supplement another teacher request by changing URL id', async () => {
-    const response = await request(
-        `/api/teacher-requests/${fixture.teacherRequestId}/supplement`,
-        {
-            method: 'PUT',
-            token: fixture.otherTeacherToken,
-            body: { phone: '0911111111' },
-        }
-    );
-    assert.equal(response.status, 404, JSON.stringify(response.body));
+test('retired institution endpoints return 404', async () => {
+    const retiredEndpoints = [
+        { method: 'GET', path: '/api/institutions/search', token: null },
+        { method: 'POST', path: '/api/institutions/verify-email-domain', token: null },
+        { method: 'POST', path: '/api/institutions/suggest', token: null },
+        { method: 'GET', path: '/api/institutions/1', token: null },
+        { method: 'GET', path: '/api/admin/institutions', token: fixture.adminToken },
+        { method: 'POST', path: '/api/admin/institutions', token: fixture.adminToken },
+        { method: 'PUT', path: '/api/admin/institutions/1', token: fixture.adminToken },
+        { method: 'PUT', path: '/api/admin/institutions/1/approve', token: fixture.adminToken },
+        { method: 'PUT', path: '/api/admin/institutions/1/reject', token: fixture.adminToken },
+        { method: 'PUT', path: '/api/admin/institutions/1/deactivate', token: fixture.adminToken },
+    ];
 
-    const [rows] = await pool.query(
-        'SELECT phone, status FROM teacher_requests WHERE id = ?',
-        [fixture.teacherRequestId]
-    );
-    assert.equal(rows[0].phone, '0900000000');
-    assert.equal(rows[0].status, 'need_more_info');
-});
-
-test('teacher can supplement a request owned by the session email', async () => {
-    const response = await request(
-        `/api/teacher-requests/${fixture.teacherRequestId}/supplement`,
-        {
-            method: 'PUT',
-            token: fixture.teacherToken,
-            body: {
-                email: `teacher-${fixture.suffix}@integration.test`,
-                phone: '0922222222',
-                reason: 'Added the requested ownership evidence.',
-            },
-        }
-    );
-    assert.equal(response.status, 200, JSON.stringify(response.body));
-
-    const [rows] = await pool.query(
-        'SELECT phone, status FROM teacher_requests WHERE id = ?',
-        [fixture.teacherRequestId]
-    );
-    assert.equal(rows[0].phone, '0922222222');
-    assert.equal(rows[0].status, 'pending');
-});
-
-test('public institution APIs do not expose private moderation metadata', async () => {
-    const institutionId = fixture.institutionIds[0];
-    const detailResponse = await request(`/api/institutions/${institutionId}`, { token: null });
-    assert.equal(detailResponse.status, 200, JSON.stringify(detailResponse.body));
-
-    const data = detailResponse.body.data;
-    assert.equal(data.id, institutionId);
-    assert.equal(data.suggestedByName, undefined);
-    assert.equal(data.suggestedByEmail, undefined);
-    assert.equal(data.adminNote, undefined);
-    assert.equal(data.source, undefined);
-
-    const searchResponse = await request(
-        `/api/institutions/search?keyword=${encodeURIComponent(fixture.authorizationSuffix)}`,
-        { token: null }
-    );
-    assert.equal(searchResponse.status, 200, JSON.stringify(searchResponse.body));
-    assert.equal(searchResponse.body.length, 1);
-    assert.equal(searchResponse.body[0].suggestedByEmail, undefined);
-    assert.equal(searchResponse.body[0].adminNote, undefined);
-    assert.equal(searchResponse.body[0].source, undefined);
-});
-
-test('public institution suggestion cannot set admin-controlled metadata', async () => {
-    const name = `Public Authorization Suggestion ${fixture.suffix}`;
-    const response = await request('/api/institutions/suggest', {
-        method: 'POST',
-        token: null,
-        body: {
-            name,
-            type: 'college',
-            source: 'admin',
-            adminNote: 'Pretend this was approved by an admin',
-            suggestedByName: 'Public User',
-            suggestedByEmail: `public-${fixture.suffix}@authorization.test`,
-        },
-    });
-    assert.equal(response.status, 201, JSON.stringify(response.body));
-    fixture.institutionIds.push(response.body.id);
-
-    const [rows] = await pool.query(
-        'SELECT status, source, admin_note FROM education_institutions WHERE id = ?',
-        [response.body.id]
-    );
-    assert.equal(rows[0].status, 'pending');
-    assert.equal(rows[0].source, 'public_suggestion');
-    assert.equal(rows[0].admin_note, null);
+    for (const endpoint of retiredEndpoints) {
+        const response = await request(endpoint.path, {
+            method: endpoint.method,
+            token: endpoint.token,
+            body: endpoint.method === 'GET' ? undefined : {},
+        });
+        assert.equal(
+            response.status,
+            404,
+            `${endpoint.method} ${endpoint.path}: ${JSON.stringify(response.body)}`
+        );
+    }
 });

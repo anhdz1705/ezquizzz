@@ -22,7 +22,6 @@ const {
     parseSecurityLog,
 } = require('../utils/antiCheatUtils');
 
-const TEACHER_DEFAULT_PASSWORD = 'Teacher@123';
 const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
 const AVATAR_DIR = path.join(__dirname, '..', 'uploads', 'avatars');
 const allowedAvatarTypes = {
@@ -395,8 +394,7 @@ function parseMultipartBody(buffer, boundary) {
 
 async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
     const [rows] = await db.query(`
-        SELECT u.id, u.name, u.email, u.avatar, u.password,
-               p.phone, p.bio, p.institution, p.department, p.title, p.employee_id
+        SELECT u.id, u.name, u.email, u.avatar, p.phone, p.bio
         FROM users u
         LEFT JOIN teacher_profiles p ON p.user_id = u.id
         WHERE u.id = ?
@@ -407,17 +405,10 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
         name: fallback.name,
         email: fallback.email,
         avatar: fallback.avatar || null,
-        password: null,
     };
-    const isDefaultPassword = row.password
-        ? await bcrypt.compare(TEACHER_DEFAULT_PASSWORD, row.password)
-        : false;
-    const profile = { ...row };
-    delete profile.password;
     return {
-        ...profile,
-        avatarUrl: getPublicAvatarUrl(req, profile.avatar),
-        isDefaultPassword,
+        ...row,
+        avatarUrl: getPublicAvatarUrl(req, row.avatar),
     };
 }
 

@@ -9,6 +9,7 @@ export default function TeacherLoginPage() {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
+    const [verificationRequired, setVerificationRequired] = useState(false);
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
@@ -22,6 +23,7 @@ export default function TeacherLoginPage() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        setVerificationRequired(false);
         const schema = Joi.object({
             email: Joi.string().email({ tlds: { allow: false } }).required().messages({
                 'string.empty': 'Vui lòng nhập email',
@@ -43,6 +45,7 @@ export default function TeacherLoginPage() {
             navigate(getRedirectPath(), { replace: true });
         } catch (err) {
             setError(err.message || 'Email hoặc mật khẩu không đúng');
+            setVerificationRequired(err.code === 'EMAIL_VERIFICATION_REQUIRED');
         }
         setLoading(false);
     };
@@ -137,10 +140,20 @@ export default function TeacherLoginPage() {
                     {error && (
                         <div className="animate-slide-down" style={{
                             background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', fontSize: 13, fontWeight: 500,
-                            padding: '10px 14px', borderRadius: 8, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8,
+                            padding: '10px 14px', borderRadius: 8, marginBottom: 16,
                         }}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v4m0 4h.01" /></svg>
-                            {error}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v4m0 4h.01" /></svg>
+                                <span>{error}</span>
+                            </div>
+                            {verificationRequired && (
+                                <Link
+                                    to={`/verify-email?email=${encodeURIComponent(email.trim())}`}
+                                    style={{ display: 'inline-block', marginTop: 8, color: '#0f766e', fontWeight: 700 }}
+                                >
+                                    Gửi lại liên kết xác minh
+                                </Link>
+                            )}
                         </div>
                     )}
 

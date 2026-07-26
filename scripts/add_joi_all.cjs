@@ -72,47 +72,6 @@ if (regContent.includes('if (!name || !email || !password) { setError(')) {
 fs.writeFileSync('src/pages/DangKy/RegisterPage.jsx', regContent);
 console.log('Updated RegisterPage.jsx');
 
-// TeacherRegisterPage.jsx
-let tRegContent = fs.readFileSync('src/pages/DangKy/TeacherRegisterPage.jsx', 'utf8');
-if (!tRegContent.includes('import Joi')) {
-    tRegContent = tRegContent.replace(/(import .*;\n)(const TITLES)/, "$1import Joi from 'joi';\n\n$2");
-}
-const tRegJoiCode = `
-        const schema = Joi.object({
-            fullName: Joi.string().min(2).required().messages({
-                'string.empty': 'Vui lòng nhập họ và tên',
-                'string.min': 'Họ và tên phải có ít nhất 2 ký tự'
-            }),
-            phone: Joi.string().pattern(/^[0-9]{10}$/).required().messages({
-                'string.empty': 'Vui lòng nhập số điện thoại',
-                'string.pattern.base': 'Số điện thoại không hợp lệ'
-            }),
-            email: Joi.string().email({ tlds: { allow: false } }).required().messages({
-                'string.empty': 'Vui lòng nhập email',
-                'string.email': 'Email không hợp lệ'
-            }),
-            institution: Joi.string().required().messages({ 'string.empty': 'Vui lòng nhập trường/đơn vị' }),
-            department: Joi.string().required().messages({ 'string.empty': 'Vui lòng nhập khoa/bộ môn' }),
-            employeeId: Joi.string().allow(''),
-            title: Joi.string().required().messages({ 'string.empty': 'Vui lòng chọn chức danh' }),
-            reason: Joi.string().min(10).required().messages({
-                'string.empty': 'Vui lòng nhập lý do yêu cầu',
-                'string.min': 'Lý do yêu cầu phải có ít nhất 10 ký tự'
-            })
-        });
-
-        const { error: validationError } = schema.validate(form);
-        if (validationError) {
-            setError(validationError.details[0].message);
-            return;
-        }
-`;
-if (tRegContent.includes('const required = [\'fullName\',')) {
-    tRegContent = tRegContent.replace(/const required = \['fullName'[\s\S]*?return;\n\s*\}/, tRegJoiCode.trim());
-}
-fs.writeFileSync('src/pages/DangKy/TeacherRegisterPage.jsx', tRegContent);
-console.log('Updated TeacherRegisterPage.jsx');
-
 // ForgotPasswordPage.jsx
 let fpContent = fs.readFileSync('src/pages/QuenMatKhau/ForgotPasswordPage.jsx', 'utf8');
 if (!fpContent.includes('import Joi')) {

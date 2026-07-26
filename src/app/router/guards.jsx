@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
-import AppLoadingScreen from '@/components/AppLoadingScreen';
+import AppLoadingScreen from '@/shared/ui/AppLoadingScreen';
 import { getDefaultRouteByRole, getCurrentRouteTarget } from './roleRoutes';
 
 export function ProtectedRoute({ children, allowedRoles, loginPath = '/login' }) {

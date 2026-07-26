@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, CreditCard, LayoutDashboard, Loader2, RefreshCw, XCircle } from 'lucide-react';
-import * as api from '../../services/teacherService';
+import * as api from '@/features/teacher/api';
 import './TeacherPaymentResult.css';
 
 const STATUS_META = {

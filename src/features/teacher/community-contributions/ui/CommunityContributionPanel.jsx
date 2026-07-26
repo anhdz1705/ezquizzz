@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, Check, Globe2, Loader2, Power, RotateCcw, Send, Sparkles, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { diffLabel } from '@/features/teacher/shared/lib/labels';
 import { formatDateTime, formatNumber } from '@/features/teacher/shared/lib/format';

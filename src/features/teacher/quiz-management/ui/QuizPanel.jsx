@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, ClipboardList, Clock3, Edit3, Loader2, Share2, Trash2, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWizard';
 import ShareQuizModal from './ShareQuizModal';

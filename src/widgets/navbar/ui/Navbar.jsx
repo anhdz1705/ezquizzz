@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Coins } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '@/shared/api/config';
-import myLogo from '@/assets/images/logo (2).png';
+import myLogo from '@/assets/images/logo.png';
 import { formatCreditCount } from '../lib/format';
 import { useNotifications } from '../model/useNotifications';
 import { useTeacherCredits } from '../model/useTeacherCredits';

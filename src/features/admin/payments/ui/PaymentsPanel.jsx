@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { CheckCircle2, Clock3, Copy, CreditCard, Eye, GraduationCap, RefreshCw, Search, School, XCircle } from 'lucide-react';
-import * as adminApi from '@/services/adminService';
+import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatMoney, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { PaymentStatusBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';

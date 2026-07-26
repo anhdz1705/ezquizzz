@@ -32,9 +32,12 @@ có dấu, UTF-8. Tuyệt đối không làm hỏng encoding (không dùng Power
 
 - **Frontend**: feature-first — `src/app → src/pages → src/widgets|src/features → src/shared`.
 - **Backend**: modular monolith — `src/http/portals → src/modules/<domain> (controller → service) → src/infrastructure`.
-- Đang CHUYỂN TIẾP: một phần code cũ còn ở `server/controllers/`, `server/services/`,
-  và facade tạm ở `src/services/*.js` (FE), `server/db.js`, `server/utils/*` (BE).
-  File legacy CHỈ ĐƯỢC GIẢM dòng — code mới viết vào cấu trúc mới.
+- Chuỗi refactor ĐÃ HOÀN TẤT (ARCH-025, 2026-07-26): `server/controllers/`,
+  `server/services/`, `server/utils/`, `src/services/`, `src/contexts/`,
+  `src/components/` không còn tồn tại. Boundary giữa các tầng được khóa bằng
+  `no-restricted-imports`/`no-restricted-modules` trong `eslint.config.js`.
+- CSS 4 dashboard là aggregator `@import` (ARCH-024) — sửa style trong partial ở
+  `css/` cạnh page, KHÔNG đổi thứ tự @import (thứ tự là cascade).
 
 ## Các hợp đồng KHÔNG ĐƯỢC PHÁ
 
@@ -69,7 +72,7 @@ cd server && npm run db:migrate:status  # xem trạng thái ledger
 - Branch: `feature/...`, `bugfix/...`, `refactor/...` từ `develop`; Conventional Commits
   (xem `docs/GIT_WORKFLOW.md`). PR vào `develop`, merge commit (không squash).
 - File mới: cảnh báo từ 300 dòng, trên 500 phải có lý do. ESLint baseline hiện tại:
-  0 error / 18 warning — KHÔNG được thêm warning mới.
+  0 error / 14 warning — KHÔNG được thêm warning mới.
 - Authorization là trách nhiệm backend (`docs/authorization-matrix.md`); guard FE
   chỉ là UX.
 - Tiến độ chuỗi refactor + PR nào đang mở: hỏi người dùng hoặc xem `git log`.

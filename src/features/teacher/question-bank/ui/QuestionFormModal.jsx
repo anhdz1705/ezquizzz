@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
 import { X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import { getCategoryLabel } from '@/features/teacher/shared/lib/labels';
 
 export default function QuestionFormModal({ editData, categories, onClose, onSaved }) {

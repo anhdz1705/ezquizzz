@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { BookOpenCheck, ChevronLeft, ChevronRight, Eye, RefreshCw, Search, Sparkles } from 'lucide-react';
-import * as adminApi from '@/services/adminService';
+import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatDate } from '@/features/admin/shared/lib/format';
 import { CommunityStatusBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import AppLoadingScreen from '@/components/AppLoadingScreen';
+import AppLoadingScreen from '@/shared/ui/AppLoadingScreen';
 import { ProtectedRoute, GuestRoute, TeacherRoute, AdminRoute, NotFoundRedirect } from './guards';
 
 /* —— Pages —————————————————————————————————————————— */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, Building2, Check, CreditCard, Crown, Loader2, Sparkles, Zap } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatNumber, formatVnd } from '@/features/teacher/shared/lib/format';
 import { getPlanTone } from '@/features/teacher/shared/lib/subscription';

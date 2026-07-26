@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, CreditCard, Loader2, Sparkles, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import { getCategoryLabel } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 import { getPlanTone, mergeSubscription } from '@/features/teacher/shared/lib/subscription';

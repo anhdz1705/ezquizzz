@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, BarChart3, Loader2, ShieldAlert, Sparkles, Target, TrendingUp, Users } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatDateTime } from '@/features/teacher/shared/lib/format';
 import ViolationBadge from './ViolationBadge';

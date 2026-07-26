@@ -1,4 +1,6 @@
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL } from '@/shared/api/config';
+
+// API liên hệ — move nguyên văn từ services/contactService.js (ARCH-025).
 
 const API_URL = API_BASE_URL;
 

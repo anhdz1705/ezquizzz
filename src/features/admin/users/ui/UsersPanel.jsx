@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { GraduationCap, Lock, RefreshCw, Search, Unlock, UserCheck, Users } from 'lucide-react';
-import * as adminApi from '@/services/adminService';
+import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { StatusBadge, RoleBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';

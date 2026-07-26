@@ -5,11 +5,13 @@ import { useAuth } from '@/features/auth';
 import {
     getDashboardHistory,
     getDashboardSummary,
-    getMyQuizzes,
+    joinQuizByCode,
+} from '@/features/student/dashboard-overview/api/summaryApi';
+import { getMyQuizzes } from '@/features/student/my-quizzes/api/myQuizzesApi';
+import {
     getPracticeQuizDetail,
     getPracticeQuizzes,
-    joinQuizByCode,
-} from '@/services/studentDashboardService';
+} from '@/features/student/practice-quizzes/api/practiceApi';
 import { normalizeCode } from '@/features/student/shared/lib/utils';
 import DashboardShell from '@/widgets/student-dashboard-shell';
 import StartQuizConfirmModal from '@/features/student/shared/ui/StartQuizConfirmModal';

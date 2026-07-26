@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, Copy, FileSpreadsheet, Loader2, Sparkles, UploadCloud, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { diffLabel, getCategoryLabel } from '@/features/teacher/shared/lib/labels';
 import {

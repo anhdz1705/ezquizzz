@@ -1,0 +1,537 @@
+/* ─── Modal ───────────────────────── */
+.qform-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(15, 23, 42, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.qform-modal {
+    background: #fff;
+    border-radius: 16px;
+    width: 100%;
+    max-width: 680px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+}
+
+.qform-modal__head {
+    padding: 24px 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.qform-modal__head h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+
+.qform-modal__head button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #64748b;
+    padding: 4px;
+    border-radius: 8px;
+}
+
+.qform-modal__head button:hover {
+    background: #f1f5f9;
+    color: #ef4444;
+}
+
+.qform-modal__body {
+    padding: 24px 32px;
+}
+
+.teacher-share-modal {
+    width: min(660px, calc(100vw - 28px));
+    overflow: hidden;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, 0.22);
+    animation: teacherShareIn 180ms ease-out;
+}
+
+.teacher-share-modal .qform-modal__head p {
+    margin: 4px 0 0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.teacher-share-modal__body {
+    display: grid;
+    gap: 14px;
+    padding: 20px;
+}
+
+.teacher-share-empty {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 24px 16px;
+    text-align: center;
+}
+
+.teacher-share-empty svg {
+    color: #2563eb;
+}
+
+.teacher-share-empty strong {
+    color: #0f172a;
+    font-size: 16px;
+}
+
+.teacher-share-empty span {
+    max-width: 340px;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.teacher-share-empty button,
+.teacher-share-code button,
+.teacher-share-link button,
+.teacher-share-qr button,
+.teacher-share-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 11px;
+    background: #2563eb;
+    color: #ffffff;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    transition: transform 180ms ease, background 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.teacher-share-empty button:hover:not(:disabled),
+.teacher-share-code button:hover:not(:disabled),
+.teacher-share-link button:hover:not(:disabled),
+.teacher-share-qr button:hover:not(:disabled),
+.teacher-share-actions button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 9px 18px rgba(37, 99, 235, 0.14);
+}
+
+.teacher-share-code button.is-copied,
+.teacher-share-link button.is-copied {
+    background: #059669;
+    color: #ffffff;
+}
+
+.teacher-share-actions button.is-danger {
+    border: 1px solid #fecaca;
+    background: #fff7f7;
+    color: #b91c1c;
+}
+
+.teacher-share-actions button.is-danger:hover:not(:disabled) {
+    background: #fef2f2;
+    box-shadow: 0 9px 18px rgba(239, 68, 68, 0.1);
+}
+
+.teacher-share-empty button:disabled,
+.teacher-share-code button:disabled,
+.teacher-share-link button:disabled,
+.teacher-share-qr button:disabled,
+.teacher-share-actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.teacher-share-code button:disabled,
+.teacher-share-link button:disabled,
+.teacher-share-qr button:disabled {
+    pointer-events: none;
+    background: #f1f5f9;
+    color: #94a3b8;
+    box-shadow: none;
+}
+
+.teacher-share-topline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #f8fafc;
+}
+
+.teacher-share-badge {
+    display: inline-flex;
+    align-items: center;
+    width: max-content;
+    padding: 5px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 850;
+}
+
+.teacher-share-badge.is-on {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.teacher-share-badge.is-off {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.teacher-share-topline__hint {
+    color: #64748b;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.teacher-share-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) 230px;
+    gap: 14px;
+    align-items: stretch;
+}
+
+.teacher-share-left {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+
+.teacher-share-code,
+.teacher-share-link,
+.teacher-share-qr {
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #ffffff;
+}
+
+.teacher-share-code {
+    display: grid;
+    gap: 10px;
+    padding: 15px;
+    background: #fbfdff;
+}
+
+.teacher-share-code>span,
+.teacher-share-link span {
+    color: #475569;
+    font-size: 12px;
+    font-weight: 850;
+}
+
+.teacher-share-code strong {
+    color: #0f172a;
+    font-size: 28px;
+    font-weight: 950;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    transition: opacity 180ms ease, color 180ms ease;
+}
+
+.teacher-share-code.is-disabled strong {
+    color: #64748b;
+    opacity: 0.5;
+}
+
+.teacher-share-code button,
+.teacher-share-link button,
+.teacher-share-qr button {
+    width: max-content;
+    border: 0;
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.teacher-share-link {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 13px;
+}
+
+.teacher-share-link div {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.teacher-share-link small {
+    overflow: hidden;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: opacity 180ms ease, color 180ms ease;
+}
+
+.teacher-share-link.is-disabled small {
+    color: #64748b;
+    opacity: 0.5;
+}
+
+.teacher-share-note {
+    margin: 0;
+    color: #64748b;
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.teacher-share-qr {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 9px;
+    padding: 14px;
+    text-align: center;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+}
+
+.teacher-share-qr:hover {
+    transform: translateY(-1px);
+    border-color: #bfdbfe;
+    box-shadow: 0 14px 32px rgba(37, 99, 235, 0.1);
+}
+
+.teacher-share-qr.is-disabled {
+    opacity: 0.62;
+}
+
+.teacher-share-qr.is-disabled:hover {
+    transform: none;
+    border-color: #e2e8f0;
+    box-shadow: none;
+}
+
+.teacher-share-qr.is-disabled .teacher-share-qr__frame {
+    opacity: 0.55;
+    filter: grayscale(0.35);
+}
+
+.teacher-share-qr__frame {
+    display: grid;
+    place-items: center;
+    width: 194px;
+    height: 194px;
+    border: 1px solid #dbeafe;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: inset 0 0 0 6px #f8fafc, 0 12px 28px rgba(15, 23, 42, 0.08);
+}
+
+.teacher-share-qr__empty {
+    color: #94a3b8;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.teacher-share-qr strong {
+    color: #0f172a;
+    font-size: 14px;
+    line-height: 1.3;
+}
+
+.teacher-share-qr p {
+    margin: 0;
+    color: #64748b;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.teacher-share-qr__disabled {
+    position: absolute;
+    top: 13px;
+    right: 13px;
+    padding: 4px 7px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 850;
+}
+
+.teacher-share-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+@keyframes teacherShareIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.qform-field {
+    margin-bottom: 24px;
+}
+
+.qform-field label {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 8px;
+}
+
+.qform-field input,
+.qform-field textarea,
+.qform-field select {
+    width: 100%;
+    padding: 12px 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    font-size: 14px;
+    outline: none;
+    background: #fff;
+    color: #1e293b;
+}
+
+.qform-field input:focus,
+.qform-field textarea:focus,
+.qform-field select:focus {
+    border-color: #2563eb;
+}
+
+.qform-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    margin-top: 32px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 24px;
+}
+
+.qform-btn {
+    padding: 12px 24px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.qform-btn--cancel {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+}
+
+.qform-btn--save {
+    background: #2563eb;
+    border: none;
+    color: #fff;
+}
+
+.aiq-modal {
+    max-width: 980px;
+}
+
+.aiq-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.aiq-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 160px 150px;
+    gap: 16px;
+}
+
+.aiq-draft-list {
+    display: grid;
+    gap: 14px;
+    margin-top: 8px;
+}
+
+.aiq-draft-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #f8fafc;
+    padding: 16px;
+}
+
+.aiq-draft-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.aiq-draft-card__head span {
+    color: #2563eb;
+    font-size: 13px;
+    font-weight: 850;
+}
+
+.aiq-draft-card__head small {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.aiq-draft-card strong {
+    display: block;
+    color: #0f172a;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.aiq-draft-card ol {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+    padding-left: 22px;
+}
+
+.aiq-draft-card li {
+    color: #334155;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.aiq-draft-card li.is-correct {
+    color: #047857;
+    font-weight: 800;
+}
+
+.aiq-draft-card p {
+    margin: 0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+

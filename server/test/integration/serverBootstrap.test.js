@@ -88,7 +88,7 @@ test('importing the compatibility entrypoint does not bind a network port', asyn
         net.Server.prototype.listen = originalListen;
     }
 
-    databasePool = require('../../db');
+    databasePool = require('../../src/infrastructure/database/pool');
     assert.equal(listenCalls, 0);
     assert.equal(typeof entrypoint.runServer, 'function');
     assert.equal(typeof entrypoint.startServer, 'function');

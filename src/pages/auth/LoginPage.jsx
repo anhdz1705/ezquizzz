@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
-import { forgotPassword as forgotPw } from '../../services/authService';
+import { forgotPassword as forgotPw } from '@/features/auth/api/authApi';
 import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';
 import { toast } from 'react-toastify';

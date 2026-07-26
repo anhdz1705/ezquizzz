@@ -1,0 +1,801 @@
+/* ── Card base ── */
+.billing-plan-card {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 22px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+    transition: transform 280ms cubic-bezier(.4,0,.2,1),
+                border-color 280ms ease,
+                box-shadow 280ms cubic-bezier(.4,0,.2,1);
+    overflow: hidden;
+}
+
+.billing-plan-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 14px 14px 0 0;
+    transition: background 280ms ease;
+}
+
+.billing-plan-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.1);
+}
+
+/* ── Free card ── */
+.billing-plan-card--free::before {
+    background: linear-gradient(90deg, #94a3b8, #cbd5e1);
+}
+
+.billing-plan-card--free:hover {
+    border-color: #94a3b8;
+    box-shadow: 0 24px 48px rgba(100, 116, 139, 0.12);
+}
+
+/* ── Popular (Pro) card ── */
+.billing-plan-card.is-popular {
+    border-color: #a5b4fc;
+    background: linear-gradient(160deg, #ffffff 0%, #eef2ff 40%, #e0e7ff 100%);
+    box-shadow: 0 12px 40px rgba(99, 102, 241, 0.15);
+    transform: scale(1.03);
+    z-index: 1;
+}
+
+.billing-plan-card.is-popular::before {
+    height: 4px;
+    background: linear-gradient(90deg, #6366f1, #8b5cf6, #a855f7);
+}
+
+.billing-plan-card.is-popular:hover {
+    transform: scale(1.03) translateY(-5px);
+    box-shadow: 0 28px 56px rgba(99, 102, 241, 0.22),
+                0 0 0 1px rgba(99, 102, 241, 0.1);
+}
+
+/* ── Current card ── */
+.billing-plan-card.is-current {
+    border-color: #5eead4;
+    box-shadow: 0 12px 40px rgba(20, 184, 166, 0.13);
+}
+
+.billing-plan-card.is-current::before {
+    background: linear-gradient(90deg, #14b8a6, #2dd4bf);
+}
+
+/* ── Organization card ── */
+.billing-plan-card--organization::before {
+    background: linear-gradient(90deg, #0d9488, #14b8a6);
+}
+
+.billing-plan-card--organization:hover {
+    border-color: #5eead4;
+    box-shadow: 0 24px 48px rgba(13, 148, 136, 0.14);
+}
+
+/* ── Card head ── */
+.billing-plan-card__head {
+    display: grid;
+    gap: 8px;
+    min-height: 94px;
+}
+
+.billing-plan-card__head h3 {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #0f172a;
+    font-size: 18px;
+    line-height: 1.2;
+    font-weight: 900;
+}
+
+.billing-plan-card__title-icon {
+    color: #0d9488;
+    flex-shrink: 0;
+}
+
+.billing-plan-card__head p {
+    margin: 7px 0 0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+    font-weight: 650;
+}
+
+/* ── Badges ── */
+.billing-plan-card__head span,
+.billing-plan-card__head b {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+}
+
+.billing-plan-card__head span {
+    color: #4338ca;
+    background: linear-gradient(135deg, #e0e7ff, #eef2ff);
+    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.12);
+}
+
+.billing-plan-card__head span svg {
+    color: #eab308;
+    fill: #eab308;
+}
+
+.billing-plan-card__head b {
+    color: #047857;
+    background: linear-gradient(135deg, #d1fae5, #ecfdf5);
+    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.12);
+}
+
+/* ── Pulse dot (active plan indicator) ── */
+.billing-pulse-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+    animation: billing-pulse 2s ease-in-out infinite;
+    flex-shrink: 0;
+}
+
+@keyframes billing-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+    50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+}
+
+/* ── Price ── */
+.billing-plan-card__price {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.billing-plan-card__price strong {
+    color: #1d4ed8;
+    font-size: 32px;
+    line-height: 1;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+}
+
+.billing-plan-card--free .billing-plan-card__price strong {
+    color: #475569;
+}
+
+.billing-plan-card--pro .billing-plan-card__price strong {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.billing-plan-card--organization .billing-plan-card__price strong {
+    background: linear-gradient(135deg, #0d9488, #0891b2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.billing-plan-card__price span {
+    color: #64748b;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.billing-modal--history {
+    width: min(1040px, calc(100vw - 28px));
+    max-width: 1040px;
+}
+
+.billing-page .billing-modal--history {
+    width: 100%;
+    max-width: none;
+}
+
+.billing-modal__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 20px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+.billing-modal__tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 1px solid #dbe3ef;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #475569;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 850;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.billing-modal__tabs button:hover {
+    transform: translateY(-1px);
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.billing-modal__tabs button.is-active {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+}
+
+.billing-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.82fr);
+    gap: 14px;
+}
+
+.billing-overview-card,
+.billing-credit-card,
+.billing-summary-grid>div,
+.billing-period>div {
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.045);
+}
+
+.billing-overview-card {
+    min-height: 156px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 20px;
+}
+
+.billing-overview-card--pro {
+    border-color: #c7d2fe;
+    background: linear-gradient(135deg, #ffffff, #eef2ff);
+}
+
+.billing-overview-card--organization {
+    border-color: #99f6e4;
+    background: linear-gradient(135deg, #ffffff, #ecfdf5);
+}
+
+.billing-overview-card span,
+.billing-credit-card span,
+.billing-summary-grid span,
+.billing-period span {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 850;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.billing-overview-card strong {
+    display: block;
+    margin-top: 8px;
+    color: #0f172a;
+    font-size: 25px;
+    line-height: 1;
+    font-weight: 900;
+}
+
+.billing-overview-card small {
+    display: block;
+    margin-top: 10px;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.billing-credit-card {
+    padding: 20px;
+}
+
+.billing-credit-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.billing-credit-card__head strong {
+    display: block;
+    margin-top: 8px;
+    color: #0f766e;
+    font-size: 25px;
+    line-height: 1;
+    font-weight: 900;
+}
+
+.billing-credit-card__head small {
+    display: block;
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+.billing-credit-card__head svg {
+    color: #0f766e;
+}
+
+.billing-credit-progress {
+    height: 9px;
+    margin-top: 18px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e2e8f0;
+}
+
+.billing-credit-progress span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #14b8a6, #2563eb);
+    transition: width 0.3s ease;
+}
+
+.billing-credit-card p {
+    margin: 11px 0 0;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.billing-summary-grid {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.billing-summary-grid>div,
+.billing-period>div {
+    padding: 14px 16px;
+}
+
+.billing-summary-grid strong {
+    display: block;
+    margin-top: 7px;
+    color: #0f172a;
+    font-size: 20px;
+    line-height: 1;
+    font-weight: 900;
+}
+
+.billing-period {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+    gap: 12px;
+}
+
+.billing-period strong {
+    display: block;
+    margin-top: 7px;
+    color: #0f172a;
+    font-size: 13px;
+    line-height: 1.45;
+    font-weight: 800;
+}
+
+.billing-status,
+.billing-credit-type {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 26px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 900;
+    white-space: nowrap;
+}
+
+.billing-status--success,
+.billing-credit-type--grant,
+.billing-credit-type--refund {
+    color: #047857;
+    background: #d1fae5;
+}
+
+.billing-status--pending,
+.billing-credit-type--adjustment {
+    color: #92400e;
+    background: #fef3c7;
+}
+
+.billing-status--failed,
+.billing-credit-type--consume {
+    color: #b91c1c;
+    background: #fee2e2;
+}
+
+.billing-status--cancelled {
+    color: #475569;
+    background: #e2e8f0;
+}
+
+.billing-table-wrap {
+    overflow-x: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.045);
+}
+
+.billing-table {
+    width: 100%;
+    min-width: 840px;
+    border-collapse: collapse;
+}
+
+.billing-table th,
+.billing-table td {
+    padding: 13px 15px;
+    border-bottom: 1px solid #edf2f7;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.billing-table th {
+    color: #64748b;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 900;
+}
+
+.billing-table td {
+    color: #334155;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.billing-table tbody tr {
+    transition: background 0.18s ease;
+}
+
+.billing-table tbody tr:hover {
+    background: #fbfdff;
+}
+
+.billing-table td strong {
+    display: block;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 900;
+    overflow-wrap: anywhere;
+}
+
+.billing-table td span {
+    display: block;
+    margin-top: 3px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.billing-table__money {
+    color: #1d4ed8 !important;
+    font-weight: 900 !important;
+    white-space: nowrap;
+}
+
+.billing-credit-list {
+    display: grid;
+    gap: 10px;
+}
+
+.billing-credit-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.045);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.billing-credit-row:hover {
+    transform: translateY(-1px);
+    border-color: #cbd5e1;
+    box-shadow: 0 14px 28px rgba(15, 23, 42, 0.075);
+}
+
+.billing-credit-row>div:first-child {
+    min-width: 0;
+    display: grid;
+    gap: 6px;
+}
+
+.billing-credit-row>div:last-child {
+    min-width: 116px;
+    text-align: right;
+}
+
+.billing-credit-row strong {
+    display: block;
+    color: #0f172a;
+    font-size: 13px;
+    line-height: 1.35;
+    font-weight: 900;
+}
+
+.billing-credit-row>div:last-child strong {
+    color: #047857;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.billing-credit-row--consume>div:last-child strong {
+    color: #b91c1c;
+}
+
+.billing-credit-row span {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+@keyframes billing-modal-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.aiq-draft-list--editable {
+    gap: 12px;
+}
+
+.aiq-draft-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.aiq-draft-summary strong {
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 850;
+}
+
+.aiq-draft-summary span {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.aiq-draft-card--edit {
+    padding: 14px;
+    background: #ffffff;
+    border-radius: 12px;
+}
+
+.aiq-draft-card--edit.is-muted {
+    opacity: 0.68;
+    background: #f8fafc;
+}
+
+.aiq-draft-card--edit .aiq-draft-card__head {
+    margin-bottom: 10px;
+}
+
+.aiq-draft-card--edit .aiq-draft-card__head>div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.aiq-draft-card--edit select {
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.aiq-draft-card--edit button {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #64748b;
+    cursor: pointer;
+}
+
+.aiq-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 850;
+}
+
+.aiq-check input {
+    width: 16px;
+    height: 16px;
+    accent-color: #2563eb;
+}
+
+.aiq-question-input,
+.aiq-explain-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    color: #0f172a;
+    background: #fff;
+    font-size: 13px;
+    line-height: 1.45;
+    resize: vertical;
+    outline: none;
+    font-family: inherit;
+}
+
+.aiq-question-input:focus,
+.aiq-explain-input:focus,
+.aiq-options-edit input:focus {
+    border-color: #2563eb;
+}
+
+.aiq-options-edit {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin: 10px 0;
+}
+
+.aiq-options-edit label {
+    display: grid;
+    grid-template-columns: 18px 24px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 8px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.aiq-options-edit input[type="radio"] {
+    width: 15px;
+    height: 15px;
+    accent-color: #059669;
+}
+
+.aiq-options-edit span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: #e0f2fe;
+    color: #075985;
+    font-size: 12px;
+    font-weight: 900;
+}
+
+.aiq-options-edit input[type="text"] {
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #1e293b;
+    font-size: 13px;
+    font-weight: 650;
+    outline: none;
+}
+
+.aiq-card-error {
+    margin-top: 9px;
+    padding: 8px 10px;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.aiq-footer {
+    position: sticky;
+    bottom: 0;
+    align-items: center;
+    margin-top: 0;
+    padding: 14px 26px;
+    background: #ffffff;
+}
+
+.teacher-profile-wrap {
+    display: grid;
+    grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+    align-items: start;
+    gap: 18px;
+}
+
+.tprofile-card,
+.tprofile-form-wrap {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
+}
+
+.tprofile-card {
+    padding: 18px;
+    text-align: center;
+}
+
+.tprofile-avatar-card {
+    align-self: start;
+    display: grid;
+    overflow: hidden;
+    transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.tprofile-avatar-shell {
+    position: relative;
+    width: 108px;
+    height: 108px;
+    margin: 8px auto 2px;
+    display: grid;
+    place-items: center;
+}
+
+.tprofile-avatar-shell--pro {
+    isolation: isolate;
+}
+

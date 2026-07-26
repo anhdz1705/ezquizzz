@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import TeacherDashboardShell from '@/widgets/teacher-dashboard-shell';
 import OverviewPanel from '@/features/teacher/overview/ui/OverviewPanel';
 import QuestionBankPanel from '@/features/teacher/question-bank/ui/QuestionBankPanel';

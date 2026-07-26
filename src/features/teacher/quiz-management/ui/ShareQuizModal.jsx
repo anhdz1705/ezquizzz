@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
 import { Check, Copy, Download, Link2, Loader2, Power, Share2, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 
 export default function ShareQuizModal({ quiz, onClose, onChanged }) {

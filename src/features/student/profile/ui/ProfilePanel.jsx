@@ -7,7 +7,7 @@ import {
     updateDashboardPassword,
     updateDashboardProfile,
     uploadDashboardAvatar,
-} from '@/services/studentDashboardService';
+} from '../api/profileApi';
 import { getInitials } from '@/features/student/shared/lib/utils';
 import { getPasswordStrength } from '../lib/passwordStrength';
 import { studentProfileSchema, studentPasswordSchema } from '../model/schemas';

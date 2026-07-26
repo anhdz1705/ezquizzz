@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
 import { CheckCircle2, Headphones, Send } from 'lucide-react';
-import PublicFooter from '../../components/PublicFooter';
-import { submitContactMessage } from '../../services/contactService';
+import PublicFooter from '@/shared/ui/PublicFooter';
+import { submitContactMessage } from '@/features/contact/api/contactApi';
 import './ContactPage.css';
 
 const INITIAL_FORM = {

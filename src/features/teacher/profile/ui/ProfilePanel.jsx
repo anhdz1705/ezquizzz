@@ -3,7 +3,7 @@ import { toast } from 'react-toastify';
 import { Sparkles, X } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '@/shared/api/config';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import { getPasswordStrength } from '../lib/passwordStrength';
 import { teacherProfileSchema } from '../model/profileSchema';
 

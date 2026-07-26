@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { CheckCircle2, Edit3, EyeOff, FolderTree, Plus, Trash2, X } from 'lucide-react';
-import * as adminApi from '@/services/adminService';
+import * as adminApi from '@/features/admin/api';
 import { formatNumber, getInitial } from '@/features/admin/shared/lib/format';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import CategoryModal from './CategoryModal';

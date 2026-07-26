@@ -3,7 +3,7 @@ import { ArrowRight, CheckCircle2, MailCheck, RefreshCw, ShieldCheck } from 'luc
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/features/auth';
-import { resendEmailVerification } from '../../services/authService';
+import { resendEmailVerification } from '@/features/auth/api/authApi';
 
 export default function EmailVerificationPage() {
     const [searchParams] = useSearchParams();

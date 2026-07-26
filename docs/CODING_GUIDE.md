@@ -51,13 +51,17 @@ export const getSomething = (id) => req(`${API}/something/${id}`);
 
 - Mỗi role có "khẩu vị" option riêng — nhìn file api cùng role đã có và làm giống.
 - Upload file có tiến trình: dùng `uploadWithProgress` của client.
-- KHÔNG viết thêm vào `src/services/*.js` — đó là facade chuyển tiếp, sẽ bị xóa.
+- `src/services/` ĐÃ XÓA (ARCH-025). Barrel tổng hợp mỗi role: `src/features/teacher/api.js`,
+  `src/features/admin/api.js` — API mới thêm vào feature api module rồi re-export ở barrel
+  nếu panel role đó đang dùng `import * as api`.
 
 ### CSS
 
 - Stylesheet lớn của mỗi dashboard vẫn nạp Ở PAGE (`TeacherDashboard.css`,
-  `AdminPortal.css`, `DashboardPage.css`, `StudentQuizExperience.css`) — feature con
-  phụ thuộc cascade này, KHÔNG tự import partial riêng cho tới PR css-carve.
+  `AdminPortal.css`, `DashboardPage.css`, `StudentQuizExperience.css`). Từ ARCH-024
+  các file này là aggregator `@import` các partial trong `css/` cạnh page — sửa style
+  thì sửa TRONG partial, GIỮ NGUYÊN thứ tự @import (thứ tự là cascade); component
+  KHÔNG tự import partial riêng.
 - Component/page mới độc lập: tạo file CSS cạnh nó và side-effect import, hoặc dùng
   class Tailwind (public pages). Không CSS Modules.
 
@@ -100,9 +104,10 @@ http/portals/*.routes.js → modules/<domain>/*.controller.js → *.service.js �
    Mẫu: `contact.service` → `notifications.service.safeNotifyAdmins(payload, connection)`.
 4. Lỗi nghiệp vụ: `throw` Error có `error.statusCode` — `errorHandler` sẽ map;
    hoặc controller bắt và trả `res.status(...)` với message cụ thể.
-5. KHÔNG viết thêm vào `server/controllers/*` và `server/services/*` (legacy đang
-   teo dần) hay các facade root (`db.js`, `mailer.js`, `utils/*`).
-   Pool DB thật: `server/src/infrastructure/database/pool.js`.
+5. `server/controllers/`, `server/services/`, `server/utils/` và các facade root
+   (`db.js`, `mailer.js`) ĐÃ XÓA (ARCH-020→025) — toàn bộ code nằm trong `server/src/`.
+   Pool DB: `server/src/infrastructure/database/pool.js`. Boundary được khóa bằng
+   `no-restricted-imports`/`no-restricted-modules` trong `eslint.config.js`.
 
 ### Ví dụ module chuẩn để bắt chước
 

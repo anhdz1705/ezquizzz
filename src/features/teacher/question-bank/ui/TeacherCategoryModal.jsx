@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 
 export default function TeacherCategoryModal({ onClose, onCreated }) {
     const [form, setForm] = useState({ name: '', description: '', icon: '', color: '#059669' });

@@ -1,7 +1,7 @@
 import Joi from 'joi';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { forgotPassword } from '../../services/authService';
+import { forgotPassword } from '@/features/auth/api/authApi';
 import { toast } from 'react-toastify';
 
 export default function ForgotPasswordPage() {

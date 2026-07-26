@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '@/features/auth';
-import * as adminApi from '@/services/adminService';
+import * as adminApi from '@/features/admin/api';
 import AdminDashboardShell from '@/widgets/admin-dashboard-shell';
 import { TABS } from '@/widgets/admin-dashboard-shell/model/tabs';
 import { EMPTY_DASHBOARD, normalizeDashboard } from '@/features/admin/overview/model/dashboard';

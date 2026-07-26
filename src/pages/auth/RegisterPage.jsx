@@ -105,6 +105,9 @@ export default function RegisterPage({ role = 'student' }) {
     };
 
     const handleGoogleRegister = useGoogleLogin({
+        // Backend xác thực access token qua tokeninfo và cần scope email để lấy
+        // danh tính; khai báo tường minh để không phụ thuộc mặc định của Google.
+        scope: 'openid email profile',
         onSuccess: async (tokenResponse) => {
             setLoading(true);
             try {

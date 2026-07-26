@@ -22,6 +22,7 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'communityContribution.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'zalopayCallback.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'aiGeneration.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'googleIdentity.test.js'),
 ];
 
 function getTestPort() {

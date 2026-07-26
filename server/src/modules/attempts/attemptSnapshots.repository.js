@@ -13,14 +13,18 @@ function shuffleRows(rows = []) {
     return shuffled;
 }
 
-async function loadSnapshotQuestions(connection, attemptId) {
+// SEC-001: `explanation` MẶC ĐỊNH không được nạp. Lời giải trong ngân hàng câu
+// hỏi thường nêu thẳng đáp án đúng ("Đáp án đúng là B vì..."), nên nạp nó vào
+// payload lúc thí sinh đang làm bài là lộ đáp án qua tab Network. Chỉ luồng xem
+// lại bài (sau khi đã nộp và được phép xem) mới truyền includeExplanation.
+async function loadSnapshotQuestions(connection, attemptId, { includeExplanation = false } = {}) {
     const [rows] = await connection.query(
         `SELECT aqs.id,
                 aqs.original_question_id AS originalQuestionId,
                 aqs.question_text AS content,
                 aqs.question_type AS questionType,
                 aqs.difficulty,
-                aqs.explanation,
+                ${includeExplanation ? 'aqs.explanation,' : ''}
                 aqs.points,
                 aqs.display_order AS questionOrder
          FROM attempt_question_snapshots aqs

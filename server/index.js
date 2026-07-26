@@ -1,50 +1,21 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
+require('./src/config/env');
+
 const {
-    AVATAR_DIR,
-    AVATAR_PUBLIC_PREFIX,
-} = require('./src/config/paths');
-const authRoutes = require('./routes/authRoutes');
-const contactRoutes = require('./routes/contactRoutes');
-const notificationRoutes = require('./routes/notificationRoutes');
-const adminRoutes = require('./routes/adminRoutes');
-const studentDashboardRoutes = require('./routes/studentDashboardRoutes');
-const teacherRoutes = require('./routes/teacherRoutes');
-const paymentRoutes = require('./routes/paymentRoutes');
-const joinRoutes = require('./routes/joinRoutes');
-const errorHandler = require('./middlewares/errorHandler');
+    registerShutdownHandlers,
+    startServer,
+} = require('./src/server');
 
-const app = express();
-const PORT = process.env.PORT || 5000;
-const FRONTEND_ORIGIN = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+function runServer() {
+    const httpServer = startServer();
+    registerShutdownHandlers(httpServer);
+    return httpServer;
+}
 
-// Middleware
-app.use(cors({
-    origin: FRONTEND_ORIGIN,
-    credentials: true,
-}));
-app.use(express.json());
-app.use(AVATAR_PUBLIC_PREFIX, express.static(AVATAR_DIR));
+if (require.main === module) {
+    runServer();
+}
 
-// Base Route
-app.get('/api', (req, res) => {
-    res.json({ message: 'EZQuizz API is running!' });
-});
-
-// Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/contact', contactRoutes);
-app.use('/api/notifications', notificationRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/join', joinRoutes);
-app.use('/api/student-dashboard', studentDashboardRoutes);
-app.use('/api/teacher', teacherRoutes);
-app.use('/api/payments', paymentRoutes);
-
-// Error Handler (MUST be after all routes)
-app.use(errorHandler);
-
-app.listen(PORT, () => {
-    console.log(`🚀 Server is running on http://localhost:${PORT}`);
-});
+module.exports = {
+    runServer,
+    startServer,
+};

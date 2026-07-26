@@ -1,6 +1,5 @@
 const path = require('path');
-
-const SERVER_ROOT = path.resolve(__dirname, '..', '..');
+const { SERVER_ROOT } = require('./env');
 const UPLOADS_PUBLIC_PREFIX = '/uploads';
 
 function resolveUploadsRoot(configuredPath = process.env.UPLOADS_DIR) {

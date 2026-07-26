@@ -1,4 +1,7 @@
-const db = require('../db');
+const db = require('../../infrastructure/database/pool');
+
+// getDashboard move nguyên văn từ controllers/adminController.js (ARCH-019 —
+// file cũ đã xóa sau khi users tách ở ARCH-018).
 
 function toNumber(value) {
     return Number(value || 0);

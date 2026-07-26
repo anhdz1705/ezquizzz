@@ -1,5 +1,5 @@
 const express = require('express');
-const adminController = require('../../../controllers/adminController');
+const dashboardsAdminController = require('../../modules/dashboards/admin.controller');
 const categoriesAdminController = require('../../modules/categories/admin.controller');
 const usersAdminController = require('../../modules/users/admin.controller');
 const paymentsAdminController = require('../../modules/payments/admin.controller');
@@ -12,7 +12,7 @@ router.use(protect);
 router.use(restrictTo('admin'));
 
 // Admin Portal
-router.get('/dashboard', adminController.getDashboard);
+router.get('/dashboard', dashboardsAdminController.getDashboard);
 router.get('/users', usersAdminController.getUsers);
 router.patch('/users/:id/status', usersAdminController.updateUserStatus);
 router.get('/categories', categoriesAdminController.getCategories);

@@ -1,0 +1,86 @@
+const {
+    buildSecuritySummary,
+    calculateViolationLevel,
+    getMostCommonViolation,
+} = require('../../shared/antiCheatUtils');
+
+// Mapping dữ liệu an ninh phòng thi — move nguyên văn từ teacherController (ARCH-019).
+
+function mapSecurityAttempt(row) {
+    const counts = {
+        tab_switch_count: row.tab_switch_count,
+        copy_count: row.copy_count,
+        right_click_count: row.right_click_count,
+        fullscreen_exits: row.fullscreen_exits,
+    };
+    const violationLevel = calculateViolationLevel(counts);
+
+    return {
+        attemptId: row.attempt_id,
+        studentId: row.student_id,
+        studentName: row.student_name,
+        studentEmail: row.student_email,
+        score: Number(row.score || 0),
+        correctAnswers: Number(row.correct_answers || 0),
+        totalQuestions: Number(row.total_questions || 0),
+        result: row.result,
+        submittedAt: row.submitted_at,
+        timeSpent: Number(row.time_taken_seconds || 0),
+        tabSwitchCount: Number(row.tab_switch_count || 0),
+        copyCount: Number(row.copy_count || 0),
+        rightClickCount: Number(row.right_click_count || 0),
+        fullscreenExits: Number(row.fullscreen_exits || 0),
+        violationLevel,
+        storedViolationLevel: row.violation_level || 'none',
+        isAutoSubmitted: Boolean(row.is_auto_submitted),
+        securitySummary: buildSecuritySummary(counts, violationLevel),
+    };
+}
+
+function buildSecurityReportSummary(attempts) {
+    const totals = attempts.reduce((acc, attempt) => {
+        acc.tab_switch_count += attempt.tabSwitchCount;
+        acc.copy_count += attempt.copyCount;
+        acc.right_click_count += attempt.rightClickCount;
+        acc.fullscreen_exits += attempt.fullscreenExits;
+        acc[`${attempt.violationLevel}Count`] = (acc[`${attempt.violationLevel}Count`] || 0) + 1;
+        if (attempt.violationLevel !== 'none') acc.attemptsWithViolations += 1;
+        if (attempt.isAutoSubmitted) acc.autoSubmittedCount += 1;
+        return acc;
+    }, {
+        tab_switch_count: 0,
+        copy_count: 0,
+        right_click_count: 0,
+        fullscreen_exits: 0,
+        noneCount: 0,
+        lowCount: 0,
+        mediumCount: 0,
+        highCount: 0,
+        attemptsWithViolations: 0,
+        autoSubmittedCount: 0,
+    });
+
+    return {
+        totalAttempts: attempts.length,
+        attemptsWithViolations: totals.attemptsWithViolations,
+        noneCount: totals.noneCount,
+        lowCount: totals.lowCount,
+        mediumCount: totals.mediumCount,
+        highCount: totals.highCount,
+        autoSubmittedCount: totals.autoSubmittedCount,
+        averageTabSwitches: attempts.length ? Math.round((totals.tab_switch_count / attempts.length) * 10) / 10 : 0,
+        averageCopyEvents: attempts.length ? Math.round((totals.copy_count / attempts.length) * 10) / 10 : 0,
+        mostCommonViolation: getMostCommonViolation(totals),
+        totals: {
+            tabSwitchCount: totals.tab_switch_count,
+            copyCount: totals.copy_count,
+            rightClickCount: totals.right_click_count,
+            fullscreenExits: totals.fullscreen_exits,
+        },
+    };
+}
+
+module.exports = {
+    mapSecurityAttempt,
+    buildSecurityReportSummary,
+};

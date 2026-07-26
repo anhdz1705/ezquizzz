@@ -5,6 +5,7 @@ const joinController = require('../../modules/quizzes/join.controller');
 const usersStudentController = require('../../modules/users/student.controller');
 const dashboardsStudentController = require('../../modules/dashboards/student.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
+const { joinLookupLimiter } = require('../middleware/rateLimiters');
 
 const router = express.Router();
 
@@ -16,7 +17,7 @@ router.use(restrictTo('student'));
 router.get('/summary', dashboardsStudentController.getSummary);
 router.get('/quizzes', dashboardsStudentController.getQuizzes);
 router.get('/history', dashboardsStudentController.getHistory);
-router.post('/join/lookup', joinController.lookupJoinCode);
+router.post('/join/lookup', joinLookupLimiter, joinController.lookupJoinCode);
 router.post('/join', joinController.joinByCode);
 router.get('/my-quizzes', dashboardsStudentController.getMyQuizzes);
 router.get('/practice-quizzes', dashboardsStudentController.getPracticeQuizzes);

@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 import { toast } from 'react-toastify';
 import { BarChart3, GraduationCap, Lightbulb, LibraryBig, Rocket, Sparkles, Trophy, Users } from 'lucide-react';
 

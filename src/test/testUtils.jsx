@@ -9,7 +9,7 @@ import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { vi } from 'vitest';
-import { AuthProvider } from '../contexts/AuthContext';
+import { AuthProvider } from '@/features/auth';
 
 const USERS = {
     student: { id: 9101, name: 'Học viên Smoke', email: 'student.smoke@test.local', role: 'student' },

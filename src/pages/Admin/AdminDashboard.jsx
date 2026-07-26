@@ -36,7 +36,7 @@ import {
     X,
     XCircle,
 } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '../../services/apiConfig';
 import * as adminApi from '../../services/adminService';
 import './AdminPortal.css';

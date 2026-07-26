@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import * as authService from '../services/authService';
+import * as authService from '../api/authApi';
 
 const AuthContext = createContext(null);
 const REFRESH_INTERVAL_MS = 12 * 60 * 1000;

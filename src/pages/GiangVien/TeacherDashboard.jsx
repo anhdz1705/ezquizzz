@@ -4,7 +4,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Building2, Check, ClipboardList, Clock3, Copy, CreditCard, Crown, Download, Edit3, Eye, FileSpreadsheet, Globe2, Link2, Loader2, Power, RotateCcw, Search, Send, Share2, ShieldAlert, Sparkles, Star, Target, Trash2, TrendingUp, UploadCloud, Users, X, Zap } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '../../services/apiConfig';
 import * as api from '../../services/teacherService';
 import TeacherQuizWizard from './TeacherQuizWizard';

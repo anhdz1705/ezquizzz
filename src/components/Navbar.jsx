@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronDown, Coins, Crown, ListOrdered, LogOut, Settings, Shuffle, Timer, UserRound, Users } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '../services/apiConfig';
 import {
     getNotifications,

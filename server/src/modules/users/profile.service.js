@@ -1,5 +1,5 @@
 const db = require('../../infrastructure/database/pool');
-const authSessionService = require('../../../services/authSessionService');
+const authSessionService = require('../auth/session.service');
 
 /**
  * Users/profile service — SQL chuyển NGUYÊN VĂN từ teacherController và

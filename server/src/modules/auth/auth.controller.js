@@ -1,12 +1,10 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const https = require('https');
-const db = require('../db');
-const { sendResetEmail, sendEmailVerificationEmail } = require('../mailer');
-const { OAuth2Client } = require('google-auth-library');
-const authSessionService = require('../services/authSessionService');
+const db = require('../../infrastructure/database/pool');
+const { sendResetEmail, sendEmailVerificationEmail } = require('../../infrastructure/email/mailer');
+const authSessionService = require('./session.service');
+const { getGooglePayload, isVerifiedGoogleEmail } = require('./googleIdentity');
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
 const LOGIN_ROLES = new Set(['student', 'teacher', 'admin']);
 const REFRESH_COOKIE_NAME = 'ezquizz_refresh';
@@ -26,10 +24,6 @@ function normalizeRole(role) {
 
 function isValidEmail(email) {
     return email.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-function isVerifiedGoogleEmail(payload) {
-    return payload?.email_verified === true || payload?.email_verified === 'true';
 }
 
 function createEmailVerificationToken() {
@@ -120,43 +114,6 @@ async function respondWithSession(req, res, user, options = {}) {
         ...(options.message ? { message: options.message } : {}),
         token: session.accessToken,
         user: formatAuthUser(user, options.userExtras),
-    });
-}
-
-async function getGooglePayload(credential) {
-    if (!credential || typeof credential !== 'string') {
-        throw new Error('Google credential is missing');
-    }
-
-    if (credential.split('.').length === 3) {
-        const ticket = await client.verifyIdToken({
-            idToken: credential,
-            audience: process.env.GOOGLE_CLIENT_ID,
-        });
-        return ticket.getPayload();
-    }
-
-    return new Promise((resolve, reject) => {
-        const request = https.request('https://www.googleapis.com/oauth2/v3/userinfo', {
-            headers: { Authorization: `Bearer ${credential}` },
-        }, (response) => {
-            let data = '';
-            response.on('data', (chunk) => { data += chunk; });
-            response.on('end', () => {
-                if (response.statusCode !== 200) {
-                    reject(new Error('Google token is invalid'));
-                    return;
-                }
-
-                try {
-                    resolve(JSON.parse(data));
-                } catch {
-                    reject(new Error('Google profile is invalid'));
-                }
-            });
-        });
-        request.on('error', reject);
-        request.end();
     });
 }
 

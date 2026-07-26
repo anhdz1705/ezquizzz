@@ -23,6 +23,7 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'zalopayCallback.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'aiGeneration.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'googleIdentity.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'authHardening.test.js'),
     // Chạy CUỐI: file này cố ý làm cạn hạn mức joinLookup, nên phải đứng sau
     // mọi test khác để không ảnh hưởng chúng.
     path.join(SERVER_ROOT, 'test', 'integration', 'rateLimit.test.js'),

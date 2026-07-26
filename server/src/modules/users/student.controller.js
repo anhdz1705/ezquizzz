@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { writeAvatarFile } = require('../../infrastructure/storage/avatarStorage');
 const profileService = require('./profile.service');
+const { validatePassword } = require('../../shared/passwordPolicy');
 
 // HTTP shell hồ sơ Học viên — flow, status code và message tiếng Việt giữ
 // nguyên văn từ studentDashboardController cũ. Multipart parser là BIẾN THỂ
@@ -159,8 +160,10 @@ exports.updatePassword = async (req, res, next) => {
         const studentId = await getStudentId(req);
         const { currentPassword, newPassword } = req.body;
 
-        if (!newPassword || newPassword.length < 8) {
-            return res.status(400).json({ message: 'Mat khau moi phai co it nhat 8 ky tu.' });
+        // SEC-001: dùng chung policy với đăng ký/đặt lại mật khẩu.
+        const passwordCheck = validatePassword(newPassword);
+        if (!passwordCheck.valid) {
+            return res.status(400).json({ message: passwordCheck.message });
         }
 
         await profileService.changeStudentPassword(studentId, { currentPassword, newPassword });

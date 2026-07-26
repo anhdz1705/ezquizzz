@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { writeAvatarFile } = require('../../infrastructure/storage/avatarStorage');
 const profileService = require('./profile.service');
+const { MESSAGES, passwordSchema } = require('../../shared/passwordPolicy');
 
 // HTTP shell hồ sơ Giảng viên — flow, status code và message tiếng Việt giữ
 // nguyên văn từ teacherController cũ. Multipart parser là BIẾN THỂ TEACHER
@@ -29,9 +30,13 @@ const teacherProfileSchema = Joi.object({
         'string.max': 'Giới thiệu không được vượt quá 500 ký tự.',
     }),
     password: Joi.string().allow('', null),
-    newPassword: Joi.string().min(8).max(72).allow('', null).messages({
-        'string.min': 'Mật khẩu mới cần tối thiểu 8 ký tự.',
-        'string.max': 'Mật khẩu mới không được vượt quá 72 ký tự.',
+    // SEC-001: dùng chung policy với đăng ký/đặt lại mật khẩu. Vẫn cho phép
+    // rỗng/null vì đây là form hồ sơ, đổi mật khẩu là tùy chọn.
+    newPassword: Joi.alternatives().try(
+        Joi.string().valid('').allow(null),
+        passwordSchema
+    ).messages({
+        'alternatives.match': MESSAGES.min,
     }),
 }).unknown(false);
 

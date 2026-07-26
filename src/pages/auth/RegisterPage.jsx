@@ -3,6 +3,7 @@ import { useGoogleLogin } from '@react-oauth/google';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { passwordField } from '@/shared/validation/passwordPolicy';
 import { toast } from 'react-toastify';
 import { BarChart3, GraduationCap, Lightbulb, LibraryBig, Rocket, Sparkles, Trophy, Users } from 'lucide-react';
 
@@ -78,10 +79,7 @@ export default function RegisterPage({ role = 'student' }) {
                 'string.empty': 'Vui lòng nhập email',
                 'string.email': 'Email không hợp lệ'
             }),
-            password: Joi.string().min(6).required().messages({
-                'string.empty': 'Vui lòng nhập mật khẩu',
-                'string.min': 'Mật khẩu phải có ít nhất 6 ký tự'
-            })
+            password: passwordField
         });
 
         const { error: validationError } = schema.validate({ name, email, password });

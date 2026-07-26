@@ -1,8 +1,8 @@
 const express = require('express');
-const paymentController = require('../../../controllers/paymentController');
+const webhookController = require('../../modules/payments/webhook.controller');
 
 const router = express.Router();
 
-router.post('/zalopay/callback', paymentController.handleZaloPayCallback);
+router.post('/zalopay/callback', webhookController.handleZaloPayCallback);
 
 module.exports = router;

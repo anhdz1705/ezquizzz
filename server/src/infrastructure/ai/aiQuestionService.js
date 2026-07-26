@@ -1,4 +1,4 @@
-const { compactText, validateGeneratedQuestions } = require('../utils/aiQuestionValidator');
+const { compactText, validateGeneratedQuestions } = require('./aiQuestionValidator');
 
 const DEFAULT_MAX_COUNT = 50;
 const DEFAULT_MAX_CONTENT_LENGTH = 8000;

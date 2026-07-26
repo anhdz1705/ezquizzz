@@ -1,0 +1,362 @@
+const crypto = require('crypto');
+
+// Repository DUY NHẤT của codebase (quyết định D1, ADR-0001): engine snapshot
+// bất biến của attempt — move nguyên văn từ studentDashboardController (ARCH-022).
+// Mọi hàm nhận `connection` làm tham số đầu để chạy trong transaction của caller.
+
+function shuffleRows(rows = []) {
+    const shuffled = [...rows];
+    for (let index = shuffled.length - 1; index > 0; index -= 1) {
+        const swapIndex = crypto.randomInt(index + 1);
+        [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+    }
+    return shuffled;
+}
+
+async function loadSnapshotQuestions(connection, attemptId) {
+    const [rows] = await connection.query(
+        `SELECT aqs.id,
+                aqs.original_question_id AS originalQuestionId,
+                aqs.question_text AS content,
+                aqs.question_type AS questionType,
+                aqs.difficulty,
+                aqs.explanation,
+                aqs.points,
+                aqs.display_order AS questionOrder
+         FROM attempt_question_snapshots aqs
+         WHERE aqs.attempt_id = ?
+         ORDER BY aqs.display_order ASC`,
+        [attemptId]
+    );
+
+    return rows;
+}
+
+async function loadSnapshotOptionMap(connection, attemptId) {
+    const [rows] = await connection.query(
+        `SELECT id, attempt_question_snapshot_id, original_option_id, is_correct
+         FROM attempt_option_snapshots
+         WHERE attempt_id = ?`,
+        [attemptId]
+    );
+
+    const optionMap = new Map();
+    for (const row of rows) {
+        const questionId = Number(row.attempt_question_snapshot_id);
+        const optionId = Number(row.id);
+        if (!optionMap.has(questionId)) optionMap.set(questionId, new Map());
+        optionMap.get(questionId).set(optionId, {
+            id: optionId,
+            originalOptionId: Number(row.original_option_id),
+            isCorrect: !!row.is_correct,
+        });
+    }
+
+    return optionMap;
+}
+
+async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiCheatEnabled) {
+    await connection.query(
+        `INSERT INTO attempt_config_snapshots (
+            attempt_id, quiz_title, quiz_type, access_type, community_status,
+            duration_minutes, passing_score, show_result_after, show_explanation,
+            close_at, shuffle_questions, shuffle_options, scoring_policy,
+            anti_cheat_enabled, max_tab_switches, fullscreen_mode,
+            owner_user_id, snapshot_source
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'equal_weight_percent', ?, ?, ?, ?, 'captured_at_start')`,
+        [
+            attemptId,
+            quiz.title,
+            quiz.quiz_type || 'exam',
+            quiz.access_type || 'private',
+            quiz.community_status || 'none',
+            Number(quiz.duration || 0),
+            Number(quiz.passing_score || 60),
+            quiz.show_result_after || 'immediately',
+            quiz.show_explanation === undefined || quiz.show_explanation === null
+                ? 1
+                : (quiz.show_explanation ? 1 : 0),
+            quiz.close_at || null,
+            quiz.shuffle_questions ? 1 : 0,
+            quiz.shuffle_options ? 1 : 0,
+            antiCheatEnabled ? 1 : 0,
+            Number(quiz.max_tab_switches || 5),
+            quiz.fullscreen_mode ? 1 : 0,
+            quiz.created_by || null,
+        ]
+    );
+}
+
+async function createAttemptQuestionSnapshot(connection, attemptId, quizId, options = {}) {
+    const [sourceRows] = await connection.query(
+        `SELECT q.id AS originalQuestionId, q.content AS questionText,
+                q.difficulty, q.explanation, qq.score AS points,
+                qq.order_number AS sourceOrder
+         FROM quiz_questions qq
+         JOIN questions q ON q.id = qq.question_id
+         WHERE qq.quiz_id = ?
+         ORDER BY qq.order_number ASC, qq.id ASC`,
+        [quizId]
+    );
+
+    const orderedRows = (options.shuffleQuestions ? shuffleRows(sourceRows) : sourceRows)
+        .map((row, index) => ({
+            ...row,
+            questionOrder: index + 1,
+        }));
+
+    if (!orderedRows.length) return [];
+
+    await connection.query(
+        `INSERT IGNORE INTO attempt_question_snapshots
+            (attempt_id, question_id, original_question_id, question_text,
+             question_type, difficulty, explanation, points,
+             question_order, display_order)
+         VALUES ?`,
+        [orderedRows.map((row) => [
+            attemptId,
+            row.originalQuestionId,
+            row.originalQuestionId,
+            row.questionText,
+            'single_choice',
+            row.difficulty || 'medium',
+            row.explanation || null,
+            Number(row.points || 1),
+            row.questionOrder,
+            row.questionOrder,
+        ])]
+    );
+
+    const persistedQuestions = await loadSnapshotQuestions(connection, attemptId);
+    const snapshotsByOriginalId = new Map(
+        persistedQuestions.map((question) => [Number(question.originalQuestionId), question])
+    );
+    const questionIds = orderedRows.map((row) => row.originalQuestionId);
+    const [optionRows] = await connection.query(
+        `SELECT question_id, id AS option_id, option_text, is_correct, sort_order
+         FROM question_options
+         WHERE question_id IN (?)
+         ORDER BY question_id ASC, sort_order ASC, id ASC`,
+        [questionIds]
+    );
+
+    if (optionRows.length) {
+        const optionsByQuestion = new Map();
+        for (const option of optionRows) {
+            const questionId = Number(option.question_id);
+            if (!optionsByQuestion.has(questionId)) optionsByQuestion.set(questionId, []);
+            optionsByQuestion.get(questionId).push(option);
+        }
+
+        const orderedOptions = [];
+        for (const question of orderedRows) {
+            const questionSnapshot = snapshotsByOriginalId.get(Number(question.originalQuestionId));
+            const sourceOptions = optionsByQuestion.get(Number(question.originalQuestionId)) || [];
+            const displayedOptions = options.shuffleOptions ? shuffleRows(sourceOptions) : sourceOptions;
+            displayedOptions.forEach((option, index) => {
+                orderedOptions.push({
+                    ...option,
+                    attemptQuestionSnapshotId: questionSnapshot.id,
+                    optionOrder: index + 1,
+                });
+            });
+        }
+
+        await connection.query(
+            `INSERT IGNORE INTO attempt_option_snapshots
+                (attempt_id, question_id, option_id, attempt_question_snapshot_id,
+                 original_question_id, original_option_id, option_text,
+                 is_correct, option_order, display_order)
+             VALUES ?`,
+            [orderedOptions.map((row) => [
+                attemptId,
+                row.question_id,
+                row.option_id,
+                row.attemptQuestionSnapshotId,
+                row.question_id,
+                row.option_id,
+                row.option_text,
+                row.is_correct ? 1 : 0,
+                row.optionOrder,
+                row.optionOrder,
+            ])]
+        );
+    }
+
+    return persistedQuestions;
+}
+
+async function ensureAttemptQuestionSnapshot(connection, attempt, options = {}) {
+    let questions = await loadSnapshotQuestions(connection, attempt.id);
+
+    if (!questions.length && options.createFromQuiz) {
+        questions = await createAttemptQuestionSnapshot(
+            connection,
+            attempt.id,
+            attempt.quiz_id,
+            {
+                shuffleQuestions: !!options.shuffleQuestions,
+                shuffleOptions: !!options.shuffleOptions,
+            }
+        );
+    }
+
+    return questions;
+}
+
+async function attachPlayableOptions(connection, attemptId, questions = []) {
+    if (!questions.length) return questions;
+
+    const [optionRows] = await connection.query(
+        `SELECT aos.attempt_question_snapshot_id, aos.id,
+                aos.original_option_id AS originalOptionId,
+                aos.option_text
+         FROM attempt_option_snapshots aos
+         WHERE aos.attempt_id = ?
+         ORDER BY aos.display_order ASC`,
+        [attemptId]
+    );
+
+    const optionsByQuestion = new Map();
+    for (const option of optionRows) {
+        const questionId = Number(option.attempt_question_snapshot_id);
+        if (!optionsByQuestion.has(questionId)) optionsByQuestion.set(questionId, []);
+        optionsByQuestion.get(questionId).push({
+            id: option.id,
+            originalOptionId: Number(option.originalOptionId),
+            option_text: option.option_text,
+        });
+    }
+
+    return questions.map((question) => ({
+        ...question,
+        options: optionsByQuestion.get(Number(question.id)) || [],
+    }));
+}
+
+async function attachReviewOptions(connection, attemptId, questions = []) {
+    if (!questions.length) return questions;
+
+    const [optionRows] = await connection.query(
+        `SELECT aos.attempt_question_snapshot_id, aos.id,
+                aos.original_option_id AS originalOptionId,
+                aos.option_text, aos.is_correct
+         FROM attempt_option_snapshots aos
+         WHERE aos.attempt_id = ?
+         ORDER BY aos.display_order ASC`,
+        [attemptId]
+    );
+
+    const optionsByQuestion = new Map();
+    for (const option of optionRows) {
+        const questionId = Number(option.attempt_question_snapshot_id);
+        if (!optionsByQuestion.has(questionId)) optionsByQuestion.set(questionId, []);
+        optionsByQuestion.get(questionId).push({
+            id: option.id,
+            originalOptionId: Number(option.originalOptionId),
+            option_text: option.option_text,
+            is_correct: !!option.is_correct,
+        });
+    }
+
+    return questions.map((question) => ({
+        ...question,
+        options: optionsByQuestion.get(Number(question.id)) || [],
+    }));
+}
+
+async function loadInProgressAttemptSnapshot(connection, studentId, quizId) {
+    const [rows] = await connection.query(
+        `SELECT a.id, a.quiz_id, a.user_id, a.started_at, a.quiz_version,
+                a.status, a.total_questions,
+                acs.quiz_title AS quizTitle,
+                acs.quiz_type,
+                acs.access_type,
+                acs.community_status,
+                acs.duration_minutes AS duration,
+                acs.passing_score,
+                acs.show_result_after,
+                acs.show_explanation,
+                acs.close_at,
+                acs.shuffle_questions,
+                acs.shuffle_options,
+                acs.scoring_policy,
+                acs.anti_cheat_enabled,
+                acs.max_tab_switches,
+                acs.fullscreen_mode,
+                acs.owner_user_id AS created_by,
+                acs.snapshot_source,
+                GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
+                CASE
+                    WHEN acs.duration_minutes > 0
+                     AND NOW() >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                    THEN 1 ELSE 0
+                END AS duration_expired,
+                CASE
+                    WHEN acs.close_at IS NOT NULL AND NOW() > acs.close_at
+                    THEN 1 ELSE 0
+                END AS quiz_closed
+         FROM quiz_attempts a
+         JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
+         WHERE a.user_id = ? AND a.quiz_id = ? AND a.status = 'in_progress'
+         ORDER BY a.started_at DESC, a.id DESC
+         LIMIT 1
+         FOR UPDATE`,
+        [studentId, quizId]
+    );
+
+    return rows[0] || null;
+}
+
+async function loadPlayableAttemptPayload(connection, attempt) {
+    let questions = await loadSnapshotQuestions(connection, attempt.id);
+    questions = await attachPlayableOptions(connection, attempt.id, questions);
+
+    const [savedAnswers] = await connection.query(
+        `SELECT attempt_question_snapshot_id AS questionId,
+                selected_option_snapshot_id AS selectedOptionId,
+                is_flagged AS isFlagged
+         FROM attempt_answers
+         WHERE attempt_id = ?`,
+        [attempt.id]
+    );
+    const elapsedSeconds = getAttemptElapsedSeconds(attempt);
+
+    return {
+        success: true,
+        attemptId: attempt.id,
+        quizVersion: Number(attempt.quiz_version || 1),
+        duration: Number(attempt.duration || 0),
+        remainingSeconds: Math.max((Number(attempt.duration || 0) * 60) - elapsedSeconds, 0),
+        security: {
+            antiCheatEnabled: !!attempt.anti_cheat_enabled,
+            maxTabSwitches: Number(attempt.max_tab_switches || 5),
+            fullscreenMode: !!attempt.fullscreen_mode,
+        },
+        questions,
+        savedAnswers: savedAnswers.map((answer) => ({
+            questionId: Number(answer.questionId),
+            selectedOptionId: answer.selectedOptionId ? Number(answer.selectedOptionId) : null,
+            isFlagged: !!answer.isFlagged,
+        })),
+    };
+}
+
+// Thời gian đã trôi của attempt — đặt tại repo vì loadPlayableAttemptPayload cần,
+// service import lại (tránh require vòng).
+function getAttemptElapsedSeconds(attempt = {}) {
+    return Math.max(0, Number(attempt.elapsed_seconds ?? attempt.elapsedSeconds ?? 0));
+}
+
+module.exports = {
+    loadSnapshotQuestions,
+    loadSnapshotOptionMap,
+    createAttemptConfigSnapshot,
+    createAttemptQuestionSnapshot,
+    ensureAttemptQuestionSnapshot,
+    attachPlayableOptions,
+    attachReviewOptions,
+    loadInProgressAttemptSnapshot,
+    loadPlayableAttemptPayload,
+    getAttemptElapsedSeconds,
+};

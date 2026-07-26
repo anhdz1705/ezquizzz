@@ -24,6 +24,7 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'aiGeneration.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'googleIdentity.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authHardening.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'envValidation.test.js'),
     // Chạy CUỐI: file này cố ý làm cạn hạn mức joinLookup, nên phải đứng sau
     // mọi test khác để không ảnh hưởng chúng.
     path.join(SERVER_ROOT, 'test', 'integration', 'rateLimit.test.js'),
@@ -53,10 +54,15 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         TEST_DB_USER: config.user,
         TEST_DB_PASSWORD: config.password,
         TEST_DB_NAME: config.database,
-        JWT_SECRET: process.env.TEST_JWT_SECRET || 'ezquizz_integration_test_secret',
+        // Tối thiểu 32 ký tự để qua validateEnv (SEC-001). Đây là giá trị dùng
+        // cho test cục bộ, không phải bí mật thật.
+        JWT_SECRET: process.env.TEST_JWT_SECRET || 'ezquizz_integration_test_secret_local',
         TEST_EMAIL_VERIFICATION_TOKEN: process.env.TEST_EMAIL_VERIFICATION_TOKEN
             || 'ezquizz_integration_email_verification_token',
         TEST_API_BASE_URL: `http://127.0.0.1:${port}`,
+        // Trước đây dựa vào giá trị mặc định trong app.js; validateEnv (SEC-001)
+        // nay yêu cầu khai báo tường minh.
+        FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
         UPLOADS_DIR: uploadsDirectory,
         SHUTDOWN_TIMEOUT_MS: '3000',
         // Key giả cố định cho test HMAC callback ZaloPay (không phải key thật).

@@ -72,7 +72,7 @@ cd server && npm run db:migrate:status  # xem trạng thái ledger
 - Branch: `feature/...`, `bugfix/...`, `refactor/...` từ `develop`; Conventional Commits
   (xem `docs/GIT_WORKFLOW.md`). PR vào `develop`, merge commit (không squash).
 - File mới: cảnh báo từ 300 dòng, trên 500 phải có lý do. ESLint baseline hiện tại:
-  0 error / 14 warning — KHÔNG được thêm warning mới.
+  0 error / 13 warning — KHÔNG được thêm warning mới.
 - Authorization là trách nhiệm backend (`docs/authorization-matrix.md`); guard FE
   chỉ là UX.
 - Tiến độ chuỗi refactor + PR nào đang mở: hỏi người dùng hoặc xem `git log`.

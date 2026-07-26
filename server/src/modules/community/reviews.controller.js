@@ -1,4 +1,4 @@
-const communityReviewService = require('../services/communityReviewService');
+const communityReviewService = require('./reviews.service');
 
 exports.getReviews = async (req, res, next) => {
     try {

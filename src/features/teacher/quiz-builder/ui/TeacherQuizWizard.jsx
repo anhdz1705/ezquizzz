@@ -20,7 +20,7 @@ import {
     X,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import * as api from '../../services/teacherService';
+import * as api from '@/services/teacherService';
 
 const steps = [
     { title: 'Thông tin đề', icon: FileText },

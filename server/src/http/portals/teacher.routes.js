@@ -1,9 +1,9 @@
 const express = require('express');
-const teacherController = require('../controllers/teacherController');
-const communityContributionController = require('../controllers/communityContributionController');
-const paymentController = require('../controllers/paymentController');
-const teacherBillingController = require('../controllers/teacherBillingController');
-const { protect, restrictTo } = require('../middlewares/authMiddleware');
+const teacherController = require('../../../controllers/teacherController');
+const communityContributionController = require('../../../controllers/communityContributionController');
+const paymentController = require('../../../controllers/paymentController');
+const teacherBillingController = require('../../../controllers/teacherBillingController');
+const { protect, restrictTo } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 

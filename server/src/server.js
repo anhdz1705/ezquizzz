@@ -1,7 +1,7 @@
 require('./config/env');
 
 const { createApp } = require('./app');
-const db = require('../db');
+const db = require('./infrastructure/database/pool');
 
 const DEFAULT_PORT = 5000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 15000;

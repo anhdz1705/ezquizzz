@@ -1,7 +1,7 @@
 const express = require('express');
-const studentDashboardController = require('../controllers/studentDashboardController');
-const communityReviewController = require('../controllers/communityReviewController');
-const { protect, restrictTo } = require('../middlewares/authMiddleware');
+const studentDashboardController = require('../../../controllers/studentDashboardController');
+const communityReviewController = require('../../../controllers/communityReviewController');
+const { protect, restrictTo } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 

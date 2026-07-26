@@ -1,0 +1,138 @@
+const Joi = require('joi');
+const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
+const subscriptionService = require('../subscriptions/subscriptions.service');
+const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
+const { logAIQuestionGeneration } = require('./aiGeneration.service');
+
+// Sinh câu hỏi bằng AI (Gemini + fallback cục bộ trong infrastructure/ai) —
+// move nguyên văn từ controllers/teacherController.js (ARCH-021).
+
+const aiGenerateRequestSchema = Joi.object({
+    categoryId: Joi.number().integer().positive().required().messages({
+        'number.base': 'Vui lòng chọn danh mục.',
+        'any.required': 'Vui lòng chọn danh mục.',
+    }),
+    topic: Joi.string().trim().max(255).allow('', null),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    questionCount: Joi.number().integer().min(1).max(aiQuestionService.getMaxQuestionCount()).default(5).messages({
+        'number.min': 'Số câu hỏi tối thiểu là 1.',
+        'number.max': `Số câu hỏi tối đa là ${aiQuestionService.getMaxQuestionCount()}.`,
+    }),
+    content: Joi.string().trim().min(80).max(aiQuestionService.getMaxContentLength()).required().messages({
+        'string.empty': 'Vui lòng nhập nội dung tài liệu.',
+        'string.min': 'Nội dung bài học quá ngắn. Vui lòng cung cấp thêm thông tin để AI tạo câu hỏi chất lượng hơn.',
+        'string.max': `Nội dung tài liệu không được vượt quá ${aiQuestionService.getMaxContentLength()} ký tự.`,
+        'any.required': 'Vui lòng nhập nội dung tài liệu.',
+    }),
+});
+
+function normalizeAIQuestionPayload(body = {}) {
+    return {
+        categoryId: body.categoryId ?? body.category_id,
+        topic: body.topic || '',
+        difficulty: body.difficulty || 'medium',
+        questionCount: body.questionCount ?? body.count ?? 5,
+        content: body.content ?? body.sourceText ?? '',
+    };
+}
+
+function sendAiCreditError(res, error) {
+    return res.status(error.statusCode || 403).json({
+        success: false,
+        code: error.code || 'AI_CREDIT_LIMIT_EXCEEDED',
+        message: error.message,
+        subscription: error.subscription,
+        limitType: error.limitType,
+    });
+}
+
+exports.generateQuestionsWithAI = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const normalizedPayload = normalizeAIQuestionPayload(req.body || {});
+        const { value, error } = aiGenerateRequestSchema.validate(normalizedPayload, { abortEarly: false, stripUnknown: true });
+        if (error) {
+            return res.status(400).json({ message: error.details[0].message });
+        }
+
+        if (!await ensureTeacherCanUseCategory(teacherId, value.categoryId)) {
+            return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
+        }
+
+        const creditAvailability = await subscriptionService.checkAiCreditAvailability(teacherId, value.questionCount);
+        const result = await aiQuestionService.generateQuestionsWithAI({
+            ...value,
+            teacherId,
+        });
+        const generationLogId = await logAIQuestionGeneration({
+            teacherId,
+            categoryId: value.categoryId,
+            topic: value.topic,
+            difficulty: value.difficulty,
+            questionCount: value.questionCount,
+            provider: result.provider,
+            model: result.model,
+            inputLength: value.content.length,
+            generatedCount: result.questions.length,
+            status: result.status,
+            errorMessage: result.internalError,
+        });
+        const drafts = result.questions;
+        let subscription = creditAvailability.subscription;
+        let creditUsage = {
+            used: 0,
+            remaining: subscription.remainingCredits,
+        };
+
+        if (drafts.length > 0) {
+            const consumed = await subscriptionService.consumeAiCredits(teacherId, drafts.length, {
+                reason: 'AI question generation',
+                referenceType: 'ai_question_generation',
+                referenceId: generationLogId,
+                metadata: {
+                    requestedCount: value.questionCount,
+                    generatedCount: drafts.length,
+                    provider: result.provider,
+                    model: result.model,
+                    categoryId: value.categoryId,
+                },
+            });
+            subscription = await subscriptionService.getTeacherSubscription(teacherId);
+            creditUsage = {
+                used: consumed.used,
+                remaining: consumed.remaining,
+            };
+        }
+
+        res.json({
+            success: true,
+            message: result.warning || `Đã sinh ${drafts.length} câu hỏi nháp.`,
+            provider: result.provider,
+            warning: result.warning,
+            questions: drafts,
+            data: drafts,
+            creditUsage,
+            subscription: {
+                planCode: subscription.planCode,
+                planName: subscription.planName,
+                remainingCredits: subscription.remainingCredits,
+                usedCredits: subscription.usedCredits,
+                aiCreditsPerMonth: subscription.aiCreditsPerMonth,
+                maxAiQuestionsPerRequest: subscription.maxAiQuestionsPerRequest,
+                periodStart: subscription.periodStart,
+                periodEnd: subscription.periodEnd,
+            },
+            meta: {
+                requestedCount: value.questionCount,
+                generatedCount: drafts.length,
+                model: result.model,
+                creditUsage,
+            },
+        });
+    } catch (error) {
+        if (error.code === 'AI_CREDIT_LIMIT_EXCEEDED') {
+            return sendAiCreditError(res, error);
+        }
+        next(error);
+    }
+};

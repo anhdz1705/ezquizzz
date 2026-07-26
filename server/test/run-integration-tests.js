@@ -20,6 +20,8 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'billingSmoke.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'contactNotifications.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'communityContribution.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'zalopayCallback.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'aiGeneration.test.js'),
 ];
 
 function getTestPort() {
@@ -52,6 +54,11 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         TEST_API_BASE_URL: `http://127.0.0.1:${port}`,
         UPLOADS_DIR: uploadsDirectory,
         SHUTDOWN_TIMEOUT_MS: '3000',
+        // Key giả cố định cho test HMAC callback ZaloPay (không phải key thật).
+        ZALOPAY_KEY2: process.env.TEST_ZALOPAY_KEY2 || 'ezquizz_integration_zalopay_key2',
+        // Test không được gọi AI provider thật — ép đường fallback cục bộ.
+        AI_PROVIDER: 'local',
+        GEMINI_API_KEY: '',
     };
 }
 

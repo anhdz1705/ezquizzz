@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const http = require('http');
 const https = require('https');
-const db = require('../db');
+const db = require('../database/pool');
 
 const DEFAULT_CREATE_ENDPOINT = 'https://sb-openapi.zalopay.vn/v2/create';
 const DEFAULT_QUERY_ENDPOINT = 'https://sb-openapi.zalopay.vn/v2/query';

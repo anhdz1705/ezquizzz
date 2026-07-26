@@ -12,7 +12,7 @@ import {
     Target,
     XCircle,
 } from 'lucide-react';
-import { reviewAttempt } from '../../services/studentDashboardService';
+import { reviewAttempt } from '@/features/student/quiz-attempt/api/attemptApi';
 import './StudentQuizExperience.css';
 
 const filters = [

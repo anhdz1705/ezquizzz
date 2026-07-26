@@ -404,19 +404,6 @@ exports.getDashboardStats = async (req, res, next) => {
 };
 
 // ─── Teacher Subscription / AI Credits ─────────────────────────
-exports.getMySubscription = async (req, res, next) => {
-    try {
-        const subscription = await subscriptionService.getTeacherSubscription(req.user.id);
-        res.json({ success: true, subscription });
-    } catch (error) { next(error); }
-};
-
-exports.getSubscriptionPlans = async (req, res, next) => {
-    try {
-        const plans = await subscriptionService.getSubscriptionPlans();
-        res.json({ success: true, plans, data: plans });
-    } catch (error) { next(error); }
-};
 
 exports.generateQuestionsWithAI = async (req, res, next) => {
     try {

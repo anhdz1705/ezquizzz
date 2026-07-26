@@ -1,5 +1,5 @@
 const db = require('../../infrastructure/database/pool');
-const subscriptionPolicy = require('../../../services/subscriptionPolicy');
+const subscriptionPolicy = require('../subscriptions/policy');
 const aiQuestionService = require('../../../services/aiQuestionService');
 const { validateGeneratedQuestions } = require('../../infrastructure/ai/aiQuestionValidator');
 const { invalidateQuestionApprovals } = require('../community/approval.service');

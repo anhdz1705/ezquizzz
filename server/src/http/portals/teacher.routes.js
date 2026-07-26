@@ -5,7 +5,8 @@ const questionsController = require('../../modules/questions/questions.controlle
 const quizzesTeacherController = require('../../modules/quizzes/teacher.controller');
 const communityContributionController = require('../../../controllers/communityContributionController');
 const paymentController = require('../../../controllers/paymentController');
-const teacherBillingController = require('../../../controllers/teacherBillingController');
+const subscriptionsTeacherController = require('../../modules/subscriptions/teacher.controller');
+const billingController = require('../../modules/subscriptions/billing.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 
 const router = express.Router();
@@ -17,14 +18,14 @@ router.get('/dashboard', teacherController.getDashboardStats);
 router.get('/categories', categoriesTeacherController.getCategories);
 router.post('/categories', categoriesTeacherController.createCategory);
 router.post('/ai/generate-questions', teacherController.generateQuestionsWithAI);
-router.get('/subscription/me', teacherController.getMySubscription);
-router.get('/subscription/plans', teacherController.getSubscriptionPlans);
+router.get('/subscription/me', subscriptionsTeacherController.getMySubscription);
+router.get('/subscription/plans', subscriptionsTeacherController.getSubscriptionPlans);
 router.post('/subscription/payments/zalopay/create', paymentController.createZaloPaySubscriptionPayment);
 router.get('/subscription/payments/:orderId', paymentController.getTeacherPaymentStatus);
 router.get('/subscription/payments', paymentController.getTeacherPaymentHistory);
-router.get('/billing/overview', teacherBillingController.getBillingOverview);
-router.get('/billing/payments', teacherBillingController.getPaymentHistory);
-router.get('/billing/credits', teacherBillingController.getCreditHistory);
+router.get('/billing/overview', billingController.getBillingOverview);
+router.get('/billing/payments', billingController.getPaymentHistory);
+router.get('/billing/credits', billingController.getCreditHistory);
 
 router.get('/questions', questionsController.getQuestions);
 router.get('/questions/:id', questionsController.getQuestion);

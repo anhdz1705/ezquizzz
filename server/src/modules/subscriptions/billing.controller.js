@@ -1,5 +1,7 @@
-const db = require('../db');
-const subscriptionService = require('../services/subscriptionService');
+const billingService = require('./billing.service');
+
+// HTTP shell — parse/validate filter + map response; message tiếng Việt và
+// shape response giữ nguyên văn từ teacherBillingController cũ.
 
 const PAYMENT_STATUSES = new Set(['pending', 'success', 'failed', 'cancelled']);
 const CREDIT_TYPES = new Set(['grant', 'consume', 'refund', 'adjustment']);
@@ -69,7 +71,7 @@ function parseDate(value, endOfDay = false) {
     return date;
 }
 
-function addDateFilters(conditions, params, query, columnName) {
+function parseDateRange(query) {
     const fromDate = parseDate(query.fromDate, false);
     const toDate = parseDate(query.toDate, true);
     if (fromDate && toDate && fromDate > toDate) {
@@ -77,14 +79,7 @@ function addDateFilters(conditions, params, query, columnName) {
         error.statusCode = 400;
         throw error;
     }
-    if (fromDate) {
-        conditions.push(`${columnName} >= ?`);
-        params.push(fromDate);
-    }
-    if (toDate) {
-        conditions.push(`${columnName} <= ?`);
-        params.push(toDate);
-    }
+    return { fromDate, toDate };
 }
 
 function getOptionalEnum(value, allowedValues, label) {
@@ -142,43 +137,8 @@ function mapCreditTransaction(row = {}) {
 exports.getBillingOverview = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        await subscriptionService.ensureTeacherHasSubscription(teacherId);
+        const { subscriptionRow: row, paymentRow: payment } = await billingService.getOverviewRows(teacherId);
 
-        const [[subscriptionRows], [paymentRows]] = await Promise.all([
-            db.query(
-                `SELECT us.status AS subscription_status,
-                        us.started_at,
-                        us.expires_at,
-                        p.code AS plan_code,
-                        p.name AS plan_name,
-                        p.price_monthly,
-                        b.monthly_quota,
-                        b.bonus_credits,
-                        b.remaining_credits,
-                        b.used_credits,
-                        b.period_start,
-                        b.period_end
-                 FROM user_subscriptions us
-                 JOIN subscription_plans p ON p.id = us.plan_id
-                 LEFT JOIN ai_credit_balances b ON b.user_id = us.user_id
-                 WHERE us.user_id = ?
-                 LIMIT 1`,
-                [teacherId]
-            ),
-            db.query(
-                `SELECT
-                    COALESCE(SUM(CASE WHEN status = 'success' THEN amount ELSE 0 END), 0) AS total_paid,
-                    COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0) AS success_payments,
-                    COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_payments,
-                    COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS failed_payments
-                 FROM payment_transactions
-                 WHERE user_id = ?`,
-                [teacherId]
-            ),
-        ]);
-
-        const row = subscriptionRows[0] || {};
-        const payment = paymentRows[0] || {};
         const monthlyQuota = toNumber(row.monthly_quota);
         const remainingCredits = toNumber(row.remaining_credits);
         const usedCredits = row.used_credits === null || row.used_credits === undefined
@@ -223,53 +183,15 @@ exports.getPaymentHistory = async (req, res, next) => {
         const status = getOptionalEnum(req.query.status, PAYMENT_STATUSES, 'Trạng thái thanh toán');
         const provider = getProviderFilter(req.query.provider);
         const { page, limit, offset } = parsePagination(req.query);
-        const conditions = ['pt.user_id = ?'];
-        const params = [teacherId];
+        const { fromDate, toDate } = parseDateRange(req.query);
 
-        if (status) {
-            conditions.push('pt.status = ?');
-            params.push(status);
-        }
-        if (provider) {
-            conditions.push('pt.provider = ?');
-            params.push(provider);
-        }
-        addDateFilters(conditions, params, req.query, 'pt.created_at');
+        const { rows, total } = await billingService.listPaymentHistory(teacherId, {
+            status, provider, fromDate, toDate, limit, offset,
+        });
 
-        const whereSql = `WHERE ${conditions.join(' AND ')}`;
-        const [countRows, paymentRows] = await Promise.all([
-            db.query(
-                `SELECT COUNT(*) AS total
-                 FROM payment_transactions pt
-                 JOIN subscription_plans p ON p.id = pt.plan_id
-                 ${whereSql}`,
-                params
-            ),
-            db.query(
-                `SELECT pt.id,
-                        pt.order_id,
-                        pt.provider,
-                        pt.amount,
-                        pt.currency,
-                        pt.status,
-                        pt.provider_transaction_id,
-                        pt.paid_at,
-                        pt.created_at,
-                        p.code AS plan_code,
-                        p.name AS plan_name
-                 FROM payment_transactions pt
-                 JOIN subscription_plans p ON p.id = pt.plan_id
-                 ${whereSql}
-                 ORDER BY pt.created_at DESC
-                 LIMIT ? OFFSET ?`,
-                [...params, limit, offset]
-            ),
-        ]);
-
-        const total = toNumber(countRows[0][0]?.total);
         res.json({
             success: true,
-            payments: paymentRows[0].map(mapPayment),
+            payments: rows.map(mapPayment),
             pagination: {
                 page,
                 limit,
@@ -287,45 +209,15 @@ exports.getCreditHistory = async (req, res, next) => {
         const teacherId = req.user.id;
         const type = getOptionalEnum(req.query.type, CREDIT_TYPES, 'Loại giao dịch AI Credits');
         const { page, limit, offset } = parsePagination(req.query);
-        const conditions = ['tx.user_id = ?'];
-        const params = [teacherId];
+        const { fromDate, toDate } = parseDateRange(req.query);
 
-        if (type) {
-            conditions.push('tx.type = ?');
-            params.push(type);
-        }
-        addDateFilters(conditions, params, req.query, 'tx.created_at');
+        const { rows, total } = await billingService.listCreditHistory(teacherId, {
+            type, fromDate, toDate, limit, offset,
+        });
 
-        const whereSql = `WHERE ${conditions.join(' AND ')}`;
-        const [countRows, creditRows] = await Promise.all([
-            db.query(
-                `SELECT COUNT(*) AS total
-                 FROM ai_credit_transactions tx
-                 ${whereSql}`,
-                params
-            ),
-            db.query(
-                `SELECT tx.id,
-                        tx.type,
-                        tx.amount,
-                        tx.balance_after,
-                        tx.reason,
-                        tx.reference_type,
-                        tx.reference_id,
-                        tx.metadata,
-                        tx.created_at
-                 FROM ai_credit_transactions tx
-                 ${whereSql}
-                 ORDER BY tx.created_at DESC, tx.id DESC
-                 LIMIT ? OFFSET ?`,
-                [...params, limit, offset]
-            ),
-        ]);
-
-        const total = toNumber(countRows[0][0]?.total);
         res.json({
             success: true,
-            credits: creditRows[0].map(mapCreditTransaction),
+            credits: rows.map(mapCreditTransaction),
             pagination: {
                 page,
                 limit,

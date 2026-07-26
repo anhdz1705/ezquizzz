@@ -21,17 +21,18 @@ import EmailVerificationPage from '@/pages/auth/EmailVerificationPage';
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/auth/ResetPasswordPage';
 // Học viên
-import DashboardPage from '@/pages/HocVien/DashboardPage';
 import QuizPlayPage from '@/pages/HocVien/QuizPlayPage';
 import ResultPage from '@/pages/HocVien/ResultPage';
 import ReviewPage from '@/pages/HocVien/ReviewPage';
 import ProfilePage from '@/pages/HocVien/ProfilePage';
 import JoinQuizPage from '@/pages/HocVien/JoinQuizPage';
-// Admin
-import AdminDashboard from '@/pages/Admin/AdminDashboard';
 
+// Ba dashboard đều lazy — đồng nhất chiến lược code-split theo role
+// (trước đây chỉ teacher lazy; AdminDashboard kéo cả recharts vào initial bundle).
 const TeacherDashboard = lazy(() => import('@/pages/GiangVien/TeacherDashboard'));
 const TeacherPaymentResult = lazy(() => import('@/pages/GiangVien/TeacherPaymentResult'));
+const AdminDashboard = lazy(() => import('@/pages/Admin/AdminDashboard'));
+const DashboardPage = lazy(() => import('@/pages/HocVien/DashboardPage'));
 
 function RouteLoader() {
   return <AppLoadingScreen />;
@@ -67,7 +68,7 @@ export function AppRoutes() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* Học viên */}
-      <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+      <Route path="/dashboard" element={<ProtectedRoute><Suspense fallback={<RouteLoader />}><DashboardPage /></Suspense></ProtectedRoute>} />
       <Route path="/quiz/:id" element={<ProtectedRoute><Navigate to="/dashboard?tab=quizzes" replace /></ProtectedRoute>} />
       <Route path="/quiz/:id/play" element={<ProtectedRoute><QuizPlayPage /></ProtectedRoute>} />
       <Route path="/quiz/:id/result" element={<ProtectedRoute><ResultPage /></ProtectedRoute>} />
@@ -79,7 +80,7 @@ export function AppRoutes() {
       <Route path="/teacher/payment/result" element={<TeacherRoute><Suspense fallback={<RouteLoader />}><TeacherPaymentResult /></Suspense></TeacherRoute>} />
 
       {/* Admin */}
-      <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+      <Route path="/admin/dashboard" element={<AdminRoute><Suspense fallback={<RouteLoader />}><AdminDashboard /></Suspense></AdminRoute>} />
 
       {/* Catch-all */}
       <Route path="*" element={<NotFoundRedirect />} />

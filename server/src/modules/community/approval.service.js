@@ -11,14 +11,14 @@ const db = require('../../infrastructure/database/pool');
 async function invalidateQuizApproval(quizId, connection = db) {
     const [result] = await connection.query(
         `UPDATE quizzes
-         SET community_status = 'pending',
+         SET community_status = 'rejected',
              access_type = 'private',
              join_enabled = FALSE,
-             community_admin_note = NULL,
+             community_admin_note = 'Nội dung đã thay đổi sau khi gửi duyệt. Vui lòng gửi lại bản mới.',
              community_reviewed_at = NULL,
              community_reviewed_by = NULL,
-             community_submitted_at = CURRENT_TIMESTAMP
-         WHERE id = ? AND community_status = 'approved'`,
+             community_submission_version = NULL
+         WHERE id = ? AND community_status IN ('pending', 'approved')`,
         [quizId]
     );
     return result.affectedRows > 0;
@@ -28,16 +28,16 @@ async function invalidateQuestionApprovals(questionId, teacherId, connection = d
     const [result] = await connection.query(
         `UPDATE quizzes q
          JOIN quiz_questions qq ON qq.quiz_id = q.id
-         SET q.community_status = 'pending',
+         SET q.community_status = 'rejected',
              q.access_type = 'private',
              q.join_enabled = FALSE,
-             q.community_admin_note = NULL,
+             q.community_admin_note = 'Câu hỏi đã thay đổi sau khi gửi duyệt. Vui lòng gửi lại bản mới.',
              q.community_reviewed_at = NULL,
              q.community_reviewed_by = NULL,
-             q.community_submitted_at = CURRENT_TIMESTAMP
+             q.community_submission_version = NULL
          WHERE qq.question_id = ?
            AND q.created_by = ?
-           AND q.community_status = 'approved'`,
+           AND q.community_status IN ('pending', 'approved')`,
         [questionId, teacherId]
     );
     return result.affectedRows;

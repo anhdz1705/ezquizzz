@@ -236,7 +236,7 @@ exports.startQuiz = async (req, res, next) => {
             `SELECT q.id, q.title, q.status, q.duration, q.passing_score,
                     q.question_count, q.join_code,
                     q.join_enabled, q.access_type, q.quiz_type, q.community_status,
-                    q.community_version, q.created_by,
+                    q.community_version, q.content_version, q.created_by,
                     qs.open_at, qs.close_at, qs.max_attempts,
                     qs.shuffle_questions, qs.shuffle_options,
                     qs.show_result_after, qs.show_explanation,
@@ -291,7 +291,7 @@ exports.startQuiz = async (req, res, next) => {
             return res.status(403).json({ message: 'Ban can tham gia bai kiem tra bang ma/link truoc khi bat dau.' });
         }
 
-        const quizVersion = Number(quiz.community_version || 1);
+        const quizVersion = Number(quiz.content_version || quiz.community_version || 1);
         existingAttempt = await loadInProgressAttemptSnapshot(connection, studentId, quizId);
         if (
             existingAttempt

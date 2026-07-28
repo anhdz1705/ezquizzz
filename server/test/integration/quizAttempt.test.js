@@ -710,7 +710,6 @@ test('deleting source quiz questions and options does not break resume submit or
     );
     assert.equal(firstSave.status, 200, JSON.stringify(firstSave.body));
 
-    await pool.query('DELETE FROM quizzes WHERE id = ?', [fixture.quizId]);
     await pool.query(
         'DELETE FROM questions WHERE id IN (?)',
         [fixture.questions.map((question) => question.questionId)]

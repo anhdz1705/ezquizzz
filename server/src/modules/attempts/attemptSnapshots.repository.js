@@ -101,6 +101,7 @@ async function createAttemptQuestionSnapshot(connection, attemptId, quizId, opti
          FROM quiz_questions qq
          JOIN questions q ON q.id = qq.question_id
          WHERE qq.quiz_id = ?
+           AND q.status = 'active'
          ORDER BY qq.order_number ASC, qq.id ASC`,
         [quizId]
     );

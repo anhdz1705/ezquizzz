@@ -72,10 +72,15 @@ export default function QuestionBankPanel({
         } catch (e) { toast.error(e.message); }
     };
 
-    const handleDelete = async (id) => {
-        if (!window.confirm('Bạn có chắc muốn xóa câu hỏi này?')) return;
+    const handleDelete = async (question) => {
+        const publishedQuizCount = Number(question.publishedQuizCount || 0);
+        const warning = publishedQuizCount > 0
+            ? `Câu hỏi đang được dùng trong ${publishedQuizCount} bài thi đã xuất bản. `
+                + 'Xóa sẽ ngừng đưa câu này vào các lượt làm mới, nhưng không làm thay đổi lượt thi đã bắt đầu. Tiếp tục?'
+            : 'Bạn có chắc muốn xóa câu hỏi này?';
+        if (!window.confirm(warning)) return;
         try {
-            await api.deleteQuestion(id);
+            await api.deleteQuestion(question.id);
             toast.success('Đã xóa câu hỏi.');
             loadQuestions(pagination.page);
         } catch (e) { toast.error(e.message); }
@@ -312,7 +317,7 @@ export default function QuestionBankPanel({
                                                 <Copy size={13} />
                                                 {cloningId === q.id ? 'Đang nhân bản...' : 'Nhân bản'}
                                             </button>
-                                            <button className="is-danger" onClick={() => handleDelete(q.id)}>Xóa</button>
+                                            <button className="is-danger" onClick={() => handleDelete(q)}>Xóa</button>
                                         </div>
                                     </td>
                                 </tr>

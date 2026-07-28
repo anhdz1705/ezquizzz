@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
 const subscriptionService = require('../subscriptions/subscriptions.service');
+const creditReservations = require('../subscriptions/creditReservations.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
 const { logAIQuestionGeneration } = require('./aiGeneration.service');
 
@@ -47,8 +48,10 @@ function sendAiCreditError(res, error) {
 }
 
 exports.generateQuestionsWithAI = async (req, res, next) => {
+    let reservation = null;
+    let teacherId = null;
     try {
-        const teacherId = req.user.id;
+        teacherId = req.user.id;
         const normalizedPayload = normalizeAIQuestionPayload(req.body || {});
         const { value, error } = aiGenerateRequestSchema.validate(normalizedPayload, { abortEarly: false, stripUnknown: true });
         if (error) {
@@ -60,6 +63,13 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
         }
 
         const creditAvailability = await subscriptionService.checkAiCreditAvailability(teacherId, value.questionCount);
+        reservation = await creditReservations.reserveAiCredits(teacherId, value.questionCount, {
+            referenceType: 'ai_question_generation',
+            metadata: {
+                requestedCount: value.questionCount,
+                categoryId: value.categoryId,
+            },
+        });
         const result = await aiQuestionService.generateQuestionsWithAI({
             ...value,
             teacherId,
@@ -92,7 +102,11 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
         const isRealAiResult = result.status === 'success' && result.provider !== 'local-draft';
 
         if (drafts.length > 0 && isRealAiResult) {
-            const consumed = await subscriptionService.consumeAiCredits(teacherId, drafts.length, {
+            const consumed = await creditReservations.settleAiCreditReservation(
+                teacherId,
+                reservation.reservationToken,
+                drafts.length,
+                {
                 reason: 'AI question generation',
                 referenceType: 'ai_question_generation',
                 referenceId: generationLogId,
@@ -103,12 +117,33 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
                     model: result.model,
                     categoryId: value.categoryId,
                 },
-            });
+                }
+            );
+            reservation = null;
             subscription = await subscriptionService.getTeacherSubscription(teacherId);
             creditUsage = {
                 used: consumed.used,
                 remaining: consumed.remaining,
             };
+        } else {
+            await creditReservations.refundAiCreditReservation(
+                teacherId,
+                reservation.reservationToken,
+                {
+                    referenceType: 'ai_question_generation',
+                    referenceId: generationLogId,
+                    metadata: {
+                        requestedCount: value.questionCount,
+                        generatedCount: drafts.length,
+                        provider: result.provider,
+                        model: result.model,
+                        reason: 'provider_fallback_or_empty_result',
+                    },
+                }
+            );
+            reservation = null;
+            subscription = await subscriptionService.getTeacherSubscription(teacherId);
+            creditUsage.remaining = subscription.remainingCredits;
         }
 
         const fallbackNotice = drafts.length > 0
@@ -149,6 +184,17 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             },
         });
     } catch (error) {
+        if (reservation?.reservationToken && teacherId) {
+            try {
+                await creditReservations.refundAiCreditReservation(
+                    teacherId,
+                    reservation.reservationToken,
+                    { metadata: { reason: 'generation_failed' } }
+                );
+            } catch (refundError) {
+                error.creditRefundError = refundError.message;
+            }
+        }
         if (error.code === 'AI_CREDIT_LIMIT_EXCEEDED') {
             return sendAiCreditError(res, error);
         }

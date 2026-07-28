@@ -13,6 +13,10 @@ export default function ReportPanel() {
     const [loading, setLoading] = useState(true);
     const [selectedQuiz, setSelectedQuiz] = useState(null);
     const [attempts, setAttempts] = useState([]);
+    const [attemptVersions, setAttemptVersions] = useState([]);
+    const [attemptPagination, setAttemptPagination] = useState({
+        page: 1, limit: 50, total: 0, totalPages: 1,
+    });
     const [loadingAttempts, setLoadingAttempts] = useState(false);
     const [questionStats, setQuestionStats] = useState([]);
     const [loadingQuestionStats, setLoadingQuestionStats] = useState(false);
@@ -56,17 +60,26 @@ export default function ReportPanel() {
             .finally(() => setLoadingSecurity(false));
     };
 
-    const loadAttempts = (quizId) => {
+    const loadAttempts = (quizId, page = 1, loadRelated = true) => {
         setLoadingAttempts(true);
-        setLoadingQuestionStats(true);
-        setReportView('results');
-        setSecurityFilter('all');
-        setSecurityKeyword('');
-        setSecurityDetail(null);
-        api.getQuizAttempts(quizId)
-            .then(res => setAttempts(res.data))
+        if (loadRelated) {
+            setLoadingQuestionStats(true);
+            setReportView('results');
+            setSecurityFilter('all');
+            setSecurityKeyword('');
+            setSecurityDetail(null);
+        }
+        api.getQuizAttempts(quizId, { page, limit: attemptPagination.limit })
+            .then(res => {
+                setAttempts(res.data || []);
+                setAttemptVersions(res.versions || []);
+                setAttemptPagination(res.pagination || {
+                    page: 1, limit: 50, total: 0, totalPages: 1,
+                });
+            })
             .catch(e => toast.error(e.message))
             .finally(() => setLoadingAttempts(false));
+        if (!loadRelated) return;
         api.getQuizQuestionStats(quizId)
             .then(res => setQuestionStats(res.data || []))
             .catch(() => setQuestionStats([]))
@@ -109,14 +122,29 @@ export default function ReportPanel() {
     if (loading) return <TeacherState icon={Loader2} title="Đang tải báo cáo..." spinning />;
 
     if (selectedQuiz) {
-        const studentCount = new Set(attempts.map((attempt) => attempt.email)).size;
-        const averageScore = attempts.length
-            ? Math.round((attempts.reduce((sum, attempt) => sum + Number(attempt.score || 0), 0) / attempts.length) * 10) / 10
-            : 0;
-        const passRate = attempts.length
-            ? Math.round((attempts.filter((attempt) => attempt.result === 'passed').length / attempts.length) * 100)
-            : 0;
         const totalAttemptsForQuiz = Number(selectedQuiz.total_attempts || attempts.length || 0);
+        const studentCount = Number(
+            selectedQuiz.unique_students
+            ?? new Set(attempts.map((attempt) => attempt.email)).size
+        );
+        const averageScore = Number(
+            selectedQuiz.average_score
+            ?? (
+                attempts.length
+                    ? Math.round(
+                        (attempts.reduce((sum, attempt) => sum + Number(attempt.score || 0), 0)
+                            / attempts.length) * 10
+                    ) / 10
+                    : 0
+            )
+        );
+        const passRate = totalAttemptsForQuiz
+            ? Math.round(
+                (Number(selectedQuiz.passed_attempts
+                    ?? attempts.filter((attempt) => attempt.result === 'passed').length)
+                    / totalAttemptsForQuiz) * 100
+            )
+            : 0;
         const resultsReleased = selectedQuiz.results_released === true
             || selectedQuiz.results_released === 1
             || selectedQuiz.results_released === '1';
@@ -174,6 +202,20 @@ export default function ReportPanel() {
 
                 {reportView === 'results' ? (
                     <div className="teacher-report-detail">
+                        {attemptVersions.length > 0 && (
+                            <div className="teacher-panel" style={{ marginBottom: 16 }}>
+                                <div className="teacher-panel__head">
+                                    <h3>Lượt làm theo phiên bản đề</h3>
+                                </div>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                    {attemptVersions.map((version) => (
+                                        <span className="teacher-quiz-chip is-private" key={version.version}>
+                                            {version.label} — {version.attemptCount} lượt
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         <div className="qbank-table-container teacher-attempts-table-wrap">
                             {loadingAttempts ? (
                                 <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
@@ -209,6 +251,28 @@ export default function ReportPanel() {
                                         {attempts.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: 20 }}>Chưa có học viên nào nộp bài.</td></tr>}
                                     </tbody>
                                 </table>
+                            )}
+                            {!loadingAttempts && attemptPagination.totalPages > 1 && (
+                                <div className="qbank-pagination">
+                                    <span>
+                                        Đang hiển thị {attempts.length} / {attemptPagination.total} lượt làm
+                                    </span>
+                                    <div>
+                                        <button
+                                            disabled={attemptPagination.page <= 1}
+                                            onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page - 1, false)}
+                                        >
+                                            Trước
+                                        </button>
+                                        <span>{attemptPagination.page} / {attemptPagination.totalPages}</span>
+                                        <button
+                                            disabled={attemptPagination.page >= attemptPagination.totalPages}
+                                            onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page + 1, false)}
+                                        >
+                                            Sau
+                                        </button>
+                                    </div>
+                                </div>
                             )}
                         </div>
 

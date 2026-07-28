@@ -50,6 +50,14 @@ async function call(pathname, token, options = {}) {
 const submitPath = () => `/api/teacher/quizzes/${fixture.quizId}/submit-contribution`;
 const withdrawPath = () => `/api/teacher/quizzes/${fixture.quizId}/withdraw-contribution`;
 
+async function getSubmissionVersion() {
+    const [rows] = await pool.query(
+        'SELECT community_submission_version FROM quizzes WHERE id = ?',
+        [fixture.quizId]
+    );
+    return Number(rows[0].community_submission_version);
+}
+
 test('teacher submits a quiz for community review (route order regression: PUT not swallowed by /quizzes/:id)', async () => {
     const { response, body } = await call(submitPath(), fixture.teacherToken, {
         method: 'PUT',
@@ -70,11 +78,12 @@ test('teacher submits a quiz for community review (route order regression: PUT n
 
 test('approve grants the one-time AI credit reward and publishes the quiz', async () => {
     await call(submitPath(), fixture.teacherToken, { method: 'PUT', body: JSON.stringify({}) });
+    const submissionVersion = await getSubmissionVersion();
 
     const { response, body } = await call(
         `/api/admin/community-contributions/${fixture.quizId}/approve`,
         fixture.adminToken,
-        { method: 'PUT', body: JSON.stringify({ adminNote: 'Nội dung tốt' }) }
+        { method: 'PUT', body: JSON.stringify({ adminNote: 'Nội dung tốt', submissionVersion }) }
     );
     assert.equal(response.status, 200);
     assert.equal(body.success, true);
@@ -103,17 +112,66 @@ test('approve grants the one-time AI credit reward and publishes the quiz', asyn
 
 test('re-approving an already approved quiz is rejected with 409', async () => {
     await call(submitPath(), fixture.teacherToken, { method: 'PUT', body: JSON.stringify({}) });
+    const submissionVersion = await getSubmissionVersion();
     await call(`/api/admin/community-contributions/${fixture.quizId}/approve`, fixture.adminToken, {
-        method: 'PUT', body: JSON.stringify({}),
+        method: 'PUT', body: JSON.stringify({ submissionVersion }),
     });
 
     const { response, body } = await call(
         `/api/admin/community-contributions/${fixture.quizId}/approve`,
         fixture.adminToken,
-        { method: 'PUT', body: JSON.stringify({}) }
+        { method: 'PUT', body: JSON.stringify({ submissionVersion }) }
     );
     assert.equal(response.status, 409);
     assert.equal(body.message, 'Chỉ có thể duyệt quiz đang chờ kiểm duyệt.');
+});
+
+test('admin approval is pinned to the submitted snapshot and rejects a stale review', async () => {
+    await call(submitPath(), fixture.teacherToken, { method: 'PUT', body: JSON.stringify({}) });
+    const oldVersion = await getSubmissionVersion();
+    const detail = await call(
+        `/api/admin/community-contributions/${fixture.quizId}`,
+        fixture.adminToken
+    );
+    assert.equal(detail.response.status, 200);
+    assert.equal(Number(detail.body.data.community_submission_version), oldVersion);
+    const submittedTitle = detail.body.data.title;
+
+    const changedTitle = `${submittedTitle} - revised`;
+    const changed = await call(`/api/teacher/quizzes/${fixture.quizId}`, fixture.teacherToken, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: changedTitle }),
+    });
+    assert.equal(changed.response.status, 200);
+
+    const staleApproval = await call(
+        `/api/admin/community-contributions/${fixture.quizId}/approve`,
+        fixture.adminToken,
+        {
+            method: 'PUT',
+            body: JSON.stringify({ submissionVersion: oldVersion }),
+        }
+    );
+    assert.equal(staleApproval.response.status, 409);
+
+    const [[invalidated]] = await pool.query(
+        `SELECT community_status, community_submission_version
+         FROM quizzes WHERE id = ?`,
+        [fixture.quizId]
+    );
+    assert.equal(invalidated.community_status, 'rejected');
+    assert.equal(invalidated.community_submission_version, null);
+
+    await call(submitPath(), fixture.teacherToken, { method: 'PUT', body: JSON.stringify({}) });
+    const newVersion = await getSubmissionVersion();
+    assert.ok(newVersion > oldVersion);
+
+    const refreshed = await call(
+        `/api/admin/community-contributions/${fixture.quizId}`,
+        fixture.adminToken
+    );
+    assert.equal(refreshed.body.data.title, changedTitle);
+    assert.equal(Number(refreshed.body.data.community_submission_version), newVersion);
 });
 
 test('reject requires a reason and notifies the teacher verbatim', async () => {

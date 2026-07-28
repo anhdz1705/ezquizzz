@@ -92,6 +92,15 @@ test('AI generation falls back to the local draft generator WITHOUT consuming cr
     );
     assert.equal(creditRows.length, 0, 'không ghi giao dịch trừ credits nào');
 
+    const [reservationRows] = await pool.query(
+        `SELECT status FROM ai_credit_reservations
+         WHERE user_id = ?
+         ORDER BY id DESC
+         LIMIT 1`,
+        [fixture.teacherId]
+    );
+    assert.equal(reservationRows[0]?.status, 'refunded', 'fallback phải hoàn giữ chỗ credits');
+
     // Số dư phải nguyên vẹn so với hạn mức của gói.
     const [balanceRows] = await pool.query(
         'SELECT remaining_credits, used_credits FROM ai_credit_balances WHERE user_id = ? LIMIT 1',

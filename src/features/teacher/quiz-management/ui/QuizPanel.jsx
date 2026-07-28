@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, ClipboardList, Clock3, Edit3, Loader2, Share2, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, ClipboardList, Clock3, Edit3, Loader2, Share2, Trash2, X } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWizard';
@@ -40,11 +40,20 @@ export default function QuizPanel() {
 
     useEffect(() => { loadData(1); }, []); // eslint-disable-line
 
-    const handleDelete = async (id) => {
-        if (!window.confirm('Bạn có chắc muốn xóa bài thi này? Mọi kết quả của học viên sẽ bị mất.')) return;
+    const handleDelete = async (quiz) => {
+        const hasAttempts = Number(quiz.attemptCount || 0) > 0;
+        const message = hasAttempts
+            ? 'Bài thi đã có lượt làm nên dữ liệu kết quả phải được giữ lại. Bạn có muốn lưu trữ bài thi này?'
+            : 'Bạn có chắc muốn xóa vĩnh viễn bài thi chưa có lượt làm này?';
+        if (!window.confirm(message)) return;
         try {
-            await api.deleteQuiz(id);
-            toast.success('Đã xóa bài thi.');
+            if (hasAttempts) {
+                await api.updateQuiz(quiz.id, { status: 'archived' });
+                toast.success('Đã lưu trữ bài thi và giữ nguyên lịch sử làm bài.');
+            } else {
+                await api.deleteQuiz(quiz.id);
+                toast.success('Đã xóa bài thi.');
+            }
             loadData(pagination.page);
         } catch (e) { toast.error(e.message); }
     };
@@ -134,9 +143,9 @@ export default function QuizPanel() {
                                                     <Edit3 size={14} />
                                                     Sửa
                                                 </button>
-                                                <button className="quiz-action is-danger" onClick={() => handleDelete(q.id)}>
-                                                    <Trash2 size={14} />
-                                                    Xóa
+                                                <button className="quiz-action is-danger" onClick={() => handleDelete(q)}>
+                                                    {Number(q.attemptCount || 0) > 0 ? <Archive size={14} /> : <Trash2 size={14} />}
+                                                    {Number(q.attemptCount || 0) > 0 ? 'Lưu trữ' : 'Xóa'}
                                                 </button>
                                             </div>
                                         </td>

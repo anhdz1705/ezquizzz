@@ -1,6 +1,7 @@
 const db = require('../../infrastructure/database/pool');
 const subscriptionPolicy = require('../subscriptions/policy');
 const { invalidateQuizApproval } = require('../community/approval.service');
+const { incrementQuizContentVersions } = require('./versioning.service');
 const {
     safeNotifyStudents,
     safeCreateNotifications,
@@ -56,7 +57,12 @@ async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
     const [rows] = await connection.query(
         `SELECT q.id, q.title, q.status, q.join_code, q.join_enabled,
                 q.join_expires_at, q.join_max_uses, q.access_type, q.quiz_type,
-                q.community_status,
+                q.community_status, q.content_version,
+                (SELECT COUNT(*) FROM quiz_attempts qa
+                 WHERE qa.quiz_id = q.id) AS attempt_count,
+                (SELECT COUNT(*) FROM quiz_attempts qa
+                 WHERE qa.quiz_id = q.id
+                   AND qa.status = 'in_progress') AS in_progress_attempts,
                 (SELECT COUNT(*) FROM quiz_participants qp
                  WHERE qp.quiz_id = q.id
                    AND qp.joined_by IN ('code', 'link')) AS join_use_count
@@ -77,8 +83,10 @@ async function listQuizzes(teacherId, { limit, offset }) {
                    q.question_count, q.duration, q.passing_score, q.status, q.created_at,
                     q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
                     q.community_status, q.community_submission_note, q.community_admin_note,
-                    q.community_submitted_at, q.community_reviewed_at,
-                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts
+                    q.community_submitted_at, q.community_reviewed_at, q.content_version,
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts,
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attemptCount,
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS inProgressAttempts
             FROM quizzes q
             JOIN quiz_categories c ON c.id = q.category_id
             WHERE q.created_by = ?
@@ -91,7 +99,17 @@ async function listQuizzes(teacherId, { limit, offset }) {
 }
 
 async function getQuizDetail(teacherId, quizId) {
-    const [qRows] = await db.query(`SELECT q.*, c.name AS categoryName FROM quizzes q JOIN quiz_categories c ON c.id = q.category_id WHERE q.id = ? AND q.created_by = ?`, [quizId, teacherId]);
+    const [qRows] = await db.query(
+        `SELECT q.*, c.name AS categoryName,
+                (SELECT COUNT(*)
+                 FROM quiz_attempts qa
+                 WHERE qa.quiz_id = q.id
+                   AND qa.status = 'in_progress') AS inProgressAttempts
+         FROM quizzes q
+         JOIN quiz_categories c ON c.id = q.category_id
+         WHERE q.id = ? AND q.created_by = ?`,
+        [quizId, teacherId]
+    );
     if (!qRows.length) return null;
 
     const [settings] = await db.query(`SELECT * FROM quiz_settings WHERE quiz_id = ?`, [quizId]);
@@ -350,7 +368,38 @@ async function releaseQuizResults(quizId, quizTitle) {
 }
 
 async function deleteQuiz(quizId) {
-    await db.query(`DELETE FROM quizzes WHERE id = ?`, [quizId]);
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [quizRows] = await connection.query(
+            'SELECT id FROM quizzes WHERE id = ? LIMIT 1 FOR UPDATE',
+            [quizId]
+        );
+        if (!quizRows.length) {
+            const error = new Error('Không tìm thấy bài thi.');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const [attemptRows] = await connection.query(
+            'SELECT COUNT(*) AS total FROM quiz_attempts WHERE quiz_id = ?',
+            [quizId]
+        );
+        if (Number(attemptRows[0]?.total || 0) > 0) {
+            const error = new Error('Bài thi đã có lượt làm và không thể xóa vĩnh viễn. Hãy lưu trữ bài thi.');
+            error.statusCode = 409;
+            error.code = 'QUIZ_HAS_ATTEMPTS';
+            throw error;
+        }
+
+        await connection.query('DELETE FROM quizzes WHERE id = ?', [quizId]);
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 }
 
 async function setQuizQuestions(quizId, questionIds) {
@@ -358,6 +407,28 @@ async function setQuizQuestions(quizId, questionIds) {
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
+        await connection.query(
+            'SELECT id FROM quizzes WHERE id = ? LIMIT 1 FOR UPDATE',
+            [quizId]
+        );
+        const [currentRows] = await connection.query(
+            `SELECT question_id
+             FROM quiz_questions
+             WHERE quiz_id = ?
+             ORDER BY order_number ASC, id ASC
+             FOR UPDATE`,
+            [quizId]
+        );
+        const currentIds = currentRows.map((row) => Number(row.question_id));
+        const nextIds = questionIds.map((questionId) => Number(questionId));
+        const changed = currentIds.length !== nextIds.length
+            || currentIds.some((questionId, index) => questionId !== nextIds[index]);
+
+        if (!changed) {
+            await connection.commit();
+            return { changed: false };
+        }
+
         await connection.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [quizId]);
 
         for (let i = 0; i < questionIds.length; i++) {
@@ -365,8 +436,10 @@ async function setQuizQuestions(quizId, questionIds) {
         }
 
         await connection.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionIds.length, quizId]);
+        await incrementQuizContentVersions([quizId], connection);
         await invalidateQuizApproval(quizId, connection);
         await connection.commit();
+        return { changed: true };
     } catch (error) {
         if (connection) await connection.rollback();
         throw error;

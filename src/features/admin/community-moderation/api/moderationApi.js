@@ -12,9 +12,9 @@ export const getAdminCommunityContributions = (params = {}) => req(withQuery('/c
 
 export const getAdminCommunityContribution = (id) => req(`/community-contributions/${id}`);
 
-export const approveAdminCommunityContribution = (id, adminNote = '') => req(`/community-contributions/${id}/approve`, {
+export const approveAdminCommunityContribution = (id, adminNote = '', submissionVersion) => req(`/community-contributions/${id}/approve`, {
     method: 'PUT',
-    body: JSON.stringify({ adminNote }),
+    body: JSON.stringify({ adminNote, submissionVersion }),
 });
 
 export const rejectAdminCommunityContribution = (id, adminNote) => req(`/community-contributions/${id}/reject`, {

@@ -189,7 +189,15 @@ exports.deleteQuiz = async (req, res, next) => {
 
         await quizzesService.deleteQuiz(quizId);
         res.json({ success: true, message: 'Đã xóa bài thi.' });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
+        next(error);
+    }
 };
 
 exports.updateQuizQuestions = async (req, res, next) => {

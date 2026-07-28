@@ -72,6 +72,7 @@ module.exports = Object.freeze([
     'POST /api/student-dashboard/profile/avatar',
     'POST /api/student-dashboard/quiz/:id/start',
     'POST /api/student-dashboard/quiz/:id/submit',
+    'POST /api/student-dashboard/quiz/heartbeat',
     'POST /api/student-dashboard/quiz/save-answer',
     'POST /api/student-dashboard/quiz/security-event',
     'POST /api/teacher/ai/generate-questions',

@@ -21,6 +21,11 @@ function mapJoinCodeResponse(req, quiz) {
         joinEnabled: !!quiz.join_enabled,
         joinExpiresAt: quiz.join_expires_at || null,
         expiresAt: quiz.join_expires_at || null,
+        joinMaxUses: Number(quiz.join_max_uses || 0),
+        joinUseCount: Number(quiz.join_use_count || 0),
+        joinRemainingUses: Number(quiz.join_max_uses || 0) > 0
+            ? Math.max(Number(quiz.join_max_uses) - Number(quiz.join_use_count || 0), 0)
+            : null,
         accessType: quiz.access_type || 'private',
         quizType: quiz.quiz_type || 'exam',
         joinLink: quiz.join_code ? buildJoinLink(req, quiz.join_code) : null,
@@ -73,8 +78,15 @@ exports.enableQuizJoinCode = async (req, res, next) => {
             return res.status(409).json({ message: 'Hãy rút quiz khỏi luồng đóng góp cộng đồng trước khi bật mã tham gia.' });
         }
 
-        const joinCode = quiz.join_code || await generateUniqueJoinCode();
-        await quizzesService.enableJoinCode(teacherId, quizId, joinCode);
+        const rotate = req.body?.rotate === true;
+        const joinCode = !rotate && quiz.join_code
+            ? quiz.join_code
+            : await generateUniqueJoinCode();
+        await quizzesService.enableJoinCode(teacherId, quizId, {
+            joinCode,
+            expiresAt: req.body?.expiresAt ?? null,
+            maxUses: req.body?.maxUses ?? 0,
+        });
 
         const updated = await quizzesService.ensureTeacherOwnsQuiz(teacherId, quizId);
         const payload = mapJoinCodeResponse(req, updated);
@@ -86,7 +98,10 @@ exports.enableQuizJoinCode = async (req, res, next) => {
         });
     } catch (error) {
         if (error.statusCode) {
-            return res.status(error.statusCode).json({ message: error.message });
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
         }
         next(error);
     }

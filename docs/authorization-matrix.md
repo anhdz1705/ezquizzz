@@ -86,6 +86,7 @@ Every route below first runs `protect` and `restrictTo('student')`.
 | POST | `/api/student-dashboard/quiz/:id/start` | Current participant, attempt limit, availability, and quiz state |
 | POST | `/api/student-dashboard/quiz/:id/submit` | Attempt ID, quiz ID, and current `user_id` must match |
 | POST | `/api/student-dashboard/quiz/save-answer` | Attempt must belong to current student and be `in_progress` |
+| POST | `/api/student-dashboard/quiz/heartbeat` | Attempt must belong to current student, be `in_progress`, and carry its device token |
 | POST | `/api/student-dashboard/quiz/security-event` | Attempt must belong to current student and be `in_progress` |
 | GET | `/api/student-dashboard/quiz/review/:attemptId` | Submitted attempt must belong to current student |
 

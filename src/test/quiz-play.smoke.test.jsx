@@ -1,11 +1,14 @@
 import { test, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppRoutes } from '../App';
 import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
 
 const START_QUIZ_RESPONSE = {
     attemptId: 101,
+    deviceToken: '00000000-0000-4000-8000-000000000101',
+    serverNow: new Date().toISOString(),
+    deadlineAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
     duration: 10,
     remainingSeconds: 600,
     savedAnswers: [],
@@ -32,7 +35,7 @@ const START_QUIZ_RESPONSE = {
 
 test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việt và chọn được đáp án', async () => {
     seedAuth('student');
-    renderWithProviders(<AppRoutes />, {
+    const { fetchMock } = renderWithProviders(<AppRoutes />, {
         route: '/quiz/7/play',
         routes: [
             ...DEFAULT_API_ROUTES,
@@ -50,6 +53,12 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
     const option = screen.getByText('Hà Nội').closest('button');
     await user.click(option);
     expect(option).toHaveClass('is-selected');
+    await waitFor(() => {
+        const saveCalls = fetchMock.mock.calls.filter(([url]) => (
+            String(url).includes('/api/student-dashboard/quiz/save-answer')
+        ));
+        expect(saveCalls).toHaveLength(1);
+    });
 
     // Điều hướng sang câu tiếp theo hoạt động.
     await user.click(screen.getByRole('button', { name: /Tiếp theo/ }));

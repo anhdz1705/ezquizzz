@@ -124,7 +124,7 @@ http/portals/*.routes.js → modules/<domain>/*.controller.js → *.service.js �
 npm run verify          # lint (0 error, không thêm warning) + test FE + build + test BE
 ```
 
-- [ ] Không đổi URL/payload/response của endpoint có sẵn (manifest 92 route không đổi
+- [ ] Không đổi URL/payload/response của endpoint có sẵn (manifest 93 route không đổi
       trừ khi PR chủ đích thêm endpoint — khi đó cập nhật manifest + authorization-matrix).
 - [ ] Chuỗi tiếng Việt mới gõ đúng UTF-8 có dấu; không phát sinh ký tự � mới.
 - [ ] File mới < 300 dòng (hoặc ghi lý do trong PR); file legacy không tăng dòng.

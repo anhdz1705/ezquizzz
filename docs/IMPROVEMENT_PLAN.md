@@ -14,7 +14,7 @@
 ## 1. Bối cảnh
 
 Chuỗi tái cấu trúc ARCH-003→025 đã hoàn tất: frontend feature-first, backend
-modular monolith, ranh giới tầng khóa bằng ESLint, 92 route đóng băng bằng contract
+modular monolith, ranh giới tầng khóa bằng ESLint, 93 route đóng băng bằng contract
 test, vòng đời bài làm có snapshot bất biến. **Cấu trúc đã tốt — không cần refactor thêm.**
 
 Việc còn lại là nội dung bên trong cấu trúc đó. Khảo sát toàn bộ 6 mảng nghiệp vụ
@@ -38,7 +38,7 @@ nguyên (1 instance Node + 1 MySQL), không mở rộng vượt nhu cầu đồ 
 
 | Ràng buộc | Ảnh hưởng tới kế hoạch |
 |---|---|
-| 92 route đóng băng trong `server/test/contracts/apiRouteManifest.js` | Endpoint mới **phải** cập nhật manifest có chủ đích trong cùng PR |
+| 93 route đóng băng trong `server/test/contracts/apiRouteManifest.js` | Endpoint mới **phải** cập nhật manifest có chủ đích trong cùng PR |
 | `serverBootstrap.test.js` snapshot thứ tự mount/middleware | Thêm helmet/rate-limit **sẽ** làm test này đỏ → cập nhật snapshot có chủ đích, đây là điểm review quan trọng nhất của đợt SEC |
 | Thứ tự route teacher portal là hành vi | Không chèn route mới vào giữa nhóm `/quizzes/...` |
 | `database_schema.sql` có `DROP DATABASE` dòng 6 | Thay đổi schema đi qua migration mới + `manifest.js`; không sửa file schema |

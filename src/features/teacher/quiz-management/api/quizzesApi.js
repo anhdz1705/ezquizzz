@@ -20,7 +20,10 @@ export const updateQuiz = (id, data) => req(`${API}/quizzes/${id}`, { method: 'P
 export const deleteQuiz = (id) => req(`${API}/quizzes/${id}`, { method: 'DELETE' });
 export const updateQuizQuestions = (id, questionIds) => req(`${API}/quizzes/${id}/questions`, { method: 'PUT', body: JSON.stringify({ questionIds }) });
 export const getQuizJoinCode = (id) => req(`${API}/quizzes/${id}/join-code`);
-export const enableQuizJoinCode = (id) => req(`${API}/quizzes/${id}/join-code`, { method: 'POST' });
+export const enableQuizJoinCode = (id, data = {}) => req(`${API}/quizzes/${id}/join-code`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+});
 export const disableQuizJoinCode = (id) => req(`${API}/quizzes/${id}/join-code/disable`, { method: 'PUT' });
 export const releaseQuizResults = (id) => req(`${API}/quizzes/${id}/release-results`, { method: 'PUT' });
 export const submitCommunityContribution = (id, submissionNote = '') => req(`${API}/quizzes/${id}/submit-contribution`, {

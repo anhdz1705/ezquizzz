@@ -5,6 +5,7 @@ const {
     safeNotifyStudents,
     safeCreateNotifications,
 } = require('../notifications/notifications.service');
+const { normalizeViolationAction } = require('../../shared/antiCheatUtils');
 
 /**
  * Quizzes module service — business rule + SQL chuyển NGUYÊN VĂN từ
@@ -21,12 +22,46 @@ function normalizeResultVisibility(value, showExplanation = true) {
     return showExplanation ? 'immediately' : 'never';
 }
 
+function normalizeOptionalDate(value, fieldName) {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return null;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        const error = new Error(`${fieldName} không hợp lệ.`);
+        error.statusCode = 400;
+        throw error;
+    }
+    return date;
+}
+
+function validateSchedule(openAt, closeAt) {
+    if (openAt && closeAt && openAt.getTime() >= closeAt.getTime()) {
+        const error = new Error('Thời gian đóng bài phải sau thời gian mở bài.');
+        error.statusCode = 400;
+        throw error;
+    }
+}
+
+function normalizeJoinMaxUses(value) {
+    const numericValue = Number(value || 0);
+    if (!Number.isInteger(numericValue) || numericValue < 0 || numericValue > 100000) {
+        const error = new Error('Giới hạn lượt dùng mã phải từ 0 đến 100000.');
+        error.statusCode = 400;
+        throw error;
+    }
+    return numericValue;
+}
+
 async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
     const [rows] = await connection.query(
-        `SELECT id, title, status, join_code, join_enabled, join_expires_at, access_type, quiz_type,
-                community_status
-         FROM quizzes
-         WHERE id = ? AND created_by = ?
+        `SELECT q.id, q.title, q.status, q.join_code, q.join_enabled,
+                q.join_expires_at, q.join_max_uses, q.access_type, q.quiz_type,
+                q.community_status,
+                (SELECT COUNT(*) FROM quiz_participants qp
+                 WHERE qp.quiz_id = q.id
+                   AND qp.joined_by IN ('code', 'link')) AS join_use_count
+         FROM quizzes q
+         WHERE q.id = ? AND q.created_by = ?
          LIMIT 1`,
         [quizId, teacherId]
     );
@@ -71,12 +106,28 @@ async function getQuizDetail(teacherId, quizId) {
     return { ...qRows[0], settings: settings[0] || {}, questions };
 }
 
-async function enableJoinCode(teacherId, quizId, joinCode) {
+async function enableJoinCode(teacherId, quizId, {
+    joinCode,
+    expiresAt,
+    maxUses,
+}) {
+    const normalizedExpiry = normalizeOptionalDate(expiresAt, 'Thời hạn mã tham gia');
+    if (normalizedExpiry && normalizedExpiry.getTime() <= Date.now()) {
+        const error = new Error('Thời hạn mã tham gia phải ở tương lai.');
+        error.statusCode = 400;
+        throw error;
+    }
+    const normalizedMaxUses = normalizeJoinMaxUses(maxUses);
     await db.query(
         `UPDATE quizzes
-         SET join_code = ?, join_enabled = TRUE, access_type = 'code', quiz_type = 'exam'
+         SET join_code = ?,
+             join_enabled = TRUE,
+             join_expires_at = ?,
+             join_max_uses = ?,
+             access_type = 'code',
+             quiz_type = 'exam'
          WHERE id = ? AND created_by = ?`,
-        [joinCode, quizId, teacherId]
+        [joinCode, normalizedExpiry, normalizedMaxUses, quizId, teacherId]
     );
 }
 
@@ -106,6 +157,8 @@ async function createQuiz(teacherId, { title, description, category_id, difficul
 
     // Save settings
     const {
+        open_at,
+        close_at,
         shuffle_questions = false,
         shuffle_options = false,
         max_attempts = 0,
@@ -114,16 +167,23 @@ async function createQuiz(teacherId, { title, description, category_id, difficul
         anti_cheat_enabled = false,
         max_tab_switches = 5,
         fullscreen_mode = false,
+        violation_action = 'warn',
     } = settings || {};
+    const openAt = normalizeOptionalDate(open_at, 'Thời gian mở bài') || null;
+    const closeAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài') || null;
+    validateSchedule(openAt, closeAt);
     const resultVisibility = normalizeResultVisibility(show_result_after, show_explanation);
     await db.query(`
         INSERT INTO quiz_settings (
-            quiz_id, shuffle_questions, shuffle_options, max_attempts, show_result_after, show_explanation,
-            anti_cheat_enabled, max_tab_switches, fullscreen_mode
+            quiz_id, open_at, close_at, shuffle_questions, shuffle_options, max_attempts,
+            show_result_after, show_explanation, anti_cheat_enabled, max_tab_switches,
+            fullscreen_mode, violation_action
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
         quizId,
+        openAt,
+        closeAt,
         shuffle_questions ? 1 : 0,
         shuffle_options ? 1 : 0,
         max_attempts,
@@ -132,6 +192,7 @@ async function createQuiz(teacherId, { title, description, category_id, difficul
         anti_cheat_enabled ? 1 : 0,
         Number(max_tab_switches) || 5,
         fullscreen_mode ? 1 : 0,
+        normalizeViolationAction(violation_action),
     ]);
 
     if ((status || 'draft') === 'published') {
@@ -175,6 +236,8 @@ async function updateQuiz(teacherId, quizId, { title, description, category_id, 
 
         if (settings) {
             const {
+                open_at,
+                close_at,
                 shuffle_questions,
                 shuffle_options,
                 max_attempts,
@@ -183,22 +246,45 @@ async function updateQuiz(teacherId, quizId, { title, description, category_id, 
                 anti_cheat_enabled,
                 max_tab_switches,
                 fullscreen_mode,
+                violation_action,
             } = settings;
+            const [currentSettingsRows] = await connection.query(
+                `SELECT open_at, close_at
+                 FROM quiz_settings
+                 WHERE quiz_id = ?
+                 LIMIT 1
+                 FOR UPDATE`,
+                [quizId]
+            );
+            const currentSettings = currentSettingsRows[0] || {};
+            const parsedOpenAt = normalizeOptionalDate(open_at, 'Thời gian mở bài');
+            const parsedCloseAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài');
+            const resolvedOpenAt = parsedOpenAt === undefined ? currentSettings.open_at : parsedOpenAt;
+            const resolvedCloseAt = parsedCloseAt === undefined ? currentSettings.close_at : parsedCloseAt;
+            validateSchedule(
+                resolvedOpenAt ? new Date(resolvedOpenAt) : null,
+                resolvedCloseAt ? new Date(resolvedCloseAt) : null
+            );
             const resultVisibility = show_result_after !== undefined
                 ? normalizeResultVisibility(show_result_after, show_explanation !== false)
                 : null;
             await connection.query(`
                 UPDATE quiz_settings
-                SET shuffle_questions = COALESCE(?, shuffle_questions),
+                SET open_at = ?,
+                    close_at = ?,
+                    shuffle_questions = COALESCE(?, shuffle_questions),
                     shuffle_options = COALESCE(?, shuffle_options),
                     max_attempts = COALESCE(?, max_attempts),
                     show_result_after = COALESCE(?, show_result_after),
                     show_explanation = COALESCE(?, show_explanation),
                     anti_cheat_enabled = COALESCE(?, anti_cheat_enabled),
                     max_tab_switches = COALESCE(?, max_tab_switches),
-                    fullscreen_mode = COALESCE(?, fullscreen_mode)
+                    fullscreen_mode = COALESCE(?, fullscreen_mode),
+                    violation_action = COALESCE(?, violation_action)
                 WHERE quiz_id = ?
             `, [
+                resolvedOpenAt || null,
+                resolvedCloseAt || null,
                 shuffle_questions !== undefined ? (shuffle_questions ? 1 : 0) : null,
                 shuffle_options !== undefined ? (shuffle_options ? 1 : 0) : null,
                 max_attempts !== undefined ? max_attempts : null,
@@ -207,6 +293,7 @@ async function updateQuiz(teacherId, quizId, { title, description, category_id, 
                 anti_cheat_enabled !== undefined ? (anti_cheat_enabled ? 1 : 0) : null,
                 max_tab_switches !== undefined ? (Number(max_tab_switches) || 5) : null,
                 fullscreen_mode !== undefined ? (fullscreen_mode ? 1 : 0) : null,
+                violation_action !== undefined ? normalizeViolationAction(violation_action) : null,
                 quizId
             ]);
         }
@@ -290,6 +377,9 @@ async function setQuizQuestions(quizId, questionIds) {
 
 module.exports = {
     normalizeResultVisibility,
+    normalizeOptionalDate,
+    validateSchedule,
+    normalizeJoinMaxUses,
     ensureTeacherOwnsQuiz,
     listQuizzes,
     getQuizDetail,

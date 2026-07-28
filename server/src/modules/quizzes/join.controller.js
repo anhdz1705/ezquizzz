@@ -3,7 +3,7 @@ const {
     buildJoinLookupPayload,
     getQuizByJoinCode,
     getParticipant,
-    upsertParticipant,
+    joinQuizByCode,
 } = require('./joinCode.service');
 
 // HTTP shell cho luồng join của học viên (public lookup + lookup + join) —
@@ -70,20 +70,8 @@ exports.joinByCode = async (req, res, next) => {
             return res.status(400).json({ message: 'Vui lòng nhập mã bài kiểm tra.' });
         }
 
-        const quiz = await getQuizByJoinCode(code);
-        if (!quiz) {
-            return res.status(404).json({ message: 'Không tìm thấy mã tham gia.' });
-        }
-
-        const lookup = buildJoinLookupPayload(quiz);
-        if (!lookup.canJoin) {
-            return res.status(403).json({ message: lookup.joinStatus.reason || 'Mã tham gia không khả dụng.' });
-        }
-
         const joinedBy = req.body?.joinedBy === 'link' ? 'link' : 'code';
-        await upsertParticipant(quiz.id, studentId, joinedBy);
-
-        const participant = await getParticipant(quiz.id, studentId);
+        const { quiz, participant } = await joinQuizByCode(code, studentId, joinedBy);
         res.status(201).json({
             success: true,
             message: 'Đã tham gia bài kiểm tra.',
@@ -94,6 +82,9 @@ exports.joinByCode = async (req, res, next) => {
             },
         });
     } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
         next(error);
     }
 };

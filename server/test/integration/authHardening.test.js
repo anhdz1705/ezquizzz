@@ -31,7 +31,16 @@ async function post(pathname, body) {
             parsed = text;
         }
     }
-    return { status: response.status, body: parsed };
+    return { status: response.status, body: parsed, headers: response.headers };
+}
+
+async function postWithCookie(pathname, cookie) {
+    const response = await fetch(`${API_BASE_URL}${pathname}`, {
+        method: 'POST',
+        headers: cookie ? { Cookie: cookie } : {},
+    });
+    const body = await response.json().catch(() => ({}));
+    return { status: response.status, body, headers: response.headers };
 }
 
 async function removeTestUser() {
@@ -196,4 +205,48 @@ test('đặt lại mật khẩu hoạt động với token thô và từ chối 
         role: 'student',
     });
     assert.equal(loggedIn.status, 200, 'mật khẩu mới phải dùng được');
+});
+
+test('refresh token trước đó được chấp nhận trong 10 giây nhưng replay muộn vẫn thu hồi phiên', async () => {
+    const registered = await post('/api/auth/register', {
+        name: 'Nguyễn Văn Test',
+        email: TEST_EMAIL,
+        password: KNOWN_PASSWORD,
+        role: 'student',
+    });
+    assert.equal(registered.status, 201, JSON.stringify(registered.body));
+    const originalCookie = registered.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(originalCookie, 'đăng ký phải cấp refresh cookie');
+
+    const firstRefresh = await postWithCookie('/api/auth/refresh', originalCookie);
+    assert.equal(firstRefresh.status, 200, JSON.stringify(firstRefresh.body));
+    assert.ok(firstRefresh.headers.get('set-cookie'), 'lượt refresh chính phải xoay cookie');
+
+    const racingRefresh = await postWithCookie('/api/auth/refresh', originalCookie);
+    assert.equal(racingRefresh.status, 200, JSON.stringify(racingRefresh.body));
+    assert.equal(
+        racingRefresh.headers.get('set-cookie'),
+        null,
+        'request đua bằng token ngay trước đó không được xoay cookie lần nữa'
+    );
+
+    await pool.query(
+        `UPDATE auth_sessions s
+         JOIN users u ON u.id = s.user_id
+         SET s.previous_token_valid_until = DATE_SUB(NOW(), INTERVAL 1 SECOND)
+         WHERE u.email = ?`,
+        [TEST_EMAIL]
+    );
+    const lateReplay = await postWithCookie('/api/auth/refresh', originalCookie);
+    assert.equal(lateReplay.status, 401, JSON.stringify(lateReplay.body));
+
+    const [[session]] = await pool.query(
+        `SELECT s.revoked_at
+         FROM auth_sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE u.email = ?
+         LIMIT 1`,
+        [TEST_EMAIL]
+    );
+    assert.ok(session.revoked_at, 'replay ngoài grace period vẫn phải thu hồi phiên');
 });

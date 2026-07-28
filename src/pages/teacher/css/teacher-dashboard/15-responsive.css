@@ -269,6 +269,10 @@
         grid-template-columns: 1fr;
     }
 
+    .teacher-share-lifecycle > div {
+        grid-template-columns: 1fr;
+    }
+
     .teacher-share-link button,
     .teacher-share-code button,
     .teacher-share-qr button {

@@ -41,7 +41,7 @@ có dấu, UTF-8. Tuyệt đối không làm hỏng encoding (không dùng Power
 
 ## Các hợp đồng KHÔNG ĐƯỢC PHÁ
 
-1. **92 API route** bị đóng băng trong `server/test/contracts/apiRouteManifest.js`;
+1. **93 API route** bị đóng băng trong `server/test/contracts/apiRouteManifest.js`;
    `serverBootstrap.test.js` snapshot cả thứ tự mount/middleware của Express.
    Thêm/đổi endpoint = phải cập nhật manifest CÓ CHỦ ĐÍCH trong cùng PR.
 2. **Thứ tự route là hành vi**: trong teacher portal, `/quizzes/:quizId/join-code`

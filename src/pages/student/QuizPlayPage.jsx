@@ -5,7 +5,6 @@ import {
     ArrowLeft,
     ArrowRight,
     CheckCircle2,
-    Clock3,
     Cloud,
     CloudOff,
     Flag,
@@ -17,7 +16,7 @@ import {
 } from 'lucide-react';
 import { submitQuiz } from '@/features/student/quiz-attempt/api/attemptApi';
 import { exitFullscreen } from '@/features/student/quiz-attempt/lib/fullscreen';
-import { formatClock, getQuestionTone, securityLevelLabel } from '@/features/student/quiz-attempt/lib/quizPlayMeta';
+import { getQuestionTone, securityLevelLabel } from '@/features/student/quiz-attempt/lib/quizPlayMeta';
 import useQuizAttempt from '@/features/student/quiz-attempt/model/useQuizAttempt';
 import useAutosave from '@/features/student/quiz-attempt/model/useAutosave';
 import useQuizSecurity from '@/features/student/quiz-attempt/model/useQuizSecurity';
@@ -25,6 +24,7 @@ import useFullscreenGate from '@/features/student/quiz-attempt/model/useFullscre
 import { QuizErrorCard, QuizLoadingCard } from '@/features/student/quiz-attempt/ui/QuizStateCard';
 import ConfirmSubmitModal from '@/features/student/quiz-attempt/ui/ConfirmSubmitModal';
 import FullscreenGateModal from '@/features/student/quiz-attempt/ui/FullscreenGateModal';
+import QuizTimer from '@/features/student/quiz-attempt/ui/QuizTimer';
 import './StudentQuizExperience.css';
 
 // Trang làm bài = composition của 5 hook quiz-attempt (ARCH-023).
@@ -42,6 +42,7 @@ export default function QuizPlayPage() {
     const [showConfirm, setShowConfirm] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [timeUp, setTimeUp] = useState(false);
+    const [enforcementError, setEnforcementError] = useState('');
 
     const {
         loading,
@@ -49,13 +50,15 @@ export default function QuizPlayPage() {
         attemptId,
         questions,
         duration,
-        timeLeft,
-        setTimeLeft,
+        deadlineAt,
         answers,
         setAnswers,
         flagged,
         setFlagged,
         securitySettings,
+        deviceWarning,
+        clockOffsetRef,
+        syncServerClock,
         timeLeftRef,
         submittedRef,
     } = useQuizAttempt({
@@ -84,6 +87,19 @@ export default function QuizPlayPage() {
         });
     }, [id, navigate, submittedRef]);
 
+    const handleSecurityEnforcement = useCallback(async (enforcement) => {
+        if (enforcement?.action === 'auto_submit' && enforcement.result?.attemptId) {
+            await handleAutoSubmitted(enforcement.result);
+            return;
+        }
+        submittedRef.current = true;
+        await exitFullscreen().catch(() => {});
+        setEnforcementError(
+            enforcement?.message
+            || 'Lượt thi đã bị khóa vì chính sách chống gian lận. Vui lòng liên hệ giảng viên.'
+        );
+    }, [handleAutoSubmitted, submittedRef]);
+
     const {
         online,
         saveState,
@@ -95,11 +111,11 @@ export default function QuizPlayPage() {
     } = useAutosave({
         attemptId,
         questions,
-        answers,
-        flagged,
         submittedRef,
         saveTimeoutRef,
         onAutoSubmitted: handleAutoSubmitted,
+        onSessionConflict: handleSecurityEnforcement,
+        syncServerClock,
     });
 
     useEffect(() => {
@@ -118,6 +134,9 @@ export default function QuizPlayPage() {
         securitySettings,
         submittedRef,
         timeLeftRef,
+        syncServerClock,
+        onEnforcement: handleSecurityEnforcement,
+        deviceWarning,
     });
 
     const { fullscreenActive, fullscreenError, enterFullscreen } = useFullscreenGate({
@@ -132,10 +151,13 @@ export default function QuizPlayPage() {
     const flaggedCount = Object.values(flagged).filter(Boolean).length;
     const progress = questions.length ? Math.round((answered / questions.length) * 100) : 0;
     const currentQuestion = questions[current];
-    const isWarningTime = timeLeft <= 60;
-    const isCriticalTime = timeLeft <= 20;
     const isFullscreenGateActive = securitySettings.fullscreenMode && !fullscreenActive && !submitting && !timeUp;
-    const totalSecurityEvents = securityCounts.tabSwitches + securityCounts.copyCount + securityCounts.rightClicks + securityCounts.fullscreenExits;
+    const totalSecurityEvents = securityCounts.tabSwitches
+        + securityCounts.copyCount
+        + securityCounts.rightClicks
+        + securityCounts.fullscreenExits
+        + securityCounts.concurrentSessionCount
+        + (securityCounts.presenceGapSeconds > 0 ? 1 : 0);
     const securityTone = securityLevel === 'high' || securityCounts.tabSwitches >= securitySettings.maxTabSwitches || totalSecurityEvents >= 8
         ? 'is-error'
         : (securityLevel === 'medium' || totalSecurityEvents > 0) ? 'is-warning' : '';
@@ -193,20 +215,11 @@ export default function QuizPlayPage() {
         }
     }, [answers, attemptId, id, navigate, questions, setSaveFailure, submittedRef, submitting]);
 
-    useEffect(() => {
-        if (loading || submitting || submittedRef.current) return;
-        if (timeLeft <= 0 && questions.length > 0) {
-            setTimeUp(true);
-            handleSubmit('timeup');
-            return;
-        }
-
-        const interval = setInterval(() => {
-            setTimeLeft((previous) => Math.max(previous - 1, 0));
-        }, 1000);
-
-        return () => clearInterval(interval);
-    }, [handleSubmit, loading, questions.length, setTimeLeft, submitting, submittedRef, timeLeft]);
+    const handleTimerExpire = useCallback(() => {
+        if (loading || submitting || submittedRef.current || questions.length === 0) return;
+        setTimeUp(true);
+        handleSubmit('timeup');
+    }, [handleSubmit, loading, questions.length, submittedRef, submitting]);
 
     const saveStatus = useMemo(() => {
         if (!online || saveState === 'offline') return { icon: CloudOff, label: 'Offline', tone: 'is-offline' };
@@ -222,6 +235,9 @@ export default function QuizPlayPage() {
 
     if (error || questions.length === 0) {
         return <QuizErrorCard message={error} />;
+    }
+    if (enforcementError) {
+        return <QuizErrorCard message={enforcementError} />;
     }
 
     const SaveIcon = saveStatus.icon;
@@ -253,10 +269,12 @@ export default function QuizPlayPage() {
                             <span>Câu {current + 1} / {questions.length} • {duration} phút</span>
                             <strong>{progress}% hoàn thành</strong>
                         </div>
-                        <div className={`quiz-timer ${isWarningTime ? 'is-warning' : ''} ${isCriticalTime ? 'is-critical' : ''}`}>
-                            <Clock3 size={18} />
-                            {formatClock(timeLeft)}
-                        </div>
+                        <QuizTimer
+                            deadlineAt={deadlineAt}
+                            clockOffsetRef={clockOffsetRef}
+                            timeLeftRef={timeLeftRef}
+                            onExpire={handleTimerExpire}
+                        />
                         <div className={`quiz-save-pill ${saveStatus.tone}`}>
                             <SaveIcon size={16} className={saveState === 'saving' ? 'quiz-spin' : ''} />
                             {saveStatus.label}
@@ -350,6 +368,8 @@ export default function QuizPlayPage() {
                         <span>Copy/shortcut: {securityCounts.copyCount}</span>
                         <span>Chuột phải: {securityCounts.rightClicks}</span>
                         {securitySettings.fullscreenMode && <span>Thoát fullscreen: {securityCounts.fullscreenExits}</span>}
+                        <span>Mất tín hiệu: {securityCounts.presenceGapSeconds || 0}s</span>
+                        <span>Thiết bị khác: {securityCounts.concurrentSessionCount || 0}</span>
                     </div>
 
                     <div className="quiz-nav-grid">

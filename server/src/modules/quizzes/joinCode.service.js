@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const db = require('../../infrastructure/database/pool');
+const { withTransaction } = require('../../infrastructure/database/withTransaction');
 
 /**
  * Join-code service — sinh mã (phía teacher) + tra cứu/tham gia (phía student).
@@ -44,7 +45,10 @@ function buildJoinLookupPayload(row, participant = null) {
     const joinEnabled = !!row.joinEnabled;
     const published = row.status === 'published';
     const codeAccess = row.accessType === 'code';
-    const valid = Boolean(joinEnabled && published && codeAccess && !expired);
+    const maxUses = Number(row.joinMaxUses || 0);
+    const useCount = Number(row.joinUseCount || 0);
+    const capacityAvailable = maxUses === 0 || useCount < maxUses || !!participant;
+    const valid = Boolean(joinEnabled && published && codeAccess && !expired && capacityAvailable);
     const reason = !row
         ? 'Không tìm thấy mã tham gia.'
         : !published
@@ -53,6 +57,8 @@ function buildJoinLookupPayload(row, participant = null) {
                 ? 'Mã tham gia hiện đã tắt.'
                 : expired
                     ? 'Mã tham gia đã hết hạn.'
+                    : !capacityAvailable
+                        ? 'Mã tham gia đã đủ số lượt sử dụng.'
                     : null;
 
     return {
@@ -72,6 +78,9 @@ function buildJoinLookupPayload(row, participant = null) {
         joinCode: row.joinCode,
         joinEnabled,
         joinExpiresAt: row.joinExpiresAt || null,
+        joinMaxUses: maxUses,
+        joinUseCount: useCount,
+        joinRemainingUses: maxUses > 0 ? Math.max(maxUses - useCount, 0) : null,
         canJoin: valid,
         joinStatus: {
             valid,
@@ -85,21 +94,26 @@ function buildJoinLookupPayload(row, participant = null) {
     };
 }
 
-async function getQuizByJoinCode(code, connection = db) {
+async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = {}) {
     const [rows] = await connection.query(
         `SELECT q.id, q.title, q.description, q.category_id AS categoryId,
                 c.name AS categoryName, q.difficulty, q.duration,
                 q.question_count AS totalQuestions, q.passing_score AS passingScore,
                 q.status, q.join_code AS joinCode, q.join_enabled AS joinEnabled,
                 q.join_expires_at AS joinExpiresAt, q.access_type AS accessType,
+                q.join_max_uses AS joinMaxUses,
                 q.quiz_type AS quizType, qs.max_attempts AS attemptLimit,
-                u.name AS teacherName
+                u.name AS teacherName,
+                (SELECT COUNT(*) FROM quiz_participants usage_rows
+                 WHERE usage_rows.quiz_id = q.id
+                   AND usage_rows.joined_by IN ('code', 'link')) AS joinUseCount
          FROM quizzes q
          JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN users u ON u.id = q.created_by
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          WHERE UPPER(q.join_code) = ?
-         LIMIT 1`,
+         LIMIT 1
+         ${forUpdate ? 'FOR UPDATE' : ''}`,
         [code]
     );
 
@@ -128,6 +142,31 @@ async function upsertParticipant(quizId, studentId, joinedBy, connection = db) {
     );
 }
 
+async function joinQuizByCode(code, studentId, joinedBy) {
+    return withTransaction(async (connection) => {
+        const quiz = await getQuizByJoinCode(code, connection, { forUpdate: true });
+        if (!quiz) {
+            const error = new Error('Không tìm thấy mã tham gia.');
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const participant = await getParticipant(quiz.id, studentId, connection);
+        const lookup = buildJoinLookupPayload(quiz, participant);
+        if (!lookup.canJoin) {
+            const error = new Error(lookup.joinStatus.reason || 'Mã tham gia không khả dụng.');
+            error.statusCode = 403;
+            throw error;
+        }
+
+        await upsertParticipant(quiz.id, studentId, joinedBy, connection);
+        return {
+            quiz,
+            participant: await getParticipant(quiz.id, studentId, connection),
+        };
+    }, db);
+}
+
 function canStartQuizByAccess(quiz, participant) {
     const isPublicPractice = quiz.quiz_type === 'practice'
         && quiz.access_type === 'public'
@@ -152,5 +191,6 @@ module.exports = {
     getQuizByJoinCode,
     getParticipant,
     upsertParticipant,
+    joinQuizByCode,
     canStartQuizByAccess,
 };

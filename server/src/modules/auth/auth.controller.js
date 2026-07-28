@@ -310,7 +310,7 @@ exports.register = async (req, res, next) => {
         });
 
         await connection.commit();
-        setRefreshCookie(res, session.refreshToken);
+        if (session.refreshToken) setRefreshCookie(res, session.refreshToken);
         return res.status(201).json({
             message: 'Dang ky thanh cong',
             token: session.accessToken,
@@ -601,7 +601,7 @@ exports.refresh = async (req, res, next) => {
             requestMetadata: authSessionService.getRequestMetadata(req),
         });
 
-        setRefreshCookie(res, session.refreshToken);
+        if (session.refreshToken) setRefreshCookie(res, session.refreshToken);
         return res.json({
             token: session.accessToken,
             user: formatAuthUser(session.user),

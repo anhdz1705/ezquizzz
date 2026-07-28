@@ -17,7 +17,7 @@ Chuỗi phụ thuộc: `portal router → controller → service → (repository
    SQL/repository của module khác. Mẫu chuẩn: `contact.service` gọi
    `notifications.service.safeNotifyAdmins`.
 4. `modules/**` không được import `http/**` (chiều ngược route→controller là hợp lệ).
-5. Route path/response giữ nguyên tuyệt đối — `test/contracts/apiRouteManifest.js` (92 route)
+5. Route path/response giữ nguyên tuyệt đối — `test/contracts/apiRouteManifest.js` (93 route)
    là hợp đồng, không được sửa trong chuỗi refactor.
 
 Pilot: `contact/` + `notifications/` (ARCH-013) — dùng làm mẫu cho các module sau.

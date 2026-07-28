@@ -113,7 +113,10 @@ async function rotateRefreshSession(refreshToken, options = {}) {
         }
 
         const [rows] = await connection.query(
-            `SELECT s.id AS session_id, s.refresh_token_hash, s.token_version AS session_token_version,
+            `SELECT s.id AS session_id, s.refresh_token_hash, s.previous_token_hash,
+                    (s.previous_token_valid_until IS NOT NULL
+                     AND s.previous_token_valid_until > NOW(3)) AS previous_token_still_valid,
+                    s.token_version AS session_token_version,
                     s.expires_at, s.revoked_at,
                     u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
                     u.token_version, u.email_verified_at
@@ -128,7 +131,9 @@ async function rotateRefreshSession(refreshToken, options = {}) {
         const row = rows[0];
         if (!row) throw createUnauthorizedError();
 
-        if (row.refresh_token_hash !== parsed.hash) {
+        const previousTokenStillValid = row.previous_token_hash === parsed.hash
+            && Boolean(row.previous_token_still_valid);
+        if (row.refresh_token_hash !== parsed.hash && !previousTokenStillValid) {
             await connection.query('UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = ?', [parsed.sessionId]);
             if (shouldManageConnection) {
                 await connection.commit();
@@ -156,24 +161,43 @@ async function rotateRefreshSession(refreshToken, options = {}) {
             throw createUnauthorizedError();
         }
 
-        const nextRefresh = createRefreshTokenParts(parsed.sessionId);
-        const nextExpiresAt = getRefreshExpiry();
-        await connection.query(
-            `UPDATE auth_sessions
-             SET refresh_token_hash = ?,
-                 expires_at = ?,
-                 last_used_at = NOW(),
-                 user_agent = COALESCE(?, user_agent),
-                 ip_address = COALESCE(?, ip_address)
-             WHERE id = ?`,
-            [
-                nextRefresh.hash,
-                nextExpiresAt,
-                metadata.userAgent || null,
-                metadata.ipAddress || null,
-                parsed.sessionId,
-            ]
-        );
+        let nextRefresh = null;
+        let nextExpiresAt = row.expires_at;
+        if (previousTokenStillValid) {
+            await connection.query(
+                `UPDATE auth_sessions
+                 SET last_used_at = NOW(),
+                     user_agent = COALESCE(?, user_agent),
+                     ip_address = COALESCE(?, ip_address)
+                 WHERE id = ?`,
+                [
+                    metadata.userAgent || null,
+                    metadata.ipAddress || null,
+                    parsed.sessionId,
+                ]
+            );
+        } else {
+            nextRefresh = createRefreshTokenParts(parsed.sessionId);
+            nextExpiresAt = getRefreshExpiry();
+            await connection.query(
+                `UPDATE auth_sessions
+                 SET previous_token_hash = refresh_token_hash,
+                     previous_token_valid_until = DATE_ADD(NOW(3), INTERVAL 10 SECOND),
+                     refresh_token_hash = ?,
+                     expires_at = ?,
+                     last_used_at = NOW(),
+                     user_agent = COALESCE(?, user_agent),
+                     ip_address = COALESCE(?, ip_address)
+                 WHERE id = ?`,
+                [
+                    nextRefresh.hash,
+                    nextExpiresAt,
+                    metadata.userAgent || null,
+                    metadata.ipAddress || null,
+                    parsed.sessionId,
+                ]
+            );
+        }
 
         const user = {
             id: row.id,
@@ -194,7 +218,7 @@ async function rotateRefreshSession(refreshToken, options = {}) {
         return {
             user,
             accessToken: signAccessToken(user, parsed.sessionId),
-            refreshToken: nextRefresh.token,
+            refreshToken: nextRefresh?.token || null,
             refreshExpiresAt: nextExpiresAt,
         };
     } catch (error) {

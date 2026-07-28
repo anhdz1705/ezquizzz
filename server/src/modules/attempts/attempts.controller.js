@@ -5,19 +5,14 @@ const communityReviewService = require('../community/reviews.service');
 const { formatDuration, buildFeedbackGate } = require('../dashboards/studentDashboards.service');
 const {
     SECURITY_EVENT_TYPES,
-    EVENT_COUNT_FIELD,
-    buildSecuritySummary,
-    calculateViolationLevel,
-    parseSecurityLog,
-    sanitizeSecurityMetadata,
 } = require('../../shared/antiCheatUtils');
 const {
     formatReadableDuration,
-    safeEnsureExamSession,
     buildStudentAttemptPayload,
     toPositiveInteger,
     buildSubmitResponse,
     hasAttemptDeadlinePassed,
+    isWithinSubmitGracePeriod,
     getAttemptDeadlineMessage,
     finalizeLockedAttempt,
     finalizeDeadlineAttempt,
@@ -32,8 +27,9 @@ const {
     loadInProgressAttemptSnapshot,
     loadPlayableAttemptPayload,
 } = require('./attemptSnapshots.repository');
+const attemptSecurityService = require('./attemptSecurity.service');
 
-// 6 handler luồng làm bài (info/start/submit/save-answer/security-event/review) —
+// 7 handler luồng làm bài (info/start/submit/save-answer/heartbeat/security-event/review) —
 // move nguyên văn từ studentDashboardController (ARCH-022, file gốc đã xóa).
 // getStudentId là bản copy riêng của module (tiền lệ join.controller).
 
@@ -190,6 +186,7 @@ exports.startQuiz = async (req, res, next) => {
     try {
         const quizId = toPositiveInteger(req.params.id);
         const studentId = await getStudentId(req);
+        const presentedDeviceToken = req.body?.deviceToken;
 
         if (!quizId) {
             return res.status(400).json({ message: 'Ma bai thi khong hop le.' });
@@ -206,14 +203,25 @@ exports.startQuiz = async (req, res, next) => {
             && attemptStateService.canResume(existingAttempt)
             && !hasAttemptDeadlinePassed(existingAttempt)
         ) {
-            const payload = await loadPlayableAttemptPayload(connection, existingAttempt);
+            const device = await attemptSecurityService.resolveAttemptDeviceSession(
+                connection,
+                existingAttempt,
+                presentedDeviceToken
+            );
+            if (!device.accepted) {
+                await connection.commit();
+                transactionOpen = false;
+                return res.status(409).json({
+                    code: 'ATTEMPT_ACTIVE_ELSEWHERE',
+                    message: 'Lượt thi đang hoạt động trên thiết bị khác.',
+                });
+            }
+            const payload = await loadPlayableAttemptPayload(connection, existingAttempt, {
+                deviceToken: device.deviceToken,
+                deviceWarning: device.mismatch,
+            });
             await connection.commit();
             transactionOpen = false;
-            try {
-                await safeEnsureExamSession(existingAttempt.id);
-            } catch {
-                // Anti-cheat session rows are optional compatibility data.
-            }
             return res.json(payload);
         }
         if (existingAttempt) {
@@ -233,6 +241,7 @@ exports.startQuiz = async (req, res, next) => {
                     qs.shuffle_questions, qs.shuffle_options,
                     qs.show_result_after, qs.show_explanation,
                     qs.anti_cheat_enabled, qs.max_tab_switches, qs.fullscreen_mode,
+                    qs.violation_action,
                     CASE WHEN qs.open_at IS NOT NULL AND NOW() < qs.open_at THEN 1 ELSE 0 END AS before_open,
                     CASE WHEN qs.close_at IS NOT NULL AND NOW() > qs.close_at THEN 1 ELSE 0 END AS after_close
              FROM quizzes q
@@ -289,14 +298,25 @@ exports.startQuiz = async (req, res, next) => {
             && attemptStateService.canResume(existingAttempt)
             && !hasAttemptDeadlinePassed(existingAttempt)
         ) {
-            const payload = await loadPlayableAttemptPayload(connection, existingAttempt);
+            const device = await attemptSecurityService.resolveAttemptDeviceSession(
+                connection,
+                existingAttempt,
+                presentedDeviceToken
+            );
+            if (!device.accepted) {
+                await connection.commit();
+                transactionOpen = false;
+                return res.status(409).json({
+                    code: 'ATTEMPT_ACTIVE_ELSEWHERE',
+                    message: 'Lượt thi đang hoạt động trên thiết bị khác.',
+                });
+            }
+            const payload = await loadPlayableAttemptPayload(connection, existingAttempt, {
+                deviceToken: device.deviceToken,
+                deviceWarning: device.mismatch,
+            });
             await connection.commit();
             transactionOpen = false;
-            try {
-                await safeEnsureExamSession(existingAttempt.id);
-            } catch {
-                // Anti-cheat session rows are optional compatibility data.
-            }
             return res.json(payload);
         }
         if (existingAttempt) {
@@ -332,7 +352,9 @@ exports.startQuiz = async (req, res, next) => {
 
         const maxAttempts = Number(quiz.max_attempts || 0);
         const completedAttemptCount = attemptRows.filter((attempt) => (
-            attempt.status === 'submitted' || attempt.status === 'expired'
+            attempt.status === 'submitted'
+            || attempt.status === 'expired'
+            || attempt.status === 'invalidated'
         )).length;
 
         if (maxAttempts > 0 && completedAttemptCount >= maxAttempts) {
@@ -374,16 +396,18 @@ exports.startQuiz = async (req, res, next) => {
             [questions.length, attemptId]
         );
         const activeAttempt = await loadInProgressAttemptSnapshot(connection, studentId, quizId);
-        const payload = await loadPlayableAttemptPayload(connection, activeAttempt);
+        const device = await attemptSecurityService.resolveAttemptDeviceSession(
+            connection,
+            activeAttempt,
+            null,
+            { isNewAttempt: true }
+        );
+        const payload = await loadPlayableAttemptPayload(connection, activeAttempt, {
+            deviceToken: device.deviceToken,
+        });
 
         await connection.commit();
         transactionOpen = false;
-
-        try {
-            await safeEnsureExamSession(attemptId);
-        } catch {
-            // Anti-cheat session rows are optional compatibility data.
-        }
 
         return res.json(payload);
     } catch (error) {
@@ -401,7 +425,7 @@ exports.submitQuiz = async (req, res, next) => {
     try {
         const quizId = toPositiveInteger(req.params.id);
         const studentId = await getStudentId(req);
-        const { attemptId, answers } = req.body;
+        const { attemptId, answers, deviceToken } = req.body;
         const safeAttemptId = toPositiveInteger(attemptId);
 
         if (!quizId || !safeAttemptId) {
@@ -426,13 +450,47 @@ exports.submitQuiz = async (req, res, next) => {
                     acs.show_explanation,
                     acs.close_at,
                     acs.scoring_policy,
+                    acs.anti_cheat_enabled,
+                    acs.max_tab_switches,
+                    acs.violation_action,
                     GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                     CASE
                         WHEN acs.duration_minutes > 0
                          AND NOW() >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
                         THEN 1 ELSE 0
                     END AS duration_expired,
-                    CASE WHEN acs.close_at IS NOT NULL AND NOW() > acs.close_at THEN 1 ELSE 0 END AS quiz_closed
+                    CASE WHEN acs.close_at IS NOT NULL AND NOW() > acs.close_at THEN 1 ELSE 0 END AS quiz_closed,
+                    CASE
+                        WHEN (
+                            CASE
+                                WHEN acs.duration_minutes > 0 AND acs.close_at IS NOT NULL
+                                THEN LEAST(
+                                    DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                                    acs.close_at
+                                )
+                                WHEN acs.duration_minutes > 0
+                                THEN DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                                ELSE acs.close_at
+                            END
+                        ) IS NULL THEN 0
+                        ELSE GREATEST(
+                            TIMESTAMPDIFF(
+                                MICROSECOND,
+                                CASE
+                                    WHEN acs.duration_minutes > 0 AND acs.close_at IS NOT NULL
+                                    THEN LEAST(
+                                        DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                                        acs.close_at
+                                    )
+                                    WHEN acs.duration_minutes > 0
+                                    THEN DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                                    ELSE acs.close_at
+                                END,
+                                NOW(3)
+                            ) / 1000000,
+                            0
+                        )
+                    END AS deadline_overdue_seconds
              FROM quiz_attempts a
              JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
              WHERE a.id = ? AND a.user_id = ? AND a.quiz_id = ?
@@ -466,7 +524,32 @@ exports.submitQuiz = async (req, res, next) => {
             });
         }
 
+        const device = await attemptSecurityService.resolveAttemptDeviceSession(
+            connection,
+            attempt,
+            deviceToken
+        );
+        if (!device.accepted) {
+            await connection.commit();
+            transactionOpen = false;
+            return res.status(409).json({
+                code: 'ATTEMPT_ACTIVE_ELSEWHERE',
+                message: 'Lượt thi đang hoạt động trên thiết bị khác.',
+            });
+        }
+
         if (hasAttemptDeadlinePassed(attempt)) {
+            if (isWithinSubmitGracePeriod(attempt)) {
+                const finalizedAttempt = await finalizeLockedAttempt(connection, attempt, {
+                    answers,
+                    submissionReason: 'grace_period',
+                });
+                await notifyAttemptSubmitted(req, finalizedAttempt, connection);
+                await connection.commit();
+                transactionOpen = false;
+                return res.json(buildSubmitResponse(finalizedAttempt, feedbackGate));
+            }
+
             const deadlineResult = await finalizeDeadlineAttempt(connection, attempt);
             if (deadlineResult.autoSubmitted) {
                 await notifyAttemptSubmitted(req, deadlineResult.attempt, connection);
@@ -508,7 +591,13 @@ exports.saveAnswer = async (req, res, next) => {
 
     try {
         const studentId = await getStudentId(req);
-        const { attemptId, questionId, selectedOptionId, isFlagged } = req.body;
+        const {
+            attemptId,
+            questionId,
+            selectedOptionId,
+            isFlagged,
+            deviceToken,
+        } = req.body;
         const safeAttemptId = toPositiveInteger(attemptId);
         const safeQuestionId = toPositiveInteger(questionId);
         const safeSelectedOptionId = toPositiveInteger(selectedOptionId);
@@ -533,6 +622,9 @@ exports.saveAnswer = async (req, res, next) => {
                     acs.show_explanation,
                     acs.close_at,
                     acs.scoring_policy,
+                    acs.anti_cheat_enabled,
+                    acs.max_tab_switches,
+                    acs.violation_action,
                     GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                     CASE
                         WHEN acs.duration_minutes > 0
@@ -562,6 +654,20 @@ exports.saveAnswer = async (req, res, next) => {
             return res.status(stateError.statusCode).json({
                 code: stateError.code,
                 message: stateError.message,
+            });
+        }
+
+        const device = await attemptSecurityService.resolveAttemptDeviceSession(
+            connection,
+            attempt,
+            deviceToken
+        );
+        if (!device.accepted) {
+            await connection.commit();
+            transactionOpen = false;
+            return res.status(409).json({
+                code: 'ATTEMPT_ACTIVE_ELSEWHERE',
+                message: 'Lượt thi đang hoạt động trên thiết bị khác.',
             });
         }
 
@@ -628,9 +734,15 @@ exports.saveAnswer = async (req, res, next) => {
             ]
         );
 
+        const [clockRows] = await connection.query('SELECT NOW(3) AS server_now');
         await connection.commit();
         transactionOpen = false;
-        return res.json({ success: true });
+        return res.json({
+            success: true,
+            serverNow: clockRows[0].server_now,
+            deviceToken: device.deviceToken,
+            deviceWarning: device.mismatch,
+        });
     } catch (error) {
         if (connection && transactionOpen) await connection.rollback();
         if (error.statusCode && error.code) {
@@ -645,116 +757,125 @@ exports.saveAnswer = async (req, res, next) => {
 exports.logQuizSecurityEvent = async (req, res, next) => {
     try {
         const studentId = await getStudentId(req);
-        const { attemptId, quizId, eventType, metadata = {} } = req.body;
+        const {
+            attemptId,
+            quizId,
+            deviceToken,
+            eventType,
+            metadata = {},
+        } = req.body;
 
         if (!attemptId) return res.status(400).json({ message: 'Thiếu mã lượt thi.' });
         if (!SECURITY_EVENT_TYPES.has(eventType)) return res.status(400).json({ message: 'Sự kiện bảo mật không hợp lệ.' });
 
-        const [attemptRows] = await db.query(
-            `SELECT a.id, a.quiz_id, a.user_id, a.status,
-                    COALESCE(acs.max_tab_switches, 5) AS max_tab_switches
-             FROM quiz_attempts a
-             JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
-             WHERE a.id = ? AND a.user_id = ?
-             LIMIT 1`,
-            [attemptId, studentId]
-        );
-        if (!attemptRows.length) {
-            return res.status(404).json({ message: 'Lượt thi không hợp lệ hoặc đã nộp.' });
-        }
-        const attempt = attemptRows[0];
-        if (!attemptStateService.canSaveAnswer(attempt)) {
-            const stateError = attemptStateService.getActionError(attempt, 'save');
-            return res.status(stateError.statusCode).json({
-                code: stateError.code,
-                message: stateError.message,
+        const result = await attemptSecurityService.recordSecurityEvent({
+            attemptId: toPositiveInteger(attemptId),
+            studentId,
+            quizId: toPositiveInteger(quizId),
+            deviceToken,
+            eventType,
+            metadata,
+            requestUserEmail: req.user?.email,
+        });
+
+        if (result.statusCode) {
+            return res.status(result.statusCode).json({
+                code: result.code,
+                message: result.message,
             });
         }
-        if (quizId && Number(quizId) !== Number(attempt.quiz_id)) {
-            return res.status(403).json({ message: 'Lượt thi không thuộc bài thi này.' });
+
+        let enforcement = null;
+        if (result.enforcement?.action === 'auto_submit') {
+            enforcement = {
+                action: 'auto_submit',
+                result: buildSubmitResponse(
+                    result.enforcement.attempt,
+                    buildFeedbackGate(result.enforcement.attempt)
+                ),
+            };
+        } else if (result.enforcement?.action === 'lock') {
+            enforcement = {
+                action: 'lock',
+                code: 'ATTEMPT_INVALIDATED',
+                message: 'Lượt thi đã bị khóa do vượt ngưỡng chống gian lận.',
+            };
         }
 
-        const sessionAvailable = await safeEnsureExamSession(attemptId);
-        if (!sessionAvailable) {
-            return res.json({ success: true, skipped: true });
-        }
-
-        const [sessionRows] = await db.query(
-            `SELECT tab_switch_count, copy_count, right_click_count, fullscreen_exits, violation_level, log_data
-             FROM exam_sessions
-             WHERE attempt_id = ?
-             LIMIT 1`,
-            [attemptId]
-        );
-        const current = sessionRows[0] || {};
-        const counts = {
-            tab_switch_count: Number(current.tab_switch_count || 0),
-            copy_count: Number(current.copy_count || 0),
-            right_click_count: Number(current.right_click_count || 0),
-            fullscreen_exits: Number(current.fullscreen_exits || 0),
-        };
-
-        const logData = parseSecurityLog(current.log_data);
-        const now = new Date();
-        const lastSameEvent = [...logData].reverse().find((item) => item?.eventType === eventType);
-        const lastSameTime = lastSameEvent ? new Date(lastSameEvent.eventTime || lastSameEvent.createdAt).getTime() : 0;
-        const duplicateTooSoon = lastSameTime && now.getTime() - lastSameTime < 1500;
-
-        if (!duplicateTooSoon) {
-            const countField = EVENT_COUNT_FIELD[eventType];
-            if (countField) counts[countField] += 1;
-        }
-
-        logData.push({
-            eventType,
-            eventTime: now.toISOString(),
-            metadata: sanitizeSecurityMetadata(metadata),
-            createdAt: now.toISOString(),
-        });
-
-        const violationLevel = calculateViolationLevel(counts);
-        const securitySummary = buildSecuritySummary(counts, violationLevel);
-
-        await db.query(
-            `UPDATE exam_sessions
-             SET quiz_id = COALESCE(quiz_id, ?),
-                 student_id = COALESCE(student_id, ?),
-                 tab_switch_count = ?,
-                 copy_count = ?,
-                 right_click_count = ?,
-                 fullscreen_exits = ?,
-                 violation_level = ?,
-                 log_data = ?
-             WHERE attempt_id = ?`,
-            [
-                attempt.quiz_id,
-                attempt.user_id,
-                counts.tab_switch_count,
-                counts.copy_count,
-                counts.right_click_count,
-                counts.fullscreen_exits,
-                violationLevel,
-                JSON.stringify(logData.slice(-80)),
-                attemptId,
-            ]
-        );
-
-        res.json({
+        return res.json({
             success: true,
-            message: 'Security event recorded',
-            duplicateSkipped: !!duplicateTooSoon,
-            violationLevel,
+            message: 'Đã ghi nhận sự kiện an ninh.',
+            duplicateSkipped: result.duplicateSkipped,
+            violationLevel: result.violationLevel,
             counts: {
-                tabSwitches: counts.tab_switch_count,
-                copyCount: counts.copy_count,
-                rightClicks: counts.right_click_count,
-                fullscreenExits: counts.fullscreen_exits,
+                tabSwitches: result.counts.tab_switch_count,
+                copyCount: result.counts.copy_count,
+                rightClicks: result.counts.right_click_count,
+                fullscreenExits: result.counts.fullscreen_exits,
             },
-            securitySummary,
+            securitySummary: result.securitySummary,
+            serverNow: result.serverNow,
+            deviceToken: result.deviceToken,
+            deviceWarning: result.deviceWarning,
+            enforcement,
         });
     } catch (error) {
-        if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_FIELD_ERROR') {
-            return res.json({ success: true, skipped: true });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                code: error.code,
+                message: error.message,
+            });
+        }
+        next(error);
+    }
+};
+
+exports.recordQuizHeartbeat = async (req, res, next) => {
+    try {
+        const studentId = await getStudentId(req);
+        const {
+            attemptId,
+            deviceToken,
+            visibilityState,
+            fullscreen,
+        } = req.body;
+        const safeAttemptId = toPositiveInteger(attemptId);
+
+        if (!safeAttemptId) {
+            return res.status(400).json({ message: 'Thiếu mã lượt thi.' });
+        }
+        if (!['visible', 'hidden'].includes(visibilityState)) {
+            return res.status(400).json({ message: 'Trạng thái hiện diện không hợp lệ.' });
+        }
+
+        const result = await attemptSecurityService.recordHeartbeat({
+            attemptId: safeAttemptId,
+            studentId,
+            deviceToken,
+            visibilityState,
+            fullscreen: !!fullscreen,
+        });
+        if (result.statusCode) {
+            return res.status(result.statusCode).json({
+                code: result.code,
+                message: result.message,
+            });
+        }
+
+        return res.json({
+            success: true,
+            serverNow: result.serverNow,
+            gapRecordedSeconds: result.gapRecordedSeconds,
+            deviceToken: result.deviceToken,
+            deviceWarning: result.deviceWarning,
+            securitySummary: result.securitySummary,
+        });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                code: error.code,
+                message: error.message,
+            });
         }
         next(error);
     }

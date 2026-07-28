@@ -24,11 +24,13 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
                 </div>
                 <div className="qform-modal__body">
                     <div className="teacher-security-modal-summary">
-                        <div><span>Điểm</span><strong>{attempt.score ?? '--'}%</strong></div>
+                        <div><span>Điểm</span><strong>{attempt.score == null ? '—' : `${attempt.score}%`}</strong></div>
                         <div><span>Rời tab</span><strong>{summary.tabSwitchCount || 0}</strong></div>
                         <div><span>Copy</span><strong>{summary.copyCount || 0}</strong></div>
                         <div><span>Chuột phải</span><strong>{summary.rightClickCount || 0}</strong></div>
                         <div><span>Fullscreen</span><strong>{summary.fullscreenExits || 0}</strong></div>
+                        <div><span>Mất tín hiệu</span><strong>{summary.presenceGapSeconds || 0}s</strong></div>
+                        <div><span>Thiết bị khác</span><strong>{summary.concurrentSessionCount || 0}</strong></div>
                         <div><span>Mức</span><ViolationBadge level={attempt.violationLevel} /></div>
                     </div>
 

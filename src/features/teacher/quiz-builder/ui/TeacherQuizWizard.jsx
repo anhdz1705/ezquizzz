@@ -3,6 +3,7 @@ import {
     ArrowLeft,
     ArrowRight,
     CheckCircle2,
+    Clock3,
     ClipboardList,
     Eye,
     FileText,
@@ -58,6 +59,20 @@ function normalizeQuestion(question) {
     };
 }
 
+function toDateTimeLocal(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+    return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function toApiDateTime(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 function getCategoryName(categories, categoryId) {
     return categories.find((category) => String(category.id) === String(categoryId))?.name || 'Chưa chọn';
 }
@@ -74,10 +89,15 @@ function buildInitialSettings(source = {}) {
         shuffle_options: source.shuffle_options !== undefined ? !!source.shuffle_options : false,
         show_explanation: showExplanation,
         show_result_after: normalizeResultVisibility(source.show_result_after, showExplanation),
+        open_at: toDateTimeLocal(source.open_at),
+        close_at: toDateTimeLocal(source.close_at),
         max_attempts: source.max_attempts ?? 0,
         anti_cheat_enabled: source.anti_cheat_enabled !== undefined ? !!source.anti_cheat_enabled : false,
         max_tab_switches: source.max_tab_switches ?? 5,
         fullscreen_mode: source.fullscreen_mode !== undefined ? !!source.fullscreen_mode : false,
+        violation_action: ['log', 'warn', 'auto_submit', 'lock'].includes(source.violation_action)
+            ? source.violation_action
+            : 'warn',
     };
 }
 
@@ -302,7 +322,10 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
             setSettings((current) => ({ ...current, show_result_after: normalizeResultVisibility(value, current.show_explanation) }));
             return;
         }
-        setSettings((current) => ({ ...current, [name]: type === 'checkbox' ? checked : Number(value) }));
+        setSettings((current) => ({
+            ...current,
+            [name]: type === 'checkbox' ? checked : type === 'number' ? Number(value) : value,
+        }));
     };
 
     const handleCreateCategory = async () => {
@@ -381,6 +404,13 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
             setStep(1);
             return;
         }
+        const openAt = toApiDateTime(settings.open_at);
+        const closeAt = toApiDateTime(settings.close_at);
+        if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
+            toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
+            setStep(2);
+            return;
+        }
 
         const mode = finalStatus === 'published' ? 'publish' : finalStatus === 'archived' ? 'archive' : 'draft';
         setSavingMode(mode);
@@ -396,6 +426,8 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                     show_result_after: normalizeResultVisibility(settings.show_result_after, settings.show_explanation),
                     max_attempts: Number(settings.max_attempts) || 0,
                     max_tab_switches: Number(settings.max_tab_switches) || 5,
+                    open_at: openAt,
+                    close_at: closeAt,
                 },
             };
 
@@ -679,6 +711,25 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                 </label>
                                 <div className="twizard-section twizard-limit-section">
                                     <div className="twizard-section__head">
+                                        <Clock3 size={18} />
+                                        <div>
+                                            <h3>Lịch mở và đóng đề</h3>
+                                            <p>Để trống nếu bài thi không giới hạn theo lịch.</p>
+                                        </div>
+                                    </div>
+                                    <div className="twizard-two-cols">
+                                        <div className="twizard-field">
+                                            <label>Mở bài lúc</label>
+                                            <input type="datetime-local" name="open_at" value={settings.open_at} onChange={updateSetting} />
+                                        </div>
+                                        <div className="twizard-field">
+                                            <label>Đóng bài lúc</label>
+                                            <input type="datetime-local" name="close_at" value={settings.close_at} onChange={updateSetting} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="twizard-section twizard-limit-section">
+                                    <div className="twizard-section__head">
                                         <Timer size={18} />
                                         <div>
                                             <h3>Giới hạn lượt thi</h3>
@@ -694,6 +745,16 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             <label>Ngưỡng rời tab</label>
                                             <input type="number" name="max_tab_switches" min="1" max="20" value={settings.max_tab_switches} onChange={updateSetting} />
                                         </div>
+                                    </div>
+                                    <div className="twizard-field">
+                                        <label>Chế tài khi chạm ngưỡng</label>
+                                        <select name="violation_action" value={settings.violation_action} onChange={updateSetting}>
+                                            <option value="log">Chỉ ghi nhật ký</option>
+                                            <option value="warn">Cảnh báo học viên</option>
+                                            <option value="auto_submit">Tự động nộp bài</option>
+                                            <option value="lock">Khóa lượt thi để xem xét</option>
+                                        </select>
+                                        <small className="twizard-field-note">Mặc định cảnh báo; chỉ chọn chế tài tự động khi quy chế thi đã thông báo rõ cho học viên.</small>
                                     </div>
                                 </div>
                             </div>

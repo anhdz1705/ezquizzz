@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveAnswer } from '../api/attemptApi';
 import useConnectivity from './useConnectivity';
+import {
+    confirmPendingAnswer,
+    getPendingAnswers,
+    queuePendingAnswer,
+} from '../lib/attemptStorage';
 
 // Autosave đáp án (debounce 450ms/câu) + trạng thái lưu + online/offline —
 // logic move nguyên văn từ QuizPlayPage (ARCH-023). saveTimeoutRef do trang own
@@ -9,20 +14,22 @@ import useConnectivity from './useConnectivity';
 export default function useAutosave({
     attemptId,
     questions,
-    answers,
-    flagged,
     submittedRef,
     saveTimeoutRef,
     onAutoSubmitted,
+    onSessionConflict,
+    syncServerClock,
 }) {
     const [saveState, setSaveState] = useState('idle');
     const [saveMessage, setSaveMessage] = useState('');
     const [lastSavedAt, setLastSavedAt] = useState(null);
 
+    const flushPendingRef = useRef(() => {});
     const online = useConnectivity({
         onOnline: () => {
             setSaveState('idle');
             setSaveMessage('');
+            flushPendingRef.current();
         },
         onOffline: () => {
             setSaveState('offline');
@@ -30,9 +37,8 @@ export default function useAutosave({
         },
     });
 
-    const saveNow = useCallback(async (questionIndex, optionId, isFlagged) => {
-        if (!attemptId || !questions[questionIndex]) return;
-
+    const persistQueuedAnswer = useCallback(async (queuedAnswer) => {
+        if (!attemptId || !queuedAnswer) return;
         if (!navigator.onLine) {
             setSaveState('offline');
             setSaveMessage('Mất kết nối. Đáp án sẽ thử lưu lại khi có mạng.');
@@ -43,14 +49,19 @@ export default function useAutosave({
         setSaveMessage('');
 
         try {
-            await saveAnswer({
+            const result = await saveAnswer({
                 attemptId,
-                questionId: questions[questionIndex].id,
-                selectedOptionId: optionId || null,
-                isFlagged: !!isFlagged,
+                questionId: queuedAnswer.questionId,
+                selectedOptionId: queuedAnswer.selectedOptionId,
+                isFlagged: queuedAnswer.isFlagged,
             });
+            confirmPendingAnswer(attemptId, queuedAnswer);
+            syncServerClock?.(result.serverNow);
             setLastSavedAt(new Date());
             setSaveState('saved');
+            if (result.deviceWarning) {
+                setSaveMessage('Phát hiện phiên thi từng được mở từ thiết bị khác; sự kiện đã được ghi nhận.');
+            }
         } catch (err) {
             const autoSubmitResult = err.code === 'ATTEMPT_AUTO_SUBMITTED'
                 ? err.data?.result
@@ -59,29 +70,50 @@ export default function useAutosave({
                 await onAutoSubmitted(autoSubmitResult);
                 return;
             }
+            if (err.code === 'ATTEMPT_ACTIVE_ELSEWHERE' || err.code === 'ATTEMPT_INVALIDATED') {
+                onSessionConflict?.(err);
+                return;
+            }
             setSaveState('error');
             setSaveMessage(err.message || 'Không thể lưu đáp án. Kiểm tra kết nối rồi thử lại.');
         }
-    }, [attemptId, onAutoSubmitted, questions]);
+    }, [attemptId, onAutoSubmitted, onSessionConflict, syncServerClock]);
 
     const scheduleSave = useCallback((questionIndex, optionId, isFlagged) => {
+        const question = questions[questionIndex];
+        if (!attemptId || !question) return;
         if (saveTimeoutRef.current[questionIndex]) {
             clearTimeout(saveTimeoutRef.current[questionIndex]);
         }
 
+        const queuedAnswer = queuePendingAnswer(attemptId, {
+            questionId: question.id,
+            selectedOptionId: optionId || null,
+            isFlagged: !!isFlagged,
+        });
         setSaveState(navigator.onLine ? 'saving' : 'offline');
         saveTimeoutRef.current[questionIndex] = setTimeout(() => {
-            saveNow(questionIndex, optionId, isFlagged);
+            persistQueuedAnswer(queuedAnswer);
         }, 450);
-    }, [saveNow, saveTimeoutRef]);
+    }, [attemptId, persistQueuedAnswer, questions, saveTimeoutRef]);
+
+    const flushPendingSaves = useCallback(async () => {
+        if (!online || !attemptId || submittedRef.current) return;
+        const pendingAnswers = Object.values(getPendingAnswers(attemptId))
+            .sort((left, right) => left.updatedAt - right.updatedAt);
+        for (const pendingAnswer of pendingAnswers) {
+            if (!navigator.onLine || submittedRef.current) break;
+            await persistQueuedAnswer(pendingAnswer);
+        }
+    }, [attemptId, online, persistQueuedAnswer, submittedRef]);
 
     useEffect(() => {
-        if (!online || !attemptId || submittedRef.current) return;
-        Object.entries({ ...answers, ...flagged }).forEach(([index]) => {
-            const numericIndex = Number(index);
-            scheduleSave(numericIndex, answers[numericIndex], flagged[numericIndex]);
-        });
-    }, [answers, attemptId, flagged, online, scheduleSave, submittedRef]);
+        flushPendingRef.current = flushPendingSaves;
+    }, [flushPendingSaves]);
+
+    useEffect(() => {
+        if (online) flushPendingSaves();
+    }, [flushPendingSaves, online]);
 
     // Bootstrap gọi sau khi khôi phục đáp án đã lưu (giữ hành vi setSaveState/lastSavedAt gốc).
     const markRestored = useCallback((hasSavedAnswers) => {

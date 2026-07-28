@@ -204,10 +204,24 @@ exports.getQuizAttempts = async (req, res, next) => {
                    COALESCE(es.copy_count, 0) AS copy_count,
                    COALESCE(es.right_click_count, 0) AS right_click_count,
                    COALESCE(es.fullscreen_exits, 0) AS fullscreen_exits,
+                   COALESCE(es.presence_gap_seconds, 0) AS presence_gap_seconds,
+                   COALESCE(es.concurrent_session_count, 0) AS concurrent_session_count,
+                   es.last_heartbeat_at,
+                   CASE
+                       WHEN COALESCE(acs.anti_cheat_enabled, 0) = 1
+                        AND a.status = 'in_progress'
+                        AND es.last_heartbeat_at IS NOT NULL
+                        AND TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()) > 60
+                       THEN TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW())
+                       ELSE 0
+                   END AS current_presence_gap_seconds,
+                   COALESCE(acs.max_tab_switches, 5) AS max_tab_switches,
+                   COALESCE(acs.violation_action, 'warn') AS violation_action,
                    COALESCE(es.violation_level, 'none') AS violation_level,
                    COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted
             FROM quiz_attempts a
             JOIN users u ON u.id = a.user_id
+            LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
             LEFT JOIN exam_sessions es ON es.attempt_id = a.id
             WHERE a.quiz_id = ? AND a.status = 'submitted'
             ORDER BY a.submitted_at DESC
@@ -379,17 +393,32 @@ exports.getQuizSecurityReport = async (req, res, next) => {
                    a.total_questions,
                    a.time_taken_seconds,
                    a.result,
+                   a.status,
                    a.submitted_at,
                    COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
                    COALESCE(es.copy_count, 0) AS copy_count,
                    COALESCE(es.right_click_count, 0) AS right_click_count,
                    COALESCE(es.fullscreen_exits, 0) AS fullscreen_exits,
+                   COALESCE(es.presence_gap_seconds, 0) AS presence_gap_seconds,
+                   COALESCE(es.concurrent_session_count, 0) AS concurrent_session_count,
+                   es.last_heartbeat_at,
+                   CASE
+                       WHEN COALESCE(acs.anti_cheat_enabled, 0) = 1
+                        AND a.status = 'in_progress'
+                        AND es.last_heartbeat_at IS NOT NULL
+                        AND TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()) > 60
+                       THEN TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW())
+                       ELSE 0
+                   END AS current_presence_gap_seconds,
+                   COALESCE(acs.max_tab_switches, 5) AS max_tab_switches,
+                   COALESCE(acs.violation_action, 'warn') AS violation_action,
                    COALESCE(es.violation_level, 'none') AS violation_level,
                    COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted
             FROM quiz_attempts a
             JOIN users u ON u.id = a.user_id
+            LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
             LEFT JOIN exam_sessions es ON es.attempt_id = a.id
-            WHERE a.quiz_id = ? AND a.status = 'submitted'
+            WHERE a.quiz_id = ? AND a.status IN ('in_progress', 'submitted', 'invalidated')
             ORDER BY FIELD(COALESCE(es.violation_level, 'none'), 'high', 'medium', 'low', 'none'),
                      a.submitted_at DESC
         `, [quizId]);
@@ -421,17 +450,32 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                    q.title AS quiz_title,
                    a.score,
                    a.result,
+                   a.status,
                    a.submitted_at,
                    COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
                    COALESCE(es.copy_count, 0) AS copy_count,
                    COALESCE(es.right_click_count, 0) AS right_click_count,
                    COALESCE(es.fullscreen_exits, 0) AS fullscreen_exits,
+                   COALESCE(es.presence_gap_seconds, 0) AS presence_gap_seconds,
+                   COALESCE(es.concurrent_session_count, 0) AS concurrent_session_count,
+                   es.last_heartbeat_at,
+                   CASE
+                       WHEN COALESCE(acs.anti_cheat_enabled, 0) = 1
+                        AND a.status = 'in_progress'
+                        AND es.last_heartbeat_at IS NOT NULL
+                        AND TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()) > 60
+                       THEN TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW())
+                       ELSE 0
+                   END AS current_presence_gap_seconds,
+                   COALESCE(acs.max_tab_switches, 5) AS max_tab_switches,
+                   COALESCE(acs.violation_action, 'warn') AS violation_action,
                    COALESCE(es.violation_level, 'none') AS violation_level,
                    COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted,
                    es.log_data
             FROM quiz_attempts a
             JOIN quizzes q ON q.id = a.quiz_id
             JOIN users u ON u.id = a.user_id
+            LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
             LEFT JOIN exam_sessions es ON es.attempt_id = a.id
             WHERE q.id = ? AND a.id = ? AND q.created_by = ?
             LIMIT 1
@@ -445,14 +489,59 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
             copy_count: row.copy_count,
             right_click_count: row.right_click_count,
             fullscreen_exits: row.fullscreen_exits,
+            presence_gap_seconds: Number(row.presence_gap_seconds || 0)
+                + Number(row.current_presence_gap_seconds || 0),
+            concurrent_session_count: row.concurrent_session_count,
         };
         const violationLevel = calculateViolationLevel(counts);
-        const events = parseSecurityLog(row.log_data).map((event, index) => ({
-            id: index + 1,
+        const [eventRows] = await db.query(
+            `SELECT id, event_type, event_time, metadata, counted
+             FROM exam_session_events
+             WHERE attempt_id = ?
+             ORDER BY event_time ASC, id ASC`,
+            [attemptId]
+        );
+        const legacyEvents = parseSecurityLog(row.log_data).map((event, index) => ({
+            id: `legacy-${index + 1}`,
             eventType: event.eventType || event.type || 'unknown',
             eventTime: event.eventTime || event.createdAt || null,
-            metadata: event.metadata || {},
+            metadata: {
+                ...(event.metadata && typeof event.metadata === 'object' ? event.metadata : {}),
+                legacy: true,
+            },
         }));
+        const appendOnlyEvents = eventRows.map((event) => {
+            let metadata = event.metadata || {};
+            if (typeof metadata === 'string') {
+                try {
+                    metadata = JSON.parse(metadata);
+                } catch {
+                    metadata = {};
+                }
+            }
+            return {
+                id: Number(event.id),
+                eventType: event.event_type,
+                eventTime: event.event_time,
+                metadata: { ...metadata, counted: !!event.counted },
+            };
+        });
+        const events = [...legacyEvents, ...appendOnlyEvents]
+            .sort((left, right) => (
+                new Date(left.eventTime || 0).getTime() - new Date(right.eventTime || 0).getTime()
+            ));
+        if (Number(row.current_presence_gap_seconds || 0) > 0) {
+            events.push({
+                id: `active-gap-${attemptId}`,
+                eventType: 'presence_gap',
+                eventTime: row.last_heartbeat_at,
+                metadata: {
+                    gapSeconds: Number(row.current_presence_gap_seconds),
+                    active: true,
+                    counted: false,
+                },
+            });
+        }
 
         res.json({
             success: true,
@@ -463,12 +552,16 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                 studentId: row.student_id,
                 studentName: row.student_name,
                 studentEmail: row.student_email,
-                score: Number(row.score || 0),
+                score: row.score === null || row.score === undefined ? null : Number(row.score),
                 result: row.result,
+                status: row.status,
                 submittedAt: row.submitted_at,
                 isAutoSubmitted: Boolean(row.is_auto_submitted),
                 violationLevel,
-                securitySummary: buildSecuritySummary(counts, violationLevel),
+                securitySummary: buildSecuritySummary(counts, violationLevel, {
+                    violationAction: row.violation_action,
+                    maxTabSwitches: row.max_tab_switches,
+                }),
             },
             events,
         });

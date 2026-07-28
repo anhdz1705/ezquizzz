@@ -2,7 +2,7 @@
  * Danh sách mount CÓ THỨ TỰ của toàn bộ API router.
  *
  * THỨ TỰ LÀ HỢP ĐỒNG: serverBootstrap.test.js snapshot từng layer của Express
- * (thứ tự mount, regex prefix, số route mỗi router) và đối chiếu 92 route với
+ * (thứ tự mount, regex prefix, số route mỗi router) và đối chiếu 93 route với
  * test/contracts/apiRouteManifest.js. Thêm/bớt/đảo thứ tự mục nào ở đây đều
  * phải cập nhật contract test một cách CÓ CHỦ ĐÍCH trong cùng PR.
  */

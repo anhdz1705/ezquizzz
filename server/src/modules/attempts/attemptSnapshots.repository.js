@@ -66,8 +66,9 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             duration_minutes, passing_score, show_result_after, show_explanation,
             close_at, shuffle_questions, shuffle_options, scoring_policy,
             anti_cheat_enabled, max_tab_switches, fullscreen_mode,
+            violation_action,
             owner_user_id, snapshot_source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'equal_weight_percent', ?, ?, ?, ?, 'captured_at_start')`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'equal_weight_percent', ?, ?, ?, ?, ?, 'captured_at_start')`,
         [
             attemptId,
             quiz.title,
@@ -86,6 +87,7 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             antiCheatEnabled ? 1 : 0,
             Number(quiz.max_tab_switches || 5),
             quiz.fullscreen_mode ? 1 : 0,
+            quiz.violation_action || 'warn',
             quiz.created_by || null,
         ]
     );
@@ -288,8 +290,20 @@ async function loadInProgressAttemptSnapshot(connection, studentId, quizId) {
                 acs.anti_cheat_enabled,
                 acs.max_tab_switches,
                 acs.fullscreen_mode,
+                acs.violation_action,
                 acs.owner_user_id AS created_by,
                 acs.snapshot_source,
+                NOW(3) AS server_now,
+                CASE
+                    WHEN acs.duration_minutes > 0 AND acs.close_at IS NOT NULL
+                    THEN LEAST(
+                        DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                        acs.close_at
+                    )
+                    WHEN acs.duration_minutes > 0
+                    THEN DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                    ELSE acs.close_at
+                END AS deadline_at,
                 GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                 CASE
                     WHEN acs.duration_minutes > 0
@@ -312,7 +326,7 @@ async function loadInProgressAttemptSnapshot(connection, studentId, quizId) {
     return rows[0] || null;
 }
 
-async function loadPlayableAttemptPayload(connection, attempt) {
+async function loadPlayableAttemptPayload(connection, attempt, options = {}) {
     let questions = await loadSnapshotQuestions(connection, attempt.id);
     questions = await attachPlayableOptions(connection, attempt.id, questions);
 
@@ -332,10 +346,15 @@ async function loadPlayableAttemptPayload(connection, attempt) {
         quizVersion: Number(attempt.quiz_version || 1),
         duration: Number(attempt.duration || 0),
         remainingSeconds: Math.max((Number(attempt.duration || 0) * 60) - elapsedSeconds, 0),
+        serverNow: attempt.server_now || new Date(),
+        deadlineAt: attempt.deadline_at || null,
+        deviceToken: options.deviceToken || null,
+        deviceWarning: !!options.deviceWarning,
         security: {
             antiCheatEnabled: !!attempt.anti_cheat_enabled,
             maxTabSwitches: Number(attempt.max_tab_switches || 5),
             fullscreenMode: !!attempt.fullscreen_mode,
+            violationAction: attempt.violation_action || 'warn',
         },
         questions,
         savedAnswers: savedAnswers.map((answer) => ({

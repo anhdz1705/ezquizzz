@@ -1,4 +1,3 @@
-const db = require('../../infrastructure/database/pool');
 const attemptStateService = require('./attemptState');
 const { safeCreateNotification } = require('../notifications/notifications.service');
 const {
@@ -17,41 +16,6 @@ function formatReadableDuration(seconds = 0) {
     return `${minutes}p ${String(remainSeconds).padStart(2, '0')}s`;
 }
 
-async function safeEnsureExamSession(attemptId) {
-    try {
-        await db.query(
-            `INSERT INTO exam_sessions (attempt_id, quiz_id, student_id, log_data)
-             SELECT id, quiz_id, user_id, ?
-             FROM quiz_attempts
-             WHERE id = ?
-             ON DUPLICATE KEY UPDATE
-                quiz_id = COALESCE(exam_sessions.quiz_id, VALUES(quiz_id)),
-                student_id = COALESCE(exam_sessions.student_id, VALUES(student_id)),
-                updated_at = updated_at`,
-            [JSON.stringify([]), attemptId]
-        );
-        return true;
-    } catch (error) {
-        if (error.code === 'ER_NO_SUCH_TABLE' || error.code === 'ER_BAD_FIELD_ERROR') {
-            try {
-                await db.query(
-                    `INSERT INTO exam_sessions (attempt_id, log_data)
-                     VALUES (?, ?)
-                     ON DUPLICATE KEY UPDATE updated_at = updated_at`,
-                    [attemptId, JSON.stringify([])]
-                );
-                return true;
-            } catch (fallbackError) {
-                if (fallbackError.code === 'ER_NO_SUCH_TABLE' || fallbackError.code === 'ER_BAD_FIELD_ERROR') {
-                    return false;
-                }
-                throw fallbackError;
-            }
-        }
-        throw error;
-    }
-}
-
 function buildStudentAttemptPayload(attempt, gate, includeScore = false) {
     const canReviewAnswers = !!gate.canReviewAnswers;
     return {
@@ -68,7 +32,8 @@ function buildStudentAttemptPayload(attempt, gate, includeScore = false) {
         submittedAt: attempt.submitted_at,
         submissionReason: attempt.submission_reason || null,
         autoSubmitted: attempt.submission_reason === 'duration_elapsed'
-            || attempt.submission_reason === 'quiz_closed',
+            || attempt.submission_reason === 'quiz_closed'
+            || attempt.submission_reason === 'anticheat_auto_submit',
         canReviewAnswers,
         feedbackStatus: gate.feedbackStatus,
         feedbackMessage: gate.feedbackMessage,
@@ -108,7 +73,9 @@ function buildSubmitResponse(attempt, feedbackGate) {
         result: canReviewAnswers ? attempt.result : null,
         passingScore: canReviewAnswers ? Number(attempt.passing_score || 0) : null,
         submissionReason,
-        autoSubmitted: submissionReason === 'duration_elapsed' || submissionReason === 'quiz_closed',
+        autoSubmitted: submissionReason === 'duration_elapsed'
+            || submissionReason === 'quiz_closed'
+            || submissionReason === 'anticheat_auto_submit',
         canReviewAnswers,
         feedbackStatus: feedbackGate.feedbackStatus,
         feedbackMessage: feedbackGate.feedbackMessage,
@@ -117,6 +84,14 @@ function buildSubmitResponse(attempt, feedbackGate) {
 
 function hasAttemptDeadlinePassed(attempt = {}) {
     return Number(attempt.duration_expired || 0) === 1 || Number(attempt.quiz_closed || 0) === 1;
+}
+
+function isWithinSubmitGracePeriod(attempt = {}, graceSeconds = 10) {
+    if (!hasAttemptDeadlinePassed(attempt)) return false;
+    const overdueSeconds = Number(attempt.deadline_overdue_seconds);
+    return Number.isFinite(overdueSeconds)
+        && overdueSeconds >= 0
+        && overdueSeconds <= graceSeconds;
 }
 
 function getAttemptDeadlineMessage(attempt = {}) {
@@ -343,11 +318,11 @@ async function notifyAttemptSubmitted(req, attempt, connection) {
 
 module.exports = {
     formatReadableDuration,
-    safeEnsureExamSession,
     buildStudentAttemptPayload,
     toPositiveInteger,
     buildSubmitResponse,
     hasAttemptDeadlinePassed,
+    isWithinSubmitGracePeriod,
     getAttemptDeadlineMessage,
     finalizeLockedAttempt,
     finalizeDeadlineAttempt,

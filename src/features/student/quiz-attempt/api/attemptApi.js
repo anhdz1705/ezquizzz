@@ -1,4 +1,12 @@
-import { API_BASE_URL } from '@/shared/api/config';
+import { API_BASE_URL, request } from '@/shared/api/client';
+import {
+    clearAttemptDevice,
+    clearPendingAnswers,
+    getAttemptDeviceToken,
+    getQuizDeviceToken,
+    rememberAttemptDevice,
+    updateAttemptDevice,
+} from '../lib/attemptStorage';
 
 // API luồng làm bài — move nguyên văn từ services/studentDashboardService (ARCH-023).
 // Giữ nguyên shape lỗi {code, status, data}: useAutosave dựa vào err.code
@@ -6,61 +14,75 @@ import { API_BASE_URL } from '@/shared/api/config';
 
 const API_URL = `${API_BASE_URL}/student-dashboard`;
 
-function authHeaders(isJson = true) {
-    const token = localStorage.getItem('quizz_token');
-    const headers = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (isJson) headers['Content-Type'] = 'application/json';
-    return headers;
+const req = (endpoint, options = {}) => request(`${API_URL}${endpoint}`, {
+    fallbackMessage: 'Không thể tải dữ liệu Dashboard',
+    strictJson: true,
+    ...options,
+});
+
+export function getQuizInfo(quizId) {
+    return req(`/quiz/${quizId}`);
 }
 
-async function request(endpoint, options = {}) {
-    const response = await fetch(`${API_URL}${endpoint}`, {
-        headers: authHeaders(),
-        ...options,
+export async function startQuiz(quizId) {
+    const result = await req(`/quiz/${quizId}/start`, {
+        method: 'POST',
+        body: JSON.stringify({ deviceToken: getQuizDeviceToken(quizId) }),
     });
-    const result = await response.json();
-
-    if (!response.ok) {
-        const error = new Error(result.message || 'Không thể tải dữ liệu Dashboard');
-        error.code = result.code || null;
-        error.status = response.status;
-        error.data = result;
-        throw error;
-    }
-
+    rememberAttemptDevice(quizId, result.attemptId, result.deviceToken);
     return result;
 }
 
-export function getQuizInfo(quizId) {
-    return request(`/quiz/${quizId}`);
-}
-
-export function startQuiz(quizId) {
-    return request(`/quiz/${quizId}/start`, { method: 'POST' });
-}
-
-export function submitQuiz(quizId, attemptId, answers) {
-    return request(`/quiz/${quizId}/submit`, {
+export async function submitQuiz(quizId, attemptId, answers) {
+    const result = await req(`/quiz/${quizId}/submit`, {
         method: 'POST',
-        body: JSON.stringify({ attemptId, answers }),
+        body: JSON.stringify({
+            attemptId,
+            answers,
+            deviceToken: getAttemptDeviceToken(attemptId),
+        }),
     });
+    clearPendingAnswers(attemptId);
+    clearAttemptDevice(quizId, attemptId);
+    return result;
 }
 
-export function saveAnswer(data) {
-    return request('/quiz/save-answer', {
+export async function saveAnswer(data) {
+    const result = await req('/quiz/save-answer', {
         method: 'POST',
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+            ...data,
+            deviceToken: data.deviceToken || getAttemptDeviceToken(data.attemptId),
+        }),
     });
+    updateAttemptDevice(data.attemptId, result.deviceToken);
+    return result;
 }
 
-export function logQuizSecurityEvent(data) {
-    return request('/quiz/security-event', {
+export async function logQuizSecurityEvent(data) {
+    const result = await req('/quiz/security-event', {
         method: 'POST',
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+            ...data,
+            deviceToken: data.deviceToken || getAttemptDeviceToken(data.attemptId),
+        }),
     });
+    updateAttemptDevice(data.attemptId, result.deviceToken);
+    return result;
+}
+
+export async function sendQuizHeartbeat(data) {
+    const result = await req('/quiz/heartbeat', {
+        method: 'POST',
+        body: JSON.stringify({
+            ...data,
+            deviceToken: data.deviceToken || getAttemptDeviceToken(data.attemptId),
+        }),
+    });
+    updateAttemptDevice(data.attemptId, result.deviceToken);
+    return result;
 }
 
 export function reviewAttempt(attemptId) {
-    return request(`/quiz/review/${attemptId}`);
+    return req(`/quiz/review/${attemptId}`);
 }

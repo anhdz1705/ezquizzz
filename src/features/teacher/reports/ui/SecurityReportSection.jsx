@@ -6,16 +6,16 @@ import ViolationBadge from './ViolationBadge';
 import SecurityMetricCard from './SecurityMetricCard';
 
 export default function SecurityReportSection({ report, loading, filter, setFilter, keyword, setKeyword, onOpenEvents }) {
-    const attempts = report?.attempts || [];
     const summary = report?.summary || {};
     const filteredAttempts = useMemo(() => {
+        const attempts = report?.attempts || [];
         const normalizedKeyword = keyword.trim().toLowerCase();
         return attempts.filter((attempt) => {
             const matchesLevel = filter === 'all' || attempt.violationLevel === filter;
             const haystack = `${attempt.studentName || ''} ${attempt.studentEmail || ''}`.toLowerCase();
             return matchesLevel && (!normalizedKeyword || haystack.includes(normalizedKeyword));
         });
-    }, [attempts, filter, keyword]);
+    }, [report?.attempts, filter, keyword]);
 
     if (loading) {
         return <TeacherState icon={Loader2} title="Đang tải báo cáo chống gian lận..." spinning />;
@@ -24,10 +24,10 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
     return (
         <div className="teacher-security-section">
             <div className="teacher-security-grid">
-                <SecurityMetricCard label="Tổng lượt nộp" value={summary.totalAttempts || 0} hint="Phiên đã hoàn thành" />
+                <SecurityMetricCard label="Tổng phiên" value={summary.totalAttempts || 0} hint="Đang làm và đã kết thúc" />
                 <SecurityMetricCard label="Có vi phạm" value={summary.attemptsWithViolations || 0} hint="Cần rà soát" tone="warning" />
                 <SecurityMetricCard label="Mức cao" value={summary.highCount || 0} hint="Ưu tiên kiểm tra" tone="danger" />
-                <SecurityMetricCard label="Tự nộp" value={summary.autoSubmittedCount || 0} hint="Tự động nộp khi hết thời gian" />
+                <SecurityMetricCard label="Tự nộp" value={summary.autoSubmittedCount || 0} hint="Hết giờ hoặc vượt ngưỡng" />
             </div>
 
             <div className="teacher-security-toolbar">
@@ -49,7 +49,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
             </div>
 
             <div className="teacher-security-note">
-                Mức vi phạm được tính từ số lần rời tab, copy/paste/phím tắt, chuột phải và thoát toàn màn hình. Hệ thống ghi nhận cảnh báo để giảng viên đánh giá bài làm chính xác hơn.
+                Mức vi phạm kết hợp sự kiện trình duyệt, khoảng trống heartbeat và thiết bị đồng thời. Đây là bằng chứng hỗ trợ giảng viên đánh giá, không phải kết luận gian lận tự động.
             </div>
 
             <div className="qbank-table-container teacher-security-table-wrap">
@@ -63,6 +63,8 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                             <th>Copy</th>
                             <th>Chuột phải</th>
                             <th>Fullscreen</th>
+                            <th>Mất tín hiệu</th>
+                            <th>Thiết bị</th>
                             <th>Mức vi phạm</th>
                             <th></th>
                         </tr>
@@ -74,12 +76,14 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                                     <strong>{attempt.studentName}</strong>
                                     <small>{attempt.studentEmail}</small>
                                 </td>
-                                <td>{attempt.score}%</td>
+                                <td>{attempt.score === null ? '—' : `${attempt.score}%`}</td>
                                 <td>{formatDuration(attempt.timeSpent)}</td>
                                 <td>{attempt.tabSwitchCount}</td>
                                 <td>{attempt.copyCount}</td>
                                 <td>{attempt.rightClickCount}</td>
                                 <td>{attempt.fullscreenExits}</td>
+                                <td>{attempt.presenceGapSeconds + attempt.currentPresenceGapSeconds}s</td>
+                                <td>{attempt.concurrentSessionCount}</td>
                                 <td><ViolationBadge level={attempt.violationLevel} /></td>
                                 <td style={{ textAlign: 'right' }}>
                                     <button type="button" className="teacher-security-link" onClick={() => onOpenEvents(attempt)}>
@@ -91,7 +95,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                         ))}
                         {filteredAttempts.length === 0 && (
                             <tr>
-                                <td colSpan="9">
+                                <td colSpan="11">
                                     <TeacherState icon={ShieldAlert} title="Chưa có dữ liệu phù hợp" description="Thử đổi bộ lọc hoặc chờ học viên nộp bài." />
                                 </td>
                             </tr>

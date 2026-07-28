@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { logQuizSecurityEvent } from '../api/attemptApi';
+import { logQuizSecurityEvent, sendQuizHeartbeat } from '../api/attemptApi';
 
 // Chống gian lận: chặn copy/paste/chuột phải/phím tắt, ghi nhận rời tab +
 // mất tập trung, throttle 2s/loại sự kiện — logic move nguyên văn từ
@@ -11,6 +11,9 @@ export default function useQuizSecurity({
     securitySettings,
     submittedRef,
     timeLeftRef,
+    syncServerClock,
+    onEnforcement,
+    deviceWarning,
 }) {
     const securityThrottleRef = useRef({});
     const [securityCounts, setSecurityCounts] = useState({
@@ -18,6 +21,8 @@ export default function useQuizSecurity({
         copyCount: 0,
         rightClicks: 0,
         fullscreenExits: 0,
+        presenceGapSeconds: 0,
+        concurrentSessionCount: 0,
     });
     const [securityNotice, setSecurityNotice] = useState('');
     const [securityLevel, setSecurityLevel] = useState('none');
@@ -25,7 +30,10 @@ export default function useQuizSecurity({
     // Bản gốc reset mức vi phạm về 'none' khi nạp xong attempt.
     useEffect(() => {
         setSecurityLevel('none');
-    }, [attemptId]);
+        if (deviceWarning) {
+            setSecurityNotice('Phát hiện lượt thi được mở lại từ thiết bị khác; sự kiện đã được ghi nhận.');
+        }
+    }, [attemptId, deviceWarning]);
 
     const recordSecurityEvent = useCallback((eventType, message, metadata = {}) => {
         if (!attemptId || submittedRef.current) return;
@@ -34,7 +42,7 @@ export default function useQuizSecurity({
         if (now - (securityThrottleRef.current[eventType] || 0) < 2000) return;
         securityThrottleRef.current[eventType] = now;
 
-        setSecurityNotice(message);
+        if (securitySettings.violationAction !== 'log') setSecurityNotice(message);
         setSecurityCounts((currentCounts) => {
             const nextCounts = { ...currentCounts };
             if (eventType === 'tab_switch') nextCounts.tabSwitches += 1;
@@ -42,7 +50,11 @@ export default function useQuizSecurity({
             if (eventType === 'right_click') nextCounts.rightClicks += 1;
             if (eventType === 'fullscreen_exit') nextCounts.fullscreenExits += 1;
 
-            if (eventType === 'tab_switch' && nextCounts.tabSwitches >= securitySettings.maxTabSwitches) {
+            if (
+                securitySettings.violationAction !== 'log'
+                && eventType === 'tab_switch'
+                && nextCounts.tabSwitches >= securitySettings.maxTabSwitches
+            ) {
                 setSecurityNotice(`Bạn đã rời tab ${nextCounts.tabSwitches}/${securitySettings.maxTabSwitches} lần. Phiên thi sẽ được đánh dấu rủi ro cao.`);
             }
 
@@ -68,6 +80,8 @@ export default function useQuizSecurity({
                         copyCount: result.securitySummary.copyCount,
                         rightClicks: result.securitySummary.rightClickCount,
                         fullscreenExits: result.securitySummary.fullscreenExits,
+                        presenceGapSeconds: result.securitySummary.presenceGapSeconds || 0,
+                        concurrentSessionCount: result.securitySummary.concurrentSessionCount || 0,
                     });
                     setSecurityLevel(result.securitySummary.violationLevel || 'none');
                     if (result.securitySummary.warningMessage) {
@@ -76,9 +90,76 @@ export default function useQuizSecurity({
                 } else if (result?.counts) {
                     setSecurityCounts(result.counts);
                 }
+                syncServerClock?.(result.serverNow);
+                if (result.deviceWarning) {
+                    setSecurityNotice('Phát hiện phiên thi đồng thời trên thiết bị khác; sự kiện đã được ghi nhận.');
+                }
+                if (result.enforcement) onEnforcement?.(result.enforcement);
             })
-            .catch(() => {});
-    }, [attemptId, quizId, securitySettings.antiCheatEnabled, securitySettings.fullscreenMode, securitySettings.maxTabSwitches, submittedRef, timeLeftRef]);
+            .catch((error) => {
+                if (error.code === 'ATTEMPT_ACTIVE_ELSEWHERE' || error.code === 'ATTEMPT_INVALIDATED') {
+                    onEnforcement?.({
+                        action: 'lock',
+                        code: error.code,
+                        message: error.message,
+                    });
+                }
+            });
+    }, [attemptId, onEnforcement, quizId, securitySettings.antiCheatEnabled, securitySettings.fullscreenMode, securitySettings.maxTabSwitches, securitySettings.violationAction, submittedRef, syncServerClock, timeLeftRef]);
+
+    useEffect(() => {
+        if (
+            !attemptId
+            || loading
+            || submittedRef.current
+            || !securitySettings.antiCheatEnabled
+        ) return undefined;
+
+        let stopped = false;
+        const heartbeat = async () => {
+            try {
+                const result = await sendQuizHeartbeat({
+                    attemptId,
+                    visibilityState: document.hidden ? 'hidden' : 'visible',
+                    fullscreen: !!document.fullscreenElement,
+                });
+                if (stopped) return;
+                syncServerClock?.(result.serverNow);
+                if (result.securitySummary) {
+                    setSecurityCounts({
+                        tabSwitches: result.securitySummary.tabSwitchCount,
+                        copyCount: result.securitySummary.copyCount,
+                        rightClicks: result.securitySummary.rightClickCount,
+                        fullscreenExits: result.securitySummary.fullscreenExits,
+                        presenceGapSeconds: result.securitySummary.presenceGapSeconds || 0,
+                        concurrentSessionCount: result.securitySummary.concurrentSessionCount || 0,
+                    });
+                    setSecurityLevel(result.securitySummary.violationLevel || 'none');
+                }
+                if (result.gapRecordedSeconds > 0) {
+                    setSecurityNotice(`Hệ thống ghi nhận khoảng mất tín hiệu ${result.gapRecordedSeconds} giây.`);
+                } else if (result.deviceWarning) {
+                    setSecurityNotice('Phát hiện phiên thi đồng thời trên thiết bị khác; sự kiện đã được ghi nhận.');
+                }
+            } catch (error) {
+                if (stopped) return;
+                if (error.code === 'ATTEMPT_ACTIVE_ELSEWHERE' || error.code === 'ATTEMPT_INVALIDATED') {
+                    onEnforcement?.({
+                        action: 'lock',
+                        code: error.code,
+                        message: error.message,
+                    });
+                }
+            }
+        };
+
+        heartbeat();
+        const intervalId = window.setInterval(heartbeat, 15000);
+        return () => {
+            stopped = true;
+            window.clearInterval(intervalId);
+        };
+    }, [attemptId, loading, onEnforcement, securitySettings.antiCheatEnabled, submittedRef, syncServerClock]);
 
     useEffect(() => {
         if (!attemptId || loading) return;

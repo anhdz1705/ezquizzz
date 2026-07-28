@@ -300,6 +300,50 @@
     line-height: 1.5;
 }
 
+.teacher-share-lifecycle {
+    display: grid;
+    gap: 9px;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #f8fafc;
+}
+
+.teacher-share-lifecycle > strong {
+    color: #0f172a;
+    font-size: 13px;
+}
+
+.teacher-share-lifecycle > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr);
+    gap: 10px;
+}
+
+.teacher-share-lifecycle label {
+    display: grid;
+    gap: 5px;
+}
+
+.teacher-share-lifecycle label span,
+.teacher-share-lifecycle small {
+    color: #64748b;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.teacher-share-lifecycle input {
+    width: 100%;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #0f172a;
+    font: inherit;
+    font-size: 12px;
+}
+
 .teacher-share-qr {
     position: relative;
     display: grid;

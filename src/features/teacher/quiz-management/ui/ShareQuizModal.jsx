@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
-import { Check, Copy, Download, Link2, Loader2, Power, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, Link2, Loader2, Power, RefreshCw, Share2, X } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 
@@ -10,12 +10,25 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [copied, setCopied] = useState('');
+    const [expiresAt, setExpiresAt] = useState('');
+    const [maxUses, setMaxUses] = useState(0);
     const copyTimerRef = useRef(null);
 
     const loadJoinCode = useCallback(() => {
         setLoading(true);
         api.getQuizJoinCode(quiz.id)
-            .then((res) => setData(res.data))
+            .then((res) => {
+                const nextData = res.data;
+                setData(nextData);
+                setMaxUses(Number(nextData?.joinMaxUses || 0));
+                if (nextData?.joinExpiresAt) {
+                    const date = new Date(nextData.joinExpiresAt);
+                    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+                    setExpiresAt(new Date(date.getTime() - offsetMs).toISOString().slice(0, 16));
+                } else {
+                    setExpiresAt('');
+                }
+            })
             .catch((error) => toast.error(error.message))
             .finally(() => setLoading(false));
     }, [quiz.id]);
@@ -54,10 +67,16 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
         link.click();
     };
 
-    const enableCode = async () => {
+    const enableCode = async ({ rotate = false } = {}) => {
+        if (rotate && !window.confirm('Xoay mã tham gia? Mã và link cũ sẽ ngừng hoạt động ngay.')) return;
         setSaving(true);
         try {
-            const res = await api.enableQuizJoinCode(quiz.id);
+            const normalizedExpiry = expiresAt ? new Date(expiresAt).toISOString() : null;
+            const res = await api.enableQuizJoinCode(quiz.id, {
+                rotate,
+                expiresAt: normalizedExpiry,
+                maxUses: Number(maxUses) || 0,
+            });
             setData(res.data);
             onChanged?.();
             toast.success(res.message || 'Đã bật mã tham gia.');
@@ -155,6 +174,33 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
                                     <p className="teacher-share-note">
                                         QR chỉ chứa link tham gia. Không có dữ liệu nhạy cảm hoặc đáp án trong mã QR.
                                     </p>
+                                    <section className="teacher-share-lifecycle">
+                                        <strong>Vòng đời mã</strong>
+                                        <div>
+                                            <label>
+                                                <span>Hết hạn lúc</span>
+                                                <input
+                                                    type="datetime-local"
+                                                    value={expiresAt}
+                                                    onChange={(event) => setExpiresAt(event.target.value)}
+                                                />
+                                            </label>
+                                            <label>
+                                                <span>Giới hạn lượt dùng</span>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    max="100000"
+                                                    value={maxUses}
+                                                    onChange={(event) => setMaxUses(event.target.value)}
+                                                />
+                                            </label>
+                                        </div>
+                                        <small>
+                                            Đã dùng {data.joinUseCount || 0}
+                                            {data.joinMaxUses > 0 ? `/${data.joinMaxUses} lượt` : ' lượt · không giới hạn'}.
+                                        </small>
+                                    </section>
                                 </div>
 
                                 <aside className={`teacher-share-qr ${joinDisabled ? 'is-disabled' : ''}`}>
@@ -182,6 +228,14 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
                             </div>
 
                             <div className="teacher-share-actions">
+                                <button type="button" onClick={() => enableCode()} disabled={saving}>
+                                    {saving ? <Loader2 className="teacher-spin" size={15} /> : <Check size={15} />}
+                                    Lưu vòng đời
+                                </button>
+                                <button type="button" onClick={() => enableCode({ rotate: true })} disabled={saving}>
+                                    <RefreshCw size={15} />
+                                    Xoay mã
+                                </button>
                                 {data.joinEnabled ? (
                                     <button type="button" className="is-danger" onClick={disableCode} disabled={saving}>
                                         {saving ? <Loader2 className="teacher-spin" size={15} /> : <Power size={15} />}

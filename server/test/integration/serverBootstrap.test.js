@@ -94,7 +94,7 @@ test('importing the compatibility entrypoint does not bind a network port', asyn
     assert.equal(typeof entrypoint.startServer, 'function');
 });
 
-test('createApp preserves environment anchoring, middleware order, and all 92 API routes', () => {
+test('createApp preserves environment anchoring, middleware order, and all 93 API routes', () => {
     const {
         ENV_FILE,
         SERVER_ROOT,
@@ -123,7 +123,7 @@ test('createApp preserves environment anchoring, middleware order, and all 92 AP
         ['router', null, [], '^\\/api\\/notifications\\/?(?=\\/|$)', false, 1, 4],
         ['router', null, [], '^\\/api\\/admin\\/?(?=\\/|$)', false, 2, 14],
         ['router', null, [], '^\\/api\\/join\\/?(?=\\/|$)', false, 0, 1],
-        ['router', null, [], '^\\/api\\/student-dashboard\\/?(?=\\/|$)', false, 2, 20],
+        ['router', null, [], '^\\/api\\/student-dashboard\\/?(?=\\/|$)', false, 2, 21],
         ['router', null, [], '^\\/api\\/teacher\\/?(?=\\/|$)', false, 2, 41],
         ['router', null, [], '^\\/api\\/payments\\/?(?=\\/|$)', false, 0, 1],
         ['errorHandler', null, [], '^\\/?(?=\\/|$)', true, 0, 0],

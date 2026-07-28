@@ -2,7 +2,7 @@
 
 - Trạng thái: Đã chấp nhận (2026-07-26)
 - Người quyết định: Chủ dự án
-- Bối cảnh liên quan: ARCH-001 (avatar storage adapter), ARCH-002 (tách app/server bootstrap + contract test 92 route)
+- Bối cảnh liên quan: ARCH-001 (avatar storage adapter), ARCH-002 (tách app/server bootstrap + contract test, hiện 93 route)
 
 ## Bối cảnh
 
@@ -12,7 +12,7 @@ Một số file đã phình quá lớn và trộn nhiều trách nhiệm, khiế
 - `src/pages/Admin/AdminDashboard.jsx` (~1.802 dòng), `src/pages/HocVien/DashboardPage.jsx` (~1.338 dòng)
 - `server/controllers/studentDashboardController.js` (~2.994 dòng), `server/controllers/teacherController.js` (~1.920 dòng)
 
-Frontend và backend chưa theo một mô hình thư mục nhất quán. Cần tái cấu trúc **không đổi hành vi**: giữ nguyên 92 API endpoint (URL/payload/response), giữ nguyên UI, và tuyệt đối không làm hỏng chuỗi tiếng Việt/UTF-8.
+Frontend và backend chưa theo một mô hình thư mục nhất quán. Cần tái cấu trúc **không đổi hành vi**: giữ nguyên các API endpoint (hiện 93 URL/payload/response), giữ nguyên UI, và tuyệt đối không làm hỏng chuỗi tiếng Việt/UTF-8.
 
 ## Quyết định
 
@@ -78,7 +78,7 @@ Quy ước module:
 
 - Mỗi PR đúng **một capability**; PR move-only không đổi URL/payload/response.
 - Mỗi PR extraction gồm 2 commit: (1) move thuần — `git mv` cho nguyên file (diff phải là R100), thân hàm byte-identical khi move một phần, chỉ đổi `require`/`exports`; (2) follow-up cơ học được liệt kê rõ trong mô tả PR.
-- `server/test/contracts/apiRouteManifest.js` (92 route) **không được sửa trong toàn bộ chuỗi refactor** — mọi diff vào file này là cờ đỏ.
+- `server/test/contracts/apiRouteManifest.js` (hiện 93 route) **không được sửa trong refactor thuần cấu trúc** — mọi diff vào file này phải là thay đổi capability có chủ đích.
 - Không kết hợp refactor cấu trúc với TypeScript, Redux, ORM, workspace hoặc CSS Modules.
 - FE: tách JSX trước, stylesheet lớn giữ nguyên và vẫn import ở page (bảo toàn cascade); tách CSS ở PR riêng cuối chuỗi bằng aggregator `@import` + chứng minh byte-concat.
 - Ratchet kích thước: file MỚI cảnh báo từ 300 dòng, trên 500 dòng phải ghi lý do trong PR. File legacy chỉ được giảm dòng.
@@ -102,7 +102,7 @@ npm run verify   # = lint + build + test:backend (bổ sung test frontend khi c�
 
 - `test:backend` chạy 2 lần để bắt flake.
 - Census diacritics + quét mojibake (mục 4).
-- `git diff --stat`: file legacy chỉ giảm dòng; manifest 92 route không đổi.
+- `git diff --stat`: file legacy chỉ giảm dòng; manifest 93 route không đổi nếu PR không chủ đích thêm endpoint.
 - Smoke tay theo checklist trong mô tả PR đối với bề mặt chưa có test tự động.
 
 ## Hệ quả

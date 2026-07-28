@@ -36,6 +36,7 @@ router.get('/quiz/:id', attemptsController.getQuizInfo);
 router.post('/quiz/:id/start', attemptsController.startQuiz);
 router.post('/quiz/:id/submit', attemptsController.submitQuiz);
 router.post('/quiz/save-answer', attemptsController.saveAnswer);
+router.post('/quiz/heartbeat', attemptsController.recordQuizHeartbeat);
 router.post('/quiz/security-event', attemptsController.logQuizSecurityEvent);
 router.get('/quiz/review/:attemptId', attemptsController.reviewAttempt);
 

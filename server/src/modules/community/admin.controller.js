@@ -71,12 +71,14 @@ exports.approveContribution = async (req, res, next) => {
     try {
         const quizId = Number(req.params.quizId);
         const adminNote = clean(req.body?.adminNote, 1000) || null;
+        const submissionVersion = Number(req.body?.submissionVersion);
 
         const { reward, nextVersion } = await contributionsService.approveContribution(
             quizId,
             adminNote,
             req.user.id,
-            buildMeta(req)
+            buildMeta(req),
+            submissionVersion
         );
 
         res.json({

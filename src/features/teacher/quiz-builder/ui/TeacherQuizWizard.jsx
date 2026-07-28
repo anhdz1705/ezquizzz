@@ -184,6 +184,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [step, setStep] = useState(initialStep);
     const [hydrating, setHydrating] = useState(isEdit);
     const [savingMode, setSavingMode] = useState('');
+    const [inProgressAttempts, setInProgressAttempts] = useState(
+        Number(editData?.inProgressAttempts || 0)
+    );
     const [poolLoading, setPoolLoading] = useState(true);
     const [poolError, setPoolError] = useState('');
     const [questionPool, setQuestionPool] = useState([]);
@@ -233,6 +236,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
             try {
                 const res = await api.getQuiz(editData.id);
                 const quiz = res.data || {};
+                setInProgressAttempts(Number(quiz.inProgressAttempts || 0));
                 const questionIds = (quiz.questions || []).map((question) => question.id);
                 setForm({
                     title: quiz.title || '',
@@ -399,6 +403,14 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const saveQuiz = async (statusOverride = form.status) => {
         const finalStatus = statusOverride || form.status;
         if (!validateInfo()) return;
+        if (
+            editData?.id
+            && inProgressAttempts > 0
+            && !window.confirm(
+                `Bài thi đang có ${inProgressAttempts} lượt làm chưa nộp. `
+                + 'Các lượt hiện tại vẫn dùng phiên bản cũ; thay đổi chỉ áp dụng cho lượt làm mới. Tiếp tục?'
+            )
+        ) return;
         if (finalStatus === 'published' && selectedOrder.length === 0) {
             toast.error('Cần chọn ít nhất 1 câu hỏi trước khi xuất bản.');
             setStep(1);

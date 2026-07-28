@@ -233,6 +233,7 @@ async function cleanupQuizAttemptFixture(pool, fixture) {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
+        await connection.query('DELETE FROM quiz_attempts WHERE quiz_id = ?', [fixture.quizId]);
         await connection.query('DELETE FROM quizzes WHERE id = ?', [fixture.quizId]);
         await connection.query(
             'DELETE FROM questions WHERE id IN (?)',

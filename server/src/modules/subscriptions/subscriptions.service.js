@@ -159,16 +159,18 @@ async function grantMonthlyCredits(userId, planId, options = {}) {
 
         await connection.query(
             `INSERT INTO ai_credit_balances
-                 (user_id, monthly_quota, remaining_credits, used_credits, period_start, period_end, last_reset_at)
-             VALUES (?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
+                 (user_id, monthly_quota, monthly_remaining_credits, remaining_credits,
+                  used_credits, period_start, period_end, last_reset_at)
+             VALUES (?, ?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
              ON DUPLICATE KEY UPDATE
                  monthly_quota = VALUES(monthly_quota),
-                 remaining_credits = VALUES(remaining_credits) + bonus_credits,
+                 monthly_remaining_credits = VALUES(monthly_remaining_credits),
+                 remaining_credits = VALUES(monthly_remaining_credits) + bonus_credits,
                  used_credits = 0,
                  period_start = VALUES(period_start),
                  period_end = VALUES(period_end),
                  last_reset_at = CURRENT_TIMESTAMP`,
-            [userId, quota, quota, start, end]
+            [userId, quota, quota, quota, start, end]
         );
 
         const [balanceRows] = await connection.query(
@@ -532,22 +534,22 @@ async function consumeAiCredits(userId, amount, referenceInfo = {}) {
 
         const balanceAfter = remaining - creditAmount;
         const usedAfter = Number(balance.used_credits || 0) + creditAmount;
-        const monthlyRemaining = Math.max(
-            Number(balance.monthly_quota || 0) - Number(balance.used_credits || 0),
-            0
-        );
-        const bonusUsed = Math.max(creditAmount - monthlyRemaining, 0);
+        const monthlyRemaining = Number(balance.monthly_remaining_credits || 0);
+        const monthlyUsed = Math.min(monthlyRemaining, creditAmount);
+        const monthlyAfter = monthlyRemaining - monthlyUsed;
+        const bonusUsed = creditAmount - monthlyUsed;
         const bonusAfter = Math.max(Number(balance.bonus_credits || 0) - bonusUsed, 0);
 
         await connection.query(
             `UPDATE ai_credit_balances
              SET remaining_credits = ?,
+                 monthly_remaining_credits = ?,
                  bonus_credits = ?,
                  used_credits = ?,
                  updated_at = CURRENT_TIMESTAMP
              WHERE user_id = ?
                AND remaining_credits >= ?`,
-            [balanceAfter, bonusAfter, usedAfter, userId, creditAmount]
+            [balanceAfter, monthlyAfter, bonusAfter, usedAfter, userId, creditAmount]
         );
 
         await connection.query(
@@ -630,17 +632,19 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
 
             await connection.query(
                 `INSERT INTO ai_credit_balances
-                     (user_id, monthly_quota, remaining_credits, used_credits, period_start, period_end, last_reset_at)
-                 VALUES (?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
+                     (user_id, monthly_quota, monthly_remaining_credits, remaining_credits,
+                      used_credits, period_start, period_end, last_reset_at)
+                 VALUES (?, ?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
                  ON DUPLICATE KEY UPDATE
                      monthly_quota = VALUES(monthly_quota),
-                     remaining_credits = VALUES(remaining_credits) + bonus_credits,
+                     monthly_remaining_credits = VALUES(monthly_remaining_credits),
+                     remaining_credits = VALUES(monthly_remaining_credits) + bonus_credits,
                      used_credits = 0,
                      period_start = VALUES(period_start),
                      period_end = VALUES(period_end),
                      last_reset_at = CURRENT_TIMESTAMP,
                      updated_at = CURRENT_TIMESTAMP`,
-                [userId, quota, quota, start, end]
+                [userId, quota, quota, quota, start, end]
             );
 
             const [balanceRows] = await connection.query(

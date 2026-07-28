@@ -3,6 +3,10 @@ const subscriptionPolicy = require('../subscriptions/policy');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
 const { validateGeneratedQuestions } = require('../../infrastructure/ai/aiQuestionValidator');
 const { invalidateQuestionApprovals } = require('../community/approval.service');
+const {
+    getQuestionQuizIds,
+    incrementQuizContentVersions,
+} = require('../quizzes/versioning.service');
 
 /**
  * Questions module service — business rule + SQL chuyển nguyên văn từ
@@ -61,7 +65,21 @@ async function listQuestions(teacherId, { search = '', category = 'all', difficu
              WHERE ${where}`,
             vals
         ),
-        db.query(`SELECT q.id, q.content, q.category_id, c.name AS categoryName, c.color AS categoryColor, q.topic, q.difficulty, q.explanation, q.status, q.created_at, (SELECT COUNT(*) FROM question_options WHERE question_id = q.id) AS optionCount, (SELECT COUNT(*) FROM question_options WHERE question_id = q.id AND is_correct = TRUE) AS correctCount FROM questions q JOIN quiz_categories c ON c.id = q.category_id WHERE ${where} ORDER BY q.created_at DESC LIMIT ? OFFSET ?`, [...vals, limit, offset]),
+        db.query(`SELECT q.id, q.content, q.category_id, c.name AS categoryName,
+                         c.color AS categoryColor, q.topic, q.difficulty, q.explanation,
+                         q.status, q.created_at,
+                         (SELECT COUNT(*) FROM question_options WHERE question_id = q.id) AS optionCount,
+                         (SELECT COUNT(*) FROM question_options WHERE question_id = q.id AND is_correct = TRUE) AS correctCount,
+                         (SELECT COUNT(*)
+                          FROM quiz_questions qq
+                          JOIN quizzes quiz ON quiz.id = qq.quiz_id
+                          WHERE qq.question_id = q.id
+                            AND quiz.status = 'published') AS publishedQuizCount
+                  FROM questions q
+                  JOIN quiz_categories c ON c.id = q.category_id
+                  WHERE ${where}
+                  ORDER BY q.created_at DESC
+                  LIMIT ? OFFSET ?`, [...vals, limit, offset]),
     ]);
 
     const total = Number(countRows[0]?.total || 0);
@@ -156,6 +174,12 @@ async function updateQuestion(teacherId, questionId, { content, category_id, top
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
+        const affectedQuizIds = await getQuestionQuizIds(
+            questionId,
+            teacherId,
+            connection,
+            { lock: true }
+        );
         await connection.query(`UPDATE questions SET content = ?, category_id = ?, topic = ?, difficulty = ?, explanation = ? WHERE id = ?`, [content?.trim(), category_id, topic?.trim() || null, difficulty || 'medium', explanation?.trim() || null, questionId]);
 
         if (options && options.length >= 2) {
@@ -164,6 +188,7 @@ async function updateQuestion(teacherId, questionId, { content, category_id, top
                 await connection.query(`INSERT INTO question_options (question_id, option_text, is_correct, sort_order) VALUES (?, ?, ?, ?)`, [questionId, options[i].option_text, options[i].is_correct ? 1 : 0, i + 1]);
             }
         }
+        await incrementQuizContentVersions(affectedQuizIds, connection);
         await invalidateQuestionApprovals(questionId, teacherId, connection);
         await connection.commit();
     } catch (error) {
@@ -179,7 +204,14 @@ async function deleteQuestion(teacherId, questionId) {
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
+        const affectedQuizIds = await getQuestionQuizIds(
+            questionId,
+            teacherId,
+            connection,
+            { lock: true }
+        );
         await connection.query(`UPDATE questions SET status = 'inactive' WHERE id = ?`, [questionId]);
+        await incrementQuizContentVersions(affectedQuizIds, connection);
         await invalidateQuestionApprovals(questionId, teacherId, connection);
         await connection.commit();
     } catch (error) {

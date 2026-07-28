@@ -63,7 +63,8 @@ async function assertCanCreateQuestion(teacherId, amount = 1, options = {}) {
     const [rows] = await connection.query(
         `SELECT COUNT(*) AS total
          FROM questions
-         WHERE created_by = ?`,
+         WHERE created_by = ?
+           AND status = 'active'`,
         [teacherId]
     );
 

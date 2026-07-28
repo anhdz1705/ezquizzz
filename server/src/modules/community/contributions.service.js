@@ -1,6 +1,7 @@
 const db = require('../../infrastructure/database/pool');
 const subscriptionService = require('../subscriptions/subscriptions.service');
 const subscriptionPolicy = require('../subscriptions/policy');
+const { captureVersionSnapshot } = require('./reviews.service');
 const {
     safeCreateNotification,
     safeNotifyAdmins,
@@ -73,6 +74,17 @@ function getQualityError(quality) {
     return null;
 }
 
+function getSnapshotQuality(snapshot = {}) {
+    const questions = Array.isArray(snapshot.questions) ? snapshot.questions : [];
+    return {
+        questionCount: questions.length,
+        invalidQuestionCount: questions.filter((question) => {
+            const options = Array.isArray(question.options) ? question.options : [];
+            return options.length < 2 || !options.some((option) => !!option.isCorrect);
+        }).length,
+    };
+}
+
 async function writeActivity(connection, meta, action, quizId, details = {}) {
     await connection.query(
         `INSERT INTO activity_logs
@@ -126,7 +138,8 @@ async function submitContribution(teacherId, quizId, submissionNote, meta) {
         await connection.beginTransaction();
 
         const [rows] = await connection.query(
-            `SELECT id, title, status, community_status
+            `SELECT id, title, status, community_status, community_version,
+                    content_version, created_by
              FROM quizzes
              WHERE id = ? AND created_by = ?
              FOR UPDATE`,
@@ -154,6 +167,16 @@ async function submitContribution(teacherId, quizId, submissionNote, meta) {
             throw httpError(400, qualityError);
         }
 
+        let submissionVersion = Math.max(Number(quiz.content_version || 1), 1);
+        const [existingSnapshotRows] = await connection.query(
+            `SELECT id
+             FROM quiz_versions
+             WHERE quiz_id = ? AND version_number = ?
+             LIMIT 1`,
+            [quizId, submissionVersion]
+        );
+        if (existingSnapshotRows.length) submissionVersion += 1;
+
         await connection.query(
             `UPDATE quizzes
              SET quiz_type = 'practice',
@@ -166,11 +189,22 @@ async function submitContribution(teacherId, quizId, submissionNote, meta) {
                  community_admin_note = NULL,
                  community_submitted_at = CURRENT_TIMESTAMP,
                  community_reviewed_at = NULL,
-                 community_reviewed_by = NULL
+                 community_reviewed_by = NULL,
+                 community_submission_version = ?,
+                 content_version = ?
              WHERE id = ? AND created_by = ?`,
-            [quality.questionCount, submissionNote, quizId, teacherId]
+            [quality.questionCount, submissionNote, submissionVersion, submissionVersion, quizId, teacherId]
         );
-        await writeActivity(connection, meta, 'community_quiz_submitted', quizId, { title: quiz.title });
+        await captureVersionSnapshot(
+            connection,
+            { ...quiz, content_version: submissionVersion },
+            0,
+            { versionNumber: submissionVersion }
+        );
+        await writeActivity(connection, meta, 'community_quiz_submitted', quizId, {
+            title: quiz.title,
+            submissionVersion,
+        });
         await connection.commit();
         quizTitle = quiz.title;
     } catch (error) {
@@ -306,6 +340,45 @@ async function getContributionDetail(quizId) {
     );
     if (!quizRows.length) return null;
 
+    const liveQuiz = quizRows[0];
+    const submissionVersion = Number(liveQuiz.community_submission_version || 0);
+    if (submissionVersion > 0) {
+        const [snapshotRows] = await db.query(
+            `SELECT snapshot
+             FROM quiz_versions
+             WHERE quiz_id = ? AND version_number = ?
+             LIMIT 1`,
+            [quizId, submissionVersion]
+        );
+        if (snapshotRows.length) {
+            const snapshot = typeof snapshotRows[0].snapshot === 'string'
+                ? JSON.parse(snapshotRows[0].snapshot)
+                : snapshotRows[0].snapshot;
+            const snapshotQuiz = snapshot?.quiz || {};
+            return {
+                quiz: {
+                    ...liveQuiz,
+                    ...snapshotQuiz,
+                    community_status: liveQuiz.community_status,
+                    community_submission_version: submissionVersion,
+                    community_submitted_at: liveQuiz.community_submitted_at,
+                    community_admin_note: liveQuiz.community_admin_note,
+                    teacherName: liveQuiz.teacherName,
+                    teacherEmail: liveQuiz.teacherEmail,
+                    reviewerName: liveQuiz.reviewerName,
+                },
+                settings: {
+                    shuffle_questions: snapshotQuiz.shuffle_questions,
+                    shuffle_options: snapshotQuiz.shuffle_options,
+                    max_attempts: snapshotQuiz.max_attempts,
+                    show_result_after: snapshotQuiz.show_result_after,
+                    show_explanation: snapshotQuiz.show_explanation,
+                },
+                questions: Array.isArray(snapshot?.questions) ? snapshot.questions : [],
+            };
+        }
+    }
+
     const [[questionRows], [optionRows], [settingRows]] = await Promise.all([
         db.query(
             `SELECT q.id, q.content, q.topic, q.difficulty, q.explanation,
@@ -345,7 +418,7 @@ async function getContributionDetail(quizId) {
     };
 }
 
-async function approveContribution(quizId, adminNote, adminId, meta) {
+async function approveContribution(quizId, adminNote, adminId, meta, expectedSubmissionVersion) {
     let connection;
     let outcome;
 
@@ -355,7 +428,7 @@ async function approveContribution(quizId, adminNote, adminId, meta) {
         const [rows] = await connection.query(
             `SELECT id, title, created_by, community_status,
                     community_reward_credits, community_reward_granted_at,
-                    community_version
+                    community_version, community_submission_version
              FROM quizzes WHERE id = ? FOR UPDATE`,
             [quizId]
         );
@@ -368,7 +441,29 @@ async function approveContribution(quizId, adminNote, adminId, meta) {
             throw httpError(409, 'Chỉ có thể duyệt quiz đang chờ kiểm duyệt.');
         }
 
-        const quality = await getQuizQuality(connection, quizId, rows[0].created_by);
+        const submissionVersion = Number(rows[0].community_submission_version || 0);
+        if (
+            !Number.isInteger(Number(expectedSubmissionVersion))
+            || Number(expectedSubmissionVersion) !== submissionVersion
+        ) {
+            await connection.rollback();
+            throw httpError(409, 'Bản gửi duyệt đã thay đổi. Vui lòng tải lại nội dung trước khi duyệt.');
+        }
+        const [snapshotRows] = await connection.query(
+            `SELECT snapshot
+             FROM quiz_versions
+             WHERE quiz_id = ? AND version_number = ?
+             LIMIT 1`,
+            [quizId, submissionVersion]
+        );
+        if (!snapshotRows.length) {
+            await connection.rollback();
+            throw httpError(409, 'Không tìm thấy snapshot gửi duyệt. Giảng viên cần gửi lại quiz.');
+        }
+        const snapshot = typeof snapshotRows[0].snapshot === 'string'
+            ? JSON.parse(snapshotRows[0].snapshot)
+            : snapshotRows[0].snapshot;
+        const quality = getSnapshotQuality(snapshot);
         const qualityError = getQualityError(quality);
         if (qualityError) {
             await connection.rollback();
@@ -377,8 +472,7 @@ async function approveContribution(quizId, adminNote, adminId, meta) {
         await subscriptionPolicy.assertCanPublishPractice(rows[0].created_by, { connection });
 
         const rewardEligible = !rows[0].community_reward_granted_at;
-        const currentVersion = Math.max(Number(rows[0].community_version || 1), 1);
-        const nextVersion = rewardEligible ? currentVersion : currentVersion + 1;
+        const nextVersion = submissionVersion;
         let reward = {
             granted: false,
             amount: Number(rows[0].community_reward_credits || 0),

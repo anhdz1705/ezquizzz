@@ -193,13 +193,17 @@ exports.getQuizAttempts = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
         const quizId = req.params.id;
+        const page = Math.max(Number(req.query.page) || 1, 1);
+        const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+        const offset = (page - 1) * limit;
 
         const [quiz] = await db.query('SELECT id FROM quizzes WHERE id = ? AND created_by = ?', [quizId, teacherId]);
         if (!quiz.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
-        const [attempts] = await db.query(`
+        const [[attempts], [countRows], [versionRows]] = await Promise.all([
+            db.query(`
             SELECT a.id, u.name, u.email, a.score, a.correct_answers, a.total_questions,
-                   a.time_taken_seconds, a.result, a.submitted_at,
+                   a.time_taken_seconds, a.result, a.submitted_at, a.quiz_version,
                    COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
                    COALESCE(es.copy_count, 0) AS copy_count,
                    COALESCE(es.right_click_count, 0) AS right_click_count,
@@ -225,8 +229,39 @@ exports.getQuizAttempts = async (req, res, next) => {
             LEFT JOIN exam_sessions es ON es.attempt_id = a.id
             WHERE a.quiz_id = ? AND a.status = 'submitted'
             ORDER BY a.submitted_at DESC
-        `, [quizId]);
-        res.json({ success: true, data: attempts });
+            LIMIT ? OFFSET ?
+        `, [quizId, limit, offset]),
+            db.query(
+                `SELECT COUNT(*) AS total
+                 FROM quiz_attempts
+                 WHERE quiz_id = ? AND status = 'submitted'`,
+                [quizId]
+            ),
+            db.query(
+                `SELECT quiz_version AS version, COUNT(*) AS attemptCount
+                 FROM quiz_attempts
+                 WHERE quiz_id = ? AND status = 'submitted'
+                 GROUP BY quiz_version
+                 ORDER BY quiz_version DESC`,
+                [quizId]
+            ),
+        ]);
+        const total = Number(countRows[0]?.total || 0);
+        res.json({
+            success: true,
+            data: attempts,
+            versions: versionRows.map((row) => ({
+                version: Number(row.version || 1),
+                attemptCount: Number(row.attemptCount || 0),
+                label: `Đề phiên bản ${Number(row.version || 1)}`,
+            })),
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages: Math.max(Math.ceil(total / limit), 1),
+            },
+        });
     } catch (error) { next(error); }
 };
 

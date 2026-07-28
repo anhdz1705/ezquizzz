@@ -57,7 +57,11 @@ export default function CommunityContributionsPanel({ onChanged }) {
         setSaving(true);
         try {
             const result = action === 'approve'
-                ? await adminApi.approveAdminCommunityContribution(detail.data.id, adminNote)
+                ? await adminApi.approveAdminCommunityContribution(
+                    detail.data.id,
+                    adminNote,
+                    detail.data.community_submission_version
+                )
                 : await adminApi.rejectAdminCommunityContribution(detail.data.id, adminNote);
             toast.success(result.message || 'Đã xử lý quiz cộng đồng.');
             setDetail({ open: false, data: null, loading: false });

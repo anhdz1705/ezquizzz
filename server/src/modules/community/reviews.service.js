@@ -30,12 +30,18 @@ async function getQuizContext(connection, quizId, { requirePublic = true, lock =
     return rows[0] || null;
 }
 
-async function captureVersionSnapshot(connection, quiz, reviewCount) {
+async function captureVersionSnapshot(connection, quiz, reviewCount, options = {}) {
+    const versionNumber = Number(
+        options.versionNumber
+        || quiz.content_version
+        || quiz.community_version
+        || 1
+    );
     const [existingRows] = await connection.query(
         `SELECT id FROM quiz_versions
          WHERE quiz_id = ? AND version_number = ?
          LIMIT 1`,
-        [quiz.id, quiz.community_version]
+        [quiz.id, versionNumber]
     );
     if (existingRows.length) return false;
 
@@ -43,6 +49,7 @@ async function captureVersionSnapshot(connection, quiz, reviewCount) {
         connection.query(
             `SELECT q.id, q.title, q.description, q.difficulty, q.question_count,
                     q.duration, q.passing_score, q.accent, q.community_version,
+                    q.content_version,
                     q.created_by, c.id AS categoryId, c.name AS categoryName,
                     qs.shuffle_questions, qs.shuffle_options, qs.max_attempts,
                     qs.show_result_after, qs.show_explanation
@@ -59,6 +66,7 @@ async function captureVersionSnapshot(connection, quiz, reviewCount) {
              FROM quiz_questions qq
              JOIN questions q ON q.id = qq.question_id
              WHERE qq.quiz_id = ?
+               AND q.status = 'active'
              ORDER BY qq.order_number, qq.id`,
             [quiz.id]
         ),
@@ -98,7 +106,7 @@ async function captureVersionSnapshot(connection, quiz, reviewCount) {
          VALUES (?, ?, ?, ?, ?)`,
         [
             quiz.id,
-            quiz.community_version,
+            versionNumber,
             JSON.stringify(snapshot),
             reviewCount,
             quiz.created_by || null,
@@ -290,6 +298,7 @@ async function deleteReview(quizId, studentId) {
 }
 
 module.exports = {
+    captureVersionSnapshot,
     VERSION_SNAPSHOT_THRESHOLD,
     getReviewOverview,
     saveReview,

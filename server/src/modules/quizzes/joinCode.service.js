@@ -111,7 +111,7 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
          JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN users u ON u.id = q.created_by
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
-         WHERE UPPER(q.join_code) = ?
+         WHERE q.join_code = ?
          LIMIT 1
          ${forUpdate ? 'FOR UPDATE' : ''}`,
         [code]

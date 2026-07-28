@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import Joi from 'joi';
 export default function AdminLoginPage() {
     const [email, setEmail] = useState('');
@@ -9,7 +10,7 @@ export default function AdminLoginPage() {
     const [remember, setRemember] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const location = useLocation();
     const { login } = useAuth();
 

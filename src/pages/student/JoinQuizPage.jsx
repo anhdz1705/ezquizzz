@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, Clock3, Loader2, UserRound } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import { joinQuizByCode, lookupJoinCode, publicJoinLookup } from '@/features/student/dashboard-overview/api/summaryApi';
 import './JoinQuizPage.css';
 
@@ -34,7 +35,7 @@ export default function JoinQuizPage() {
     const { code: rawCode } = useParams();
     const code = useMemo(() => normalizeCode(rawCode), [rawCode]);
     const { user, loading: authLoading } = useAuth();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const location = useLocation();
     const [quiz, setQuiz] = useState(null);
     const [loading, setLoading] = useState(true);

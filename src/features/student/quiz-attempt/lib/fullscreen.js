@@ -4,6 +4,14 @@ export function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
 }
 
+export function isFullscreenSupported(element = document.documentElement) {
+    return Boolean(
+        element?.requestFullscreen
+        || element?.webkitRequestFullscreen
+        || element?.msRequestFullscreen
+    );
+}
+
 export function requestFullscreen(element) {
     const request =
         element.requestFullscreen ||

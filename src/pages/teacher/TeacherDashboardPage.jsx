@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import * as api from '@/features/teacher/api';
 import TeacherDashboardShell from '@/widgets/teacher-dashboard-shell';
 import OverviewPanel from '@/features/teacher/overview/ui/OverviewPanel';
@@ -18,7 +19,7 @@ import './TeacherDashboard.css';
 
 export default function TeacherDashboardPage() {
     const { user } = useAuth();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'overview';
     const setActiveTab = (tab) => setSearchParams({ tab });

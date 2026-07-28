@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Coins } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '@/shared/api/config';
-import myLogo from '@/assets/images/logo.png';
+import { confirmActiveNavigation } from '@/shared/lib/navigationGuard';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
+import myLogo from '@/assets/images/logo.webp';
 import { formatCreditCount } from '../lib/format';
 import { useNotifications } from '../model/useNotifications';
 import { useTeacherCredits } from '../model/useTeacherCredits';
@@ -22,7 +24,7 @@ export default function Navbar() {
     const [showNotifications, setShowNotifications] = useState(false);
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const location = useLocation();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const { user, logout, loading: authLoading } = useAuth();
 
     const {
@@ -65,8 +67,9 @@ export default function Navbar() {
     const toolsActive = location.pathname.startsWith('/tools');
 
     const handleLogout = () => {
+        if (!confirmActiveNavigation()) return;
         logout();
-        navigate('/');
+        navigate('/', { bypassGuard: true });
         setIsOpen(false);
         setShowNotifications(false);
         setShowProfileMenu(false);

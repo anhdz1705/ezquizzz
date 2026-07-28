@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import {
     getDashboardHistory,
     getDashboardSummary,
@@ -27,7 +28,7 @@ import './DashboardPage.css';
 
 export default function DashboardPage() {
     const { user, updateUser } = useAuth();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'overview';
     const [summary, setSummary] = useState(null);

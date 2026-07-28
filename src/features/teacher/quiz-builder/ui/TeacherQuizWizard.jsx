@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ArrowLeft,
     ArrowRight,
@@ -22,6 +22,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
+import { usePageLeaveGuard } from '@/shared/lib/useGuardedNavigate';
+
+const DIRTY_WARNING = 'Bạn có thay đổi chưa lưu trong đề thi. Nếu rời đi, phần soạn thảo này sẽ bị mất. Bạn vẫn muốn rời đi?';
 
 const steps = [
     { title: 'Thông tin đề', icon: FileText },
@@ -181,6 +184,7 @@ function StudentPreview({ form, settings, selectedQuestions, categories }) {
 export default function TeacherQuizWizard({ editData, categories, initialStep = 0, onClose, onSaved }) {
     const isEdit = !!editData?.id;
     const initialCategories = categories || [];
+    const persistedQuizIdRef = useRef(editData?.id || null);
     const [step, setStep] = useState(initialStep);
     const [hydrating, setHydrating] = useState(isEdit);
     const [savingMode, setSavingMode] = useState('');
@@ -207,6 +211,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         status: editData?.status || 'draft',
     });
     const [settings, setSettings] = useState(buildInitialSettings(editData?.settings || {}));
+    const [baselineSnapshot, setBaselineSnapshot] = useState(null);
 
     const selectedIds = useMemo(() => new Set(selectedOrder), [selectedOrder]);
     const poolById = useMemo(() => new Map(questionPool.map((question) => [question.id, question])), [questionPool]);
@@ -214,6 +219,30 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         () => selectedOrder.map((id) => questionDetails[id] || poolById.get(id)).filter(Boolean).map(normalizeQuestion),
         [poolById, questionDetails, selectedOrder]
     );
+    const wizardSnapshot = useMemo(() => JSON.stringify({
+        form,
+        settings,
+        selectedOrder,
+    }), [form, selectedOrder, settings]);
+    const isDirty = baselineSnapshot !== null && baselineSnapshot !== wizardSnapshot;
+
+    useEffect(() => {
+        if (!hydrating && baselineSnapshot === null) {
+            setBaselineSnapshot(wizardSnapshot);
+        }
+    }, [baselineSnapshot, hydrating, wizardSnapshot]);
+
+    const shouldBlockLeave = useCallback(() => isDirty && !savingMode, [isDirty, savingMode]);
+    usePageLeaveGuard({
+        shouldBlock: shouldBlockLeave,
+        message: DIRTY_WARNING,
+    });
+
+    const requestClose = useCallback(() => {
+        if (savingMode) return;
+        if (isDirty && !window.confirm(DIRTY_WARNING)) return;
+        onClose();
+    }, [isDirty, onClose, savingMode]);
 
     useEffect(() => {
         const nextCategories = categories || [];
@@ -443,22 +472,31 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 },
             };
 
-            let quizId = editData?.id;
+            let quizId = persistedQuizIdRef.current;
+            const draftPayload = { ...payload, status: 'draft' };
             if (quizId) {
-                await api.updateQuiz(quizId, payload);
+                await api.updateQuiz(quizId, draftPayload);
             } else {
-                const result = await api.createQuiz(payload);
+                const result = await api.createQuiz(draftPayload);
                 quizId = result.quizId || result.data?.id;
+                if (!quizId) {
+                    throw new Error('Không nhận được mã bản nháp từ hệ thống.');
+                }
+                persistedQuizIdRef.current = quizId;
             }
 
-            if (quizId) {
-                await api.updateQuizQuestions(quizId, selectedOrder);
+            await api.updateQuizQuestions(quizId, selectedOrder);
+            if (finalStatus !== 'draft') {
+                await api.updateQuiz(quizId, payload);
             }
 
             toast.success(getSavedText(finalStatus));
             onSaved();
         } catch (error) {
-            toast.error(error.message);
+            const draftMessage = persistedQuizIdRef.current
+                ? ` Bản nháp #${persistedQuizIdRef.current} đã được giữ lại để bạn thử lưu tiếp.`
+                : '';
+            toast.error(`${error.message || 'Không thể lưu bài thi.'}${draftMessage}`);
         } finally {
             setSavingMode('');
         }
@@ -470,14 +508,14 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     };
 
     return (
-        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && requestClose()}>
             <div className="twizard-modal">
                 <div className="twizard-head">
                     <div>
                         <span>{isEdit ? 'Cập nhật bài thi' : 'Tạo bài thi mới'}</span>
                         <h2>{form.title || 'Quiz Builder'}</h2>
                     </div>
-                    <button type="button" onClick={onClose} aria-label="Đóng">
+                    <button type="button" onClick={requestClose} aria-label="Đóng">
                         <X size={20} />
                     </button>
                 </div>
@@ -784,7 +822,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                         <small>{selectedOrder.length} câu hỏi • {form.duration} phút</small>
                     </div>
                     <div>
-                        <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Hủy</button>
+                        <button type="button" className="qform-btn qform-btn--cancel" onClick={requestClose}>Hủy</button>
                         {form.status !== 'draft' && (
                             <button type="button" className="qform-btn qform-btn--cancel" onClick={() => saveQuiz('draft')} disabled={!!savingMode || hydrating}>
                                 <Save size={16} />

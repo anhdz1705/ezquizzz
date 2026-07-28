@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getFullscreenElement, requestFullscreen } from '../lib/fullscreen';
+import {
+    getFullscreenElement,
+    isFullscreenSupported,
+    requestFullscreen,
+} from '../lib/fullscreen';
 
 // Cổng fullscreen bắt buộc + ghi nhận thoát fullscreen — logic move nguyên văn
 // từ QuizPlayPage (ARCH-023). Hook OWN fullscreenEverActiveRef (chỉ cảnh báo
@@ -12,6 +16,7 @@ export default function useFullscreenGate({
     recordSecurityEvent,
 }) {
     const fullscreenEverActiveRef = useRef(false);
+    const [fullscreenSupported] = useState(() => isFullscreenSupported());
     const [fullscreenActive, setFullscreenActive] = useState(false);
     const [fullscreenError, setFullscreenError] = useState('');
 
@@ -44,6 +49,10 @@ export default function useFullscreenGate({
 
     const enterFullscreen = useCallback(async () => {
         setFullscreenError('');
+        if (!fullscreenSupported) {
+            setFullscreenError('Thiết bị này không hỗ trợ Fullscreen API.');
+            return;
+        }
         try {
             await requestFullscreen(quizRootRef.current || document.documentElement);
             fullscreenEverActiveRef.current = true;
@@ -51,10 +60,11 @@ export default function useFullscreenGate({
         } catch (error) {
             setFullscreenError(error.message || 'Không thể bật chế độ toàn màn hình. Vui lòng thử lại.');
         }
-    }, [quizRootRef]);
+    }, [fullscreenSupported, quizRootRef]);
 
     return {
         fullscreenActive,
+        fullscreenSupported,
         fullscreenError,
         enterFullscreen,
     };

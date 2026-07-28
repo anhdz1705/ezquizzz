@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
     ArrowLeft,
     BarChart3,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { reviewAttempt } from '@/features/student/quiz-attempt/api/attemptApi';
 import CommunityReviewsSection from '@/features/student/quiz-result/ui/CommunityReviewsSection';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import './StudentQuizExperience.css';
 
 const filters = [
@@ -98,11 +99,11 @@ function buildResultFeedback(score, passingScore, passed) {
 }
 
 export default function ResultPage() {
-    const { id } = useParams();
+    const { id, attemptId: routeAttemptId } = useParams();
     const location = useLocation();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const stateData = location.state;
-    const attemptId = stateData?.attemptId;
+    const attemptId = routeAttemptId || stateData?.attemptId;
 
     const [reviewData, setReviewData] = useState(null);
     const [leaderboard, setLeaderboard] = useState([]);

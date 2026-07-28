@@ -108,36 +108,6 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
         }
     }, []);
 
-    useEffect(() => {
-        const warnBeforeLeave = (event) => {
-            if (submittedRef.current || !attemptId) return;
-            event.preventDefault();
-            event.returnValue = 'Bài làm đang diễn ra. Bạn có chắc muốn rời khỏi trang?';
-        };
-
-        const warnAppNavigation = (event) => {
-            if (submittedRef.current || !attemptId) return;
-            const link = event.target.closest?.('a[href]');
-            if (!link) return;
-            const href = link.getAttribute('href') || '';
-            if (!href || href.startsWith('#')) return;
-            const allowLeave = window.confirm('Bài làm đang diễn ra. Rời trang lúc này có thể làm gián đoạn phiên thi. Bạn vẫn muốn rời đi?');
-            if (!allowLeave) {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-            }
-            submittedRef.current = true;
-        };
-
-        window.addEventListener('beforeunload', warnBeforeLeave);
-        document.addEventListener('click', warnAppNavigation, true);
-        return () => {
-            window.removeEventListener('beforeunload', warnBeforeLeave);
-            document.removeEventListener('click', warnAppNavigation, true);
-        };
-    }, [attemptId]);
-
     return {
         loading,
         error,

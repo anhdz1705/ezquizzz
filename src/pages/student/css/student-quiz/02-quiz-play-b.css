@@ -942,7 +942,24 @@
     }
 
     .quiz-mobile-nav {
+        display: grid;
+        grid-template-columns: 42px minmax(86px, 1fr) 42px 42px;
+        padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    }
+
+    .quiz-mobile-nav button {
+        min-width: 0;
+        padding: 0 10px;
+    }
+
+    .quiz-sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 70;
         display: flex;
+        align-items: flex-end;
+        background: rgba(15, 23, 42, 0.5);
+        backdrop-filter: blur(6px);
     }
 
     .quiz-topbar {
@@ -1042,4 +1059,4 @@
         justify-self: start;
     }
 }
-
+

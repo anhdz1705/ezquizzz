@@ -37,6 +37,24 @@ export function TeacherRoute({ children }) {
   );
 }
 
+export function StudentRoute({ children }) {
+  return (
+    <ProtectedRoute allowedRoles={['student']} loginPath="/login">
+      {children}
+    </ProtectedRoute>
+  );
+}
+
+export function StudentEntryRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) return <AppLoadingScreen />;
+  if (user && user.role !== 'student') {
+    return <Navigate to={getDefaultRouteByRole(user.role)} replace />;
+  }
+  return children;
+}
+
 export function AdminRoute({ children }) {
   return (
     <ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login">

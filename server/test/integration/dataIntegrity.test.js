@@ -238,7 +238,7 @@ test('DATA migration is idempotent and enforces credit and quiz-attempt constrai
     await runDatabaseMigration('migrate_data_lifecycle_integrity.sql');
 
     const [constraintRows] = await pool.query(
-        `SELECT constraint_name
+        `SELECT CONSTRAINT_NAME AS constraint_name
          FROM information_schema.table_constraints
          WHERE constraint_schema = DATABASE()
            AND constraint_name IN (

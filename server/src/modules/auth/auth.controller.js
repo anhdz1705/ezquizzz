@@ -3,6 +3,8 @@ const crypto = require('crypto');
 const db = require('../../infrastructure/database/pool');
 const { sendResetEmail, sendEmailVerificationEmail } = require('../../infrastructure/email/mailer');
 const authSessionService = require('./session.service');
+const twoFactorService = require('./twoFactor.service');
+const { logActivity } = require('../../shared/activityLog');
 const { getGooglePayload, isVerifiedGoogleEmail } = require('./googleIdentity');
 const { validatePassword } = require('../../shared/passwordPolicy');
 
@@ -180,8 +182,125 @@ exports.login = async (req, res, next) => {
             });
         }
 
+        if (user.role === 'admin') {
+            const twoFactor = await twoFactorService.getConfiguration(user.id);
+            if (twoFactor?.enabled_at) {
+                return res.status(202).json({
+                    requiresTwoFactor: true,
+                    challengeToken: twoFactorService.createLoginChallenge(user),
+                    message: 'Nhap ma xac thuc tu ung dung TOTP.',
+                });
+            }
+        }
+
         await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
         return respondWithSession(req, res, user);
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.verifyAdminTwoFactorLogin = async (req, res) => {
+    try {
+        const challenge = twoFactorService.verifyLoginChallenge(req.body?.challengeToken);
+        const [rows] = await db.query(
+            `SELECT * FROM users
+             WHERE id = ?
+               AND role = 'admin'
+               AND status = 'active'
+               AND token_version = ?
+             LIMIT 1`,
+            [challenge.userId, challenge.tokenVersion]
+        );
+        const user = rows[0];
+        if (!user) return res.status(401).json({ message: 'Phien xac thuc khong hop le.' });
+        const valid = await twoFactorService.verifyAndConsume(user.id, req.body?.code);
+        if (!valid) {
+            return res.status(401).json({ message: 'Ma xac thuc khong hop le hoac da duoc su dung.' });
+        }
+        await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
+        return respondWithSession(req, res, user);
+    } catch {
+        return res.status(401).json({ message: 'Phien xac thuc da het han hoac khong hop le.' });
+    }
+};
+
+exports.getTwoFactorStatus = async (req, res, next) => {
+    try {
+        const configuration = await twoFactorService.getConfiguration(req.user.id);
+        res.json({ success: true, enabled: !!configuration?.enabled_at });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.setupTwoFactor = async (req, res, next) => {
+    try {
+        const setup = await twoFactorService.beginSetup(req.user);
+        await logActivity(req, 'admin_2fa_setup_started', 'user', req.user.id);
+        res.json({ success: true, ...setup });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.enableTwoFactor = async (req, res, next) => {
+    try {
+        if (!await twoFactorService.enable(req.user.id, req.body?.code)) {
+            return res.status(400).json({ message: 'Ma xac thuc khong hop le.' });
+        }
+        await logActivity(req, 'admin_2fa_enabled', 'user', req.user.id);
+        res.json({ success: true, message: 'Da bat xac thuc hai lop.' });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.disableTwoFactor = async (req, res, next) => {
+    try {
+        if (!await twoFactorService.disable(req.user.id, req.body?.code)) {
+            return res.status(400).json({ message: 'Ma xac thuc khong hop le.' });
+        }
+        await logActivity(req, 'admin_2fa_disabled', 'user', req.user.id);
+        res.json({ success: true, message: 'Da tat xac thuc hai lop.' });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getSessions = async (req, res, next) => {
+    try {
+        const sessions = await authSessionService.listUserSessions(
+            req.user.id,
+            req.user.sessionId
+        );
+        res.json({ success: true, data: sessions });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.revokeSession = async (req, res, next) => {
+    try {
+        const affected = await authSessionService.revokeOwnedSession(
+            req.user.id,
+            req.params.id
+        );
+        if (!affected) return res.status(404).json({ message: 'Khong tim thay phien dang nhap.' });
+        if (req.params.id === req.user.sessionId) clearRefreshCookie(res);
+        res.json({ success: true, revokedCurrentSession: req.params.id === req.user.sessionId });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.revokeOtherSessions = async (req, res, next) => {
+    try {
+        const revokedCount = await authSessionService.revokeOtherSessions(
+            req.user.id,
+            req.user.sessionId
+        );
+        res.json({ success: true, revokedCount });
     } catch (error) {
         next(error);
     }

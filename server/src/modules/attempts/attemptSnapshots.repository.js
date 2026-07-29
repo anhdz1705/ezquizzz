@@ -38,7 +38,7 @@ async function loadSnapshotQuestions(connection, attemptId, { includeExplanation
 
 async function loadSnapshotOptionMap(connection, attemptId) {
     const [rows] = await connection.query(
-        `SELECT id, attempt_question_snapshot_id, original_option_id, is_correct
+        `SELECT id, attempt_question_snapshot_id, original_option_id, option_text, is_correct
          FROM attempt_option_snapshots
          WHERE attempt_id = ?`,
         [attemptId]
@@ -52,6 +52,7 @@ async function loadSnapshotOptionMap(connection, attemptId) {
         optionMap.get(questionId).set(optionId, {
             id: optionId,
             originalOptionId: Number(row.original_option_id),
+            optionText: row.option_text,
             isCorrect: !!row.is_correct,
         });
     }
@@ -65,10 +66,11 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             attempt_id, quiz_title, quiz_type, access_type, community_status,
             duration_minutes, passing_score, show_result_after, show_explanation,
             close_at, shuffle_questions, shuffle_options, scoring_policy,
+            negative_marking_rate,
             anti_cheat_enabled, max_tab_switches, fullscreen_mode,
             violation_action,
             owner_user_id, snapshot_source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'equal_weight_percent', ?, ?, ?, ?, ?, 'captured_at_start')`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured_at_start')`,
         [
             attemptId,
             quiz.title,
@@ -84,6 +86,8 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             quiz.close_at || null,
             quiz.shuffle_questions ? 1 : 0,
             quiz.shuffle_options ? 1 : 0,
+            quiz.scoring_policy || 'equal_weight_percent',
+            Number(quiz.negative_marking_rate || 0),
             antiCheatEnabled ? 1 : 0,
             Number(quiz.max_tab_switches || 5),
             quiz.fullscreen_mode ? 1 : 0,
@@ -93,18 +97,93 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
     );
 }
 
-async function createAttemptQuestionSnapshot(connection, attemptId, quizId, options = {}) {
-    const [sourceRows] = await connection.query(
-        `SELECT q.id AS originalQuestionId, q.content AS questionText,
-                q.difficulty, q.explanation, qq.score AS points,
-                qq.order_number AS sourceOrder
-         FROM quiz_questions qq
-         JOIN questions q ON q.id = qq.question_id
-         WHERE qq.quiz_id = ?
-           AND q.status = 'active'
-         ORDER BY qq.order_number ASC, qq.id ASC`,
+function parseJsonIds(value, fallback) {
+    if (Array.isArray(value)) return value.map(Number).filter(Boolean);
+    if (typeof value === 'string' && value) {
+        try {
+            const parsed = JSON.parse(value);
+            return Array.isArray(parsed) ? parsed.map(Number).filter(Boolean) : [];
+        } catch {
+            return fallback ? [Number(fallback)] : [];
+        }
+    }
+    return fallback ? [Number(fallback)] : [];
+}
+
+async function loadSourceQuestionRows(connection, quizId) {
+    const [blueprintRules] = await connection.query(
+        `SELECT b.topic, b.difficulty, b.question_count, b.points,
+                q.category_id, q.created_by
+         FROM quiz_blueprint_rules b
+         JOIN quizzes q ON q.id = b.quiz_id
+         WHERE b.quiz_id = ?
+         ORDER BY b.sort_order ASC, b.id ASC`,
         [quizId]
     );
+    if (!blueprintRules.length) {
+        const [sourceRows] = await connection.query(
+            `SELECT q.id AS originalQuestionId, q.content AS questionText,
+                    q.question_type AS questionType, q.difficulty, q.explanation,
+                    qq.score AS points, qq.order_number AS sourceOrder
+             FROM quiz_questions qq
+             JOIN questions q ON q.id = qq.question_id
+             WHERE qq.quiz_id = ?
+               AND q.status = 'active'
+             ORDER BY qq.order_number ASC, qq.id ASC`,
+            [quizId]
+        );
+        return sourceRows;
+    }
+
+    const selectedRows = [];
+    const selectedIds = [];
+    for (const rule of blueprintRules) {
+        const exclusions = selectedIds.length ? 'AND q.id NOT IN (?)' : '';
+        const parameters = [
+            rule.created_by,
+            rule.category_id,
+            rule.difficulty,
+            rule.topic,
+            rule.topic,
+            ...(selectedIds.length ? [selectedIds] : []),
+            Number(rule.question_count),
+        ];
+        const [rows] = await connection.query(
+            `SELECT q.id AS originalQuestionId, q.content AS questionText,
+                    q.question_type AS questionType, q.difficulty, q.explanation,
+                    ? AS points
+             FROM questions q
+             WHERE q.created_by = ?
+               AND q.category_id = ?
+               AND q.difficulty = ?
+               AND q.status = 'active'
+               AND (? IS NULL OR q.topic = ?)
+               ${exclusions}
+             ORDER BY RAND()
+             LIMIT ?`,
+            [Number(rule.points || 1), ...parameters]
+        );
+        if (rows.length !== Number(rule.question_count)) {
+            const error = new Error(
+                `Ma trận đề không đủ câu ${rule.difficulty}${rule.topic ? ` thuộc chủ đề "${rule.topic}"` : ''}.`
+            );
+            error.statusCode = 409;
+            error.code = 'QUIZ_BLUEPRINT_INSUFFICIENT_QUESTIONS';
+            throw error;
+        }
+        rows.forEach((row) => {
+            selectedIds.push(Number(row.originalQuestionId));
+            selectedRows.push({
+                ...row,
+                sourceOrder: selectedRows.length + 1,
+            });
+        });
+    }
+    return selectedRows;
+}
+
+async function createAttemptQuestionSnapshot(connection, attemptId, quizId, options = {}) {
+    const sourceRows = await loadSourceQuestionRows(connection, quizId);
 
     const orderedRows = (options.shuffleQuestions ? shuffleRows(sourceRows) : sourceRows)
         .map((row, index) => ({
@@ -125,7 +204,7 @@ async function createAttemptQuestionSnapshot(connection, attemptId, quizId, opti
             row.originalQuestionId,
             row.originalQuestionId,
             row.questionText,
-            'single_choice',
+            row.questionType || 'single_choice',
             row.difficulty || 'medium',
             row.explanation || null,
             Number(row.points || 1),
@@ -288,6 +367,7 @@ async function loadInProgressAttemptSnapshot(connection, studentId, quizId) {
                 acs.shuffle_questions,
                 acs.shuffle_options,
                 acs.scoring_policy,
+                acs.negative_marking_rate,
                 acs.anti_cheat_enabled,
                 acs.max_tab_switches,
                 acs.fullscreen_mode,
@@ -363,6 +443,7 @@ async function loadExpiredAttemptForUpdate(connection, attemptId) {
                 acs.passing_score,
                 acs.owner_user_id AS created_by,
                 acs.scoring_policy,
+                acs.negative_marking_rate,
                 GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, UTC_TIMESTAMP(3)), 0) AS elapsed_seconds,
                 CASE
                     WHEN acs.duration_minutes > 0
@@ -407,12 +488,17 @@ async function loadPlayableAttemptPayload(connection, attempt, options = {}) {
     const [savedAnswers] = await connection.query(
         `SELECT attempt_question_snapshot_id AS questionId,
                 selected_option_snapshot_id AS selectedOptionId,
+                selected_option_snapshot_ids AS selectedOptionIds,
+                text_answer AS textAnswer,
                 is_flagged AS isFlagged
          FROM attempt_answers
          WHERE attempt_id = ?`,
         [attempt.id]
     );
     const elapsedSeconds = getAttemptElapsedSeconds(attempt);
+    const questionTypeById = new Map(
+        questions.map((question) => [Number(question.id), question.questionType])
+    );
 
     return {
         success: true,
@@ -431,11 +517,21 @@ async function loadPlayableAttemptPayload(connection, attempt, options = {}) {
             violationAction: attempt.violation_action || 'warn',
         },
         questions,
-        savedAnswers: savedAnswers.map((answer) => ({
-            questionId: Number(answer.questionId),
-            selectedOptionId: answer.selectedOptionId ? Number(answer.selectedOptionId) : null,
-            isFlagged: !!answer.isFlagged,
-        })),
+        savedAnswers: savedAnswers.map((answer) => {
+            const questionId = Number(answer.questionId);
+            const questionType = questionTypeById.get(questionId);
+            return {
+                questionId,
+                selectedOptionId: answer.selectedOptionId ? Number(answer.selectedOptionId) : null,
+                ...(questionType === 'multiple_choice' ? {
+                    selectedOptionIds: parseJsonIds(answer.selectedOptionIds, answer.selectedOptionId),
+                } : {}),
+                ...(questionType === 'fill_blank' ? {
+                    textAnswer: answer.textAnswer || '',
+                } : {}),
+                isFlagged: !!answer.isFlagged,
+            };
+        }),
     };
 }
 

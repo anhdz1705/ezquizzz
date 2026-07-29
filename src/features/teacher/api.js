@@ -7,6 +7,7 @@ export {
     getQuestion,
     createQuestion,
     bulkCreateQuestions,
+    importQuestionsCsv,
     updateQuestion,
     deleteQuestion,
     generateQuestionsWithAI,
@@ -43,6 +44,8 @@ export {
     getQuizQuestionStats,
     getQuizSecurityReport,
     getQuizSecurityEvents,
+    getQuizItemAnalysis,
+    streamExamRoomMonitor,
 } from './reports/api/reportsApi';
 export {
     getTeacherProfile,

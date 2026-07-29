@@ -10,6 +10,7 @@ import {
 } from '../api/profileApi';
 import { getInitials } from '@/features/student/shared/lib/utils';
 import { getPasswordStrength } from '../lib/passwordStrength';
+import SessionManager from '@/features/auth-session/ui/SessionManager';
 import { studentProfileSchema, studentPasswordSchema } from '../model/schemas';
 
 const AVATAR_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -299,6 +300,9 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                         </form>
                     )}
                 </div>
+            </div>
+            <div style={{ marginTop: 18 }}>
+                <SessionManager />
             </div>
         </div>
     );

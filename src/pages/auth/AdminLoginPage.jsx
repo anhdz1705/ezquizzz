@@ -10,9 +10,11 @@ export default function AdminLoginPage() {
     const [remember, setRemember] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [challengeToken, setChallengeToken] = useState('');
+    const [totpCode, setTotpCode] = useState('');
     const navigate = useGuardedNavigate();
     const location = useLocation();
-    const { login } = useAuth();
+    const { login, verifyAdminTwoFactor } = useAuth();
 
     const getRedirectPath = () => {
         const from = location.state?.from;
@@ -22,6 +24,22 @@ export default function AdminLoginPage() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        if (challengeToken) {
+            if (!/^\d{6}$/.test(totpCode)) {
+                setError('Vui lòng nhập mã xác thực gồm 6 chữ số.');
+                return;
+            }
+            setLoading(true);
+            try {
+                await verifyAdminTwoFactor(challengeToken, totpCode);
+                navigate(getRedirectPath(), { replace: true });
+            } catch (err) {
+                setError(err.message || 'Mã xác thực không hợp lệ.');
+            } finally {
+                setLoading(false);
+            }
+            return;
+        }
         const schema = Joi.object({
             email: Joi.string().email({ tlds: { allow: false } }).required().messages({
                 'string.empty': 'Vui lòng nhập email',
@@ -39,12 +57,18 @@ export default function AdminLoginPage() {
         }
         setLoading(true);
         try {
-            await login(email, password, 'admin');
+            const result = await login(email, password, 'admin');
+            if (result?.requiresTwoFactor) {
+                setChallengeToken(result.challengeToken);
+                setTotpCode('');
+                return;
+            }
             navigate(getRedirectPath(), { replace: true });
         } catch (err) {
             setError(err.message || 'Thông tin đăng nhập không chính xác');
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     const inputStyle = {
@@ -109,6 +133,23 @@ export default function AdminLoginPage() {
                             </div>
                         </div>
 
+                        {challengeToken && (
+                            <div style={{ marginBottom: 18 }}>
+                                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
+                                    Mã xác thực hai lớp
+                                </label>
+                                <input
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    placeholder="000000"
+                                    value={totpCode}
+                                    onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    style={{ ...inputStyle, textAlign: 'center', letterSpacing: '0.3em', fontSize: 18 }}
+                                    autoFocus
+                                />
+                            </div>
+                        )}
+
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
                             <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                                 <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ width: 16, height: 16, accentColor: '#3E65FE', cursor: 'pointer' }} />
@@ -117,14 +158,14 @@ export default function AdminLoginPage() {
                             {/* <Link to="/forgot-password" style={{ color: '#3E65FE', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link> */}
                         </div>
 
-                        <button type="submit" disabled={loading || !email || !password} style={{
+                        <button type="submit" disabled={loading || (challengeToken ? totpCode.length !== 6 : (!email || !password))} style={{
                             width: '100%', padding: '13px 0', fontSize: 15, fontWeight: 600, color: '#fff', border: 'none', borderRadius: 10, cursor: 'pointer',
-                            background: (!email || !password) ? '#c7d2fe' : 'linear-gradient(90deg, #3E65FE, #D23CFF)',
+                            background: (challengeToken ? totpCode.length !== 6 : (!email || !password)) ? '#c7d2fe' : 'linear-gradient(90deg, #3E65FE, #D23CFF)',
                             transition: 'all 0.25s', fontFamily: "'Inter', sans-serif",
-                            boxShadow: (!email || !password) ? 'none' : '0 2px 10px rgba(62,101,254,0.25)',
+                            boxShadow: (challengeToken ? totpCode.length !== 6 : (!email || !password)) ? 'none' : '0 2px 10px rgba(62,101,254,0.25)',
                             opacity: loading ? 0.7 : 1,
                         }}>
-                            {loading ? 'Đang xác thực...' : 'Đăng nhập'}
+                            {loading ? 'Đang xác thực...' : challengeToken ? 'Xác nhận mã TOTP' : 'Đăng nhập'}
                         </button>
                     </form>
                 </div>

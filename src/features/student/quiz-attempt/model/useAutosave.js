@@ -53,6 +53,8 @@ export default function useAutosave({
                 attemptId,
                 questionId: queuedAnswer.questionId,
                 selectedOptionId: queuedAnswer.selectedOptionId,
+                selectedOptionIds: queuedAnswer.selectedOptionIds,
+                textAnswer: queuedAnswer.textAnswer,
                 isFlagged: queuedAnswer.isFlagged,
             });
             confirmPendingAnswer(attemptId, queuedAnswer);
@@ -79,16 +81,21 @@ export default function useAutosave({
         }
     }, [attemptId, onAutoSubmitted, onSessionConflict, syncServerClock]);
 
-    const scheduleSave = useCallback((questionIndex, optionId, isFlagged) => {
+    const scheduleSave = useCallback((questionIndex, answerValue, isFlagged) => {
         const question = questions[questionIndex];
         if (!attemptId || !question) return;
         if (saveTimeoutRef.current[questionIndex]) {
             clearTimeout(saveTimeoutRef.current[questionIndex]);
         }
 
+        const answerPayload = question.questionType === 'multiple_choice'
+            ? { selectedOptionIds: Array.isArray(answerValue) ? answerValue : [] }
+            : question.questionType === 'fill_blank'
+                ? { textAnswer: String(answerValue || '') }
+                : { selectedOptionId: answerValue || null };
         const queuedAnswer = queuePendingAnswer(attemptId, {
             questionId: question.id,
-            selectedOptionId: optionId || null,
+            ...answerPayload,
             isFlagged: !!isFlagged,
         });
         setSaveState(navigator.onLine ? 'saving' : 'offline');

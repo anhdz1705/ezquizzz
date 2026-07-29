@@ -1,4 +1,5 @@
 import { API_BASE_URL, request, withQuery } from '@/shared/api/client';
+import { consumeSse } from '@/shared/api/sse';
 
 const API = `${API_BASE_URL}/teacher`;
 
@@ -14,3 +15,8 @@ export const getQuizAttempts = (quizId, params = {}) => req(withQuery(`${API}/re
 export const getQuizQuestionStats = (quizId) => req(`${API}/reports/${quizId}/question-stats`);
 export const getQuizSecurityReport = (quizId) => req(`${API}/reports/${quizId}/security`);
 export const getQuizSecurityEvents = (quizId, attemptId) => req(`${API}/reports/${quizId}/security/${attemptId}/events`);
+export const getQuizItemAnalysis = (quizId) => req(`${API}/reports/${quizId}/item-analysis`);
+export const streamExamRoomMonitor = (quizId, options) => consumeSse(
+    `${API}/reports/${quizId}/monitor/stream`,
+    options
+);

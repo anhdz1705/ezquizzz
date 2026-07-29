@@ -8,6 +8,8 @@ const {
 } = require('../../shared/antiCheatUtils');
 const { mapSecurityAttempt, buildSecurityReportSummary } = require('./security.service');
 const { roundOneDecimal, percentChange, pointChange } = require('./reports.service');
+const analyticsService = require('./analytics.service');
+const { keepAlive, prepareStream, writeEvent } = require('../../shared/sse');
 
 // 7 handler báo cáo move nguyên văn từ controllers/teacherController.js (ARCH-019).
 
@@ -602,5 +604,67 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
         });
     } catch (error) {
         next(error);
+    }
+};
+
+exports.getQuizItemAnalysis = async (req, res, next) => {
+    try {
+        const analysis = await analyticsService.getItemAnalysis(
+            req.user.id,
+            req.params.quizId
+        );
+        if (!analysis) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        return res.json({
+            success: true,
+            data: analysis.items,
+            scoreDistribution: analysis.scoreDistribution,
+            attemptsCount: analysis.attemptsCount,
+            cohortSize: analysis.cohortSize,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+exports.getExamRoomMonitor = async (req, res, next) => {
+    try {
+        const snapshot = await analyticsService.getExamRoomSnapshot(
+            req.user.id,
+            req.params.quizId
+        );
+        if (!snapshot) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        return res.json({ success: true, ...snapshot });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+exports.streamExamRoomMonitor = async (req, res, next) => {
+    try {
+        const loadSnapshot = () => analyticsService.getExamRoomSnapshot(
+            req.user.id,
+            req.params.quizId
+        );
+        const initial = await loadSnapshot();
+        if (!initial) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        prepareStream(res);
+        writeEvent(res, 'snapshot', initial);
+        const timer = setInterval(async () => {
+            try {
+                const snapshot = await loadSnapshot();
+                if (snapshot) writeEvent(res, 'snapshot', snapshot);
+            } catch (_error) {
+                writeEvent(res, 'error', { message: 'Không thể cập nhật phòng thi.' });
+            }
+        }, 3000);
+        timer.unref?.();
+        const stopHeartbeat = keepAlive(res);
+        req.on('close', () => {
+            clearInterval(timer);
+            stopHeartbeat();
+        });
+        return undefined;
+    } catch (error) {
+        return next(error);
     }
 };

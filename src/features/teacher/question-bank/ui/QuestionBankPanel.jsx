@@ -4,14 +4,6 @@ import { AlertTriangle, Copy, FileSpreadsheet, Loader2, Sparkles, UploadCloud, X
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { diffLabel, getCategoryLabel } from '@/features/teacher/shared/lib/labels';
-import {
-    buildImportPayload,
-    detectCsvDelimiter,
-    getHeaderMap,
-    normalizeImportKey,
-    parseCsvLine,
-    readCsvFileText,
-} from '../lib/csvImport';
 import QuestionFormModal from './QuestionFormModal';
 import TeacherCategoryModal from './TeacherCategoryModal';
 import AiQuestionModalV2 from './AiQuestionModalV2';
@@ -103,20 +95,6 @@ export default function QuestionBankPanel({
         loadCategories();
     };
 
-    const resolveCategoryId = useCallback((value) => {
-        if (!categories.length) return '';
-        const raw = String(value || '').trim().toLowerCase();
-        const normalizedRaw = normalizeImportKey(value);
-        if (!raw) return categories[0].id;
-        return categories.find((category) => (
-            String(category.id) === raw ||
-            String(category.slug || '').toLowerCase() === raw ||
-            String(category.name || '').toLowerCase() === raw ||
-            normalizeImportKey(category.slug) === normalizedRaw ||
-            normalizeImportKey(category.name) === normalizedRaw
-        ))?.id || null;
-    }, [categories]);
-
     const handleClone = async (id) => {
         setCloningId(id);
         try {
@@ -127,6 +105,7 @@ export default function QuestionBankPanel({
                 category_id: source.category_id,
                 topic: source.topic || '',
                 difficulty: source.difficulty || 'medium',
+                question_type: source.question_type || 'single_choice',
                 explanation: source.explanation || '',
                 options: (source.options || []).map((option) => ({
                     option_text: option.option_text,
@@ -153,51 +132,8 @@ export default function QuestionBankPanel({
 
         setImporting(true);
         try {
-            const text = await readCsvFileText(file);
-            const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-            if (!lines.length) throw new Error('File import đang trống.');
-
-            const delimiter = detectCsvDelimiter(lines);
-            const headerMap = getHeaderMap(parseCsvLine(lines[0], delimiter));
-            const dataLines = headerMap ? lines.slice(1) : lines;
-            let created = 0;
-            let skipped = 0;
-            const errors = [];
-
-            for (const [index, line] of dataLines.entries()) {
-                const rowNumber = index + (headerMap ? 2 : 1);
-                const cells = parseCsvLine(line, delimiter);
-                const payload = buildImportPayload(cells, headerMap, resolveCategoryId);
-
-                if (!payload.content || payload.options.length < 2) {
-                    skipped += 1;
-                    errors.push(`Dòng ${rowNumber}: thiếu nội dung hoặc cần ít nhất 2 đáp án.`);
-                    continue;
-                }
-
-                if (!payload.category_id) {
-                    skipped += 1;
-                    errors.push(`Dòng ${rowNumber}: không tìm thấy danh mục "${headerMap ? cells[headerMap.category] || '' : cells[6] || ''}".`);
-                    continue;
-                }
-
-                try {
-                    await api.createQuestion(payload);
-                    created += 1;
-                } catch (error) {
-                    skipped += 1;
-                    errors.push(`Dòng ${rowNumber}: ${error.message}`);
-                }
-            }
-
-            if (created === 0) {
-                throw new Error(errors.slice(0, 3).join(' ') || 'Không import được câu hỏi nào. Vui lòng kiểm tra định dạng file CSV.');
-            }
-
-            toast.success(`Đã import ${created} câu hỏi${skipped ? `, bỏ qua ${skipped} dòng lỗi` : ''}.`);
-            if (errors.length) {
-                toast.info(errors.slice(0, 3).join(' '), { autoClose: 9000 });
-            }
+            const result = await api.importQuestionsCsv(file);
+            toast.success(result.message || `Đã import ${result.createdCount} câu hỏi.`);
             loadQuestions(1);
         } catch (e) {
             toast.error(e.message || 'Import thất bại.');

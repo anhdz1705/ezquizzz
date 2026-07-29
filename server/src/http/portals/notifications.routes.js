@@ -10,6 +10,7 @@ router.use(protect);
 
 router.get('/', notificationController.getNotifications);
 router.get('/unread-count', notificationController.getUnreadCount);
+router.get('/stream', notificationController.streamNotifications);
 router.patch('/read-all', validate(schemas.empty), notificationController.markAllAsRead);
 router.patch('/:id/read', validate(schemas.empty), notificationController.markAsRead);
 

@@ -36,6 +36,7 @@ router.get('/billing/credits', billingController.getCreditHistory);
 router.get('/questions', questionsController.getQuestions);
 router.get('/questions/:id', questionsController.getQuestion);
 router.post('/questions', validate(schemas.question), questionsController.createQuestion);
+router.post('/questions/import-csv', validate(schemas.empty, { skipContentTypes: ['text/csv', 'application/csv'] }), questionsController.importQuestionsCsv);
 router.post('/questions/bulk-create', validate(schemas.bulkQuestions), questionsController.bulkCreateQuestions);
 router.patch('/questions/:id', validate(schemas.question), questionsController.updateQuestion);
 router.delete('/questions/:id', validate(schemas.empty), questionsController.deleteQuestion);
@@ -62,6 +63,9 @@ router.get('/reports/:quizId/security/:attemptId/events', reportsTeacherControll
 router.get('/reports/:id/attempts', reportsTeacherController.getQuizAttempts);
 router.post('/reports/:quizId/attempts/:attemptId/invalidate', validate(schemas.invalidateAttempt), reportsTeacherController.invalidateQuizAttempt);
 router.get('/reports/:id/question-stats', reportsTeacherController.getQuizQuestionStats);
+router.get('/reports/:quizId/item-analysis', reportsTeacherController.getQuizItemAnalysis);
+router.get('/reports/:quizId/monitor', reportsTeacherController.getExamRoomMonitor);
+router.get('/reports/:quizId/monitor/stream', reportsTeacherController.streamExamRoomMonitor);
 
 // Profile
 router.get('/profile', usersTeacherController.getProfile);

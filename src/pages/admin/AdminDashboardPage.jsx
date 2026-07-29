@@ -11,6 +11,8 @@ import UsersPanel from '@/features/admin/users/ui/UsersPanel';
 import CategoriesPanel from '@/features/admin/categories/ui/CategoriesPanel';
 import CommunityContributionsPanel from '@/features/admin/community-moderation/ui/CommunityContributionsPanel';
 import PaymentsPanel from '@/features/admin/payments/ui/PaymentsPanel';
+import AuditLogPanel from '@/features/admin/security/ui/AuditLogPanel';
+import SecurityPanel from '@/features/admin/security/ui/SecurityPanel';
 // Giao ước chuyển tiếp: stylesheet hợp nhất của Admin Portal vẫn nạp tại page
 // (mọi feature admin phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './AdminPortal.css';
@@ -92,6 +94,8 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
                     {activeTab === 'community' && <CommunityContributionsPanel onChanged={loadDashboard} />}
                     {activeTab === 'payments' && <PaymentsPanel />}
+                    {activeTab === 'audit' && <AuditLogPanel />}
+                    {activeTab === 'security' && <SecurityPanel />}
         </AdminDashboardShell>
     );
 }

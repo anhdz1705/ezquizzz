@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, BarChart3, Loader2, ShieldAlert, Sparkles, Target, TrendingUp, Users } from 'lucide-react';
+import { Activity, AlertTriangle, BarChart3, FlaskConical, Loader2, ShieldAlert, Sparkles, Target, TrendingUp, Users } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatDateTime } from '@/features/teacher/shared/lib/format';
 import ViolationBadge from './ViolationBadge';
 import SecurityReportSection from './SecurityReportSection';
 import SecurityEventsModal from './SecurityEventsModal';
+import ExamRoomMonitor from './ExamRoomMonitor';
+import ItemAnalysisSection from './ItemAnalysisSection';
 
 export default function ReportPanel() {
     const [reports, setReports] = useState([]);
@@ -198,6 +200,14 @@ export default function ReportPanel() {
                         <ShieldAlert size={15} />
                         Chống gian lận
                     </button>
+                    <button type="button" className={reportView === 'monitor' ? 'is-active' : ''} onClick={() => setReportView('monitor')}>
+                        <Activity size={15} />
+                        Phòng thi realtime
+                    </button>
+                    <button type="button" className={reportView === 'analysis' ? 'is-active' : ''} onClick={() => setReportView('analysis')}>
+                        <FlaskConical size={15} />
+                        Phân tích câu hỏi
+                    </button>
                 </div>
 
                 {reportView === 'results' ? (
@@ -300,7 +310,7 @@ export default function ReportPanel() {
                             )}
                         </div>
                     </div>
-                ) : (
+                ) : reportView === 'security' ? (
                     <SecurityReportSection
                         report={securityReport}
                         loading={loadingSecurity}
@@ -310,6 +320,10 @@ export default function ReportPanel() {
                         setKeyword={setSecurityKeyword}
                         onOpenEvents={openSecurityEvents}
                     />
+                ) : reportView === 'monitor' ? (
+                    <ExamRoomMonitor quizId={selectedQuiz.id} />
+                ) : (
+                    <ItemAnalysisSection quizId={selectedQuiz.id} />
                 )}
                 <SecurityEventsModal
                     detail={securityDetail}

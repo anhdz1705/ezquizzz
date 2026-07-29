@@ -66,6 +66,13 @@ export function AuthProvider({ children }) {
         if (role === 'teacher') userData = await authService.loginTeacher(email, password);
         else if (role === 'admin') userData = await authService.loginAdmin(email, password);
         else userData = await authService.loginStudent(email, password);
+        if (userData?.requiresTwoFactor) return userData;
+        setUser(userData);
+        return userData;
+    };
+
+    const verifyAdminTwoFactor = async (challengeToken, code) => {
+        const userData = await authService.verifyAdminTwoFactorLogin(challengeToken, code);
         setUser(userData);
         return userData;
     };
@@ -105,7 +112,7 @@ export function AuthProvider({ children }) {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, loginWithGoogle, register, verifyEmail, logout, updateUser, loading }}>
+        <AuthContext.Provider value={{ user, login, verifyAdminTwoFactor, loginWithGoogle, register, verifyEmail, logout, updateUser, loading }}>
             {children}
         </AuthContext.Provider>
     );

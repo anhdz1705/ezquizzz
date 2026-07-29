@@ -1,0 +1,237 @@
+.teacher-live-monitor,
+.teacher-item-analysis {
+    display: grid;
+    gap: 16px;
+}
+
+.teacher-live-monitor__summary,
+.teacher-item-analysis__summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.teacher-live-monitor__summary > div,
+.teacher-item-analysis__summary > div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 4px 10px;
+    min-height: 82px;
+    padding: 14px 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.teacher-live-monitor__summary svg,
+.teacher-item-analysis__summary svg {
+    grid-row: span 2;
+    color: #315efb;
+}
+
+.teacher-live-monitor__summary span,
+.teacher-item-analysis__summary span {
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.teacher-live-monitor__summary strong,
+.teacher-item-analysis__summary strong {
+    color: #0f172a;
+    font-size: 22px;
+}
+
+.teacher-live-monitor__summary .teacher-live-state {
+    display: flex;
+    color: #64748b;
+}
+
+.teacher-live-state.is-live {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+}
+
+.teacher-live-state.is-live span,
+.teacher-live-state.is-live svg {
+    color: #15803d;
+}
+
+.teacher-live-monitor__note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 13px;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    background: #eff6ff;
+    color: #1e40af;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.teacher-live-table td strong,
+.teacher-live-table td small,
+.teacher-analysis-table td strong,
+.teacher-analysis-table td > span:first-child {
+    display: block;
+}
+
+.teacher-live-table td small,
+.teacher-analysis-table td > span:first-child {
+    margin-top: 3px;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.teacher-live-progress {
+    display: grid;
+    gap: 6px;
+    min-width: 130px;
+}
+
+.teacher-live-progress span {
+    color: #475569;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.teacher-live-progress > div {
+    height: 7px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e2e8f0;
+}
+
+.teacher-live-progress i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #315efb;
+}
+
+.teacher-live-violation,
+.teacher-analysis-badge {
+    display: inline-flex;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.teacher-live-violation.is-low,
+.teacher-analysis-badge.is-good {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.teacher-live-violation.is-medium,
+.teacher-analysis-badge.is-warning {
+    background: #fffbeb;
+    color: #b45309;
+}
+
+.teacher-live-violation.is-high,
+.teacher-live-table .is-signal-lost {
+    color: #b91c1c;
+}
+
+.teacher-live-violation.is-high {
+    background: #fef2f2;
+}
+
+.teacher-live-empty,
+.teacher-live-loading,
+.teacher-analysis-state {
+    padding: 28px;
+    color: #64748b;
+    text-align: center;
+}
+
+.teacher-live-loading,
+.teacher-analysis-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.teacher-analysis-state.is-error {
+    color: #b91c1c;
+}
+
+.teacher-item-analysis__summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.teacher-score-distribution {
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.teacher-score-distribution h3,
+.teacher-score-distribution p {
+    margin: 0;
+}
+
+.teacher-score-distribution p {
+    margin-top: 4px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.teacher-score-distribution__chart {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(34px, 1fr));
+    align-items: end;
+    gap: 8px;
+    height: 190px;
+    margin-top: 18px;
+}
+
+.teacher-score-distribution__chart > div {
+    display: grid;
+    grid-template-rows: 20px 1fr 28px;
+    align-items: end;
+    height: 100%;
+    text-align: center;
+}
+
+.teacher-score-distribution__chart strong,
+.teacher-score-distribution__chart span {
+    color: #64748b;
+    font-size: 11px;
+}
+
+.teacher-score-distribution__chart i {
+    display: block;
+    width: 70%;
+    max-height: 130px;
+    margin: 0 auto;
+    border-radius: 6px 6px 2px 2px;
+    background: linear-gradient(180deg, #315efb, #60a5fa);
+}
+
+@media (max-width: 760px) {
+    .teacher-live-monitor__summary,
+    .teacher-item-analysis__summary {
+        grid-template-columns: 1fr;
+    }
+
+    .teacher-score-distribution {
+        overflow-x: auto;
+    }
+
+    .teacher-score-distribution__chart {
+        min-width: 620px;
+    }
+}

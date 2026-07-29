@@ -31,8 +31,14 @@ const question = Joi.object({
     category_id: id.required(),
     topic: shortText.allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    question_type: Joi.string().valid(
+        'single_choice',
+        'multiple_choice',
+        'true_false',
+        'fill_blank'
+    ).default('single_choice'),
     explanation: Joi.string().trim().max(10000).allow('', null),
-    options: Joi.array().items(option).min(2).max(10).required(),
+    options: Joi.array().items(option).min(1).max(10).required(),
 }).unknown(false);
 
 const quizSettings = Joi.object({
@@ -40,6 +46,8 @@ const quizSettings = Joi.object({
     close_at: Joi.date().iso().allow('', null),
     shuffle_questions: Joi.boolean(),
     shuffle_options: Joi.boolean(),
+    scoring_policy: Joi.string().valid('equal_weight_percent', 'weighted_percent'),
+    negative_marking_rate: Joi.number().min(0).max(1),
     max_attempts: Joi.number().integer().min(0).max(100),
     show_result_after: Joi.string().valid('immediately', 'after_close', 'manual', 'never'),
     show_explanation: Joi.boolean(),
@@ -77,6 +85,13 @@ const schemas = Object.freeze({
         email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
         password: Joi.string().max(256).required(),
         role: Joi.string().valid('student', 'teacher', 'admin').default('student'),
+    }).unknown(false),
+    twoFactorLogin: Joi.object({
+        challengeToken: Joi.string().trim().min(1).max(2048).required(),
+        code: Joi.string().trim().pattern(/^\d{6}$/).required(),
+    }).unknown(false),
+    totpCode: Joi.object({
+        code: Joi.string().trim().pattern(/^\d{6}$/).required(),
     }).unknown(false),
     googleLogin: Joi.object({
         credential: Joi.string().trim().min(1).max(8192).required(),
@@ -151,8 +166,18 @@ const schemas = Object.freeze({
         maxUses: Joi.number().integer().min(0).max(1000000),
     }).unknown(false),
     quizQuestions: Joi.object({
-        questionIds: Joi.array().items(id.required()).unique().max(500).required(),
-    }).unknown(false),
+        questionIds: Joi.array().items(id).unique().max(500),
+        questions: Joi.array().items(Joi.object({
+            id: id.required(),
+            score: Joi.number().positive().max(1000).default(1),
+        }).unknown(false)).unique('id').max(500),
+        blueprintRules: Joi.array().items(Joi.object({
+            topic: shortText.allow('', null),
+            difficulty: Joi.string().valid('easy', 'medium', 'hard').required(),
+            questionCount: Joi.number().integer().min(1).max(500).required(),
+            points: Joi.number().positive().max(1000).default(1),
+        }).unknown(false)).max(30).default([]),
+    }).or('questionIds', 'questions', 'blueprintRules').unknown(false),
     contribution: Joi.object({
         submissionNote: Joi.string().trim().max(500).allow('', null),
     }).unknown(false),
@@ -208,15 +233,24 @@ const schemas = Object.freeze({
         answers: Joi.array().items(Joi.object({
             questionId: id.required(),
             selectedOptionId: id.allow(null),
+            selectedOptionIds: Joi.array().items(id).unique().max(10),
+            textAnswer: Joi.string().trim().max(1000).allow('', null),
         }).unknown(false)).max(500).default([]),
     }).unknown(false),
     saveAnswer: Joi.object({
         attemptId: id.required(),
         questionId: id.required(),
         selectedOptionId: id.allow(null),
+        selectedOptionIds: Joi.array().items(id).unique().max(10),
+        textAnswer: Joi.string().trim().max(1000).allow('', null),
         isFlagged: Joi.boolean(),
         deviceToken,
     }).unknown(false),
+    smartReviewAnswer: Joi.object({
+        selectedOptionId: id.allow(null),
+        selectedOptionIds: Joi.array().items(id).unique().max(10),
+        textAnswer: Joi.string().trim().max(1000).allow('', null),
+    }).or('selectedOptionId', 'selectedOptionIds', 'textAnswer').unknown(false),
     securityEvent: Joi.object({
         attemptId: id.required(),
         quizId: id.optional(),

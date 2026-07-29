@@ -204,7 +204,9 @@ exports.updateQuizQuestions = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
         const quizId = req.params.id;
-        const { questionIds } = req.body;
+        const questionIds = req.body.questionIds
+            || (req.body.questions || []).map((question) => question.id);
+        const blueprintRules = req.body.blueprintRules || [];
 
         if (!Array.isArray(questionIds)) return res.status(400).json({ message: 'Danh sách câu hỏi không hợp lệ.' });
 
@@ -214,7 +216,10 @@ exports.updateQuizQuestions = async (req, res, next) => {
             return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng của bạn.' });
         }
 
-        await quizzesService.setQuizQuestions(quizId, questionIds);
+        await quizzesService.setQuizQuestions(quizId, questionIds, {
+            questions: req.body.questions,
+            blueprintRules,
+        });
 
         res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
     } catch (error) {

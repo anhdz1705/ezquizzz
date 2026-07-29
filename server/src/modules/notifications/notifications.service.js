@@ -1,4 +1,5 @@
 const db = require('../../infrastructure/database/pool');
+const { publish } = require('../../shared/sse');
 
 /**
  * Notifications module service.
@@ -46,6 +47,12 @@ async function createNotification(userId, payload, connection = db) {
         [targetUserId, data.title, data.message, data.type, data.link]
     );
 
+    publish(`notifications:${targetUserId}`, 'notification', {
+        id: result.insertId,
+        ...data,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+    });
     return result.insertId;
 }
 
@@ -62,6 +69,11 @@ async function createNotifications(userIds = [], payload, connection = db) {
         [values]
     );
 
+    ids.forEach((userId) => publish(`notifications:${userId}`, 'notification', {
+        ...data,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+    }));
     return ids;
 }
 

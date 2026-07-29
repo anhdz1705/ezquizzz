@@ -316,6 +316,36 @@ test('start attempt creates one in-progress attempt and immutable question snaps
     assert.equal(configSnapshot.snapshot_source, 'captured_at_start');
 });
 
+test('concurrent start requests resume one shared in-progress attempt', async () => {
+    await pool.query(
+        `UPDATE quizzes
+         SET quiz_type = 'practice', access_type = 'public', community_status = 'approved'
+         WHERE id = ?`,
+        [fixture.quizId]
+    );
+    await pool.query(
+        'DELETE FROM quiz_participants WHERE quiz_id = ? AND student_id = ?',
+        [fixture.quizId, fixture.studentId]
+    );
+
+    const pathname = `/api/student-dashboard/quiz/${fixture.quizId}/start`;
+    const responses = await Promise.all([
+        post(pathname, { deviceToken: null }),
+        post(pathname, { deviceToken: null }),
+    ]);
+
+    assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+    assert.equal(responses[0].body.attemptId, responses[1].body.attemptId);
+
+    const [[attemptCount]] = await pool.query(
+        `SELECT COUNT(*) AS total
+         FROM quiz_attempts
+         WHERE user_id = ? AND quiz_id = ? AND status = 'in_progress'`,
+        [fixture.studentId, fixture.quizId]
+    );
+    assert.equal(Number(attemptCount.total), 1);
+});
+
 test('reloading the same shuffled attempt preserves question order', async () => {
     await recreateFixture({
         questionCount: 6,

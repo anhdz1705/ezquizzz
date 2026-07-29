@@ -34,9 +34,12 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
 
     useEffect(() => {
         const pendingSaves = saveTimeoutRef.current;
+        let ignore = false;
         setLoading(true);
+        setError('');
         startQuiz(id)
             .then((res) => {
+                if (ignore) return;
                 const loadedQuestions = res.questions || [];
                 const restoredAnswers = {};
                 const restoredFlags = {};
@@ -104,10 +107,15 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
                     violationAction: security.violationAction || 'warn',
                 });
             })
-            .catch((err) => setError(err.message))
-            .finally(() => setLoading(false));
+            .catch((err) => {
+                if (!ignore) setError(err.message);
+            })
+            .finally(() => {
+                if (!ignore) setLoading(false);
+            });
 
         return () => {
+            ignore = true;
             Object.values(pendingSaves).forEach(clearTimeout);
         };
     }, [id, saveTimeoutRef]);

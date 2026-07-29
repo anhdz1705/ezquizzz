@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { test, expect } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -74,6 +75,33 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
     const mobileOverview = screen.getByRole('dialog', { name: /Câu hỏi & giám sát/ });
     expect(mobileOverview).toBeInTheDocument();
     expect(within(mobileOverview).getByRole('button', { name: /Cắm cờ câu hiện tại/ })).toBeInTheDocument();
+});
+
+test('QuizPlayPage chỉ gửi một request bắt đầu khi React StrictMode chạy lại effect', async () => {
+    seedAuth('student');
+    const { fetchMock } = renderWithProviders(
+        <StrictMode><AppRoutes /></StrictMode>,
+        {
+            route: '/quiz/7/play',
+            routes: [
+                ...DEFAULT_API_ROUTES,
+                {
+                    url: '/api/student-dashboard/quiz/7/start',
+                    method: 'POST',
+                    body: async () => {
+                        await new Promise((resolve) => setTimeout(resolve, 5));
+                        return START_QUIZ_RESPONSE;
+                    },
+                },
+            ],
+        }
+    );
+
+    expect(await screen.findByText('Thủ đô của Việt Nam là thành phố nào?')).toBeInTheDocument();
+    const startCalls = fetchMock.mock.calls.filter(([url]) => (
+        String(url).includes('/api/student-dashboard/quiz/7/start')
+    ));
+    expect(startCalls).toHaveLength(1);
 });
 
 test('QuizPlayPage lưu được câu nhiều đáp án và câu điền khuyết', async () => {

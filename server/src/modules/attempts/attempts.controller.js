@@ -196,6 +196,27 @@ exports.startQuiz = async (req, res, next) => {
         await connection.beginTransaction();
         transactionOpen = true;
 
+        const [quizRows] = await connection.query(
+            `SELECT q.id, q.title, q.status, q.duration, q.passing_score,
+                    q.question_count, q.join_code,
+                    q.join_enabled, q.access_type, q.quiz_type, q.community_status,
+                    q.community_version, q.content_version, q.created_by,
+                    qs.open_at, qs.close_at, qs.max_attempts,
+                    qs.shuffle_questions, qs.shuffle_options,
+                    qs.scoring_policy, qs.negative_marking_rate,
+                    qs.show_result_after, qs.show_explanation,
+                    qs.anti_cheat_enabled, qs.max_tab_switches, qs.fullscreen_mode,
+                    qs.violation_action,
+                    CASE WHEN qs.open_at IS NOT NULL AND NOW() < qs.open_at THEN 1 ELSE 0 END AS before_open,
+                    CASE WHEN qs.close_at IS NOT NULL AND NOW() > qs.close_at THEN 1 ELSE 0 END AS after_close
+             FROM quizzes q
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE q.id = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [quizId]
+        );
+
         let finalizedExistingAttempt = false;
         let existingAttempt = await loadInProgressAttemptSnapshot(connection, studentId, quizId);
         if (
@@ -231,27 +252,6 @@ exports.startQuiz = async (req, res, next) => {
             }
             finalizedExistingAttempt = true;
         }
-
-        const [quizRows] = await connection.query(
-            `SELECT q.id, q.title, q.status, q.duration, q.passing_score,
-                    q.question_count, q.join_code,
-                    q.join_enabled, q.access_type, q.quiz_type, q.community_status,
-                    q.community_version, q.content_version, q.created_by,
-                    qs.open_at, qs.close_at, qs.max_attempts,
-                    qs.shuffle_questions, qs.shuffle_options,
-                    qs.scoring_policy, qs.negative_marking_rate,
-                    qs.show_result_after, qs.show_explanation,
-                    qs.anti_cheat_enabled, qs.max_tab_switches, qs.fullscreen_mode,
-                    qs.violation_action,
-                    CASE WHEN qs.open_at IS NOT NULL AND NOW() < qs.open_at THEN 1 ELSE 0 END AS before_open,
-                    CASE WHEN qs.close_at IS NOT NULL AND NOW() > qs.close_at THEN 1 ELSE 0 END AS after_close
-             FROM quizzes q
-             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
-             WHERE q.id = ?
-             LIMIT 1
-             FOR UPDATE`,
-            [quizId]
-        );
 
         if (!quizRows.length || quizRows[0].status !== 'published') {
             if (finalizedExistingAttempt) await connection.commit();

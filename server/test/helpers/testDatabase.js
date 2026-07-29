@@ -121,16 +121,21 @@ async function dropTestDatabase(config = getTestDatabaseConfig()) {
 }
 
 function createTestPool(config = getTestDatabaseConfig()) {
-    return mysql.createPool({
+    const pool = mysql.createPool({
         host: config.host,
         port: config.port,
         user: config.user,
         password: config.password,
         database: config.database,
+        timezone: 'Z',
         waitForConnections: true,
         connectionLimit: 4,
         queueLimit: 0,
     });
+    pool.on('connection', connection => {
+        connection.query("SET time_zone = '+00:00'");
+    });
+    return pool;
 }
 
 async function runDatabaseMigration(filename, config = getTestDatabaseConfig()) {

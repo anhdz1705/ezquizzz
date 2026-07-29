@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+const { logger } = require('../../shared/logger');
 
 // SEC-001: trước bản vá middleware này trả `stack: err.stack` ra client bất cứ
 // khi nào NODE_ENV !== 'production' — mà NODE_ENV chưa từng xuất hiện trong .env
@@ -40,10 +40,9 @@ function resolveClientMessage(err, statusCode) {
 
 const errorHandler = (err, req, res, next) => { // eslint-disable-line no-unused-vars
     const statusCode = err?.statusCode || 500;
-    const requestId = crypto.randomUUID();
+    const requestId = req?.requestId;
 
-    console.error(JSON.stringify({
-        level: 'error',
+    logger.error('http_request_failed', {
         requestId,
         method: req?.method,
         route: req?.originalUrl,
@@ -52,7 +51,7 @@ const errorHandler = (err, req, res, next) => { // eslint-disable-line no-unused
         code: err?.code || null,
         message: err?.message || null,
         stack: err?.stack || null,
-    }));
+    });
 
     res.status(statusCode).json({
         message: resolveClientMessage(err, statusCode),

@@ -9,7 +9,9 @@ const {
 } = require('./config/paths');
 const { API_ROUTE_MOUNTS } = require('./http/api.routes');
 const errorHandler = require('./http/middleware/errorHandler');
+const { createRequestContext } = require('./http/middleware/requestContext');
 const { globalApiLimiter } = require('./http/middleware/rateLimiters');
+const { createHealthController } = require('./modules/system/health.controller');
 
 // Số lớp proxy tin cậy. Mặc định 0 = không tin X-Forwarded-For, giữ nguyên
 // hành vi req.ip hiện tại. Khi deploy sau đúng một lớp nginx/Render thì đặt
@@ -22,6 +24,8 @@ function getTrustProxyHops() {
 
 function createApp({
     frontendOrigin = process.env.FRONTEND_URL || 'http://localhost:5173',
+    checkDatabaseConnection,
+    logger,
 } = {}) {
     const app = express();
     const normalizedFrontendOrigin = String(frontendOrigin).replace(/\/+$/, '');
@@ -41,6 +45,7 @@ function createApp({
         origin: normalizedFrontendOrigin,
         credentials: true,
     }));
+    app.use(createRequestContext({ logger }));
     app.use(express.json());
     app.use(AVATAR_PUBLIC_PREFIX, express.static(AVATAR_DIR));
     app.use('/api', globalApiLimiter);
@@ -50,6 +55,7 @@ function createApp({
     app.get('/api', (req, res) => {
         res.json({ message: 'EZQuizz API is running!' });
     });
+    app.get('/api/health', createHealthController({ checkDatabaseConnection }));
 
     for (const { prefix, router } of API_ROUTE_MOUNTS) {
         app.use(prefix, router);

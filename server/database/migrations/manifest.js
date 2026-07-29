@@ -55,6 +55,7 @@ const MIGRATIONS = [
     { name: 'migrate_hash_password_reset_token.sql', inSchemaSnapshot: false },
     { name: 'migrate_exam_anticheat_enforcement.sql', inSchemaSnapshot: false },
     { name: 'migrate_data_lifecycle_integrity.sql', inSchemaSnapshot: false },
+    { name: 'migrate_ops_maintenance_indexes.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

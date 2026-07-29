@@ -1,11 +1,16 @@
 const { compactText, validateGeneratedQuestions } = require('./aiQuestionValidator');
 
 const DEFAULT_MAX_COUNT = 50;
+const HARD_MAX_COUNT = 50;
 const DEFAULT_MAX_CONTENT_LENGTH = 8000;
 const PERSONAL_DOMAINS = new Set(['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com']);
 
 function getMaxQuestionCount() {
-    return Math.max(DEFAULT_MAX_COUNT, Number(process.env.AI_QUESTION_MAX_COUNT || DEFAULT_MAX_COUNT) || DEFAULT_MAX_COUNT);
+    const configuredCount = Number(process.env.AI_QUESTION_MAX_COUNT);
+    const normalizedCount = Number.isInteger(configuredCount) && configuredCount > 0
+        ? configuredCount
+        : DEFAULT_MAX_COUNT;
+    return Math.max(1, Math.min(normalizedCount, HARD_MAX_COUNT));
 }
 
 function getMaxContentLength() {
@@ -267,6 +272,8 @@ async function generateQuestionsWithAI(input = {}) {
 }
 
 module.exports = {
+    DEFAULT_MAX_COUNT,
+    HARD_MAX_COUNT,
     generateQuestionsWithAI,
     buildQuestionGenerationPrompt,
     callGemini,

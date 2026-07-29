@@ -7,16 +7,22 @@ const pool = mysql.createPool({
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
+    // All DATETIME values cross the mysql2 boundary as UTC. The connection
+    // hook below also makes server-side NOW()/CURRENT_TIMESTAMP use UTC.
+    timezone: 'Z',
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0
 });
 
+pool.on('connection', connection => {
+    connection.query("SET time_zone = '+00:00'");
+});
+
 let closePromise;
 
 async function checkDatabaseConnection() {
-    const connection = await pool.getConnection();
-    connection.release();
+    await pool.query('SELECT 1 AS healthy, UTC_TIMESTAMP(3) AS serverTime');
 }
 
 function closeDatabasePool() {

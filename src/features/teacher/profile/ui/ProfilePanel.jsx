@@ -222,7 +222,6 @@ export default function ProfilePanel({ subscription }) {
                                 <span>{liveProfileName}</span>
                             </h3>
                             <p>{profile?.email || user?.email}</p>
-                            <span>Tài khoản Giảng viên EZQuizzz</span>
                         </div>
 
                         <p>Kéo thả avatar vào đây hoặc chọn ảnh</p>

@@ -43,6 +43,8 @@ src/.env.*
 # Uploads
 server/uploads/*
 !server/uploads/.gitkeep
+server/backups/*
+!server/backups/.gitkeep
 
 # Browser local profile
 .edge-profile/

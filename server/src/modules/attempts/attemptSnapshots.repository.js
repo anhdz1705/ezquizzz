@@ -327,6 +327,79 @@ async function loadInProgressAttemptSnapshot(connection, studentId, quizId) {
     return rows[0] || null;
 }
 
+async function findExpiredAttemptIds(connection, limit = 100) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 500);
+    const [rows] = await connection.query(
+        `SELECT a.id
+         FROM quiz_attempts a
+         JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
+         WHERE a.status = 'in_progress'
+           AND (
+               (
+                   acs.duration_minutes > 0
+                   AND UTC_TIMESTAMP(3) > DATE_ADD(
+                       DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                       INTERVAL 10 SECOND
+                   )
+               )
+               OR (
+                   acs.close_at IS NOT NULL
+                   AND UTC_TIMESTAMP(3) > DATE_ADD(acs.close_at, INTERVAL 10 SECOND)
+               )
+           )
+         ORDER BY a.started_at ASC, a.id ASC
+         LIMIT ?`,
+        [safeLimit]
+    );
+    return rows.map(row => Number(row.id));
+}
+
+async function loadExpiredAttemptForUpdate(connection, attemptId) {
+    const [rows] = await connection.query(
+        `SELECT a.id, a.quiz_id, a.user_id, a.started_at, a.quiz_version,
+                a.status, a.total_questions,
+                acs.quiz_title AS quizTitle,
+                acs.duration_minutes AS duration,
+                acs.passing_score,
+                acs.owner_user_id AS created_by,
+                acs.scoring_policy,
+                GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, UTC_TIMESTAMP(3)), 0) AS elapsed_seconds,
+                CASE
+                    WHEN acs.duration_minutes > 0
+                     AND UTC_TIMESTAMP(3) >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                    THEN 1 ELSE 0
+                END AS duration_expired,
+                CASE
+                    WHEN acs.close_at IS NOT NULL AND UTC_TIMESTAMP(3) > acs.close_at
+                    THEN 1 ELSE 0
+                END AS quiz_closed
+         FROM quiz_attempts a
+         JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
+         WHERE a.id = ?
+           AND a.status = 'in_progress'
+           AND (
+               (
+                   acs.duration_minutes > 0
+                   AND UTC_TIMESTAMP(3) > DATE_ADD(
+                       DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                       INTERVAL 10 SECOND
+                   )
+               )
+               OR (
+                   acs.close_at IS NOT NULL
+                   AND UTC_TIMESTAMP(3) > DATE_ADD(acs.close_at, INTERVAL 10 SECOND)
+               )
+           )
+         LIMIT 1
+         FOR UPDATE`,
+        [attemptId]
+    );
+    const attempt = rows[0] || null;
+    if (!attempt) return null;
+    if (!Number(attempt.duration_expired) && !Number(attempt.quiz_closed)) return null;
+    return attempt;
+}
+
 async function loadPlayableAttemptPayload(connection, attempt, options = {}) {
     let questions = await loadSnapshotQuestions(connection, attempt.id);
     questions = await attachPlayableOptions(connection, attempt.id, questions);
@@ -381,6 +454,8 @@ module.exports = {
     attachPlayableOptions,
     attachReviewOptions,
     loadInProgressAttemptSnapshot,
+    findExpiredAttemptIds,
+    loadExpiredAttemptForUpdate,
     loadPlayableAttemptPayload,
     getAttemptElapsedSeconds,
 };

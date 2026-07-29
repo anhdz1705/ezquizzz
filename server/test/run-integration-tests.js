@@ -26,6 +26,9 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'googleIdentity.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authHardening.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'envValidation.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'opsObservability.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'opsMaintenance.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'opsCoverage.test.js'),
     // Chạy CUỐI: file này cố ý làm cạn hạn mức joinLookup, nên phải đứng sau
     // mọi test khác để không ảnh hưởng chúng.
     path.join(SERVER_ROOT, 'test', 'integration', 'rateLimit.test.js'),
@@ -71,6 +74,8 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         // Test không được gọi AI provider thật — ép đường fallback cục bộ.
         AI_PROVIDER: 'local',
         GEMINI_API_KEY: '',
+        // Job được kiểm thử riêng; không để scheduler đua với fixture tích hợp.
+        OPS_JOBS_ENABLED: 'false',
         // Rate limit (SEC-001): bộ test gọi cùng một endpoint hàng chục lần nên
         // ngưỡng production sẽ làm chúng đỏ oan. Nới rộng tất cả, TRỪ
         // joinLookup — endpoint này không được test nào khác dùng nên giữ ngưỡng

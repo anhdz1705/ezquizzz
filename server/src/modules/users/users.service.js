@@ -1,4 +1,5 @@
 const db = require('../../infrastructure/database/pool');
+const { withTransaction } = require('../../infrastructure/database/withTransaction');
 const authSessionService = require('../auth/session.service');
 
 /**
@@ -71,15 +72,18 @@ async function getUserBasic(userId) {
 }
 
 async function setUserStatus(userId, status) {
-    if (status === 'locked') {
-        await db.query(
-            'UPDATE users SET status = ?, token_version = token_version + 1 WHERE id = ?',
-            [status, userId]
-        );
-        await authSessionService.revokeUserSessions(userId);
-    } else {
-        await db.query('UPDATE users SET status = ? WHERE id = ?', [status, userId]);
-    }
+    return withTransaction(async connection => {
+        if (status === 'locked' || status === 'inactive') {
+            await connection.query(
+                'UPDATE users SET status = ?, token_version = token_version + 1 WHERE id = ?',
+                [status, userId]
+            );
+            await authSessionService.revokeUserSessions(userId, connection);
+            return;
+        }
+
+        await connection.query('UPDATE users SET status = ? WHERE id = ?', [status, userId]);
+    });
 }
 
 module.exports = {

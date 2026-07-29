@@ -11,6 +11,8 @@
     "db:migrate": "node scripts/db-migrate.js up",
     "db:migrate:status": "node scripts/db-migrate.js status",
     "db:migrate:baseline": "node scripts/db-migrate.js baseline",
+    "db:migrate:verify-clean": "node scripts/verify-clean-migrations.js",
+    "db:backup": "node scripts/backup-database.js",
     "db:seed:demo": "node scripts/seed_demo_data.js"
   },
   "dependencies": {
@@ -25,7 +27,8 @@
     "joi": "^18.2.3",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.14.0",
-    "nodemailer": "^8.0.7"
+    "node-cron": "^4.6.0",
+    "nodemailer": "^9.0.3"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

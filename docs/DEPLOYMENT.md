@@ -5,10 +5,15 @@
 Yêu cầu Docker Desktop/Compose v2. Từ thư mục gốc:
 
 ```powershell
-$env:JWT_SECRET = 'thay-bang-chuoi-ngau-nhien-it-nhat-32-ky-tu'
-docker compose up --build -d
+$env:FRONTEND_URL = 'http://localhost:8080'
+docker compose --env-file server/.env up --build -d
 docker compose ps
 ```
+
+Lệnh trên dùng các khóa đã cấu hình trong `server/.env` cho backend và Google
+OAuth của frontend. Biến `FRONTEND_URL` được ép về cổng Docker `8080` để không
+lấy nhầm origin `5173` của môi trường dev. Nếu chưa có `server/.env`, tạo từ
+`server/.env.example` và thay toàn bộ placeholder/secret trước khi chạy.
 
 Mở `http://localhost:8080`. Backend tự đợi MySQL healthy, chạy toàn bộ
 migration theo manifest rồi mới khởi động. Kiểm tra trực tiếp:

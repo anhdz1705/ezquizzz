@@ -4,6 +4,9 @@ services:
     environment:
       MYSQL_DATABASE: ezquizz
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ezquizzz-demo-root}
+      # The application uses a fixed +00:00 offset, so named timezone tables
+      # are unnecessary and only add noisy init warnings in the demo image.
+      MYSQL_INITDB_SKIP_TZINFO: "1"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci

@@ -48,7 +48,12 @@ export default function HistoryPanel({ history, navigate }) {
                                     className="student-history-eye-button"
                                     title={canReview ? 'Xem lại đáp án' : 'Xem trạng thái'}
                                     aria-label={canReview ? 'Xem lại đáp án' : 'Xem trạng thái'}
-                                    onClick={() => navigate(`/quiz/${item.id}/${canReview ? 'review' : 'result'}`, { state: { attemptId: item.attemptId } })}
+                                    onClick={() => navigate(
+                                        canReview
+                                            ? `/quiz/${item.id}/review`
+                                            : `/quiz/${item.id}/result/${item.attemptId}`,
+                                        canReview ? { state: { attemptId: item.attemptId } } : undefined
+                                    )}
                                 >
                                     <Eye size={17} />
                                 </button>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import { forgotPassword as forgotPw } from '@/features/auth/api/authApi';
 import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';
@@ -11,7 +12,7 @@ export default function LoginPage() {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const location = useLocation();
     const { login, loginWithGoogle } = useAuth();
 

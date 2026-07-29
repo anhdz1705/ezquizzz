@@ -7,7 +7,7 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
 
     const goResult = () => {
         if (latestAttemptId) {
-            navigate(`/quiz/${quiz.id}/result`, { state: { attemptId: latestAttemptId } });
+            navigate(`/quiz/${quiz.id}/result/${latestAttemptId}`);
             return;
         }
         navigate('/dashboard?tab=history');

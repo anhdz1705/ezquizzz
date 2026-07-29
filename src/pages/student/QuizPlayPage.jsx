@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import {
     AlertTriangle,
     ArrowLeft,
     ArrowRight,
     CheckCircle2,
+    Clock3,
     Cloud,
     CloudOff,
     Flag,
+    LayoutGrid,
     Loader2,
     Send,
     ShieldAlert,
     ShieldCheck,
     WifiOff,
 } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { submitQuiz } from '@/features/student/quiz-attempt/api/attemptApi';
+import {
+    useGuardedNavigate,
+    usePageLeaveGuard,
+} from '@/shared/lib/useGuardedNavigate';
 import { exitFullscreen } from '@/features/student/quiz-attempt/lib/fullscreen';
-import { getQuestionTone, securityLevelLabel } from '@/features/student/quiz-attempt/lib/quizPlayMeta';
 import useQuizAttempt from '@/features/student/quiz-attempt/model/useQuizAttempt';
 import useAutosave from '@/features/student/quiz-attempt/model/useAutosave';
 import useQuizSecurity from '@/features/student/quiz-attempt/model/useQuizSecurity';
@@ -24,6 +30,9 @@ import useFullscreenGate from '@/features/student/quiz-attempt/model/useFullscre
 import { QuizErrorCard, QuizLoadingCard } from '@/features/student/quiz-attempt/ui/QuizStateCard';
 import ConfirmSubmitModal from '@/features/student/quiz-attempt/ui/ConfirmSubmitModal';
 import FullscreenGateModal from '@/features/student/quiz-attempt/ui/FullscreenGateModal';
+import QuizNavigationSheet, {
+    QuizNavigationPanel,
+} from '@/features/student/quiz-attempt/ui/QuizNavigationSheet';
 import QuizTimer from '@/features/student/quiz-attempt/ui/QuizTimer';
 import './StudentQuizExperience.css';
 
@@ -31,8 +40,10 @@ import './StudentQuizExperience.css';
 // Page giữ: timer + handleSubmit (xương sống), điều hướng câu hỏi, JSX chính.
 export default function QuizPlayPage() {
     const { id } = useParams();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const quizRootRef = useRef(null);
+    const questionHeadingRef = useRef(null);
+    const previousQuestionRef = useRef(null);
     const saveTimeoutRef = useRef({});
     // Autosave khởi tạo sau useQuizAttempt (cần attemptId) nhưng bootstrap cần
     // markRestored của autosave — nối qua ref, đến lúc startQuiz resolve thì đã gán.
@@ -43,6 +54,8 @@ export default function QuizPlayPage() {
     const [submitting, setSubmitting] = useState(false);
     const [timeUp, setTimeUp] = useState(false);
     const [enforcementError, setEnforcementError] = useState('');
+    const [timeWarning, setTimeWarning] = useState('');
+    const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
     const {
         loading,
@@ -73,7 +86,7 @@ export default function QuizPlayPage() {
         submittedRef.current = true;
         setSubmitting(true);
         await exitFullscreen().catch(() => {});
-        navigate(`/quiz/${id}/result`, {
+        navigate(`/quiz/${id}/result/${autoSubmitResult.attemptId}`, {
             state: {
                 attemptId: autoSubmitResult.attemptId,
                 score: autoSubmitResult.score,
@@ -139,7 +152,12 @@ export default function QuizPlayPage() {
         deviceWarning,
     });
 
-    const { fullscreenActive, fullscreenError, enterFullscreen } = useFullscreenGate({
+    const {
+        fullscreenActive,
+        fullscreenSupported,
+        fullscreenError,
+        enterFullscreen,
+    } = useFullscreenGate({
         attemptId,
         securitySettings,
         submittedRef,
@@ -151,7 +169,11 @@ export default function QuizPlayPage() {
     const flaggedCount = Object.values(flagged).filter(Boolean).length;
     const progress = questions.length ? Math.round((answered / questions.length) * 100) : 0;
     const currentQuestion = questions[current];
-    const isFullscreenGateActive = securitySettings.fullscreenMode && !fullscreenActive && !submitting && !timeUp;
+    const isFullscreenGateActive = securitySettings.fullscreenMode
+        && fullscreenSupported
+        && !fullscreenActive
+        && !submitting
+        && !timeUp;
     const totalSecurityEvents = securityCounts.tabSwitches
         + securityCounts.copyCount
         + securityCounts.rightClicks
@@ -161,6 +183,45 @@ export default function QuizPlayPage() {
     const securityTone = securityLevel === 'high' || securityCounts.tabSwitches >= securitySettings.maxTabSwitches || totalSecurityEvents >= 8
         ? 'is-error'
         : (securityLevel === 'medium' || totalSecurityEvents > 0) ? 'is-warning' : '';
+
+    const shouldBlockLeave = useCallback(
+        () => Boolean(attemptId) && !submittedRef.current,
+        [attemptId, submittedRef]
+    );
+    usePageLeaveGuard({
+        shouldBlock: shouldBlockLeave,
+        message: 'Bài làm đang diễn ra. Rời trang lúc này có thể làm gián đoạn phiên thi. Bạn vẫn muốn rời đi?',
+    });
+
+    const goToQuestion = useCallback((index) => {
+        setCurrent(Math.max(0, Math.min(questions.length - 1, index)));
+        setMobileSheetOpen(false);
+    }, [questions.length]);
+
+    useEffect(() => {
+        if (!currentQuestion) return;
+        if (previousQuestionRef.current !== null && previousQuestionRef.current !== current) {
+            questionHeadingRef.current?.focus({ preventScroll: true });
+        }
+        previousQuestionRef.current = current;
+    }, [current, currentQuestion]);
+
+    useEffect(() => {
+        const handleQuestionKeyboard = (event) => {
+            if (showConfirm || submitting || mobileSheetOpen) return;
+            if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+            if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                goToQuestion(current - 1);
+            } else if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                goToQuestion(current + 1);
+            }
+        };
+
+        window.addEventListener('keydown', handleQuestionKeyboard);
+        return () => window.removeEventListener('keydown', handleQuestionKeyboard);
+    }, [current, goToQuestion, mobileSheetOpen, showConfirm, submitting]);
 
     const handleSelect = (optionId) => {
         setAnswers((previous) => {
@@ -196,7 +257,7 @@ export default function QuizPlayPage() {
             const result = await submitQuiz(id, attemptId, answerPayload);
             await exitFullscreen().catch(() => {});
 
-            navigate(`/quiz/${id}/result`, {
+            navigate(`/quiz/${id}/result/${result.attemptId}`, {
                 state: {
                     attemptId: result.attemptId,
                     score: result.score,
@@ -220,6 +281,14 @@ export default function QuizPlayPage() {
         setTimeUp(true);
         handleSubmit('timeup');
     }, [handleSubmit, loading, questions.length, submittedRef, submitting]);
+
+    const handleTimeMilestone = useCallback((remainingSeconds) => {
+        const message = remainingSeconds === 60
+            ? 'Chỉ còn 1 phút. Hãy kiểm tra các câu chưa trả lời và chuẩn bị nộp bài.'
+            : 'Còn 5 phút làm bài. Hãy rà soát tiến độ và các câu đã cắm cờ.';
+        setTimeWarning(message);
+        toast.warning(message, { toastId: `quiz-time-${remainingSeconds}` });
+    }, []);
 
     const saveStatus = useMemo(() => {
         if (!online || saveState === 'offline') return { icon: CloudOff, label: 'Offline', tone: 'is-offline' };
@@ -274,8 +343,9 @@ export default function QuizPlayPage() {
                             clockOffsetRef={clockOffsetRef}
                             timeLeftRef={timeLeftRef}
                             onExpire={handleTimerExpire}
+                            onMilestone={handleTimeMilestone}
                         />
-                        <div className={`quiz-save-pill ${saveStatus.tone}`}>
+                        <div className={`quiz-save-pill ${saveStatus.tone}`} role="status" aria-live="polite">
                             <SaveIcon size={16} className={saveState === 'saving' ? 'quiz-spin' : ''} />
                             {saveStatus.label}
                         </div>
@@ -285,8 +355,26 @@ export default function QuizPlayPage() {
                         </div>
                     </header>
 
+                    {timeWarning && (
+                        <div className="quiz-inline-alert is-time-warning" role="alert">
+                            <Clock3 size={16} />
+                            {timeWarning}
+                        </div>
+                    )}
+
+                    {securitySettings.fullscreenMode && !fullscreenSupported && (
+                        <div className="quiz-inline-alert is-security" role="status">
+                            <ShieldAlert size={16} />
+                            Thiết bị này không hỗ trợ Fullscreen API. Phiên thi vẫn tiếp tục với giám sát rời tab, sao chép và heartbeat; nên dùng máy tính để có chế độ bảo vệ đầy đủ.
+                        </div>
+                    )}
+
                     {saveMessage && (
-                        <div className={`quiz-inline-alert ${saveState === 'error' ? 'is-error' : ''}`}>
+                        <div
+                            className={`quiz-inline-alert ${saveState === 'error' ? 'is-error' : ''}`}
+                            role={saveState === 'error' ? 'alert' : 'status'}
+                            aria-live="polite"
+                        >
                             {online ? <AlertTriangle size={16} /> : <WifiOff size={16} />}
                             {saveMessage}
                         </div>
@@ -303,9 +391,14 @@ export default function QuizPlayPage() {
                         <div className="quiz-question-head">
                             <div>
                                 <span>Câu hỏi {current + 1}</span>
-                                <h1>{currentQuestion.content}</h1>
+                                <h1 ref={questionHeadingRef} tabIndex="-1">{currentQuestion.content}</h1>
                             </div>
-                            <button type="button" onClick={toggleFlag} className={`quiz-flag-btn ${flagged[current] ? 'is-active' : ''}`}>
+                            <button
+                                type="button"
+                                onClick={toggleFlag}
+                                className={`quiz-flag-btn ${flagged[current] ? 'is-active' : ''}`}
+                                aria-pressed={Boolean(flagged[current])}
+                            >
                                 <Flag size={17} fill={flagged[current] ? 'currentColor' : 'none'} />
                                 {flagged[current] ? 'Bỏ cắm cờ' : 'Cắm cờ'}
                             </button>
@@ -330,13 +423,13 @@ export default function QuizPlayPage() {
                         </div>
 
                         <footer className="quiz-actions">
-                            <button type="button" onClick={() => setCurrent((value) => Math.max(0, value - 1))} disabled={current === 0}>
+                            <button type="button" onClick={() => goToQuestion(current - 1)} disabled={current === 0}>
                                 <ArrowLeft size={16} />
                                 Trước
                             </button>
                             <div>
                                 {current < questions.length - 1 ? (
-                                    <button type="button" className="is-primary" onClick={() => setCurrent((value) => Math.min(questions.length - 1, value + 1))}>
+                                    <button type="button" className="is-primary" onClick={() => goToQuestion(current + 1)}>
                                         Tiếp theo
                                         <ArrowRight size={16} />
                                     </button>
@@ -352,56 +445,42 @@ export default function QuizPlayPage() {
                 </section>
 
                 <aside className="quiz-side-card">
-                    <div className="quiz-side-summary">
-                        <div><strong>{answered}</strong><span>Đã làm</span></div>
-                        <div><strong>{questions.length - answered}</strong><span>Còn lại</span></div>
-                        <div><strong>{flaggedCount}</strong><span>Cắm cờ</span></div>
-                    </div>
-
-                    <div className={`quiz-security-summary ${securityTone}`}>
-                        <div>
-                            <ShieldAlert size={16} />
-                            <strong>Giám sát phiên thi</strong>
-                        </div>
-                        <span>Mức vi phạm: {securityLevelLabel[securityLevel] || securityLevelLabel.none}</span>
-                        <span>Rời tab: {securityCounts.tabSwitches}/{securitySettings.maxTabSwitches}</span>
-                        <span>Copy/shortcut: {securityCounts.copyCount}</span>
-                        <span>Chuột phải: {securityCounts.rightClicks}</span>
-                        {securitySettings.fullscreenMode && <span>Thoát fullscreen: {securityCounts.fullscreenExits}</span>}
-                        <span>Mất tín hiệu: {securityCounts.presenceGapSeconds || 0}s</span>
-                        <span>Thiết bị khác: {securityCounts.concurrentSessionCount || 0}</span>
-                    </div>
-
-                    <div className="quiz-nav-grid">
-                        {questions.map((question, index) => (
-                            <button
-                                type="button"
-                                key={question.id}
-                                className={getQuestionTone(index, current, answers, flagged)}
-                                onClick={() => setCurrent(index)}
-                                aria-label={`Câu ${index + 1}`}
-                            >
-                                {index + 1}
-                                {flagged[index] && <Flag size={10} fill="currentColor" />}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="quiz-legend">
-                        <span><i className="is-current" />Đang làm</span>
-                        <span><i className="is-answered" />Đã trả lời</span>
-                        <span><i className="is-flagged" />Cắm cờ</span>
-                    </div>
+                    <QuizNavigationPanel
+                        current={current}
+                        questions={questions}
+                        answers={answers}
+                        flagged={flagged}
+                        answered={answered}
+                        flaggedCount={flaggedCount}
+                        securityCounts={securityCounts}
+                        securitySettings={securitySettings}
+                        securityLevel={securityLevel}
+                        securityTone={securityTone}
+                        onSelectQuestion={goToQuestion}
+                        onToggleFlag={toggleFlag}
+                    />
                 </aside>
             </div>
 
-            <nav className="quiz-mobile-nav">
-                <button type="button" onClick={() => setCurrent((value) => Math.max(0, value - 1))} disabled={current === 0}>
+            <nav className="quiz-mobile-nav" aria-label="Điều hướng nhanh bài thi">
+                <button type="button" onClick={() => goToQuestion(current - 1)} disabled={current === 0} aria-label="Câu trước">
                     <ArrowLeft size={16} />
                 </button>
-                <span>{current + 1}/{questions.length}</span>
+                <button type="button" onClick={() => setMobileSheetOpen(true)} aria-label="Mở tổng quan câu hỏi và giám sát">
+                    <LayoutGrid size={16} />
+                    <span>{current + 1}/{questions.length}</span>
+                </button>
+                <button
+                    type="button"
+                    className={flagged[current] ? 'is-flagged' : ''}
+                    onClick={toggleFlag}
+                    aria-label={flagged[current] ? 'Bỏ cắm cờ câu hiện tại' : 'Cắm cờ câu hiện tại'}
+                    aria-pressed={Boolean(flagged[current])}
+                >
+                    <Flag size={16} fill={flagged[current] ? 'currentColor' : 'none'} />
+                </button>
                 {current < questions.length - 1 ? (
-                    <button type="button" onClick={() => setCurrent((value) => Math.min(questions.length - 1, value + 1))}>
+                    <button type="button" onClick={() => goToQuestion(current + 1)} aria-label="Câu tiếp theo">
                         <ArrowRight size={16} />
                     </button>
                 ) : (
@@ -410,6 +489,23 @@ export default function QuizPlayPage() {
                     </button>
                 )}
             </nav>
+
+            <QuizNavigationSheet
+                open={mobileSheetOpen}
+                onClose={() => setMobileSheetOpen(false)}
+                current={current}
+                questions={questions}
+                answers={answers}
+                flagged={flagged}
+                answered={answered}
+                flaggedCount={flaggedCount}
+                securityCounts={securityCounts}
+                securitySettings={securitySettings}
+                securityLevel={securityLevel}
+                securityTone={securityTone}
+                onSelectQuestion={goToQuestion}
+                onToggleFlag={toggleFlag}
+            />
 
             {showConfirm && (
                 <ConfirmSubmitModal

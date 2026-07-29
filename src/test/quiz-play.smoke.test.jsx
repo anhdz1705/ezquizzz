@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppRoutes } from '../App';
 import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
@@ -60,10 +60,18 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
         expect(saveCalls).toHaveLength(1);
     });
 
-    // Điều hướng sang câu tiếp theo hoạt động.
-    await user.click(screen.getByRole('button', { name: /Tiếp theo/ }));
-    expect(await screen.findByText('HTTP là viết tắt của giao thức nào?')).toBeInTheDocument();
+    // Điều hướng bàn phím sang câu tiếp theo và đưa focus vào nội dung câu mới.
+    await user.keyboard('{ArrowRight}');
+    const nextQuestion = await screen.findByText('HTTP là viết tắt của giao thức nào?');
+    expect(nextQuestion).toBeInTheDocument();
+    expect(nextQuestion).toHaveFocus();
 
     // Câu cuối hiển thị nút nộp bài.
     expect(screen.getByRole('button', { name: /Nộp bài/ })).toBeInTheDocument();
+
+    // Tổng quan mobile vẫn truy cập được bằng nút điều hướng nhanh.
+    await user.click(screen.getByRole('button', { name: /Mở tổng quan câu hỏi và giám sát/ }));
+    const mobileOverview = screen.getByRole('dialog', { name: /Câu hỏi & giám sát/ });
+    expect(mobileOverview).toBeInTheDocument();
+    expect(within(mobileOverview).getByRole('button', { name: /Cắm cờ câu hiện tại/ })).toBeInTheDocument();
 });

@@ -128,7 +128,7 @@ export default function ReviewPage() {
                     <h2>Đáp án chưa được công bố</h2>
                     <p>{reviewData.message || attempt?.feedbackMessage || 'Giảng viên đang giữ phần đáp án và điểm số để rà soát. Vui lòng quay lại sau.'}</p>
                     <div className="result-state-actions">
-                        <Link to={`/quiz/${id}/result`} state={{ attemptId }} className="quiz-primary-link">Xem trạng thái</Link>
+                        <Link to={`/quiz/${id}/result/${attemptId}`} className="quiz-primary-link">Xem trạng thái</Link>
                         <Link to="/dashboard?tab=history">Lịch sử làm bài</Link>
                     </div>
                 </div>
@@ -140,7 +140,7 @@ export default function ReviewPage() {
         <main className="review-shell">
             <header className="review-header">
                 <div>
-                    <Link to={`/quiz/${id}/result`} state={{ attemptId }}>
+                    <Link to={`/quiz/${id}/result/${attemptId}`}>
                         <ArrowLeft size={16} />
                         Kết quả
                     </Link>

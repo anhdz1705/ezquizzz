@@ -99,7 +99,7 @@ export default function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joi
                                 const score = safeNumber(item.score);
                                 const isPassed = canReview && item.status === 'Đạt';
                                 return (
-                                    <Link to={`/quiz/${item.id}/result`} state={{ attemptId: item.attemptId }} key={`${item.attemptId}-${item.id}`}>
+                                    <Link to={`/quiz/${item.id}/result/${item.attemptId}`} key={`${item.attemptId}-${item.id}`}>
                                         <strong>{item.title}</strong>
                                         <span className="student-overview-result-meta">
                                             <span className="student-overview-result-date">{item.date}</span>

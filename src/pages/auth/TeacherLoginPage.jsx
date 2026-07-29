@@ -1,8 +1,9 @@
 import Joi from 'joi';
 import { GraduationCap, Sparkles, Users, BarChart3, Target } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 
 export default function TeacherLoginPage() {
     const [email, setEmail] = useState('');
@@ -11,7 +12,7 @@ export default function TeacherLoginPage() {
     const [error, setError] = useState('');
     const [verificationRequired, setVerificationRequired] = useState(false);
     const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const location = useLocation();
     const { login } = useAuth();
 

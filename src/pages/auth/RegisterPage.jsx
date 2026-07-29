@@ -1,8 +1,9 @@
 import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import { passwordField } from '@/shared/validation/passwordPolicy';
 import { toast } from 'react-toastify';
 import { BarChart3, GraduationCap, Lightbulb, LibraryBig, Rocket, Sparkles, Trophy, Users } from 'lucide-react';
@@ -48,7 +49,7 @@ export default function RegisterPage({ role = 'student' }) {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const { register, loginWithGoogle } = useAuth();
 
     const getPasswordStrength = (pw) => {

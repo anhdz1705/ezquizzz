@@ -213,15 +213,15 @@ exports.verifyAdminTwoFactorLogin = async (req, res) => {
             [challenge.userId, challenge.tokenVersion]
         );
         const user = rows[0];
-        if (!user) return res.status(401).json({ message: 'Phien xac thuc khong hop le.' });
+        if (!user) return res.status(401).json({ message: 'Phiên xác thực không hợp lệ.' });
         const valid = await twoFactorService.verifyAndConsume(user.id, req.body?.code);
         if (!valid) {
-            return res.status(401).json({ message: 'Ma xac thuc khong hop le hoac da duoc su dung.' });
+            return res.status(401).json({ message: 'Mã xác thực không hợp lệ hoặc đã được sử dụng.' });
         }
         await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
         return respondWithSession(req, res, user);
     } catch {
-        return res.status(401).json({ message: 'Phien xac thuc da het han hoac khong hop le.' });
+        return res.status(401).json({ message: 'Phiên xác thực đã hết hạn hoặc không hợp lệ.' });
     }
 };
 
@@ -247,10 +247,10 @@ exports.setupTwoFactor = async (req, res, next) => {
 exports.enableTwoFactor = async (req, res, next) => {
     try {
         if (!await twoFactorService.enable(req.user.id, req.body?.code)) {
-            return res.status(400).json({ message: 'Ma xac thuc khong hop le.' });
+            return res.status(400).json({ message: 'Mã xác thực không hợp lệ.' });
         }
         await logActivity(req, 'admin_2fa_enabled', 'user', req.user.id);
-        res.json({ success: true, message: 'Da bat xac thuc hai lop.' });
+        res.json({ success: true, message: 'Đã bật xác thực hai lớp.' });
     } catch (error) {
         next(error);
     }
@@ -259,10 +259,10 @@ exports.enableTwoFactor = async (req, res, next) => {
 exports.disableTwoFactor = async (req, res, next) => {
     try {
         if (!await twoFactorService.disable(req.user.id, req.body?.code)) {
-            return res.status(400).json({ message: 'Ma xac thuc khong hop le.' });
+            return res.status(400).json({ message: 'Mã xác thực không hợp lệ.' });
         }
         await logActivity(req, 'admin_2fa_disabled', 'user', req.user.id);
-        res.json({ success: true, message: 'Da tat xac thuc hai lop.' });
+        res.json({ success: true, message: 'Đã tắt xác thực hai lớp.' });
     } catch (error) {
         next(error);
     }

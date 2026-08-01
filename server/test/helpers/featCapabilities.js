@@ -1,4 +1,6 @@
+const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const bcrypt = require('bcryptjs');
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -52,8 +54,98 @@ async function cleanupFeatRecords(pool, fixture) {
     );
 }
 
+async function verifyAdminTotpFlow(pool, fixture) {
+    const password = 'StrongAdminPassword123!';
+    await pool.query(
+        'UPDATE users SET password = ? WHERE id = ?',
+        [await bcrypt.hash(password, 10), fixture.adminId]
+    );
+
+    const [setup, repeatedSetup] = await Promise.all([
+        callApi('/api/auth/2fa/setup', fixture.adminToken, {
+            method: 'POST',
+            body: '{}',
+        }),
+        callApi('/api/auth/2fa/setup', fixture.adminToken, {
+            method: 'POST',
+            body: '{}',
+        }),
+    ]);
+    assert.equal(setup.response.status, 200, JSON.stringify(setup.body));
+    assert.equal(repeatedSetup.response.status, 200, JSON.stringify(repeatedSetup.body));
+    assert.equal(repeatedSetup.body.secret, setup.body.secret);
+
+    const enrollmentCode = createTotp(setup.body.secret);
+    const enabledResponses = await Promise.all([
+        callApi('/api/auth/2fa/enable', fixture.adminToken, {
+            method: 'POST',
+            body: JSON.stringify({ code: enrollmentCode }),
+        }),
+        callApi('/api/auth/2fa/enable', fixture.adminToken, {
+            method: 'POST',
+            body: JSON.stringify({ code: enrollmentCode }),
+        }),
+    ]);
+    assert.deepEqual(
+        enabledResponses.map(({ response }) => response.status),
+        [200, 200]
+    );
+
+    const protectedSetup = await callApi('/api/auth/2fa/setup', fixture.adminToken, {
+        method: 'POST',
+        body: '{}',
+    });
+    assert.equal(protectedSetup.response.status, 409);
+
+    const login = await callApi('/api/auth/login', null, {
+        method: 'POST',
+        body: JSON.stringify({
+            email: `admin-${fixture.authorizationSuffix}@authorization.test`,
+            password,
+            role: 'admin',
+        }),
+    });
+    assert.equal(login.response.status, 202, JSON.stringify(login.body));
+    assert.equal(login.body.requiresTwoFactor, true);
+
+    const loginPayload = {
+        challengeToken: login.body.challengeToken,
+        code: enrollmentCode,
+    };
+    const verified = await callApi('/api/auth/2fa/verify-login', null, {
+        method: 'POST',
+        body: JSON.stringify(loginPayload),
+    });
+    assert.equal(verified.response.status, 200, JSON.stringify(verified.body));
+    assert.equal(verified.body.user.role, 'admin');
+
+    const replayed = await callApi('/api/auth/2fa/verify-login', null, {
+        method: 'POST',
+        body: JSON.stringify(loginPayload),
+    });
+    assert.equal(replayed.response.status, 401);
+
+    const extraSessionId = crypto.randomUUID();
+    await pool.query(
+        `INSERT INTO auth_sessions
+            (id, user_id, refresh_token_hash, token_version, expires_at)
+         VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL 1 DAY))`,
+        [extraSessionId, fixture.studentId, crypto.randomBytes(32).toString('hex')]
+    );
+    const sessions = await callApi('/api/auth/sessions', fixture.token);
+    assert.equal(sessions.response.status, 200);
+    assert.equal(sessions.body.data.length, 2);
+    const revoked = await callApi('/api/auth/sessions/others', fixture.token, {
+        method: 'DELETE',
+        body: '{}',
+    });
+    assert.equal(revoked.response.status, 200);
+    assert.equal(revoked.body.revokedCount, 1);
+}
+
 module.exports = {
     callApi,
     cleanupFeatRecords,
     createTotp,
+    verifyAdminTotpFlow,
 };

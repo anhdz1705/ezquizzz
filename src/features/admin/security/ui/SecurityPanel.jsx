@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyRound, Loader2, ShieldCheck } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
@@ -16,6 +16,7 @@ export default function SecurityPanel() {
     const [code, setCode] = useState('');
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
+    const actionInFlightRef = useRef(false);
 
     useEffect(() => {
         getTwoFactorStatus()
@@ -25,6 +26,8 @@ export default function SecurityPanel() {
     }, []);
 
     const beginSetup = async () => {
+        if (actionInFlightRef.current) return;
+        actionInFlightRef.current = true;
         setBusy(true);
         try {
             setSetup(await setupTwoFactor());
@@ -32,11 +35,14 @@ export default function SecurityPanel() {
         } catch (error) {
             toast.error(error.message);
         } finally {
+            actionInFlightRef.current = false;
             setBusy(false);
         }
     };
 
     const confirm = async () => {
+        if (actionInFlightRef.current) return;
+        actionInFlightRef.current = true;
         setBusy(true);
         try {
             if (enabled) {
@@ -53,6 +59,7 @@ export default function SecurityPanel() {
         } catch (error) {
             toast.error(error.message);
         } finally {
+            actionInFlightRef.current = false;
             setBusy(false);
         }
     };

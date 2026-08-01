@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
@@ -12,6 +12,7 @@ export default function AdminLoginPage() {
     const [loading, setLoading] = useState(false);
     const [challengeToken, setChallengeToken] = useState('');
     const [totpCode, setTotpCode] = useState('');
+    const submitInFlightRef = useRef(false);
     const navigate = useGuardedNavigate();
     const location = useLocation();
     const { login, verifyAdminTwoFactor } = useAuth();
@@ -23,12 +24,14 @@ export default function AdminLoginPage() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submitInFlightRef.current) return;
         setError('');
         if (challengeToken) {
             if (!/^\d{6}$/.test(totpCode)) {
                 setError('Vui lòng nhập mã xác thực gồm 6 chữ số.');
                 return;
             }
+            submitInFlightRef.current = true;
             setLoading(true);
             try {
                 await verifyAdminTwoFactor(challengeToken, totpCode);
@@ -36,6 +39,7 @@ export default function AdminLoginPage() {
             } catch (err) {
                 setError(err.message || 'Mã xác thực không hợp lệ.');
             } finally {
+                submitInFlightRef.current = false;
                 setLoading(false);
             }
             return;
@@ -55,6 +59,7 @@ export default function AdminLoginPage() {
             setError(validationError.details[0].message);
             return;
         }
+        submitInFlightRef.current = true;
         setLoading(true);
         try {
             const result = await login(email, password, 'admin');
@@ -67,6 +72,7 @@ export default function AdminLoginPage() {
         } catch (err) {
             setError(err.message || 'Thông tin đăng nhập không chính xác');
         } finally {
+            submitInFlightRef.current = false;
             setLoading(false);
         }
     };

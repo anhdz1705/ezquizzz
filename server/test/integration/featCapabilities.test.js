@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const { after, afterEach, before, beforeEach, test } = require('node:test');
-const bcrypt = require('bcryptjs');
 const { createTestPool } = require('../helpers/testDatabase');
 const {
     cleanupAuthorizationFixture,
@@ -10,7 +8,7 @@ const {
 const {
     callApi: call,
     cleanupFeatRecords,
-    createTotp: totp,
+    verifyAdminTotpFlow,
 } = require('../helpers/featCapabilities');
 const { evaluateQuestion } = require('../../src/modules/smart-review/smartReview.service');
 const API_BASE_URL = process.env.TEST_API_BASE_URL;
@@ -241,58 +239,5 @@ test('fill-blank CRUD and CSV import are validated and transactional', async () 
 });
 
 test('admin TOTP gates login and users can revoke other sessions', async () => {
-    const password = 'StrongAdminPassword123!';
-    await pool.query(
-        'UPDATE users SET password = ? WHERE id = ?',
-        [await bcrypt.hash(password, 10), fixture.adminId]
-    );
-    const setup = await call('/api/auth/2fa/setup', fixture.adminToken, {
-        method: 'POST',
-        body: '{}',
-    });
-    assert.equal(setup.response.status, 200, JSON.stringify(setup.body));
-
-    const enabled = await call('/api/auth/2fa/enable', fixture.adminToken, {
-        method: 'POST',
-        body: JSON.stringify({ code: totp(setup.body.secret) }),
-    });
-    assert.equal(enabled.response.status, 200, JSON.stringify(enabled.body));
-
-    const login = await call('/api/auth/login', null, {
-        method: 'POST',
-        body: JSON.stringify({
-            email: `admin-${fixture.authorizationSuffix}@authorization.test`,
-            password,
-            role: 'admin',
-        }),
-    });
-    assert.equal(login.response.status, 202, JSON.stringify(login.body));
-    assert.equal(login.body.requiresTwoFactor, true);
-
-    const verified = await call('/api/auth/2fa/verify-login', null, {
-        method: 'POST',
-        body: JSON.stringify({
-            challengeToken: login.body.challengeToken,
-            code: totp(setup.body.secret, 1),
-        }),
-    });
-    assert.equal(verified.response.status, 200, JSON.stringify(verified.body));
-    assert.equal(verified.body.user.role, 'admin');
-
-    const extraSessionId = crypto.randomUUID();
-    await pool.query(
-        `INSERT INTO auth_sessions
-            (id, user_id, refresh_token_hash, token_version, expires_at)
-         VALUES (?, ?, ?, 0, DATE_ADD(NOW(), INTERVAL 1 DAY))`,
-        [extraSessionId, fixture.studentId, crypto.randomBytes(32).toString('hex')]
-    );
-    const sessions = await call('/api/auth/sessions', fixture.token);
-    assert.equal(sessions.response.status, 200);
-    assert.equal(sessions.body.data.length, 2);
-    const revoked = await call('/api/auth/sessions/others', fixture.token, {
-        method: 'DELETE',
-        body: '{}',
-    });
-    assert.equal(revoked.response.status, 200);
-    assert.equal(revoked.body.revokedCount, 1);
+    await verifyAdminTotpFlow(pool, fixture);
 });

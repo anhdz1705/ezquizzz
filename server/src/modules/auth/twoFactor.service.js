@@ -99,38 +99,71 @@ async function getConfiguration(userId, connection = db) {
     return rows[0] || null;
 }
 
-async function beginSetup(user) {
-    const secret = encodeBase32(crypto.randomBytes(20));
-    await db.query(
-        `INSERT INTO admin_two_factor (user_id, secret_ciphertext, enabled_at, last_used_counter)
-         VALUES (?, ?, NULL, NULL)
-         ON DUPLICATE KEY UPDATE
-            secret_ciphertext = VALUES(secret_ciphertext),
-            enabled_at = NULL,
-            last_used_counter = NULL`,
-        [user.id, encryptSecret(secret)]
+async function getLockedConfiguration(connection, userId) {
+    const [users] = await connection.query(
+        `SELECT id
+         FROM users
+         WHERE id = ? AND role = 'admin'
+         LIMIT 1
+         FOR UPDATE`,
+        [userId]
     );
-    const issuer = 'EZQuizz';
-    const label = `${issuer}:${user.email}`;
-    return {
-        secret,
-        otpauthUri: `otpauth://totp/${encodeURIComponent(label)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&digits=6&period=30`,
-    };
+    if (!users[0]) return null;
+
+    const [rows] = await connection.query(
+        `SELECT secret_ciphertext, enabled_at, last_used_counter
+         FROM admin_two_factor
+         WHERE user_id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [userId]
+    );
+    return rows[0] || null;
+}
+
+async function beginSetup(user) {
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const configuration = await getLockedConfiguration(connection, user.id);
+        if (configuration?.enabled_at) {
+            const error = new Error('Xác thực hai lớp đã được bật. Hãy tắt trước khi thiết lập lại.');
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const secret = configuration
+            ? decryptSecret(configuration.secret_ciphertext)
+            : encodeBase32(crypto.randomBytes(20));
+        if (!configuration) {
+            await connection.query(
+                `INSERT INTO admin_two_factor
+                    (user_id, secret_ciphertext, enabled_at, last_used_counter)
+                 VALUES (?, ?, NULL, NULL)`,
+                [user.id, encryptSecret(secret)]
+            );
+        }
+        await connection.commit();
+
+        const issuer = 'EZQuizz';
+        const label = `${issuer}:${user.email}`;
+        return {
+            secret,
+            otpauthUri: `otpauth://totp/${encodeURIComponent(label)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&digits=6&period=30`,
+        };
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 }
 
 async function verifyAndConsume(userId, code, { requireEnabled = true } = {}) {
     const connection = await db.getConnection();
     try {
         await connection.beginTransaction();
-        const [rows] = await connection.query(
-            `SELECT secret_ciphertext, enabled_at, last_used_counter
-             FROM admin_two_factor
-             WHERE user_id = ?
-             LIMIT 1
-             FOR UPDATE`,
-            [userId]
-        );
-        const config = rows[0];
+        const config = await getLockedConfiguration(connection, userId);
         if (!config || (requireEnabled && !config.enabled_at)) {
             await connection.rollback();
             return false;
@@ -155,20 +188,63 @@ async function verifyAndConsume(userId, code, { requireEnabled = true } = {}) {
 }
 
 async function enable(userId, code) {
-    const valid = await verifyAndConsume(userId, code, { requireEnabled: false });
-    if (!valid) return false;
-    await db.query(
-        'UPDATE admin_two_factor SET enabled_at = NOW() WHERE user_id = ?',
-        [userId]
-    );
-    return true;
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const configuration = await getLockedConfiguration(connection, userId);
+        if (!configuration) {
+            await connection.rollback();
+            return false;
+        }
+        if (configuration.enabled_at) {
+            await connection.commit();
+            return true;
+        }
+
+        const counter = findValidCounter(decryptSecret(configuration.secret_ciphertext), code);
+        if (counter === null) {
+            await connection.rollback();
+            return false;
+        }
+        await connection.query(
+            `UPDATE admin_two_factor
+             SET enabled_at = NOW(), last_used_counter = NULL
+             WHERE user_id = ?`,
+            [userId]
+        );
+        await connection.commit();
+        return true;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 }
 
 async function disable(userId, code) {
-    const valid = await verifyAndConsume(userId, code);
-    if (!valid) return false;
-    await db.query('DELETE FROM admin_two_factor WHERE user_id = ?', [userId]);
-    return true;
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const configuration = await getLockedConfiguration(connection, userId);
+        if (!configuration?.enabled_at) {
+            await connection.rollback();
+            return false;
+        }
+        const counter = findValidCounter(decryptSecret(configuration.secret_ciphertext), code);
+        if (counter === null || counter <= Number(configuration.last_used_counter ?? -1)) {
+            await connection.rollback();
+            return false;
+        }
+        await connection.query('DELETE FROM admin_two_factor WHERE user_id = ?', [userId]);
+        await connection.commit();
+        return true;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 }
 
 function createLoginChallenge(user) {

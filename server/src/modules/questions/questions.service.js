@@ -49,8 +49,24 @@ async function listQuestions(teacherId, { search = '', category = 'all', difficu
             `SELECT
                 COUNT(DISTINCT q.category_id) AS categoryCount,
                 COALESCE(SUM(CASE
-                    WHEN COALESCE(optionStats.optionCount, 0) < 2
-                      OR COALESCE(optionStats.correctCount, 0) < 1
+                    WHEN (
+                        q.question_type = 'fill_blank'
+                        AND COALESCE(optionStats.correctCount, 0) < 1
+                    )
+                    OR (
+                        q.question_type = 'multiple_choice'
+                        AND (
+                            COALESCE(optionStats.optionCount, 0) < 2
+                            OR COALESCE(optionStats.correctCount, 0) < 2
+                        )
+                    )
+                    OR (
+                        q.question_type IN ('single_choice', 'true_false')
+                        AND (
+                            COALESCE(optionStats.optionCount, 0) < 2
+                            OR COALESCE(optionStats.correctCount, 0) <> 1
+                        )
+                    )
                     THEN 1 ELSE 0
                 END), 0) AS needsCompletion
              FROM questions q
@@ -66,7 +82,7 @@ async function listQuestions(teacherId, { search = '', category = 'all', difficu
             vals
         ),
         db.query(`SELECT q.id, q.content, q.category_id, c.name AS categoryName,
-                         c.color AS categoryColor, q.topic, q.difficulty, q.explanation,
+                         c.color AS categoryColor, q.topic, q.difficulty, q.question_type, q.explanation,
                          q.status, q.created_at,
                          (SELECT COUNT(*) FROM question_options WHERE question_id = q.id) AS optionCount,
                          (SELECT COUNT(*) FROM question_options WHERE question_id = q.id AND is_correct = TRUE) AS correctCount,
@@ -101,15 +117,47 @@ async function getQuestionWithOptions(teacherId, questionId) {
     return { ...qRows[0], options };
 }
 
-async function createQuestion(teacherId, { content, category_id, topic, difficulty, explanation, options }) {
-    await subscriptionPolicy.assertCanCreateQuestion(teacherId, 1);
-    const [result] = await db.query(`INSERT INTO questions (content, category_id, topic, difficulty, explanation, created_by) VALUES (?, ?, ?, ?, ?, ?)`, [content.trim(), category_id, topic?.trim() || null, difficulty || 'medium', explanation?.trim() || null, teacherId]);
-    const questionId = result.insertId;
-
-    for (let i = 0; i < options.length; i++) {
-        await db.query(`INSERT INTO question_options (question_id, option_text, is_correct, sort_order) VALUES (?, ?, ?, ?)`, [questionId, options[i].option_text, options[i].is_correct ? 1 : 0, i + 1]);
+async function createQuestion(teacherId, { content, category_id, topic, difficulty, question_type, explanation, options }) {
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        await subscriptionPolicy.assertCanCreateQuestion(teacherId, 1, { connection });
+        const [result] = await connection.query(
+            `INSERT INTO questions
+                (content, category_id, topic, difficulty, question_type, explanation, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [
+                content.trim(),
+                category_id,
+                topic?.trim() || null,
+                difficulty || 'medium',
+                question_type || 'single_choice',
+                explanation?.trim() || null,
+                teacherId,
+            ]
+        );
+        const questionId = result.insertId;
+        for (let i = 0; i < options.length; i += 1) {
+            await connection.query(
+                `INSERT INTO question_options
+                    (question_id, option_text, is_correct, sort_order)
+                 VALUES (?, ?, ?, ?)`,
+                [
+                    questionId,
+                    options[i].option_text,
+                    options[i].is_correct ? 1 : 0,
+                    i + 1,
+                ]
+            );
+        }
+        await connection.commit();
+        return questionId;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
     }
-    return questionId;
 }
 
 async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic) {
@@ -169,7 +217,7 @@ async function findOwnQuestion(teacherId, questionId, connection = db) {
     return existing.length > 0;
 }
 
-async function updateQuestion(teacherId, questionId, { content, category_id, topic, difficulty, explanation, options }) {
+async function updateQuestion(teacherId, questionId, { content, category_id, topic, difficulty, question_type, explanation, options }) {
     let connection;
     try {
         connection = await db.getConnection();
@@ -180,9 +228,9 @@ async function updateQuestion(teacherId, questionId, { content, category_id, top
             connection,
             { lock: true }
         );
-        await connection.query(`UPDATE questions SET content = ?, category_id = ?, topic = ?, difficulty = ?, explanation = ? WHERE id = ?`, [content?.trim(), category_id, topic?.trim() || null, difficulty || 'medium', explanation?.trim() || null, questionId]);
+        await connection.query(`UPDATE questions SET content = ?, category_id = ?, topic = ?, difficulty = ?, question_type = ?, explanation = ? WHERE id = ?`, [content?.trim(), category_id, topic?.trim() || null, difficulty || 'medium', question_type || 'single_choice', explanation?.trim() || null, questionId]);
 
-        if (options && options.length >= 2) {
+        if (options && options.length >= 1) {
             await connection.query(`DELETE FROM question_options WHERE question_id = ?`, [questionId]);
             for (let i = 0; i < options.length; i++) {
                 await connection.query(`INSERT INTO question_options (question_id, option_text, is_correct, sort_order) VALUES (?, ?, ?, ?)`, [questionId, options[i].option_text, options[i].is_correct ? 1 : 0, i + 1]);

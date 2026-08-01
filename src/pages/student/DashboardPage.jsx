@@ -22,6 +22,7 @@ import PracticePanel from '@/features/student/practice-quizzes/ui/PracticePanel'
 import PracticeDetailModal from '@/features/student/practice-quizzes/ui/PracticeDetailModal';
 import HistoryPanel from '@/features/student/history/ui/HistoryPanel';
 import ProfilePanel from '@/features/student/profile/ui/ProfilePanel';
+import SmartReviewPanel from '@/features/student/smart-review/ui/SmartReviewPanel';
 // Giao ước chuyển tiếp: stylesheet hợp nhất của Student Dashboard vẫn nạp tại page
 // (mọi feature student phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './DashboardPage.css';
@@ -203,6 +204,8 @@ export default function DashboardPage() {
                 );
             case 'history':
                 return <HistoryPanel history={history} navigate={navigate} />;
+            case 'smart-review':
+                return <SmartReviewPanel />;
             case 'profile':
                 return <ProfilePanel user={user} profile={summary?.profile} onProfileUpdated={handleProfileUpdated} />;
             default:

@@ -4,6 +4,7 @@ const categoriesAdminController = require('../../modules/categories/admin.contro
 const usersAdminController = require('../../modules/users/admin.controller');
 const paymentsAdminController = require('../../modules/payments/admin.controller');
 const communityAdminController = require('../../modules/community/admin.controller');
+const activityController = require('../../modules/activity/activity.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 const { validate } = require('../middleware/validate');
 const { schemas } = require('../validation/writeSchemas');
@@ -16,6 +17,7 @@ router.use(restrictTo('admin'));
 // Admin Portal
 router.get('/dashboard', dashboardsAdminController.getDashboard);
 router.get('/users', usersAdminController.getUsers);
+router.get('/activity-logs', activityController.getActivityLogs);
 router.patch('/users/:id/status', validate(schemas.adminUserStatus), usersAdminController.updateUserStatus);
 router.get('/categories', categoriesAdminController.getCategories);
 router.post('/categories', validate(schemas.createCategory), categoriesAdminController.createCategory);

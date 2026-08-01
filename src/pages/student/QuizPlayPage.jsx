@@ -165,7 +165,9 @@ export default function QuizPlayPage() {
         recordSecurityEvent,
     });
 
-    const answered = Object.keys(answers).length;
+    const answered = Object.values(answers).filter((answer) => (
+        Array.isArray(answer) ? answer.length > 0 : String(answer ?? '').trim() !== ''
+    )).length;
     const flaggedCount = Object.values(flagged).filter(Boolean).length;
     const progress = questions.length ? Math.round((answered / questions.length) * 100) : 0;
     const currentQuestion = questions[current];
@@ -225,10 +227,24 @@ export default function QuizPlayPage() {
 
     const handleSelect = (optionId) => {
         setAnswers((previous) => {
-            const next = { ...previous, [current]: optionId };
-            scheduleSave(current, optionId, flagged[current]);
+            const currentValue = previous[current];
+            const nextValue = currentQuestion.questionType === 'multiple_choice'
+                ? (() => {
+                    const selected = new Set(Array.isArray(currentValue) ? currentValue : []);
+                    if (selected.has(optionId)) selected.delete(optionId);
+                    else selected.add(optionId);
+                    return [...selected];
+                })()
+                : optionId;
+            const next = { ...previous, [current]: nextValue };
+            scheduleSave(current, nextValue, flagged[current]);
             return next;
         });
+    };
+
+    const handleTextAnswer = (value) => {
+        setAnswers((previous) => ({ ...previous, [current]: value }));
+        scheduleSave(current, value, flagged[current]);
     };
 
     const toggleFlag = () => {
@@ -251,7 +267,11 @@ export default function QuizPlayPage() {
         try {
             const answerPayload = questions.map((question, index) => ({
                 questionId: question.id,
-                selectedOptionId: answers[index] || null,
+                ...(question.questionType === 'multiple_choice'
+                    ? { selectedOptionIds: answers[index] || [] }
+                    : question.questionType === 'fill_blank'
+                        ? { textAnswer: answers[index] || '' }
+                        : { selectedOptionId: answers[index] || null }),
             }));
 
             const result = await submitQuiz(id, attemptId, answerPayload);
@@ -404,9 +424,22 @@ export default function QuizPlayPage() {
                             </button>
                         </div>
 
-                        <div className="quiz-options">
+                        {currentQuestion.questionType === 'fill_blank' ? (
+                            <div className="quiz-fill-answer">
+                                <label htmlFor="fill-answer">Câu trả lời của bạn</label>
+                                <input
+                                    id="fill-answer"
+                                    value={answers[current] || ''}
+                                    onChange={(event) => handleTextAnswer(event.target.value)}
+                                    placeholder="Nhập đáp án..."
+                                    autoComplete="off"
+                                />
+                            </div>
+                        ) : <div className="quiz-options">
                             {(currentQuestion.options || []).map((option, optionIndex) => {
-                                const selected = answers[current] === option.id;
+                                const selected = currentQuestion.questionType === 'multiple_choice'
+                                    ? (answers[current] || []).includes(option.id)
+                                    : answers[current] === option.id;
                                 return (
                                     <button
                                         type="button"
@@ -420,7 +453,7 @@ export default function QuizPlayPage() {
                                     </button>
                                 );
                             })}
-                        </div>
+                        </div>}
 
                         <footer className="quiz-actions">
                             <button type="button" onClick={() => goToQuestion(current - 1)} disabled={current === 0}>

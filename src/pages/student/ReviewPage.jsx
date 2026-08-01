@@ -23,7 +23,13 @@ const filters = [
 ];
 
 function getQuestionState(question) {
-    if (question.selected_option_id == null) return 'blank';
+    const selectedIds = question.selected_option_ids?.length
+        ? question.selected_option_ids
+        : (question.selected_option_id == null ? [] : [question.selected_option_id]);
+    const hasAnswer = question.questionType === 'fill_blank'
+        ? Boolean(question.text_answer?.trim())
+        : selectedIds.length > 0;
+    if (!hasAnswer) return 'blank';
     return question.studentIsCorrect ? 'correct' : 'wrong';
 }
 
@@ -72,7 +78,7 @@ export default function ReviewPage() {
             .finally(() => setLoading(false));
     }, [attemptId]);
 
-    const questions = reviewData?.questions || [];
+    const questions = useMemo(() => reviewData?.questions || [], [reviewData?.questions]);
     const attempt = reviewData?.attempt;
     const canReviewAnswers = reviewData?.canReviewAnswers ?? attempt?.canReviewAnswers ?? true;
 
@@ -181,6 +187,13 @@ export default function ReviewPage() {
                         <div className="result-empty">Không có câu hỏi phù hợp bộ lọc.</div>
                     ) : visibleQuestions.map((question) => {
                         const state = getQuestionState(question);
+                        const selectedIds = new Set(
+                            (question.selected_option_ids?.length
+                                ? question.selected_option_ids
+                                : [question.selected_option_id])
+                                .filter((optionId) => optionId != null)
+                                .map(Number)
+                        );
                         return (
                             <article key={question.id} className={`review-question-card is-${state}`}>
                                 <div className="review-question-card__head">
@@ -191,20 +204,38 @@ export default function ReviewPage() {
                                     <b>{getQuestionLabel(state)}</b>
                                 </div>
 
-                                <div className="review-options">
-                                    {(question.options || []).map((option, optionIndex) => {
-                                        const selected = option.id === question.selected_option_id;
-                                        const correct = !!option.is_correct;
-                                        return (
-                                            <div key={option.id} className={`${correct ? 'is-correct' : ''} ${selected && !correct ? 'is-wrong-choice' : ''}`}>
-                                                <span>{String.fromCharCode(65 + optionIndex)}</span>
-                                                <p>{option.option_text}</p>
-                                                {correct && <strong>Đáp án đúng</strong>}
-                                                {selected && !correct && <strong>Bạn chọn</strong>}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
+                                {question.questionType === 'fill_blank' ? (
+                                    <div className="review-text-answer">
+                                        <div className={state === 'correct' ? 'is-correct' : 'is-wrong-choice'}>
+                                            <span>Bạn trả lời</span>
+                                            <strong>{question.text_answer?.trim() || 'Bỏ trống'}</strong>
+                                        </div>
+                                        <div className="is-correct">
+                                            <span>Đáp án chấp nhận</span>
+                                            <strong>
+                                                {(question.options || [])
+                                                    .filter((option) => option.is_correct)
+                                                    .map((option) => option.option_text)
+                                                    .join(' / ') || 'Chưa cấu hình'}
+                                            </strong>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="review-options">
+                                        {(question.options || []).map((option, optionIndex) => {
+                                            const selected = selectedIds.has(Number(option.id));
+                                            const correct = !!option.is_correct;
+                                            return (
+                                                <div key={option.id} className={`${correct ? 'is-correct' : ''} ${selected && !correct ? 'is-wrong-choice' : ''}`}>
+                                                    <span>{String.fromCharCode(65 + optionIndex)}</span>
+                                                    <p>{option.option_text}</p>
+                                                    {correct && <strong>{selected ? 'Đáp án đúng · Bạn chọn' : 'Đáp án đúng'}</strong>}
+                                                    {selected && !correct && <strong>Bạn chọn</strong>}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
 
                                 {question.explanation && (
                                     <div className="review-explanation">

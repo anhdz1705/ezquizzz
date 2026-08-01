@@ -1,4 +1,10 @@
 const notificationsService = require('./notifications.service');
+const {
+    keepAlive,
+    prepareStream,
+    subscribe,
+    writeEvent,
+} = require('../../shared/sse');
 
 // Controller chỉ chuyển đổi HTTP input/output (ADR-0001) — status code và
 // message tiếng Việt giữ nguyên văn từ controllers/notificationController.js cũ.
@@ -51,6 +57,30 @@ exports.getUnreadCount = async (req, res, next) => {
         const unreadCount = await notificationsService.countUnread(userId);
 
         res.json({ success: true, unreadCount });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.streamNotifications = async (req, res, next) => {
+    try {
+        const userId = getUserId(req);
+        prepareStream(res);
+        const [notifications, unreadCount] = await Promise.all([
+            notificationsService.listForUser(userId, 8),
+            notificationsService.countUnread(userId),
+        ]);
+        writeEvent(res, 'snapshot', {
+            notifications: notifications.map(mapNotification),
+            unreadCount,
+        });
+
+        const unsubscribe = subscribe(`notifications:${userId}`, res);
+        const stopHeartbeat = keepAlive(res);
+        req.on('close', () => {
+            stopHeartbeat();
+            unsubscribe();
+        });
     } catch (error) {
         next(error);
     }

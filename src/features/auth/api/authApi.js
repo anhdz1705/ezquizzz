@@ -59,6 +59,12 @@ export async function loginTeacher(email, password) {
 
 export async function loginAdmin(email, password) {
     const data = await fetchAPI('/login', { email, password, role: 'admin' });
+    if (data.requiresTwoFactor) return data;
+    return setSession(data.user, data.token);
+}
+
+export async function verifyAdminTwoFactorLogin(challengeToken, code) {
+    const data = await fetchAPI('/2fa/verify-login', { challengeToken, code });
     return setSession(data.user, data.token);
 }
 

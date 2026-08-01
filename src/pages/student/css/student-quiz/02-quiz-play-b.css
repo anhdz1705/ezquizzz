@@ -540,6 +540,42 @@
     color: #b91c1c;
 }
 
+.review-text-answer {
+    display: grid;
+    gap: 10px;
+    padding: 18px 20px;
+}
+
+.review-text-answer > div {
+    display: grid;
+    gap: 5px;
+    padding: 12px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #f8fafc;
+}
+
+.review-text-answer > div.is-correct {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+}
+
+.review-text-answer > div.is-wrong-choice {
+    border-color: #fecaca;
+    background: #fef2f2;
+}
+
+.review-text-answer span {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.review-text-answer strong {
+    color: #0f172a;
+    font-size: 14px;
+}
+
 .review-explanation {
     display: grid;
     grid-template-columns: 32px 1fr;

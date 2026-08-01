@@ -54,6 +54,10 @@ export function queuePendingAnswer(attemptId, answer) {
     const queued = {
         questionId: Number(answer.questionId),
         selectedOptionId: answer.selectedOptionId ? Number(answer.selectedOptionId) : null,
+        selectedOptionIds: Array.isArray(answer.selectedOptionIds)
+            ? answer.selectedOptionIds.map(Number).filter(Boolean)
+            : [],
+        textAnswer: String(answer.textAnswer || ''),
         isFlagged: !!answer.isFlagged,
         updatedAt: Date.now(),
         revision: globalThis.crypto?.randomUUID?.()

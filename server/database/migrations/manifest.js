@@ -56,6 +56,7 @@ const MIGRATIONS = [
     { name: 'migrate_exam_anticheat_enforcement.sql', inSchemaSnapshot: false },
     { name: 'migrate_data_lifecycle_integrity.sql', inSchemaSnapshot: false },
     { name: 'migrate_ops_maintenance_indexes.sql', inSchemaSnapshot: false },
+    { name: 'migrate_feat_platform_capabilities.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

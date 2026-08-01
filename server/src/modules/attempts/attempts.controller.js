@@ -196,6 +196,27 @@ exports.startQuiz = async (req, res, next) => {
         await connection.beginTransaction();
         transactionOpen = true;
 
+        const [quizRows] = await connection.query(
+            `SELECT q.id, q.title, q.status, q.duration, q.passing_score,
+                    q.question_count, q.join_code,
+                    q.join_enabled, q.access_type, q.quiz_type, q.community_status,
+                    q.community_version, q.content_version, q.created_by,
+                    qs.open_at, qs.close_at, qs.max_attempts,
+                    qs.shuffle_questions, qs.shuffle_options,
+                    qs.scoring_policy, qs.negative_marking_rate,
+                    qs.show_result_after, qs.show_explanation,
+                    qs.anti_cheat_enabled, qs.max_tab_switches, qs.fullscreen_mode,
+                    qs.violation_action,
+                    CASE WHEN qs.open_at IS NOT NULL AND NOW() < qs.open_at THEN 1 ELSE 0 END AS before_open,
+                    CASE WHEN qs.close_at IS NOT NULL AND NOW() > qs.close_at THEN 1 ELSE 0 END AS after_close
+             FROM quizzes q
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE q.id = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [quizId]
+        );
+
         let finalizedExistingAttempt = false;
         let existingAttempt = await loadInProgressAttemptSnapshot(connection, studentId, quizId);
         if (
@@ -231,26 +252,6 @@ exports.startQuiz = async (req, res, next) => {
             }
             finalizedExistingAttempt = true;
         }
-
-        const [quizRows] = await connection.query(
-            `SELECT q.id, q.title, q.status, q.duration, q.passing_score,
-                    q.question_count, q.join_code,
-                    q.join_enabled, q.access_type, q.quiz_type, q.community_status,
-                    q.community_version, q.content_version, q.created_by,
-                    qs.open_at, qs.close_at, qs.max_attempts,
-                    qs.shuffle_questions, qs.shuffle_options,
-                    qs.show_result_after, qs.show_explanation,
-                    qs.anti_cheat_enabled, qs.max_tab_switches, qs.fullscreen_mode,
-                    qs.violation_action,
-                    CASE WHEN qs.open_at IS NOT NULL AND NOW() < qs.open_at THEN 1 ELSE 0 END AS before_open,
-                    CASE WHEN qs.close_at IS NOT NULL AND NOW() > qs.close_at THEN 1 ELSE 0 END AS after_close
-             FROM quizzes q
-             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
-             WHERE q.id = ?
-             LIMIT 1
-             FOR UPDATE`,
-            [quizId]
-        );
 
         if (!quizRows.length || quizRows[0].status !== 'published') {
             if (finalizedExistingAttempt) await connection.commit();
@@ -450,6 +451,7 @@ exports.submitQuiz = async (req, res, next) => {
                     acs.show_explanation,
                     acs.close_at,
                     acs.scoring_policy,
+                    acs.negative_marking_rate,
                     acs.anti_cheat_enabled,
                     acs.max_tab_switches,
                     acs.violation_action,
@@ -595,12 +597,22 @@ exports.saveAnswer = async (req, res, next) => {
             attemptId,
             questionId,
             selectedOptionId,
+            selectedOptionIds,
+            textAnswer,
             isFlagged,
             deviceToken,
         } = req.body;
         const safeAttemptId = toPositiveInteger(attemptId);
         const safeQuestionId = toPositiveInteger(questionId);
         const safeSelectedOptionId = toPositiveInteger(selectedOptionId);
+        const safeSelectedOptionIds = [...new Set(
+            (Array.isArray(selectedOptionIds) && selectedOptionIds.length
+                ? selectedOptionIds
+                : [safeSelectedOptionId])
+                .map(toPositiveInteger)
+                .filter(Boolean)
+        )];
+        const safeTextAnswer = String(textAnswer || '').trim().slice(0, 1000);
 
         if (!safeAttemptId || !safeQuestionId) {
             return res.status(400).json({ message: 'Du lieu cau tra loi khong hop le.' });
@@ -622,6 +634,7 @@ exports.saveAnswer = async (req, res, next) => {
                     acs.show_explanation,
                     acs.close_at,
                     acs.scoring_policy,
+                    acs.negative_marking_rate,
                     acs.anti_cheat_enabled,
                     acs.max_tab_switches,
                     acs.violation_action,
@@ -701,27 +714,40 @@ exports.saveAnswer = async (req, res, next) => {
             return res.status(400).json({ message: 'Cau hoi khong thuoc luot thi nay.' });
         }
 
-        let snapshotOption = null;
-        if (safeSelectedOptionId) {
-            const optionMap = await loadSnapshotOptionMap(connection, attempt.id);
-            snapshotOption = optionMap.get(safeQuestionId)?.get(safeSelectedOptionId) || null;
-            if (!snapshotOption) {
+        const optionMap = await loadSnapshotOptionMap(connection, attempt.id);
+        const questionOptions = optionMap.get(safeQuestionId) || new Map();
+        for (const selectedId of safeSelectedOptionIds) {
+            if (!questionOptions.has(selectedId)) {
                 await connection.rollback();
                 transactionOpen = false;
                 return res.status(400).json({ message: 'Dap an khong thuoc cau hoi trong luot thi.' });
             }
         }
+        if (
+            snapshotQuestion.questionType !== 'multiple_choice'
+            && safeSelectedOptionIds.length > 1
+        ) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(400).json({ message: 'Cau hoi nay chi chap nhan mot dap an.' });
+        }
+        const snapshotOption = safeSelectedOptionIds.length
+            ? questionOptions.get(safeSelectedOptionIds[0])
+            : null;
 
         await connection.query(
             `INSERT INTO attempt_answers (
                 attempt_id, question_id, selected_option_id,
                 attempt_question_snapshot_id, selected_option_snapshot_id,
+                selected_option_snapshot_ids, text_answer,
                 is_flagged, answered_at
-             ) VALUES (?, ?, ?, ?, ?, ?, NOW())
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
              ON DUPLICATE KEY UPDATE
                 selected_option_id = VALUES(selected_option_id),
                 attempt_question_snapshot_id = VALUES(attempt_question_snapshot_id),
                 selected_option_snapshot_id = VALUES(selected_option_snapshot_id),
+                selected_option_snapshot_ids = VALUES(selected_option_snapshot_ids),
+                text_answer = VALUES(text_answer),
                 is_flagged = VALUES(is_flagged),
                 answered_at = NOW()`,
             [
@@ -730,6 +756,8 @@ exports.saveAnswer = async (req, res, next) => {
                 snapshotOption?.originalOptionId || null,
                 safeQuestionId,
                 snapshotOption?.id || null,
+                safeSelectedOptionIds.length ? JSON.stringify(safeSelectedOptionIds) : null,
+                safeTextAnswer || null,
                 isFlagged ? 1 : 0,
             ]
         );
@@ -958,6 +986,8 @@ exports.reviewAttempt = async (req, res, next) => {
             const [answerRows] = await db.query(
                 `SELECT attempt_question_snapshot_id AS questionId,
                         selected_option_snapshot_id AS selectedOptionId,
+                        selected_option_snapshot_ids AS selectedOptionIds,
+                        text_answer AS textAnswer,
                         is_correct AS studentIsCorrect
                  FROM attempt_answers
                  WHERE attempt_id = ?`,
@@ -971,6 +1001,17 @@ exports.reviewAttempt = async (req, res, next) => {
                 return {
                     ...question,
                     selected_option_id: answer.selectedOptionId ?? null,
+                    selected_option_ids: Array.isArray(answer.selectedOptionIds)
+                        ? answer.selectedOptionIds.map(Number)
+                        : (() => {
+                            try {
+                                const parsed = JSON.parse(answer.selectedOptionIds || '[]');
+                                return Array.isArray(parsed) ? parsed.map(Number) : [];
+                            } catch {
+                                return answer.selectedOptionId ? [Number(answer.selectedOptionId)] : [];
+                            }
+                        })(),
+                    text_answer: answer.textAnswer || '',
                     studentIsCorrect: answer.studentIsCorrect ?? null,
                 };
             });

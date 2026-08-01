@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { test, expect } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -74,4 +75,84 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
     const mobileOverview = screen.getByRole('dialog', { name: /Câu hỏi & giám sát/ });
     expect(mobileOverview).toBeInTheDocument();
     expect(within(mobileOverview).getByRole('button', { name: /Cắm cờ câu hiện tại/ })).toBeInTheDocument();
+});
+
+test('QuizPlayPage chỉ gửi một request bắt đầu khi React StrictMode chạy lại effect', async () => {
+    seedAuth('student');
+    const { fetchMock } = renderWithProviders(
+        <StrictMode><AppRoutes /></StrictMode>,
+        {
+            route: '/quiz/7/play',
+            routes: [
+                ...DEFAULT_API_ROUTES,
+                {
+                    url: '/api/student-dashboard/quiz/7/start',
+                    method: 'POST',
+                    body: async () => {
+                        await new Promise((resolve) => setTimeout(resolve, 5));
+                        return START_QUIZ_RESPONSE;
+                    },
+                },
+            ],
+        }
+    );
+
+    expect(await screen.findByText('Thủ đô của Việt Nam là thành phố nào?')).toBeInTheDocument();
+    const startCalls = fetchMock.mock.calls.filter(([url]) => (
+        String(url).includes('/api/student-dashboard/quiz/7/start')
+    ));
+    expect(startCalls).toHaveLength(1);
+});
+
+test('QuizPlayPage lưu được câu nhiều đáp án và câu điền khuyết', async () => {
+    seedAuth('student');
+    const response = {
+        ...START_QUIZ_RESPONSE,
+        attemptId: 102,
+        questions: [
+            {
+                id: 3,
+                questionType: 'multiple_choice',
+                content: 'Chọn hai giao thức web',
+                options: [
+                    { id: 31, option_text: 'HTTP' },
+                    { id: 32, option_text: 'HTTPS' },
+                    { id: 33, option_text: 'SMTP' },
+                ],
+            },
+            {
+                id: 4,
+                questionType: 'fill_blank',
+                content: 'Điền giao thức web bảo mật',
+                options: [],
+            },
+        ],
+    };
+    const { fetchMock } = renderWithProviders(<AppRoutes />, {
+        route: '/quiz/8/play',
+        routes: [
+            ...DEFAULT_API_ROUTES,
+            { url: '/api/student-dashboard/quiz/8/start', method: 'POST', body: response },
+            { url: '/api/student-dashboard/quiz/save-answer', method: 'POST', body: { success: true } },
+        ],
+    });
+    const user = userEvent.setup();
+    await user.click((await screen.findByText('HTTP')).closest('button'));
+    await user.click(screen.getByText('HTTPS').closest('button'));
+    await waitFor(() => {
+        const calls = fetchMock.mock.calls.filter(([url]) => (
+            String(url).includes('/api/student-dashboard/quiz/save-answer')
+        ));
+        expect(JSON.parse(calls.at(-1)[1].body).selectedOptionIds).toEqual([31, 32]);
+    });
+
+    await user.keyboard('{ArrowRight}');
+    const fillInput = await screen.findByPlaceholderText('Nhập đáp án...');
+    await user.type(fillInput, 'HTTPS');
+    await waitFor(() => {
+        const calls = fetchMock.mock.calls.filter(([url]) => (
+            String(url).includes('/api/student-dashboard/quiz/save-answer')
+        ));
+        expect(JSON.parse(calls.at(-1)[1].body).textAnswer).toBe('HTTPS');
+    });
 });

@@ -90,6 +90,8 @@ function buildInitialSettings(source = {}) {
     return {
         shuffle_questions: source.shuffle_questions !== undefined ? !!source.shuffle_questions : false,
         shuffle_options: source.shuffle_options !== undefined ? !!source.shuffle_options : false,
+        scoring_policy: source.scoring_policy || 'equal_weight_percent',
+        negative_marking_rate: Number(source.negative_marking_rate || 0),
         show_explanation: showExplanation,
         show_result_after: normalizeResultVisibility(source.show_result_after, showExplanation),
         open_at: toDateTimeLocal(source.open_at),
@@ -196,6 +198,13 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [questionPool, setQuestionPool] = useState([]);
     const [questionDetails, setQuestionDetails] = useState({});
     const [selectedOrder, setSelectedOrder] = useState([]);
+    const [questionScores, setQuestionScores] = useState({});
+    const [useBlueprint, setUseBlueprint] = useState(false);
+    const [blueprintRules, setBlueprintRules] = useState([
+        { difficulty: 'easy', topic: '', questionCount: 3, points: 1 },
+        { difficulty: 'medium', topic: '', questionCount: 5, points: 1 },
+        { difficulty: 'hard', topic: '', questionCount: 2, points: 1 },
+    ]);
     const [poolFilters, setPoolFilters] = useState({ search: '', category: 'all', difficulty: 'all' });
     const [categoryOptions, setCategoryOptions] = useState(initialCategories);
     const [newCategoryName, setNewCategoryName] = useState('');
@@ -223,7 +232,10 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         form,
         settings,
         selectedOrder,
-    }), [form, selectedOrder, settings]);
+        questionScores,
+        useBlueprint,
+        blueprintRules,
+    }), [blueprintRules, form, questionScores, selectedOrder, settings, useBlueprint]);
     const isDirty = baselineSnapshot !== null && baselineSnapshot !== wizardSnapshot;
 
     useEffect(() => {
@@ -267,6 +279,12 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 const quiz = res.data || {};
                 setInProgressAttempts(Number(quiz.inProgressAttempts || 0));
                 const questionIds = (quiz.questions || []).map((question) => question.id);
+                const nextBlueprintRules = (quiz.blueprintRules || []).map((rule) => ({
+                    difficulty: rule.difficulty,
+                    topic: rule.topic || '',
+                    questionCount: Number(rule.question_count),
+                    points: Number(rule.points || 1),
+                }));
                 setForm({
                     title: quiz.title || '',
                     description: quiz.description || '',
@@ -278,6 +296,13 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 });
                 setSettings(buildInitialSettings(quiz.settings || {}));
                 setSelectedOrder(questionIds);
+                setQuestionScores(Object.fromEntries(
+                    (quiz.questions || []).map((question) => [question.id, Number(question.score || 1)])
+                ));
+                if (nextBlueprintRules.length) {
+                    setUseBlueprint(true);
+                    setBlueprintRules(nextBlueprintRules);
+                }
 
                 const details = await Promise.all(questionIds.map((id) => api.getQuestion(id).then((result) => result.data).catch(() => null)));
                 if (!ignore) {
@@ -394,6 +419,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         }
 
         setSelectedOrder((current) => [...current, question.id]);
+        setQuestionScores((current) => ({ ...current, [question.id]: current[question.id] || 1 }));
         setQuestionDetails((current) => ({ ...current, [question.id]: normalizeQuestion(question) }));
 
         if (!question.options?.length) {
@@ -440,8 +466,19 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 + 'Các lượt hiện tại vẫn dùng phiên bản cũ; thay đổi chỉ áp dụng cho lượt làm mới. Tiếp tục?'
             )
         ) return;
-        if (finalStatus === 'published' && selectedOrder.length === 0) {
-            toast.error('Cần chọn ít nhất 1 câu hỏi trước khi xuất bản.');
+        if (finalStatus === 'published' && !useBlueprint && selectedOrder.length === 0) {
+            toast.error('Cần chọn ít nhất 1 câu hỏi hoặc bật sinh đề theo ma trận trước khi xuất bản.');
+            setStep(1);
+            return;
+        }
+        if (
+            useBlueprint
+            && (
+                blueprintRules.length === 0
+                || blueprintRules.some((rule) => Number(rule.questionCount) < 1 || Number(rule.points) <= 0)
+            )
+        ) {
+            toast.error('Ma trận đề có dòng chưa hợp lệ.');
             setStep(1);
             return;
         }
@@ -485,7 +522,18 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 persistedQuizIdRef.current = quizId;
             }
 
-            await api.updateQuizQuestions(quizId, selectedOrder);
+            await api.updateQuizQuestions(quizId, {
+                questionIds: useBlueprint ? [] : selectedOrder,
+                questions: useBlueprint ? [] : selectedOrder.map((id) => ({
+                    id,
+                    score: Number(questionScores[id] || 1),
+                })),
+                blueprintRules: useBlueprint ? blueprintRules.map((rule) => ({
+                    ...rule,
+                    questionCount: Number(rule.questionCount),
+                    points: Number(rule.points || 1),
+                })) : [],
+            });
             if (finalStatus !== 'draft') {
                 await api.updateQuiz(quizId, payload);
             }
@@ -647,6 +695,39 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             <p>Chọn câu hỏi theo đúng thứ tự xuất hiện trong đề.</p>
                                         </div>
                                     </div>
+                                    <label className="feat-blueprint-toggle">
+                                        <input
+                                            type="checkbox"
+                                            checked={useBlueprint}
+                                            onChange={(event) => setUseBlueprint(event.target.checked)}
+                                        />
+                                        <span>
+                                            <strong>Sinh đề riêng theo ma trận</strong>
+                                            <small>Rút ngẫu nhiên từ ngân hàng theo độ khó và chủ đề cho từng học viên.</small>
+                                        </span>
+                                    </label>
+                                    {useBlueprint && (
+                                        <div className="feat-blueprint-rules">
+                                            {blueprintRules.map((rule, index) => (
+                                                <div key={`${rule.difficulty}-${index}`}>
+                                                    <select value={rule.difficulty} onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, difficulty: event.target.value } : item))}>
+                                                        <option value="easy">Dễ</option>
+                                                        <option value="medium">Trung bình</option>
+                                                        <option value="hard">Khó</option>
+                                                    </select>
+                                                    <input value={rule.topic} onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, topic: event.target.value } : item))} placeholder="Chủ đề (để trống = tất cả)" />
+                                                    <input type="number" min="1" max="500" value={rule.questionCount} onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, questionCount: event.target.value } : item))} title="Số câu" />
+                                                    <input type="number" min="0.1" step="0.1" value={rule.points} onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, points: event.target.value } : item))} title="Điểm mỗi câu" />
+                                                    <button type="button" onClick={() => setBlueprintRules((items) => items.filter((_, itemIndex) => itemIndex !== index))}>×</button>
+                                                </div>
+                                            ))}
+                                            <button type="button" className="feat-button feat-button--quiet" onClick={() => setBlueprintRules((items) => [...items, { difficulty: 'medium', topic: '', questionCount: 1, points: 1 }])}>
+                                                + Thêm dòng ma trận
+                                            </button>
+                                        </div>
+                                    )}
+                                    {!useBlueprint && (
+                                        <>
                                     <div className="twizard-question-filters">
                                         <div className="twizard-search">
                                             <Search size={17} />
@@ -692,17 +773,27 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             </button>
                                         ))}
                                     </div>
+                                        </>
+                                    )}
                                 </div>
 
                                 <div className="twizard-section twizard-selected">
                                     <div className="twizard-section__head">
                                         <CheckCircle2 size={18} />
                                         <div>
-                                            <h3>Đã chọn</h3>
-                                            <p>{selectedOrder.length} câu trong đề.</p>
+                                            <h3>{useBlueprint ? 'Ma trận đề' : 'Đã chọn'}</h3>
+                                            <p>{useBlueprint
+                                                ? `${blueprintRules.reduce((sum, rule) => sum + Number(rule.questionCount || 0), 0)} câu được rút cho mỗi lượt`
+                                                : `${selectedOrder.length} câu trong đề.`}</p>
                                         </div>
                                     </div>
-                                    {selectedQuestions.length === 0 ? (
+                                    {useBlueprint ? (
+                                        <div className="twizard-empty">
+                                            <Shuffle size={26} />
+                                            <strong>Mỗi học viên nhận một tập câu khác nhau</strong>
+                                            <span>Hệ thống kiểm tra đủ câu trong ngân hàng ngay khi bắt đầu lượt thi.</span>
+                                        </div>
+                                    ) : selectedQuestions.length === 0 ? (
                                         <div className="twizard-empty">
                                             <ClipboardList size={26} />
                                             <strong>Chưa chọn câu hỏi</strong>
@@ -715,6 +806,15 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                     <span>{index + 1}</span>
                                                     <p>{question.content}</p>
                                                     <div>
+                                                        <input
+                                                            className="feat-score-input"
+                                                            type="number"
+                                                            min="0.1"
+                                                            step="0.1"
+                                                            title="Trọng số câu hỏi"
+                                                            value={questionScores[question.id] || 1}
+                                                            onChange={(event) => setQuestionScores((current) => ({ ...current, [question.id]: event.target.value }))}
+                                                        />
                                                         <button type="button" onClick={() => moveQuestion(question.id, -1)} disabled={index === 0}>↑</button>
                                                         <button type="button" onClick={() => moveQuestion(question.id, 1)} disabled={index === selectedQuestions.length - 1}>↓</button>
                                                         <button type="button" onClick={() => toggleQuestion(question)}>Bỏ</button>
@@ -729,6 +829,29 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
 
                         {step === 2 && (
                             <div className="twizard-settings">
+                                <div className="twizard-section feat-scoring-settings">
+                                    <div className="twizard-section__head">
+                                        <Target size={18} />
+                                        <div>
+                                            <h3>Chính sách chấm điểm</h3>
+                                            <p>Dùng trọng số từng câu và tùy chọn trừ điểm khi trả lời sai.</p>
+                                        </div>
+                                    </div>
+                                    <div className="twizard-two-cols">
+                                        <div className="twizard-field">
+                                            <label>Cách tính điểm</label>
+                                            <select name="scoring_policy" value={settings.scoring_policy} onChange={updateSetting}>
+                                                <option value="equal_weight_percent">Mỗi câu bằng nhau</option>
+                                                <option value="weighted_percent">Theo trọng số câu hỏi</option>
+                                            </select>
+                                        </div>
+                                        <div className="twizard-field">
+                                            <label>Tỷ lệ điểm âm cho câu sai</label>
+                                            <input type="number" name="negative_marking_rate" min="0" max="1" step="0.05" value={settings.negative_marking_rate} onChange={updateSetting} />
+                                            <small className="twizard-field-note">0 = không trừ, 0.25 = trừ 25% trọng số câu.</small>
+                                        </div>
+                                    </div>
+                                </div>
                                 <label className="twizard-switch-card">
                                     <input type="checkbox" name="shuffle_questions" checked={settings.shuffle_questions} onChange={updateSetting} />
                                     <span><Shuffle size={20} /></span>
@@ -819,7 +942,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 <div className="twizard-footer">
                     <div>
                         <span className={`teacher-status teacher-status--${form.status}`}>{statusLabels[form.status]}</span>
-                        <small>{selectedOrder.length} câu hỏi • {form.duration} phút</small>
+                        <small>{useBlueprint
+                            ? blueprintRules.reduce((sum, rule) => sum + Number(rule.questionCount || 0), 0)
+                            : selectedOrder.length} câu hỏi • {form.duration} phút</small>
                     </div>
                     <div>
                         <button type="button" className="qform-btn qform-btn--cancel" onClick={requestClose}>Hủy</button>

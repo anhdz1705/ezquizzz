@@ -114,14 +114,27 @@ async function getQuizDetail(teacherId, quizId) {
 
     const [settings] = await db.query(`SELECT * FROM quiz_settings WHERE quiz_id = ?`, [quizId]);
     const [questions] = await db.query(`
-        SELECT q.id, q.content, q.difficulty, qq.order_number, qq.score
+        SELECT q.id, q.content, q.difficulty, q.question_type, qq.order_number, qq.score
         FROM quiz_questions qq
         JOIN questions q ON q.id = qq.question_id
         WHERE qq.quiz_id = ?
         ORDER BY qq.order_number ASC
     `, [quizId]);
 
-    return { ...qRows[0], settings: settings[0] || {}, questions };
+    const [blueprintRules] = await db.query(
+        `SELECT id, topic, difficulty, question_count, points, sort_order
+         FROM quiz_blueprint_rules
+         WHERE quiz_id = ?
+         ORDER BY sort_order ASC, id ASC`,
+        [quizId]
+    );
+
+    return {
+        ...qRows[0],
+        settings: settings[0] || {},
+        questions,
+        blueprintRules,
+    };
 }
 
 async function enableJoinCode(teacherId, quizId, {
@@ -179,6 +192,8 @@ async function createQuiz(teacherId, { title, description, category_id, difficul
         close_at,
         shuffle_questions = false,
         shuffle_options = false,
+        scoring_policy = 'equal_weight_percent',
+        negative_marking_rate = 0,
         max_attempts = 0,
         show_explanation = true,
         show_result_after,
@@ -193,17 +208,20 @@ async function createQuiz(teacherId, { title, description, category_id, difficul
     const resultVisibility = normalizeResultVisibility(show_result_after, show_explanation);
     await db.query(`
         INSERT INTO quiz_settings (
-            quiz_id, open_at, close_at, shuffle_questions, shuffle_options, max_attempts,
+            quiz_id, open_at, close_at, shuffle_questions, shuffle_options,
+            scoring_policy, negative_marking_rate, max_attempts,
             show_result_after, show_explanation, anti_cheat_enabled, max_tab_switches,
             fullscreen_mode, violation_action
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
         quizId,
         openAt,
         closeAt,
         shuffle_questions ? 1 : 0,
         shuffle_options ? 1 : 0,
+        scoring_policy,
+        Number(negative_marking_rate || 0),
         max_attempts,
         resultVisibility,
         show_explanation ? 1 : 0,
@@ -258,6 +276,8 @@ async function updateQuiz(teacherId, quizId, { title, description, category_id, 
                 close_at,
                 shuffle_questions,
                 shuffle_options,
+                scoring_policy,
+                negative_marking_rate,
                 max_attempts,
                 show_explanation,
                 show_result_after,
@@ -292,6 +312,8 @@ async function updateQuiz(teacherId, quizId, { title, description, category_id, 
                     close_at = ?,
                     shuffle_questions = COALESCE(?, shuffle_questions),
                     shuffle_options = COALESCE(?, shuffle_options),
+                    scoring_policy = COALESCE(?, scoring_policy),
+                    negative_marking_rate = COALESCE(?, negative_marking_rate),
                     max_attempts = COALESCE(?, max_attempts),
                     show_result_after = COALESCE(?, show_result_after),
                     show_explanation = COALESCE(?, show_explanation),
@@ -305,6 +327,8 @@ async function updateQuiz(teacherId, quizId, { title, description, category_id, 
                 resolvedCloseAt || null,
                 shuffle_questions !== undefined ? (shuffle_questions ? 1 : 0) : null,
                 shuffle_options !== undefined ? (shuffle_options ? 1 : 0) : null,
+                scoring_policy || null,
+                negative_marking_rate !== undefined ? Number(negative_marking_rate) : null,
                 max_attempts !== undefined ? max_attempts : null,
                 resultVisibility,
                 show_explanation !== undefined ? (show_explanation ? 1 : 0) : null,
@@ -402,7 +426,7 @@ async function deleteQuiz(quizId) {
     }
 }
 
-async function setQuizQuestions(quizId, questionIds) {
+async function setQuizQuestions(quizId, questionIds, options = {}) {
     let connection;
     try {
         connection = await db.getConnection();
@@ -412,7 +436,7 @@ async function setQuizQuestions(quizId, questionIds) {
             [quizId]
         );
         const [currentRows] = await connection.query(
-            `SELECT question_id
+            `SELECT question_id, score
              FROM quiz_questions
              WHERE quiz_id = ?
              ORDER BY order_number ASC, id ASC
@@ -421,8 +445,43 @@ async function setQuizQuestions(quizId, questionIds) {
         );
         const currentIds = currentRows.map((row) => Number(row.question_id));
         const nextIds = questionIds.map((questionId) => Number(questionId));
+        const blueprintRules = Array.isArray(options.blueprintRules)
+            ? options.blueprintRules
+            : [];
+        const [currentBlueprintRows] = await connection.query(
+            `SELECT topic, difficulty, question_count, points
+             FROM quiz_blueprint_rules
+             WHERE quiz_id = ?
+             ORDER BY sort_order ASC, id ASC
+             FOR UPDATE`,
+            [quizId]
+        );
+        const nextBlueprintSignature = JSON.stringify(blueprintRules.map((rule) => ({
+            topic: String(rule.topic || '').trim() || null,
+            difficulty: rule.difficulty,
+            question_count: Number(rule.questionCount),
+            points: Number(rule.points || 1),
+        })));
+        const currentBlueprintSignature = JSON.stringify(currentBlueprintRows.map((rule) => ({
+            topic: rule.topic || null,
+            difficulty: rule.difficulty,
+            question_count: Number(rule.question_count),
+            points: Number(rule.points),
+        })));
+        const scoreByQuestion = new Map(
+            (options.questions || []).map((question) => [
+                Number(question.id),
+                Number(question.score || 1),
+            ])
+        );
+        const scoresChanged = scoreByQuestion.size > 0
+            && currentRows.some((row) => (
+                Number(row.score || 1) !== (scoreByQuestion.get(Number(row.question_id)) || 1)
+            ));
         const changed = currentIds.length !== nextIds.length
-            || currentIds.some((questionId, index) => questionId !== nextIds[index]);
+            || currentIds.some((questionId, index) => questionId !== nextIds[index])
+            || nextBlueprintSignature !== currentBlueprintSignature
+            || scoresChanged;
 
         if (!changed) {
             await connection.commit();
@@ -430,12 +489,37 @@ async function setQuizQuestions(quizId, questionIds) {
         }
 
         await connection.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [quizId]);
+        await connection.query('DELETE FROM quiz_blueprint_rules WHERE quiz_id = ?', [quizId]);
 
         for (let i = 0; i < questionIds.length; i++) {
-            await connection.query(`INSERT INTO quiz_questions (quiz_id, question_id, order_number) VALUES (?, ?, ?)`, [quizId, questionIds[i], i + 1]);
+            await connection.query(
+                `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
+                 VALUES (?, ?, ?, ?)`,
+                [quizId, questionIds[i], i + 1, scoreByQuestion.get(Number(questionIds[i])) || 1]
+            );
         }
 
-        await connection.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionIds.length, quizId]);
+        for (let i = 0; i < blueprintRules.length; i += 1) {
+            const rule = blueprintRules[i];
+            await connection.query(
+                `INSERT INTO quiz_blueprint_rules
+                    (quiz_id, topic, difficulty, question_count, points, sort_order)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [
+                    quizId,
+                    String(rule.topic || '').trim() || null,
+                    rule.difficulty,
+                    Number(rule.questionCount),
+                    Number(rule.points || 1),
+                    i + 1,
+                ]
+            );
+        }
+
+        const questionCount = blueprintRules.length
+            ? blueprintRules.reduce((total, rule) => total + Number(rule.questionCount), 0)
+            : questionIds.length;
+        await connection.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionCount, quizId]);
         await incrementQuizContentVersions([quizId], connection);
         await invalidateQuizApproval(quizId, connection);
         await connection.commit();

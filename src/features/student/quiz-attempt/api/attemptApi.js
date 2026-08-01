@@ -13,6 +13,7 @@ import {
 // ATTEMPT_AUTO_SUBMITTED và err.data.result để điều hướng khi bị auto-submit.
 
 const API_URL = `${API_BASE_URL}/student-dashboard`;
+const pendingStartRequests = new Map();
 
 const req = (endpoint, options = {}) => request(`${API_URL}${endpoint}`, {
     fallbackMessage: 'Không thể tải dữ liệu Dashboard',
@@ -24,13 +25,32 @@ export function getQuizInfo(quizId) {
     return req(`/quiz/${quizId}`);
 }
 
-export async function startQuiz(quizId) {
-    const result = await req(`/quiz/${quizId}/start`, {
+export function startQuiz(quizId) {
+    const requestKey = String(quizId);
+    const pendingRequest = pendingStartRequests.get(requestKey);
+    if (pendingRequest) return pendingRequest;
+
+    const request = req(`/quiz/${quizId}/start`, {
         method: 'POST',
         body: JSON.stringify({ deviceToken: getQuizDeviceToken(quizId) }),
+    }).then((result) => {
+        rememberAttemptDevice(quizId, result.attemptId, result.deviceToken);
+        return result;
     });
-    rememberAttemptDevice(quizId, result.attemptId, result.deviceToken);
-    return result;
+    pendingStartRequests.set(requestKey, request);
+    request.then(
+        () => {
+            if (pendingStartRequests.get(requestKey) === request) {
+                pendingStartRequests.delete(requestKey);
+            }
+        },
+        () => {
+            if (pendingStartRequests.get(requestKey) === request) {
+                pendingStartRequests.delete(requestKey);
+            }
+        }
+    );
+    return request;
 }
 
 export async function submitQuiz(quizId, attemptId, answers) {

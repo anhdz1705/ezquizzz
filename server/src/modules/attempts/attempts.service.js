@@ -5,6 +5,11 @@ const {
     ensureAttemptQuestionSnapshot,
     getAttemptElapsedSeconds,
 } = require('./attemptSnapshots.repository');
+const {
+    evaluateQuestion,
+    normalizeIds,
+    recordAttemptOutcomes,
+} = require('../smart-review/smartReview.service');
 
 // Vòng đời attempt (idempotent submit, chốt điểm trong row-lock, deadline) —
 // move nguyên văn từ studentDashboardController (ARCH-022).
@@ -53,10 +58,26 @@ function buildSubmittedAnswerMap(answers, allowedQuestionIds) {
         const questionId = toPositiveInteger(answer?.questionId);
         if (!questionId || !allowedQuestionIds.has(questionId) || answerMap.has(questionId)) continue;
 
-        answerMap.set(questionId, toPositiveInteger(answer?.selectedOptionId));
+        answerMap.set(questionId, {
+            selectedOptionId: toPositiveInteger(answer?.selectedOptionId),
+            selectedOptionIds: normalizeIds(answer?.selectedOptionIds).slice(0, 10),
+            textAnswer: String(answer?.textAnswer || '').trim().slice(0, 1000),
+        });
     }
 
     return answerMap;
+}
+
+function parseStoredIds(value, fallback) {
+    if (Array.isArray(value)) return normalizeIds(value);
+    if (typeof value === 'string' && value) {
+        try {
+            return normalizeIds(JSON.parse(value));
+        } catch {
+            return normalizeIds([fallback]);
+        }
+    }
+    return normalizeIds([fallback]);
 }
 
 function buildSubmitResponse(attempt, feedbackGate) {
@@ -131,13 +152,6 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
             'Luot thi chua co du lieu snapshot de cham diem.'
         );
     }
-    if ((attempt.scoring_policy || 'equal_weight_percent') !== 'equal_weight_percent') {
-        throw createAttemptLifecycleError(
-            'UNSUPPORTED_SCORING_POLICY',
-            'Chinh sach cham diem cua luot thi khong duoc ho tro.'
-        );
-    }
-
     const allowedQuestionIds = new Set(snapshotQuestions.map((question) => Number(question.id)));
     const answerMap = buildSubmittedAnswerMap(options.answers, allowedQuestionIds);
     const optionMap = await loadSnapshotOptionMap(connection, attempt.id);
@@ -146,12 +160,16 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
     );
     const submittedAnswerRows = [];
 
-    for (const [questionId, selectedOptionId] of answerMap) {
+    for (const [questionId, answer] of answerMap) {
         const question = questionsById.get(questionId);
-        let option = null;
-        if (selectedOptionId) {
-            option = optionMap.get(questionId)?.get(selectedOptionId);
-            if (!option) {
+        const selectedIds = normalizeIds(
+            answer.selectedOptionIds.length
+                ? answer.selectedOptionIds
+                : [answer.selectedOptionId]
+        );
+        const questionOptions = optionMap.get(questionId) || new Map();
+        for (const selectedId of selectedIds) {
+            if (!questionOptions.has(selectedId)) {
                 throw createAttemptLifecycleError(
                     'INVALID_ATTEMPT_ANSWER',
                     'Dap an khong thuoc cau hoi trong luot thi.',
@@ -159,30 +177,35 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
                 );
             }
         }
+        const firstOption = selectedIds.length ? questionOptions.get(selectedIds[0]) : null;
 
         submittedAnswerRows.push([
             attempt.id,
             question.originalQuestionId,
-            option?.originalOptionId || null,
+            firstOption?.originalOptionId || null,
             questionId,
-            option?.id || null,
+            firstOption?.id || null,
+            selectedIds.length ? JSON.stringify(selectedIds) : null,
+            answer.textAnswer || null,
         ]);
     }
 
     if (submittedAnswerRows.length) {
         const valuePlaceholders = submittedAnswerRows
-            .map(() => '(?, ?, ?, ?, ?, NOW())')
+            .map(() => '(?, ?, ?, ?, ?, ?, ?, NOW())')
             .join(', ');
         await connection.query(
             `INSERT INTO attempt_answers
                 (attempt_id, question_id, selected_option_id,
                  attempt_question_snapshot_id, selected_option_snapshot_id,
-                 answered_at)
+                 selected_option_snapshot_ids, text_answer, answered_at)
              VALUES ${valuePlaceholders}
              ON DUPLICATE KEY UPDATE
                 selected_option_id = VALUES(selected_option_id),
                 attempt_question_snapshot_id = VALUES(attempt_question_snapshot_id),
                 selected_option_snapshot_id = VALUES(selected_option_snapshot_id),
+                selected_option_snapshot_ids = VALUES(selected_option_snapshot_ids),
+                text_answer = VALUES(text_answer),
                 is_correct = NULL,
                 answered_at = NOW()`,
             submittedAnswerRows.flat()
@@ -190,55 +213,76 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
     }
 
     const [persistedAnswers] = await connection.query(
-        `SELECT aa.attempt_question_snapshot_id,
+        `SELECT aa.id, aa.attempt_question_snapshot_id,
                 aa.selected_option_snapshot_id,
-                aos.id AS snapshot_option_id, aos.is_correct
+                aa.selected_option_snapshot_ids,
+                aa.text_answer
          FROM attempt_answers aa
          JOIN attempt_question_snapshots aqs
            ON aqs.id = aa.attempt_question_snapshot_id
           AND aqs.attempt_id = aa.attempt_id
-         LEFT JOIN attempt_option_snapshots aos
-           ON aos.id = aa.selected_option_snapshot_id
-          AND aos.attempt_question_snapshot_id = aqs.id
          WHERE aa.attempt_id = ?
          ORDER BY aqs.display_order ASC`,
         [attempt.id]
     );
 
-    if (persistedAnswers.some((answer) => (
-        answer.selected_option_snapshot_id && !answer.snapshot_option_id
-    ))) {
-        throw createAttemptLifecycleError(
-            'INVALID_ATTEMPT_ANSWER',
-            'Du lieu cau tra loi da luu khong con phu hop voi luot thi.'
+    const persistedByQuestion = new Map(
+        persistedAnswers.map((answer) => [Number(answer.attempt_question_snapshot_id), answer])
+    );
+    const outcomes = [];
+    for (const question of snapshotQuestions) {
+        const persisted = persistedByQuestion.get(Number(question.id));
+        const parsedIds = parseStoredIds(
+            persisted?.selected_option_snapshot_ids,
+            persisted?.selected_option_snapshot_id
         );
+        const answer = {
+            selectedOptionIds: normalizeIds(parsedIds),
+            textAnswer: persisted?.text_answer || '',
+        };
+        const questionOptions = [...(optionMap.get(Number(question.id))?.values() || [])]
+            .map((option) => ({
+                id: option.id,
+                option_text: option.optionText,
+                is_correct: option.isCorrect,
+            }));
+        const evaluation = evaluateQuestion(question.questionType, questionOptions, answer);
+        const outcome = {
+            answerId: persisted?.id || null,
+            originalQuestionId: Number(question.originalQuestionId),
+            points: Math.max(Number(question.points || 1), 0),
+            ...evaluation,
+        };
+        outcomes.push(outcome);
+        if (persisted?.id) {
+            await connection.query(
+                'UPDATE attempt_answers SET is_correct = ? WHERE id = ?',
+                [evaluation.answered ? (evaluation.correct ? 1 : 0) : null, persisted.id]
+            );
+        }
     }
 
-    const correctCount = persistedAnswers.reduce((total, answer) => (
-        total + (answer.selected_option_snapshot_id && answer.is_correct ? 1 : 0)
-    ), 0);
+    const correctCount = outcomes.filter((outcome) => outcome.correct).length;
     const totalQuestions = snapshotQuestions.length;
     const passingScore = Number(attempt.passing_score || 60);
-    const scorePercent = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+    const weighted = attempt.scoring_policy === 'weighted_percent';
+    const totalPoints = outcomes.reduce(
+        (total, outcome) => total + (weighted ? outcome.points : 1),
+        0
+    );
+    const negativeRate = Math.min(Math.max(Number(attempt.negative_marking_rate || 0), 0), 1);
+    const earnedPoints = outcomes.reduce((total, outcome) => {
+        const points = weighted ? outcome.points : 1;
+        if (outcome.correct) return total + points;
+        if (outcome.answered) return total - (points * negativeRate);
+        return total;
+    }, 0);
+    const scorePercent = totalPoints > 0
+        ? Math.round(Math.max(0, Math.min(100, (earnedPoints / totalPoints) * 100)) * 100) / 100
+        : 0;
     const result = scorePercent >= passingScore ? 'passed' : 'failed';
 
-    if (persistedAnswers.length) {
-        await connection.query(
-            `UPDATE attempt_answers aa
-             JOIN attempt_question_snapshots aqs
-               ON aqs.id = aa.attempt_question_snapshot_id
-              AND aqs.attempt_id = aa.attempt_id
-             LEFT JOIN attempt_option_snapshots aos
-               ON aos.id = aa.selected_option_snapshot_id
-              AND aos.attempt_question_snapshot_id = aqs.id
-             SET aa.is_correct = CASE
-                 WHEN aa.selected_option_snapshot_id IS NULL THEN NULL
-                 ELSE aos.is_correct
-             END
-             WHERE aa.attempt_id = ?`,
-            [attempt.id]
-        );
-    }
+    await recordAttemptOutcomes(connection, attempt.user_id, outcomes);
 
     const finalizedAttempt = await attemptStateService.markSubmitted(connection, attempt, {
         score: scorePercent,

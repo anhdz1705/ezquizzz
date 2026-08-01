@@ -1,0 +1,172 @@
+const db = require('../../infrastructure/database/pool');
+
+async function ensureTeacherQuiz(teacherId, quizId) {
+    const [rows] = await db.query(
+        'SELECT id, title FROM quizzes WHERE id = ? AND created_by = ? LIMIT 1',
+        [quizId, teacherId]
+    );
+    return rows[0] || null;
+}
+
+async function getItemAnalysis(teacherId, quizId) {
+    const quiz = await ensureTeacherQuiz(teacherId, quizId);
+    if (!quiz) return null;
+    const [attempts] = await db.query(
+        `SELECT id, score
+         FROM quiz_attempts
+         WHERE quiz_id = ? AND status = 'submitted'
+         ORDER BY score DESC, id ASC`,
+        [quizId]
+    );
+    const [answers] = await db.query(
+        `SELECT qa.id AS attemptId, aqs.original_question_id AS questionId,
+                aqs.question_text AS content, aqs.difficulty,
+                aa.is_correct AS isCorrect,
+                CASE
+                    WHEN aa.selected_option_snapshot_id IS NOT NULL
+                      OR JSON_LENGTH(aa.selected_option_snapshot_ids) > 0
+                      OR NULLIF(TRIM(aa.text_answer), '') IS NOT NULL
+                    THEN 1 ELSE 0
+                END AS answered
+         FROM quiz_attempts qa
+         JOIN attempt_question_snapshots aqs ON aqs.attempt_id = qa.id
+         LEFT JOIN attempt_answers aa
+           ON aa.attempt_id = qa.id
+          AND aa.attempt_question_snapshot_id = aqs.id
+         WHERE qa.quiz_id = ? AND qa.status = 'submitted'
+         ORDER BY aqs.display_order ASC`,
+        [quizId]
+    );
+
+    const cohortSize = attempts.length ? Math.max(1, Math.ceil(attempts.length * 0.27)) : 0;
+    const upperIds = new Set(attempts.slice(0, cohortSize).map((attempt) => Number(attempt.id)));
+    const lowerIds = new Set(attempts.slice(-cohortSize).map((attempt) => Number(attempt.id)));
+    const byQuestion = new Map();
+    answers.forEach((answer) => {
+        const questionId = Number(answer.questionId);
+        if (!byQuestion.has(questionId)) {
+            byQuestion.set(questionId, {
+                id: questionId,
+                content: answer.content,
+                difficulty: answer.difficulty,
+                answered_count: 0,
+                correct_count: 0,
+                wrong_count: 0,
+                upperAnswered: 0,
+                upperCorrect: 0,
+                lowerAnswered: 0,
+                lowerCorrect: 0,
+            });
+        }
+        const item = byQuestion.get(questionId);
+        if (!answer.answered) return;
+        const correct = Number(answer.isCorrect) === 1;
+        item.answered_count += 1;
+        item.correct_count += correct ? 1 : 0;
+        item.wrong_count += correct ? 0 : 1;
+        if (upperIds.has(Number(answer.attemptId))) {
+            item.upperAnswered += 1;
+            item.upperCorrect += correct ? 1 : 0;
+        }
+        if (lowerIds.has(Number(answer.attemptId))) {
+            item.lowerAnswered += 1;
+            item.lowerCorrect += correct ? 1 : 0;
+        }
+    });
+
+    const items = [...byQuestion.values()].map((item) => {
+        const difficultyIndex = item.answered_count
+            ? item.correct_count / item.answered_count
+            : 0;
+        const upperRate = item.upperAnswered ? item.upperCorrect / item.upperAnswered : 0;
+        const lowerRate = item.lowerAnswered ? item.lowerCorrect / item.lowerAnswered : 0;
+        return {
+            id: item.id,
+            content: item.content,
+            difficulty: item.difficulty,
+            answered_count: item.answered_count,
+            correct_count: item.correct_count,
+            wrong_count: item.wrong_count,
+            wrong_rate: Math.round((1 - difficultyIndex) * 100),
+            difficultyIndex: Math.round(difficultyIndex * 1000) / 1000,
+            discriminationIndex: Math.round((upperRate - lowerRate) * 1000) / 1000,
+        };
+    }).sort((left, right) => right.wrong_rate - left.wrong_rate);
+
+    const scoreDistribution = Array.from({ length: 10 }, (_, index) => ({
+        label: index === 9 ? '90-100' : `${index * 10}-${index * 10 + 9}`,
+        min: index * 10,
+        max: index === 9 ? 100 : index * 10 + 9,
+        count: 0,
+    }));
+    attempts.forEach((attempt) => {
+        const score = Math.max(0, Math.min(100, Number(attempt.score || 0)));
+        scoreDistribution[Math.min(Math.floor(score / 10), 9)].count += 1;
+    });
+    return {
+        quiz,
+        attemptsCount: attempts.length,
+        cohortSize,
+        items,
+        scoreDistribution,
+    };
+}
+
+async function getExamRoomSnapshot(teacherId, quizId) {
+    const quiz = await ensureTeacherQuiz(teacherId, quizId);
+    if (!quiz) return null;
+    const [rows] = await db.query(
+        `SELECT a.id AS attemptId, a.status, a.started_at AS startedAt,
+                a.total_questions AS totalQuestions,
+                u.id AS studentId, u.name AS studentName, u.email AS studentEmail,
+                COUNT(aa.id) AS answeredCount,
+                COALESCE(es.violation_level, 'none') AS violationLevel,
+                COALESCE(es.tab_switch_count, 0) AS tabSwitchCount,
+                es.last_heartbeat_at AS lastHeartbeatAt,
+                CASE
+                    WHEN es.last_heartbeat_at IS NULL THEN NULL
+                    ELSE GREATEST(TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()), 0)
+                END AS heartbeatGapSeconds
+         FROM quiz_attempts a
+         JOIN users u ON u.id = a.user_id
+         LEFT JOIN attempt_answers aa
+           ON aa.attempt_id = a.id
+          AND (
+              aa.selected_option_snapshot_id IS NOT NULL
+              OR JSON_LENGTH(aa.selected_option_snapshot_ids) > 0
+              OR NULLIF(TRIM(aa.text_answer), '') IS NOT NULL
+          )
+         LEFT JOIN exam_sessions es ON es.attempt_id = a.id
+         WHERE a.quiz_id = ? AND a.status = 'in_progress'
+         GROUP BY a.id, a.status, a.started_at, a.total_questions,
+                  u.id, u.name, u.email, es.violation_level,
+                  es.tab_switch_count, es.last_heartbeat_at
+         ORDER BY FIELD(COALESCE(es.violation_level, 'none'), 'high', 'medium', 'low', 'none'),
+                  a.started_at ASC`,
+        [quizId]
+    );
+    return {
+        quiz,
+        serverNow: new Date().toISOString(),
+        activeCount: rows.length,
+        students: rows.map((row) => ({
+            ...row,
+            attemptId: Number(row.attemptId),
+            studentId: Number(row.studentId),
+            totalQuestions: Number(row.totalQuestions || 0),
+            answeredCount: Number(row.answeredCount || 0),
+            progress: Number(row.totalQuestions || 0)
+                ? Math.round((Number(row.answeredCount || 0) / Number(row.totalQuestions)) * 100)
+                : 0,
+            tabSwitchCount: Number(row.tabSwitchCount || 0),
+            heartbeatGapSeconds: row.heartbeatGapSeconds === null
+                ? null
+                : Number(row.heartbeatGapSeconds),
+        })),
+    };
+}
+
+module.exports = {
+    getExamRoomSnapshot,
+    getItemAnalysis,
+};

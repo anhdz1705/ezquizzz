@@ -34,9 +34,12 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
 
     useEffect(() => {
         const pendingSaves = saveTimeoutRef.current;
+        let ignore = false;
         setLoading(true);
+        setError('');
         startQuiz(id)
             .then((res) => {
+                if (ignore) return;
                 const loadedQuestions = res.questions || [];
                 const restoredAnswers = {};
                 const restoredFlags = {};
@@ -45,7 +48,13 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
                     loadedQuestions.forEach((question, index) => {
                         const saved = res.savedAnswers.find((item) => item.questionId === question.id);
                         if (!saved) return;
-                        if (saved.selectedOptionId) restoredAnswers[index] = saved.selectedOptionId;
+                        if (question.questionType === 'multiple_choice' && saved.selectedOptionIds?.length) {
+                            restoredAnswers[index] = saved.selectedOptionIds;
+                        } else if (question.questionType === 'fill_blank' && saved.textAnswer) {
+                            restoredAnswers[index] = saved.textAnswer;
+                        } else if (saved.selectedOptionId) {
+                            restoredAnswers[index] = saved.selectedOptionId;
+                        }
                         if (saved.isFlagged) restoredFlags[index] = true;
                     });
                 }
@@ -55,7 +64,12 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
                         (question) => Number(question.id) === Number(pending.questionId)
                     );
                     if (index < 0) return;
-                    if (pending.selectedOptionId) restoredAnswers[index] = pending.selectedOptionId;
+                    const question = loadedQuestions[index];
+                    if (question.questionType === 'multiple_choice' && pending.selectedOptionIds?.length) {
+                        restoredAnswers[index] = pending.selectedOptionIds;
+                    } else if (question.questionType === 'fill_blank' && pending.textAnswer) {
+                        restoredAnswers[index] = pending.textAnswer;
+                    } else if (pending.selectedOptionId) restoredAnswers[index] = pending.selectedOptionId;
                     else delete restoredAnswers[index];
                     if (pending.isFlagged) restoredFlags[index] = true;
                     else delete restoredFlags[index];
@@ -93,10 +107,15 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
                     violationAction: security.violationAction || 'warn',
                 });
             })
-            .catch((err) => setError(err.message))
-            .finally(() => setLoading(false));
+            .catch((err) => {
+                if (!ignore) setError(err.message);
+            })
+            .finally(() => {
+                if (!ignore) setLoading(false);
+            });
 
         return () => {
+            ignore = true;
             Object.values(pendingSaves).forEach(clearTimeout);
         };
     }, [id, saveTimeoutRef]);

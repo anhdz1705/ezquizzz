@@ -103,6 +103,7 @@ async function loadSecurityAttempt(connection, attemptId, studentId) {
                 acs.show_explanation,
                 acs.close_at,
                 acs.scoring_policy,
+                acs.negative_marking_rate,
                 acs.anti_cheat_enabled,
                 COALESCE(acs.max_tab_switches, 5) AS max_tab_switches,
                 COALESCE(acs.violation_action, 'warn') AS violation_action,

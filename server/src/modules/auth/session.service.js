@@ -251,12 +251,56 @@ async function revokeUserSessions(userId, connection = db) {
     );
 }
 
+async function listUserSessions(userId, currentSessionId, connection = db) {
+    const [rows] = await connection.query(
+        `SELECT id, user_agent, ip_address, last_used_at, created_at, expires_at
+         FROM auth_sessions
+         WHERE user_id = ?
+           AND revoked_at IS NULL
+           AND expires_at > NOW()
+         ORDER BY COALESCE(last_used_at, created_at) DESC`,
+        [userId]
+    );
+    return rows.map((row) => ({
+        id: row.id,
+        userAgent: row.user_agent,
+        ipAddress: row.ip_address,
+        lastUsedAt: row.last_used_at,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        current: row.id === currentSessionId,
+    }));
+}
+
+async function revokeOwnedSession(userId, sessionId, connection = db) {
+    const [result] = await connection.query(
+        `UPDATE auth_sessions
+         SET revoked_at = COALESCE(revoked_at, NOW())
+         WHERE id = ? AND user_id = ? AND revoked_at IS NULL`,
+        [sessionId, userId]
+    );
+    return result.affectedRows;
+}
+
+async function revokeOtherSessions(userId, currentSessionId, connection = db) {
+    const [result] = await connection.query(
+        `UPDATE auth_sessions
+         SET revoked_at = COALESCE(revoked_at, NOW())
+         WHERE user_id = ? AND id <> ? AND revoked_at IS NULL`,
+        [userId, currentSessionId]
+    );
+    return result.affectedRows;
+}
+
 module.exports = {
     ACCESS_TOKEN_TTL,
     REFRESH_TOKEN_DAYS,
     getRequestMetadata,
     issueAuthSession,
+    listUserSessions,
     rotateRefreshSession,
+    revokeOtherSessions,
+    revokeOwnedSession,
     revokeSession,
     revokeRefreshToken,
     revokeUserSessions,

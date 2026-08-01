@@ -6,6 +6,7 @@ import { toBackendUrl } from '@/shared/api/config';
 import * as api from '@/features/teacher/api';
 import { getPasswordStrength } from '../lib/passwordStrength';
 import { teacherProfileSchema } from '../model/profileSchema';
+import SessionManager from '@/features/auth-session/ui/SessionManager';
 
 const AVATAR_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_AVATAR_UPLOAD_SIZE = 2 * 1024 * 1024;
@@ -331,6 +332,9 @@ export default function ProfilePanel({ subscription }) {
                         </div>
                     </form>
                 </div>
+            </div>
+            <div style={{ marginTop: 18 }}>
+                <SessionManager />
             </div>
         </div>
     );

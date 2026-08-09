@@ -1,4 +1,4 @@
-import { Flame } from 'lucide-react';
+import { Check, Flame } from 'lucide-react';
 
 function formatLocalYYYYMMDD(d) {
     const yyyy = d.getFullYear();
@@ -55,30 +55,59 @@ export default function ActivityStreak({ history }) {
     }
 
     const totalActiveThisWeek = currentWeek.filter((d) => activeDays.has(formatLocalYYYYMMDD(d))).length;
+    const weeklyProgress = Math.round((totalActiveThisWeek / 7) * 100);
+    const streakTier = streakCount >= 7
+        ? 'is-blazing'
+        : streakCount >= 3
+            ? 'is-building'
+            : streakCount > 0
+                ? 'is-started'
+                : 'is-idle';
 
     return (
-        <section className="student-streak">
+        <section className={`student-streak ${streakTier}`}>
             <div className="student-streak__info">
-                <Flame size={20} className={streakCount > 0 ? 'student-streak__fire' : ''} />
+                <span className="student-streak__emblem" aria-hidden="true">
+                    <Flame size={20} />
+                </span>
                 <div>
-                    <strong>{streakCount > 0 ? `${streakCount} ngày liên tiếp` : 'Chưa có streak'}</strong>
-                    <span>{totalActiveThisWeek}/7 ngày hoạt động trong tuần</span>
+                    <span className="student-streak__eyebrow">Chuỗi học tập</span>
+                    <strong>{streakCount > 0 ? `${streakCount} ngày liên tiếp` : 'Bắt đầu streak hôm nay'}</strong>
+                    <span>{streakCount >= 7 ? 'Phong độ xuất sắc — hãy giữ nhịp!' : 'Hoàn thành một quiz mỗi ngày để duy trì chuỗi.'}</span>
                 </div>
             </div>
-            <div className="student-streak__dots">
-                {currentWeek.map((d, i) => {
-                    const key = formatLocalYYYYMMDD(d);
-                    const isActive = activeDays.has(key);
-                    const isToday = key === todayStr;
-                    return (
-                        <div key={key} className={`student-streak__dot ${isActive ? 'is-active' : ''} ${isToday ? 'is-today' : ''}`}>
-                            <div className="student-streak__icon-wrapper">
-                                <Flame size={16} strokeWidth={isActive ? 2.5 : 2} />
-                            </div>
-                            <span>{dayLabels[i]}</span>
-                        </div>
-                    );
-                })}
+            <div className="student-streak__progress-block">
+                <div className="student-streak__progress-head">
+                    <span>Mục tiêu tuần</span>
+                    <strong>{totalActiveThisWeek}/7 ngày</strong>
+                </div>
+                <div
+                    className="student-streak__progress-track"
+                    role="progressbar"
+                    aria-label={`Mục tiêu hoạt động tuần: ${totalActiveThisWeek} trên 7 ngày`}
+                    aria-valuemin="0"
+                    aria-valuemax="7"
+                    aria-valuenow={totalActiveThisWeek}
+                >
+                    <span style={{ width: `${weeklyProgress}%` }} />
+                </div>
+                <div className="student-streak__week" aria-label="Hoạt động trong tuần">
+                    {currentWeek.map((d, i) => {
+                        const key = formatLocalYYYYMMDD(d);
+                        const isActive = activeDays.has(key);
+                        const isToday = key === todayStr;
+                        return (
+                            <span
+                                key={key}
+                                className={`${isActive ? 'is-active' : ''} ${isToday ? 'is-today' : ''}`}
+                                aria-label={`${dayLabels[i]}: ${isActive ? 'đã hoạt động' : 'chưa hoạt động'}${isToday ? ', hôm nay' : ''}`}
+                            >
+                                <i>{isActive && <Check size={10} strokeWidth={3} />}</i>
+                                <b>{dayLabels[i]}</b>
+                            </span>
+                        );
+                    })}
+                </div>
             </div>
         </section>
     );

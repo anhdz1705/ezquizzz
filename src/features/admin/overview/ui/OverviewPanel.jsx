@@ -1,10 +1,13 @@
 import { useMemo } from 'react';
-import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { Activity, BarChart3, BookOpenCheck, FolderTree, TrendingUp, Users } from 'lucide-react';
 import { formatNumber, formatMoney, formatDate } from '@/features/admin/shared/lib/format';
 import { ROLE_LABELS } from '@/features/admin/shared/lib/statusMeta';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import { buildTrend, buildTrend30, getActivityIcon, getActivityTitle } from '../lib/charts';
+import './OverviewPanel.css';
+
+const ROLE_COLORS = ['#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899'];
 
 export default function OverviewPanel({ dashboard, loading, error, onRefresh }) {
     const stats = dashboard.stats;
@@ -14,6 +17,10 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
         1,
         ...dashboard.categoryStats.map((category) => Number(category.quizCount || 0) + Number(category.questionCount || 0))
     );
+    const attemptsThisWeek = trend.reduce((total, item) => total + Number(item.total || 0), 0);
+    const attemptsDelta = Number(stats.attemptsTodayDelta || 0);
+    const blurPieSector = (_data, _index, event) => event.currentTarget.blur?.();
+    const preventPieFocus = (_data, _index, event) => event.preventDefault();
 
     if (loading) return <LoadingBlock />;
     if (error) return <ErrorBlock message={error} onRetry={onRefresh} />;
@@ -24,52 +31,58 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
             value: stats.totalUsers,
             icon: Users,
             tone: 'tone-blue',
+            detail: `${formatNumber(stats.activeUsers)} đang hoạt động`,
         },
         {
             label: 'Tổng bài thi',
             value: stats.totalQuizzes,
             icon: BookOpenCheck,
             tone: 'tone-green',
+            detail: `${formatNumber(stats.publishedQuizzes)} đã công khai`,
         },
         {
             label: 'Lượt thi hôm nay',
             value: stats.attemptsToday,
             icon: BarChart3,
             tone: 'tone-amber',
+            detail: attemptsDelta === 0
+                ? 'Không đổi so với hôm qua'
+                : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} so với hôm qua`,
         },
     ];
 
     return (
-        <section className="admin-section">
-            <div className="admin-stat-grid admin-overview-stat-grid">
+        <section className="admin-section admin-overview">
+            <div className="admin-overview__metrics">
                 {statCards.map((card) => {
                     const Icon = card.icon;
                     return (
-                        <div className="admin-stat" key={card.label}>
-                            <div className="admin-stat__top">
+                        <article className={`admin-overview__metric admin-overview__metric--${card.tone}`} key={card.label}>
+                            <div className="admin-overview__metric-main">
                                 <div>
-                                    <div className="admin-stat__label">{card.label}</div>
-                                    <div className="admin-stat__value">{formatNumber(card.value)}</div>
+                                    <span>{card.label}</span>
+                                    <strong>{formatNumber(card.value)}</strong>
                                 </div>
-                                <div className={`admin-stat__icon ${card.tone}`}>
+                                <div className="admin-overview__metric-icon">
                                     <Icon size={23} />
                                 </div>
                             </div>
-                        </div>
+                            <p>{card.detail}</p>
+                        </article>
                     );
                 })}
             </div>
 
-            <div className="admin-grid">
-                <div className="admin-panel">
+            <div className="admin-grid admin-overview__chart-grid">
+                <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
-                        <h3>
-                            <BarChart3 size={18} />
-                            Lượt thi 7 ngày
-                        </h3>
+                        <div className="admin-overview__panel-heading">
+                            <h3><BarChart3 size={18} />Lượt thi 7 ngày</h3>
+                        </div>
+                        <strong className="admin-overview__panel-value">{formatNumber(attemptsThisWeek)} lượt</strong>
                     </div>
                     <div className="admin-panel__body">
-                        <div style={{ width: '100%', height: 150 }}>
+                        <div className="admin-chart-frame" style={{ width: '100%', height: 122 }} aria-label="Biểu đồ lượt thi trong 7 ngày">
                             <ResponsiveContainer>
                                 <AreaChart data={trend} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                                     <defs>
@@ -81,8 +94,8 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
                                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }} dy={10} />
                                     <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
                                     <Tooltip
-                                        contentStyle={{ borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}
-                                        itemStyle={{ color: '#0f172a', fontWeight: 700 }}
+                                        contentStyle={{ borderRadius: '6px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(15,23,42,0.08)' }}
+                                        itemStyle={{ color: '#0f172a', fontWeight: 600 }}
                                         labelStyle={{ color: '#64748b', fontWeight: 600, marginBottom: '4px' }}
                                     />
                                     <Area type="monotone" dataKey="total" name="Lượt thi" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorTotal)" activeDot={{ r: 6, strokeWidth: 0, fill: '#4f46e5' }} />
@@ -90,65 +103,68 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
                             </ResponsiveContainer>
                         </div>
                     </div>
-                </div>
+                </section>
 
-                <div className="admin-panel">
+                <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
-                        <h3>
-                            <Users size={18} />
-                            Cơ cấu người dùng
-                        </h3>
+                        <div className="admin-overview__panel-heading">
+                            <h3><Users size={18} />Cơ cấu người dùng</h3>
+                        </div>
+                        <strong className="admin-overview__panel-value">{formatNumber(stats.totalUsers)}</strong>
                     </div>
                     <div className="admin-panel__body">
-                        <div style={{ width: '100%', height: 150 }}>
-                            <ResponsiveContainer>
-                                <PieChart>
-                                    <Pie
-                                        data={dashboard.roleDistribution}
-                                        cx="40%"
-                                        cy="50%"
-                                        innerRadius={45}
-                                        outerRadius={65}
-                                        paddingAngle={5}
-                                        dataKey="total"
-                                        nameKey="role"
-                                        stroke="none"
-                                    >
-                                        {dashboard.roleDistribution.map((entry, index) => {
-                                            const COLORS = ['#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899'];
-                                            return <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />;
-                                        })}
-                                    </Pie>
-                                    <Tooltip
-                                        formatter={(value, name) => [formatNumber(value), ROLE_LABELS[name] || name]}
-                                        contentStyle={{ borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}
-                                        itemStyle={{ color: '#0f172a', fontWeight: 700 }}
-                                    />
-                                    <Legend
-                                        verticalAlign="middle"
-                                        align="right"
-                                        layout="vertical"
-                                        iconType="circle"
-                                        wrapperStyle={{ paddingLeft: '20px' }}
-                                        formatter={(value) => <span style={{ color: '#334155', fontWeight: 700, fontSize: '13px' }}>{ROLE_LABELS[value] || value}</span>}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
+                        <div className="admin-overview__role-layout">
+                            <div className="admin-chart-frame admin-overview__role-chart" aria-label="Biểu đồ cơ cấu người dùng">
+                                <ResponsiveContainer>
+                                    <PieChart accessibilityLayer={false}>
+                                        <Pie
+                                            data={dashboard.roleDistribution}
+                                            rootTabIndex={null}
+                                            onFocus={blurPieSector}
+                                            onMouseDown={preventPieFocus}
+                                            cx="50%"
+                                            cy="50%"
+                                            innerRadius={37}
+                                            outerRadius={54}
+                                            paddingAngle={4}
+                                            dataKey="total"
+                                            nameKey="role"
+                                            stroke="none"
+                                        >
+                                            {dashboard.roleDistribution.map((entry, index) => (
+                                                <Cell key={`cell-${index}`} fill={ROLE_COLORS[index % ROLE_COLORS.length]} />
+                                            ))}
+                                        </Pie>
+                                        <Tooltip
+                                            formatter={(value, name) => [formatNumber(value), ROLE_LABELS[name] || name]}
+                                            contentStyle={{ borderRadius: '6px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(15,23,42,0.08)' }}
+                                            itemStyle={{ color: '#0f172a', fontWeight: 600 }}
+                                        />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                            </div>
+                            <ul className="admin-overview__role-legend">
+                                {dashboard.roleDistribution.map((item, index) => (
+                                    <li key={item.role}>
+                                        <span className="admin-overview__role-label"><i style={{ backgroundColor: ROLE_COLORS[index % ROLE_COLORS.length] }} />{ROLE_LABELS[item.role] || item.role}</span>
+                                        <strong>{formatNumber(item.total)}</strong>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
                     </div>
-                </div>
+                </section>
             </div>
 
-            <div className="admin-panel admin-panel--full">
+            <section className="admin-panel admin-panel--full admin-overview__panel admin-overview__revenue-panel">
                 <div className="admin-panel__head">
-                    <h3>
-                        <TrendingUp size={18} />
-                        Doanh thu 30 ngày
-                    </h3>
-                    <span>Tổng hợp giao dịch thành công</span>
+                        <div className="admin-overview__panel-heading">
+                        <h3><TrendingUp size={18} />Doanh thu 30 ngày</h3>
+                    </div>
+                    <strong className="admin-overview__panel-value">Giao dịch thành công</strong>
                 </div>
                 <div className="admin-panel__body">
-                    <div style={{ width: '100%', height: 180 }}>
+                    <div className="admin-chart-frame" style={{ width: '100%', height: 142 }} aria-label="Biểu đồ doanh thu trong 30 ngày">
                         <ResponsiveContainer>
                             <AreaChart data={revenueTrend} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                                 <defs>
@@ -178,8 +194,8 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
                                 />
                                 <Tooltip
                                     formatter={(value) => [formatMoney(value), 'Doanh thu']}
-                                    contentStyle={{ borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}
-                                    itemStyle={{ color: '#0f172a', fontWeight: 700 }}
+                                    contentStyle={{ borderRadius: '6px', border: '1px solid #e2e8f0', boxShadow: '0 10px 25px rgba(15,23,42,0.08)' }}
+                                    itemStyle={{ color: '#0f172a', fontWeight: 600 }}
                                     labelStyle={{ color: '#64748b', fontWeight: 600, marginBottom: '4px' }}
                                 />
                                 <Area type="monotone" dataKey="total" name="Doanh thu" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRevenue)" activeDot={{ r: 5, strokeWidth: 0, fill: '#059669' }} dot={false} />
@@ -187,16 +203,15 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
                         </ResponsiveContainer>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <div className="admin-grid">
-                <div className="admin-panel">
+            <div className="admin-grid admin-overview__lower-grid">
+                <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
-                        <h3>
-                            <FolderTree size={18} />
-                            Danh mục đang vận hành
-                        </h3>
-                        <span>{formatNumber(stats.activeCategories)} danh mục active</span>
+                        <div className="admin-overview__panel-heading">
+                            <h3><FolderTree size={18} />Danh mục vận hành</h3>
+                        </div>
+                        <strong className="admin-overview__panel-value">{formatNumber(stats.activeCategories)} active</strong>
                     </div>
                     <div className="admin-panel__body">
                         {dashboard.categoryStats.length ? (
@@ -226,14 +241,13 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
                             <EmptyBlock icon={FolderTree} title="Chưa có danh mục" description="Thêm danh mục để giảng viên phân loại câu hỏi." />
                         )}
                     </div>
-                </div>
+                </section>
 
-                <div className="admin-panel">
+                <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
-                        <h3>
-                            <Activity size={18} />
-                            Hoạt động gần đây
-                        </h3>
+                        <div className="admin-overview__panel-heading">
+                            <h3><Activity size={18} />Hoạt động gần đây</h3>
+                        </div>
                     </div>
                     <div className="admin-panel__body">
                         {dashboard.recentActivities.length ? (
@@ -257,7 +271,7 @@ export default function OverviewPanel({ dashboard, loading, error, onRefresh }) 
                             <EmptyBlock icon={Activity} title="Chưa có hoạt động" description="Hoạt động hệ thống sẽ xuất hiện tại đây." />
                         )}
                     </div>
-                </div>
+                </section>
             </div>
         </section>
     );

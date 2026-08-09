@@ -212,7 +212,6 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                 <div className="student-profile-forms">
                     <form className="student-form-card" onSubmit={handleProfileSubmit}>
                         <div className="student-form-head">
-                            <span className="student-kicker">Thông tin cá nhân</span>
                             <h2>Thông tin cơ bản</h2>
                         </div>
                         <div className="student-form-grid">
@@ -231,7 +230,6 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                     {profileSource.provider === 'google' ? (
                         <div className="student-form-card">
                             <div className="student-form-head">
-                                <span className="student-kicker">Bảo mật</span>
                                 <h2>Thiết lập mật khẩu</h2>
                             </div>
                             <div className="student-inline-note">
@@ -246,7 +244,6 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                     ) : (
                         <form className="student-form-card" onSubmit={handlePasswordSubmit}>
                             <div className="student-form-head">
-                                <span className="student-kicker">Bảo mật</span>
                                 <h2>Đổi mật khẩu</h2>
                             </div>
                             <div className="student-form-grid">
@@ -301,7 +298,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                     )}
                 </div>
             </div>
-            <div style={{ marginTop: 18 }}>
+            <div className="student-session-block">
                 <SessionManager />
             </div>
         </div>

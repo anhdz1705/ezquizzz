@@ -1,3 +1,4 @@
 @import './css/admin-portal/01-shell-overview.css';
 @import './css/admin-portal/02-panels.css';
 @import './css/admin-portal/03-responsive.css';
+@import '../../shared/styles/portal-foundation.css';

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { Activity, AlertTriangle, BarChart3, FlaskConical, Loader2, ShieldAlert, Sparkles, Target, TrendingUp, Users } from 'lucide-react';
 import * as api from '@/features/teacher/api';
@@ -10,7 +10,7 @@ import SecurityEventsModal from './SecurityEventsModal';
 import ExamRoomMonitor from './ExamRoomMonitor';
 import ItemAnalysisSection from './ItemAnalysisSection';
 
-export default function ReportPanel() {
+export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }) {
     const [reports, setReports] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedQuiz, setSelectedQuiz] = useState(null);
@@ -30,6 +30,7 @@ export default function ReportPanel() {
     const [securityDetail, setSecurityDetail] = useState(null);
     const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
     const [releasingResults, setReleasingResults] = useState(false);
+    const handledInitialQuizRef = useRef('');
 
     const reportSummary = useMemo(() => {
         const attemptsCount = reports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
@@ -88,6 +89,21 @@ export default function ReportPanel() {
             .finally(() => setLoadingQuestionStats(false));
         loadSecurityReport(quizId);
     };
+
+    useEffect(() => {
+        if (loading || !initialQuizId || handledInitialQuizRef.current === String(initialQuizId)) return;
+        handledInitialQuizRef.current = String(initialQuizId);
+        const targetQuiz = reports.find((quiz) => String(quiz.id) === String(initialQuizId));
+        if (targetQuiz) {
+            setSelectedQuiz(targetQuiz);
+            loadAttempts(targetQuiz.id);
+        } else {
+            toast.info('Bài thi này chưa có trong dữ liệu báo cáo.');
+        }
+        onInitialQuizHandled?.();
+        // loadAttempts intentionally follows the existing report loading contract.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialQuizId, loading, onInitialQuizHandled, reports]);
 
     const openSecurityEvents = (attempt) => {
         if (!selectedQuiz?.id || !attempt?.attemptId) return;

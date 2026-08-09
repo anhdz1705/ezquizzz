@@ -1,0 +1,63 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import OverviewPanel from '@/features/teacher/overview/ui/OverviewPanel';
+
+test('Teacher Overview có việc tiếp theo và hiển thị đủ các bài thi gần đây', () => {
+    const onNavigate = vi.fn();
+    const onQuizAction = vi.fn();
+    const recentQuizzes = [
+        { id: 1, title: 'Đề kiểm tra chương 1', status: 'published', attempts: 12, question_count: 10, categoryName: 'Toán', quiz_type: 'exam', join_code: 'ABC123', join_enabled: 1 },
+        { id: 2, title: 'Đề kiểm tra chương 2', status: 'draft', attempts: 0, question_count: 8, categoryName: 'Toán' },
+        { id: 3, title: 'Đề kiểm tra chương 3', status: 'closed', attempts: 5, question_count: 12, categoryName: 'Toán' },
+        { id: 4, title: 'Đề không hiển thị', status: 'published', attempts: 3, question_count: 6, categoryName: 'Toán' },
+    ];
+
+    render(
+        <OverviewPanel
+            stats={{
+                quizzes: 4,
+                students: 18,
+                questions: 32,
+                avgScore: 84,
+                attempts: 17,
+                published: 2,
+                drafts: 1,
+                weeklyComparison: {
+                    quizzes: { current: 3, previous: 1 },
+                    students: { current: 8, previous: 5 },
+                    questions: { current: 12, previous: 4 },
+                    attempts: { current: 17, previous: 10 },
+                    avgScore: { current: 84, previous: 79 },
+                },
+                questionAnalysis: {
+                    difficultyDistribution: [{ difficulty: 'easy', count: 20, percentage: 62.5 }],
+                    categories: [{ categoryId: 1, label: 'Toán', totalQuestions: 20 }],
+                },
+            }}
+            recentQuizzes={recentQuizzes}
+            onNavigate={onNavigate}
+            onQuizAction={onQuizAction}
+        />,
+    );
+
+    expect(screen.getByRole('navigation', { name: 'Thao tác nhanh' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tổng quan' })).toBeInTheDocument();
+    expect(screen.getByText('Theo dõi bài thi, học viên và chất lượng ngân hàng câu hỏi.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bài thi gần đây' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hoạt động' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Phân tích ngân hàng' })).toBeInTheDocument();
+    expect(screen.getByText('Độ khó câu hỏi')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Dễ: 20/ })).toBeInTheDocument();
+    expect(screen.getByText('/100')).toBeInTheDocument();
+    expect(screen.getByText('Tăng 2 so với 7 ngày trước')).toBeInTheDocument();
+    expect(screen.getByText('Đề kiểm tra chương 3')).toBeInTheDocument();
+    expect(screen.getByText('Đề không hiển thị')).toBeInTheDocument();
+    expect(screen.queryByText('Sẵn sàng ra đề từ ngân hàng hiện có')).not.toBeInTheDocument();
+    expect(screen.queryByText('CẦN XỬ LÝ')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo bài thi' }));
+    expect(onNavigate).toHaveBeenCalledWith('quizzes');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa Đề kiểm tra chương 1' }));
+    expect(onQuizAction).toHaveBeenCalledWith('edit', recentQuizzes[0]);
+});

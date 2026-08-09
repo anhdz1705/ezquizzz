@@ -4,6 +4,11 @@ import { safeNumber } from '@/features/student/shared/lib/utils';
 export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
     const status = quiz.participantStatus || 'joined';
     const latestAttemptId = quiz.latestAttempt?.id;
+    const statusLabel = {
+        joined: 'Chưa làm',
+        in_progress: 'Đang làm',
+        submitted: 'Đã nộp',
+    }[status] || 'Đã tham gia';
 
     const goResult = () => {
         if (latestAttemptId) {
@@ -16,7 +21,10 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
     return (
         <article className="student-quiz-card">
             <div className="quiz-card-content">
-                <h3 className="quiz-card-title">{quiz.title}</h3>
+                <div className="student-quiz-card__heading">
+                    <h3 className="quiz-card-title">{quiz.title}</h3>
+                    <span className={`student-status student-status--${status}`}>{statusLabel}</span>
+                </div>
                 
                 <p className="quiz-card-desc">
                     {quiz.description || 'Bài kiểm tra do giảng viên giao qua mã hoặc link tham gia.'}

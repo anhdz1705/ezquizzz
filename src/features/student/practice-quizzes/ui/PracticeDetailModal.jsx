@@ -33,7 +33,7 @@ export default function PracticeDetailModal({ quiz, loading, onClose, onStartQui
                     <div><strong>{duration}</strong><span>Phút</span></div>
                     <div><strong>{difficultyLabel[quiz.difficulty] || 'Trung bình'}</strong><span>Độ khó</span></div>
                     <div><strong>{attempts}</strong><span>Lượt làm</span></div>
-                    <div><strong>{averageScore === null ? '-' : `${averageScore}%`}</strong><span>Điểm TB</span></div>
+                    <div><strong>{averageScore === null ? '-' : `${averageScore}%`}</strong><span>Điểm trung bình</span></div>
                     <div><strong>{quiz.teacherName || 'Cộng đồng'}</strong><span>Nguồn</span></div>
                 </div>
                 <section className="student-practice-review-block">

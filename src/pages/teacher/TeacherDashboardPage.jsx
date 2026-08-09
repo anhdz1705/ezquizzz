@@ -17,12 +17,32 @@ import { FALLBACK_SUBSCRIPTION_PLANS } from '@/features/teacher/billing/model/pl
 // (mọi feature con phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './TeacherDashboard.css';
 
+async function copyText(value) {
+    if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return;
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    if (!copied) throw new Error('Clipboard unavailable');
+}
+
 export default function TeacherDashboardPage() {
     const { user } = useAuth();
     const navigate = useGuardedNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'overview';
     const setActiveTab = (tab) => setSearchParams({ tab });
+    const requestedQuizId = searchParams.get('quizId') || '';
+    const requestedAction = searchParams.get('action') || '';
 
     const [dashData, setDashData] = useState(null);
     const [dashboardLoading, setDashboardLoading] = useState(true);
@@ -108,6 +128,34 @@ export default function TeacherDashboardPage() {
         }
     };
 
+    const handleOverviewQuizAction = async (action, quiz) => {
+        if (!quiz?.id) return;
+
+        if (action === 'edit') {
+            setSearchParams({ tab: 'quizzes', quizId: String(quiz.id), action: 'edit' });
+            return;
+        }
+
+        if (action === 'results') {
+            setSearchParams({ tab: 'results', quizId: String(quiz.id) });
+            return;
+        }
+
+        if (action !== 'copy-link') return;
+        try {
+            const response = await api.getQuizJoinCode(quiz.id);
+            const joinData = response.data || response;
+            if (!joinData.joinEnabled || !joinData.joinLink) {
+                toast.info('Bài thi chưa bật link tham gia. Hãy mở Quản lý bài thi để tạo mã trước.');
+                return;
+            }
+            await copyText(joinData.joinLink);
+            toast.success('Đã sao chép link tham gia.');
+        } catch (error) {
+            toast.error(error.message || 'Không thể sao chép link tham gia lúc này.');
+        }
+    };
+
     return (
         <TeacherDashboardShell
             user={user}
@@ -122,6 +170,7 @@ export default function TeacherDashboardPage() {
                                 loading={dashboardLoading}
                                 error={dashboardError}
                                 onNavigate={setActiveTab}
+                                onQuizAction={handleOverviewQuizAction}
                                 onRetry={loadDashboard}
                             />
                         )}
@@ -135,9 +184,20 @@ export default function TeacherDashboardPage() {
                                 onRefreshSubscription={loadSubscription}
                             />
                         )}
-                        {activeTab === 'quizzes' && <QuizPanel />}
+                        {activeTab === 'quizzes' && (
+                            <QuizPanel
+                                initialQuizId={requestedQuizId}
+                                initialAction={requestedAction}
+                                onInitialActionHandled={() => setSearchParams({ tab: 'quizzes' }, { replace: true })}
+                            />
+                        )}
                         {activeTab === 'contributions' && <CommunityContributionPanel />}
-                        {activeTab === 'results' && <ReportPanel />}
+                        {activeTab === 'results' && (
+                            <ReportPanel
+                                initialQuizId={requestedQuizId}
+                                onInitialQuizHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
+                            />
+                        )}
                         {activeTab === 'billing' && (
                             <BillingPanel
                                 plans={subscriptionPlans}

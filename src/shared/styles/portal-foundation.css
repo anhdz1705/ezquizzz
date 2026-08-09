@@ -1,0 +1,316 @@
+/*
+ * Authenticated portal foundation
+ *
+ * These tokens intentionally apply only inside a portal. Public marketing
+ * pages keep their existing visual language and cascade untouched.
+ */
+:where(.admin-portal, .teacher-dashboard, .student-dashboard) {
+    --portal-bg: #f7f8fb;
+    --portal-surface: #ffffff;
+    --portal-surface-subtle: #f8fafc;
+    --portal-border: #e2e8f0;
+    --portal-border-strong: #cbd5e1;
+    --portal-text: #172033;
+    --portal-text-secondary: #475569;
+    --portal-text-muted: #64748b;
+    --portal-primary: #2563eb;
+    --portal-primary-strong: #1d4ed8;
+    --portal-primary-subtle: #eff6ff;
+    --portal-focus: rgba(37, 99, 235, 0.28);
+    --portal-radius-control: 6px;
+    --portal-radius-panel: 8px;
+    --portal-radius-overlay: 12px;
+    --portal-shadow-raised: 0 10px 24px rgba(15, 23, 42, 0.05);
+    --portal-sidebar-width: 248px;
+    --portal-header-height: 72px;
+    --portal-space-1: 4px;
+    --portal-space-2: 8px;
+    --portal-space-3: 12px;
+    --portal-space-4: 16px;
+    --portal-space-5: 20px;
+    --portal-space-6: 24px;
+    color: var(--portal-text);
+    background: var(--portal-bg);
+    font-family: var(--font-sans, 'Inter', system-ui, sans-serif);
+}
+
+.portal-brand__description {
+    margin: 0;
+    color: var(--portal-text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.45;
+}
+
+.portal-layout {
+    column-gap: var(--portal-space-6);
+}
+
+.admin-layout.portal-layout,
+.teacher-shell.portal-layout,
+.student-shell.portal-layout {
+    grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr);
+}
+
+.portal-sidebar {
+    min-height: 0;
+    height: calc(100dvh - 120px);
+    max-height: calc(100dvh - 120px);
+    padding: var(--portal-space-4);
+    gap: var(--portal-space-4);
+    border-color: var(--portal-border);
+    border-radius: var(--portal-radius-panel);
+    box-shadow: var(--portal-shadow-raised);
+}
+
+.student-sidebar.portal-sidebar {
+    width: var(--portal-sidebar-width);
+    left: 24px;
+}
+
+.portal-brand__eyebrow,
+.admin-brand__eyebrow,
+.teacher-brand__eyebrow,
+.student-brand__eyebrow {
+    border-radius: var(--portal-radius-control);
+    font-weight: 600;
+}
+
+.portal-sidebar__nav,
+.admin-nav,
+.teacher-sidebar__nav,
+.student-sidebar__nav {
+    min-height: 0;
+    flex: 1 1 auto;
+    align-content: start;
+    padding: var(--portal-space-2) 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-width: thin;
+}
+
+.portal-sidebar__nav > button,
+.admin-nav button,
+.teacher-sidebar__nav button,
+.student-sidebar__nav button {
+    min-height: 40px;
+    padding: 8px 10px;
+    border-radius: var(--portal-radius-control);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.portal-sidebar__nav > button.is-active,
+.admin-nav button.is-active,
+.teacher-sidebar__nav button.is-active,
+.student-sidebar__nav button.is-active {
+    border-color: transparent;
+    background: var(--portal-primary-subtle);
+    box-shadow: inset 3px 0 0 var(--portal-primary);
+    color: var(--portal-primary-strong);
+}
+
+.portal-sidebar__foot,
+.admin-sidebar__foot,
+.teacher-sidebar__foot,
+.student-sidebar__foot {
+    flex: 0 0 auto;
+    border-radius: var(--portal-radius-control);
+}
+
+.portal-sidebar__foot strong,
+.admin-sidebar__foot strong,
+.teacher-sidebar__foot strong,
+.student-sidebar__foot strong {
+    color: var(--portal-text-secondary);
+    font-weight: 600;
+}
+
+.portal-mobile-bar,
+.portal-nav-backdrop,
+.portal-sidebar__mobile-head {
+    display: none;
+}
+
+.portal-mobile-bar__trigger,
+.portal-sidebar__close {
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+}
+
+:where(.admin-portal, .teacher-dashboard, .student-dashboard) :is(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--portal-primary);
+    outline-offset: 2px;
+}
+
+/* Recharts makes the root SVG focusable for keyboard users. Suppress the
+ * browser's mouse-focus outline while retaining a visible keyboard focus. */
+.admin-chart-frame .recharts-surface:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.admin-chart-frame .recharts-surface:focus-visible {
+    outline: 2px solid var(--portal-primary);
+    outline-offset: 3px;
+}
+
+.admin-chart-frame .recharts-pie:focus,
+.admin-chart-frame .recharts-pie-sector:focus {
+    outline: none !important;
+}
+
+@media (max-width: 1024px) {
+    .admin-layout.portal-layout,
+    .teacher-shell.portal-layout,
+    .student-shell.portal-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--portal-space-3);
+        padding: var(--portal-space-3);
+    }
+
+    .portal-mobile-bar {
+        position: sticky;
+        top: var(--portal-header-height);
+        z-index: 30;
+        min-height: 48px;
+        display: flex;
+        grid-column: 1 / -1;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--portal-space-2);
+        padding: 8px 10px;
+        border: 1px solid var(--portal-border);
+        border-radius: var(--portal-radius-panel);
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04);
+        backdrop-filter: blur(12px);
+    }
+
+    .portal-mobile-bar__context {
+        min-width: 0;
+    }
+
+    .portal-mobile-bar__context small,
+    .portal-mobile-bar__context strong {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .portal-mobile-bar__context small {
+        color: var(--portal-text-muted);
+        font-size: 11px;
+        font-weight: 500;
+    }
+
+    .portal-mobile-bar__context strong {
+        margin-top: 1px;
+        color: var(--portal-text);
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .portal-mobile-bar__trigger {
+        min-width: 40px;
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 0 10px;
+        border: 1px solid var(--portal-border);
+        border-radius: var(--portal-radius-control);
+        background: var(--portal-surface);
+        color: var(--portal-text-secondary);
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .portal-nav-backdrop {
+        position: fixed;
+        z-index: 40;
+        inset: var(--portal-header-height) 0 0;
+        display: block;
+        border: 0;
+        background: rgba(15, 23, 42, 0.32);
+    }
+
+    .portal-sidebar {
+        position: fixed !important;
+        z-index: 45;
+        top: calc(var(--portal-header-height) + 10px) !important;
+        bottom: 10px;
+        left: 10px !important;
+        width: min(320px, calc(100vw - 20px)) !important;
+        height: auto !important;
+        max-height: none;
+        display: flex;
+        transform: translateX(calc(-100% - 18px));
+        transition: transform 180ms ease;
+    }
+
+    .portal-sidebar.is-mobile-open {
+        transform: translateX(0);
+    }
+
+    .portal-sidebar__mobile-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--portal-space-2);
+        padding-bottom: var(--portal-space-2);
+        border-bottom: 1px solid var(--portal-border);
+        color: var(--portal-text-secondary);
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .portal-sidebar__close {
+        width: 34px;
+        height: 34px;
+        display: inline-grid;
+        place-items: center;
+        border-radius: var(--portal-radius-control);
+        background: var(--portal-surface-subtle);
+        color: var(--portal-text-secondary);
+    }
+
+    .portal-sidebar .portal-sidebar__nav {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .student-content {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-layout.portal-layout,
+    .teacher-shell.portal-layout,
+    .student-shell.portal-layout {
+        padding: 10px;
+    }
+
+    .portal-mobile-bar {
+        top: calc(var(--portal-header-height) - 1px);
+        border-right: 0;
+        border-left: 0;
+        border-radius: 0;
+    }
+
+    .portal-mobile-bar__trigger span {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .portal-sidebar {
+        transition: none;
+    }
+}

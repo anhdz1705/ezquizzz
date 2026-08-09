@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { AlertTriangle, Archive, ClipboardList, Clock3, Edit3, Loader2, Share2, Trash2, X } from 'lucide-react';
 import * as api from '@/features/teacher/api';
@@ -7,7 +7,7 @@ import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWiz
 import ShareQuizModal from './ShareQuizModal';
 
 /* ════════════════ QUIZ PANEL ════════════════ */
-export default function QuizPanel() {
+export default function QuizPanel({ initialQuizId = '', initialAction = '', onInitialActionHandled }) {
     const [quizzes, setQuizzes] = useState([]);
     const [categories, setCategories] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
@@ -19,6 +19,7 @@ export default function QuizPanel() {
     const [editData, setEditData] = useState(null);
     const [wizardStep, setWizardStep] = useState(0);
     const [shareQuiz, setShareQuiz] = useState(null);
+    const handledInitialActionRef = useRef('');
 
     const loadData = useCallback(async (page = 1) => {
         setLoading(true);
@@ -39,6 +40,32 @@ export default function QuizPanel() {
     }, [pagination.limit]);
 
     useEffect(() => { loadData(1); }, []); // eslint-disable-line
+
+    useEffect(() => {
+        if (loading || initialAction !== 'edit' || !initialQuizId) return;
+        const actionKey = `${initialAction}:${initialQuizId}`;
+        if (handledInitialActionRef.current === actionKey) return;
+        handledInitialActionRef.current = actionKey;
+
+        const openQuiz = (quiz) => {
+            setEditData(quiz);
+            setWizardStep(0);
+            setShowForm(true);
+            onInitialActionHandled?.();
+        };
+        const quizFromList = quizzes.find((quiz) => String(quiz.id) === String(initialQuizId));
+        if (quizFromList) {
+            openQuiz(quizFromList);
+            return;
+        }
+
+        api.getQuiz(initialQuizId)
+            .then((response) => openQuiz(response.data || response))
+            .catch((error) => {
+                toast.error(error.message || 'Không thể mở bài thi cần chỉnh sửa.');
+                onInitialActionHandled?.();
+            });
+    }, [initialAction, initialQuizId, loading, onInitialActionHandled, quizzes]);
 
     const handleDelete = async (quiz) => {
         const hasAttempts = Number(quiz.attemptCount || 0) > 0;

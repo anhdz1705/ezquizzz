@@ -198,7 +198,7 @@ export default function QuestionBankPanel({
     return (
         <section className="teacher-question-bank">
             <div className="teacher-heading teacher-heading--question-bank">
-                <div className="teacher-heading-text">
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Ngân hàng câu hỏi</h2>
                     <p>Tổ chức, kiểm tra chất lượng và tái sử dụng câu hỏi cho các bài thi.</p>
                 </div>

@@ -10,7 +10,7 @@ const req = (url, options = {}) => request(url, {
     ...options,
 });
 
-export const getReports = () => req(`${API}/reports`);
+export const getReports = (params = {}) => req(withQuery(`${API}/reports`, params));
 export const getQuizAttempts = (quizId, params = {}) => req(withQuery(`${API}/reports/${quizId}/attempts`, params));
 export const getQuizQuestionStats = (quizId) => req(`${API}/reports/${quizId}/question-stats`);
 export const getQuizSecurityReport = (quizId) => req(`${API}/reports/${quizId}/security`);

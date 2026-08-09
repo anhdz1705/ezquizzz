@@ -7,13 +7,13 @@
 }
 
 .teacher-dashboard .teacher-overview-page-title,
-.teacher-dashboard .teacher-question-bank .teacher-heading-text h2 {
+.teacher-dashboard .teacher-heading-text--portal-page h2 {
     font-size: var(--teacher-ui-page-title-size);
     font-weight: 700;
     letter-spacing: -0.02em;
 }
 
-.teacher-dashboard .teacher-question-bank .teacher-heading-text p {
+.teacher-dashboard .teacher-heading-text--portal-page p {
     font-size: var(--teacher-ui-body-size);
 }
 

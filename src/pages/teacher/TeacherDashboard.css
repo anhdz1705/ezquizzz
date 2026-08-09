@@ -14,3 +14,8 @@
 @import './css/teacher-dashboard/14-community.css';
 @import './css/teacher-dashboard/16-feat-reports.css';
 @import './css/teacher-dashboard/15-responsive.css';
+@import '../../shared/styles/portal-foundation.css';
+@import './css/teacher-dashboard/17-overview-ui-003.css';
+@import './css/teacher-dashboard/18-question-bank-ui-006.css';
+@import './css/teacher-dashboard/19-question-bank-modals-ui-006.css';
+@import './css/teacher-dashboard/20-overview-ui-007.css';

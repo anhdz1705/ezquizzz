@@ -4,3 +4,6 @@
 @import './css/dashboard-page/04-panels.css';
 @import './css/dashboard-page/05-panels-b.css';
 @import './css/dashboard-page/06-streak-tail.css';
+@import '../../shared/styles/portal-foundation.css';
+@import './css/dashboard-page/07-overview-ui-004.css';
+@import './css/dashboard-page/08-workspaces-ui-005.css';

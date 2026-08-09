@@ -261,6 +261,13 @@ test('correct student, teacher and admin roles keep access to their APIs', async
     assert.equal(studentResponse.status, 200, JSON.stringify(studentResponse.body));
     assert.equal(teacherResponse.status, 200, JSON.stringify(teacherResponse.body));
     assert.equal(adminResponse.status, 200, JSON.stringify(adminResponse.body));
+
+    const weeklyComparison = teacherResponse.body?.stats?.weeklyComparison;
+    assert.ok(weeklyComparison, 'teacher dashboard must expose weekly comparison context');
+    for (const metric of ['quizzes', 'questions', 'students', 'attempts', 'avgScore']) {
+        assert.equal(typeof weeklyComparison[metric]?.current, 'number');
+        assert.equal(typeof weeklyComparison[metric]?.previous, 'number');
+    }
 });
 
 test('retired teacher verification endpoints return 404', async () => {

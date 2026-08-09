@@ -95,13 +95,6 @@
     line-height: 1.22;
 }
 
-.student-brand p {
-    margin: 7px 0 0;
-    color: #64748b;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
 .student-sidebar__nav {
     flex: 1;
     display: grid;

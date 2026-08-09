@@ -55,13 +55,6 @@
     font-weight: 800;
 }
 
-.admin-brand p {
-    margin: 6px 0 0;
-    color: #64748b;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
 .admin-nav {
     display: grid;
     gap: 8px;

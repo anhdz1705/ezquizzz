@@ -1,40 +1,63 @@
 import { Link } from 'react-router-dom';
-import { Award, BookOpen, GraduationCap, KeyRound, LibraryBig, Loader2 } from 'lucide-react';
+import { Award, BookOpen, KeyRound, LibraryBig, Loader2, Medal, Target } from 'lucide-react';
 import { safeNumber, normalizeCode, getGreetingParams } from '@/features/student/shared/lib/utils';
 import { difficultyLabel } from '@/features/student/shared/lib/labels';
 import OverviewMetric from './OverviewMetric';
 import ActivityStreak from './ActivityStreak';
 
+function getLearnerLevel(totalAttempts) {
+    if (totalAttempts >= 25) return { label: 'Bậc thầy', tone: 'master' };
+    if (totalAttempts >= 10) return { label: 'Học giả', tone: 'scholar' };
+    if (totalAttempts >= 3) return { label: 'Chăm chỉ', tone: 'steady' };
+    return { label: 'Tân binh', tone: 'rookie' };
+}
+
 export default function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes, practiceQuizzes, history, onNavigate, onStartQuiz }) {
-    const recentHistory = (history?.data || []).slice(0, 3);
-    const practicePreview = practiceQuizzes.slice(0, 3);
+    const recentHistory = (history?.data || []).slice(0, 5);
+    const practicePreview = practiceQuizzes.slice(0, 5);
     const totalAttempts = safeNumber(history?.stats?.totalAttempts);
+    const pendingAttempts = safeNumber(history?.stats?.pendingFeedbackAttempts);
+    const releasedAttempts = Math.max(totalAttempts - pendingAttempts, 0);
+    const averageScore = releasedAttempts > 0 ? safeNumber(history?.stats?.averageScore) : null;
+    const learnerLevel = getLearnerLevel(totalAttempts);
     const greetingParams = getGreetingParams();
+    const now = new Date();
+    const todayLabel = new Intl.DateTimeFormat('vi-VN', {
+        weekday: 'long',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    }).format(now);
 
     return (
         <div className="student-view">
-            <section className="student-overview-hero">
+            <header className="student-overview-hero">
                 <div className="student-overview-hero__intro">
-                    <h1 className="student-dynamic-greeting">
-                        <span style={{ background: greetingParams.gradient, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', display: 'inline-block' }}>
-                            <span style={{ fontWeight: 800 }}>{greetingParams.text}, </span>
-                            <span style={{ fontWeight: 900 }}>{user?.name || 'Học viên'}</span>
+                    <span className="student-overview-hero__eyebrow">Tổng quan</span>
+                    <div className="student-overview-identity-row">
+                        <h1 className="student-dynamic-greeting">
+                            {greetingParams.text}, <span>{user?.name || 'Học viên'}</span>
+                        </h1>
+                        <span
+                            className={`student-level-badge student-level-badge--${learnerLevel.tone}`}
+                            title={`Cấp độ dựa trên ${totalAttempts} lượt nộp`}
+                        >
+                            <Medal size={13} />
+                            {learnerLevel.label}
                         </span>
-                        {' '}
-                        <span className="student-greeting-emoji">{greetingParams.emoji}</span>
-                    </h1>
-                    <p>Không gian theo dõi bài kiểm tra, ôn tập và theo dõi kết quả học tập của bạn.</p>
+                    </div>
+                    <time dateTime={now.toISOString().slice(0, 10)}>{todayLabel}</time>
                 </div>
                 <form className="student-quick-join" onSubmit={onJoin}>
                     <div className="student-quick-join__header">
-                        <KeyRound size={18} />
+                        <KeyRound size={15} />
                         <span>Tham gia bằng mã</span>
                     </div>
                     <div className="student-quick-join__body">
                         <input
                             value={joinCode}
                             onChange={(event) => setJoinCode(normalizeCode(event.target.value))}
-                            placeholder="VD: ABC123"
+                            placeholder="Nhập mã bài thi"
                             aria-label="Mã bài kiểm tra"
                         />
                         <button type="submit" disabled={joining || !joinCode.trim()}>
@@ -42,12 +65,27 @@ export default function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joi
                         </button>
                     </div>
                 </form>
-            </section>
+            </header>
 
-            <section className="student-overview-metrics">
-                <OverviewMetric icon={BookOpen} label="Bài của tôi" value={myQuizzes.length} hint="Bài đã tham gia" tone="blue" />
-                <OverviewMetric icon={LibraryBig} label="Quiz ôn tập" value={practiceQuizzes.length} hint="Nguồn công khai" tone="green" />
-                <OverviewMetric icon={Award} label="Lượt nộp" value={totalAttempts} hint="Đã ghi nhận" tone="violet" />
+            <section className="student-overview-metrics" aria-label="Chỉ số học tập">
+                <OverviewMetric
+                    icon={BookOpen}
+                    label="Bài của tôi"
+                    value={myQuizzes.length}
+                    tone="blue"
+                    actionLabel={myQuizzes.length === 0 ? 'Tìm quiz ôn tập' : ''}
+                    onAction={() => onNavigate('practice')}
+                />
+                <OverviewMetric icon={LibraryBig} label="Quiz ôn tập" value={practiceQuizzes.length} tone="green" />
+                <OverviewMetric icon={Award} label="Lượt nộp" value={totalAttempts} tone="violet" />
+                <OverviewMetric
+                    icon={Target}
+                    label="Điểm TB"
+                    value={averageScore ?? '-'}
+                    suffix={averageScore === null ? '' : '/100'}
+                    tone="amber"
+                    progress={averageScore}
+                />
             </section>
 
             <ActivityStreak history={history} />
@@ -56,7 +94,6 @@ export default function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joi
                 <article className="student-panel student-overview-list-card">
                     <div className="student-panel__head">
                         <div>
-                            <span className="student-kicker">Ôn tập miễn phí</span>
                             <h2>Quiz công khai</h2>
                         </div>
                         <button type="button" onClick={() => onNavigate('practice')}>Xem thêm</button>
@@ -87,8 +124,7 @@ export default function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joi
                 <article className="student-panel student-overview-list-card">
                     <div className="student-panel__head">
                         <div>
-                            <span className="student-kicker">Lịch sử gần đây</span>
-                            <h2>Kết quả đã nộp</h2>
+                            <h2>Kết quả gần đây</h2>
                         </div>
                         <button type="button" onClick={() => onNavigate('history')}>Xem lịch sử</button>
                     </div>

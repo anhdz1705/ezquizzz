@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, Copy, CreditCard, Crown, Loader2, RefreshCw, Sparkles, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, Copy, CreditCard, Loader2, RefreshCw, Sparkles, Zap } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatNumber, formatVnd } from '@/features/teacher/shared/lib/format';
@@ -9,6 +9,7 @@ import { BILLING_TABS, formatBillingDate } from '../lib/billingMeta';
 import { BillingStatusBadge, CreditTypeBadge } from './badges';
 
 export default function BillingPanel({ plans, currentSubscription, loading, upgradingPlan, onUpgrade }) {
+    const [mountedAt] = useState(() => Date.now());
     const [activeBillingTab, setActiveBillingTab] = useState('overview');
     const [creditFilter, setCreditFilter] = useState('all');
     const [billingLoading, setBillingLoading] = useState(true);
@@ -58,12 +59,6 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
         periodStart: currentSubscription?.periodStart || null,
         periodEnd: currentSubscription?.periodEnd || null,
     };
-    const paymentSummary = overview?.paymentSummary || {
-        totalPaid: 0,
-        successPayments: 0,
-        pendingPayments: 0,
-        failedPayments: 0,
-    };
     const quota = Number(aiCredits.monthlyQuota || 0);
     const remaining = Number(aiCredits.remainingCredits || 0);
     const bonusCredits = Number(aiCredits.bonusCredits || 0);
@@ -80,7 +75,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
 
     const isExpiringSoon = (() => {
         if (!currentPlan.expiresAt) return false;
-        const diff = new Date(currentPlan.expiresAt).getTime() - Date.now();
+        const diff = new Date(currentPlan.expiresAt).getTime() - mountedAt;
         return diff > 0 && diff <= 7 * 24 * 60 * 60 * 1000;
     })();
 

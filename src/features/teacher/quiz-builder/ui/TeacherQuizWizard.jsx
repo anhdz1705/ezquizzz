@@ -2,17 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ArrowLeft,
     ArrowRight,
+    Check,
     CheckCircle2,
     Clock3,
     ClipboardList,
     Eye,
-    FileText,
     HelpCircle,
     Loader2,
     Plus,
     Save,
     Search,
-    Settings2,
     ShieldAlert,
     Shuffle,
     Sparkles,
@@ -27,10 +26,26 @@ import { usePageLeaveGuard } from '@/shared/lib/useGuardedNavigate';
 const DIRTY_WARNING = 'Bạn có thay đổi chưa lưu trong đề thi. Nếu rời đi, phần soạn thảo này sẽ bị mất. Bạn vẫn muốn rời đi?';
 
 const steps = [
-    { title: 'Thông tin đề', icon: FileText },
-    { title: 'Câu hỏi', icon: ClipboardList },
-    { title: 'Cài đặt', icon: Settings2 },
-    { title: 'Preview', icon: Eye },
+    {
+        title: 'Thông tin đề',
+        description: 'Tên, danh mục và thời lượng',
+        detail: 'Hoàn thiện thông tin nền tảng để học viên nhận diện và hiểu rõ bài thi.',
+    },
+    {
+        title: 'Câu hỏi',
+        description: 'Chọn nội dung cho đề thi',
+        detail: 'Xây dựng cấu trúc đề từ ngân hàng câu hỏi hoặc ma trận ngẫu nhiên.',
+    },
+    {
+        title: 'Cài đặt',
+        description: 'Chấm điểm và bảo mật',
+        detail: 'Điều chỉnh cách chấm điểm, hiển thị kết quả và mức độ giám sát.',
+    },
+    {
+        title: 'Preview',
+        description: 'Kiểm tra trước khi lưu',
+        detail: 'Xem lại trải nghiệm của học viên trước khi lưu hoặc mở bài thi.',
+    },
 ];
 
 const difficultyLabels = {
@@ -250,11 +265,30 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         message: DIRTY_WARNING,
     });
 
+    useEffect(() => {
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = previousOverflow;
+        };
+    }, []);
+
     const requestClose = useCallback(() => {
         if (savingMode) return;
         if (isDirty && !window.confirm(DIRTY_WARNING)) return;
         onClose();
     }, [isDirty, onClose, savingMode]);
+
+    useEffect(() => {
+        const handleEscape = (event) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            requestClose();
+        };
+
+        document.addEventListener('keydown', handleEscape);
+        return () => document.removeEventListener('keydown', handleEscape);
+    }, [requestClose]);
 
     useEffect(() => {
         const nextCategories = categories || [];
@@ -555,49 +589,89 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         return true;
     };
 
-    return (
-        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && requestClose()}>
-            <div className="twizard-modal">
-                <div className="twizard-head">
-                    <div>
-                        <span>{isEdit ? 'Cập nhật bài thi' : 'Tạo bài thi mới'}</span>
-                        <h2>{form.title || 'Quiz Builder'}</h2>
-                    </div>
-                    <button type="button" onClick={requestClose} aria-label="Đóng">
-                        <X size={20} />
-                    </button>
-                </div>
+    const blueprintQuestionCount = blueprintRules.reduce(
+        (sum, rule) => sum + Number(rule.questionCount || 0),
+        0,
+    );
+    const enabledSettingCount = [
+        settings.shuffle_questions,
+        settings.shuffle_options,
+        settings.show_explanation,
+        settings.anti_cheat_enabled,
+        settings.fullscreen_mode,
+    ].filter(Boolean).length;
+    const stageMeta = [
+        'Thiết lập nền tảng',
+        `${useBlueprint ? blueprintQuestionCount : selectedOrder.length} câu trong đề`,
+        `${enabledSettingCount} tùy chọn đang bật`,
+        'Sẵn sàng kiểm tra',
+    ][step];
 
-                <div className="twizard-steps">
-                    {steps.map((item, index) => {
-                        const Icon = item.icon;
-                        return (
+    return (
+        <div className="qform-overlay twizard-overlay">
+            <div className="twizard-modal" role="dialog" aria-modal="true" aria-labelledby="twizard-title">
+                <header className="twizard-head">
+                    <div className="twizard-head__inner">
+                        <div className="twizard-head__title">
+                            <span>{isEdit ? 'Cập nhật bài thi' : 'Tạo bài thi mới'}</span>
+                            <h2 id="twizard-title">{form.title || 'Quiz Builder'}</h2>
+                        </div>
+                        <div className="twizard-head__actions">
+                            <span>Bước {step + 1}/{steps.length}</span>
+                            <button type="button" onClick={requestClose} aria-label="Đóng trình tạo bài thi" title="Đóng">
+                                <X size={20} />
+                            </button>
+                        </div>
+                    </div>
+                </header>
+
+                <div className="twizard-workspace">
+                    <nav className="twizard-steps" aria-label="Tiến trình tạo bài thi">
+                        <div className="twizard-steps__intro">
+                            <span>Quy trình thiết lập</span>
+                            <strong>{isEdit ? 'Chỉnh sửa bài thi' : 'Tạo đề hoàn chỉnh'}</strong>
+                        </div>
+                        {steps.map((item, index) => (
                             <button
                                 type="button"
                                 key={item.title}
                                 className={index === step ? 'is-active' : index < step ? 'is-done' : ''}
                                 onClick={() => setStep(index)}
+                                aria-current={index === step ? 'step' : undefined}
                             >
-                                <span><Icon size={16} /></span>
-                                {item.title}
+                                <span className="twizard-step-number">
+                                    {index < step ? <Check size={14} strokeWidth={2.6} /> : index + 1}
+                                </span>
+                                <span className="twizard-step-copy">
+                                    <strong className="twizard-step-label">{item.title}</strong>
+                                    <small>{item.description}</small>
+                                </span>
                             </button>
-                        );
-                    })}
-                </div>
+                        ))}
+                    </nav>
 
-                {hydrating ? (
-                    <div className="twizard-loading">
-                        <Loader2 size={24} className="teacher-spin" />
-                        <span>Đang chuẩn bị builder...</span>
-                    </div>
-                ) : (
-                    <div className="twizard-body">
+                    {hydrating ? (
+                        <div className="twizard-loading">
+                            <Loader2 size={24} className="teacher-spin" />
+                            <span>Đang chuẩn bị builder...</span>
+                        </div>
+                    ) : (
+                    <main className="twizard-body">
                         {savingMode && (
                             <div className="twizard-saving">
                                 <Loader2 size={16} className="teacher-spin" />
                                 {getSavingText(savingMode)}
                             </div>
                         )}
+
+                        <div className={`twizard-stage-head twizard-stage-head--step-${step + 1}`}>
+                            <div>
+                                <span>Bước {step + 1} / {steps.length}</span>
+                                <h3>{steps[step].title}</h3>
+                                <p>{steps[step].detail}</p>
+                            </div>
+                            <span className="twizard-stage-meta">{stageMeta}</span>
+                        </div>
 
                         {step === 0 && (
                             <div className="twizard-grid twizard-info-grid">
@@ -783,7 +857,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         <div>
                                             <h3>{useBlueprint ? 'Ma trận đề' : 'Đã chọn'}</h3>
                                             <p>{useBlueprint
-                                                ? `${blueprintRules.reduce((sum, rule) => sum + Number(rule.questionCount || 0), 0)} câu được rút cho mỗi lượt`
+                                                ? `${blueprintQuestionCount} câu được rút cho mỗi lượt`
                                                 : `${selectedOrder.length} câu trong đề.`}</p>
                                         </div>
                                     </div>
@@ -852,36 +926,72 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         </div>
                                     </div>
                                 </div>
-                                <label className="twizard-switch-card">
-                                    <input type="checkbox" name="shuffle_questions" checked={settings.shuffle_questions} onChange={updateSetting} />
-                                    <span><Shuffle size={20} /></span>
-                                    <strong>Trộn thứ tự câu hỏi</strong>
-                                    <small>Giảm khả năng trao đổi đáp án giữa học viên.</small>
-                                </label>
-                                <label className="twizard-switch-card">
-                                    <input type="checkbox" name="shuffle_options" checked={settings.shuffle_options} onChange={updateSetting} />
-                                    <span><Shuffle size={20} /></span>
-                                    <strong>Trộn đáp án trong từng câu</strong>
-                                    <small>Mỗi học viên nhìn thấy thứ tự đáp án khác nhau.</small>
-                                </label>
-                                <label className="twizard-switch-card">
-                                    <input type="checkbox" name="show_explanation" checked={settings.show_explanation} onChange={updateSetting} />
-                                    <span><HelpCircle size={20} /></span>
-                                    <strong>Công bố điểm và đáp án ngay</strong>
-                                    <small>Tắt mục này để học viên chỉ thấy trạng thái chờ; giảng viên có thể trả điểm sau trong Báo cáo.</small>
-                                </label>
-                                <label className="twizard-switch-card">
-                                    <input type="checkbox" name="anti_cheat_enabled" checked={settings.anti_cheat_enabled} onChange={updateSetting} />
-                                    <span><ShieldAlert size={20} /></span>
-                                    <strong>Bật giám sát anti-cheat</strong>
-                                    <small>Ghi nhận rời tab, chặn sao chép, chặn chuột phải và lưu nhật ký phiên thi.</small>
-                                </label>
-                                <label className="twizard-switch-card">
-                                    <input type="checkbox" name="fullscreen_mode" checked={settings.fullscreen_mode} onChange={updateSetting} />
-                                    <span><ShieldAlert size={20} /></span>
-                                    <strong>Yêu cầu toàn màn hình</strong>
-                                    <small>Học viên phải vào fullscreen trước khi làm bài; thoát fullscreen sẽ được ghi nhận.</small>
-                                </label>
+                                <div className="twizard-settings-groups">
+                                    <section className="twizard-settings-group">
+                                        <div className="twizard-settings-group__head">
+                                            <span><Eye size={17} /></span>
+                                            <div>
+                                                <h3>Trải nghiệm & hiển thị</h3>
+                                                <p>Quy định cách đề thi và kết quả xuất hiện với học viên.</p>
+                                            </div>
+                                        </div>
+
+                                        <label className="twizard-setting-row">
+                                            <span className="twizard-setting-row__copy">
+                                                <strong>Trộn thứ tự câu hỏi</strong>
+                                                <small>Giảm khả năng trao đổi đáp án giữa học viên.</small>
+                                            </span>
+                                            <input type="checkbox" name="shuffle_questions" checked={settings.shuffle_questions} onChange={updateSetting} />
+                                            <span className="twizard-toggle" aria-hidden="true" />
+                                        </label>
+
+                                        <label className="twizard-setting-row">
+                                            <span className="twizard-setting-row__copy">
+                                                <strong>Trộn đáp án trong từng câu</strong>
+                                                <small>Mỗi học viên nhìn thấy thứ tự đáp án khác nhau.</small>
+                                            </span>
+                                            <input type="checkbox" name="shuffle_options" checked={settings.shuffle_options} onChange={updateSetting} />
+                                            <span className="twizard-toggle" aria-hidden="true" />
+                                        </label>
+
+                                        <label className="twizard-setting-row">
+                                            <span className="twizard-setting-row__copy">
+                                                <strong>Công bố điểm và đáp án ngay</strong>
+                                                <small>Tắt để học viên chỉ thấy trạng thái chờ và nhận điểm sau.</small>
+                                            </span>
+                                            <input type="checkbox" name="show_explanation" checked={settings.show_explanation} onChange={updateSetting} />
+                                            <span className="twizard-toggle" aria-hidden="true" />
+                                        </label>
+                                    </section>
+
+                                    <section className="twizard-settings-group twizard-settings-group--security">
+                                        <div className="twizard-settings-group__head">
+                                            <span><ShieldAlert size={17} /></span>
+                                            <div>
+                                                <h3>Bảo mật phòng thi</h3>
+                                                <p>Các lớp giám sát cần được thông báo rõ cho học viên.</p>
+                                            </div>
+                                        </div>
+
+                                        <label className="twizard-setting-row">
+                                            <span className="twizard-setting-row__copy">
+                                                <strong>Bật giám sát anti-cheat</strong>
+                                                <small>Ghi nhận rời tab, sao chép và nhật ký phiên thi.</small>
+                                            </span>
+                                            <input type="checkbox" name="anti_cheat_enabled" checked={settings.anti_cheat_enabled} onChange={updateSetting} />
+                                            <span className="twizard-toggle" aria-hidden="true" />
+                                        </label>
+
+                                        <label className="twizard-setting-row">
+                                            <span className="twizard-setting-row__copy">
+                                                <strong>Yêu cầu toàn màn hình</strong>
+                                                <small>Ghi nhận mỗi lần học viên thoát khỏi chế độ fullscreen.</small>
+                                            </span>
+                                            <input type="checkbox" name="fullscreen_mode" checked={settings.fullscreen_mode} onChange={updateSetting} />
+                                            <span className="twizard-toggle" aria-hidden="true" />
+                                        </label>
+                                    </section>
+                                </div>
                                 <div className="twizard-section twizard-limit-section">
                                     <div className="twizard-section__head">
                                         <Clock3 size={18} />
@@ -936,43 +1046,46 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                         {step === 3 && (
                             <StudentPreview form={form} settings={settings} selectedQuestions={selectedQuestions} categories={categoryOptions} />
                         )}
-                    </div>
-                )}
-
-                <div className="twizard-footer">
-                    <div>
-                        <span className={`teacher-status teacher-status--${form.status}`}>{statusLabels[form.status]}</span>
-                        <small>{useBlueprint
-                            ? blueprintRules.reduce((sum, rule) => sum + Number(rule.questionCount || 0), 0)
-                            : selectedOrder.length} câu hỏi • {form.duration} phút</small>
-                    </div>
-                    <div>
-                        <button type="button" className="qform-btn qform-btn--cancel" onClick={requestClose}>Hủy</button>
-                        {form.status !== 'draft' && (
-                            <button type="button" className="qform-btn qform-btn--cancel" onClick={() => saveQuiz('draft')} disabled={!!savingMode || hydrating}>
-                                <Save size={16} />
-                                Lưu nháp
-                            </button>
-                        )}
-                        {step > 0 && (
-                            <button type="button" className="qform-btn qform-btn--cancel" onClick={() => setStep((current) => Math.max(current - 1, 0))}>
-                                <ArrowLeft size={16} />
-                                Trước
-                            </button>
-                        )}
-                        {step < steps.length - 1 ? (
-                            <button type="button" className="qform-btn qform-btn--save" onClick={() => canGoNext() && setStep((current) => current + 1)}>
-                                Tiếp
-                                <ArrowRight size={16} />
-                            </button>
-                        ) : (
-                            <button type="button" className="qform-btn qform-btn--save" onClick={() => saveQuiz(form.status)} disabled={!!savingMode || hydrating}>
-                                <Sparkles size={16} />
-                                {getPrimarySaveLabel(form.status)}
-                            </button>
-                        )}
-                    </div>
+                    </main>
+                    )}
                 </div>
+
+                <footer className="twizard-footer">
+                    <div className="twizard-footer__inner">
+                        <div className="twizard-footer__status">
+                            <span className={`teacher-status teacher-status--${form.status}`}>{statusLabels[form.status]}</span>
+                            <small>{useBlueprint
+                                ? blueprintQuestionCount
+                                : selectedOrder.length} câu hỏi • {form.duration} phút</small>
+                        </div>
+                        <div className="twizard-footer__actions">
+                            <button type="button" className="qform-btn qform-btn--cancel" onClick={requestClose}>Hủy</button>
+                            {form.status !== 'draft' && (
+                                <button type="button" className="qform-btn qform-btn--cancel" onClick={() => saveQuiz('draft')} disabled={!!savingMode || hydrating}>
+                                    <Save size={16} />
+                                    Lưu nháp
+                                </button>
+                            )}
+                            {step > 0 && (
+                                <button type="button" className="qform-btn qform-btn--cancel" onClick={() => setStep((current) => Math.max(current - 1, 0))}>
+                                    <ArrowLeft size={16} />
+                                    Trước
+                                </button>
+                            )}
+                            {step < steps.length - 1 ? (
+                                <button type="button" className="qform-btn qform-btn--save" onClick={() => canGoNext() && setStep((current) => current + 1)}>
+                                    Tiếp
+                                    <ArrowRight size={16} />
+                                </button>
+                            ) : (
+                                <button type="button" className="qform-btn qform-btn--save" onClick={() => saveQuiz(form.status)} disabled={!!savingMode || hydrating}>
+                                    <Sparkles size={16} />
+                                    {getPrimarySaveLabel(form.status)}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </footer>
             </div>
         </div>
     );

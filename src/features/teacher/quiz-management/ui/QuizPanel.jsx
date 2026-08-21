@@ -146,7 +146,7 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
             <div className="qm-panel teacher-question-bank">
             {/* ── Section heading ── */}
             <div className="teacher-heading teacher-heading--question-bank">
-                <div className="teacher-heading-text">
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Quản lý bài thi</h2>
                     <p>Tạo và quản lý bài kiểm tra, thiết lập thời gian cho các lớp học của bạn.</p>
                 </div>

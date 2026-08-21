@@ -12,6 +12,7 @@ import {
     Trophy,
     XCircle,
     Search,
+    SearchX,
     Lightbulb,
 } from 'lucide-react';
 import { reviewAttempt } from '@/features/student/quiz-attempt/api/attemptApi';
@@ -40,17 +41,34 @@ function getQuestionLabel(state) {
 const PENDING_FEEDBACK_MESSAGE = 'Bài làm đã được ghi nhận. Giảng viên đang giữ phần điểm và đáp án để rà soát, vui lòng quay lại sau.';
 
 function formatDuration(seconds = 0) {
-    const safeSeconds = Math.max(0, Number(seconds) || 0);
-    const minutes = Math.floor(safeSeconds / 60);
+    const safeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (safeSeconds < 60) return `${safeSeconds} giây`;
+
+    const hours = Math.floor(safeSeconds / 3600);
+    const minutes = Math.floor((safeSeconds % 3600) / 60);
     const remain = safeSeconds % 60;
-    return `${minutes}p ${String(remain).padStart(2, '0')}s`;
+    if (hours > 0) {
+        return `${hours} giờ${minutes ? ` ${minutes} phút` : ''}`;
+    }
+    return `${minutes} phút${remain ? ` ${remain} giây` : ''}`;
 }
 
-function formatScorePercent(value) {
+function formatScoreOutOf100(value) {
     const numeric = Number(value);
     if (!Number.isFinite(numeric)) return '-';
     const rounded = Math.round(numeric * 100) / 100;
-    return `${rounded}%`;
+    return `${rounded}/100`;
+}
+
+function formatLeaderboardDuration(user) {
+    const rawSeconds = Number(user?.time_taken_seconds);
+    if (Number.isFinite(rawSeconds)) return formatDuration(rawSeconds);
+
+    const clockMatch = String(user?.time || '').match(/^(\d+):([0-5]\d)$/);
+    if (clockMatch) {
+        return formatDuration((Number(clockMatch[1]) * 60) + Number(clockMatch[2]));
+    }
+    return user?.time || '-';
 }
 
 function buildFocusSuggestions(questions = []) {
@@ -93,7 +111,7 @@ function buildResultFeedback(score, passingScore, passed) {
         kicker: 'Kết quả bài làm',
         title: 'Cần ôn thêm trước khi làm lại',
         body: gap <= 10
-            ? `Bạn còn thiếu khoảng ${gap}% để đạt ngưỡng. Ưu tiên xem lại các câu sai rồi thử lại khi đã chắc hơn.`
+            ? `Bạn còn thiếu khoảng ${gap} điểm để đạt ngưỡng. Ưu tiên xem lại các câu sai rồi thử lại khi đã chắc hơn.`
             : 'Kết quả đang dưới ngưỡng đạt. Hãy bắt đầu từ các câu sai nhiều điểm mất nhất trước khi làm lại.',
     };
 }
@@ -149,12 +167,10 @@ export default function ResultPage() {
             return matchesFilter && matchesSearch;
         });
     }, [activeFilter, reviewData?.questions, search]);
+    const hasQuestionFilter = activeFilter !== 'all' || Boolean(search.trim());
+    const activeFilterLabel = filters.find((filter) => filter.id === activeFilter)?.label || 'Tất cả';
 
-    const goBack = () => {
-        if (window.history.length > 1) {
-            navigate(-1);
-            return;
-        }
+    const goToHistory = () => {
         navigate('/dashboard?tab=history');
     };
 
@@ -203,9 +219,9 @@ export default function ResultPage() {
             <main className="result-shell">
                 <section className="result-hero is-pending">
                     <div className="result-hero__quick-actions">
-                        <button type="button" onClick={goBack}>
+                        <button type="button" onClick={goToHistory}>
                             <ArrowLeft size={14} />
-                            Trở lại
+                            Về lịch sử làm bài
                         </button>
                     </div>
                     <div className="result-hero__copy">
@@ -245,108 +261,122 @@ export default function ResultPage() {
 
     return (
         <main className="result-bento-shell">
-            {/* VÙNG TỔNG QUAN - BENTO GRID */}
-            <section className="bento-grid">
-                
-                {/* HỘP 1: KẾT QUẢ & HÀNH ĐỘNG */}
-                <div className={`bento-card bento-card--hero ${passed ? 'is-passed' : 'is-failed'}`}>
-                    <div className="bento-hero-top">
-                        <div className="bento-radial-progress" style={{ '--progress': `${score}%` }}>
-                            <div className="bento-radial-progress__inner">
-                                <strong>{formatScorePercent(score)}</strong>
+            <div className="result-page-container">
+                {/* BẢNG TỔNG KẾT LIỀN MẠCH */}
+                <section className={`result-overview-board ${passed ? 'is-passed' : 'is-failed'}`}>
+                    <div className="result-overview-primary">
+                        <div className="result-score-dial" style={{ '--progress': `${score}%` }}>
+                            <div>
+                                <span>Điểm số</span>
+                                <strong>{formatScoreOutOf100(score)}</strong>
                             </div>
                         </div>
-                        <div className="bento-hero-text">
-                            <span className="bento-kicker">{stateData?.submittedByTimer ? 'Hết giờ' : feedback.kicker}</span>
-                            <h2>{feedback.title}</h2>
+
+                        <div className="result-overview-copy">
+                            <span className="result-overview-kicker">
+                                {stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : feedback.kicker}
+                            </span>
+                            <h1>{feedback.title}</h1>
                             <p>{feedback.body}</p>
+                        </div>
+
+                        <div className="result-overview-metrics" aria-label="Tóm tắt bài làm">
+                            <span className="is-correct"><CheckCircle2 size={15} />{correctAnswers} đúng</span>
+                            <span className="is-wrong"><XCircle size={15} />{wrong} sai</span>
+                            <span><Clock3 size={15} />Hoàn thành trong {formatDuration(timeTaken)}</span>
+                        </div>
+
+                        <div className="result-overview-actions">
+                            <Link to={`/quiz/${id}/play`} className="result-action result-action--primary">
+                                <RotateCcw size={15} /> Làm lại
+                            </Link>
+                            <button type="button" className="result-action result-action--secondary" onClick={goToHistory}>
+                                <ArrowLeft size={15} /> Lịch sử làm bài
+                            </button>
                         </div>
                     </div>
 
-                    <div className="bento-hero-metrics">
-                        <div className="bento-metric-pill"><CheckCircle2 size={16} /><span>{correctAnswers} Đúng</span></div>
-                        <div className="bento-metric-pill"><XCircle size={16} /><span>{wrong} Sai</span></div>
-                        <div className="bento-metric-pill"><Clock3 size={16} /><span>{formatDuration(timeTaken)}</span></div>
-                    </div>
-
-                    <div className="bento-hero-actions">
-                        <Link to={`/quiz/${id}/play`} className="bento-btn bento-btn--primary">
-                            <RotateCcw size={16} /> Làm lại
-                        </Link>
-                        <button type="button" className="bento-btn bento-btn--ghost" onClick={goBack}>
-                            <ArrowLeft size={16} /> Trở lại
-                        </button>
-                    </div>
-                </div>
-
-                {/* HỘP 2: KHUYẾN NGHỊ */}
-                <div className="bento-card bento-card--insights">
-                    <div className="bento-card-header">
-                        <Sparkles size={18} />
-                        <h3>Khuyến nghị AI</h3>
-                    </div>
-                    <div className="bento-card-body">
+                    <div className="result-overview-insights">
+                        <div className="result-overview-section-title">
+                            <Sparkles size={17} />
+                            <div>
+                                <h2>Khuyến nghị AI</h2>
+                                <span>Ưu tiên ôn tập</span>
+                            </div>
+                        </div>
                         {loadingReview ? (
-                            <div className="bento-empty">Đang phân tích bài làm...</div>
+                            <div className="result-overview-empty">Đang phân tích bài làm...</div>
                         ) : suggestions.length === 0 ? (
-                            <div className="bento-empty">Tuyệt vời! Bạn không có điểm yếu nào.</div>
+                            <div className="result-achievement-empty">
+                                <span aria-hidden="true"><Trophy size={22} /></span>
+                                <div>
+                                    <strong>Không có điểm yếu nổi bật</strong>
+                                    <p>Tiếp tục duy trì nhịp học hiện tại.</p>
+                                </div>
+                            </div>
                         ) : (
-                            <ul className="bento-insight-list">
+                            <ol className="result-insight-list">
                                 {suggestions.map((suggestion, idx) => (
                                     <li key={idx}><span>{idx + 1}</span><p>{suggestion}</p></li>
                                 ))}
-                            </ul>
+                            </ol>
                         )}
                     </div>
-                </div>
 
-                {/* HỘP 3: XẾP HẠNG */}
-                <div className="bento-card bento-card--leaderboard">
-                    <div className="bento-card-header">
-                        <Trophy size={18} />
-                        <h3>Bảng xếp hạng</h3>
-                    </div>
-                    <div className="bento-card-body">
+                    <div className="result-overview-ranking">
+                        <div className="result-overview-section-title">
+                            <Trophy size={17} />
+                            <div>
+                                <h2>Bảng xếp hạng</h2>
+                                <span>Kết quả tốt nhất</span>
+                            </div>
+                        </div>
                         {leaderboard.length === 0 ? (
-                            <div className="bento-empty">Chưa có dữ liệu.</div>
+                            <div className="result-overview-empty">Chưa có dữ liệu xếp hạng.</div>
                         ) : (
-                            <div className="bento-leaderboard-list">
-                                {leaderboard.map((user, index) => {
-                                    const rank = index + 1;
-                                    const rowScore = Number(user.score);
-                                    const isPassedScore = Number.isFinite(rowScore) && rowScore >= Number(passingScore || 0);
-                                    return (
-                                        <div key={`${user.attemptId}-${index}`} className={`bento-leaderboard-item ${user.isMe ? 'is-me' : ''}`}>
-                                            <div className={`rank rank-${rank <= 3 ? rank : 'default'}`}>#{rank}</div>
-                                            <div className="user">
-                                                <strong>{user.name}</strong>
-                                                {user.isMe && <em className="badge-me">Bạn</em>}
+                            <div className="result-ranking-table">
+                                <div className="result-ranking-head" aria-hidden="true">
+                                    <span>Học viên</span>
+                                    <span>Thời gian</span>
+                                    <span>Điểm</span>
+                                </div>
+                                <div className="result-ranking-list">
+                                    {leaderboard.map((user, index) => {
+                                        const rank = index + 1;
+                                        const rowScore = Number(user.score);
+                                        const isPassedScore = Number.isFinite(rowScore) && rowScore >= Number(passingScore || 0);
+                                        return (
+                                            <div key={`${user.attemptId}-${index}`} className={`result-ranking-row ${user.isMe ? 'is-me' : ''}`}>
+                                                <span className={`result-rank result-rank--${rank <= 3 ? rank : 'default'}`}>#{rank}</span>
+                                                <div className="result-ranking-user">
+                                                    <strong title={user.name}>{user.name}</strong>
+                                                    {user.isMe && <em>Bạn</em>}
+                                                </div>
+                                                <span className="result-ranking-time">{formatLeaderboardDuration(user)}</span>
+                                                <strong className={isPassedScore ? 'is-passed' : 'is-failed'}>
+                                                    {formatScoreOutOf100(user.score)}
+                                                </strong>
                                             </div>
-                                            <div className="time">{user.time || '-'}</div>
-                                            <div className={`score ${isPassedScore ? 'score-passed' : 'score-failed'}`}>
-                                                {formatScorePercent(user.score)}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })}
+                                </div>
                             </div>
                         )}
                     </div>
-                </div>
-            </section>
+                </section>
 
-            {/* ĐÁNH GIÁ CỘNG ĐỒNG */}
-            {communityFeedback?.available && (
-                <CommunityReviewsSection
-                    quizId={id}
-                    communityFeedback={communityFeedback}
-                    setCommunityFeedback={setCommunityFeedback}
-                />
-            )}
+                {/* ĐÁNH GIÁ CỘNG ĐỒNG */}
+                {communityFeedback?.available && (
+                    <CommunityReviewsSection
+                        quizId={id}
+                        communityFeedback={communityFeedback}
+                        setCommunityFeedback={setCommunityFeedback}
+                    />
+                )}
 
-            {/* VÙNG CHI TIẾT - CÂU HỎI */}
-            <section className="bento-questions-section">
-                <div className="bento-questions-container">
+                {/* VÙNG CHI TIẾT - CÂU HỎI */}
+                <section className="bento-questions-section">
+                    <div className="bento-questions-container">
                     <div className="review-toolbar">
                         <div className="review-filter-tabs">
                             {filters.map((filter) => (
@@ -368,7 +398,29 @@ export default function ResultPage() {
 
                     <div className="review-question-list">
                         {visibleQuestions.length === 0 ? (
-                            <div className="panel-empty">Không có câu hỏi phù hợp bộ lọc.</div>
+                            <div className="result-filter-empty" role="status">
+                                <span className="result-filter-empty__icon" aria-hidden="true">
+                                    <SearchX size={25} />
+                                </span>
+                                <strong>{hasQuestionFilter ? 'Không tìm thấy câu hỏi' : 'Chưa có dữ liệu câu hỏi'}</strong>
+                                <p>
+                                    {hasQuestionFilter
+                                        ? `Không có câu hỏi phù hợp với bộ lọc “${activeFilterLabel}”${search.trim() ? ` và từ khóa “${search.trim()}”` : ''}.`
+                                        : 'Bài làm này chưa có dữ liệu câu hỏi để hiển thị.'}
+                                </p>
+                                {hasQuestionFilter && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setActiveFilter('all');
+                                            setSearch('');
+                                        }}
+                                    >
+                                        <RotateCcw size={14} />
+                                        Xóa bộ lọc
+                                    </button>
+                                )}
+                            </div>
                         ) : visibleQuestions.map((question) => {
                             const state = getQuestionState(question);
                             const qIndex = (reviewData?.questions || []).indexOf(question);
@@ -412,8 +464,9 @@ export default function ResultPage() {
                             );
                         })}
                     </div>
-                </div>
-            </section>
+                    </div>
+                </section>
+            </div>
         </main>
     );
 }

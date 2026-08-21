@@ -14,6 +14,7 @@ export const PAYMENT_STATUS = {
     success: { label: 'Thành công', className: 'admin-badge--active' },
     pending: { label: 'Chờ xử lý', className: 'admin-badge--pending' },
     failed: { label: 'Thất bại', className: 'admin-badge--rejected' },
+    expired: { label: 'Hết hạn', className: 'admin-badge--inactive' },
     cancelled: { label: 'Đã hủy', className: 'admin-badge--inactive' },
 };
 

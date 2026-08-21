@@ -82,3 +82,72 @@ test('Báo cáo thống kê có bộ lọc, xu hướng, biểu đồ và phân 
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes('period=7d'))).toBe(true);
     });
 });
+
+test('Chi tiết báo cáo phân biệt trạng thái với hành động và đưa bảng học viên về toàn chiều rộng', async () => {
+    seedAuth('teacher');
+    const user = userEvent.setup();
+    const detailReportResponse = {
+        ...reportResponse,
+        data: reportResponse.data.map((quiz) => (
+            quiz.id === 1 ? { ...quiz, results_released: 1 } : quiz
+        )),
+    };
+    const { container } = renderWithProviders(
+        <ReportPanel initialQuizId="1" />,
+        {
+            route: '/teacher/dashboard?tab=reports',
+            routes: [
+                { url: '/api/teacher/reports?', body: detailReportResponse },
+                {
+                    url: '/api/teacher/reports/1/attempts',
+                    body: {
+                        data: [{
+                            id: 101,
+                            name: 'Nguyễn Minh Anh',
+                            email: 'minh.anh.long.email@example.com',
+                            score: 75,
+                            time_taken_seconds: 320,
+                            result: 'passed',
+                            violation_level: 'none',
+                            submitted_at: '2026-08-11T08:00:00.000Z',
+                        }],
+                        versions: [{ version: 1, label: 'Phiên bản 1', attemptCount: 1 }],
+                        pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+                    },
+                },
+                {
+                    url: '/api/teacher/reports/1/question-stats',
+                    body: {
+                        data: [{
+                            id: 201,
+                            content: 'Đâu là đặc điểm quan trọng của lập trình hướng đối tượng?',
+                            wrong_count: 2,
+                            answered_count: 3,
+                            wrong_rate: 67,
+                        }],
+                    },
+                },
+                {
+                    url: '/api/teacher/reports/1/security',
+                    body: { summary: {}, attempts: [] },
+                },
+            ],
+        }
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Chi tiết bài thi: Kiểm tra Java căn bản' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quay lại danh sách báo cáo' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đã trả điểm' })).not.toBeInTheDocument();
+    expect(screen.getByText('Đã trả điểm')).toHaveClass('teacher-release-status--released');
+    expect(await screen.findByRole('heading', { name: 'Danh sách học viên' })).toBeInTheDocument();
+    expect(screen.getByText('minh.anh.long.email@example.com')).toBeInTheDocument();
+    expect(screen.getByText('75.00/100')).toHaveClass('teacher-attempts-table__score');
+    expect(container.querySelector('.teacher-report-results-analytics')).toBeInTheDocument();
+    expect(container.querySelector('.teacher-report-stat-bar')).toBeInTheDocument();
+    expect(container.querySelector('.teacher-results-table-panel')).toBeInTheDocument();
+    expect(container.querySelector('.teacher-wrong-progress i')).toHaveStyle({ width: '67%' });
+
+    await user.click(screen.getByRole('button', { name: /Chống gian lận/i }));
+    expect(await screen.findByText('Tổng phiên')).toBeInTheDocument();
+    expect(container.querySelector('.teacher-report-stat-bar')).not.toBeInTheDocument();
+});

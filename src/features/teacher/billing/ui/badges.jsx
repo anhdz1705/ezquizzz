@@ -1,7 +1,7 @@
 import { PAYMENT_STATUS_META, CREDIT_TYPE_META } from '../lib/billingMeta';
 
 export function BillingStatusBadge({ status }) {
-    const meta = PAYMENT_STATUS_META[status] || { label: status || 'Không rõ', className: 'cancelled' };
+    const meta = PAYMENT_STATUS_META[status?.toLowerCase()] || { label: status || 'Không rõ', className: 'cancelled' };
     return <span className={`billing-status billing-status--${meta.className}`}>{meta.label}</span>;
 }
 

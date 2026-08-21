@@ -73,7 +73,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
             activeTab={activeTab}
             onTabChange={handleTabChange}
             pendingBadge={pendingCommunityContributions}
-            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'community' && (
+            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'community' && activeTab !== 'users' && activeTab !== 'categories' && activeTab !== 'audit' && activeTab !== 'security' && (
                         <div className="admin-topbar__actions">
                             <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
                                 <RefreshCw size={15} />
@@ -94,7 +94,12 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
                     {activeTab === 'community' && <CommunityContributionsPanel onChanged={loadDashboard} />}
                     {activeTab === 'payments' && <PaymentsPanel />}
-                    {activeTab === 'audit' && <AuditLogPanel />}
+                    {activeTab === 'audit' && (
+                        <AuditLogPanel
+                            onRefreshDashboard={loadDashboard}
+                            dashboardLoading={dashboardLoading}
+                        />
+                    )}
                     {activeTab === 'security' && <SecurityPanel />}
         </AdminDashboardShell>
     );

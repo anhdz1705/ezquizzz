@@ -93,8 +93,8 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                 </aside>
 
                 <div className="admin-main">
-                    {activeTab !== 'overview' && (
-                        <div className="admin-topbar">
+                    {activeTab !== 'overview' && activeTab !== 'categories' && (
+                        <div className={`admin-topbar${['users', 'community', 'payments', 'audit', 'security'].includes(activeTab) ? ' admin-topbar--compact' : ''}`}>
                             <div>
                                 <h2>{currentTab.label}</h2>
                                 <p>
@@ -102,6 +102,8 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                                     {activeTab === 'categories' && 'Thêm, sửa, ẩn hoặc xóa danh mục hệ thống.'}
                                     {activeTab === 'community' && 'Kiểm tra nội dung trước khi công khai quiz miễn phí cho cộng đồng.'}
                                     {activeTab === 'payments' && 'Theo dõi doanh thu, trạng thái giao dịch và callback từ cổng thanh toán.'}
+                                    {activeTab === 'audit' && 'Theo dõi hoạt động quản trị và các thay đổi quan trọng trong hệ thống.'}
+                                    {activeTab === 'security' && 'Bảo vệ tài khoản quản trị và kiểm soát các phiên đăng nhập đang hoạt động.'}
                                 </p>
                             </div>
                             {topbarActions}

@@ -3,9 +3,11 @@ import { toast } from 'react-toastify';
 import {
     Activity,
     AlertTriangle,
+    ArrowLeft,
     ArrowRight,
     BarChart3,
     CalendarDays,
+    CheckCircle2,
     FlaskConical,
     Loader2,
     Search,
@@ -34,6 +36,7 @@ import SecurityReportSection from './SecurityReportSection';
 import SecurityEventsModal from './SecurityEventsModal';
 import ExamRoomMonitor from './ExamRoomMonitor';
 import ItemAnalysisSection from './ItemAnalysisSection';
+import { formatScoreOutOf100 } from '../lib/scoreFormat';
 
 const toInputDate = (date) => {
     const year = date.getFullYear();
@@ -346,43 +349,39 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
             || selectedQuiz.results_released === '1';
 
         return (
-            <div>
-                <div className="teacher-heading">
-                    <div className="teacher-heading-text">
-                        <h2>Chi tiết bài thi: {selectedQuiz.title}</h2>
-                        <p>Xem danh sách kết quả học viên đã thi.</p>
-                    </div>
-                    <div className="teacher-heading-actions">
+            <div className="teacher-report-detail-page">
+                <div className="teacher-heading teacher-report-detail-heading">
+                    <div className="teacher-report-detail-heading__main">
                         <button
                             type="button"
-                            className={`teacher-release-button ${resultsReleased ? 'is-released' : ''}`}
-                            onClick={releaseSelectedResults}
-                            disabled={releasingResults || resultsReleased || totalAttemptsForQuiz === 0}
+                            onClick={() => setSelectedQuiz(null)}
+                            className="teacher-report-detail-back"
+                            aria-label="Quay lại danh sách báo cáo"
+                            title="Quay lại"
                         >
-                            {releasingResults ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
-                            {resultsReleased ? 'Đã trả điểm' : totalAttemptsForQuiz === 0 ? 'Chưa có lượt nộp' : 'Trả điểm & đáp án'}
+                            <ArrowLeft size={19} aria-hidden="true" />
                         </button>
-                        <button type="button" onClick={() => setSelectedQuiz(null)} className="teacher-report-back-button">
-                            ← Quay lại
-                        </button>
-                    </div>
-                </div>
-
-                <div className="teacher-insight-grid">
-                    <div className="teacher-insight-card">
-                        <Users size={22} />
-                        <span>Học viên làm bài</span>
-                        <strong>{studentCount}</strong>
-                    </div>
-                    <div className="teacher-insight-card">
-                        <BarChart3 size={22} />
-                        <span>Điểm trung bình</span>
-                        <strong>{averageScore}/100</strong>
-                    </div>
-                    <div className="teacher-insight-card">
-                        <Target size={22} />
-                        <span>Tỷ lệ đạt</span>
-                        <strong>{passRate}%</strong>
+                        <h2 title={selectedQuiz.title}>
+                            <span>Chi tiết bài thi:</span> {selectedQuiz.title}
+                        </h2>
+                        {resultsReleased ? (
+                            <span className="teacher-release-status teacher-release-status--released">
+                                <CheckCircle2 size={11} aria-hidden="true" />
+                                Đã trả điểm
+                            </span>
+                        ) : totalAttemptsForQuiz === 0 ? (
+                            <span className="teacher-release-status">Chưa có lượt nộp</span>
+                        ) : (
+                            <button
+                                type="button"
+                                className="teacher-release-button"
+                                onClick={releaseSelectedResults}
+                                disabled={releasingResults}
+                            >
+                                {releasingResults ? <Loader2 size={15} className="teacher-spin" /> : <Sparkles size={15} />}
+                                Trả điểm & đáp án
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -405,22 +404,80 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                 </div>
 
                 {reportView === 'results' ? (
-                    <div className="teacher-report-detail">
-                        {attemptVersions.length > 0 && (
-                            <div className="teacher-panel" style={{ marginBottom: 16 }}>
+                    <div className="teacher-report-results-layout">
+                        <div className="teacher-report-stat-bar" aria-label="Tổng quan kết quả bài thi">
+                            <div>
+                                <strong>{studentCount}</strong>
+                                <span>Học viên làm bài</span>
+                            </div>
+                            <div>
+                                <strong>{averageScore}/100</strong>
+                                <span>Điểm trung bình</span>
+                            </div>
+                            <div>
+                                <strong>{passRate}%</strong>
+                                <span>Tỷ lệ đạt</span>
+                            </div>
+                        </div>
+
+                        <div className="teacher-report-results-analytics">
+                            <section className="teacher-panel teacher-version-insights">
                                 <div className="teacher-panel__head">
                                     <h3>Lượt làm theo phiên bản đề</h3>
                                 </div>
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                                    {attemptVersions.map((version) => (
-                                        <span className="teacher-quiz-chip is-private" key={version.version}>
-                                            {version.label} — {version.attemptCount} lượt
-                                        </span>
-                                    ))}
+                                {attemptVersions.length > 0 ? (
+                                    <div className="teacher-version-list">
+                                        {attemptVersions.map((version) => (
+                                            <span className="teacher-quiz-chip is-private" key={version.version}>
+                                                {version.label} — {version.attemptCount} lượt
+                                            </span>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="teacher-report-compact-empty">Chưa có dữ liệu phiên bản đề.</div>
+                                )}
+                            </section>
+
+                            <section className="teacher-panel teacher-question-insights">
+                                <div className="teacher-panel__head">
+                                    <h3>Câu sai nhiều nhất</h3>
                                 </div>
+                                {loadingQuestionStats ? (
+                                    <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
+                                ) : questionStats.length === 0 ? (
+                                    <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
+                                ) : (
+                                    <div className="teacher-wrong-list">
+                                        {questionStats.map((question, index) => {
+                                            const wrongRate = Math.min(100, Math.max(0, Number(question.wrong_rate) || 0));
+                                            return (
+                                                <div className="teacher-wrong-item" key={question.id}>
+                                                    <span>{index + 1}</span>
+                                                    <div className="teacher-wrong-item__copy">
+                                                        <strong title={question.content}>{question.content}</strong>
+                                                        <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
+                                                        <div className="teacher-wrong-progress" aria-label={`Tỷ lệ trả lời sai ${wrongRate}%`}>
+                                                            <i style={{ width: `${wrongRate}%` }} />
+                                                        </div>
+                                                    </div>
+                                                    <b>{wrongRate}%</b>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </section>
+                        </div>
+
+                        <section className="teacher-panel teacher-results-table-panel">
+                            <div className="teacher-panel__head teacher-results-table-panel__head">
+                                <div>
+                                    <h3>Danh sách học viên</h3>
+                                    <p>Kết quả, thời gian làm bài và mức vi phạm của từng lượt nộp.</p>
+                                </div>
+                                <span>{attemptPagination.total || attempts.length} lượt</span>
                             </div>
-                        )}
-                        <div className="qbank-table-container teacher-attempts-table-wrap">
+                            <div className="teacher-attempts-table-wrap">
                             {loadingAttempts ? (
                                 <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
                             ) : (
@@ -429,8 +486,8 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                         <tr>
                                             <th>Học viên</th>
                                             <th>Email</th>
-                                            <th>Điểm số</th>
-                                            <th>Thời gian</th>
+                                            <th className="teacher-attempts-table__numeric">Điểm số</th>
+                                            <th className="teacher-attempts-table__numeric">Thời gian</th>
                                             <th>Kết quả</th>
                                             <th>Vi phạm</th>
                                             <th className="teacher-attempts-table__submitted">Nộp bài lúc</th>
@@ -441,8 +498,12 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                             <tr key={a.id}>
                                                 <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
                                                 <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
-                                                <td style={{ fontWeight: 'bold', color: '#0f172a' }}>{a.score}%</td>
-                                                <td style={{ fontSize: 13, color: '#64748b' }}>{Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s</td>
+                                                <td className="teacher-attempts-table__numeric teacher-attempts-table__score">
+                                                    {formatScoreOutOf100(a.score)}
+                                                </td>
+                                                <td className="teacher-attempts-table__numeric teacher-attempts-table__duration">
+                                                    {Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s
+                                                </td>
                                                 <td>
                                                     <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
                                                         {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
@@ -478,31 +539,8 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                     </div>
                                 </div>
                             )}
-                        </div>
-
-                        <div className="teacher-panel teacher-question-insights">
-                            <div className="teacher-panel__head">
-                                <h3>Câu sai nhiều nhất</h3>
                             </div>
-                            {loadingQuestionStats ? (
-                                <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
-                            ) : questionStats.length === 0 ? (
-                                <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
-                            ) : (
-                                <div className="teacher-wrong-list">
-                                    {questionStats.map((question, index) => (
-                                        <div key={question.id}>
-                                            <span>{index + 1}</span>
-                                            <div>
-                                                <strong>{question.content}</strong>
-                                                <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
-                                            </div>
-                                            <b>{question.wrong_rate}%</b>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        </section>
                     </div>
                 ) : reportView === 'security' ? (
                     <SecurityReportSection

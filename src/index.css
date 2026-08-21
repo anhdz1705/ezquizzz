@@ -476,12 +476,6 @@ body {
 .feat-two-factor code { word-break: break-all; color: #1d4ed8; }
 .feat-two-factor input, .feat-inline-form input, .feat-filters input, .feat-filters select { min-height: 40px; padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; }
 .feat-inline-form { display: flex; gap: 10px; }
-.feat-session-list { display: grid; gap: 10px; margin-bottom: 14px; }
-.feat-session { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 11px; }
-.feat-session strong, .feat-session small { display: block; }
-.feat-session strong span { margin-left: 8px; color: #15803d; font-size: 11px; }
-.feat-session small { margin-top: 3px; color: #64748b; }
-.feat-session button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: #dc2626; cursor: pointer; }
 .feat-empty { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 90px; color: #64748b; }
 .feat-filters { display: flex; gap: 10px; margin-bottom: 16px; }
 .feat-filters label { display: flex; align-items: center; gap: 7px; flex: 1; padding-left: 10px; border: 1px solid #cbd5e1; border-radius: 9px; }
@@ -515,6 +509,4 @@ body {
 .quiz-fill-answer input:focus { outline: 0; border-color: #315efb; box-shadow: 0 0 0 3px rgba(49,94,251,.12); }
 @media (max-width: 700px) {
     .feat-card__head, .feat-two-factor, .feat-inline-form, .feat-filters { align-items: stretch; flex-direction: column; }
-    .feat-session { grid-template-columns: auto 1fr; }
-    .feat-session button { grid-column: 2; }
 }

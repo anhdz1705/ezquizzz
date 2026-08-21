@@ -140,6 +140,7 @@ test('weighted scoring, negative marking, monitor, item analysis and smart revie
     );
     assert.equal(reviewAnswer.response.status, 200);
     assert.equal(reviewAnswer.body.correct, true);
+    assert.equal(reviewAnswer.body.explanation, 'Explanation 2');
 });
 
 test('quiz blueprint selects an isolated random set with configured points', async () => {

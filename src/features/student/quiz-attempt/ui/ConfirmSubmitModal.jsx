@@ -19,7 +19,7 @@ export default function ConfirmSubmitModal({ answered, total, flaggedCount, subm
                 {flaggedCount > 0 && (
                     <div className="quiz-confirm-warning is-flag">
                         <Flag size={16} fill="currentColor" />
-                        Có {flaggedCount} câu đang cắm cờ để xem lại.
+                        Có {flaggedCount} câu được đánh dấu phân vân để xem lại.
                     </div>
                 )}
                 <div className="quiz-confirm-actions">

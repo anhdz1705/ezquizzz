@@ -585,9 +585,16 @@
 
 .student-dashboard .student-history-head,
 .student-dashboard .student-history-row {
-    grid-template-columns: minmax(200px, 1.4fr) 82px 92px 68px 78px 92px 52px;
+    grid-template-columns: minmax(200px, 1.4fr) 82px 92px 68px 104px 92px 52px;
     gap: 8px;
-    min-width: 742px;
+    min-width: 768px;
+}
+
+.student-dashboard .student-history-duration {
+    color: #475569;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .student-dashboard .student-history-head {
@@ -821,7 +828,7 @@
 }
 
 .student-dashboard .student-session-block {
-    margin-top: 0;
+    margin-top: 18px;
 }
 
 /* Shared states */

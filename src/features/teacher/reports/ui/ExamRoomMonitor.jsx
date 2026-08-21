@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, Loader2, Radio, Users } from 'lucide-react';
+import { Activity, AlertTriangle, Hourglass, Loader2, Radio, Users } from 'lucide-react';
 import { streamExamRoomMonitor } from '../api/reportsApi';
 
 const violationLabel = {
@@ -75,7 +75,9 @@ export default function ExamRoomMonitor({ quizId }) {
                 <div className={`teacher-live-state is-${connectionState}`}>
                     {connectionState === 'connecting'
                         ? <Loader2 size={18} className="teacher-spin" />
-                        : <Radio size={18} />}
+                        : connectionState === 'live'
+                            ? <span className="teacher-live-pulse" aria-hidden="true" />
+                            : <Radio size={18} />}
                     <span>
                         {connectionState === 'live' ? 'Đang realtime' : 'Đang nối lại'}
                     </span>
@@ -88,53 +90,56 @@ export default function ExamRoomMonitor({ quizId }) {
             </div>
 
             <div className="qbank-table-container">
-                <table className="qbank-table teacher-live-table">
-                    <thead>
-                        <tr>
-                            <th>Học viên</th>
-                            <th>Tiến độ</th>
-                            <th>Rời tab</th>
-                            <th>Mức vi phạm</th>
-                            <th>Tín hiệu</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {students.map((student) => (
-                            <tr key={student.attemptId}>
-                                <td>
-                                    <strong>{student.studentName}</strong>
-                                    <small>{student.studentEmail}</small>
-                                </td>
-                                <td>
-                                    <div className="teacher-live-progress">
-                                        <span>
-                                            {student.answeredCount}/{student.totalQuestions} câu
-                                        </span>
-                                        <div>
-                                            <i style={{ width: `${student.progress}%` }} />
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>{student.tabSwitchCount}</td>
-                                <td>
-                                    <span className={`teacher-live-violation is-${student.violationLevel}`}>
-                                        {violationLabel[student.violationLevel] || student.violationLevel}
-                                    </span>
-                                </td>
-                                <td className={student.heartbeatGapSeconds > 30 ? 'is-signal-lost' : ''}>
-                                    {heartbeatLabel(student.heartbeatGapSeconds)}
-                                </td>
-                            </tr>
-                        ))}
-                        {snapshot && students.length === 0 && (
+                {snapshot && students.length === 0 ? (
+                    <div className="teacher-live-empty-state">
+                        <span className="teacher-live-empty-state__icon" aria-hidden="true">
+                            <Hourglass size={26} />
+                        </span>
+                        <strong>Đang chờ học viên tham gia...</strong>
+                        <p>Danh sách và tiến độ làm bài sẽ tự động xuất hiện tại đây.</p>
+                    </div>
+                ) : (
+                    <table className="qbank-table teacher-live-table">
+                        <thead>
                             <tr>
-                                <td colSpan="5" className="teacher-live-empty">
-                                    Hiện chưa có học viên đang làm bài.
-                                </td>
+                                <th>Học viên</th>
+                                <th>Tiến độ</th>
+                                <th>Rời tab</th>
+                                <th>Mức vi phạm</th>
+                                <th>Tín hiệu</th>
                             </tr>
-                        )}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {students.map((student) => (
+                                <tr key={student.attemptId}>
+                                    <td>
+                                        <strong>{student.studentName}</strong>
+                                        <small>{student.studentEmail}</small>
+                                    </td>
+                                    <td>
+                                        <div className="teacher-live-progress">
+                                            <span>
+                                                {student.answeredCount}/{student.totalQuestions} câu
+                                            </span>
+                                            <div>
+                                                <i style={{ width: `${student.progress}%` }} />
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>{student.tabSwitchCount}</td>
+                                    <td>
+                                        <span className={`teacher-live-violation is-${student.violationLevel}`}>
+                                            {violationLabel[student.violationLevel] || student.violationLevel}
+                                        </span>
+                                    </td>
+                                    <td className={student.heartbeatGapSeconds > 30 ? 'is-signal-lost' : ''}>
+                                        {heartbeatLabel(student.heartbeatGapSeconds)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
                 {!snapshot && (
                     <div className="teacher-live-loading">
                         <Loader2 size={22} className="teacher-spin" />

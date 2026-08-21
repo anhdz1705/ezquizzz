@@ -15,9 +15,16 @@
         grid-template-columns: 1fr;
     }
 
-    .admin-community-stats,
     .admin-community-summary {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-payments-filter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .admin-payments-filter-grid .admin-toolbar__actions {
+        grid-column: 1 / -1;
     }
 }
 
@@ -56,10 +63,14 @@
         max-width: none;
     }
 
-    .admin-toolbar--payments .admin-search,
-    .admin-toolbar--payments .admin-select,
-    .admin-toolbar--payments .admin-date-input {
-        width: auto;
+    .admin-payments-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-users-toolbar {
+        grid-template-columns: 1fr;
+        align-items: stretch;
+        gap: 10px;
     }
 
     .admin-community-options {
@@ -87,15 +98,22 @@
         width: 100%;
     }
 
+    .admin-users-toolbar__controls {
+        grid-template-columns: 1fr;
+    }
+
     .admin-topbar__actions .admin-btn,
     .admin-toolbar__filters .admin-select,
     .admin-toolbar__filters .admin-btn {
         width: 100%;
     }
 
-    .admin-community-stats,
     .admin-community-summary {
         grid-template-columns: 1fr;
+    }
+
+    .admin-community-filters {
+        width: 100%;
     }
 
     .admin-community-detail-modal {
@@ -119,20 +137,16 @@
         flex: 1 1 130px;
     }
 
-    .admin-toolbar--payments .admin-search {
-        width: 240px;
+    .admin-payments-filter-grid {
+        grid-template-columns: 1fr;
     }
 
-    .admin-toolbar--payments .admin-toolbar__filters .admin-select {
-        width: 138px;
+    .admin-payments-filter-grid .admin-toolbar__actions {
+        width: 100%;
     }
 
-    .admin-toolbar--payments .admin-date-input {
-        width: 128px;
-    }
-
-    .admin-toolbar--payments .admin-btn {
-        width: auto;
+    .admin-payments-filter-grid .admin-toolbar__actions .admin-btn {
+        flex: 1 1 0;
     }
 }
 

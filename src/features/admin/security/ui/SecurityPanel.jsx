@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyRound, Loader2, ShieldCheck } from 'lucide-react';
+import { Loader2, QrCode, ShieldCheck } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
 import SessionManager from '@/features/auth-session/ui/SessionManager';
@@ -65,20 +65,20 @@ export default function SecurityPanel() {
     };
 
     return (
-        <div className="feat-stack">
-            <section className="feat-card">
+        <div className="feat-stack admin-security-panel">
+            <section className="feat-card admin-security-two-factor">
                 <div className="feat-card__head">
                     <div>
                         <h2><ShieldCheck size={22} /> Xác thực hai lớp cho Admin</h2>
                         <p>TOTP bảo vệ tài khoản có quyền toàn hệ thống.</p>
                     </div>
-                    <span className={`feat-status ${enabled ? 'is-on' : ''}`}>
+                    <span className={`feat-status ${loading ? 'is-loading' : enabled ? 'is-on' : 'is-off'}`}>
                         {loading ? 'Đang kiểm tra' : enabled ? 'Đang bật' : 'Chưa bật'}
                     </span>
                 </div>
                 {!enabled && !setup && (
-                    <button type="button" className="feat-button" onClick={beginSetup} disabled={busy || loading}>
-                        {busy ? <Loader2 size={16} className="teacher-spin" /> : <KeyRound size={16} />}
+                    <button type="button" className="feat-button admin-security-two-factor__setup" onClick={beginSetup} disabled={busy || loading}>
+                        {busy ? <Loader2 size={16} className="teacher-spin" /> : <QrCode size={16} />}
                         Thiết lập ứng dụng TOTP
                     </button>
                 )}

@@ -129,6 +129,7 @@ test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
 
 test('trang kết quả tự khôi phục từ attemptId trong URL khi reload', async () => {
     seedAuth('student');
+    const user = userEvent.setup();
     const { fetchMock } = renderWithProviders(<AppRoutes />, {
         route: '/quiz/7/result/101',
         routes: [
@@ -149,16 +150,70 @@ test('trang kết quả tự khôi phục từ attemptId trong URL khi reload', 
                         canReviewAnswers: true,
                     },
                     questions: [],
+                    leaderboard: [
+                        {
+                            attemptId: 101,
+                            name: 'Học viên A',
+                            score: 82,
+                            time_taken_seconds: 35,
+                            isMe: true,
+                        },
+                        {
+                            attemptId: 102,
+                            name: 'Học viên B',
+                            score: 75,
+                            time_taken_seconds: 900,
+                            isMe: false,
+                        },
+                    ],
+                },
+            },
+        ],
+    });
+
+    expect((await screen.findAllByText('82/100')).length).toBeGreaterThan(0);
+    expect(screen.getByText('35 giây')).toBeInTheDocument();
+    expect(screen.getByText('15 phút')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Câu sai' }));
+    expect(screen.getByText('Không tìm thấy câu hỏi')).toBeInTheDocument();
+    expect(screen.getByText(/bộ lọc “Câu sai”/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
+    expect(screen.getByText('Chưa có dữ liệu câu hỏi')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => (
+        String(url).includes('/api/student-dashboard/quiz/review/101')
+    ))).toBe(true);
+});
+
+test('URL review cũ chuyển sang trang kết quả của đúng lượt làm', async () => {
+    seedAuth('student');
+    renderWithProviders(<AppRoutes />, {
+        route: { pathname: '/quiz/3/review', state: { attemptId: 9 } },
+        routes: [
+            ...DEFAULT_API_ROUTES,
+            {
+                url: '/api/student-dashboard/quiz/review/9',
+                body: {
+                    success: true,
+                    canReviewAnswers: true,
+                    attempt: {
+                        id: 9,
+                        score: 80,
+                        correctAnswers: 8,
+                        totalQuestions: 10,
+                        timeTakenSeconds: 120,
+                        result: 'passed',
+                        passingScore: 60,
+                        canReviewAnswers: true,
+                    },
+                    questions: [],
                     leaderboard: [],
                 },
             },
         ],
     });
 
-    expect(await screen.findByText('82%')).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some(([url]) => (
-        String(url).includes('/api/student-dashboard/quiz/review/101')
-    ))).toBe(true);
+    expect(await screen.findByText('80/100')).toBeInTheDocument();
+    expect(screen.getByText('Bạn đã đạt yêu cầu')).toBeInTheDocument();
 });
 
 test('timer chỉ phát cảnh báo một lần tại mốc 5 phút và 1 phút', () => {

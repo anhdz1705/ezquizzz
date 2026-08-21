@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import AppLoadingScreen from '@/shared/ui/AppLoadingScreen';
 import ErrorBoundary from '@/shared/ui/ErrorBoundary';
 import {
@@ -28,7 +28,6 @@ const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const QuizPlayPage = lazy(() => import('@/pages/student/QuizPlayPage'));
 const ResultPage = lazy(() => import('@/pages/student/ResultPage'));
-const ReviewPage = lazy(() => import('@/pages/student/ReviewPage'));
 const ProfilePage = lazy(() => import('@/pages/student/ProfilePage'));
 const JoinQuizPage = lazy(() => import('@/pages/student/JoinQuizPage'));
 const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
@@ -61,6 +60,17 @@ function StudentPage({ children }) {
       </PortalBoundary>
     </StudentRoute>
   );
+}
+
+function LegacyReviewRedirect() {
+  const { id } = useParams();
+  const location = useLocation();
+  const attemptId = location.state?.attemptId;
+  const destination = attemptId
+    ? `/quiz/${id}/result/${attemptId}`
+    : '/dashboard?tab=history';
+
+  return <Navigate to={destination} replace />;
 }
 
 function TeacherPage({ children }) {
@@ -112,7 +122,7 @@ export function AppRoutes() {
       <Route path="/quiz/:id/play" element={<StudentPage><QuizPlayPage /></StudentPage>} />
       <Route path="/quiz/:id/result/:attemptId" element={<StudentPage><ResultPage /></StudentPage>} />
       <Route path="/quiz/:id/result" element={<StudentPage><ResultPage /></StudentPage>} />
-      <Route path="/quiz/:id/review" element={<StudentPage><ReviewPage /></StudentPage>} />
+      <Route path="/quiz/:id/review" element={<StudentPage><LegacyReviewRedirect /></StudentPage>} />
       <Route path="/profile" element={<StudentPage><ProfilePage /></StudentPage>} />
 
       <Route path="/teacher/dashboard" element={<TeacherPage><TeacherDashboard /></TeacherPage>} />

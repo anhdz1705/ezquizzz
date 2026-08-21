@@ -1,9 +1,21 @@
 import { useMemo } from 'react';
-import { Copy, Eye, Loader2, Search, ShieldAlert } from 'lucide-react';
+import { Eye, Loader2, Search, ShieldAlert } from 'lucide-react';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatDuration } from '@/features/teacher/shared/lib/format';
 import ViolationBadge from './ViolationBadge';
 import SecurityMetricCard from './SecurityMetricCard';
+import { formatScoreOutOf100 } from '../lib/scoreFormat';
+
+function SecurityValue({ value, suffix = '' }) {
+    const numericValue = Number(value || 0);
+    const hasWarning = numericValue > 0;
+
+    return (
+        <span className={`teacher-security-value ${hasWarning ? 'is-alert' : 'is-zero'}`}>
+            {hasWarning ? `${numericValue}${suffix}` : '—'}
+        </span>
+    );
+}
 
 export default function SecurityReportSection({ report, loading, filter, setFilter, keyword, setKeyword, onOpenEvents }) {
     const summary = report?.summary || {};
@@ -76,14 +88,19 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                                     <strong>{attempt.studentName}</strong>
                                     <small>{attempt.studentEmail}</small>
                                 </td>
-                                <td>{attempt.score === null ? '—' : `${attempt.score}%`}</td>
+                                <td>{formatScoreOutOf100(attempt.score)}</td>
                                 <td>{formatDuration(attempt.timeSpent)}</td>
-                                <td>{attempt.tabSwitchCount}</td>
-                                <td>{attempt.copyCount}</td>
-                                <td>{attempt.rightClickCount}</td>
-                                <td>{attempt.fullscreenExits}</td>
-                                <td>{attempt.presenceGapSeconds + attempt.currentPresenceGapSeconds}s</td>
-                                <td>{attempt.concurrentSessionCount}</td>
+                                <td><SecurityValue value={attempt.tabSwitchCount} /></td>
+                                <td><SecurityValue value={attempt.copyCount} /></td>
+                                <td><SecurityValue value={attempt.rightClickCount} /></td>
+                                <td><SecurityValue value={attempt.fullscreenExits} /></td>
+                                <td>
+                                    <SecurityValue
+                                        value={Number(attempt.presenceGapSeconds || 0) + Number(attempt.currentPresenceGapSeconds || 0)}
+                                        suffix="s"
+                                    />
+                                </td>
+                                <td><SecurityValue value={attempt.concurrentSessionCount} /></td>
                                 <td><ViolationBadge level={attempt.violationLevel} /></td>
                                 <td style={{ textAlign: 'right' }}>
                                     <button type="button" className="teacher-security-link" onClick={() => onOpenEvents(attempt)}>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { BookOpenCheck, ChevronLeft, ChevronRight, Eye, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { BookOpenCheck, ChevronLeft, ChevronRight, Eye, Search, Sparkles } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatDate } from '@/features/admin/shared/lib/format';
 import { CommunityStatusBadge } from '@/features/admin/shared/ui/badges';
@@ -76,33 +76,34 @@ export default function CommunityContributionsPanel({ onChanged }) {
 
     return (
         <section className="admin-section admin-community-section">
-            <div className="admin-community-stats">
-                <button type="button" className={filters.status === 'pending' ? 'is-active' : ''} onClick={() => updateFilter('status', 'pending')}>
+            <div className="admin-community-filters" role="group" aria-label="Lọc quiz theo trạng thái">
+                <button type="button" aria-pressed={filters.status === 'pending'} className={filters.status === 'pending' ? 'is-active' : ''} onClick={() => updateFilter('status', 'pending')}>
                     <span>Chờ duyệt</span><strong>{formatNumber(stats.pending)}</strong>
                 </button>
-                <button type="button" className={filters.status === 'approved' ? 'is-active' : ''} onClick={() => updateFilter('status', 'approved')}>
+                <button type="button" aria-pressed={filters.status === 'approved'} className={filters.status === 'approved' ? 'is-active' : ''} onClick={() => updateFilter('status', 'approved')}>
                     <span>Đang công khai</span><strong>{formatNumber(stats.approved)}</strong>
                 </button>
-                <button type="button" className={filters.status === 'rejected' ? 'is-active' : ''} onClick={() => updateFilter('status', 'rejected')}>
+                <button type="button" aria-pressed={filters.status === 'rejected'} className={filters.status === 'rejected' ? 'is-active' : ''} onClick={() => updateFilter('status', 'rejected')}>
                     <span>Cần chỉnh sửa</span><strong>{formatNumber(stats.rejected)}</strong>
                 </button>
-                <button type="button" className={filters.status === 'all' ? 'is-active' : ''} onClick={() => updateFilter('status', 'all')}>
-                    <span>Tất cả lịch sử</span><strong>{formatNumber(Object.values(stats).reduce((sum, value) => sum + Number(value || 0), 0))}</strong>
+                <button type="button" aria-pressed={filters.status === 'all'} className={filters.status === 'all' ? 'is-active' : ''} onClick={() => updateFilter('status', 'all')}>
+                    <span>Tất cả</span><strong>{formatNumber(Object.values(stats).reduce((sum, value) => sum + Number(value || 0), 0))}</strong>
                 </button>
             </div>
 
-            <div className="admin-toolbar admin-toolbar--single-line">
-                <div className="admin-search">
-                    <Search size={15} />
-                    <input
-                        value={filters.search}
-                        onChange={(event) => updateFilter('search', event.target.value)}
-                        placeholder="Tìm quiz, Giảng viên hoặc email..."
-                    />
-                </div>
-                <button type="button" className="admin-btn admin-btn--secondary" onClick={loadContributions} disabled={loading}>
-                    <RefreshCw size={15} /> Làm mới
-                </button>
+            <div className="admin-toolbar admin-community-toolbar">
+                <label className="admin-filter-field admin-community-filter--search">
+                    <span>Tìm kiếm</span>
+                    <span className="admin-search">
+                        <Search size={16} />
+                        <input
+                            type="search"
+                            value={filters.search}
+                            onChange={(event) => updateFilter('search', event.target.value)}
+                            placeholder="Tìm quiz, Giảng viên hoặc email..."
+                        />
+                    </span>
+                </label>
             </div>
 
             {error ? (

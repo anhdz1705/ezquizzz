@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { Flag, ShieldAlert, X } from 'lucide-react';
+import { CircleHelp, ShieldCheck, X } from 'lucide-react';
 import {
     getQuestionTone,
-    securityLevelLabel,
+    hasQuestionAnswer,
 } from '../lib/quizPlayMeta';
+import SubmitQuizButton from './SubmitQuizButton';
 
 export function QuizNavigationPanel({
     current,
@@ -12,12 +13,11 @@ export function QuizNavigationPanel({
     flagged,
     answered,
     flaggedCount,
-    securityCounts,
-    securitySettings,
-    securityLevel,
-    securityTone,
+    monitoringEnabled,
+    submitting,
     onSelectQuestion,
     onToggleFlag,
+    onSubmit,
     showFlagAction = false,
 }) {
     return (
@@ -28,30 +28,23 @@ export function QuizNavigationPanel({
                     className={`quiz-sheet-flag ${flagged[current] ? 'is-active' : ''}`}
                     onClick={onToggleFlag}
                 >
-                    <Flag size={17} fill={flagged[current] ? 'currentColor' : 'none'} />
-                    {flagged[current] ? 'Bỏ cắm cờ câu hiện tại' : 'Cắm cờ câu hiện tại'}
+                    <CircleHelp size={17} strokeWidth={flagged[current] ? 2.5 : 2} />
+                    {flagged[current] ? 'Bỏ phân vân câu hiện tại' : 'Đánh dấu phân vân câu hiện tại'}
                 </button>
             )}
 
             <div className="quiz-side-summary">
                 <div><strong>{answered}</strong><span>Đã làm</span></div>
                 <div><strong>{questions.length - answered}</strong><span>Còn lại</span></div>
-                <div><strong>{flaggedCount}</strong><span>Cắm cờ</span></div>
+                <div><strong>{flaggedCount}</strong><span>Phân vân</span></div>
             </div>
 
-            <div className={`quiz-security-summary ${securityTone}`}>
-                <div>
-                    <ShieldAlert size={16} />
-                    <strong>Giám sát phiên thi</strong>
+            {monitoringEnabled && (
+                <div className="quiz-monitoring-badge" role="status">
+                    <ShieldCheck size={16} />
+                    <span>Giám sát phòng thi đang bật</span>
                 </div>
-                <span>Mức vi phạm: {securityLevelLabel[securityLevel] || securityLevelLabel.none}</span>
-                <span>Rời tab: {securityCounts.tabSwitches}/{securitySettings.maxTabSwitches}</span>
-                <span>Copy/shortcut: {securityCounts.copyCount}</span>
-                <span>Chuột phải: {securityCounts.rightClicks}</span>
-                {securitySettings.fullscreenMode && <span>Thoát fullscreen: {securityCounts.fullscreenExits}</span>}
-                <span>Mất tín hiệu: {securityCounts.presenceGapSeconds || 0}s</span>
-                <span>Thiết bị khác: {securityCounts.concurrentSessionCount || 0}</span>
-            </div>
+            )}
 
             <div className="quiz-nav-grid" role="navigation" aria-label="Điều hướng câu hỏi">
                 {questions.map((question, index) => (
@@ -61,10 +54,10 @@ export function QuizNavigationPanel({
                         className={getQuestionTone(index, current, answers, flagged)}
                         onClick={() => onSelectQuestion(index)}
                         aria-current={index === current ? 'step' : undefined}
-                        aria-label={`Câu ${index + 1}${answers[index] ? ', đã trả lời' : ''}${flagged[index] ? ', đã cắm cờ' : ''}`}
+                        aria-label={`Câu ${index + 1}${hasQuestionAnswer(answers[index]) ? ', đã trả lời' : ', chưa trả lời'}${flagged[index] ? ', đã đánh dấu phân vân' : ''}`}
                     >
                         {index + 1}
-                        {flagged[index] && <Flag size={10} fill="currentColor" />}
+                        {flagged[index] && <span className="quiz-nav-flag-corner" aria-hidden="true" />}
                     </button>
                 ))}
             </div>
@@ -72,8 +65,15 @@ export function QuizNavigationPanel({
             <div className="quiz-legend" aria-hidden="true">
                 <span><i className="is-current" />Đang làm</span>
                 <span><i className="is-answered" />Đã trả lời</span>
-                <span><i className="is-flagged" />Cắm cờ</span>
+                <span><i className="is-unanswered" />Chưa trả lời</span>
+                <span><i className="is-flagged" />Phân vân</span>
             </div>
+
+            <SubmitQuizButton
+                className="quiz-side-submit"
+                onClick={onSubmit}
+                disabled={submitting}
+            />
         </>
     );
 }
@@ -107,7 +107,7 @@ export default function QuizNavigationSheet({ open, onClose, ...panelProps }) {
                 <header>
                     <div>
                         <span>Tổng quan bài làm</span>
-                        <h2 id="quiz-navigation-sheet-title">Câu hỏi & giám sát</h2>
+                        <h2 id="quiz-navigation-sheet-title">Câu hỏi & tiến độ</h2>
                     </div>
                     <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Đóng tổng quan">
                         <X size={20} />

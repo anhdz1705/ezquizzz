@@ -64,13 +64,21 @@
         grid-template-columns: 1fr;
     }
 
-    .billing-overview,
-    .billing-period {
+    .billing-overview {
         grid-template-columns: 1fr;
     }
 
-    .billing-summary-grid {
+    .billing-summary-grid,
+    .billing-payment-summary-card__body {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .billing-payment-summary-card__body>div+div {
+        border-left: none;
+    }
+
+    .billing-payment-summary-card__body>div:nth-child(n+3) {
+        border-top: 1px solid #f1f5f9;
     }
 
     .teacher-community-guidelines {
@@ -438,14 +446,10 @@
         grid-template-columns: 1fr;
     }
 
-    .billing-credit-row {
-        align-items: flex-start;
-        flex-direction: column;
-    }
 
-    .billing-credit-row>div:last-child {
-        width: 100%;
-        text-align: left;
+
+    .billing-credit-list-wrap {
+        max-width: 100%;
     }
 
     .twizard-inline-create button {

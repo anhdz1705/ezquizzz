@@ -11,6 +11,7 @@ export const PAYMENT_STATUS_META = {
     success: { label: 'Thành công', className: 'success' },
     pending: { label: 'Chờ xử lý', className: 'pending' },
     failed: { label: 'Thất bại', className: 'failed' },
+    expired: { label: 'Hết hạn', className: 'cancelled' },
     cancelled: { label: 'Đã hủy', className: 'cancelled' },
 };
 

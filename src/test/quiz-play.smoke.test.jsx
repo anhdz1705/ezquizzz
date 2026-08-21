@@ -1,9 +1,11 @@
 import { StrictMode } from 'react';
-import { test, expect } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { test, expect, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'react-toastify';
 import { AppRoutes } from '../App';
 import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
+import { QuizNavigationPanel } from '@/features/student/quiz-attempt/ui/QuizNavigationSheet';
 
 const START_QUIZ_RESPONSE = {
     attemptId: 101,
@@ -48,12 +50,32 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
     // Câu hỏi đầu tiên hiển thị đúng chuỗi tiếng Việt có dấu.
     expect(await screen.findByText('Thủ đô của Việt Nam là thành phố nào?')).toBeInTheDocument();
     expect(screen.getByText('Hà Nội')).toBeInTheDocument();
+    expect(screen.queryByText(/% hoàn thành/)).not.toBeInTheDocument();
+    expect(document.querySelector('.quiz-progress-strip')).not.toBeInTheDocument();
+
+    const warningToastSpy = vi.spyOn(toast, 'warning');
+    window.dispatchEvent(new Event('blur'));
+    await waitFor(() => {
+        expect(warningToastSpy).toHaveBeenCalledWith(
+            'Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.',
+            expect.objectContaining({
+                autoClose: 10000,
+                closeOnClick: false,
+                pauseOnHover: true,
+                position: 'top-right',
+            })
+        );
+    });
+    expect(screen.queryByText('Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.')).not.toBeInTheDocument();
+    warningToastSpy.mockRestore();
 
     // Chọn đáp án — nút chuyển trạng thái selected.
     const user = userEvent.setup();
     const option = screen.getByText('Hà Nội').closest('button');
     await user.click(option);
     expect(option).toHaveClass('is-selected');
+    expect(option).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Câu 1, đã trả lời' })).toHaveClass('is-current', 'is-answered');
     await waitFor(() => {
         const saveCalls = fetchMock.mock.calls.filter(([url]) => (
             String(url).includes('/api/student-dashboard/quiz/save-answer')
@@ -67,14 +89,51 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
     expect(nextQuestion).toBeInTheDocument();
     expect(nextQuestion).toHaveFocus();
 
-    // Câu cuối hiển thị nút nộp bài.
-    expect(screen.getByRole('button', { name: /Nộp bài/ })).toBeInTheDocument();
+    // Câu cuối không lặp nút nộp ở footer; desktop chỉ giữ nút trong sidebar.
+    const submitButtons = screen.getAllByRole('button', { name: 'Nộp bài' });
+    expect(within(document.querySelector('.quiz-actions')).queryByRole('button', { name: 'Nộp bài' })).not.toBeInTheDocument();
+    expect(within(document.querySelector('.quiz-side-card')).getByRole('button', { name: 'Nộp bài' })).toBeInTheDocument();
+    submitButtons.forEach((button) => expect(button).toHaveClass('quiz-submit-button'));
 
     // Tổng quan mobile vẫn truy cập được bằng nút điều hướng nhanh.
-    await user.click(screen.getByRole('button', { name: /Mở tổng quan câu hỏi và giám sát/ }));
-    const mobileOverview = screen.getByRole('dialog', { name: /Câu hỏi & giám sát/ });
+    await user.click(screen.getByRole('button', { name: /Mở tổng quan câu hỏi và tiến độ/ }));
+    const mobileOverview = screen.getByRole('dialog', { name: /Câu hỏi & tiến độ/ });
     expect(mobileOverview).toBeInTheDocument();
-    expect(within(mobileOverview).getByRole('button', { name: /Cắm cờ câu hiện tại/ })).toBeInTheDocument();
+    expect(within(mobileOverview).getByRole('button', { name: /Đánh dấu phân vân câu hiện tại/ })).toBeInTheDocument();
+});
+
+test('QuizNavigationPanel giấu chỉ số giám sát và kết hợp đúng trạng thái câu hỏi', async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+        <QuizNavigationPanel
+            current={0}
+            questions={[{ id: 1 }, { id: 2 }, { id: 3 }]}
+            answers={{ 0: 11, 1: [], 2: '' }}
+            flagged={{ 0: true }}
+            answered={1}
+            flaggedCount={1}
+            monitoringEnabled
+            submitting={false}
+            onSelectQuestion={vi.fn()}
+            onToggleFlag={vi.fn()}
+            onSubmit={onSubmit}
+        />
+    );
+
+    expect(screen.getByText('Giám sát phòng thi đang bật')).toBeInTheDocument();
+    expect(screen.queryByText(/Rời tab:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Copy\/shortcut:/)).not.toBeInTheDocument();
+
+    const activeQuestion = screen.getByRole('button', {
+        name: 'Câu 1, đã trả lời, đã đánh dấu phân vân',
+    });
+    expect(activeQuestion).toHaveClass('is-current', 'is-answered', 'is-flagged');
+    expect(screen.getByRole('button', { name: 'Câu 2, chưa trả lời' })).not.toHaveClass('is-answered');
+
+    await user.click(screen.getByRole('button', { name: 'Nộp bài' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
 });
 
 test('QuizPlayPage chỉ gửi một request bắt đầu khi React StrictMode chạy lại effect', async () => {

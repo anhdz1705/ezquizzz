@@ -42,6 +42,7 @@ exports.getMyQuizzes = async (req, res, next) => {
                     q.access_type AS accessType, q.quiz_type AS quizType,
                     u.name AS teacherName,
                     qs.show_result_after, qs.show_explanation, qs.close_at,
+                    qs.anti_cheat_enabled, qs.fullscreen_mode,
                     (SELECT qa.id
                      FROM quiz_attempts qa
                      WHERE qa.quiz_id = q.id AND qa.user_id = ?
@@ -119,6 +120,8 @@ exports.getMyQuizzes = async (req, res, next) => {
                 quizStatus: row.quizStatus,
                 accessType: row.accessType,
                 quizType: row.quizType,
+                antiCheatEnabled: !!row.anti_cheat_enabled,
+                fullscreenMode: !!row.fullscreen_mode,
                 participantStatus: resolvedStatus,
                 participantStatusLabel: statusLabel[resolvedStatus] || 'Chưa làm',
                 joinedBy: row.joinedBy,

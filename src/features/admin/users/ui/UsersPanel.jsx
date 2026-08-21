@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { GraduationCap, Lock, RefreshCw, Search, Unlock, UserCheck, Users } from 'lucide-react';
+import { EllipsisVertical, GraduationCap, Lock, Search, SlidersHorizontal, Unlock, UserCheck, Users } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { StatusBadge, RoleBadge } from '@/features/admin/shared/ui/badges';
@@ -14,6 +14,7 @@ export default function UsersPanel({ onChanged }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [actionId, setActionId] = useState(null);
+    const [openActionId, setOpenActionId] = useState(null);
 
     const loadUsers = useCallback(async () => {
         setLoading(true);
@@ -35,6 +36,22 @@ export default function UsersPanel({ onChanged }) {
         return () => clearTimeout(timer);
     }, [loadUsers]);
 
+    useEffect(() => {
+        if (openActionId === null) return undefined;
+        const closeMenu = (event) => {
+            if (!event.target.closest('[data-admin-user-actions]')) setOpenActionId(null);
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') setOpenActionId(null);
+        };
+        document.addEventListener('pointerdown', closeMenu);
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.removeEventListener('pointerdown', closeMenu);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [openActionId]);
+
     const updateFilter = (field, value) => {
         setFilters((current) => ({ ...current, [field]: value, page: 1 }));
     };
@@ -44,6 +61,7 @@ export default function UsersPanel({ onChanged }) {
     };
 
     const handleStatusChange = async (user, status) => {
+        setOpenActionId(null);
         setActionId(user.id);
         try {
             const result = await adminApi.updateAdminUserStatus(user.id, status);
@@ -58,7 +76,7 @@ export default function UsersPanel({ onChanged }) {
     };
 
     return (
-        <section className="admin-section">
+        <section className="admin-section admin-users-panel">
             <div className="admin-stat-grid">
                 {[
                     { label: 'Tất cả', value: summary.all, icon: Users, tone: 'tone-blue' },
@@ -83,51 +101,65 @@ export default function UsersPanel({ onChanged }) {
                 })}
             </div>
 
-            <div className="admin-toolbar admin-toolbar--single-line">
-                <div className="admin-toolbar__filters">
-                    <div className="admin-search">
-                        <Search size={16} />
-                        <input
-                            value={filters.search}
-                            onChange={(event) => updateFilter('search', event.target.value)}
-                            placeholder="Tìm theo tên, email, trường..."
-                        />
+            <section className="admin-users-workspace" aria-label="Danh sách và bộ lọc người dùng">
+                <header className="admin-users-toolbar">
+                    <div className="admin-users-toolbar__intro">
+                        <span className="admin-users-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
+                        <div>
+                            <strong>Danh sách người dùng</strong>
+                            <span>{formatNumber(pagination.total)} kết quả</span>
+                        </div>
                     </div>
-                    <select className="admin-select" value={filters.role} onChange={(event) => updateFilter('role', event.target.value)}>
-                        <option value="all">Tất cả vai trò</option>
-                        <option value="student">Học viên</option>
-                        <option value="teacher">Giảng viên</option>
-                        <option value="admin">Admin</option>
-                    </select>
-                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
-                        <option value="all">Tất cả trạng thái</option>
-                        <option value="active">Đang hoạt động</option>
-                        <option value="locked">Đã khóa</option>
-                        <option value="inactive">Tạm ngưng</option>
-                    </select>
-                </div>
-                <button className="admin-btn admin-btn--secondary" onClick={loadUsers}>
-                    <RefreshCw size={15} />
-                    Làm mới
-                </button>
-            </div>
+                    <div className="admin-users-toolbar__controls">
+                        <label className="admin-users-filter admin-users-filter--search">
+                            <span>Tìm kiếm</span>
+                            <span className="admin-search">
+                                <Search size={16} />
+                                <input
+                                    type="search"
+                                    value={filters.search}
+                                    onChange={(event) => updateFilter('search', event.target.value)}
+                                    placeholder="Tìm theo tên, email, trường..."
+                                />
+                            </span>
+                        </label>
+                        <label className="admin-users-filter">
+                            <span>Vai trò</span>
+                            <select className="admin-select" value={filters.role} onChange={(event) => updateFilter('role', event.target.value)}>
+                                <option value="all">Tất cả vai trò</option>
+                                <option value="student">Học viên</option>
+                                <option value="teacher">Giảng viên</option>
+                                <option value="admin">Admin</option>
+                            </select>
+                        </label>
+                        <label className="admin-users-filter">
+                            <span>Trạng thái</span>
+                            <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                                <option value="all">Tất cả trạng thái</option>
+                                <option value="active">Đang hoạt động</option>
+                                <option value="locked">Đã khóa</option>
+                                <option value="inactive">Tạm ngưng</option>
+                            </select>
+                        </label>
+                    </div>
+                </header>
 
-            {error ? (
-                <ErrorBlock message={error} onRetry={loadUsers} />
-            ) : loading ? (
-                <LoadingBlock label="Đang tải danh sách người dùng..." />
-            ) : users.length ? (
-                <>
-                    <div className="admin-table-wrap">
+                {error ? (
+                    <ErrorBlock message={error} onRetry={loadUsers} />
+                ) : loading ? (
+                    <LoadingBlock label="Đang tải danh sách người dùng..." />
+                ) : users.length ? (
+                    <>
+                    <div className={`admin-table-wrap admin-users-table-wrap${openActionId !== null ? ' has-open-menu' : ''}`}>
                         <table className="admin-table">
                             <thead>
                                 <tr>
                                     <th>Người dùng</th>
                                     <th>Vai trò</th>
                                     <th>Trạng thái</th>
-                                    <th>Dữ liệu liên quan</th>
-                                    <th>Đăng nhập cuối</th>
-                                    <th>Thao tác</th>
+                                    <th className="admin-users-table__numeric">Dữ liệu liên quan</th>
+                                    <th className="admin-users-table__datetime">Đăng nhập cuối</th>
+                                    <th className="admin-users-table__actions">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -151,23 +183,44 @@ export default function UsersPanel({ onChanged }) {
                                             </td>
                                             <td><RoleBadge role={user.role} /></td>
                                             <td><StatusBadge status={user.status} /></td>
-                                            <td>
+                                            <td className="admin-users-table__numeric">
                                                 {user.role === 'teacher'
                                                     ? `${formatNumber(user.quiz_count)} bài thi`
                                                     : `${formatNumber(user.attempt_count)} lượt thi`}
                                             </td>
-                                            <td>{formatDate(user.last_login_at)}</td>
-                                            <td>
-                                                <div className="admin-row-actions">
+                                            <td className="admin-users-table__datetime">{formatDate(user.last_login_at)}</td>
+                                            <td className="admin-users-table__actions">
+                                                <div className="admin-row-actions admin-user-actions" data-admin-user-actions>
                                                     {canManage ? (
-                                                        <button
-                                                            className={`admin-btn ${nextStatus === 'locked' ? 'admin-btn--warning' : 'admin-btn--success'}`}
-                                                            disabled={actionId === user.id}
-                                                            onClick={() => handleStatusChange(user, nextStatus)}
-                                                        >
-                                                            {nextStatus === 'locked' ? <Lock size={15} /> : <Unlock size={15} />}
-                                                            {nextStatus === 'locked' ? 'Khóa' : 'Mở khóa'}
-                                                        </button>
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                className="admin-user-actions__trigger"
+                                                                disabled={actionId === user.id}
+                                                                onClick={() => setOpenActionId((current) => current === user.id ? null : user.id)}
+                                                                aria-label={`Mở thao tác cho ${user.name}`}
+                                                                aria-haspopup="menu"
+                                                                aria-expanded={openActionId === user.id}
+                                                            >
+                                                                <EllipsisVertical size={17} />
+                                                            </button>
+                                                            {openActionId === user.id && (
+                                                                <div className="admin-user-actions__menu" role="menu">
+                                                                    <button
+                                                                        type="button"
+                                                                        className={nextStatus === 'locked' ? 'is-destructive' : 'is-restorative'}
+                                                                        onClick={() => handleStatusChange(user, nextStatus)}
+                                                                        role="menuitem"
+                                                                    >
+                                                                        {nextStatus === 'locked' ? <Lock size={15} /> : <Unlock size={15} />}
+                                                                        <span>
+                                                                            <strong>{nextStatus === 'locked' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}</strong>
+                                                                            <small>{nextStatus === 'locked' ? 'Ngăn người dùng đăng nhập' : 'Cho phép đăng nhập trở lại'}</small>
+                                                                        </span>
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </>
                                                     ) : (
                                                         <span className="admin-badge admin-badge--admin">Bảo vệ</span>
                                                     )}
@@ -196,10 +249,11 @@ export default function UsersPanel({ onChanged }) {
                             Sau
                         </button>
                     </div>
-                </>
-            ) : (
-                <EmptyBlock icon={Users} title="Không có người dùng phù hợp" description="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
-            )}
+                    </>
+                ) : (
+                    <EmptyBlock icon={Users} title="Không có người dùng phù hợp" description="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
+                )}
+            </section>
         </section>
     );
 }

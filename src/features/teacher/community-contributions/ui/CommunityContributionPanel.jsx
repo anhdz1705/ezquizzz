@@ -1,6 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, Check, Globe2, Loader2, Power, RotateCcw, Send, Sparkles, X } from 'lucide-react';
+import {
+    AlertCircle,
+    AlertTriangle,
+    Check,
+    Clock3,
+    FolderOpen,
+    Globe2,
+    Info,
+    Loader2,
+    Power,
+    RotateCcw,
+    Search,
+    Send,
+    SlidersHorizontal,
+    Sparkles,
+    X,
+} from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { diffLabel } from '@/features/teacher/shared/lib/labels';
@@ -17,6 +33,8 @@ export default function CommunityContributionPanel() {
     const [selectedQuiz, setSelectedQuiz] = useState(null);
     const [submissionNote, setSubmissionNote] = useState('');
     const [savingId, setSavingId] = useState(null);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [statusFilter, setStatusFilter] = useState('all');
 
     const loadContributions = useCallback(async () => {
         setLoading(true);
@@ -82,11 +100,29 @@ export default function CommunityContributionPanel() {
         }
     };
 
+    const filteredItems = useMemo(() => {
+        const normalizedSearch = searchTerm.trim().toLocaleLowerCase('vi');
+        return items.filter((quiz) => {
+            const status = quiz.communityStatus || 'none';
+            if (statusFilter !== 'all' && status !== statusFilter) return false;
+            if (!normalizedSearch) return true;
+            return [quiz.title, quiz.categoryName, quiz.adminNote]
+                .filter(Boolean)
+                .some((value) => String(value).toLocaleLowerCase('vi').includes(normalizedSearch));
+        });
+    }, [items, searchTerm, statusFilter]);
+
+    const statCards = [
+        { label: 'Quiz của bạn', value: stats.total, tone: 'total', icon: FolderOpen },
+        { label: 'Chờ duyệt', value: stats.pending, tone: 'pending', icon: Clock3 },
+        { label: 'Đang công khai', value: stats.approved, tone: 'approved', icon: Globe2 },
+        { label: 'Cần chỉnh sửa', value: stats.rejected, tone: 'rejected', icon: AlertCircle },
+    ];
+
     return (
         <div className="teacher-community-view">
             <div className="teacher-heading teacher-heading--community">
-                <div className="teacher-heading-text">
-                    <span className="teacher-community-kicker"><Globe2 size={15} /> Thư viện cộng đồng</span>
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Đóng góp quiz miễn phí</h2>
                     <p>Chọn quiz chất lượng để gửi Admin kiểm duyệt. Quiz được duyệt lần đầu nhận thưởng và mở miễn phí cho cộng đồng.</p>
                 </div>
@@ -96,10 +132,15 @@ export default function CommunityContributionPanel() {
             </div>
 
             <div className="teacher-community-stats">
-                <div><span>Quiz của bạn</span><strong>{formatNumber(stats.total)}</strong></div>
-                <div><span>Chờ duyệt</span><strong>{formatNumber(stats.pending)}</strong></div>
-                <div><span>Đang công khai</span><strong>{formatNumber(stats.approved)}</strong></div>
-                <div><span>Cần chỉnh sửa</span><strong>{formatNumber(stats.rejected)}</strong></div>
+                {statCards.map(({ label, value, tone, icon }) => (
+                    <div className={`teacher-community-stat teacher-community-stat--${tone}`} key={tone}>
+                        <div className="teacher-community-stat__copy">
+                            <span>{label}</span>
+                            <strong>{formatNumber(value)}</strong>
+                        </div>
+                        <span className="teacher-community-stat__icon" aria-hidden="true">{createElement(icon, { size: 21 })}</span>
+                    </div>
+                ))}
             </div>
 
             <div className="teacher-community-guidelines">
@@ -119,8 +160,44 @@ export default function CommunityContributionPanel() {
                 </div>
             </div>
 
+            <div className="teacher-community-toolbar" role="search" aria-label="Tìm kiếm và lọc quiz đóng góp">
+                <div className="teacher-community-toolbar__intro">
+                    <span className="teacher-community-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
+                    <div>
+                        <strong>Danh sách đóng góp</strong>
+                        <span>{formatNumber(filteredItems.length)}/{formatNumber(items.length)} quiz</span>
+                    </div>
+                </div>
+                <div className="teacher-community-toolbar__controls">
+                    <label className="teacher-community-filter-field teacher-community-filter-field--search">
+                        <span>Tìm kiếm</span>
+                        <span className="teacher-community-search">
+                            <Search size={16} aria-hidden="true" />
+                            <input
+                                type="search"
+                                value={searchTerm}
+                                onChange={(event) => setSearchTerm(event.target.value)}
+                                placeholder="Tìm theo tên quiz hoặc danh mục..."
+                                aria-label="Tìm quiz đóng góp"
+                            />
+                        </span>
+                    </label>
+                    <label className="teacher-community-filter-field">
+                        <span>Trạng thái duyệt</span>
+                        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Lọc theo trạng thái duyệt">
+                            <option value="all">Tất cả trạng thái</option>
+                            <option value="none">Chưa gửi</option>
+                            <option value="pending">Chờ Admin duyệt</option>
+                            <option value="approved">Đang công khai</option>
+                            <option value="rejected">Cần chỉnh sửa</option>
+                            <option value="withdrawn">Đã rút</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+
             <div className="qbank-table-container teacher-community-table-wrap">
-                <table className="qbank-table teacher-community-table">
+                <table className="qbank-table teacher-community-table" aria-label="Danh sách quiz đóng góp cộng đồng">
                     <thead>
                         <tr>
                             <th>Quiz đóng góp</th>
@@ -137,11 +214,14 @@ export default function CommunityContributionPanel() {
                             <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
                         ) : items.length === 0 ? (
                             <tr><td colSpan="5"><TeacherState icon={Globe2} title="Chưa có quiz để đóng góp" description="Tạo quiz và thêm câu hỏi trong mục Quản lý bài thi trước." /></td></tr>
-                        ) : items.map((quiz) => {
+                        ) : filteredItems.length === 0 ? (
+                            <tr><td colSpan="5"><TeacherState icon={Search} title="Không tìm thấy quiz phù hợp" description="Thử thay đổi từ khóa hoặc trạng thái duyệt." /></td></tr>
+                        ) : filteredItems.map((quiz) => {
                             const status = quiz.communityStatus || 'none';
                             const meta = contributionStatusMeta[status] || contributionStatusMeta.none;
                             const isSaving = savingId === quiz.id;
                             const canSubmit = ['none', 'rejected', 'withdrawn'].includes(status);
+                            const adminFeedback = quiz.adminNote || (status === 'pending' ? 'Admin đang kiểm tra nội dung.' : 'Chưa có phản hồi.');
                             return (
                                 <tr key={quiz.id}>
                                     <td>
@@ -164,14 +244,15 @@ export default function CommunityContributionPanel() {
                                         {quiz.submittedAt && <small className="teacher-community-date">{formatDateTime(quiz.submittedAt)}</small>}
                                     </td>
                                     <td>
-                                        <p className={`teacher-community-note ${quiz.adminNote ? 'has-note' : ''}`}>
-                                            {quiz.adminNote || (status === 'pending' ? 'Admin đang kiểm tra nội dung.' : 'Chưa có phản hồi.')}
-                                        </p>
+                                        <div className="teacher-community-note-wrap" title={adminFeedback}>
+                                            <p className={`teacher-community-note ${quiz.adminNote ? 'has-note' : ''}`}>{adminFeedback}</p>
+                                            {quiz.adminNote && <Info size={13} aria-label="Di chuột để xem đầy đủ phản hồi Admin" />}
+                                        </div>
                                     </td>
                                     <td>
                                         <div className="teacher-community-actions">
                                             {canSubmit && (
-                                                <button type="button" className="teacher-btn-primary" onClick={() => openSubmission(quiz)} disabled={isSaving}>
+                                                <button type="button" className="teacher-btn-secondary teacher-community-submit" onClick={() => openSubmission(quiz)} disabled={isSaving}>
                                                     <Send size={14} /> {status === 'rejected' ? 'Gửi duyệt lại' : 'Gửi duyệt'}
                                                 </button>
                                             )}

@@ -7,7 +7,12 @@ const {
     parseSecurityLog,
 } = require('../../shared/antiCheatUtils');
 const { mapSecurityAttempt, buildSecurityReportSummary } = require('./security.service');
-const { roundOneDecimal, percentChange, pointChange } = require('./reports.service');
+const {
+    roundOneDecimal,
+    percentChange,
+    pointChange,
+    resolveReportWindow,
+} = require('./reports.service');
 const analyticsService = require('./analytics.service');
 const { keepAlive, prepareStream, writeEvent } = require('../../shared/sse');
 
@@ -16,8 +21,12 @@ const { keepAlive, prepareStream, writeEvent } = require('../../shared/sse');
 exports.getReports = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
+        const reportWindow = resolveReportWindow(req.query);
+        const currentBounds = [reportWindow.currentStart, reportWindow.currentEnd];
+        const previousBounds = [reportWindow.previousStart, reportWindow.previousEnd];
         const [rows] = await db.query(`
-            SELECT q.id, q.title, q.status,
+            SELECT q.id, q.title, q.status, q.category_id,
+                   MAX(c.name) AS category_name,
                    COALESCE(qs.show_explanation, TRUE) AS show_explanation,
                    COALESCE(qs.show_result_after, 'immediately') AS show_result_after,
                    CASE
@@ -33,61 +42,67 @@ exports.getReports = async (req, res, next) => {
                    COALESCE(ROUND(AVG(a.score), 1), 0) AS average_score,
                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts
             FROM quizzes q
+            JOIN quiz_categories c ON c.id = q.category_id
             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
-            LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
+            LEFT JOIN quiz_attempts a ON a.quiz_id = q.id
+                AND a.status = 'submitted'
+                AND a.submitted_at >= ?
+                AND a.submitted_at < ?
             WHERE q.created_by = ?
             GROUP BY q.id
             ORDER BY q.created_at DESC
-        `, [teacherId]);
+        `, [...currentBounds, teacherId]);
 
         const [trendRows] = await db.query(`
             SELECT
                 COUNT(CASE
-                    WHEN a.submitted_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
-                     AND a.submitted_at < DATE_ADD(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                     THEN a.id END
                 ) AS current_attempts,
                 COUNT(CASE
-                    WHEN a.submitted_at >= DATE_SUB(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
-                     AND a.submitted_at < DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                     THEN a.id END
                 ) AS previous_attempts,
                 COUNT(DISTINCT CASE
-                    WHEN a.submitted_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
-                     AND a.submitted_at < DATE_ADD(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                     THEN a.user_id END
                 ) AS current_students,
                 COUNT(DISTINCT CASE
-                    WHEN a.submitted_at >= DATE_SUB(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
-                     AND a.submitted_at < DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                     THEN a.user_id END
                 ) AS previous_students,
                 COALESCE(ROUND(AVG(CASE
-                    WHEN a.submitted_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
-                     AND a.submitted_at < DATE_ADD(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                     THEN a.score END
                 ), 1), 0) AS current_average_score,
                 COALESCE(ROUND(AVG(CASE
-                    WHEN a.submitted_at >= DATE_SUB(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
-                     AND a.submitted_at < DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                     THEN a.score END
                 ), 1), 0) AS previous_average_score,
                 SUM(CASE
-                    WHEN a.submitted_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
-                     AND a.submitted_at < DATE_ADD(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                      AND a.result = 'passed'
                     THEN 1 ELSE 0 END
                 ) AS current_passed_attempts,
                 SUM(CASE
-                    WHEN a.submitted_at >= DATE_SUB(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
-                     AND a.submitted_at < DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
                      AND a.result = 'passed'
                     THEN 1 ELSE 0 END
                 ) AS previous_passed_attempts
             FROM quizzes q
             LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
             WHERE q.created_by = ?
-        `, [teacherId]);
+        `, [
+            ...currentBounds,
+            ...previousBounds,
+            ...currentBounds,
+            ...previousBounds,
+            ...currentBounds,
+            ...previousBounds,
+            ...currentBounds,
+            ...previousBounds,
+            teacherId,
+        ]);
         const trend = trendRows[0] || {};
         const currentAttempts = Number(trend.current_attempts || 0);
         const previousAttempts = Number(trend.previous_attempts || 0);
@@ -109,11 +124,12 @@ exports.getReports = async (req, res, next) => {
                     passRate: pointChange(currentPassRate, previousPassRate),
                 },
                 trendLabels: {
-                    studentsCount: 'vs tháng trước',
-                    attemptsCount: 'vs tháng trước',
-                    averageScore: 'vs tháng trước',
-                    passRate: 'vs tháng trước',
+                    studentsCount: reportWindow.comparisonLabel,
+                    attemptsCount: reportWindow.comparisonLabel,
+                    averageScore: reportWindow.comparisonLabel,
+                    passRate: reportWindow.comparisonLabel,
                 },
+                range: reportWindow,
                 currentMonth: {
                     studentsCount: Number(trend.current_students || 0),
                     attemptsCount: currentAttempts,

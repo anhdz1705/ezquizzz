@@ -3,6 +3,7 @@ import { Copy, CreditCard, X } from 'lucide-react';
 import { formatNumber, formatMoney, formatDate } from '@/features/admin/shared/lib/format';
 import { PaymentStatusBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
+import { formatPaymentProvider } from '../lib/paymentDisplay';
 import PaymentJsonBlock from './PaymentJsonBlock';
 
 export default function PaymentDetailModal({ detail, loading, onClose }) {
@@ -55,7 +56,7 @@ export default function PaymentDetailModal({ detail, loading, onClose }) {
                             <section className="admin-detail-card">
                                 <h4>Giao dịch</h4>
                                 <div><span>Số tiền</span><strong>{formatMoney(payment.amount)}</strong></div>
-                                <div><span>Provider</span><strong>{payment.provider}</strong></div>
+                                <div><span>Provider</span><strong>{formatPaymentProvider(payment.provider)}</strong></div>
                                 <div><span>Ngày tạo</span><strong>{formatDate(payment.createdAt)}</strong></div>
                                 <div><span>Ngày thanh toán</span><strong>{formatDate(payment.paidAt)}</strong></div>
                             </section>

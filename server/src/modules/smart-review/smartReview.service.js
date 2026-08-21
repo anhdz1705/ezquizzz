@@ -127,7 +127,7 @@ async function answerCard(userId, cardId, answer) {
     try {
         await connection.beginTransaction();
         const [rows] = await connection.query(
-            `SELECT src.id, src.original_question_id, q.question_type
+            `SELECT src.id, src.original_question_id, q.question_type, q.explanation
              FROM smart_review_cards src
              JOIN questions q ON q.id = src.original_question_id
              WHERE src.id = ? AND src.user_id = ?
@@ -193,6 +193,7 @@ async function answerCard(userId, cardId, answer) {
             acceptedAnswers: card.question_type === 'fill_blank'
                 ? options.filter((option) => option.is_correct).map((option) => option.option_text)
                 : [],
+            explanation: card.explanation || null,
         };
     } catch (error) {
         await connection.rollback();

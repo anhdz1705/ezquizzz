@@ -12,6 +12,7 @@ const {
 } = require('./helpers/testDatabase');
 
 const TEST_FILES = [
+    path.join(SERVER_ROOT, 'test', 'contracts', 'reportsService.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'serverBootstrap.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'avatarStorage.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js'),

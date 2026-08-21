@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BarChart3, Loader2, Target } from 'lucide-react';
+import { AlertTriangle, BarChart3, CircleHelp, Loader2, Target } from 'lucide-react';
 import { getQuizItemAnalysis } from '../api/reportsApi';
 
 function discriminationLabel(value) {
@@ -88,7 +88,17 @@ export default function ItemAnalysisSection({ quizId }) {
                             <th>Câu hỏi</th>
                             <th>Đã trả lời</th>
                             <th>Tỷ lệ đúng</th>
-                            <th>Độ phân biệt</th>
+                            <th>
+                                <span className="teacher-analysis-help">
+                                    Độ phân biệt
+                                    <button type="button" aria-label="Giải thích chỉ số độ phân biệt">
+                                        <CircleHelp size={14} aria-hidden="true" />
+                                        <span role="tooltip">
+                                            Chỉ số cho biết câu hỏi phân tách nhóm học viên có kết quả cao và thấp tốt đến đâu. Từ 0,40 thường được xem là tốt.
+                                        </span>
+                                    </button>
+                                </span>
+                            </th>
                             <th>Nhận định</th>
                         </tr>
                     </thead>

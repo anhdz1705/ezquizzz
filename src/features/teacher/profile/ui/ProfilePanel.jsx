@@ -189,9 +189,9 @@ export default function ProfilePanel({ subscription }) {
     const hasTeacherProBadge = subscription?.planCode === 'teacher_pro';
 
     return (
-        <div>
+        <div className="teacher-profile-page">
             <div className="teacher-heading">
-                <div className="teacher-heading-text">
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Hồ sơ giảng viên</h2>
                     <p>Quản lý thông tin giảng viên, avatar và mật khẩu.</p>
                 </div>
@@ -262,7 +262,6 @@ export default function ProfilePanel({ subscription }) {
                         <section className="tprofile-section">
                             <div className="tprofile-form-head">
                                 <span>Thông tin cá nhân</span>
-                                <h3>Thông tin cơ bản</h3>
                             </div>
 
                             <div className="tprofile-grid">
@@ -284,7 +283,6 @@ export default function ProfilePanel({ subscription }) {
                         <section className="tprofile-section tprofile-section--security">
                             <div className="tprofile-form-head">
                                 <span>Bảo mật</span>
-                                <h3>Đổi mật khẩu</h3>
                             </div>
 
                             <div className="tprofile-grid">

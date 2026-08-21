@@ -7,16 +7,15 @@ export function formatClock(totalSeconds = 0) {
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-export function getQuestionTone(index, current, answers, flagged) {
-    if (index === current) return 'is-current';
-    if (flagged[index]) return 'is-flagged';
-    if (answers[index] !== undefined) return 'is-answered';
-    return '';
+export function hasQuestionAnswer(answer) {
+    if (Array.isArray(answer)) return answer.length > 0;
+    return String(answer ?? '').trim() !== '';
 }
 
-export const securityLevelLabel = {
-    none: 'Không có',
-    low: 'Thấp',
-    medium: 'Trung bình',
-    high: 'Cao',
-};
+export function getQuestionTone(index, current, answers, flagged) {
+    return [
+        hasQuestionAnswer(answers[index]) ? 'is-answered' : '',
+        index === current ? 'is-current' : '',
+        flagged[index] ? 'is-flagged' : '',
+    ].filter(Boolean).join(' ');
+}

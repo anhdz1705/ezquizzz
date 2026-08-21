@@ -113,6 +113,35 @@ test('admin payment summary reads the payment_transactions table', async () => {
     assert.equal(body.success, true);
 });
 
+test('admin activity logs resolve the target user identity', async () => {
+    const [[targetUser]] = await pool.query(
+        'SELECT name, email FROM users WHERE id = ? LIMIT 1',
+        [fixture.otherTeacherId]
+    );
+    const [insertResult] = await pool.query(
+        `INSERT INTO activity_logs
+            (user_id, action, target_type, target_id, details, ip_address, user_agent)
+         VALUES (?, 'user_locked', 'user', ?, '{}', '127.0.0.1', 'integration-test')`,
+        [fixture.adminId, fixture.otherTeacherId]
+    );
+
+    try {
+        const { response, body } = await getJson(
+            `/api/admin/activity-logs?action=user_locked&search=${encodeURIComponent(targetUser.email)}`,
+            fixture.adminToken
+        );
+        assert.equal(response.status, 200);
+        assert.equal(body.success, true);
+        const activity = body.data.find((item) => item.id === insertResult.insertId);
+        assert.ok(activity, 'inserted audit event is returned');
+        assert.equal(activity.userRole, 'admin');
+        assert.equal(activity.targetName, targetUser.name);
+        assert.equal(activity.targetEmail, targetUser.email);
+    } finally {
+        await pool.query('DELETE FROM activity_logs WHERE id = ?', [insertResult.insertId]);
+    }
+});
+
 test('students cannot reach billing endpoints', async () => {
     const { response } = await getJson('/api/teacher/billing/overview', fixture.token);
     assert.equal(response.status, 403);

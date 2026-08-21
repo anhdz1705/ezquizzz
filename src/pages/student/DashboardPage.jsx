@@ -14,6 +14,10 @@ import {
     getPracticeQuizzes,
 } from '@/features/student/practice-quizzes/api/practiceApi';
 import { normalizeCode } from '@/features/student/shared/lib/utils';
+import {
+    isFullscreenSupported,
+    requestFullscreen,
+} from '@/features/student/quiz-attempt/lib/fullscreen';
 import DashboardShell from '@/widgets/student-dashboard-shell';
 import StartQuizConfirmModal from '@/features/student/shared/ui/StartQuizConfirmModal';
 import OverviewPanel from '@/features/student/dashboard-overview/ui/OverviewPanel';
@@ -46,7 +50,7 @@ export default function DashboardPage() {
     const [loadingPracticeDetail, setLoadingPracticeDetail] = useState(false);
     const [pendingStartQuiz, setPendingStartQuiz] = useState(null);
 
-    const displayUser = summary?.profile || user || {};
+    const displayUser = useMemo(() => summary?.profile || user || {}, [summary?.profile, user]);
 
     const setActiveTab = useCallback((tab) => {
         const next = new URLSearchParams(searchParams);
@@ -100,7 +104,7 @@ export default function DashboardPage() {
         loadPracticeQuizzes();
     }, [loadPracticeQuizzes]);
 
-    const handleJoinSubmit = async (event) => {
+    const handleJoinSubmit = useCallback(async (event) => {
         event.preventDefault();
         const code = normalizeCode(joinCode);
         if (!code) {
@@ -120,7 +124,7 @@ export default function DashboardPage() {
         } finally {
             setJoining(false);
         }
-    };
+    }, [joinCode, loadMyQuizzes, setActiveTab]);
 
     const handleProfileUpdated = useCallback((profile) => {
         setSummary((current) => ({ ...(current || {}), profile }));
@@ -165,9 +169,18 @@ export default function DashboardPage() {
         setPendingStartQuiz(null);
     }, []);
 
-    const confirmStartQuiz = useCallback(() => {
+    const confirmStartQuiz = useCallback(async () => {
         if (!pendingStartQuiz?.id) return;
         const quizId = pendingStartQuiz.id;
+        const requiresFullscreen = pendingStartQuiz.fullscreenMode === true
+            || Number(pendingStartQuiz.fullscreenMode) === 1;
+
+        if (requiresFullscreen && isFullscreenSupported() && !document.fullscreenElement) {
+            await requestFullscreen(document.documentElement).catch(() => {
+                // QuizPlayPage vẫn có cổng kích hoạt lại nếu trình duyệt từ chối yêu cầu này.
+            });
+        }
+
         setPendingStartQuiz(null);
         navigate(`/quiz/${quizId}/play`);
     }, [navigate, pendingStartQuiz]);
@@ -205,7 +218,7 @@ export default function DashboardPage() {
             case 'history':
                 return <HistoryPanel history={history} navigate={navigate} />;
             case 'smart-review':
-                return <SmartReviewPanel />;
+                return <SmartReviewPanel onExit={() => setActiveTab('overview')} />;
             case 'profile':
                 return <ProfilePanel user={user} profile={summary?.profile} onProfileUpdated={handleProfileUpdated} />;
             default:
@@ -227,6 +240,7 @@ export default function DashboardPage() {
     }, [
         activeTab,
         displayUser,
+        handleJoinSubmit,
         handleProfileUpdated,
         history,
         joinCode,
@@ -237,7 +251,6 @@ export default function DashboardPage() {
         myQuizResponse,
         navigate,
         practiceFilters,
-        practiceDetail,
         practiceResponse,
         requestStartQuiz,
         openPracticeDetail,

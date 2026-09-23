@@ -101,3 +101,39 @@ test('buildContextualPrompt và generateQuestionsWithAI hỗ trợ phân bổ ma
     assert.equal(difficulties.filter((d) => d === 'hard').length, 1);
 });
 
+test('schemas.aiGenerate chấp nhận difficulty mixed, distribution và nội dung lớn lên tới 300,000 ký tự', () => {
+    const { schemas } = require('../../src/http/validation/writeSchemas');
+
+    // 1. Mixed difficulty với distribution hợp lệ
+    const mixedPayload = {
+        categoryId: 1,
+        topic: 'Lập trình hướng đối tượng OOP',
+        difficulty: 'mixed',
+        distribution: { easy: 2, medium: 3, hard: 1 },
+        questionCount: 6,
+        content: 'Nội dung bài học kiểm thử '.repeat(10), // > 80 chars
+    };
+    const { error: mixedError } = schemas.aiGenerate.validate(mixedPayload);
+    assert.equal(mixedError, undefined, 'mixed difficulty with distribution must pass validation');
+
+    // 2. Nội dung lớn (ví dụ 100,000 ký tự - trước đây chỉ cho 50,000)
+    const largePayload = {
+        category_id: 2,
+        count: 5,
+        sourceText: 'Tài liệu giáo trình dài '.repeat(5000), // > 100k chars
+    };
+    const { error: largeError } = schemas.aiGenerate.validate(largePayload);
+    assert.equal(largeError, undefined, 'large content > 50,000 chars must pass validation');
+
+    // 3. Difficulty không hợp lệ phải bị từ chối
+    const invalidPayload = {
+        categoryId: 1,
+        difficulty: 'impossible',
+        questionCount: 5,
+        content: 'Nội dung bài học kiểm thử '.repeat(10),
+    };
+    const { error: invalidError } = schemas.aiGenerate.validate(invalidPayload);
+    assert.ok(invalidError, 'invalid difficulty must fail validation');
+    assert.ok(invalidError.message.includes('difficulty'));
+});
+

@@ -137,11 +137,16 @@ const schemas = Object.freeze({
         categoryId: id.optional(),
         category_id: id.optional(),
         topic: shortText.allow('', null),
-        difficulty: Joi.string().valid('easy', 'medium', 'hard'),
+        difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed'),
+        distribution: Joi.object({
+            easy: Joi.number().integer().min(0).default(0),
+            medium: Joi.number().integer().min(0).default(0),
+            hard: Joi.number().integer().min(0).default(0),
+        }).allow(null).optional(),
         questionCount: Joi.number().integer().min(1).max(50),
         count: Joi.number().integer().min(1).max(50),
-        content: Joi.string().trim().min(80).max(50000),
-        sourceText: Joi.string().trim().min(80).max(50000),
+        content: Joi.string().trim().min(80).max(300000),
+        sourceText: Joi.string().trim().min(80).max(300000),
     })
         .or('categoryId', 'category_id')
         .or('content', 'sourceText')

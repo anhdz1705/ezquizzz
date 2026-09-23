@@ -224,7 +224,7 @@ export default function AiQuestionModalV2({
                 toast.error('AI chưa trả về câu hỏi hợp lệ. Vui lòng thử lại với nội dung cụ thể hơn.');
                 return;
             }
-            setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty)));
+            setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty === 'mixed' ? 'medium' : form.difficulty)));
             setProviderInfo({
                 provider: result.provider || result.meta?.provider,
                 warning: result.warning,

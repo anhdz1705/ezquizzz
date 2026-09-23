@@ -14,11 +14,14 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
     const firstCorrect = sourceOptions.findIndex((option) => Boolean(option.isCorrect ?? option.is_correct ?? option.correct));
     const correctIndex = firstCorrect >= 0 ? firstCorrect : 0;
 
+    const safeFallback = ['easy', 'medium', 'hard'].includes(fallbackDifficulty) ? fallbackDifficulty : 'medium';
+    const safeDifficulty = ['easy', 'medium', 'hard'].includes(question.difficulty) ? question.difficulty : safeFallback;
+
     return {
         tempId: question.tempId || `ai-${Date.now()}-${index}`,
         selected: true,
         questionText: question.questionText || question.content || '',
-        difficulty: ['easy', 'medium', 'hard'].includes(question.difficulty) ? question.difficulty : fallbackDifficulty,
+        difficulty: safeDifficulty,
         explanation: question.explanation || '',
         options: sourceOptions.map((option, optionIndex) => ({
             optionText: option.optionText || option.option_text || option.text || '',

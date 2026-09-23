@@ -43,6 +43,16 @@ function buildPlanFromPaymentRow(row = {}) {
 }
 
 function mapPayment(row = {}, subscription = null, extra = {}) {
+    let qrCode = null;
+    if (row.raw_response) {
+        try {
+            const raw = typeof row.raw_response === 'string' ? JSON.parse(row.raw_response) : row.raw_response;
+            qrCode = raw?.qr_code || null;
+        } catch {
+            qrCode = null;
+        }
+    }
+
     return {
         id: row.id,
         orderId: row.order_id,
@@ -51,6 +61,7 @@ function mapPayment(row = {}, subscription = null, extra = {}) {
         amount: toNumber(row.amount),
         currency: row.currency || 'VND',
         paymentUrl: row.payment_url || null,
+        qrCode,
         planCode: row.plan_code,
         planName: row.plan_name,
         aiCreditsGranted: Number(row.plan_ai_credits_per_month || 0),

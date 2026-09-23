@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, CreditCard, LayoutDashboard, Loader2, RefreshCw, XCircle } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import * as api from '@/features/teacher/api';
 import './TeacherPaymentResult.css';
 
@@ -119,6 +120,20 @@ export default function TeacherPaymentResult() {
         return () => window.clearTimeout(timer);
     }, [payment?.status, countdown, navigate]);
 
+    // Tự động đóng tab ZaloPay khi thanh toán thành công
+    useEffect(() => {
+        if (payment?.status === 'success') {
+            try {
+                if (window.zalopayCheckoutWindow && !window.zalopayCheckoutWindow.closed) {
+                    window.zalopayCheckoutWindow.close();
+                    window.zalopayCheckoutWindow = null;
+                }
+            } catch {
+                window.zalopayCheckoutWindow = null;
+            }
+        }
+    }, [payment?.status]);
+
     const status = payment?.status || (error ? 'failed' : 'pending');
     const meta = STATUS_META[status] || STATUS_META.pending;
     const Icon = meta.icon;
@@ -180,18 +195,25 @@ export default function TeacherPaymentResult() {
                         <div className="payment-result-processing">
                             <span />
                         </div>
-                        <div className="payment-result-hint" style={{ textAlign: 'center', marginTop: '1rem', padding: '0.75rem 1rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                            <p style={{ margin: 0, fontSize: '0.875rem', color: '#475569' }}>
-                                Cổng thanh toán ZaloPay đã được mở trong tab mới. Hãy quét mã QR trên điện thoại để hoàn tất.
+                        <div className="payment-result-hint" style={{ textAlign: 'center', marginTop: '1.25rem', padding: '1.25rem', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+                            {payment?.qrCode && (
+                                <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', display: 'inline-flex' }}>
+                                    <QRCodeSVG value={payment.qrCode} size={180} level="M" />
+                                </div>
+                            )}
+                            <p style={{ margin: 0, fontSize: '0.875rem', color: '#334155', fontWeight: 500 }}>
+                                {payment?.qrCode
+                                    ? 'Quét mã QR bằng App ZaloPay hoặc App Ngân hàng để thanh toán'
+                                    : 'Cổng thanh toán ZaloPay đã được mở trong tab mới. Hãy quét mã QR trên điện thoại để hoàn tất.'}
                             </p>
                             {payment?.paymentUrl && (
                                 <a
                                     href={payment.paymentUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    style={{ display: 'inline-block', marginTop: '0.5rem', fontSize: '0.875rem', color: '#0284c7', fontWeight: 600, textDecoration: 'underline' }}
+                                    style={{ display: 'inline-block', fontSize: '0.875rem', color: '#0284c7', fontWeight: 600, textDecoration: 'underline' }}
                                 >
-                                    Mở lại trang thanh toán ZaloPay ↗
+                                    Mở cổng thanh toán ZaloPay (tab mới) ↗
                                 </a>
                             )}
                         </div>

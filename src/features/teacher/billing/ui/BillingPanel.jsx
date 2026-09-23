@@ -72,7 +72,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
         priceMonthly: currentSubscription?.priceMonthly || 0,
         status: currentSubscription?.status || 'active',
         startedAt: currentSubscription?.periodStart || null,
-        expiresAt: currentSubscription?.periodEnd || null,
+        expiresAt: (currentSubscription?.planCode === 'free' || !currentSubscription?.planCode) ? null : (currentSubscription?.periodEnd || null),
     };
     const aiCredits = overview?.aiCredits || {
         monthlyQuota: currentSubscription?.aiCreditsPerMonth || 0,
@@ -97,7 +97,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
     const progressClass = usedPercent > 90 ? 'billing-credit-progress--low' : usedPercent > 70 ? 'billing-credit-progress--warning' : '';
 
     const isExpiringSoon = (() => {
-        if (!currentPlan.expiresAt) return false;
+        if (currentPlan.code === 'free' || !currentPlan.expiresAt) return false;
         const diff = new Date(currentPlan.expiresAt).getTime() - mountedAt;
         return diff > 0 && diff <= 7 * 24 * 60 * 60 * 1000;
     })();
@@ -149,7 +149,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                         <div>
                                             <span>Gói hiện tại</span>
                                             <strong>{currentPlan.name || 'Free'}</strong>
-                                            <small>Hết hạn: {formatBillingDate(currentPlan.expiresAt, 'Không có thời hạn')}</small>
+                                            <small>{currentPlan.code === 'free' ? 'Thời hạn: Vô thời hạn (Gói mặc định)' : `Hết hạn: ${formatBillingDate(currentPlan.expiresAt, 'Không có thời hạn')}`}</small>
                                         </div>
                                         <span className={`billing-plan-status billing-plan-status--${isExpiringSoon ? 'expiring' : currentPlan.status === 'active' ? 'active' : 'inactive'}`}>
                                             {isExpiringSoon ? 'Sắp hết hạn' : currentPlan.status === 'active' ? 'Đang hoạt động' : 'Không hoạt động'}
@@ -158,26 +158,50 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
 
                                     <div className="billing-overview-period-line">
                                         <CalendarDays size={14} />
-                                        <div className="billing-period-grid">
-                                            <span>Chu kỳ gói</span>
-                                            <span>Từ: <strong>{shortDate(currentPlan.startedAt)}</strong></span>
-                                            <span>Đến: <strong>{shortDate(currentPlan.expiresAt)}</strong></span>
-                                        </div>
-                                        <div className="billing-period-grid">
-                                            <span>Kỳ credits</span>
-                                            <span>Từ: <strong>{shortDate(aiCredits.periodStart)}</strong></span>
-                                            <span>Đến: <strong>{shortDate(aiCredits.periodEnd)}</strong></span>
-                                        </div>
+                                        {currentPlan.code === 'free' ? (
+                                            <>
+                                                <div className="billing-period-grid">
+                                                    <span>Thời hạn gói</span>
+                                                    <strong>Vô thời hạn</strong>
+                                                </div>
+                                                <div className="billing-period-grid">
+                                                    <span>Kỳ cấp AI Credits</span>
+                                                    <span>Làm mới vào: <strong>{shortDate(aiCredits.periodEnd)}</strong></span>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className="billing-period-grid">
+                                                    <span>Chu kỳ gói</span>
+                                                    <span>Từ: <strong>{shortDate(currentPlan.startedAt)}</strong></span>
+                                                    <span>Đến: <strong>{shortDate(currentPlan.expiresAt)}</strong></span>
+                                                </div>
+                                                <div className="billing-period-grid">
+                                                    <span>Kỳ credits</span>
+                                                    <span>Từ: <strong>{shortDate(aiCredits.periodStart)}</strong></span>
+                                                    <span>Đến: <strong>{shortDate(aiCredits.periodEnd)}</strong></span>
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
 
                                     <div className="billing-overview-actions">
-                                        <button type="button" className="billing-btn-primary" onClick={() => setActiveBillingTab('plans')}>
-                                            <RefreshCw size={14} />
-                                            Gia hạn gói
-                                        </button>
-                                        <button type="button" className="billing-btn-outline" onClick={() => setActiveBillingTab('plans')}>
-                                            Đổi gói khác
-                                        </button>
+                                        {currentPlan.code === 'free' ? (
+                                            <button type="button" className="billing-btn-primary" onClick={() => setActiveBillingTab('plans')}>
+                                                <Zap size={14} />
+                                                Nâng cấp gói ngay
+                                            </button>
+                                        ) : (
+                                            <>
+                                                <button type="button" className="billing-btn-primary" onClick={() => setActiveBillingTab('plans')}>
+                                                    <RefreshCw size={14} />
+                                                    Gia hạn gói
+                                                </button>
+                                                <button type="button" className="billing-btn-outline" onClick={() => setActiveBillingTab('plans')}>
+                                                    Đổi gói khác
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </section>
 

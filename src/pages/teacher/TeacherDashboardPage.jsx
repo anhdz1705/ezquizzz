@@ -120,7 +120,7 @@ export default function TeacherDashboardPage() {
                 throw new Error('Không nhận được liên kết thanh toán từ ZaloPay.');
             }
             toast.info('Đang mở cổng thanh toán ZaloPay...');
-            window.open(paymentUrl, '_blank', 'noopener,noreferrer');
+            window.zalopayCheckoutWindow = window.open(paymentUrl, '_blank', 'noopener,noreferrer');
             navigate(`/teacher/payment/result?orderId=${encodeURIComponent(orderId)}`);
         } catch (error) {
             toast.error(error.message || 'Không thể tạo giao dịch thanh toán lúc này.');

@@ -54,6 +54,7 @@ exports.createZaloPaySubscriptionPayment = async (req, res, next) => {
                 planName: plan.name,
                 paymentUrl: paymentOrder.paymentUrl,
                 redirectUrl: paymentOrder.redirectUrl,
+                qrCode: paymentOrder.qrCode || null,
             },
         });
     } catch (error) {

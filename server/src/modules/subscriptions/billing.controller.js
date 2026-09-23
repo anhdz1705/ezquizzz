@@ -155,7 +155,7 @@ exports.getBillingOverview = async (req, res, next) => {
                     name: row.plan_name || 'Free',
                     priceMonthly: toNumber(row.price_monthly),
                     startedAt: toIso(row.started_at),
-                    expiresAt: toIso(row.expires_at),
+                    expiresAt: (row.plan_code === 'free' || !row.plan_code) ? null : toIso(row.expires_at),
                     status: row.subscription_status || 'active',
                 },
                 aiCredits: {

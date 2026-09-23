@@ -1,8 +1,13 @@
 const { compactText, validateGeneratedQuestions } = require('./aiQuestionValidator');
+const {
+    chunkDocument,
+    scoreChunks,
+    selectTopChunks,
+} = require('./documentChunker');
 
 const DEFAULT_MAX_COUNT = 50;
 const HARD_MAX_COUNT = 50;
-const DEFAULT_MAX_CONTENT_LENGTH = 8000;
+const DEFAULT_MAX_CONTENT_LENGTH = 50000;
 const PERSONAL_DOMAINS = new Set(['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com']);
 
 function getMaxQuestionCount() {
@@ -76,6 +81,53 @@ Schema JSON bắt buộc:
 Nội dung bài học:
 """
 ${normalized.content}
+"""`;
+}
+
+function buildContextualPrompt(input = {}) {
+    const normalized = normalizeInput(input);
+    const topic = normalized.topic || 'Nội dung bài học được cung cấp';
+    const context = compactText(input.context || normalized.content);
+
+    return `Bạn là trợ lý tạo câu hỏi trắc nghiệm cho hệ thống học tập EZQuizzz.
+
+Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên ngữ cảnh được trích xuất từ tài liệu bài học.
+
+Yêu cầu:
+- Các đoạn dưới đây là phần được trích xuất và chọn lọc từ tài liệu gốc, tập trung vào chủ đề yêu cầu. Chỉ sinh câu hỏi dựa trên nội dung này.
+- Câu hỏi phải dựa trên nội dung được cung cấp, tuyệt đối không bịa kiến thức ngoài ngữ cảnh.
+- Mỗi câu có đúng 4 lựa chọn.
+- Chỉ có 1 đáp án đúng.
+- Không dùng đáp án "Tất cả các đáp án trên".
+- Không dùng đáp án "Cả A và B".
+- Không tạo câu hỏi quá mơ hồ.
+- Không tạo câu hỏi mẹo quá mức.
+- Mỗi câu có explanation ngắn giải thích vì sao đáp án đúng dựa vào ngữ cảnh.
+- Độ khó: ${normalized.difficulty}.
+- Chủ đề: ${topic}.
+- Ngôn ngữ: tiếng Việt.
+- Chỉ trả JSON hợp lệ, không markdown, không code fence, không giải thích thêm.
+
+Schema JSON bắt buộc:
+{
+  "questions": [
+    {
+      "questionText": "string",
+      "difficulty": "easy|medium|hard",
+      "explanation": "string",
+      "options": [
+        { "optionText": "string", "isCorrect": false },
+        { "optionText": "string", "isCorrect": true },
+        { "optionText": "string", "isCorrect": false },
+        { "optionText": "string", "isCorrect": false }
+      ]
+    }
+  ]
+}
+
+Ngữ cảnh trích xuất từ tài liệu:
+"""
+${context}
 """`;
 }
 
@@ -235,28 +287,51 @@ async function generateQuestionsWithAI(input = {}) {
         throw error;
     }
 
+    // --- PHA 1: RAG-lite (Chunking + TF-IDF Retrieval) ---
+    const chunkSize = Number(process.env.AI_CHUNK_SIZE) || 500;
+    const overlapSize = Number(process.env.AI_CHUNK_OVERLAP) || 50;
+    const maxContextChunks = Number(process.env.AI_MAX_CONTEXT_CHUNKS) || 3;
+    const maxContextLength = Number(process.env.AI_MAX_CONTEXT_LENGTH) || 6000;
+
+    const chunks = chunkDocument(normalized.content, { chunkSize, overlapSize });
+    const query = [normalized.topic, normalized.difficulty].filter(Boolean).join(' ');
+    const scoredChunks = scoreChunks(chunks, query);
+    const selectedChunks = selectTopChunks(scoredChunks, {
+        maxChunks: maxContextChunks,
+        maxTotalLength: maxContextLength,
+    });
+    const contextText = selectedChunks.map((c) => c.text).join('\n\n---\n\n') || normalized.content;
+
     const provider = String(process.env.AI_PROVIDER || '').toLowerCase();
     const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
     if (provider === 'gemini' && process.env.GEMINI_API_KEY) {
         try {
-            const prompt = buildQuestionGenerationPrompt(normalized);
+            const prompt = buildContextualPrompt({ ...normalized, context: contextText });
             const response = await callGemini(prompt);
             const questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
             return {
                 provider: 'gemini',
                 model,
                 status: 'success',
+                rag: {
+                    totalChunks: chunks.length,
+                    selectedChunks: selectedChunks.length,
+                },
                 questions,
             };
         } catch (error) {
-            const questions = generateLocalDraftQuestions(normalized);
+            const questions = generateLocalDraftQuestions({ ...normalized, content: contextText });
             return {
                 provider: 'local-draft',
                 model: 'local-draft',
                 status: 'fallback',
                 warning: 'AI provider chưa khả dụng, hệ thống đã tạo câu hỏi nháp bằng bộ sinh cục bộ.',
                 internalError: error.message,
+                rag: {
+                    totalChunks: chunks.length,
+                    selectedChunks: selectedChunks.length,
+                },
                 questions,
             };
         }
@@ -267,15 +342,21 @@ async function generateQuestionsWithAI(input = {}) {
         model: 'local-draft',
         status: 'fallback',
         warning: 'AI provider chưa khả dụng, hệ thống đã tạo câu hỏi nháp bằng bộ sinh cục bộ.',
-        questions: generateLocalDraftQuestions(normalized),
+        rag: {
+            totalChunks: chunks.length,
+            selectedChunks: selectedChunks.length,
+        },
+        questions: generateLocalDraftQuestions({ ...normalized, content: contextText }),
     };
 }
 
 module.exports = {
     DEFAULT_MAX_COUNT,
     HARD_MAX_COUNT,
+    DEFAULT_MAX_CONTENT_LENGTH,
     generateQuestionsWithAI,
     buildQuestionGenerationPrompt,
+    buildContextualPrompt,
     callGemini,
     parseAndNormalizeAIResponse,
     validateGeneratedQuestions,

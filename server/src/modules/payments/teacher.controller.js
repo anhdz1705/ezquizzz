@@ -86,6 +86,7 @@ exports.getTeacherPaymentStatus = async (req, res, next) => {
         try {
             providerCheck = await refreshPendingPayment(orderId, req.user.id);
         } catch (error) {
+            console.error('[ZaloPay] refreshPendingPayment error for', orderId, ':', error.message);
             providerCheck = {
                 changed: false,
                 error: error.message,

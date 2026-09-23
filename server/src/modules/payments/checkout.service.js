@@ -138,7 +138,21 @@ async function applySuccessfulPayment(connection, paymentRow, providerPayload = 
     const expectedAmount = Math.round(Number(paymentRow.amount || 0));
     const planAmount = Math.round(Number(paymentRow.plan_price_monthly || 0));
 
-    if (providerAmount !== expectedAmount || providerAmount !== planAmount) {
+    // Khi provider trả amount > 0, kiểm tra 3 chiều (provider vs DB vs plan).
+    // Khi provider không trả amount (query API sandbox), chỉ kiểm tra DB vs plan.
+    const hasProviderAmount = providerAmount > 0;
+    const amountMismatch = hasProviderAmount
+        ? (providerAmount !== expectedAmount || providerAmount !== planAmount)
+        : (expectedAmount !== planAmount);
+
+    if (amountMismatch) {
+        console.error('[ZaloPay] Amount mismatch — marking payment failed:', {
+            orderId: paymentRow.order_id,
+            providerAmount,
+            expectedAmount,
+            planAmount,
+            hasProviderAmount,
+        });
         await connection.query(
             `UPDATE payment_transactions
              SET status = 'failed',
@@ -179,6 +193,14 @@ async function refreshPendingPayment(orderId, userId) {
 
     const queryResponse = await zalopayPaymentService.queryZaloPayOrder(orderId);
     const returnCode = Number(queryResponse.return_code);
+
+    console.log('[ZaloPay] Query order result:', {
+        orderId,
+        return_code: returnCode,
+        return_message: queryResponse.return_message,
+        amount: queryResponse.amount,
+        zp_trans_id: queryResponse.zp_trans_id,
+    });
 
     if (returnCode === 3 || returnCode === 0) {
         return { queryResponse, changed: false };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock3, CreditCard, LayoutDashboard, Loader2, RefreshCw, XCircle } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import './TeacherPaymentResult.css';
@@ -30,6 +30,9 @@ const STATUS_META = {
         icon: AlertTriangle,
     },
 };
+
+const REDIRECT_SECONDS = 5;
+const REDIRECT_TARGET = '/teacher/dashboard?tab=billing';
 
 function formatNumber(value = 0) {
     return (Number(value) || 0).toLocaleString('vi-VN');
@@ -62,11 +65,13 @@ function getOrderId(searchParams) {
 
 export default function TeacherPaymentResult() {
     const [searchParams] = useSearchParams();
+    const navigate = useNavigate();
     const orderId = useMemo(() => getOrderId(searchParams), [searchParams]);
     const [payment, setPayment] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [pollCount, setPollCount] = useState(0);
+    const [countdown, setCountdown] = useState(REDIRECT_SECONDS);
 
     const loadStatus = useCallback(async ({ silent = false } = {}) => {
         if (!orderId) {
@@ -91,6 +96,7 @@ export default function TeacherPaymentResult() {
         loadStatus();
     }, [loadStatus]);
 
+    // Poll ZaloPay khi trạng thái pending (mỗi 4s, tối đa 12 lần).
     useEffect(() => {
         if (!payment || payment.status !== 'pending' || pollCount >= 12) return undefined;
 
@@ -101,6 +107,17 @@ export default function TeacherPaymentResult() {
 
         return () => window.clearTimeout(timer);
     }, [loadStatus, payment, pollCount]);
+
+    // Auto-redirect countdown khi thanh toán thành công.
+    useEffect(() => {
+        if (payment?.status !== 'success') return undefined;
+        if (countdown <= 0) {
+            navigate(REDIRECT_TARGET);
+            return undefined;
+        }
+        const timer = window.setTimeout(() => setCountdown((c) => c - 1), 1000);
+        return () => window.clearTimeout(timer);
+    }, [payment?.status, countdown, navigate]);
 
     const status = payment?.status || (error ? 'failed' : 'pending');
     const meta = STATUS_META[status] || STATUS_META.pending;
@@ -152,6 +169,9 @@ export default function TeacherPaymentResult() {
                             <span>Thời hạn gói</span>
                             <strong>{formatDate(subscription?.periodEnd)}</strong>
                         </div>
+                        <p className="payment-result-redirect-note">
+                            Tự động quay về Dashboard sau <strong>{countdown}</strong>s...
+                        </p>
                     </div>
                 )}
 
@@ -162,7 +182,7 @@ export default function TeacherPaymentResult() {
                 )}
 
                 <div className="payment-result-actions">
-                    <Link to="/teacher/dashboard?tab=questions&billing=1" className="payment-result-btn payment-result-btn--ghost">
+                    <Link to="/teacher/dashboard?tab=billing" className="payment-result-btn payment-result-btn--ghost">
                         <ArrowLeft size={17} />
                         Quay lại trang gói dịch vụ
                     </Link>
@@ -181,3 +201,4 @@ export default function TeacherPaymentResult() {
         </main>
     );
 }
+

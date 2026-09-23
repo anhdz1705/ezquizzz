@@ -3,9 +3,10 @@ import { toast } from 'react-toastify';
 import { Sparkles, X } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '@/shared/api/config';
-import * as api from '@/services/teacherService';
+import * as api from '@/features/teacher/api';
 import { getPasswordStrength } from '../lib/passwordStrength';
 import { teacherProfileSchema } from '../model/profileSchema';
+import SessionManager from '@/features/auth-session/ui/SessionManager';
 
 const AVATAR_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_AVATAR_UPLOAD_SIZE = 2 * 1024 * 1024;
@@ -188,9 +189,9 @@ export default function ProfilePanel({ subscription }) {
     const hasTeacherProBadge = subscription?.planCode === 'teacher_pro';
 
     return (
-        <div>
+        <div className="teacher-profile-page">
             <div className="teacher-heading">
-                <div className="teacher-heading-text">
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Hồ sơ giảng viên</h2>
                     <p>Quản lý thông tin giảng viên, avatar và mật khẩu.</p>
                 </div>
@@ -222,7 +223,6 @@ export default function ProfilePanel({ subscription }) {
                                 <span>{liveProfileName}</span>
                             </h3>
                             <p>{profile?.email || user?.email}</p>
-                            <span>Tài khoản Giảng viên EZQuizzz</span>
                         </div>
 
                         <p>Kéo thả avatar vào đây hoặc chọn ảnh</p>
@@ -262,7 +262,6 @@ export default function ProfilePanel({ subscription }) {
                         <section className="tprofile-section">
                             <div className="tprofile-form-head">
                                 <span>Thông tin cá nhân</span>
-                                <h3>Thông tin cơ bản</h3>
                             </div>
 
                             <div className="tprofile-grid">
@@ -284,7 +283,6 @@ export default function ProfilePanel({ subscription }) {
                         <section className="tprofile-section tprofile-section--security">
                             <div className="tprofile-form-head">
                                 <span>Bảo mật</span>
-                                <h3>Đổi mật khẩu</h3>
                             </div>
 
                             <div className="tprofile-grid">
@@ -332,6 +330,9 @@ export default function ProfilePanel({ subscription }) {
                         </div>
                     </form>
                 </div>
+            </div>
+            <div style={{ marginTop: 18 }}>
+                <SessionManager />
             </div>
         </div>
     );

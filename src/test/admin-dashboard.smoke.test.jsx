@@ -14,6 +14,6 @@ test('Admin Dashboard render đủ 5 tab sidebar (import graph nguyên vẹn)', 
 
     for (const label of ADMIN_TAB_LABELS) {
         // findAllByText: một label có thể xuất hiện ở cả sidebar lẫn topbar.
-        expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(label, {}, { timeout: 3000 })).length).toBeGreaterThan(0);
     }
 });

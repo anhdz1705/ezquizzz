@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'react-toastify';
-import { Check, Copy, Download, Link2, Loader2, Power, Share2, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import { Check, CheckCircle, Copy, Download, Link2, Loader2, Power, RefreshCw, Share2, X } from 'lucide-react';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 
 export default function ShareQuizModal({ quiz, onClose, onChanged }) {
@@ -10,12 +10,25 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [copied, setCopied] = useState('');
+    const [expiresAt, setExpiresAt] = useState('');
+    const [maxUses, setMaxUses] = useState(0);
     const copyTimerRef = useRef(null);
 
     const loadJoinCode = useCallback(() => {
         setLoading(true);
         api.getQuizJoinCode(quiz.id)
-            .then((res) => setData(res.data))
+            .then((res) => {
+                const nextData = res.data;
+                setData(nextData);
+                setMaxUses(Number(nextData?.joinMaxUses || 0));
+                if (nextData?.joinExpiresAt) {
+                    const date = new Date(nextData.joinExpiresAt);
+                    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+                    setExpiresAt(new Date(date.getTime() - offsetMs).toISOString().slice(0, 16));
+                } else {
+                    setExpiresAt('');
+                }
+            })
             .catch((error) => toast.error(error.message))
             .finally(() => setLoading(false));
     }, [quiz.id]);
@@ -54,10 +67,16 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
         link.click();
     };
 
-    const enableCode = async () => {
+    const enableCode = async ({ rotate = false } = {}) => {
+        if (rotate && !window.confirm('Xoay mã tham gia? Mã và link cũ sẽ ngừng hoạt động ngay.')) return;
         setSaving(true);
         try {
-            const res = await api.enableQuizJoinCode(quiz.id);
+            const normalizedExpiry = expiresAt ? new Date(expiresAt).toISOString() : null;
+            const res = await api.enableQuizJoinCode(quiz.id, {
+                rotate,
+                expiresAt: normalizedExpiry,
+                maxUses: Number(maxUses) || 0,
+            });
             setData(res.data);
             onChanged?.();
             toast.success(res.message || 'Đã bật mã tham gia.');
@@ -88,111 +107,162 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
 
     return (
         <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
-            <div className="teacher-share-modal">
-                <div className="qform-modal__head">
+            <div className="sqm-modal">
+                {/* ── Header ── */}
+                <div className="sqm-header">
                     <div>
-                        <h2>Mã tham gia</h2>
-                        <p>Học viên có thể nhập mã, mở link hoặc quét QR để tham gia: {quiz.title}</p>
+                        <h2 className="sqm-header__title">Chia sẻ bài thi</h2>
+                        <p className="sqm-header__subtitle">{quiz.title}</p>
                     </div>
-                    <button type="button" onClick={onClose} aria-label="Đóng"><X size={19} /></button>
+                    <button type="button" className="sqm-header__close" onClick={onClose} aria-label="Đóng">
+                        <X size={18} />
+                    </button>
                 </div>
 
-                <div className="teacher-share-modal__body">
+                <div className="sqm-body">
                     {loading ? (
                         <TeacherState icon={Loader2} title="Đang tải mã tham gia..." spinning />
                     ) : !hasCode ? (
-                        <div className="teacher-share-empty">
+                        /* ── Empty state ── */
+                        <div className="sqm-empty">
                             <Share2 size={28} />
                             <strong>Chưa có mã tham gia</strong>
                             <span>Tạo mã để học viên có thể join bài kiểm tra bằng code hoặc link.</span>
-                            <button type="button" onClick={enableCode} disabled={saving}>
-                                {saving ? <Loader2 className="teacher-spin" size={15} /> : <Share2 size={15} />}
+                            <button type="button" className="sqm-btn sqm-btn--primary" onClick={enableCode} disabled={saving}>
+                                {saving ? <Loader2 className="teacher-spin" size={14} /> : <Share2 size={14} />}
                                 Tạo mã tham gia
                             </button>
                         </div>
                     ) : (
                         <>
-                            <div className="teacher-share-topline">
-                                <span className={`teacher-share-badge ${data.joinEnabled ? 'is-on' : 'is-off'}`}>
-                                    {data.joinEnabled ? 'Mã đang bật' : 'Mã đã tắt'}
-                                </span>
-                                <span className="teacher-share-topline__hint">
-                                    {data.joinEnabled ? 'Link và QR đang sẵn sàng cho học viên.' : 'Link và QR vẫn hiển thị nhưng học viên mới không thể tham gia.'}
+                            {/* ── Status banner ── */}
+                            <div className={`sqm-banner ${data.joinEnabled ? 'sqm-banner--active' : 'sqm-banner--off'}`}>
+                                {data.joinEnabled ? <CheckCircle size={16} /> : <Power size={16} />}
+                                <span>
+                                    {data.joinEnabled
+                                        ? 'Bài thi đang mở. Học viên có thể tham gia ngay.'
+                                        : 'Mã đã tắt. Học viên mới không thể tham gia.'}
                                 </span>
                             </div>
 
-                            <div className="teacher-share-layout">
-                                <div className="teacher-share-left">
-                                    <section className="teacher-share-code">
-                                        <span>Mã tham gia</span>
-                                        <strong>{data.joinCode}</strong>
-                                        <button
-                                            type="button"
-                                            className={copied === 'code' ? 'is-copied' : ''}
-                                            onClick={() => copyValue(data.joinCode, 'mã tham gia', 'code')}
-                                        >
-                                            {copied === 'code' ? <Check size={15} /> : <Copy size={15} />}
-                                            {copied === 'code' ? 'Đã copy' : 'Copy mã'}
-                                        </button>
-                                    </section>
-
-                                    <section className="teacher-share-link">
-                                        <div>
-                                            <span>Link tham gia</span>
-                                            <small>{data.joinLink || 'Chưa có link tham gia'}</small>
+                            {/* ── 2-column content: 3/5 left + 2/5 right ── */}
+                            <div className="sqm-grid">
+                                {/* LEFT: Code + Link */}
+                                <div className="sqm-left">
+                                    {/* Block 1: Join Code */}
+                                    <div className="sqm-code-block">
+                                        <div className="sqm-code-block__head">
+                                            <span className="sqm-code-block__label">Mã tham gia</span>
+                                            <button
+                                                type="button"
+                                                className={`sqm-copy-btn ${copied === 'code' ? 'is-copied' : ''}`}
+                                                onClick={() => copyValue(data.joinCode, 'mã tham gia', 'code')}
+                                            >
+                                                {copied === 'code' ? <Check size={13} /> : <Copy size={13} />}
+                                                {copied === 'code' ? 'Đã copy' : 'Copy mã'}
+                                            </button>
                                         </div>
-                                        <button
-                                            type="button"
-                                            className={copied === 'link' ? 'is-copied' : ''}
-                                            onClick={() => copyValue(data.joinLink, 'link tham gia', 'link')}
-                                            disabled={!data.joinLink}
-                                        >
-                                            {copied === 'link' ? <Check size={15} /> : <Link2 size={15} />}
-                                            {copied === 'link' ? 'Đã copy' : 'Copy link'}
-                                        </button>
-                                    </section>
+                                        <strong className="sqm-code-block__code">{data.joinCode}</strong>
+                                    </div>
 
-                                    <p className="teacher-share-note">
-                                        QR chỉ chứa link tham gia. Không có dữ liệu nhạy cảm hoặc đáp án trong mã QR.
-                                    </p>
+                                    {/* Block 2: Join Link */}
+                                    <div className="sqm-link-block">
+                                        <span className="sqm-link-block__label">Link tham gia</span>
+                                        <div className="sqm-link-block__row">
+                                            <input
+                                                type="text"
+                                                readOnly
+                                                value={data.joinLink || 'Chưa có link'}
+                                                className="sqm-link-block__input"
+                                            />
+                                            <button
+                                                type="button"
+                                                className={`sqm-copy-btn ${copied === 'link' ? 'is-copied' : ''}`}
+                                                onClick={() => copyValue(data.joinLink, 'link tham gia', 'link')}
+                                                disabled={!data.joinLink}
+                                            >
+                                                {copied === 'link' ? <Check size={13} /> : <Link2 size={13} />}
+                                                {copied === 'link' ? 'Đã copy' : 'Copy link'}
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <aside className={`teacher-share-qr ${joinDisabled ? 'is-disabled' : ''}`}>
-                                    <div className="teacher-share-qr__frame">
+                                {/* RIGHT: QR Code */}
+                                <div className={`sqm-qr ${joinDisabled ? 'is-disabled' : ''}`}>
+                                    <div className="sqm-qr__frame">
                                         {data.joinLink ? (
                                             <QRCodeCanvas
                                                 id={`join-qr-${data.joinCode}`}
                                                 value={data.joinLink}
-                                                size={172}
+                                                size={140}
                                                 level="M"
                                                 includeMargin
                                             />
                                         ) : (
-                                            <div className="teacher-share-qr__empty">Chưa có link</div>
+                                            <div className="sqm-qr__empty">Chưa có link</div>
                                         )}
                                     </div>
-                                    <strong>Quét QR để mở trang tham gia</strong>
-                                    <p>Học viên có thể quét QR để mở trang tham gia bài kiểm tra.</p>
-                                    <button type="button" onClick={downloadQr} disabled={!data.joinLink}>
-                                        <Download size={15} />
+                                    <button
+                                        type="button"
+                                        className="sqm-btn sqm-btn--outline sqm-btn--full"
+                                        onClick={downloadQr}
+                                        disabled={!data.joinLink}
+                                    >
+                                        <Download size={14} />
                                         Tải QR
                                     </button>
-                                    {joinDisabled && <span className="teacher-share-qr__disabled">Mã đã tắt</span>}
-                                </aside>
+                                </div>
                             </div>
 
-                            <div className="teacher-share-actions">
-                                {data.joinEnabled ? (
-                                    <button type="button" className="is-danger" onClick={disableCode} disabled={saving}>
-                                        {saving ? <Loader2 className="teacher-spin" size={15} /> : <Power size={15} />}
-                                        Tắt mã
+                            {/* ── Footer: Settings + Actions ── */}
+                            <div className="sqm-footer">
+                                <div className="sqm-settings">
+                                    <label className="sqm-settings__field">
+                                        <span>Hết hạn lúc</span>
+                                        <input
+                                            type="datetime-local"
+                                            value={expiresAt}
+                                            onChange={(event) => setExpiresAt(event.target.value)}
+                                        />
+                                    </label>
+                                    <label className="sqm-settings__field">
+                                        <span>Giới hạn lượt dùng</span>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max="100000"
+                                            placeholder="0 = không giới hạn"
+                                            value={maxUses}
+                                            onChange={(event) => setMaxUses(event.target.value)}
+                                        />
+                                    </label>
+                                </div>
+                                <small className="sqm-settings__hint">
+                                    Đã dùng {data.joinUseCount || 0}
+                                    {data.joinMaxUses > 0 ? `/${data.joinMaxUses} lượt` : ' lượt · không giới hạn'}.
+                                </small>
+                                <div className="sqm-footer__actions">
+                                    <button type="button" className="sqm-btn sqm-btn--primary" onClick={() => enableCode()} disabled={saving}>
+                                        {saving ? <Loader2 className="teacher-spin" size={14} /> : <Check size={14} />}
+                                        Lưu cài đặt
                                     </button>
-                                ) : (
-                                    <button type="button" onClick={enableCode} disabled={saving}>
-                                        {saving ? <Loader2 className="teacher-spin" size={15} /> : <Share2 size={15} />}
-                                        Bật lại mã
+                                    <button type="button" className="sqm-btn sqm-btn--outline" onClick={() => enableCode({ rotate: true })} disabled={saving}>
+                                        <RefreshCw size={14} />
+                                        Xoay mã
                                     </button>
-                                )}
+                                    {data.joinEnabled ? (
+                                        <button type="button" className="sqm-btn sqm-btn--danger" onClick={disableCode} disabled={saving}>
+                                            {saving ? <Loader2 className="teacher-spin" size={14} /> : <Power size={14} />}
+                                            Tắt mã
+                                        </button>
+                                    ) : (
+                                        <button type="button" className="sqm-btn sqm-btn--primary" onClick={enableCode} disabled={saving}>
+                                            {saving ? <Loader2 className="teacher-spin" size={14} /> : <Share2 size={14} />}
+                                            Bật lại mã
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </>
                     )}

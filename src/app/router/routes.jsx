@@ -1,88 +1,134 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
-import AppLoadingScreen from '@/components/AppLoadingScreen';
-import { ProtectedRoute, GuestRoute, TeacherRoute, AdminRoute, NotFoundRedirect } from './guards';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import AppLoadingScreen from '@/shared/ui/AppLoadingScreen';
+import ErrorBoundary from '@/shared/ui/ErrorBoundary';
+import {
+  AdminRoute,
+  GuestRoute,
+  NotFoundRedirect,
+  StudentEntryRoute,
+  StudentRoute,
+  TeacherRoute,
+} from './guards';
 
-/* —— Pages —————————————————————————————————————————— */
-// Public
-import TrangChu from '@/pages/public/HomePage';
-import FeaturesPage from '@/pages/public/FeaturesPage';
-import PricingPage from '@/pages/public/PricingPage';
-import ContactPage from '@/pages/public/ContactPage';
-import FAQPage from '@/pages/public/FAQPage';
-import RandomWheelPage from '@/pages/public/RandomWheelPage';
-// Auth (đăng nhập / đăng ký / quên mật khẩu)
-import LoginPage from '@/pages/auth/LoginPage';
-import TeacherLoginPage from '@/pages/auth/TeacherLoginPage';
-import AdminLoginPage from '@/pages/auth/AdminLoginPage';
-import RegisterPage from '@/pages/auth/RegisterPage';
-import TeacherRegisterPage from '@/pages/auth/TeacherRegisterPage';
-import EmailVerificationPage from '@/pages/auth/EmailVerificationPage';
-import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage';
-import ResetPasswordPage from '@/pages/auth/ResetPasswordPage';
-// Học viên
-import QuizPlayPage from '@/pages/HocVien/QuizPlayPage';
-import ResultPage from '@/pages/HocVien/ResultPage';
-import ReviewPage from '@/pages/HocVien/ReviewPage';
-import ProfilePage from '@/pages/HocVien/ProfilePage';
-import JoinQuizPage from '@/pages/HocVien/JoinQuizPage';
-
-// Ba dashboard đều lazy — đồng nhất chiến lược code-split theo role
-// (trước đây chỉ teacher lazy; AdminDashboard kéo cả recharts vào initial bundle).
+// Mỗi page là một chunk độc lập. Initial bundle chỉ giữ router, provider và shell toàn cục.
+const HomePage = lazy(() => import('@/pages/public/HomePage'));
+const FeaturesPage = lazy(() => import('@/pages/public/FeaturesPage'));
+const PricingPage = lazy(() => import('@/pages/public/PricingPage'));
+const ContactPage = lazy(() => import('@/pages/public/ContactPage'));
+const FAQPage = lazy(() => import('@/pages/public/FAQPage'));
+const RandomWheelPage = lazy(() => import('@/pages/public/RandomWheelPage'));
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
+const TeacherLoginPage = lazy(() => import('@/pages/auth/TeacherLoginPage'));
+const AdminLoginPage = lazy(() => import('@/pages/auth/AdminLoginPage'));
+const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
+const TeacherRegisterPage = lazy(() => import('@/pages/auth/TeacherRegisterPage'));
+const EmailVerificationPage = lazy(() => import('@/pages/auth/EmailVerificationPage'));
+const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
+const QuizPlayPage = lazy(() => import('@/pages/student/QuizPlayPage'));
+const ResultPage = lazy(() => import('@/pages/student/ResultPage'));
+const ProfilePage = lazy(() => import('@/pages/student/ProfilePage'));
+const JoinQuizPage = lazy(() => import('@/pages/student/JoinQuizPage'));
 const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
 const TeacherPaymentResult = lazy(() => import('@/pages/teacher/TeacherPaymentResultPage'));
 const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboardPage'));
-const DashboardPage = lazy(() => import('@/pages/HocVien/DashboardPage'));
+const DashboardPage = lazy(() => import('@/pages/student/DashboardPage'));
 
-function RouteLoader() {
-  return <AppLoadingScreen />;
+function LazyPage({ children }) {
+  return <Suspense fallback={<AppLoadingScreen />}>{children}</Suspense>;
 }
 
-/* —— App Routes ——————————————————————————————————— */
+function PortalBoundary({ portal, fallbackHref, children }) {
+  const location = useLocation();
+  return (
+    <ErrorBoundary
+      level="portal"
+      fallbackHref={fallbackHref}
+      resetKey={`${portal}:${location.pathname}:${location.search}`}
+    >
+      {children}
+    </ErrorBoundary>
+  );
+}
+
+function StudentPage({ children }) {
+  return (
+    <StudentRoute>
+      <PortalBoundary portal="student" fallbackHref="/dashboard">
+        <LazyPage>{children}</LazyPage>
+      </PortalBoundary>
+    </StudentRoute>
+  );
+}
+
+function LegacyReviewRedirect() {
+  const { id } = useParams();
+  const location = useLocation();
+  const attemptId = location.state?.attemptId;
+  const destination = attemptId
+    ? `/quiz/${id}/result/${attemptId}`
+    : '/dashboard?tab=history';
+
+  return <Navigate to={destination} replace />;
+}
+
+function TeacherPage({ children }) {
+  return (
+    <TeacherRoute>
+      <PortalBoundary portal="teacher" fallbackHref="/teacher/dashboard">
+        <LazyPage>{children}</LazyPage>
+      </PortalBoundary>
+    </TeacherRoute>
+  );
+}
+
+function AdminPage({ children }) {
+  return (
+    <AdminRoute>
+      <PortalBoundary portal="admin" fallbackHref="/admin/dashboard">
+        <LazyPage>{children}</LazyPage>
+      </PortalBoundary>
+    </AdminRoute>
+  );
+}
 
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Public */}
-      <Route path="/" element={<GuestRoute><TrangChu /></GuestRoute>} />
-      <Route path="/features" element={<FeaturesPage />} />
-      <Route path="/pricing" element={<PricingPage />} />
-      <Route path="/faq" element={<FAQPage />} />
-      <Route path="/contact" element={<ContactPage />} />
+      <Route path="/" element={<GuestRoute><LazyPage><HomePage /></LazyPage></GuestRoute>} />
+      <Route path="/features" element={<LazyPage><FeaturesPage /></LazyPage>} />
+      <Route path="/pricing" element={<LazyPage><PricingPage /></LazyPage>} />
+      <Route path="/faq" element={<LazyPage><FAQPage /></LazyPage>} />
+      <Route path="/contact" element={<LazyPage><ContactPage /></LazyPage>} />
       <Route path="/tools" element={<Navigate to="/tools/random-wheel" replace />} />
-      <Route path="/tools/random-wheel" element={<RandomWheelPage />} />
-      <Route path="/join/:code" element={<JoinQuizPage />} />
+      <Route path="/tools/random-wheel" element={<LazyPage><RandomWheelPage /></LazyPage>} />
+      <Route
+        path="/join/:code"
+        element={<StudentEntryRoute><LazyPage><JoinQuizPage /></LazyPage></StudentEntryRoute>}
+      />
 
-      {/* Đăng nhập */}
-      <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
-      <Route path="/teacher/login" element={<GuestRoute><TeacherLoginPage /></GuestRoute>} />
-      <Route path="/admin/login" element={<GuestRoute><AdminLoginPage /></GuestRoute>} />
+      <Route path="/login" element={<GuestRoute><LazyPage><LoginPage /></LazyPage></GuestRoute>} />
+      <Route path="/teacher/login" element={<GuestRoute><LazyPage><TeacherLoginPage /></LazyPage></GuestRoute>} />
+      <Route path="/admin/login" element={<GuestRoute><LazyPage><AdminLoginPage /></LazyPage></GuestRoute>} />
+      <Route path="/register" element={<GuestRoute><LazyPage><RegisterPage /></LazyPage></GuestRoute>} />
+      <Route path="/teacher/register" element={<GuestRoute><LazyPage><TeacherRegisterPage /></LazyPage></GuestRoute>} />
+      <Route path="/verify-email" element={<GuestRoute><LazyPage><EmailVerificationPage /></LazyPage></GuestRoute>} />
+      <Route path="/forgot-password" element={<LazyPage><ForgotPasswordPage /></LazyPage>} />
+      <Route path="/reset-password" element={<LazyPage><ResetPasswordPage /></LazyPage>} />
 
-      {/* Đăng ký */}
-      <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
-      <Route path="/teacher/register" element={<GuestRoute><TeacherRegisterPage /></GuestRoute>} />
-      <Route path="/verify-email" element={<GuestRoute><EmailVerificationPage /></GuestRoute>} />
+      <Route path="/dashboard" element={<StudentPage><DashboardPage /></StudentPage>} />
+      <Route path="/quiz/:id" element={<StudentRoute><Navigate to="/dashboard?tab=quizzes" replace /></StudentRoute>} />
+      <Route path="/quiz/:id/play" element={<StudentPage><QuizPlayPage /></StudentPage>} />
+      <Route path="/quiz/:id/result/:attemptId" element={<StudentPage><ResultPage /></StudentPage>} />
+      <Route path="/quiz/:id/result" element={<StudentPage><ResultPage /></StudentPage>} />
+      <Route path="/quiz/:id/review" element={<StudentPage><LegacyReviewRedirect /></StudentPage>} />
+      <Route path="/profile" element={<StudentPage><ProfilePage /></StudentPage>} />
 
-      {/* Quên mật khẩu */}
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/teacher/dashboard" element={<TeacherPage><TeacherDashboard /></TeacherPage>} />
+      <Route path="/teacher/payment/result" element={<TeacherPage><TeacherPaymentResult /></TeacherPage>} />
+      <Route path="/admin/dashboard" element={<AdminPage><AdminDashboard /></AdminPage>} />
 
-      {/* Học viên */}
-      <Route path="/dashboard" element={<ProtectedRoute><Suspense fallback={<RouteLoader />}><DashboardPage /></Suspense></ProtectedRoute>} />
-      <Route path="/quiz/:id" element={<ProtectedRoute><Navigate to="/dashboard?tab=quizzes" replace /></ProtectedRoute>} />
-      <Route path="/quiz/:id/play" element={<ProtectedRoute><QuizPlayPage /></ProtectedRoute>} />
-      <Route path="/quiz/:id/result" element={<ProtectedRoute><ResultPage /></ProtectedRoute>} />
-      <Route path="/quiz/:id/review" element={<ProtectedRoute><ReviewPage /></ProtectedRoute>} />
-      <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-
-      {/* Giảng viên */}
-      <Route path="/teacher/dashboard" element={<TeacherRoute><Suspense fallback={<RouteLoader />}><TeacherDashboard /></Suspense></TeacherRoute>} />
-      <Route path="/teacher/payment/result" element={<TeacherRoute><Suspense fallback={<RouteLoader />}><TeacherPaymentResult /></Suspense></TeacherRoute>} />
-
-      {/* Admin */}
-      <Route path="/admin/dashboard" element={<AdminRoute><Suspense fallback={<RouteLoader />}><AdminDashboard /></Suspense></AdminRoute>} />
-
-      {/* Catch-all */}
       <Route path="*" element={<NotFoundRedirect />} />
     </Routes>
   );

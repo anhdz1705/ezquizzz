@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Coins } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '@/shared/api/config';
-import myLogo from '@/assets/images/logo (2).png';
+import { confirmActiveNavigation } from '@/shared/lib/navigationGuard';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
+import myLogo from '@/assets/images/logo.webp';
 import { formatCreditCount } from '../lib/format';
 import { useNotifications } from '../model/useNotifications';
 import { useTeacherCredits } from '../model/useTeacherCredits';
@@ -12,9 +14,9 @@ import NotificationsBell from './NotificationsBell';
 import ProfileMenu from './ProfileMenu';
 import MobileMenu from './MobileMenu';
 import LogoutConfirmModal from './LogoutConfirmModal';
-// CSS giữ dạng chuỗi inline <style> như Navbar cũ (vị trí cascade không đổi);
-// chuyển sang import CSS thường ở PR tách CSS cuối chuỗi (có visual-diff protocol).
-import navbarCss from '../navbar.css?raw';
+// Các toggle responsive trong navbar.css dùng !important nên miễn nhiễm thứ tự
+// cascade — an toàn để import CSS thường (ARCH-024).
+import '../navbar.css';
 
 export default function Navbar() {
     const [isOpen, setIsOpen] = useState(false);
@@ -22,7 +24,7 @@ export default function Navbar() {
     const [showNotifications, setShowNotifications] = useState(false);
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const location = useLocation();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const { user, logout, loading: authLoading } = useAuth();
 
     const {
@@ -65,8 +67,9 @@ export default function Navbar() {
     const toolsActive = location.pathname.startsWith('/tools');
 
     const handleLogout = () => {
+        if (!confirmActiveNavigation()) return;
         logout();
-        navigate('/');
+        navigate('/', { bypassGuard: true });
         setIsOpen(false);
         setShowNotifications(false);
         setShowProfileMenu(false);
@@ -248,8 +251,6 @@ export default function Navbar() {
                     }}
                 />
             )}
-
-            <style>{navbarCss}</style>
         </nav>
     );
 }

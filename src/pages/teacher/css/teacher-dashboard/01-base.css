@@ -1,0 +1,25 @@
+/* ══════════════════════════════════════════════════════
+   TEACHER DASHBOARD — Modern Vietnamese SaaS Design
+   ══════════════════════════════════════════════════════ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+.teacher-dashboard {
+    min-height: calc(100vh - 72px);
+    background: #f5f7fb;
+    font-family: 'Inter', sans-serif;
+    color: #0f172a;
+}
+
+/* Shell */
+.teacher-shell {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 20px;
+    width: 100%;
+    max-width: 1520px;
+    margin: 0 auto;
+    min-height: calc(100vh - 72px);
+    padding: 22px 24px;
+}
+

@@ -13,4 +13,6 @@ export const securityEventLabel = {
     fullscreen_exit: 'Thoát fullscreen',
     window_blur: 'Rời cửa sổ',
     window_focus: 'Quay lại cửa sổ',
+    presence_gap: 'Mất tín hiệu hiện diện',
+    concurrent_session: 'Thiết bị đồng thời',
 };

@@ -1,0 +1,73 @@
+.admin-security-panel {
+    gap: 14px;
+}
+
+.admin-security-panel .feat-card {
+    border-color: #dfe6ef;
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.035);
+}
+
+.admin-security-panel .feat-card__head {
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.admin-security-panel .feat-card__head h2,
+.admin-security-panel .feat-card__head h3 {
+    margin-bottom: 4px;
+    color: #1e293b;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.admin-security-panel .feat-card__head p {
+    color: #64748b;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.admin-security-panel .feat-status {
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.admin-security-panel .feat-status.is-loading {
+    color: #64748b;
+    background: #f1f5f9;
+}
+
+.admin-security-panel .feat-status.is-off {
+    color: #b45309;
+    background: #fff7ed;
+}
+
+.admin-security-panel .feat-status.is-on {
+    color: #047857;
+    background: #ecfdf5;
+}
+
+.admin-security-panel .feat-button {
+    min-height: 34px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.admin-security-two-factor__setup {
+    box-shadow: 0 5px 14px rgba(49, 94, 251, 0.16);
+}
+
+@media (max-width: 680px) {
+    .admin-security-panel .feat-card {
+        padding: 16px;
+    }
+
+    .admin-security-panel .feat-card__head {
+        align-items: flex-start;
+    }
+
+}

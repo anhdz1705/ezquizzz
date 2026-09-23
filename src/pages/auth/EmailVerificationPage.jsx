@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/features/auth';
-import { resendEmailVerification } from '../../services/authService';
+import { resendEmailVerification } from '@/features/auth/api/authApi';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 
 export default function EmailVerificationPage() {
     const [searchParams] = useSearchParams();
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const { verifyEmail } = useAuth();
     const verificationStarted = useRef(false);
     const token = searchParams.get('token') || '';

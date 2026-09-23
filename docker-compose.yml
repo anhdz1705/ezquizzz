@@ -1,0 +1,80 @@
+services:
+  database:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ezquizz
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ezquizzz-demo-root}
+      # The application uses a fixed +00:00 offset, so named timezone tables
+      # are unnecessary and only add noisy init warnings in the demo image.
+      MYSQL_INITDB_SKIP_TZINFO: "1"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./server/database/schema/database_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./server
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      TRUST_PROXY_HOPS: 1
+      DB_HOST: database
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ezquizzz-demo-root}
+      DB_NAME: ezquizz
+      JWT_SECRET: ${JWT_SECRET:-replace-this-demo-secret-before-public-deployment}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      OPS_JOBS_ENABLED: "true"
+      OPS_CRON_SCHEDULE: "*/5 * * * *"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASS: ${EMAIL_PASS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ZALOPAY_KEY1: ${ZALOPAY_KEY1:-}
+      ZALOPAY_KEY2: ${ZALOPAY_KEY2:-}
+    command:
+      - /bin/sh
+      - -c
+      - node scripts/db-migrate.js up --baseline-from-schema && node index.js
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - uploads-data:/app/uploads
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:5000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  uploads-data:

@@ -1,20 +1,48 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
-import { AlertTriangle, Copy, FileSpreadsheet, Loader2, Sparkles, UploadCloud, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import {
+    AlertTriangle,
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    CircleHelp,
+    Copy,
+    FileSpreadsheet,
+    FolderTree,
+    Loader2,
+    Pencil,
+    Plus,
+    Search,
+    SlidersHorizontal,
+    Sparkles,
+    Tags,
+    Trash2,
+    X,
+} from 'lucide-react';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { diffLabel, getCategoryLabel } from '@/features/teacher/shared/lib/labels';
-import {
-    buildImportPayload,
-    detectCsvDelimiter,
-    getHeaderMap,
-    normalizeImportKey,
-    parseCsvLine,
-    readCsvFileText,
-} from '../lib/csvImport';
 import QuestionFormModal from './QuestionFormModal';
 import TeacherCategoryModal from './TeacherCategoryModal';
 import AiQuestionModalV2 from './AiQuestionModalV2';
+import CsvImportModal from './CsvImportModal';
+
+const questionTypeLabels = {
+    single_choice: 'Một đáp án',
+    multiple_choice: 'Nhiều đáp án',
+    true_false: 'Đúng / Sai',
+    fill_blank: 'Điền khuyết',
+};
+
+function questionNeedsCompletion(question) {
+    const optionCount = Number(question.optionCount || 0);
+    const correctCount = Number(question.correctCount || 0);
+
+    if (question.question_type === 'fill_blank') return correctCount < 1;
+    if (question.question_type === 'multiple_choice') return optionCount < 2 || correctCount < 2;
+    return optionCount < 2 || correctCount !== 1;
+}
 
 export default function QuestionBankPanel({
     subscription,
@@ -31,13 +59,13 @@ export default function QuestionBankPanel({
     const [filters, setFilters] = useState({ search: '', category: 'all', difficulty: 'all' });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [importing, setImporting] = useState(false);
     const [cloningId, setCloningId] = useState(null);
     const [showForm, setShowForm] = useState(false);
     const [showAiForm, setShowAiForm] = useState(false);
+    const [showImportForm, setShowImportForm] = useState(false);
     const [showCategoryForm, setShowCategoryForm] = useState(false);
     const [editData, setEditData] = useState(null);
-    const importInputRef = useRef(null);
+    const [questionPreview, setQuestionPreview] = useState(null);
 
     const loadCategories = useCallback(async () => {
         try { const res = await api.getCategories(); setCategories(res.data || []); } catch (e) { console.error(e); }
@@ -63,6 +91,16 @@ export default function QuestionBankPanel({
 
     useEffect(() => { loadCategories(); }, [loadCategories]);
     useEffect(() => { loadQuestions(1); }, [filters]); // eslint-disable-line
+    useEffect(() => {
+        if (!questionPreview) return undefined;
+        const dismissPreview = () => setQuestionPreview(null);
+        window.addEventListener('scroll', dismissPreview, true);
+        window.addEventListener('resize', dismissPreview);
+        return () => {
+            window.removeEventListener('scroll', dismissPreview, true);
+            window.removeEventListener('resize', dismissPreview);
+        };
+    }, [questionPreview]);
 
     const handleEdit = async (id) => {
         try {
@@ -72,10 +110,15 @@ export default function QuestionBankPanel({
         } catch (e) { toast.error(e.message); }
     };
 
-    const handleDelete = async (id) => {
-        if (!window.confirm('Bạn có chắc muốn xóa câu hỏi này?')) return;
+    const handleDelete = async (question) => {
+        const publishedQuizCount = Number(question.publishedQuizCount || 0);
+        const warning = publishedQuizCount > 0
+            ? `Câu hỏi đang được dùng trong ${publishedQuizCount} bài thi đã xuất bản. `
+                + 'Xóa sẽ ngừng đưa câu này vào các lượt làm mới, nhưng không làm thay đổi lượt thi đã bắt đầu. Tiếp tục?'
+            : 'Bạn có chắc muốn xóa câu hỏi này?';
+        if (!window.confirm(warning)) return;
         try {
-            await api.deleteQuestion(id);
+            await api.deleteQuestion(question.id);
             toast.success('Đã xóa câu hỏi.');
             loadQuestions(pagination.page);
         } catch (e) { toast.error(e.message); }
@@ -98,20 +141,6 @@ export default function QuestionBankPanel({
         loadCategories();
     };
 
-    const resolveCategoryId = useCallback((value) => {
-        if (!categories.length) return '';
-        const raw = String(value || '').trim().toLowerCase();
-        const normalizedRaw = normalizeImportKey(value);
-        if (!raw) return categories[0].id;
-        return categories.find((category) => (
-            String(category.id) === raw ||
-            String(category.slug || '').toLowerCase() === raw ||
-            String(category.name || '').toLowerCase() === raw ||
-            normalizeImportKey(category.slug) === normalizedRaw ||
-            normalizeImportKey(category.name) === normalizedRaw
-        ))?.id || null;
-    }, [categories]);
-
     const handleClone = async (id) => {
         setCloningId(id);
         try {
@@ -122,6 +151,7 @@ export default function QuestionBankPanel({
                 category_id: source.category_id,
                 topic: source.topic || '',
                 difficulty: source.difficulty || 'medium',
+                question_type: source.question_type || 'single_choice',
                 explanation: source.explanation || '',
                 options: (source.options || []).map((option) => ({
                     option_text: option.option_text,
@@ -137,151 +167,153 @@ export default function QuestionBankPanel({
         }
     };
 
-    const handleImportFile = async (event) => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-        if (!categories.length) {
-            toast.error('Cần có danh mục trước khi import câu hỏi.');
-            event.target.value = '';
-            return;
-        }
+    const hasActiveFilters = filters.search.trim() || filters.category !== 'all' || filters.difficulty !== 'all';
+    const readyQuestionCount = Math.max(0, pagination.total - questionStats.needsCompletion);
+    const readyPercentage = pagination.total ? Math.round((readyQuestionCount / pagination.total) * 100) : 0;
 
-        setImporting(true);
-        try {
-            const text = await readCsvFileText(file);
-            const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-            if (!lines.length) throw new Error('File import đang trống.');
+    const showQuestionPreview = (event, question) => {
+        const target = event.currentTarget;
+        const hasMeasuredLayout = target.clientHeight > 0;
+        const isTruncated = target.scrollHeight > target.clientHeight + 1;
+        if (hasMeasuredLayout && !isTruncated) return;
 
-            const delimiter = detectCsvDelimiter(lines);
-            const headerMap = getHeaderMap(parseCsvLine(lines[0], delimiter));
-            const dataLines = headerMap ? lines.slice(1) : lines;
-            let created = 0;
-            let skipped = 0;
-            const errors = [];
+        const rect = target.getBoundingClientRect();
+        const viewportPadding = 12;
+        const width = Math.min(520, Math.max(240, rect.width), window.innerWidth - (viewportPadding * 2));
+        const left = Math.min(
+            Math.max(viewportPadding, rect.left),
+            Math.max(viewportPadding, window.innerWidth - width - viewportPadding)
+        );
+        const placeAbove = window.innerHeight - rect.bottom < 180 && rect.top > 180;
 
-            for (const [index, line] of dataLines.entries()) {
-                const rowNumber = index + (headerMap ? 2 : 1);
-                const cells = parseCsvLine(line, delimiter);
-                const payload = buildImportPayload(cells, headerMap, resolveCategoryId);
-
-                if (!payload.content || payload.options.length < 2) {
-                    skipped += 1;
-                    errors.push(`Dòng ${rowNumber}: thiếu nội dung hoặc cần ít nhất 2 đáp án.`);
-                    continue;
-                }
-
-                if (!payload.category_id) {
-                    skipped += 1;
-                    errors.push(`Dòng ${rowNumber}: không tìm thấy danh mục "${headerMap ? cells[headerMap.category] || '' : cells[6] || ''}".`);
-                    continue;
-                }
-
-                try {
-                    await api.createQuestion(payload);
-                    created += 1;
-                } catch (error) {
-                    skipped += 1;
-                    errors.push(`Dòng ${rowNumber}: ${error.message}`);
-                }
-            }
-
-            if (created === 0) {
-                throw new Error(errors.slice(0, 3).join(' ') || 'Không import được câu hỏi nào. Vui lòng kiểm tra định dạng file CSV.');
-            }
-
-            toast.success(`Đã import ${created} câu hỏi${skipped ? `, bỏ qua ${skipped} dòng lỗi` : ''}.`);
-            if (errors.length) {
-                toast.info(errors.slice(0, 3).join(' '), { autoClose: 9000 });
-            }
-            loadQuestions(1);
-        } catch (e) {
-            toast.error(e.message || 'Import thất bại.');
-        } finally {
-            setImporting(false);
-            event.target.value = '';
-        }
+        setQuestionPreview({
+            id: question.id,
+            text: question.content,
+            style: placeAbove
+                ? { bottom: window.innerHeight - rect.top + 6, left, width }
+                : { top: rect.bottom + 6, left, width },
+        });
     };
 
     return (
-        <div>
+        <section className="teacher-question-bank">
             <div className="teacher-heading teacher-heading--question-bank">
-                <div className="teacher-heading-text">
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Ngân hàng câu hỏi</h2>
-                    <p>Quản lý và tổ chức kho câu hỏi trắc nghiệm của bạn.</p>
+                    <p>Tổ chức, kiểm tra chất lượng và tái sử dụng câu hỏi cho các bài thi.</p>
                 </div>
-                <input ref={importInputRef} type="file" accept=".csv,.txt,text/csv" onChange={handleImportFile} hidden />
                 <div className="teacher-question-actions">
                     <div className="teacher-question-actions__secondary">
-                        <button className="teacher-btn-secondary" onClick={() => setShowAiForm(true)}>
+                        <button type="button" className="teacher-btn-secondary" onClick={() => setShowAiForm(true)}>
                             <Sparkles size={16} />
                             AI sinh câu hỏi
                         </button>
-                        <button className="teacher-btn-secondary" onClick={() => importInputRef.current?.click()} disabled={importing}>
-                            {importing ? <Loader2 size={16} className="teacher-spin" /> : <UploadCloud size={16} />}
+                        <button
+                            type="button"
+                            className="teacher-btn-secondary"
+                            onClick={() => {
+                                if (!categories.length) {
+                                    toast.error('Cần có danh mục trước khi import câu hỏi.');
+                                    return;
+                                }
+                                setShowImportForm(true);
+                            }}
+                        >
+                            <FileSpreadsheet size={16} />
                             Import CSV
                         </button>
-                        <button className="teacher-btn-secondary" onClick={() => setShowCategoryForm(true)}>
-                            + Danh mục cá nhân
+                        <button type="button" className="teacher-btn-secondary" onClick={() => setShowCategoryForm(true)}>
+                            <Tags size={16} />
+                            Danh mục
                         </button>
                     </div>
-                    <button className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
-                        + Thêm Câu Hỏi
+                    <button type="button" className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
+                        <Plus size={17} />
+                        Thêm câu hỏi
                     </button>
                 </div>
             </div>
 
-            <div className="teacher-stats teacher-stats--question-bank">
-                <div className="teacher-stat-card">
-                    <div className="teacher-stat-card__info">
-                        <div className="teacher-stat-card__label">TỔNG SỐ CÂU HỎI</div>
-                        <div className="teacher-stat-card__value">{pagination.total}</div>
+            <section className="qbank-summary" aria-label="Tóm tắt ngân hàng câu hỏi">
+                <article className="qbank-summary__metric qbank-summary__metric--blue">
+                    <span className="qbank-summary__icon" aria-hidden="true"><CircleHelp size={18} /></span>
+                    <div><span>Tổng câu hỏi</span><strong>{pagination.total}</strong></div>
+                </article>
+                <article className="qbank-summary__metric qbank-summary__metric--green">
+                    <span className="qbank-summary__icon" aria-hidden="true"><FolderTree size={18} /></span>
+                    <div><span>Danh mục đang dùng</span><strong>{questionStats.categoryCount}</strong></div>
+                </article>
+                <article className="qbank-summary__metric qbank-summary__metric--amber">
+                    <span className="qbank-summary__icon" aria-hidden="true"><AlertTriangle size={18} /></span>
+                    <div><span>Cần bổ sung đáp án</span><strong>{questionStats.needsCompletion}</strong></div>
+                </article>
+                <div className="qbank-summary__readiness">
+                    <div>
+                        <span><CheckCircle2 size={14} /> Sẵn sàng sử dụng</span>
+                        <strong>{readyPercentage}%</strong>
                     </div>
-                    <div className="teacher-stat-card__icon icon-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" /></svg></div>
-                </div>
-                <div className="teacher-stat-card">
-                    <div className="teacher-stat-card__info">
-                        <div className="teacher-stat-card__label">DANH MỤC</div>
-                        <div className="teacher-stat-card__value">{questionStats.categoryCount}</div>
+                    <div className="qbank-summary__track" role="progressbar" aria-label="Tỷ lệ câu hỏi sẵn sàng sử dụng" aria-valuemin="0" aria-valuemax="100" aria-valuenow={readyPercentage}>
+                        <span style={{ width: `${readyPercentage}%` }} />
                     </div>
-                    <div className="teacher-stat-card__icon icon-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 7a2 2 0 012-2h5l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" /></svg></div>
+                    <small>{readyQuestionCount}/{pagination.total} câu hỏi đạt yêu cầu</small>
                 </div>
-                <div className="teacher-stat-card">
-                    <div className="teacher-stat-card__info">
-                        <div className="teacher-stat-card__label">CẦN BỔ SUNG</div>
-                        <div className="teacher-stat-card__value">{questionStats.needsCompletion}</div>
-                    </div>
-                    <div className="teacher-stat-card__icon icon-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg></div>
-                </div>
-            </div>
+            </section>
 
-            <div className="qbank-filters qbank-filters--compact">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-                <span className="qbank-filters__label">Bộ lọc</span>
-                <div className="qbank-search qbank-search--question">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" /></svg>
-                    <input type="search" placeholder="Tìm kiếm câu hỏi..." value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} />
-                </div>
-                <select className="qbank-select" value={filters.category} onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}>
-                    <option value="all">Mọi danh mục</option>
-                    {categories.map((c) => <option key={c.id} value={c.id}>{getCategoryLabel(c)}</option>)}
-                </select>
-                <select className="qbank-select" value={filters.difficulty} onChange={(e) => setFilters((f) => ({ ...f, difficulty: e.target.value }))}>
-                    <option value="all">Mọi độ khó</option>
-                    <option value="easy">Dễ</option>
-                    <option value="medium">Trung bình</option>
-                    <option value="hard">Khó</option>
-                </select>
-            </div>
+            <section className="qbank-workspace" aria-label="Danh sách và bộ lọc câu hỏi">
+                <header className="qbank-toolbar">
+                    <div className="qbank-toolbar__intro">
+                        <span className="qbank-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
+                        <div>
+                            <strong>Danh sách câu hỏi</strong>
+                            <span>{pagination.total} kết quả</span>
+                        </div>
+                    </div>
+                    <div className="qbank-toolbar__controls">
+                        <label className="qbank-filter-field qbank-filter-field--search">
+                            <span>Tìm kiếm</span>
+                            <span className="qbank-search qbank-search--question">
+                                <Search size={17} aria-hidden="true" />
+                                <input type="search" placeholder="Nhập nội dung câu hỏi..." value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} />
+                            </span>
+                        </label>
+                        <label className="qbank-filter-field">
+                            <span>Danh mục</span>
+                            <select className="qbank-select" value={filters.category} onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}>
+                                <option value="all">Tất cả danh mục</option>
+                                {categories.map((c) => <option key={c.id} value={c.id}>{getCategoryLabel(c)}</option>)}
+                            </select>
+                        </label>
+                        <label className="qbank-filter-field">
+                            <span>Độ khó</span>
+                            <select className="qbank-select" value={filters.difficulty} onChange={(e) => setFilters((f) => ({ ...f, difficulty: e.target.value }))}>
+                                <option value="all">Tất cả độ khó</option>
+                                <option value="easy">Dễ</option>
+                                <option value="medium">Trung bình</option>
+                                <option value="hard">Khó</option>
+                            </select>
+                        </label>
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                className="qbank-clear-filters"
+                                onClick={() => setFilters({ search: '', category: 'all', difficulty: 'all' })}
+                            >
+                                <X size={15} />
+                                Xóa lọc
+                            </button>
+                        )}
+                    </div>
+                </header>
 
-            <div className="qbank-table-container">
-                <table className="qbank-table">
+                <div className="qbank-table-container qbank-table-container--questions">
+                    <table className="qbank-table qbank-table--questions" aria-label="Danh sách câu hỏi">
                     <thead>
                         <tr>
-                            <th>Nội dung câu hỏi</th>
+                            <th>Câu hỏi</th>
                             <th>Danh mục</th>
                             <th>Độ khó</th>
                             <th>Loại</th>
-                            <th>Thao tác</th>
+                            <th className="qbank-actions-col">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -292,43 +324,87 @@ export default function QuestionBankPanel({
                         ) : questions.length === 0 ? (
                             <tr><td colSpan="5"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc import nhanh từ file CSV." /></td></tr>
                         ) : (
-                            questions.map((q) => (
-                                <tr key={q.id}>
-                                    <td>
-                                        <div className="qbank-table__content" title={q.content}>{q.content}</div>
-                                        <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4, fontWeight: 500 }}>ID: Q-{q.id.toString().padStart(4, '0')}</div>
+                            questions.map((q) => {
+                                const needsCompletion = questionNeedsCompletion(q);
+                                const questionId = `Q-${String(q.id).padStart(4, '0')}`;
+                                return (
+                                <tr key={q.id} className="qbank-question-row">
+                                    <td data-label="Câu hỏi">
+                                        <div className="qbank-question-main">
+                                            <div
+                                                className="qbank-question-main__title"
+                                                tabIndex={0}
+                                                aria-label={q.content}
+                                                aria-describedby={questionPreview?.id === q.id ? `qbank-question-tooltip-${q.id}` : undefined}
+                                                onMouseEnter={(event) => showQuestionPreview(event, q)}
+                                                onMouseLeave={() => setQuestionPreview(null)}
+                                                onFocus={(event) => showQuestionPreview(event, q)}
+                                                onBlur={() => setQuestionPreview(null)}
+                                            >
+                                                {q.content}
+                                            </div>
+                                            <div className="qbank-question-main__meta">
+                                                <span>{questionId}</span>
+                                                <span>{Number(q.optionCount || 0)} lựa chọn</span>
+                                                {Number(q.publishedQuizCount || 0) > 0 && <span>{q.publishedQuizCount} bài thi đang dùng</span>}
+                                                {needsCompletion && <span className="is-warning">Cần bổ sung</span>}
+                                            </div>
+                                        </div>
                                     </td>
-                                    <td className="qbank-table__cat">{q.categoryName}</td>
-                                    <td>
+                                    <td data-label="Danh mục">
+                                        <span className="qbank-category" style={{ '--qbank-category-accent': q.categoryColor || '#2563eb' }}>
+                                            {q.categoryName || 'Chưa phân loại'}
+                                        </span>
+                                    </td>
+                                    <td data-label="Độ khó">
                                         <span className={`qbank-diff qbank-diff--${q.difficulty}`}>
                                             {diffLabel[q.difficulty] || q.difficulty}
                                         </span>
                                     </td>
-                                    <td style={{ color: '#64748b' }}>Trắc nghiệm</td>
-                                    <td>
-                                        <div className="qbank-actions">
-                                            <button onClick={() => handleEdit(q.id)}>Sửa</button>
-                                            <button onClick={() => handleClone(q.id)} disabled={cloningId === q.id}>
-                                                <Copy size={13} />
-                                                {cloningId === q.id ? 'Đang nhân bản...' : 'Nhân bản'}
+                                    <td data-label="Loại">
+                                        <span className="qbank-question-type">{questionTypeLabels[q.question_type] || 'Trắc nghiệm'}</span>
+                                    </td>
+                                    <td data-label="Thao tác">
+                                        <div className="qbank-actions qbank-actions--questions">
+                                            <button type="button" aria-label={`Sửa ${questionId}`} title="Sửa câu hỏi" onClick={() => handleEdit(q.id)}>
+                                                <Pencil size={15} />
                                             </button>
-                                            <button className="is-danger" onClick={() => handleDelete(q.id)}>Xóa</button>
+                                            <button type="button" aria-label={`Nhân bản ${questionId}`} title="Nhân bản câu hỏi" onClick={() => handleClone(q.id)} disabled={cloningId === q.id}>
+                                                {cloningId === q.id ? <Loader2 size={15} className="teacher-spin" /> : <Copy size={15} />}
+                                            </button>
+                                            <button type="button" className="is-danger" aria-label={`Xóa ${questionId}`} title="Xóa câu hỏi" onClick={() => handleDelete(q)}>
+                                                <Trash2 size={15} />
+                                            </button>
                                         </div>
                                     </td>
                                 </tr>
-                            ))
+                                );
+                            })
                         )}
                     </tbody>
                 </table>
                 <div className="qbank-pagination">
-                    <span>Đang hiển thị {questions.length} / {pagination.total} câu hỏi</span>
+                    <span>Hiển thị <strong>{questions.length}</strong> trên <strong>{pagination.total}</strong> câu hỏi</span>
                     <div>
-                        <button disabled={pagination.page <= 1} onClick={() => loadQuestions(pagination.page - 1)}>Trước</button>
-                        <span style={{ padding: '6px 12px', fontSize: 14, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center' }}>{pagination.page} / {pagination.totalPages}</span>
-                        <button disabled={pagination.page >= pagination.totalPages} onClick={() => loadQuestions(pagination.page + 1)}>Sau</button>
+                        <button type="button" disabled={pagination.page <= 1} onClick={() => loadQuestions(pagination.page - 1)}><ChevronLeft size={15} /> Trước</button>
+                        <span className="qbank-pagination__page">Trang {pagination.page} / {pagination.totalPages}</span>
+                        <button type="button" disabled={pagination.page >= pagination.totalPages} onClick={() => loadQuestions(pagination.page + 1)}>Sau <ChevronRight size={15} /></button>
                     </div>
                 </div>
-            </div>
+                </div>
+            </section>
+
+            {questionPreview && createPortal(
+                <div
+                    id={`qbank-question-tooltip-${questionPreview.id}`}
+                    role="tooltip"
+                    className="qbank-question-tooltip"
+                    style={questionPreview.style}
+                >
+                    {questionPreview.text}
+                </div>,
+                document.body
+            )}
 
             {showForm && (
                 <QuestionFormModal
@@ -357,6 +433,16 @@ export default function QuestionBankPanel({
                     onCreated={handleCategoryCreated}
                 />
             )}
-        </div>
+            {showImportForm && (
+                <CsvImportModal
+                    categories={categories}
+                    onClose={() => setShowImportForm(false)}
+                    onImported={() => {
+                        setShowImportForm(false);
+                        loadQuestions(1);
+                    }}
+                />
+            )}
+        </section>
     );
 }

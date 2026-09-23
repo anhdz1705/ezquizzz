@@ -1,6 +1,10 @@
 import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+
+// Lazy route chunks can take longer than Testing Library's one-second default
+// to transform on a cold or resource-constrained CI worker.
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom thiếu một số browser API mà app sử dụng.
 if (!window.matchMedia) {

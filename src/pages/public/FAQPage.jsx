@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import PublicFooter from '../../components/PublicFooter';
+import PublicFooter from '@/shared/ui/PublicFooter';
 import './FAQPage.css';
 
 const faqGroups = [

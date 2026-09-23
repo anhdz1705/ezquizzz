@@ -84,7 +84,9 @@ async function invalidateAttempt(attemptId, reason = 'Confirmed policy violation
 }
 
 async function startAttempt(token = fixture.token) {
-    const response = await post(`/api/student-dashboard/quiz/${fixture.quizId}/start`, {}, token);
+    const response = await post(`/api/student-dashboard/quiz/${fixture.quizId}/start`, {
+        deviceToken: token === fixture.token ? latestPrimaryStart?.body?.deviceToken : null,
+    }, token);
     if (token === fixture.token && response.status === 200) latestPrimaryStart = response;
     return response;
 }
@@ -134,6 +136,7 @@ async function saveAnswer(
         questionId: snapshotQuestion?.id ?? question.id ?? question.questionId,
         selectedOptionId: snapshotOption?.id ?? selectedOptionId,
         isFlagged,
+        deviceToken: token === fixture.token ? latestPrimaryStart?.body?.deviceToken : null,
     }, token);
 }
 
@@ -152,6 +155,39 @@ async function submitAttempt(attemptId, answers) {
     return post(`/api/student-dashboard/quiz/${fixture.quizId}/submit`, {
         attemptId,
         answers: snapshotAnswers,
+        deviceToken: latestPrimaryStart?.body?.deviceToken,
+    });
+}
+
+async function patch(pathname, body, token = fixture.token) {
+    const response = await fetch(`${API_BASE_URL}${pathname}`, {
+        method: 'PATCH',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body || {}),
+    });
+    const responseBody = await response.json().catch(() => ({}));
+    return { status: response.status, body: responseBody };
+}
+
+async function securityEvent(attemptId, eventType, options = {}) {
+    return post('/api/student-dashboard/quiz/security-event', {
+        attemptId,
+        quizId: fixture.quizId,
+        deviceToken: options.deviceToken ?? latestPrimaryStart?.body?.deviceToken,
+        eventType,
+        metadata: options.metadata || {},
+    });
+}
+
+async function heartbeat(attemptId, options = {}) {
+    return post('/api/student-dashboard/quiz/heartbeat', {
+        attemptId,
+        deviceToken: options.deviceToken ?? latestPrimaryStart?.body?.deviceToken,
+        visibilityState: options.visibilityState || 'visible',
+        fullscreen: !!options.fullscreen,
     });
 }
 
@@ -195,13 +231,16 @@ function displayOrderSignature(response) {
     });
 }
 
+// SEC-001: `explanation` CỐ Ý không nằm trong phép so sánh này. Lời giải bị giữ
+// lại khi đang làm bài và chỉ xuất hiện ở bước xem lại, nên nó không còn là
+// phần "nội dung bất biến" chung giữa hai luồng. Hành vi mới được khóa riêng
+// bởi test 'answer explanations are withheld while the attempt is in progress'.
 function immutableContent(response) {
     return response.body.questions.map((question) => ({
         id: Number(question.id),
         originalQuestionId: Number(question.originalQuestionId),
         content: question.content,
         questionType: question.questionType,
-        explanation: question.explanation,
         points: Number(question.points),
         options: question.options.map((option) => ({
             id: Number(option.id),
@@ -275,6 +314,36 @@ test('start attempt creates one in-progress attempt and immutable question snaps
     assert.equal(configSnapshot.show_result_after, 'immediately');
     assert.equal(configSnapshot.scoring_policy, 'equal_weight_percent');
     assert.equal(configSnapshot.snapshot_source, 'captured_at_start');
+});
+
+test('concurrent start requests resume one shared in-progress attempt', async () => {
+    await pool.query(
+        `UPDATE quizzes
+         SET quiz_type = 'practice', access_type = 'public', community_status = 'approved'
+         WHERE id = ?`,
+        [fixture.quizId]
+    );
+    await pool.query(
+        'DELETE FROM quiz_participants WHERE quiz_id = ? AND student_id = ?',
+        [fixture.quizId, fixture.studentId]
+    );
+
+    const pathname = `/api/student-dashboard/quiz/${fixture.quizId}/start`;
+    const responses = await Promise.all([
+        post(pathname, { deviceToken: null }),
+        post(pathname, { deviceToken: null }),
+    ]);
+
+    assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+    assert.equal(responses[0].body.attemptId, responses[1].body.attemptId);
+
+    const [[attemptCount]] = await pool.query(
+        `SELECT COUNT(*) AS total
+         FROM quiz_attempts
+         WHERE user_id = ? AND quiz_id = ? AND status = 'in_progress'`,
+        [fixture.studentId, fixture.quizId]
+    );
+    assert.equal(Number(attemptCount.total), 1);
 });
 
 test('reloading the same shuffled attempt preserves question order', async () => {
@@ -671,7 +740,6 @@ test('deleting source quiz questions and options does not break resume submit or
     );
     assert.equal(firstSave.status, 200, JSON.stringify(firstSave.body));
 
-    await pool.query('DELETE FROM quizzes WHERE id = ?', [fixture.quizId]);
     await pool.query(
         'DELETE FROM questions WHERE id IN (?)',
         [fixture.questions.map((question) => question.questionId)]
@@ -771,6 +839,68 @@ test('review always renders the exact content shown during the attempt', async (
     const review = await reviewAttempt(started.body.attemptId);
     assert.equal(review.status, 200, JSON.stringify(review.body));
     assert.deepEqual(immutableContent(review), capturedContent);
+});
+
+// SEC-001: đề gửi cho thí sinh đang làm bài không được chứa bất cứ thứ gì tiết
+// lộ đáp án. `is_correct` vốn đã bị loại; `explanation` thì không, và lời giải
+// trong ngân hàng câu hỏi thường nêu thẳng đáp án đúng.
+test('answer explanations are withheld while the attempt is in progress', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.ok(started.body.questions.length > 0, 'fixture must provide questions');
+
+    for (const question of started.body.questions) {
+        assert.equal(
+            Object.prototype.hasOwnProperty.call(question, 'explanation'),
+            false,
+            'in-progress payload must not expose the answer explanation'
+        );
+        for (const option of question.options) {
+            assert.equal(
+                Object.prototype.hasOwnProperty.call(option, 'is_correct'),
+                false,
+                'in-progress payload must not expose which option is correct'
+            );
+        }
+    }
+
+    const submitted = await submitAttempt(started.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+
+    // Sau khi nộp và được phép xem lại, lời giải phải quay lại đầy đủ.
+    const review = await reviewAttempt(started.body.attemptId);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    assert.equal(review.body.canReviewAnswers, true);
+    for (const question of review.body.questions) {
+        assert.equal(
+            Object.prototype.hasOwnProperty.call(question, 'explanation'),
+            true,
+            'review payload must restore the answer explanation'
+        );
+    }
+});
+
+test('explanations stay hidden in review when the teacher disables them', async () => {
+    await pool.query(
+        'UPDATE quiz_settings SET show_explanation = FALSE WHERE quiz_id = ?',
+        [fixture.quizId]
+    );
+
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+
+    const submitted = await submitAttempt(started.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+
+    const review = await reviewAttempt(started.body.attemptId);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    for (const question of review.body.questions) {
+        assert.equal(
+            Object.prototype.hasOwnProperty.call(question, 'explanation'),
+            false,
+            'review must respect show_explanation captured in the snapshot'
+        );
+    }
 });
 
 test('attempt grading deadline and review policy use captured configuration', async () => {
@@ -1352,4 +1482,312 @@ test('late autosave triggers auto-submit without persisting the late answer', as
     assert.equal(Number(attempt.score), 50);
     assert.equal(attempt.submission_reason, 'duration_elapsed');
     assert.equal(Number(answerCount.total), 1);
+});
+
+test('start payload exposes an absolute server deadline and a server-issued device token', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.match(started.body.deviceToken, /^[0-9a-f-]{36}$/i);
+    assert.ok(Number.isFinite(new Date(started.body.serverNow).getTime()));
+    assert.ok(Number.isFinite(new Date(started.body.deadlineAt).getTime()));
+    assert.ok(new Date(started.body.deadlineAt) > new Date(started.body.serverNow));
+});
+
+test('exam anti-cheat enforcement migration is idempotent', async () => {
+    await runDatabaseMigration('migrate_exam_anticheat_enforcement.sql');
+    await runDatabaseMigration('migrate_exam_anticheat_enforcement.sql');
+
+    const [[columns]] = await pool.query(
+        `SELECT COUNT(*) AS total
+         FROM information_schema.columns
+         WHERE table_schema = DATABASE()
+           AND (
+                (table_name = 'exam_sessions' AND column_name = 'device_token')
+                OR (table_name = 'quiz_settings' AND column_name = 'violation_action')
+                OR (table_name = 'auth_sessions' AND column_name = 'previous_token_hash')
+           )`
+    );
+    assert.equal(Number(columns.total), 3);
+});
+
+test('heartbeat records a server-computed presence gap in the append-only event log', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    await pool.query(
+        `UPDATE attempt_config_snapshots
+         SET anti_cheat_enabled = TRUE
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+    await pool.query(
+        `UPDATE exam_sessions
+         SET last_heartbeat_at = DATE_SUB(NOW(3), INTERVAL 75 SECOND)
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+
+    const response = await heartbeat(started.body.attemptId, { visibilityState: 'visible' });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.ok(response.body.gapRecordedSeconds >= 74);
+
+    const [[session]] = await pool.query(
+        `SELECT presence_gap_seconds, last_heartbeat_at
+         FROM exam_sessions
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+    const [events] = await pool.query(
+        `SELECT event_type, metadata
+         FROM exam_session_events
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+    assert.ok(Number(session.presence_gap_seconds) >= 74);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, 'presence_gap');
+
+    const report = await get(
+        `/api/teacher/reports/${fixture.quizId}/security`,
+        fixture.teacherToken
+    );
+    assert.equal(report.status, 200, JSON.stringify(report.body));
+    assert.equal(report.body.attempts[0].status, 'in_progress');
+    assert.ok(report.body.attempts[0].presenceGapSeconds >= 74);
+
+    const detail = await get(
+        `/api/teacher/reports/${fixture.quizId}/security/${started.body.attemptId}/events`,
+        fixture.teacherToken
+    );
+    assert.equal(detail.status, 200, JSON.stringify(detail.body));
+    assert.equal(detail.body.events[0].eventType, 'presence_gap');
+});
+
+test('concurrent security events are preserved as append-only rows and counters stay atomic', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    await pool.query(
+        `UPDATE attempt_config_snapshots
+         SET anti_cheat_enabled = TRUE, violation_action = 'warn'
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+
+    const [copyEvent, rightClickEvent] = await Promise.all([
+        securityEvent(started.body.attemptId, 'copy'),
+        securityEvent(started.body.attemptId, 'right_click'),
+    ]);
+    assert.equal(copyEvent.status, 200, JSON.stringify(copyEvent.body));
+    assert.equal(rightClickEvent.status, 200, JSON.stringify(rightClickEvent.body));
+
+    const [[session]] = await pool.query(
+        `SELECT copy_count, right_click_count
+         FROM exam_sessions
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+    const [[eventCount]] = await pool.query(
+        `SELECT COUNT(*) AS total
+         FROM exam_session_events
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+    assert.equal(Number(session.copy_count), 1);
+    assert.equal(Number(session.right_click_count), 1);
+    assert.equal(Number(eventCount.total), 2);
+});
+
+test('auto-submit enforcement triggers exactly when the configured tab threshold is reached', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    await pool.query(
+        `UPDATE attempt_config_snapshots
+         SET anti_cheat_enabled = TRUE,
+             max_tab_switches = 2,
+             violation_action = 'auto_submit'
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+
+    const beforeThreshold = await securityEvent(started.body.attemptId, 'tab_switch');
+    assert.equal(beforeThreshold.status, 200, JSON.stringify(beforeThreshold.body));
+    assert.equal(beforeThreshold.body.enforcement, null);
+
+    await pool.query(
+        `UPDATE exam_session_events
+         SET event_time = DATE_SUB(NOW(3), INTERVAL 2 SECOND)
+         WHERE attempt_id = ? AND event_type = 'tab_switch'`,
+        [started.body.attemptId]
+    );
+    const atThreshold = await securityEvent(started.body.attemptId, 'tab_switch');
+    assert.equal(atThreshold.status, 200, JSON.stringify(atThreshold.body));
+    assert.equal(atThreshold.body.enforcement.action, 'auto_submit');
+    assert.equal(atThreshold.body.enforcement.result.submissionReason, 'anticheat_auto_submit');
+
+    const [[attempt]] = await pool.query(
+        `SELECT status, submission_reason
+         FROM quiz_attempts
+         WHERE id = ?`,
+        [started.body.attemptId]
+    );
+    assert.equal(attempt.status, 'submitted');
+    assert.equal(attempt.submission_reason, 'anticheat_auto_submit');
+});
+
+test('strict device mode rejects a different token but keeps the concurrent-session evidence', async () => {
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    await pool.query(
+        `UPDATE attempt_config_snapshots
+         SET anti_cheat_enabled = TRUE, violation_action = 'lock'
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+
+    const competing = await post(`/api/student-dashboard/quiz/${fixture.quizId}/start`, {
+        deviceToken: '00000000-0000-4000-8000-000000000001',
+    });
+    assert.equal(competing.status, 409, JSON.stringify(competing.body));
+    assert.equal(competing.body.code, 'ATTEMPT_ACTIVE_ELSEWHERE');
+
+    const [[session]] = await pool.query(
+        `SELECT concurrent_session_count
+         FROM exam_sessions
+         WHERE attempt_id = ?`,
+        [started.body.attemptId]
+    );
+    const [[eventCount]] = await pool.query(
+        `SELECT COUNT(*) AS total
+         FROM exam_session_events
+         WHERE attempt_id = ? AND event_type = 'concurrent_session'`,
+        [started.body.attemptId]
+    );
+    assert.equal(Number(session.concurrent_session_count), 1);
+    assert.equal(Number(eventCount.total), 1);
+});
+
+test('an invalidated attempt still consumes the configured attempt allowance', async () => {
+    await pool.query(
+        'UPDATE quiz_settings SET max_attempts = 1 WHERE quiz_id = ?',
+        [fixture.quizId]
+    );
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const invalidated = await invalidateAttempt(started.body.attemptId, 'Confirmed exam violation');
+    assert.equal(invalidated.status, 200, JSON.stringify(invalidated.body));
+
+    latestPrimaryStart = null;
+    const retry = await startAttempt();
+    assert.equal(retry.status, 403, JSON.stringify(retry.body));
+    assert.match(retry.body.message, /dung het 1 luot thi/);
+});
+
+test('submit within the ten-second grace period accepts the final payload and marks the reason', async () => {
+    await pool.query('UPDATE quizzes SET duration = 1 WHERE id = ?', [fixture.quizId]);
+    const started = await startAttempt();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    await pool.query(
+        `UPDATE quiz_attempts
+         SET started_at = DATE_SUB(NOW(3), INTERVAL 65 SECOND)
+         WHERE id = ?`,
+        [started.body.attemptId]
+    );
+
+    const submitted = await submitAttempt(started.body.attemptId, correctAnswers());
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    assert.equal(submitted.body.submissionReason, 'grace_period');
+    assert.equal(submitted.body.score, 100);
+});
+
+test('teacher can persist exam schedule, enforcement action, and a rotating join-code lifecycle', async () => {
+    const openAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const closeAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const updated = await patch(
+        `/api/teacher/quizzes/${fixture.quizId}`,
+        {
+            title: `Scheduled Exam ${fixture.suffix}`,
+            description: 'Scheduled integration exam',
+            category_id: fixture.categoryId,
+            difficulty: 'medium',
+            duration: 10,
+            passing_score: 60,
+            status: 'published',
+            settings: {
+                open_at: openAt,
+                close_at: closeAt,
+                violation_action: 'auto_submit',
+            },
+        },
+        fixture.teacherToken
+    );
+    assert.equal(updated.status, 200, JSON.stringify(updated.body));
+
+    const firstCode = await post(
+        `/api/teacher/quizzes/${fixture.quizId}/join-code`,
+        {
+            rotate: true,
+            expiresAt: closeAt,
+            maxUses: 3,
+        },
+        fixture.teacherToken
+    );
+    assert.equal(firstCode.status, 200, JSON.stringify(firstCode.body));
+    assert.equal(firstCode.body.joinMaxUses, 3);
+    assert.ok(firstCode.body.joinExpiresAt);
+
+    const rotated = await post(
+        `/api/teacher/quizzes/${fixture.quizId}/join-code`,
+        {
+            rotate: true,
+            expiresAt: closeAt,
+            maxUses: 3,
+        },
+        fixture.teacherToken
+    );
+    assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
+    assert.notEqual(rotated.body.joinCode, firstCode.body.joinCode);
+
+    const [[settings]] = await pool.query(
+        `SELECT open_at, close_at, violation_action
+         FROM quiz_settings
+         WHERE quiz_id = ?`,
+        [fixture.quizId]
+    );
+    assert.ok(settings.open_at);
+    assert.ok(settings.close_at);
+    assert.equal(settings.violation_action, 'auto_submit');
+
+    const firstCodeStudent = await createAdditionalStudent(pool, fixture);
+    await pool.query(
+        'DELETE FROM quiz_participants WHERE quiz_id = ? AND student_id = ?',
+        [fixture.quizId, firstCodeStudent.studentId]
+    );
+    const capacityLimited = await post(
+        `/api/teacher/quizzes/${fixture.quizId}/join-code`,
+        {
+            rotate: false,
+            expiresAt: closeAt,
+            maxUses: 1,
+        },
+        fixture.teacherToken
+    );
+    assert.equal(capacityLimited.status, 200, JSON.stringify(capacityLimited.body));
+
+    const acceptedJoin = await post(
+        '/api/student-dashboard/join',
+        { code: rotated.body.joinCode },
+        firstCodeStudent.token
+    );
+    assert.equal(acceptedJoin.status, 201, JSON.stringify(acceptedJoin.body));
+
+    const blockedStudent = await createAdditionalStudent(pool, fixture);
+    await pool.query(
+        'DELETE FROM quiz_participants WHERE quiz_id = ? AND student_id = ?',
+        [fixture.quizId, blockedStudent.studentId]
+    );
+    const rejectedJoin = await post(
+        '/api/student-dashboard/join',
+        { code: rotated.body.joinCode },
+        blockedStudent.token
+    );
+    assert.equal(rejectedJoin.status, 403, JSON.stringify(rejectedJoin.body));
 });

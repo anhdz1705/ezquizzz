@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
-import AppLoadingScreen from '@/components/AppLoadingScreen';
+import AppLoadingScreen from '@/shared/ui/AppLoadingScreen';
 import { getDefaultRouteByRole, getCurrentRouteTarget } from './roleRoutes';
 
 export function ProtectedRoute({ children, allowedRoles, loginPath = '/login' }) {
@@ -35,6 +35,24 @@ export function TeacherRoute({ children }) {
       {children}
     </ProtectedRoute>
   );
+}
+
+export function StudentRoute({ children }) {
+  return (
+    <ProtectedRoute allowedRoles={['student']} loginPath="/login">
+      {children}
+    </ProtectedRoute>
+  );
+}
+
+export function StudentEntryRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) return <AppLoadingScreen />;
+  if (user && user.role !== 'student') {
+    return <Navigate to={getDefaultRouteByRole(user.role)} replace />;
+  }
+  return children;
 }
 
 export function AdminRoute({ children }) {

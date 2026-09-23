@@ -41,6 +41,22 @@ test('học viên vào khu giảng viên bị đưa về trang chủ theo vai tr
     await expectLocation('/dashboard||');
 });
 
+test('giảng viên mở sâu trang làm bài bị chặn trước khi gọi API học viên', async () => {
+    seedAuth('teacher');
+    const { fetchMock } = renderAt('/quiz/7/play');
+
+    await expectLocation('/teacher/dashboard||');
+    expect(fetchMock.mock.calls.some(([url]) => (
+        String(url).includes('/api/student-dashboard/quiz/7/start')
+    ))).toBe(false);
+});
+
+test('admin mở mã tham gia dành cho học viên được đưa về dashboard đúng vai trò', async () => {
+    seedAuth('admin');
+    renderAt('/join/ABC123');
+    await expectLocation('/admin/dashboard||');
+});
+
 test('giảng viên đã đăng nhập vào trang chủ được đưa thẳng tới /teacher/dashboard', async () => {
     seedAuth('teacher');
     renderAt('/');

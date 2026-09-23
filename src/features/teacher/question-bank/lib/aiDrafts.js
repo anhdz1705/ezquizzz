@@ -1,4 +1,4 @@
-export const AI_CONTENT_LIMIT = 8000;
+export const AI_CONTENT_LIMIT = 50000;
 export const AI_QUESTION_MAX = 10;
 
 export function cleanAIText(value = '') {

@@ -166,3 +166,56 @@ test('teacher avatar upload keeps the public URL and serves the same file bytes'
     assert.equal(rows[0].avatar, publicPath);
     await assertPublicAvatar(publicPath);
 });
+
+// SEC-001 — Trước bản vá, loại file avatar chỉ được xác định bằng header
+// Content-Type do CLIENT tự khai trong phần multipart, nên nội dung bất kỳ gửi
+// kèm 'image/png' sẽ được ghi vào /uploads và phục vụ công khai dưới đuôi .png.
+const { detectImageType, verifyImageUpload } = require('../../src/shared/imageSignature');
+
+const SIG_JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+const SIG_PNG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
+const SIG_WEBP = Buffer.concat([
+    Buffer.from('RIFF', 'ascii'),
+    Buffer.from([0x00, 0x00, 0x00, 0x00]),
+    Buffer.from('WEBP', 'ascii'),
+]);
+
+test('nhận diện đúng chữ ký JPEG, PNG và WebP', () => {
+    assert.equal(detectImageType(SIG_JPEG), 'jpeg');
+    assert.equal(detectImageType(SIG_PNG), 'png');
+    assert.equal(detectImageType(SIG_WEBP), 'webp');
+});
+
+test('nội dung không phải ảnh bị từ chối dù khai báo là ảnh', () => {
+    const htmlPayload = Buffer.from('<html><script>alert(1)</script></html>', 'utf8');
+    const result = verifyImageUpload(htmlPayload, 'image/png');
+
+    assert.equal(result.valid, false);
+    assert.equal(result.extension, null);
+    assert.match(result.message, /không phải là ảnh hợp lệ/);
+});
+
+test('ảnh thật nhưng khai sai định dạng bị từ chối', () => {
+    const result = verifyImageUpload(SIG_PNG, 'image/jpeg');
+
+    assert.equal(result.valid, false);
+    assert.match(result.message, /không khớp/);
+});
+
+test('đuôi file lấy từ chữ ký thật, không lấy từ lời khai của client', () => {
+    // parser bản student không lowercase mimeType — phải xử lý được cả hai biến thể.
+    for (const declared of ['image/png', 'IMAGE/PNG']) {
+        const result = verifyImageUpload(SIG_PNG, declared);
+        assert.equal(result.valid, true, declared);
+        assert.equal(result.extension, '.png');
+        assert.equal(result.type, 'png');
+    }
+});
+
+test('loại ảnh không nằm trong danh sách cho phép bị từ chối', () => {
+    const gifBytes = Buffer.from('GIF89a', 'ascii');
+    const result = verifyImageUpload(gifBytes, 'image/gif');
+
+    assert.equal(result.valid, false);
+    assert.match(result.message, /Chỉ hỗ trợ JPG, PNG hoặc WebP/);
+});

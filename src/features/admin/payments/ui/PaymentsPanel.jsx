@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { CheckCircle2, Clock3, Copy, CreditCard, Eye, GraduationCap, RefreshCw, Search, School, XCircle } from 'lucide-react';
-import * as adminApi from '@/services/adminService';
+import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatMoney, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { PaymentStatusBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
+import { formatPaymentProvider } from '../lib/paymentDisplay';
 import PaymentDetailModal from './PaymentDetailModal';
 
 export default function PaymentsPanel() {
@@ -95,67 +96,87 @@ export default function PaymentsPanel() {
     ];
 
     return (
-        <section className="admin-section">
+        <section className="admin-section admin-payments-panel">
             <div className="admin-stat-grid admin-payment-stat-grid">
-                {summaryCards.map((card, index) => {
+                {summaryCards.map((card) => {
                     const Icon = card.icon;
                     return (
-                        <div className="admin-stat" key={index}>
-                            <div className="admin-stat__top">
-                                <div>
-                                    <div className="admin-stat__label">{card.label}</div>
-                                    <div className="admin-stat__value">{summaryLoading ? '...' : card.value}</div>
-                                </div>
+                        <div className="admin-stat admin-payment-stat" key={card.label}>
+                            <div className="admin-payment-stat__heading">
                                 <div className={`admin-stat__icon ${card.tone}`}>
                                     <Icon size={23} />
                                 </div>
+                                <div className="admin-stat__label">{card.label}</div>
                             </div>
+                            <div className="admin-stat__value">{summaryLoading ? '...' : card.value}</div>
                         </div>
                     );
                 })}
             </div>
 
             <div className="admin-toolbar admin-toolbar--payments">
-                <div className="admin-toolbar__row">
-                    <div className="admin-search">
-                        <Search size={15} />
-                        <input
-                            value={filters.keyword}
-                            onChange={(event) => updateFilter('keyword', event.target.value)}
-                            placeholder="Tìm giảng viên, email, mã giao dịch..."
-                        />
-                    </div>
+                <div className="admin-payments-search-row">
+                    <label className="admin-filter-field admin-payments-search-field">
+                        <span>Tìm kiếm</span>
+                        <span className="admin-search">
+                            <Search size={16} />
+                            <input
+                                type="search"
+                                value={filters.keyword}
+                                onChange={(event) => updateFilter('keyword', event.target.value)}
+                                placeholder="Tìm giảng viên, email, mã giao dịch..."
+                            />
+                        </span>
+                    </label>
                 </div>
-                <div className="admin-toolbar__row admin-toolbar__filters">
-                    <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
-                        <option value="all">Tất cả trạng thái</option>
-                        <option value="success">Thành công</option>
-                        <option value="pending">Chờ xử lý</option>
-                        <option value="failed">Thất bại</option>
-                        <option value="cancelled">Đã hủy</option>
-                    </select>
-                    <select className="admin-select" value={filters.provider} onChange={(event) => updateFilter('provider', event.target.value)}>
-                        <option value="all">Tất cả provider</option>
-                        <option value="zalopay">ZaloPay</option>
-                    </select>
-                    <select className="admin-select" value={filters.planCode} onChange={(event) => updateFilter('planCode', event.target.value)}>
-                        <option value="all">Tất cả gói</option>
-                        <option value="teacher_pro">Teacher Pro</option>
-                        <option value="organization">Organization</option>
-                        <option value="free">Free</option>
-                    </select>
-                    <input className="admin-input admin-date-input" type="date" value={filters.fromDate} onChange={(event) => updateFilter('fromDate', event.target.value)} />
-                    <input className="admin-input admin-date-input" type="date" value={filters.toDate} onChange={(event) => updateFilter('toDate', event.target.value)} />
-                    <select className="admin-select" value={filters.sort} onChange={(event) => updateFilter('sort', event.target.value)}>
-                        <option value="newest">Mới nhất</option>
-                        <option value="oldest">Cũ nhất</option>
-                        <option value="paid_newest">Thanh toán mới nhất</option>
-                        <option value="amount_desc">Số tiền giảm dần</option>
-                        <option value="amount_asc">Số tiền tăng dần</option>
-                    </select>
+                <div className="admin-payments-filter-grid">
+                    <label className="admin-filter-field">
+                        <span>Trạng thái</span>
+                        <select className="admin-select" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+                            <option value="all">Tất cả trạng thái</option>
+                            <option value="success">Thành công</option>
+                            <option value="pending">Chờ xử lý</option>
+                            <option value="failed">Thất bại</option>
+                            <option value="cancelled">Đã hủy</option>
+                        </select>
+                    </label>
+                    <label className="admin-filter-field">
+                        <span>Provider</span>
+                        <select className="admin-select" value={filters.provider} onChange={(event) => updateFilter('provider', event.target.value)}>
+                            <option value="all">Tất cả provider</option>
+                            <option value="zalopay">ZaloPay</option>
+                        </select>
+                    </label>
+                    <label className="admin-filter-field">
+                        <span>Gói dịch vụ</span>
+                        <select className="admin-select" value={filters.planCode} onChange={(event) => updateFilter('planCode', event.target.value)}>
+                            <option value="all">Tất cả gói</option>
+                            <option value="teacher_pro">Teacher Pro</option>
+                            <option value="organization">Organization</option>
+                            <option value="free">Free</option>
+                        </select>
+                    </label>
+                    <label className="admin-filter-field">
+                        <span>Từ ngày</span>
+                        <input className="admin-input" type="date" value={filters.fromDate} onChange={(event) => updateFilter('fromDate', event.target.value)} />
+                    </label>
+                    <label className="admin-filter-field">
+                        <span>Đến ngày</span>
+                        <input className="admin-input" type="date" value={filters.toDate} onChange={(event) => updateFilter('toDate', event.target.value)} />
+                    </label>
+                    <label className="admin-filter-field">
+                        <span>Sắp xếp</span>
+                        <select className="admin-select" value={filters.sort} onChange={(event) => updateFilter('sort', event.target.value)}>
+                            <option value="newest">Mới nhất</option>
+                            <option value="oldest">Cũ nhất</option>
+                            <option value="paid_newest">Thanh toán mới nhất</option>
+                            <option value="amount_desc">Số tiền giảm dần</option>
+                            <option value="amount_asc">Số tiền tăng dần</option>
+                        </select>
+                    </label>
                     <div className="admin-toolbar__actions">
-                        <button className="admin-btn admin-btn--secondary" onClick={resetFilters}>Reset</button>
-                        <button className="admin-btn admin-btn--secondary" onClick={refreshAll}>
+                        <button type="button" className="admin-btn admin-btn--secondary" onClick={resetFilters}>Đặt lại</button>
+                        <button type="button" className="admin-btn admin-btn--secondary" onClick={refreshAll}>
                             <RefreshCw size={15} />
                             Làm mới
                         </button>
@@ -176,7 +197,7 @@ export default function PaymentsPanel() {
                                     <th>Mã giao dịch</th>
                                     <th>Giảng viên</th>
                                     <th>Gói</th>
-                                    <th>Số tiền</th>
+                                    <th className="admin-payment-money-column">Số tiền</th>
                                     <th>Provider</th>
                                     <th>Trạng thái</th>
                                     <th>Ngày tạo</th>
@@ -210,8 +231,8 @@ export default function PaymentsPanel() {
                                             <strong>{payment.planName}</strong>
                                             <span className="admin-payment-sub">{payment.planCode}</span>
                                         </td>
-                                        <td className="admin-payment-money">{formatMoney(payment.amount)}</td>
-                                        <td>{payment.provider}</td>
+                                        <td className="admin-payment-money admin-payment-money-column">{formatMoney(payment.amount)}</td>
+                                        <td>{formatPaymentProvider(payment.provider)}</td>
                                         <td><PaymentStatusBadge status={payment.status} /></td>
                                         <td>{formatDate(payment.createdAt)}</td>
                                         <td>{formatDate(payment.paidAt)}</td>

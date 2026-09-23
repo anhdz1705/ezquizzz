@@ -1,7 +1,9 @@
 import Joi from 'joi';
 import { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { resetPassword } from '../../services/authService';
+import { Link, useLocation } from 'react-router-dom';
+import { resetPassword } from '@/features/auth/api/authApi';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
+import { passwordField } from '@/shared/validation/passwordPolicy';
 import { toast } from 'react-toastify';
 
 export default function ResetPasswordPage() {
@@ -10,7 +12,7 @@ export default function ResetPasswordPage() {
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
 
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const location = useLocation();
     const query = new URLSearchParams(location.search);
     const token = query.get('token');
@@ -30,10 +32,7 @@ export default function ResetPasswordPage() {
         }
 
         const schema = Joi.object({
-            password: Joi.string().min(6).required().messages({
-                'string.empty': 'Vui lòng nhập mật khẩu mới',
-                'string.min': 'Mật khẩu phải có ít nhất 6 ký tự'
-            }),
+            password: passwordField,
             confirmPassword: Joi.any().valid(Joi.ref('password')).required().messages({
                 'any.only': 'Mật khẩu xác nhận không khớp'
             })

@@ -1,32 +1,67 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, ClipboardList, Clock3, Edit3, Loader2, Share2, Trash2, X } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import {
+    AlertTriangle, Archive, ClipboardList, Clock3, Copy,
+    Edit3, Link2, Loader2, Plus, Search, Share2, Trash2, SlidersHorizontal
+} from 'lucide-react';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWizard';
 import ShareQuizModal from './ShareQuizModal';
 
+/* ════════════════ helpers ════════════════ */
+const STATUS_OPTIONS = [
+    { value: '', label: 'Tất cả' },
+    { value: 'published', label: 'Đang mở' },
+    { value: 'draft', label: 'Nháp' },
+    { value: 'archived', label: 'Đã đóng' },
+];
+
+const statusLabel = (s) =>
+    s === 'published' ? 'Đang mở' : s === 'draft' ? 'Nháp' : 'Đã đóng';
+
+const copyToClipboard = (text) => {
+    navigator.clipboard.writeText(text).then(
+        () => toast.success('Đã sao chép!'),
+        () => toast.error('Không thể sao chép.'),
+    );
+};
+
+const generateQuizCode = (quiz) => {
+    if (quiz.join_code) return quiz.join_code;
+    const id = quiz.id;
+    const raw = typeof id === 'number' ? id.toString(36) : String(id).slice(0, 6);
+    return raw.toUpperCase().padStart(4, '0');
+};
+
 /* ════════════════ QUIZ PANEL ════════════════ */
-export default function QuizPanel() {
+export default function QuizPanel({ initialQuizId = '', initialAction = '', onInitialActionHandled }) {
     const [quizzes, setQuizzes] = useState([]);
     const [categories, setCategories] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    // Modals state
+    /* ── Toolbar filters ── */
+    const [searchTerm, setSearchTerm] = useState('');
+    const [filterStatus, setFilterStatus] = useState('');
+    const [filterCategory, setFilterCategory] = useState('');
+
+    /* ── Modals state ── */
     const [showForm, setShowForm] = useState(false);
     const [editData, setEditData] = useState(null);
     const [wizardStep, setWizardStep] = useState(0);
     const [shareQuiz, setShareQuiz] = useState(null);
+    const handledInitialActionRef = useRef('');
 
+    /* ── Data loading ── */
     const loadData = useCallback(async (page = 1) => {
         setLoading(true);
         setError('');
         try {
             const [catRes, quizRes] = await Promise.all([
                 api.getCategories(),
-                api.getQuizzes({ page, limit: pagination.limit })
+                api.getQuizzes({ page, limit: pagination.limit }),
             ]);
             setCategories(catRes.data || []);
             setQuizzes(quizRes.data || []);
@@ -34,42 +69,165 @@ export default function QuizPanel() {
         } catch (e) {
             setError(e.message);
             toast.error(e.message);
+        } finally {
+            setLoading(false);
         }
-        finally { setLoading(false); }
     }, [pagination.limit]);
 
     useEffect(() => { loadData(1); }, []); // eslint-disable-line
 
-    const handleDelete = async (id) => {
-        if (!window.confirm('Bạn có chắc muốn xóa bài thi này? Mọi kết quả của học viên sẽ bị mất.')) return;
+    useEffect(() => {
+        if (loading || initialAction !== 'edit' || !initialQuizId) return;
+        const actionKey = `${initialAction}:${initialQuizId}`;
+        if (handledInitialActionRef.current === actionKey) return;
+        handledInitialActionRef.current = actionKey;
+
+        const openQuiz = (quiz) => {
+            setEditData(quiz);
+            setWizardStep(0);
+            setShowForm(true);
+            onInitialActionHandled?.();
+        };
+        const quizFromList = quizzes.find((quiz) => String(quiz.id) === String(initialQuizId));
+        if (quizFromList) {
+            openQuiz(quizFromList);
+            return;
+        }
+
+        api.getQuiz(initialQuizId)
+            .then((response) => openQuiz(response.data || response))
+            .catch((error) => {
+                toast.error(error.message || 'Không thể mở bài thi cần chỉnh sửa.');
+                onInitialActionHandled?.();
+            });
+    }, [initialAction, initialQuizId, loading, onInitialActionHandled, quizzes]);
+
+    /* ── Delete / archive ── */
+    const handleDelete = async (quiz) => {
+        const hasAttempts = Number(quiz.attemptCount || 0) > 0;
+        const message = hasAttempts
+            ? 'Bài thi đã có lượt làm nên dữ liệu kết quả phải được giữ lại. Bạn có muốn lưu trữ bài thi này?'
+            : 'Bạn có chắc muốn xóa vĩnh viễn bài thi chưa có lượt làm này?';
+        if (!window.confirm(message)) return;
         try {
-            await api.deleteQuiz(id);
-            toast.success('Đã xóa bài thi.');
+            if (hasAttempts) {
+                await api.updateQuiz(quiz.id, { status: 'archived' });
+                toast.success('Đã lưu trữ bài thi và giữ nguyên lịch sử làm bài.');
+            } else {
+                await api.deleteQuiz(quiz.id);
+                toast.success('Đã xóa bài thi.');
+            }
             loadData(pagination.page);
         } catch (e) { toast.error(e.message); }
     };
 
+    /* ── Client-side filtering ── */
+    const filteredQuizzes = useMemo(() => {
+        let list = quizzes;
+        if (searchTerm.trim()) {
+            const q = searchTerm.toLowerCase();
+            list = list.filter((quiz) =>
+                quiz.title?.toLowerCase().includes(q) ||
+                generateQuizCode(quiz).toLowerCase().includes(q),
+            );
+        }
+        if (filterStatus) {
+            list = list.filter((quiz) => quiz.status === filterStatus);
+        }
+        if (filterCategory) {
+            list = list.filter((quiz) => String(quiz.category_id) === filterCategory);
+        }
+        return list;
+    }, [quizzes, searchTerm, filterStatus, filterCategory]);
+
+    /* ════════════════ RENDER ════════════════ */
     return (
-        <div>
-            <div className="teacher-heading">
-                <div className="teacher-heading-text">
+        <>
+            <div className="qm-panel teacher-question-bank">
+            {/* ── Section heading ── */}
+            <div className="teacher-heading teacher-heading--question-bank">
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Quản lý bài thi</h2>
                     <p>Tạo và quản lý bài kiểm tra, thiết lập thời gian cho các lớp học của bạn.</p>
                 </div>
-                <button className="teacher-btn-primary" onClick={() => { setEditData(null); setWizardStep(0); setShowForm(true); }}>
-                    + Tạo Bài Thi Mới
-                </button>
+                <div className="teacher-question-actions">
+                    <button
+                        type="button"
+                        className="teacher-btn-primary"
+                        onClick={() => { setEditData(null); setWizardStep(0); setShowForm(true); }}
+                        id="quiz-create-btn"
+                    >
+                        <Plus size={17} />
+                        Tạo bài thi mới
+                    </button>
+                </div>
             </div>
 
-            <div className="qbank-table-container qbank-table-container--quizzes">
-                <table className="qbank-table qbank-table--quizzes">
+            {/* ── Toolbar ── */}
+            <header className="qbank-toolbar">
+                <div className="qbank-toolbar__intro">
+                    <span className="qbank-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
+                    <div>
+                        <strong>Danh sách bài thi</strong>
+                        <span>{pagination.total} kết quả</span>
+                    </div>
+                </div>
+                <div className="qbank-toolbar__controls">
+                    <label className="qbank-filter-field qbank-filter-field--search">
+                        <span>Tìm kiếm</span>
+                        <span className="qbank-search">
+                            <Search size={17} aria-hidden="true" />
+                            <input
+                                type="search"
+                                placeholder="Tìm kiếm bài thi..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                id="quiz-search-input"
+                            />
+                        </span>
+                    </label>
+
+                    <label className="qbank-filter-field">
+                        <span>Trạng thái</span>
+                        <select
+                            className="qbank-select"
+                            value={filterStatus}
+                            onChange={(e) => setFilterStatus(e.target.value)}
+                            id="quiz-filter-status"
+                        >
+                            {STATUS_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                        </select>
+                    </label>
+
+                    <label className="qbank-filter-field">
+                        <span>Danh mục</span>
+                        <select
+                            className="qbank-select"
+                            value={filterCategory}
+                            onChange={(e) => setFilterCategory(e.target.value)}
+                            id="quiz-filter-category"
+                        >
+                            <option value="">Tất cả danh mục</option>
+                            {categories.map((cat) => (
+                                <option key={cat.id} value={String(cat.id)}>{cat.name}</option>
+                            ))}
+                        </select>
+                    </label>
+                </div>
+            </header>
+
+            {/* ── Data Table ── */}
+            <div className="qm-table-wrap">
+                <table className="qm-table">
                     <thead>
                         <tr>
                             <th>Tên bài thi</th>
-                            <th>Trạng thái</th>
-                            <th>Thời gian</th>
-                            <th>Câu hỏi</th>
-                            <th className="quiz-actions-col">Thao tác</th>
+                            <th style={{ textAlign: 'center' }}>Trạng thái</th>
+                            <th style={{ textAlign: 'center' }}>Thời gian</th>
+                            <th style={{ textAlign: 'center' }}>Câu hỏi</th>
+                            <th style={{ textAlign: 'center' }}>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -77,22 +235,36 @@ export default function QuizPanel() {
                             <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải bài thi..." spinning /></td></tr>
                         ) : error ? (
                             <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được danh sách bài thi" description={error} tone="danger" /></td></tr>
-                        ) : quizzes.length === 0 ? (
+                        ) : filteredQuizzes.length === 0 ? (
                             <tr><td colSpan="5"><TeacherState icon={ClipboardList} title="Chưa có bài thi nào" description="Tạo bài thi mới bằng wizard để bắt đầu." /></td></tr>
                         ) : (
-                            quizzes.map((q) => {
+                            filteredQuizzes.map((q) => {
                                 const isPublicPractice = q.quiz_type === 'practice' && q.access_type === 'public';
                                 const isCodeQuiz = q.access_type === 'code';
                                 const communityStatus = q.community_status || 'none';
+                                const quizCode = generateQuizCode(q);
 
                                 return (
                                     <tr key={q.id}>
-                                        <td className="teacher-quiz-main-cell">
-                                            <div className="teacher-quiz-title">{q.title}</div>
-                                            <div className="teacher-quiz-category">Danh mục: {q.categoryName || 'Chưa phân loại'}</div>
-                                            <div className="teacher-quiz-chips">
+                                        {/* ── Tên bài thi ── */}
+                                        <td className="qm-cell-name">
+                                            <div className="qm-cell-name__title">{q.title}</div>
+                                            <div className="qm-cell-name__id">
+                                                <span>ID: {quizCode}</span>
+                                                <button
+                                                    className="qm-copy-id-btn"
+                                                    onClick={() => copyToClipboard(quizCode)}
+                                                    title="Sao chép mã"
+                                                >
+                                                    <Copy size={10} />
+                                                </button>
+                                            </div>
+                                            <div className="qm-cell-name__tags">
+                                                <span className="qm-cell-name__category-tag">
+                                                    {q.categoryName || 'Chưa phân loại'}
+                                                </span>
                                                 {communityStatus === 'pending' ? (
-                                                    <span className="teacher-quiz-chip is-pending">Đang chờ duyệt cộng đồng</span>
+                                                    <span className="teacher-quiz-chip is-pending">Đang chờ duyệt</span>
                                                 ) : communityStatus === 'rejected' ? (
                                                     <span className="teacher-quiz-chip is-rejected">Cần chỉnh sửa</span>
                                                 ) : isPublicPractice ? (
@@ -104,39 +276,56 @@ export default function QuizPanel() {
                                                 ) : (
                                                     <span className="teacher-quiz-chip is-private">Bài kiểm tra</span>
                                                 )}
+                                                {q.join_code && (
+                                                    <span className={`teacher-join-chip ${q.join_enabled ? 'is-on' : 'is-off'}`}>
+                                                        {q.join_enabled ? 'Mã bật' : 'Mã tắt'} · {q.join_code}
+                                                    </span>
+                                                )}
                                             </div>
-                                            {q.join_code && (
-                                                <div className={`teacher-join-chip ${q.join_enabled ? 'is-on' : 'is-off'}`}>
-                                                    {q.join_enabled ? 'Mã đang bật' : 'Mã đã tắt'} · {q.join_code}
-                                                </div>
-                                            )}
                                         </td>
-                                        <td className="teacher-quiz-status-cell">
-                                            <span className={`teacher-status teacher-status--${q.status}`}>
-                                                {q.status === 'published' ? 'Đang mở' : q.status === 'draft' ? 'Nháp' : 'Đã đóng'}
+
+                                        {/* ── Trạng thái ── */}
+                                        <td className="qm-cell-status">
+                                            <span className={`qm-badge qm-badge--${q.status}`}>
+                                                {statusLabel(q.status)}
                                             </span>
                                             <small>{Number(q.attempts || 0)} lượt nộp</small>
                                         </td>
-                                        <td className="teacher-quiz-info-cell">
+
+                                        {/* ── Thời gian ── */}
+                                        <td className="qm-cell-info">
                                             <span><Clock3 size={14} /> {q.duration || 0} phút</span>
                                         </td>
-                                        <td className="teacher-quiz-count-cell">
+
+                                        {/* ── Câu hỏi ── */}
+                                        <td className="qm-cell-count">
                                             <span><ClipboardList size={15} /> {q.question_count || 0}</span>
                                             <small>câu hỏi</small>
                                         </td>
-                                        <td className="quiz-actions-col">
-                                            <div className="qbank-actions qbank-actions--quiz">
-                                                <button className="quiz-action quiz-action--primary" onClick={() => setShareQuiz(q)}>
-                                                    <Share2 size={14} />
-                                                    Mã
+
+                                        {/* ── Thao tác (Icon Buttons) ── */}
+                                        <td className="qm-col-actions">
+                                            <div className="qm-actions">
+                                                <button
+                                                    className="qm-icon-btn qm-icon-btn--link"
+                                                    onClick={() => setShareQuiz(q)}
+                                                    title="Chia sẻ / Mã tham gia"
+                                                >
+                                                    <Link2 size={14} />
                                                 </button>
-                                                <button className="quiz-action" onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}>
+                                                <button
+                                                    className="qm-icon-btn qm-icon-btn--edit"
+                                                    onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}
+                                                    title="Chỉnh sửa"
+                                                >
                                                     <Edit3 size={14} />
-                                                    Sửa
                                                 </button>
-                                                <button className="quiz-action is-danger" onClick={() => handleDelete(q.id)}>
-                                                    <Trash2 size={14} />
-                                                    Xóa
+                                                <button
+                                                    className="qm-icon-btn qm-icon-btn--danger"
+                                                    onClick={() => handleDelete(q)}
+                                                    title={Number(q.attemptCount || 0) > 0 ? 'Lưu trữ' : 'Xóa'}
+                                                >
+                                                    {Number(q.attemptCount || 0) > 0 ? <Archive size={14} /> : <Trash2 size={14} />}
                                                 </button>
                                             </div>
                                         </td>
@@ -146,16 +335,20 @@ export default function QuizPanel() {
                         )}
                     </tbody>
                 </table>
-                <div className="qbank-pagination">
-                    <span>Đang hiển thị {quizzes.length} / {pagination.total} bài thi</span>
+
+                {/* ── Pagination ── */}
+                <div className="qm-pagination">
+                    <span>Đang hiển thị {filteredQuizzes.length} / {pagination.total} bài thi</span>
                     <div>
                         <button disabled={pagination.page <= 1} onClick={() => loadData(pagination.page - 1)}>Trước</button>
-                        <span style={{ padding: '6px 12px', fontSize: 14, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center' }}>{pagination.page} / {pagination.totalPages}</span>
+                        <span className="qm-pagination__current">{pagination.page} / {pagination.totalPages}</span>
                         <button disabled={pagination.page >= pagination.totalPages} onClick={() => loadData(pagination.page + 1)}>Sau</button>
                     </div>
                 </div>
             </div>
+            </div>
 
+            {/* ── Modals ── */}
             {showForm && (
                 <TeacherQuizWizard
                     editData={editData}
@@ -173,7 +366,6 @@ export default function QuizPanel() {
                     onChanged={() => loadData(pagination.page)}
                 />
             )}
-
-        </div>
+        </>
     );
 }

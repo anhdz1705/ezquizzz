@@ -1,0 +1,70 @@
+/* Profile polish — align typography and control density with Question Bank. */
+.teacher-profile-page .teacher-heading {
+    margin-bottom: 16px;
+}
+
+.teacher-profile-page .tprofile-dropzone p {
+    font-weight: 600;
+}
+
+.teacher-profile-page .tprofile-dropzone small,
+.teacher-profile-page .tprofile-avatar-summary p,
+.teacher-profile-page .tprofile-avatar-summary span {
+    font-weight: 500;
+}
+
+.teacher-profile-page .tprofile-avatar span {
+    font-weight: 700;
+}
+
+.teacher-profile-page .tprofile-avatar-summary h3 {
+    font-weight: 650;
+}
+
+.teacher-profile-page .tprofile-form-head > span {
+    font-weight: 650;
+}
+
+.teacher-profile-page .tprofile-form-head h3 {
+    font-weight: 650;
+}
+
+.teacher-profile-page .tprofile-field label {
+    font-weight: 600;
+}
+
+.teacher-profile-page .tprofile-field input,
+.teacher-profile-page .tprofile-field textarea {
+    font-weight: 400;
+}
+
+.teacher-profile-page .tprofile-progress-head,
+.teacher-profile-page .tprofile-strength-head {
+    font-weight: 600;
+}
+
+.teacher-profile-page .tprofile-progress-head strong,
+.teacher-profile-page .tprofile-strength-head strong {
+    font-weight: 650;
+}
+
+.teacher-profile-page .tprofile-upload-btn {
+    min-height: 34px;
+    padding: 0 13px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 5px 12px rgba(37, 99, 235, 0.14);
+}
+
+.teacher-profile-page .tprofile-upload-btn:hover:not(:disabled) {
+    box-shadow: 0 7px 16px rgba(37, 99, 235, 0.18);
+}
+
+.teacher-profile-page .tprofile-actions .qform-btn {
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+}

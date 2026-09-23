@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getTeacherSubscription } from '@/services/teacherService';
+import { getTeacherSubscription } from '@/features/teacher/api';
 import { TEACHER_SUBSCRIPTION_UPDATED } from '@/shared/lib/events';
 
 /**

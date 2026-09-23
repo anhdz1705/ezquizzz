@@ -3,6 +3,7 @@ import {
     getNotifications,
     markAllNotificationsAsRead,
     markNotificationAsRead,
+    streamNotifications,
 } from '@/features/notifications/api/notificationsApi';
 
 /** State + polling thông báo của Navbar — logic giữ nguyên từ components/Navbar.jsx. */
@@ -32,9 +33,41 @@ export function useNotifications(user) {
             return undefined;
         }
 
-        loadNotifications();
-        const timer = setInterval(loadNotifications, 60000);
-        return () => clearInterval(timer);
+        let active = true;
+        let controller;
+        let reconnectTimer;
+        const connect = async () => {
+            controller = new AbortController();
+            try {
+                await streamNotifications({
+                    signal: controller.signal,
+                    onEvent: (event, payload) => {
+                        if (!active) return;
+                        if (event === 'snapshot') {
+                            setNotifications(payload.notifications || []);
+                            setUnreadCount(Number(payload.unreadCount || 0));
+                            setNotificationsLoading(false);
+                        }
+                        if (event === 'notification') {
+                            setNotifications((items) => [payload, ...items].slice(0, 8));
+                            setUnreadCount((count) => count + 1);
+                        }
+                    },
+                });
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+            }
+            if (active) {
+                reconnectTimer = window.setTimeout(connect, 3000);
+            }
+        };
+        setNotificationsLoading(true);
+        connect();
+        return () => {
+            active = false;
+            controller?.abort();
+            window.clearTimeout(reconnectTimer);
+        };
     }, [loadNotifications, user]);
 
     const markAllAsRead = async () => {

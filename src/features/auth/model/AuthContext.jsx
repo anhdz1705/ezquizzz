@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import * as authService from '../api/authApi';
+import { subscribeSession } from '@/shared/api/sessionCoordinator';
 
 const AuthContext = createContext(null);
 const REFRESH_INTERVAL_MS = 12 * 60 * 1000;
@@ -10,6 +11,11 @@ export function AuthProvider({ children }) {
 
     useEffect(() => {
         let cancelled = false;
+        const unsubscribe = subscribeSession((event) => {
+            if (cancelled) return;
+            if (event.type === 'session_cleared') setUser(null);
+            if (event.type === 'session_updated' && event.user) setUser(event.user);
+        });
 
         const refreshCurrentSession = async ({ initial = false } = {}) => {
             const stored = authService.getCurrentUser();
@@ -50,6 +56,7 @@ export function AuthProvider({ children }) {
 
         return () => {
             cancelled = true;
+            unsubscribe();
             window.clearInterval(intervalId);
         };
     }, []);
@@ -59,6 +66,13 @@ export function AuthProvider({ children }) {
         if (role === 'teacher') userData = await authService.loginTeacher(email, password);
         else if (role === 'admin') userData = await authService.loginAdmin(email, password);
         else userData = await authService.loginStudent(email, password);
+        if (userData?.requiresTwoFactor) return userData;
+        setUser(userData);
+        return userData;
+    };
+
+    const verifyAdminTwoFactor = async (challengeToken, code) => {
+        const userData = await authService.verifyAdminTwoFactorLogin(challengeToken, code);
         setUser(userData);
         return userData;
     };
@@ -98,7 +112,7 @@ export function AuthProvider({ children }) {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, loginWithGoogle, register, verifyEmail, logout, updateUser, loading }}>
+        <AuthContext.Provider value={{ user, login, verifyAdminTwoFactor, loginWithGoogle, register, verifyEmail, logout, updateUser, loading }}>
             {children}
         </AuthContext.Provider>
     );

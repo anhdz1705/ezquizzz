@@ -36,13 +36,14 @@ Ownership always comes from `req.user`:
 | Method | Route | Access | Resource rule |
 | --- | --- | --- | --- |
 | GET | `/api` | Public | Health response only |
-| POST | `/api/auth/login` | Public | Requested role must match the user's database role |
+| POST | `/api/auth/login` | Public | Requested role must match the user's database role. Every failure to prove identity — unknown email, wrong role, Google-only account, wrong password — returns one indistinguishable `401`; account status is only revealed after the password verifies |
+| POST | `/api/auth/2fa/verify-login` | Public | Requires a short-lived admin login challenge bound to the current token version plus a fresh TOTP code |
 | POST | `/api/auth/google-login` | Public | Verified Google email; Google login is student-only |
 | POST | `/api/auth/register` | Public | Student-only; any requested non-student role is rejected |
 | POST | `/api/auth/register/teacher` | Public | Server always assigns `teacher`; creates no session before email verification |
 | POST | `/api/auth/verify-email` | Public | Valid, unexpired, one-time teacher email token; then creates a session |
 | POST | `/api/auth/resend-verification` | Public | Rotates the token for an active, unverified teacher; generic response prevents enumeration |
-| POST | `/api/auth/forgot-password` | Public | One-time reset token flow |
+| POST | `/api/auth/forgot-password` | Public | One-time reset token flow; the token is stored SHA-256 hashed and the response is generic whether or not the email exists |
 | POST | `/api/auth/reset-password` | Public | Valid, unexpired reset token required |
 | POST | `/api/auth/refresh` | Public | Rotates a valid refresh session cookie |
 | POST | `/api/auth/logout` | Public | Revokes the supplied refresh session; idempotent |
@@ -57,7 +58,11 @@ scoped to the authenticated user's `user_id`.
 
 | Method | Route | Access | Resource rule |
 | --- | --- | --- | --- |
+| GET | `/api/auth/sessions` | Authenticated | Lists only current user's active sessions |
+| DELETE | `/api/auth/sessions/others` | Authenticated | Revokes current user's sessions except the session making the request |
+| DELETE | `/api/auth/sessions/:id` | Authenticated | Session ID and current `user_id` must match |
 | GET | `/api/notifications` | Authenticated | Only current user's notifications |
+| GET | `/api/notifications/stream` | Authenticated | SSE channel is scoped to current `user_id` |
 | GET | `/api/notifications/unread-count` | Authenticated | Only current user's unread count |
 | PATCH | `/api/notifications/read-all` | Authenticated | Updates only current user's notifications |
 | PATCH | `/api/notifications/:id/read` | Authenticated | Both notification ID and current `user_id` must match |
@@ -71,6 +76,8 @@ Every route below first runs `protect` and `restrictTo('student')`.
 | GET | `/api/student-dashboard/summary` | Aggregates only the current student's attempts/profile |
 | GET | `/api/student-dashboard/quizzes` | Published/eligible quiz listing plus current student's state |
 | GET | `/api/student-dashboard/history` | Current student's submitted attempts only |
+| GET | `/api/student-dashboard/smart-review` | Due cards belong only to current student |
+| POST | `/api/student-dashboard/smart-review/:cardId/answer` | Card ID and current student `user_id` must match |
 | POST | `/api/student-dashboard/join/lookup` | Current student plus valid join-code eligibility |
 | POST | `/api/student-dashboard/join` | Participant row is created for current student |
 | GET | `/api/student-dashboard/my-quizzes` | Participant/attempt state for current student |
@@ -86,6 +93,7 @@ Every route below first runs `protect` and `restrictTo('student')`.
 | POST | `/api/student-dashboard/quiz/:id/start` | Current participant, attempt limit, availability, and quiz state |
 | POST | `/api/student-dashboard/quiz/:id/submit` | Attempt ID, quiz ID, and current `user_id` must match |
 | POST | `/api/student-dashboard/quiz/save-answer` | Attempt must belong to current student and be `in_progress` |
+| POST | `/api/student-dashboard/quiz/heartbeat` | Attempt must belong to current student, be `in_progress`, and carry its device token |
 | POST | `/api/student-dashboard/quiz/security-event` | Attempt must belong to current student and be `in_progress` |
 | GET | `/api/student-dashboard/quiz/review/:attemptId` | Submitted attempt must belong to current student |
 
@@ -112,6 +120,7 @@ not depend on an admin approval or verification-request status.
 | GET | `/api/teacher/questions` | `created_by = current teacher` |
 | GET | `/api/teacher/questions/:id` | Question ID and `created_by` must match |
 | POST | `/api/teacher/questions` | Owner is current teacher; category entitlement checked |
+| POST | `/api/teacher/questions/import-csv` | Every row is validated against current teacher's category entitlement and imported atomically |
 | POST | `/api/teacher/questions/bulk-create` | Owner is current teacher; category entitlement checked |
 | PATCH | `/api/teacher/questions/:id` | Question ID and `created_by` must match |
 | DELETE | `/api/teacher/questions/:id` | Question ID and `created_by` must match |
@@ -132,6 +141,9 @@ not depend on an admin approval or verification-request status.
 | GET | `/api/teacher/reports/:id/export` | Owned quiz checked before export entitlement and result load |
 | GET | `/api/teacher/reports/:quizId/security` | Owned quiz only |
 | GET | `/api/teacher/reports/:quizId/security/:attemptId/events` | Owned quiz plus matching attempt |
+| GET | `/api/teacher/reports/:quizId/item-analysis` | Owned quiz only |
+| GET | `/api/teacher/reports/:quizId/monitor` | Owned quiz only |
+| GET | `/api/teacher/reports/:quizId/monitor/stream` | Owned quiz only; SSE contains active attempts for that quiz |
 | GET | `/api/teacher/reports/:id/attempts` | Owned quiz checked before student result data is read |
 | POST | `/api/teacher/reports/:quizId/attempts/:attemptId/invalidate` | Owned quiz plus matching locked attempt |
 | GET | `/api/teacher/reports/:id/question-stats` | Owned quiz checked before answer statistics load |
@@ -147,6 +159,7 @@ global by design.
 | Method | Route |
 | --- | --- |
 | GET | `/api/admin/dashboard` |
+| GET | `/api/admin/activity-logs` |
 | GET | `/api/admin/users` |
 | PATCH | `/api/admin/users/:id/status` |
 | GET | `/api/admin/categories` |
@@ -160,6 +173,10 @@ global by design.
 | GET | `/api/admin/payments/summary` |
 | GET | `/api/admin/payments` |
 | GET | `/api/admin/payments/:id` |
+| GET | `/api/auth/2fa/status` |
+| POST | `/api/auth/2fa/setup` |
+| POST | `/api/auth/2fa/enable` |
+| POST | `/api/auth/2fa/disable` |
 
 ## Sensitive Capability Coverage
 
@@ -172,7 +189,7 @@ global by design.
 | Subscription | Teacher-only route group and current teacher `user_id` |
 | AI generation | Teacher-only route group plus subscription/credit policy |
 | Avatar upload | Role-protected; destination user comes from session |
-| Import | No backend import endpoint is currently mounted |
+| Import | Teacher-only CSV endpoint; current teacher category scope, row limit, full validation, and one transaction for the whole file |
 | Export | Teacher-only, owned quiz, then export entitlement check |
 
 ## Retired Route Groups
@@ -185,8 +202,12 @@ and return `404`. Teacher evidence upload and teacher-request SSE are also remov
 
 - `/uploads` remains a public static mount because avatars are intentionally public.
   No teacher-evidence route or directory is part of the application.
-- Public registration, login, email verification, resend, contact, and
-  password-reset endpoints should be protected by deployment-level and/or
-  application rate limiting.
+- Application rate limiting is in place (SEC-001): login, registration, account
+  recovery, join-code lookup, contact, AI generation, and payment polling each
+  have a named limiter, plus a global cap on `/api`. Thresholds are overridable
+  per environment. Deployment-level limiting is still recommended in front of it.
+- `POST /api/auth/google-login` verifies the token audience against
+  `GOOGLE_CLIENT_ID` before trusting any identity claim, and fails closed when
+  that variable is unset.
 - Email delivery failure does not roll back a successfully created teacher account;
   the user must use the resend endpoint after mail service recovery.

@@ -1,8 +1,10 @@
 import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
+import { passwordField } from '@/shared/validation/passwordPolicy';
 import { toast } from 'react-toastify';
 import { BarChart3, GraduationCap, Lightbulb, LibraryBig, Rocket, Sparkles, Trophy, Users } from 'lucide-react';
 
@@ -47,7 +49,7 @@ export default function RegisterPage({ role = 'student' }) {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const { register, loginWithGoogle } = useAuth();
 
     const getPasswordStrength = (pw) => {
@@ -78,10 +80,7 @@ export default function RegisterPage({ role = 'student' }) {
                 'string.empty': 'Vui lòng nhập email',
                 'string.email': 'Email không hợp lệ'
             }),
-            password: Joi.string().min(6).required().messages({
-                'string.empty': 'Vui lòng nhập mật khẩu',
-                'string.min': 'Mật khẩu phải có ít nhất 6 ký tự'
-            })
+            password: passwordField
         });
 
         const { error: validationError } = schema.validate({ name, email, password });
@@ -105,6 +104,9 @@ export default function RegisterPage({ role = 'student' }) {
     };
 
     const handleGoogleRegister = useGoogleLogin({
+        // Backend xác thực access token qua tokeninfo và cần scope email để lấy
+        // danh tính; khai báo tường minh để không phụ thuộc mặc định của Google.
+        scope: 'openid email profile',
         onSuccess: async (tokenResponse) => {
             setLoading(true);
             try {

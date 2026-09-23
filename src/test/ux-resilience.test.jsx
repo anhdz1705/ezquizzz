@@ -1,0 +1,258 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
+import { AppRoutes } from '../App';
+import ErrorBoundary from '@/shared/ui/ErrorBoundary';
+import {
+    useGuardedNavigate,
+    usePageLeaveGuard,
+} from '@/shared/lib/useGuardedNavigate';
+import QuizTimer from '@/features/student/quiz-attempt/ui/QuizTimer';
+import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWizard';
+import LocationProbe from './LocationProbe';
+import {
+    DEFAULT_API_ROUTES,
+    renderWithProviders,
+    seedAuth,
+} from './testUtils';
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+function ProgrammaticNavigationGuardHarness() {
+    const navigate = useGuardedNavigate();
+    usePageLeaveGuard({
+        shouldBlock: () => true,
+        message: 'Bạn vẫn muốn rời đi?',
+    });
+
+    return (
+        <>
+            <button type="button" onClick={() => navigate('/target')}>Đi tiếp</button>
+            <Routes>
+                <Route path="*" element={<LocationProbe />} />
+            </Routes>
+        </>
+    );
+}
+
+test('leave guard chặn cả điều hướng gọi bằng navigate()', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
+    renderWithProviders(<ProgrammaticNavigationGuardHarness />, { route: '/origin' });
+
+    await user.click(screen.getByRole('button', { name: 'Đi tiếp' }));
+
+    expect(confirm).toHaveBeenCalledWith('Bạn vẫn muốn rời đi?');
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/origin||');
+});
+
+test('wizard cảnh báo khi đóng bản soạn thảo có thay đổi chưa lưu', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+        <TeacherQuizWizard
+            categories={[{ id: 3, name: 'UX', scope: 'system' }]}
+            onClose={onClose}
+            onSaved={vi.fn()}
+        />,
+        {
+            routes: [
+                { url: '/api/teacher/questions?', method: 'GET', body: { data: [] } },
+            ],
+        }
+    );
+
+    await user.type(screen.getByPlaceholderText(/Kiểm tra 15 phút/), 'Đề UX chưa lưu');
+    await user.click(screen.getByRole('button', { name: 'Hủy' }));
+
+    expect(confirm).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+});
+
+test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    const question = {
+        id: 11,
+        content: 'Câu hỏi kiểm thử thứ tự lưu',
+        categoryName: 'UX',
+        difficulty: 'easy',
+        optionCount: 2,
+        options: [
+            { id: 111, option_text: 'A', is_correct: true },
+            { id: 112, option_text: 'B', is_correct: false },
+        ],
+    };
+    const { fetchMock } = renderWithProviders(
+        <TeacherQuizWizard
+            categories={[{ id: 3, name: 'UX', scope: 'system' }]}
+            onClose={vi.fn()}
+            onSaved={onSaved}
+        />,
+        {
+            routes: [
+                { url: '/api/teacher/questions?', method: 'GET', body: { data: [question] } },
+                { url: /\/api\/teacher\/quizzes$/, method: 'POST', body: { quizId: 501 } },
+                { url: '/api/teacher/quizzes/501/questions', method: 'PUT', body: { success: true } },
+                { url: /\/api\/teacher\/quizzes\/501$/, method: 'PATCH', body: { success: true } },
+            ],
+        }
+    );
+
+    await user.type(screen.getByPlaceholderText(/Kiểm tra 15 phút/), 'Đề UX an toàn');
+    await user.selectOptions(document.querySelector('select[name="status"]'), 'published');
+    await user.click(screen.getByRole('button', { name: 'Tiếp' }));
+    await user.click((await screen.findByText(question.content)).closest('button'));
+    await user.click(screen.getByRole('button', { name: 'Tiếp' }));
+    await user.click(screen.getByRole('button', { name: 'Tiếp' }));
+    await user.click(screen.getByRole('button', { name: /Lưu & mở bài/ }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    const saveCalls = fetchMock.mock.calls
+        .map(([url, options = {}], index) => ({
+            index,
+            url: String(url),
+            method: (options.method || 'GET').toUpperCase(),
+            body: options.body ? JSON.parse(options.body) : null,
+        }))
+        .filter(({ url }) => url.includes('/api/teacher/quizzes'));
+
+    expect(saveCalls.map(({ method }) => method)).toEqual(['POST', 'PUT', 'PATCH']);
+    expect(saveCalls[0].body.status).toBe('draft');
+    expect(saveCalls[1].body.questionIds).toEqual([11]);
+    expect(saveCalls[2].body.status).toBe('published');
+});
+
+test('trang kết quả tự khôi phục từ attemptId trong URL khi reload', async () => {
+    seedAuth('student');
+    const user = userEvent.setup();
+    const { fetchMock } = renderWithProviders(<AppRoutes />, {
+        route: '/quiz/7/result/101',
+        routes: [
+            ...DEFAULT_API_ROUTES,
+            {
+                url: '/api/student-dashboard/quiz/review/101',
+                body: {
+                    success: true,
+                    canReviewAnswers: true,
+                    attempt: {
+                        id: 101,
+                        score: 82,
+                        correctAnswers: 8,
+                        totalQuestions: 10,
+                        timeTakenSeconds: 95,
+                        result: 'passed',
+                        passingScore: 60,
+                        canReviewAnswers: true,
+                    },
+                    questions: [],
+                    leaderboard: [
+                        {
+                            attemptId: 101,
+                            name: 'Học viên A',
+                            score: 82,
+                            time_taken_seconds: 35,
+                            isMe: true,
+                        },
+                        {
+                            attemptId: 102,
+                            name: 'Học viên B',
+                            score: 75,
+                            time_taken_seconds: 900,
+                            isMe: false,
+                        },
+                    ],
+                },
+            },
+        ],
+    });
+
+    expect((await screen.findAllByText('82/100')).length).toBeGreaterThan(0);
+    expect(screen.getByText('35 giây')).toBeInTheDocument();
+    expect(screen.getByText('15 phút')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Câu sai' }));
+    expect(screen.getByText('Không tìm thấy câu hỏi')).toBeInTheDocument();
+    expect(screen.getByText(/bộ lọc “Câu sai”/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
+    expect(screen.getByText('Chưa có dữ liệu câu hỏi')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => (
+        String(url).includes('/api/student-dashboard/quiz/review/101')
+    ))).toBe(true);
+});
+
+test('URL review cũ chuyển sang trang kết quả của đúng lượt làm', async () => {
+    seedAuth('student');
+    renderWithProviders(<AppRoutes />, {
+        route: { pathname: '/quiz/3/review', state: { attemptId: 9 } },
+        routes: [
+            ...DEFAULT_API_ROUTES,
+            {
+                url: '/api/student-dashboard/quiz/review/9',
+                body: {
+                    success: true,
+                    canReviewAnswers: true,
+                    attempt: {
+                        id: 9,
+                        score: 80,
+                        correctAnswers: 8,
+                        totalQuestions: 10,
+                        timeTakenSeconds: 120,
+                        result: 'passed',
+                        passingScore: 60,
+                        canReviewAnswers: true,
+                    },
+                    questions: [],
+                    leaderboard: [],
+                },
+            },
+        ],
+    });
+
+    expect(await screen.findByText('80/100')).toBeInTheDocument();
+    expect(screen.getByText('Bạn đã đạt yêu cầu')).toBeInTheDocument();
+});
+
+test('timer chỉ phát cảnh báo một lần tại mốc 5 phút và 1 phút', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-28T00:00:00.000Z'));
+    const onMilestone = vi.fn();
+    const deadlineAt = Date.now() + 301_000;
+
+    render(
+        <QuizTimer
+            deadlineAt={deadlineAt}
+            clockOffsetRef={{ current: 0 }}
+            timeLeftRef={{ current: 301 }}
+            onExpire={vi.fn()}
+            onMilestone={onMilestone}
+        />
+    );
+
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(onMilestone).toHaveBeenLastCalledWith(300);
+
+    act(() => vi.advanceTimersByTime(240_000));
+    expect(onMilestone).toHaveBeenLastCalledWith(60);
+    expect(onMilestone.mock.calls).toEqual([[300], [60]]);
+});
+
+test('ErrorBoundary cô lập lỗi render và cung cấp đường khôi phục', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    function BrokenView() {
+        throw new Error('render failed');
+    }
+
+    render(
+        <ErrorBoundary level="portal" fallbackHref="/dashboard">
+            <BrokenView />
+        </ErrorBoundary>
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Về trang an toàn/ })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('button', { name: /Thử hiển thị lại/ })).toBeInTheDocument();
+});

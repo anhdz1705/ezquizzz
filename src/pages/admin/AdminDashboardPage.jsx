@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '@/features/auth';
-import * as adminApi from '@/services/adminService';
+import * as adminApi from '@/features/admin/api';
 import AdminDashboardShell from '@/widgets/admin-dashboard-shell';
 import { TABS } from '@/widgets/admin-dashboard-shell/model/tabs';
 import { EMPTY_DASHBOARD, normalizeDashboard } from '@/features/admin/overview/model/dashboard';
@@ -11,6 +11,8 @@ import UsersPanel from '@/features/admin/users/ui/UsersPanel';
 import CategoriesPanel from '@/features/admin/categories/ui/CategoriesPanel';
 import CommunityContributionsPanel from '@/features/admin/community-moderation/ui/CommunityContributionsPanel';
 import PaymentsPanel from '@/features/admin/payments/ui/PaymentsPanel';
+import AuditLogPanel from '@/features/admin/security/ui/AuditLogPanel';
+import SecurityPanel from '@/features/admin/security/ui/SecurityPanel';
 // Giao ước chuyển tiếp: stylesheet hợp nhất của Admin Portal vẫn nạp tại page
 // (mọi feature admin phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './AdminPortal.css';
@@ -71,7 +73,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
             activeTab={activeTab}
             onTabChange={handleTabChange}
             pendingBadge={pendingCommunityContributions}
-            topbarActions={activeTab !== 'payments' && activeTab !== 'community' && (
+            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'community' && activeTab !== 'users' && activeTab !== 'categories' && activeTab !== 'audit' && activeTab !== 'security' && (
                         <div className="admin-topbar__actions">
                             <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
                                 <RefreshCw size={15} />
@@ -92,6 +94,13 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
                     {activeTab === 'community' && <CommunityContributionsPanel onChanged={loadDashboard} />}
                     {activeTab === 'payments' && <PaymentsPanel />}
+                    {activeTab === 'audit' && (
+                        <AuditLogPanel
+                            onRefreshDashboard={loadDashboard}
+                            dashboardLoading={dashboardLoading}
+                        />
+                    )}
+                    {activeTab === 'security' && <SecurityPanel />}
         </AdminDashboardShell>
     );
 }

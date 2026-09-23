@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Gift, ReceiptText } from 'lucide-react';
-import PublicFooter from '../../components/PublicFooter';
+import PublicFooter from '@/shared/ui/PublicFooter';
 import './PricingPage.css';
 
 const durations = [

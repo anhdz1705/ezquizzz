@@ -97,6 +97,28 @@
     gap: 10px;
 }
 
+.payment-result-redirect-note {
+    grid-column: 1 / -1;
+    margin: 6px 0 0;
+    padding: 0;
+    color: #047857;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    animation: payment-result-pulse 1.5s ease-in-out infinite;
+}
+
+.payment-result-redirect-note strong {
+    display: inline;
+    font-size: 15px;
+    font-weight: 900;
+}
+
+@keyframes payment-result-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .55; }
+}
+
 .payment-result-summary > div,
 .payment-result-success > div {
     min-width: 0;

@@ -1,7 +1,8 @@
 import { ROLE_LABELS, STATUS_LABELS, PAYMENT_STATUS, COMMUNITY_STATUS } from '../lib/statusMeta';
 
 export function PaymentStatusBadge({ status }) {
-    const meta = PAYMENT_STATUS[status] || { label: status || 'Không rõ', className: 'admin-badge--inactive' };
+    const normalizedStatus = String(status || '').trim().toLowerCase();
+    const meta = PAYMENT_STATUS[normalizedStatus] || { label: status || 'Không rõ', className: 'admin-badge--inactive' };
     return <span className={`admin-badge ${meta.className}`}>{meta.label}</span>;
 }
 

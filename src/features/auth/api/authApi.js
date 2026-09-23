@@ -4,23 +4,24 @@
  */
 
 import { API_BASE_URL } from '@/shared/api/config';
+import {
+    clearSession as clearCoordinatedSession,
+    getAccessToken,
+    getSessionUser,
+    refreshSession as coordinateRefreshSession,
+    storeSession,
+} from '@/shared/api/sessionCoordinator';
 
 const API_URL = `${API_BASE_URL}/auth`;
-const USER_KEY = 'quizUser';
-const TOKEN_KEY = 'quizz_token';
-let refreshRequest = null;
 
 // Lưu user và token vào localStorage
 function setSession(user, token) {
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    return user;
+    return storeSession(user, token);
 }
 
 // Xóa session
 function clearSession() {
-    localStorage.removeItem(USER_KEY);
-    localStorage.removeItem(TOKEN_KEY);
+    clearCoordinatedSession();
 }
 
 // Hàm fetch chung để gọi API
@@ -58,6 +59,12 @@ export async function loginTeacher(email, password) {
 
 export async function loginAdmin(email, password) {
     const data = await fetchAPI('/login', { email, password, role: 'admin' });
+    if (data.requiresTwoFactor) return data;
+    return setSession(data.user, data.token);
+}
+
+export async function verifyAdminTwoFactorLogin(challengeToken, code) {
+    const data = await fetchAPI('/2fa/verify-login', { challengeToken, code });
     return setSession(data.user, data.token);
 }
 
@@ -101,26 +108,7 @@ export async function resetPassword(token, newPassword) {
 /* ── Logout ─────────────────────────────────────────── */
 
 export function refreshSession() {
-    // React Strict Mode can mount providers twice in development. Sharing the
-    // in-flight request prevents a refresh-token rotation race between mounts.
-    if (!refreshRequest) {
-        refreshRequest = fetch(`${API_URL}/refresh`, {
-            method: 'POST',
-            credentials: 'include',
-        })
-            .then(async (response) => {
-                const result = await response.json().catch(() => ({}));
-                if (!response.ok) {
-                    throw new Error(result.message || 'Phien dang nhap da het han');
-                }
-                return setSession(result.user, result.token);
-            })
-            .finally(() => {
-                refreshRequest = null;
-            });
-    }
-
-    return refreshRequest;
+    return coordinateRefreshSession();
 }
 
 export function logout() {
@@ -134,17 +122,9 @@ export function logout() {
 /* ── Get Current User ──────────────────────────────── */
 
 export function getCurrentUser() {
-    const data = localStorage.getItem(USER_KEY);
-    if (!data) return null;
-
-    try {
-        return JSON.parse(data);
-    } catch {
-        clearSession();
-        return null;
-    }
+    return getSessionUser();
 }
 
 export function getToken() {
-    return localStorage.getItem(TOKEN_KEY);
+    return getAccessToken();
 }

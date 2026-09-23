@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
-import { forgotPassword as forgotPw } from '../../services/authService';
+import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
+import { forgotPassword as forgotPw } from '@/features/auth/api/authApi';
 import Joi from 'joi';
 import { useGoogleLogin } from '@react-oauth/google';
 import { toast } from 'react-toastify';
@@ -11,7 +12,7 @@ export default function LoginPage() {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
+    const navigate = useGuardedNavigate();
     const location = useLocation();
     const { login, loginWithGoogle } = useAuth();
 
@@ -57,6 +58,9 @@ export default function LoginPage() {
     };
 
     const handleGoogleLogin = useGoogleLogin({
+        // Backend xác thực access token qua tokeninfo và cần scope email để lấy
+        // danh tính; khai báo tường minh để không phụ thuộc mặc định của Google.
+        scope: 'openid email profile',
         onSuccess: async (tokenResponse) => {
             setLoading(true);
             try {

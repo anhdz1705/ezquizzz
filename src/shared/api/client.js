@@ -19,13 +19,16 @@
  * Các shim này sẽ được đánh giá lại ở PR cleanup cuối (chỉ ảnh hưởng error-path).
  */
 import { API_BASE_URL } from './config';
-
-const TOKEN_KEY = 'quizz_token';
+import {
+    getAccessToken,
+    getSessionUser,
+    refreshSession,
+} from './sessionCoordinator';
 
 export { API_BASE_URL };
 
 export function getToken() {
-    return localStorage.getItem(TOKEN_KEY);
+    return getAccessToken();
 }
 
 export function authHeaders({ json = true, requireToken = false } = {}) {
@@ -52,12 +55,40 @@ export async function request(url, {
     strictJson = false,
     requireToken = false,
     headers,
+    skipAuthRefresh = false,
     ...options
 } = {}) {
-    const response = await fetch(url, {
-        headers: headers || authHeaders({ requireToken }),
+    const staleToken = getToken();
+    const buildHeaders = () => {
+        if (!headers) return authHeaders({ requireToken });
+        const nextHeaders = { ...headers };
+        if (requireToken || nextHeaders.Authorization || nextHeaders.authorization) {
+            delete nextHeaders.authorization;
+            nextHeaders.Authorization = `Bearer ${getToken()}`;
+        }
+        return nextHeaders;
+    };
+    let response = await fetch(url, {
+        headers: buildHeaders(),
         ...options,
     });
+    if (
+        response.status === 401
+        && !skipAuthRefresh
+        && staleToken
+        && getSessionUser()
+        && !String(url).includes('/auth/')
+    ) {
+        try {
+            await refreshSession({ staleToken });
+            response = await fetch(url, {
+                headers: buildHeaders(),
+                ...options,
+            });
+        } catch {
+            // Phản hồi 401 ban đầu vẫn được ánh xạ theo hợp đồng lỗi của caller.
+        }
+    }
     const data = strictJson
         ? await response.json()
         : await response.json().catch(() => ({}));

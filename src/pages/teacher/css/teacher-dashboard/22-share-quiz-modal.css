@@ -1,0 +1,453 @@
+/* ════════════════════════════════════════════════════════
+   22 – Share Quiz Modal (SaaS-inspired 2-column redesign)
+   ════════════════════════════════════════════════════════ */
+
+/* ── Modal container ── */
+.sqm-modal {
+    width: min(680px, calc(100vw - 32px));
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    animation: sqmSlideIn 200ms ease-out;
+}
+
+@keyframes sqmSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* ── Header ── */
+.sqm-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.sqm-header__title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.3;
+}
+
+.sqm-header__subtitle {
+    margin: 3px 0 0;
+    font-size: 13px;
+    color: #6b7280;
+    line-height: 1.4;
+}
+
+.sqm-header__close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.sqm-header__close:hover {
+    background: #fef2f2;
+    color: #ef4444;
+}
+
+/* ── Body ── */
+.sqm-body {
+    padding: 16px 24px 20px;
+    display: grid;
+    gap: 16px;
+}
+
+/* ── Empty state ── */
+.sqm-empty {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 28px 16px;
+    text-align: center;
+}
+
+.sqm-empty svg {
+    color: #2563eb;
+}
+
+.sqm-empty strong {
+    color: #0f172a;
+    font-size: 15px;
+}
+
+.sqm-empty span {
+    max-width: 320px;
+    color: #6b7280;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* ── Status Banner ── */
+.sqm-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.sqm-banner--active {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+}
+
+.sqm-banner--active svg {
+    color: #16a34a;
+    flex-shrink: 0;
+}
+
+.sqm-banner--off {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #64748b;
+}
+
+.sqm-banner--off svg {
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+/* ── 2-column Grid: 3fr + 2fr ── */
+.sqm-grid {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 16px;
+    align-items: start;
+}
+
+/* ── Left column ── */
+.sqm-left {
+    display: grid;
+    gap: 12px;
+}
+
+/* Code Block */
+.sqm-code-block {
+    padding: 14px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #f9fafb;
+}
+
+.sqm-code-block__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.sqm-code-block__label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.sqm-code-block__code {
+    display: block;
+    color: #0f172a;
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    line-height: 1.1;
+}
+
+/* Link Block */
+.sqm-link-block {
+    padding: 12px 14px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #f9fafb;
+}
+
+.sqm-link-block__label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.sqm-link-block__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sqm-link-block__input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Copy button (used in both blocks) */
+.sqm-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    background: #fff;
+    color: #374151;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+}
+
+.sqm-copy-btn:hover:not(:disabled) {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+.sqm-copy-btn.is-copied {
+    background: #ecfdf5;
+    border-color: #86efac;
+    color: #059669;
+}
+
+.sqm-copy-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ── Right column: QR ── */
+.sqm-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #fff;
+    transition: opacity 0.18s, border-color 0.18s;
+}
+
+.sqm-qr.is-disabled {
+    opacity: 0.55;
+}
+
+.sqm-qr__frame {
+    display: grid;
+    place-items: center;
+    width: 160px;
+    height: 160px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #ffffff;
+    overflow: hidden;
+}
+
+.sqm-qr__frame canvas {
+    display: block;
+}
+
+.sqm-qr__empty {
+    color: #94a3b8;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* ── Shared button styles ── */
+.sqm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+}
+
+.sqm-btn--primary {
+    background: #2563eb;
+    color: #fff;
+}
+
+.sqm-btn--primary:hover:not(:disabled) {
+    background: #1d4ed8;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.2);
+}
+
+.sqm-btn--outline {
+    background: #fff;
+    color: #374151;
+    border: 1px solid #d1d5db;
+}
+
+.sqm-btn--outline:hover:not(:disabled) {
+    background: #f9fafb;
+    border-color: #9ca3af;
+}
+
+.sqm-btn--danger {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.sqm-btn--danger:hover:not(:disabled) {
+    background: #fee2e2;
+    border-color: #fca5a5;
+}
+
+.sqm-btn--full {
+    width: 100%;
+}
+
+.sqm-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* ── Footer: Settings + Actions ── */
+.sqm-footer {
+    border-top: 1px solid #f1f5f9;
+    padding-top: 14px;
+}
+
+.sqm-settings {
+    display: flex;
+    gap: 12px;
+}
+
+.sqm-settings__field {
+    flex: 1;
+    display: grid;
+    gap: 4px;
+}
+
+.sqm-settings__field > span {
+    font-size: 11px;
+    font-weight: 600;
+    color: #6b7280;
+}
+
+.sqm-settings__field input {
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s;
+}
+
+.sqm-settings__field input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.08);
+}
+
+.sqm-settings__hint {
+    display: block;
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: #94a3b8;
+    font-weight: 600;
+}
+
+.sqm-footer__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+/* ── Responsive ── */
+@media (max-width: 640px) {
+    .sqm-modal {
+        width: calc(100vw - 16px);
+        border-radius: 14px;
+    }
+
+    .sqm-header {
+        padding: 16px 18px 14px;
+    }
+
+    .sqm-body {
+        padding: 14px 18px 18px;
+    }
+
+    .sqm-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sqm-qr {
+        flex-direction: row;
+        gap: 16px;
+    }
+
+    .sqm-qr__frame {
+        width: 120px;
+        height: 120px;
+    }
+
+    .sqm-settings {
+        flex-direction: column;
+    }
+
+    .sqm-footer__actions {
+        flex-wrap: wrap;
+    }
+
+    .sqm-footer__actions .sqm-btn {
+        flex: 1 1 auto;
+    }
+}

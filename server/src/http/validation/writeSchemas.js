@@ -1,0 +1,294 @@
+const Joi = require('joi');
+const { passwordSchema } = require('../../shared/passwordPolicy');
+
+const shortText = Joi.string().trim().max(255);
+const id = Joi.number().integer().positive();
+const deviceToken = Joi.string().trim().max(255).allow('', null);
+const empty = Joi.object({}).unknown(false);
+
+const option = Joi.object({
+    id: id.optional(),
+    option_text: Joi.string().trim().min(1).max(1000).required(),
+    is_correct: Joi.boolean().required(),
+    sort_order: Joi.number().integer().min(0).optional(),
+}).unknown(false);
+
+const generatedOption = Joi.object({
+    optionText: Joi.string().trim().min(1).max(1000).required(),
+    isCorrect: Joi.boolean().required(),
+}).unknown(false);
+
+const generatedQuestion = Joi.object({
+    questionText: Joi.string().trim().min(1).max(5000).required(),
+    topic: shortText.allow('', null),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    explanation: Joi.string().trim().max(10000).allow('', null),
+    options: Joi.array().items(generatedOption).min(2).max(10).required(),
+}).unknown(false);
+
+const question = Joi.object({
+    content: Joi.string().trim().min(1).max(5000).required(),
+    category_id: id.required(),
+    topic: shortText.allow('', null),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    question_type: Joi.string().valid(
+        'single_choice',
+        'multiple_choice',
+        'true_false',
+        'fill_blank'
+    ).default('single_choice'),
+    explanation: Joi.string().trim().max(10000).allow('', null),
+    options: Joi.array().items(option).min(1).max(10).required(),
+}).unknown(false);
+
+const quizSettings = Joi.object({
+    open_at: Joi.date().iso().allow('', null),
+    close_at: Joi.date().iso().allow('', null),
+    shuffle_questions: Joi.boolean(),
+    shuffle_options: Joi.boolean(),
+    scoring_policy: Joi.string().valid('equal_weight_percent', 'weighted_percent'),
+    negative_marking_rate: Joi.number().min(0).max(1),
+    max_attempts: Joi.number().integer().min(0).max(100),
+    show_result_after: Joi.string().valid('immediately', 'after_close', 'manual', 'never'),
+    show_explanation: Joi.boolean(),
+    anti_cheat_enabled: Joi.boolean(),
+    max_tab_switches: Joi.number().integer().min(1).max(100),
+    fullscreen_mode: Joi.boolean(),
+    violation_action: Joi.string().valid('log', 'warn', 'auto_submit', 'lock'),
+}).unknown(false);
+
+const quizFields = {
+    title: Joi.string().trim().min(1).max(255),
+    description: Joi.string().trim().max(5000).allow('', null),
+    category_id: id,
+    difficulty: Joi.string().valid('easy', 'medium', 'hard'),
+    duration: Joi.number().integer().min(0).max(1440),
+    passing_score: Joi.number().min(0).max(100),
+    status: Joi.string().valid('draft', 'published', 'archived'),
+    settings: quizSettings,
+};
+
+const categoryFields = {
+    name: Joi.string().trim().min(1).max(100),
+    slug: Joi.string().trim().max(100).allow('', null),
+    description: Joi.string().trim().max(1000).allow('', null),
+    icon: Joi.string().trim().max(100).allow('', null),
+    color: Joi.string().trim().pattern(/^#[0-9a-fA-F]{6}$/),
+    parent_id: id.allow(null),
+    sort_order: Joi.number().integer().min(0).max(100000),
+    is_active: Joi.boolean(),
+};
+
+const schemas = Object.freeze({
+    empty,
+    authLogin: Joi.object({
+        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
+        password: Joi.string().max(256).required(),
+        role: Joi.string().valid('student', 'teacher', 'admin').default('student'),
+    }).unknown(false),
+    twoFactorLogin: Joi.object({
+        challengeToken: Joi.string().trim().min(1).max(2048).required(),
+        code: Joi.string().trim().pattern(/^\d{6}$/).required(),
+    }).unknown(false),
+    totpCode: Joi.object({
+        code: Joi.string().trim().pattern(/^\d{6}$/).required(),
+    }).unknown(false),
+    googleLogin: Joi.object({
+        credential: Joi.string().trim().min(1).max(8192).required(),
+    }).unknown(false),
+    registerStudent: Joi.object({
+        name: Joi.string().trim().min(1).max(100).required(),
+        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
+        password: passwordSchema.required(),
+        role: Joi.string().valid('student').default('student'),
+    }).unknown(false),
+    registerTeacher: Joi.object({
+        name: Joi.string().trim().min(1).max(100).required(),
+        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
+        password: passwordSchema.required(),
+        // Endpoint luôn gán role teacher; vẫn chấp nhận field legacy để giữ
+        // hợp đồng và không bao giờ tin role do client gửi.
+        role: Joi.string().valid('student', 'teacher', 'admin').optional(),
+    }).unknown(false),
+    token: Joi.object({
+        token: Joi.string().trim().min(1).max(512).required(),
+    }).unknown(false),
+    email: Joi.object({
+        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
+    }).unknown(false),
+    resetPassword: Joi.object({
+        token: Joi.string().trim().min(1).max(512).required(),
+        newPassword: passwordSchema.required(),
+    }).unknown(false),
+    adminUserStatus: Joi.object({
+        status: Joi.string().valid('active', 'locked', 'inactive').required(),
+    }).unknown(false),
+    createCategory: Joi.object(categoryFields)
+        .fork(['name'], field => field.required())
+        .unknown(false),
+    updateCategory: Joi.object(categoryFields).min(1).unknown(false),
+    teacherCategory: Joi.object({
+        name: categoryFields.name.required(),
+        description: categoryFields.description,
+        icon: categoryFields.icon,
+        color: categoryFields.color.default('#059669'),
+    }).unknown(false),
+    aiGenerate: Joi.object({
+        categoryId: id.optional(),
+        category_id: id.optional(),
+        topic: shortText.allow('', null),
+        difficulty: Joi.string().valid('easy', 'medium', 'hard'),
+        questionCount: Joi.number().integer().min(1).max(50),
+        count: Joi.number().integer().min(1).max(50),
+        content: Joi.string().trim().min(80).max(50000),
+        sourceText: Joi.string().trim().min(80).max(50000),
+    })
+        .or('categoryId', 'category_id')
+        .or('content', 'sourceText')
+        .unknown(false),
+    createPayment: Joi.object({
+        planCode: Joi.string().trim().min(1).max(50).required(),
+    }).unknown(false),
+    question,
+    bulkQuestions: Joi.object({
+        categoryId: id.optional(),
+        category_id: id.optional(),
+        topic: shortText.allow('', null),
+        questions: Joi.array().items(generatedQuestion).min(1).max(50).required(),
+    }).or('categoryId', 'category_id').unknown(false),
+    createQuiz: Joi.object(quizFields)
+        .fork(['title', 'category_id'], field => field.required())
+        .unknown(false),
+    updateQuiz: Joi.object(quizFields).min(1).unknown(false),
+    joinCodeOptions: Joi.object({
+        rotate: Joi.boolean(),
+        expiresAt: Joi.date().iso().allow('', null),
+        maxUses: Joi.number().integer().min(0).max(1000000),
+    }).unknown(false),
+    quizQuestions: Joi.object({
+        questionIds: Joi.array().items(id).unique().max(500),
+        questions: Joi.array().items(Joi.object({
+            id: id.required(),
+            score: Joi.number().positive().max(1000).default(1),
+        }).unknown(false)).unique('id').max(500),
+        blueprintRules: Joi.array().items(Joi.object({
+            topic: shortText.allow('', null),
+            difficulty: Joi.string().valid('easy', 'medium', 'hard').required(),
+            questionCount: Joi.number().integer().min(1).max(500).required(),
+            points: Joi.number().positive().max(1000).default(1),
+        }).unknown(false)).max(30).default([]),
+    }).or('questionIds', 'questions', 'blueprintRules').unknown(false),
+    contribution: Joi.object({
+        submissionNote: Joi.string().trim().max(500).allow('', null),
+    }).unknown(false),
+    approveContribution: Joi.object({
+        adminNote: Joi.string().trim().max(1000).allow('', null),
+        submissionVersion: Joi.number().integer().positive().required(),
+    }).unknown(false),
+    rejectContribution: Joi.object({
+        adminNote: Joi.string().trim().min(1).max(1000).required().messages({
+            'any.required': 'Vui lòng nhập lý do từ chối.',
+            'string.empty': 'Vui lòng nhập lý do từ chối.',
+        }),
+    }).unknown(false),
+    invalidateAttempt: Joi.object({
+        reason: Joi.string().trim().min(1).max(500).required(),
+    }).unknown(false),
+    join: Joi.object({
+        code: Joi.string().trim().alphanum().min(4).max(20).required(),
+        joinedBy: Joi.string().valid('code', 'link').optional(),
+    }).unknown(false),
+    communityReview: Joi.object({
+        rating: Joi.number().integer().min(1).max(5).required(),
+        comment: Joi.string().trim().max(1000).allow('', null),
+    }).unknown(false),
+    studentProfile: Joi.object({
+        name: Joi.string().trim().min(1).max(100).required(),
+        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
+        phone: Joi.string().trim().max(20).allow('', null),
+        school: shortText.allow('', null),
+        major: shortText.allow('', null),
+        bio: Joi.string().trim().max(1000).allow('', null),
+    }).unknown(false),
+    studentPassword: Joi.object({
+        currentPassword: Joi.string().max(256).required(),
+        newPassword: passwordSchema.required(),
+    }).unknown(false),
+    teacherProfile: Joi.object({
+        name: Joi.string().trim().min(2).max(100).required(),
+        phone: Joi.string().trim().pattern(/^0(3|5|7|8|9)\d{8}$/).allow('', null),
+        bio: Joi.string().trim().max(500).allow('', null),
+        password: Joi.string().max(256).allow('', null),
+        newPassword: Joi.alternatives().try(
+            Joi.string().valid('').allow(null),
+            passwordSchema
+        ),
+    }).unknown(false),
+    startAttempt: Joi.object({
+        deviceToken,
+    }).unknown(false),
+    submitAttempt: Joi.object({
+        attemptId: id.required(),
+        deviceToken,
+        answers: Joi.array().items(Joi.object({
+            questionId: id.required(),
+            selectedOptionId: id.allow(null),
+            selectedOptionIds: Joi.array().items(id).unique().max(10),
+            textAnswer: Joi.string().trim().max(1000).allow('', null),
+        }).unknown(false)).max(500).default([]),
+    }).unknown(false),
+    saveAnswer: Joi.object({
+        attemptId: id.required(),
+        questionId: id.required(),
+        selectedOptionId: id.allow(null),
+        selectedOptionIds: Joi.array().items(id).unique().max(10),
+        textAnswer: Joi.string().trim().max(1000).allow('', null),
+        isFlagged: Joi.boolean(),
+        deviceToken,
+    }).unknown(false),
+    smartReviewAnswer: Joi.object({
+        selectedOptionId: id.allow(null),
+        selectedOptionIds: Joi.array().items(id).unique().max(10),
+        textAnswer: Joi.string().trim().max(1000).allow('', null),
+    }).or('selectedOptionId', 'selectedOptionIds', 'textAnswer').unknown(false),
+    securityEvent: Joi.object({
+        attemptId: id.required(),
+        quizId: id.optional(),
+        deviceToken,
+        eventType: Joi.string().valid(
+            'tab_switch',
+            'copy',
+            'right_click',
+            'fullscreen_exit',
+            'window_blur',
+            'window_focus',
+            'paste',
+            'blocked_shortcut'
+        ).required(),
+        metadata: Joi.object().max(50).unknown(true),
+    }).unknown(false),
+    heartbeat: Joi.object({
+        attemptId: id.required(),
+        deviceToken,
+        visibilityState: Joi.string().valid('visible', 'hidden').required(),
+        fullscreen: Joi.boolean().required(),
+    }).unknown(false),
+    contact: Joi.object({
+        full_name: shortText,
+        fullName: shortText,
+        name: shortText,
+        email: Joi.string().trim().max(255).allow(''),
+        phone: Joi.string().trim().max(20).allow('', null),
+        organization: shortText.allow('', null),
+        company: shortText.allow('', null),
+        school: shortText.allow('', null),
+        role: Joi.string().trim().max(100).allow('', null),
+        subject: shortText.allow(''),
+        message: Joi.string().trim().max(10000).allow(''),
+    }).unknown(false),
+    paymentCallback: Joi.object().unknown(true),
+});
+
+module.exports = {
+    schemas,
+};

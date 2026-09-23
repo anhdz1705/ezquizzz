@@ -1,18 +1,110 @@
-import { useEffect, useMemo, useState } from 'react';
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { AlertTriangle, BarChart3, Loader2, ShieldAlert, Sparkles, Target, TrendingUp, Users } from 'lucide-react';
-import * as api from '@/services/teacherService';
+import {
+    Activity,
+    AlertTriangle,
+    ArrowLeft,
+    ArrowRight,
+    BarChart3,
+    CalendarDays,
+    CheckCircle2,
+    FlaskConical,
+    Loader2,
+    Search,
+    ShieldAlert,
+    Sparkles,
+    Target,
+    TrendingDown,
+    TrendingUp,
+    Users,
+} from 'lucide-react';
+import {
+    Bar,
+    BarChart,
+    CartesianGrid,
+    LabelList,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
+import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatDateTime } from '@/features/teacher/shared/lib/format';
 import ViolationBadge from './ViolationBadge';
 import SecurityReportSection from './SecurityReportSection';
 import SecurityEventsModal from './SecurityEventsModal';
+import ExamRoomMonitor from './ExamRoomMonitor';
+import ItemAnalysisSection from './ItemAnalysisSection';
+import { formatScoreOutOf100 } from '../lib/scoreFormat';
 
-export default function ReportPanel() {
+const toInputDate = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const dateFromNow = (offset) => {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    return toInputDate(date);
+};
+
+const scoreTone = (score) => {
+    if (score >= 80) return 'high';
+    if (score >= 50) return 'medium';
+    return 'low';
+};
+
+const passTone = (rate) => {
+    if (rate >= 80) return 'high';
+    if (rate >= 50) return 'medium';
+    return 'low';
+};
+
+const splitQuizAxisLabel = (title) => {
+    const text = String(title || '');
+    if (text.length <= 27) return [text];
+
+    const firstBreak = text.lastIndexOf(' ', 27);
+    const splitAt = firstBreak > 12 ? firstBreak : 27;
+    const firstLine = text.slice(0, splitAt).trim();
+    const remainder = text.slice(splitAt).trim();
+    const secondLine = remainder.length > 29 ? `${remainder.slice(0, 28).trim()}…` : remainder;
+    return [firstLine, secondLine];
+};
+
+const QuizAxisTick = ({ x, y, payload }) => {
+    const lines = splitQuizAxisLabel(payload.value);
+    return (
+        <g transform={`translate(${x},${y})`}>
+            <title>{payload.value}</title>
+            <text x={-8} y={lines.length === 1 ? 4 : -3} textAnchor="end" fill="#52627a" fontSize="11">
+                {lines.map((line, index) => (
+                    <tspan key={`${line}-${index}`} x={-8} dy={index === 0 ? 0 : 14}>{line}</tspan>
+                ))}
+            </text>
+        </g>
+    );
+};
+
+export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }) {
     const [reports, setReports] = useState([]);
+    const [reportMeta, setReportMeta] = useState({ trends: {}, trendLabels: {}, range: {} });
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [period, setPeriod] = useState('month');
+    const [customStart, setCustomStart] = useState(() => dateFromNow(-6));
+    const [customEnd, setCustomEnd] = useState(() => dateFromNow(0));
+    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [reportSearch, setReportSearch] = useState('');
     const [selectedQuiz, setSelectedQuiz] = useState(null);
     const [attempts, setAttempts] = useState([]);
+    const [attemptVersions, setAttemptVersions] = useState([]);
+    const [attemptPagination, setAttemptPagination] = useState({
+        page: 1, limit: 50, total: 0, totalPages: 1,
+    });
     const [loadingAttempts, setLoadingAttempts] = useState(false);
     const [questionStats, setQuestionStats] = useState([]);
     const [loadingQuestionStats, setLoadingQuestionStats] = useState(false);
@@ -24,26 +116,74 @@ export default function ReportPanel() {
     const [securityDetail, setSecurityDetail] = useState(null);
     const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
     const [releasingResults, setReleasingResults] = useState(false);
+    const handledInitialQuizRef = useRef('');
+
+    const categories = useMemo(() => Array.from(new Map(
+        reports
+            .filter((item) => item.category_id != null)
+            .map((item) => [String(item.category_id), item.category_name || item.categoryName || 'Chưa phân loại'])
+    ), ([id, name]) => ({ id, name })), [reports]);
+
+    const filteredReports = useMemo(() => {
+        const normalizedSearch = reportSearch.trim().toLocaleLowerCase('vi');
+        return reports.filter((item) => {
+            if (categoryFilter !== 'all' && String(item.category_id) !== categoryFilter) return false;
+            if (!normalizedSearch) return true;
+            return String(item.title || '').toLocaleLowerCase('vi').includes(normalizedSearch);
+        });
+    }, [categoryFilter, reportSearch, reports]);
 
     const reportSummary = useMemo(() => {
-        const attemptsCount = reports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
-        const studentsCount = reports.reduce((sum, item) => sum + Number(item.unique_students || 0), 0);
-        const weightedScore = reports.reduce((sum, item) => sum + (Number(item.average_score || 0) * Number(item.total_attempts || 0)), 0);
-        const passed = reports.reduce((sum, item) => sum + Number(item.passed_attempts || 0), 0);
+        const attemptsCount = filteredReports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
+        const studentsCount = filteredReports.reduce((sum, item) => sum + Number(item.unique_students || 0), 0);
+        const weightedScore = filteredReports.reduce((sum, item) => sum + (Number(item.average_score || 0) * Number(item.total_attempts || 0)), 0);
+        const passed = filteredReports.reduce((sum, item) => sum + Number(item.passed_attempts || 0), 0);
         return {
             attemptsCount,
             studentsCount,
             averageScore: attemptsCount ? Math.round((weightedScore / attemptsCount) * 10) / 10 : 0,
             passRate: attemptsCount ? Math.round((passed / attemptsCount) * 100) : 0,
         };
-    }, [reports]);
+    }, [filteredReports]);
+
+    const chartData = useMemo(() => filteredReports
+        .filter((item) => Number(item.total_attempts || 0) > 0)
+        .sort((left, right) => Number(right.total_attempts || 0) - Number(left.total_attempts || 0))
+        .slice(0, 8)
+        .map((item) => ({
+            fullName: item.title,
+            submissions: Number(item.total_attempts || 0),
+        })), [filteredReports]);
+
+    const hasLocalFilters = categoryFilter !== 'all' || reportSearch.trim().length > 0;
 
     useEffect(() => {
-        api.getReports()
-            .then(res => setReports(res.data))
+        let active = true;
+        const params = { period };
+        if (period === 'custom') {
+            if (!customStart || !customEnd || customStart > customEnd) {
+                setRefreshing(false);
+                return undefined;
+            }
+            params.startDate = customStart;
+            params.endDate = customEnd;
+        }
+
+        setRefreshing(true);
+        api.getReports(params)
+            .then(res => {
+                if (!active) return;
+                setReports(res.data || []);
+                setReportMeta(res.summary || { trends: {}, trendLabels: {}, range: {} });
+            })
             .catch(e => toast.error('Lỗi tải báo cáo: ' + e.message))
-            .finally(() => setLoading(false));
-    }, []);
+            .finally(() => {
+                if (!active) return;
+                setLoading(false);
+                setRefreshing(false);
+            });
+        return () => { active = false; };
+    }, [customEnd, customStart, period]);
 
     const loadSecurityReport = (quizId) => {
         setLoadingSecurity(true);
@@ -56,23 +196,47 @@ export default function ReportPanel() {
             .finally(() => setLoadingSecurity(false));
     };
 
-    const loadAttempts = (quizId) => {
+    const loadAttempts = (quizId, page = 1, loadRelated = true) => {
         setLoadingAttempts(true);
-        setLoadingQuestionStats(true);
-        setReportView('results');
-        setSecurityFilter('all');
-        setSecurityKeyword('');
-        setSecurityDetail(null);
-        api.getQuizAttempts(quizId)
-            .then(res => setAttempts(res.data))
+        if (loadRelated) {
+            setLoadingQuestionStats(true);
+            setReportView('results');
+            setSecurityFilter('all');
+            setSecurityKeyword('');
+            setSecurityDetail(null);
+        }
+        api.getQuizAttempts(quizId, { page, limit: attemptPagination.limit })
+            .then(res => {
+                setAttempts(res.data || []);
+                setAttemptVersions(res.versions || []);
+                setAttemptPagination(res.pagination || {
+                    page: 1, limit: 50, total: 0, totalPages: 1,
+                });
+            })
             .catch(e => toast.error(e.message))
             .finally(() => setLoadingAttempts(false));
+        if (!loadRelated) return;
         api.getQuizQuestionStats(quizId)
             .then(res => setQuestionStats(res.data || []))
             .catch(() => setQuestionStats([]))
             .finally(() => setLoadingQuestionStats(false));
         loadSecurityReport(quizId);
     };
+
+    useEffect(() => {
+        if (loading || !initialQuizId || handledInitialQuizRef.current === String(initialQuizId)) return;
+        handledInitialQuizRef.current = String(initialQuizId);
+        const targetQuiz = reports.find((quiz) => String(quiz.id) === String(initialQuizId));
+        if (targetQuiz) {
+            setSelectedQuiz(targetQuiz);
+            loadAttempts(targetQuiz.id);
+        } else {
+            toast.info('Bài thi này chưa có trong dữ liệu báo cáo.');
+        }
+        onInitialQuizHandled?.();
+        // loadAttempts intentionally follows the existing report loading contract.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialQuizId, loading, onInitialQuizHandled, reports]);
 
     const openSecurityEvents = (attempt) => {
         if (!selectedQuiz?.id || !attempt?.attemptId) return;
@@ -106,59 +270,118 @@ export default function ReportPanel() {
         }
     };
 
+    const getTrend = (key, unit = '%', compact = false) => {
+        if (hasLocalFilters) {
+            return { tone: 'neutral', text: 'Theo bộ lọc hiện tại' };
+        }
+        const value = Number(reportMeta.trends?.[key] || 0);
+        const label = reportMeta.trendLabels?.[key] || 'so với kỳ trước';
+        if (value === 0) return { tone: 'neutral', text: compact ? 'Không đổi' : `Không đổi ${label}` };
+        return {
+            tone: value > 0 ? 'positive' : 'negative',
+            text: `${value > 0 ? 'Tăng' : 'Giảm'} ${Math.abs(value)}${unit}${compact ? '' : ` ${label}`}`,
+        };
+    };
+
+    const summaryCards = [
+        {
+            key: 'studentsCount',
+            label: 'Học viên làm bài',
+            value: reportSummary.studentsCount,
+            icon: Users,
+            tone: 'blue',
+            trend: getTrend('studentsCount'),
+        },
+        {
+            key: 'attemptsCount',
+            label: 'Lượt nộp bài',
+            value: reportSummary.attemptsCount,
+            icon: TrendingUp,
+            tone: 'violet',
+            trend: getTrend('attemptsCount'),
+        },
+        {
+            key: 'averageScore',
+            label: 'Điểm trung bình',
+            value: `${reportSummary.averageScore}/100`,
+            icon: BarChart3,
+            tone: 'amber',
+            trend: getTrend('averageScore', ' điểm', true),
+        },
+        {
+            key: 'passRate',
+            label: 'Tỷ lệ đạt',
+            value: `${reportSummary.passRate}%`,
+            icon: Target,
+            tone: reportSummary.attemptsCount > 0 && reportSummary.passRate < 50 ? 'danger' : 'green',
+            trend: getTrend('passRate', ' điểm'),
+        },
+    ];
+
     if (loading) return <TeacherState icon={Loader2} title="Đang tải báo cáo..." spinning />;
 
     if (selectedQuiz) {
-        const studentCount = new Set(attempts.map((attempt) => attempt.email)).size;
-        const averageScore = attempts.length
-            ? Math.round((attempts.reduce((sum, attempt) => sum + Number(attempt.score || 0), 0) / attempts.length) * 10) / 10
-            : 0;
-        const passRate = attempts.length
-            ? Math.round((attempts.filter((attempt) => attempt.result === 'passed').length / attempts.length) * 100)
-            : 0;
         const totalAttemptsForQuiz = Number(selectedQuiz.total_attempts || attempts.length || 0);
+        const studentCount = Number(
+            selectedQuiz.unique_students
+            ?? new Set(attempts.map((attempt) => attempt.email)).size
+        );
+        const averageScore = Number(
+            selectedQuiz.average_score
+            ?? (
+                attempts.length
+                    ? Math.round(
+                        (attempts.reduce((sum, attempt) => sum + Number(attempt.score || 0), 0)
+                            / attempts.length) * 10
+                    ) / 10
+                    : 0
+            )
+        );
+        const passRate = totalAttemptsForQuiz
+            ? Math.round(
+                (Number(selectedQuiz.passed_attempts
+                    ?? attempts.filter((attempt) => attempt.result === 'passed').length)
+                    / totalAttemptsForQuiz) * 100
+            )
+            : 0;
         const resultsReleased = selectedQuiz.results_released === true
             || selectedQuiz.results_released === 1
             || selectedQuiz.results_released === '1';
 
         return (
-            <div>
-                <div className="teacher-heading">
-                    <div className="teacher-heading-text">
-                        <h2>Chi tiết bài thi: {selectedQuiz.title}</h2>
-                        <p>Xem danh sách kết quả học viên đã thi.</p>
-                    </div>
-                    <div className="teacher-heading-actions">
+            <div className="teacher-report-detail-page">
+                <div className="teacher-heading teacher-report-detail-heading">
+                    <div className="teacher-report-detail-heading__main">
                         <button
                             type="button"
-                            className={`teacher-release-button ${resultsReleased ? 'is-released' : ''}`}
-                            onClick={releaseSelectedResults}
-                            disabled={releasingResults || resultsReleased || totalAttemptsForQuiz === 0}
+                            onClick={() => setSelectedQuiz(null)}
+                            className="teacher-report-detail-back"
+                            aria-label="Quay lại danh sách báo cáo"
+                            title="Quay lại"
                         >
-                            {releasingResults ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
-                            {resultsReleased ? 'Đã trả điểm' : totalAttemptsForQuiz === 0 ? 'Chưa có lượt nộp' : 'Trả điểm & đáp án'}
+                            <ArrowLeft size={19} aria-hidden="true" />
                         </button>
-                        <button type="button" onClick={() => setSelectedQuiz(null)} className="teacher-report-back-button">
-                            ← Quay lại
-                        </button>
-                    </div>
-                </div>
-
-                <div className="teacher-insight-grid">
-                    <div className="teacher-insight-card">
-                        <Users size={22} />
-                        <span>Học viên làm bài</span>
-                        <strong>{studentCount}</strong>
-                    </div>
-                    <div className="teacher-insight-card">
-                        <BarChart3 size={22} />
-                        <span>Điểm trung bình</span>
-                        <strong>{averageScore}%</strong>
-                    </div>
-                    <div className="teacher-insight-card">
-                        <Target size={22} />
-                        <span>Tỷ lệ đạt</span>
-                        <strong>{passRate}%</strong>
+                        <h2 title={selectedQuiz.title}>
+                            <span>Chi tiết bài thi:</span> {selectedQuiz.title}
+                        </h2>
+                        {resultsReleased ? (
+                            <span className="teacher-release-status teacher-release-status--released">
+                                <CheckCircle2 size={11} aria-hidden="true" />
+                                Đã trả điểm
+                            </span>
+                        ) : totalAttemptsForQuiz === 0 ? (
+                            <span className="teacher-release-status">Chưa có lượt nộp</span>
+                        ) : (
+                            <button
+                                type="button"
+                                className="teacher-release-button"
+                                onClick={releaseSelectedResults}
+                                disabled={releasingResults}
+                            >
+                                {releasingResults ? <Loader2 size={15} className="teacher-spin" /> : <Sparkles size={15} />}
+                                Trả điểm & đáp án
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -170,11 +393,91 @@ export default function ReportPanel() {
                         <ShieldAlert size={15} />
                         Chống gian lận
                     </button>
+                    <button type="button" className={reportView === 'monitor' ? 'is-active' : ''} onClick={() => setReportView('monitor')}>
+                        <Activity size={15} />
+                        Phòng thi realtime
+                    </button>
+                    <button type="button" className={reportView === 'analysis' ? 'is-active' : ''} onClick={() => setReportView('analysis')}>
+                        <FlaskConical size={15} />
+                        Phân tích câu hỏi
+                    </button>
                 </div>
 
                 {reportView === 'results' ? (
-                    <div className="teacher-report-detail">
-                        <div className="qbank-table-container teacher-attempts-table-wrap">
+                    <div className="teacher-report-results-layout">
+                        <div className="teacher-report-stat-bar" aria-label="Tổng quan kết quả bài thi">
+                            <div>
+                                <strong>{studentCount}</strong>
+                                <span>Học viên làm bài</span>
+                            </div>
+                            <div>
+                                <strong>{averageScore}/100</strong>
+                                <span>Điểm trung bình</span>
+                            </div>
+                            <div>
+                                <strong>{passRate}%</strong>
+                                <span>Tỷ lệ đạt</span>
+                            </div>
+                        </div>
+
+                        <div className="teacher-report-results-analytics">
+                            <section className="teacher-panel teacher-version-insights">
+                                <div className="teacher-panel__head">
+                                    <h3>Lượt làm theo phiên bản đề</h3>
+                                </div>
+                                {attemptVersions.length > 0 ? (
+                                    <div className="teacher-version-list">
+                                        {attemptVersions.map((version) => (
+                                            <span className="teacher-quiz-chip is-private" key={version.version}>
+                                                {version.label} — {version.attemptCount} lượt
+                                            </span>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="teacher-report-compact-empty">Chưa có dữ liệu phiên bản đề.</div>
+                                )}
+                            </section>
+
+                            <section className="teacher-panel teacher-question-insights">
+                                <div className="teacher-panel__head">
+                                    <h3>Câu sai nhiều nhất</h3>
+                                </div>
+                                {loadingQuestionStats ? (
+                                    <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
+                                ) : questionStats.length === 0 ? (
+                                    <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
+                                ) : (
+                                    <div className="teacher-wrong-list">
+                                        {questionStats.map((question, index) => {
+                                            const wrongRate = Math.min(100, Math.max(0, Number(question.wrong_rate) || 0));
+                                            return (
+                                                <div className="teacher-wrong-item" key={question.id}>
+                                                    <span>{index + 1}</span>
+                                                    <div className="teacher-wrong-item__copy">
+                                                        <strong title={question.content}>{question.content}</strong>
+                                                        <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
+                                                        <div className="teacher-wrong-progress" aria-label={`Tỷ lệ trả lời sai ${wrongRate}%`}>
+                                                            <i style={{ width: `${wrongRate}%` }} />
+                                                        </div>
+                                                    </div>
+                                                    <b>{wrongRate}%</b>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </section>
+                        </div>
+
+                        <section className="teacher-panel teacher-results-table-panel">
+                            <div className="teacher-panel__head teacher-results-table-panel__head">
+                                <div>
+                                    <h3>Danh sách học viên</h3>
+                                    <p>Kết quả, thời gian làm bài và mức vi phạm của từng lượt nộp.</p>
+                                </div>
+                                <span>{attemptPagination.total || attempts.length} lượt</span>
+                            </div>
+                            <div className="teacher-attempts-table-wrap">
                             {loadingAttempts ? (
                                 <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
                             ) : (
@@ -183,8 +486,8 @@ export default function ReportPanel() {
                                         <tr>
                                             <th>Học viên</th>
                                             <th>Email</th>
-                                            <th>Điểm số</th>
-                                            <th>Thời gian</th>
+                                            <th className="teacher-attempts-table__numeric">Điểm số</th>
+                                            <th className="teacher-attempts-table__numeric">Thời gian</th>
                                             <th>Kết quả</th>
                                             <th>Vi phạm</th>
                                             <th className="teacher-attempts-table__submitted">Nộp bài lúc</th>
@@ -195,8 +498,12 @@ export default function ReportPanel() {
                                             <tr key={a.id}>
                                                 <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
                                                 <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
-                                                <td style={{ fontWeight: 'bold', color: '#0f172a' }}>{a.score}%</td>
-                                                <td style={{ fontSize: 13, color: '#64748b' }}>{Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s</td>
+                                                <td className="teacher-attempts-table__numeric teacher-attempts-table__score">
+                                                    {formatScoreOutOf100(a.score)}
+                                                </td>
+                                                <td className="teacher-attempts-table__numeric teacher-attempts-table__duration">
+                                                    {Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s
+                                                </td>
                                                 <td>
                                                     <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
                                                         {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
@@ -210,33 +517,32 @@ export default function ReportPanel() {
                                     </tbody>
                                 </table>
                             )}
-                        </div>
-
-                        <div className="teacher-panel teacher-question-insights">
-                            <div className="teacher-panel__head">
-                                <h3>Câu sai nhiều nhất</h3>
-                            </div>
-                            {loadingQuestionStats ? (
-                                <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
-                            ) : questionStats.length === 0 ? (
-                                <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
-                            ) : (
-                                <div className="teacher-wrong-list">
-                                    {questionStats.map((question, index) => (
-                                        <div key={question.id}>
-                                            <span>{index + 1}</span>
-                                            <div>
-                                                <strong>{question.content}</strong>
-                                                <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
-                                            </div>
-                                            <b>{question.wrong_rate}%</b>
-                                        </div>
-                                    ))}
+                            {!loadingAttempts && attemptPagination.totalPages > 1 && (
+                                <div className="qbank-pagination">
+                                    <span>
+                                        Đang hiển thị {attempts.length} / {attemptPagination.total} lượt làm
+                                    </span>
+                                    <div>
+                                        <button
+                                            disabled={attemptPagination.page <= 1}
+                                            onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page - 1, false)}
+                                        >
+                                            Trước
+                                        </button>
+                                        <span>{attemptPagination.page} / {attemptPagination.totalPages}</span>
+                                        <button
+                                            disabled={attemptPagination.page >= attemptPagination.totalPages}
+                                            onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page + 1, false)}
+                                        >
+                                            Sau
+                                        </button>
+                                    </div>
                                 </div>
                             )}
-                        </div>
+                            </div>
+                        </section>
                     </div>
-                ) : (
+                ) : reportView === 'security' ? (
                     <SecurityReportSection
                         report={securityReport}
                         loading={loadingSecurity}
@@ -246,6 +552,10 @@ export default function ReportPanel() {
                         setKeyword={setSecurityKeyword}
                         onOpenEvents={openSecurityEvents}
                     />
+                ) : reportView === 'monitor' ? (
+                    <ExamRoomMonitor quizId={selectedQuiz.id} />
+                ) : (
+                    <ItemAnalysisSection quizId={selectedQuiz.id} />
                 )}
                 <SecurityEventsModal
                     detail={securityDetail}
@@ -257,39 +567,129 @@ export default function ReportPanel() {
     }
 
     return (
-        <div>
-            <div className="teacher-heading">
-                <div className="teacher-heading-text">
+        <div className="teacher-reports-overview">
+            <div className="teacher-heading teacher-heading--reports">
+                <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Báo cáo & Thống kê</h2>
                     <p>Theo dõi hiệu suất và kết quả của các bài thi đã tạo.</p>
                 </div>
             </div>
 
-            <div className="teacher-insight-grid">
-                <div className="teacher-insight-card">
-                    <Users size={22} />
-                    <span>Học viên làm bài</span>
-                    <strong>{reportSummary.studentsCount}</strong>
-                </div>
-                <div className="teacher-insight-card">
-                    <TrendingUp size={22} />
-                    <span>Lượt nộp bài</span>
-                    <strong>{reportSummary.attemptsCount}</strong>
-                </div>
-                <div className="teacher-insight-card">
-                    <BarChart3 size={22} />
-                    <span>Điểm trung bình</span>
-                    <strong>{reportSummary.averageScore}%</strong>
-                </div>
-                <div className="teacher-insight-card">
-                    <Target size={22} />
-                    <span>Tỷ lệ đạt</span>
-                    <strong>{reportSummary.passRate}%</strong>
-                </div>
-            </div>
+            <section className="teacher-report-summary-grid" aria-label="Tóm tắt báo cáo">
+                {summaryCards.map((card) => (
+                    <article className={`teacher-report-summary-card teacher-report-summary-card--${card.tone}`} key={card.key}>
+                        <span className="teacher-report-summary-card__icon" aria-hidden="true">
+                            {createElement(card.icon, { size: 19 })}
+                        </span>
+                        <div className="teacher-report-summary-card__copy">
+                            <span>{card.label}</span>
+                            <strong>{card.value}</strong>
+                        </div>
+                        <small className={`teacher-report-trend teacher-report-trend--${card.trend.tone}`}>
+                            {card.trend.tone === 'positive' && <TrendingUp size={12} aria-hidden="true" />}
+                            {card.trend.tone === 'negative' && <TrendingDown size={12} aria-hidden="true" />}
+                            {card.trend.text}
+                        </small>
+                    </article>
+                ))}
+            </section>
 
-            <div className="qbank-table-container">
-                <table className="qbank-table">
+            <section className="teacher-report-toolbar" aria-label="Bộ lọc báo cáo">
+                <div className="teacher-report-toolbar__intro">
+                    <span aria-hidden="true"><CalendarDays size={17} /></span>
+                    <div>
+                        <strong>Bộ lọc báo cáo</strong>
+                        <small>{refreshing ? 'Đang cập nhật dữ liệu…' : `${filteredReports.length}/${reports.length} bài thi`}</small>
+                    </div>
+                </div>
+                <div className="teacher-report-toolbar__controls">
+                    <label className="teacher-report-filter-field">
+                        <span>Thời gian</span>
+                        <select value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Lọc báo cáo theo thời gian">
+                            <option value="7d">7 ngày qua</option>
+                            <option value="month">Tháng này</option>
+                            <option value="custom">Tùy chỉnh</option>
+                        </select>
+                    </label>
+                    <label className="teacher-report-filter-field">
+                        <span>Danh mục</span>
+                        <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} aria-label="Lọc báo cáo theo danh mục">
+                            <option value="all">Tất cả danh mục</option>
+                            {categories.map((category) => (
+                                <option value={category.id} key={category.id}>{category.name}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="teacher-report-filter-field teacher-report-filter-field--search">
+                        <span>Tìm kiếm bài thi</span>
+                        <span className="teacher-report-search-control">
+                            <Search size={16} aria-hidden="true" />
+                            <input
+                                type="search"
+                                value={reportSearch}
+                                onChange={(event) => setReportSearch(event.target.value)}
+                                placeholder="Nhập tên bài thi..."
+                                aria-label="Tìm kiếm bài thi trong báo cáo"
+                            />
+                        </span>
+                    </label>
+                    {period === 'custom' && (
+                        <div className="teacher-report-custom-range">
+                            <label className="teacher-report-filter-field">
+                                <span>Từ ngày</span>
+                                <input type="date" value={customStart} max={customEnd} onChange={(event) => setCustomStart(event.target.value)} />
+                            </label>
+                            <label className="teacher-report-filter-field">
+                                <span>Đến ngày</span>
+                                <input type="date" value={customEnd} min={customStart} max={dateFromNow(0)} onChange={(event) => setCustomEnd(event.target.value)} />
+                            </label>
+                        </div>
+                    )}
+                </div>
+            </section>
+
+            <section className="teacher-report-chart-card" aria-labelledby="teacher-report-chart-title">
+                <header>
+                    <div>
+                        <span aria-hidden="true"><BarChart3 size={17} /></span>
+                        <div>
+                            <h3 id="teacher-report-chart-title">Lượt nộp theo bài thi</h3>
+                            <p>Tối đa 8 bài thi có lượt nộp cao nhất trong khoảng đã chọn.</p>
+                        </div>
+                    </div>
+                    <strong>{reportSummary.attemptsCount} lượt</strong>
+                </header>
+                {chartData.length > 0 ? (
+                    <div
+                        className="teacher-report-chart"
+                        role="img"
+                        aria-label="Biểu đồ thanh ngang lượt nộp theo bài thi"
+                        style={{ height: `${Math.max(190, chartData.length * 34 + 26)}px` }}
+                    >
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={chartData} layout="vertical" margin={{ top: 8, right: 42, left: 8, bottom: 4 }}>
+                                <CartesianGrid stroke="#e8edf3" strokeDasharray="3 3" horizontal={false} />
+                                <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#8492a6', fontSize: 11 }} />
+                                <YAxis type="category" dataKey="fullName" width={190} axisLine={false} tickLine={false} tick={<QuizAxisTick />} interval={0} />
+                                <Tooltip
+                                    cursor={{ fill: 'rgba(37, 99, 235, 0.05)' }}
+                                    labelFormatter={(label, payload) => payload?.[0]?.payload?.fullName || label}
+                                    formatter={(value) => [`${value} lượt`, 'Lượt nộp']}
+                                    contentStyle={{ border: '1px solid #dbe3ee', borderRadius: 8, boxShadow: '0 12px 28px rgba(15, 23, 42, 0.1)', fontSize: 12 }}
+                                />
+                                <Bar dataKey="submissions" fill="#2563eb" radius={[0, 6, 6, 0]} barSize={18}>
+                                    <LabelList dataKey="submissions" position="right" fill="#34445d" fontSize={11} fontWeight={700} />
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                ) : (
+                    <TeacherState icon={BarChart3} title="Chưa có lượt nộp trong khoảng này" description="Thử mở rộng bộ lọc thời gian hoặc chọn danh mục khác." />
+                )}
+            </section>
+
+            <div className="qbank-table-container teacher-report-table-card">
+                <table className="qbank-table teacher-report-table" aria-label="Báo cáo theo bài thi">
                     <thead>
                         <tr>
                             <th>Bài thi</th>
@@ -297,41 +697,55 @@ export default function ReportPanel() {
                             <th>Tổng lượt thi</th>
                             <th>Điểm trung bình</th>
                             <th>Tỷ lệ đạt</th>
-                            <th></th>
+                            <th><span className="sr-only">Thao tác</span></th>
                         </tr>
                     </thead>
                     <tbody>
-                        {reports.map(r => {
-                            const passRate = r.total_attempts > 0 ? Math.round((r.passed_attempts / r.total_attempts) * 100) : 0;
+                        {filteredReports.map((report) => {
+                            const rate = Number(report.total_attempts || 0) > 0
+                                ? Math.round((Number(report.passed_attempts || 0) / Number(report.total_attempts)) * 100)
+                                : 0;
+                            const average = Number(report.average_score || 0);
+                            const rateTone = passTone(rate);
                             return (
-                                <tr key={r.id}>
-                                    <td style={{ fontWeight: 600, color: '#0f172a' }}>{r.title}</td>
+                                <tr key={report.id}>
                                     <td>
-                                        <span className={`teacher-status teacher-status--${r.status}`}>
-                                            {r.status === 'published' ? 'Đang mở' : r.status === 'draft' ? 'Bản nháp' : 'Đã đóng'}
-                                        </span>
-                                    </td>
-                                    <td>{r.total_attempts} lượt</td>
-                                    <td style={{ fontWeight: 'bold', color: '#2563eb' }}>{r.average_score}%</td>
-                                    <td>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                            <div style={{ width: 60, height: 6, background: '#e2e8f0', borderRadius: 3, overflow: 'hidden' }}>
-                                                <div style={{ width: `${passRate}%`, height: '100%', background: passRate >= 50 ? '#10b981' : '#ef4444' }}></div>
-                                            </div>
-                                            <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>{passRate}%</span>
+                                        <div className="teacher-report-table__quiz">
+                                            <strong>{report.title}</strong>
+                                            <span>{report.category_name || report.categoryName || 'Chưa phân loại'}</span>
                                         </div>
                                     </td>
-                                    <td style={{ textAlign: 'right' }}>
+                                    <td>
+                                        <span className={`teacher-status teacher-status--${report.status}`}>
+                                            {report.status === 'published' ? 'Đang mở' : report.status === 'draft' ? 'Bản nháp' : 'Đã đóng'}
+                                        </span>
+                                    </td>
+                                    <td><span className="teacher-report-attempt-count">{report.total_attempts} lượt</span></td>
+                                    <td><span className={`teacher-report-score teacher-report-score--${scoreTone(average)}`}>{average}/100</span></td>
+                                    <td>
+                                        <div className="teacher-report-pass-rate">
+                                            <div className="teacher-report-pass-rate__track" aria-hidden="true">
+                                                <div className={`teacher-report-pass-rate__fill is-${rateTone}`} style={{ width: `${rate}%` }} />
+                                            </div>
+                                            <span>{rate}%</span>
+                                        </div>
+                                    </td>
+                                    <td>
                                         <button
-                                            onClick={() => { setSelectedQuiz(r); loadAttempts(r.id); }}
-                                            style={{ padding: '6px 12px', background: '#eff6ff', color: '#2563eb', borderRadius: 6, fontSize: 13, fontWeight: 600, border: 'none', cursor: 'pointer' }}>
-                                            Xem chi tiết ➡
+                                            type="button"
+                                            className="teacher-report-action"
+                                            aria-label={`Xem chi tiết báo cáo ${report.title}`}
+                                            onClick={() => { setSelectedQuiz(report); loadAttempts(report.id); }}
+                                        >
+                                            Chi tiết <ArrowRight size={14} aria-hidden="true" />
                                         </button>
                                     </td>
                                 </tr>
                             );
                         })}
-                        {reports.length === 0 && <tr><td colSpan="6"><TeacherState icon={BarChart3} title="Chưa có dữ liệu báo cáo" description="Báo cáo sẽ có sau khi học viên nộp bài." /></td></tr>}
+                        {filteredReports.length === 0 && (
+                            <tr><td colSpan="6"><TeacherState icon={Search} title="Không tìm thấy bài thi phù hợp" description="Thử thay đổi từ khóa, danh mục hoặc khoảng thời gian." /></td></tr>
+                        )}
                     </tbody>
                 </table>
             </div>

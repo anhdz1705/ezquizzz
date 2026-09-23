@@ -43,8 +43,50 @@ jobs:
       - name: Install backend dependencies
         run: npm ci --prefix server
 
+      - name: Audit backend production dependencies
+        run: npm audit --prefix server --omit=dev --audit-level=high
+
       - name: Run backend integration tests
         run: npm run test:backend
+
+  clean-schema-migrations:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: 3306
+      TEST_DB_USER: root
+      TEST_DB_PASSWORD: root
+      MIGRATION_TEST_DB_NAME: ezquizz_migration_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix server
+
+      - name: Verify migrations from a clean schema
+        run: npm run db:migrate:verify-clean --prefix server
 
   frontend-build:
     runs-on: ubuntu-latest

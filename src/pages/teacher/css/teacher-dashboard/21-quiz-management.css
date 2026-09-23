@@ -1,0 +1,505 @@
+/* ════════════════════════════════════════════════════════
+   21 – Quiz Management Panel  (QuizPanel refactor)
+   New toolbar + icon-only actions + compact table
+   ════════════════════════════════════════════════════════ */
+
+/* ── Panel wrapper ── */
+.qm-panel {
+    animation: fadeInUp 0.45s ease-out both;
+    display: grid;
+    gap: 14px;
+}
+
+
+/* ── Toolbar ── */
+.qm-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    gap: 16px;
+}
+
+.qm-toolbar__search {
+    position: relative;
+    flex: 0 1 340px;
+    min-width: 200px;
+}
+
+.qm-toolbar__search-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9ca3af;
+    pointer-events: none;
+}
+
+.qm-toolbar__search-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 14px 0 38px;
+    border: 1px solid #D1D5DB;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 13px;
+    font-family: inherit;
+    color: #1e293b;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.qm-toolbar__search-input::placeholder {
+    color: #9ca3af;
+}
+
+.qm-toolbar__search-input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.qm-toolbar__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.qm-toolbar__select {
+    height: 38px;
+    padding: 0 30px 0 12px;
+    border: 1px solid #D1D5DB;
+    border-radius: 8px;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' stroke='%236B7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 10px center no-repeat;
+    font-size: 13px;
+    font-family: inherit;
+    color: #374151;
+    appearance: none;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    min-width: 120px;
+}
+
+.qm-toolbar__select:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.qm-toolbar__create-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 16px;
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+
+.qm-toolbar__create-btn:hover {
+    background: #1d4ed8;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
+    transform: translateY(-1px);
+}
+
+.qm-toolbar__create-btn:active {
+    transform: translateY(0);
+}
+
+/* ── Table wrapper ── */
+.qm-table-wrap {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04), 0 12px 32px rgba(15, 23, 42, 0.04);
+}
+
+.qm-table {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: collapse;
+}
+
+.qm-table th {
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.qm-table td {
+    padding: 12px 16px;
+    font-size: 13px;
+    color: #1e293b;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+.qm-table tbody tr {
+    transition: background 160ms ease, box-shadow 160ms ease;
+}
+
+.qm-table tbody tr:hover {
+    background: #fbfdff;
+    box-shadow: inset 3px 0 0 #2563eb;
+}
+
+/* Column: Tên bài thi */
+.qm-cell-name {
+    min-width: 260px;
+}
+
+.qm-cell-name__title {
+    display: -webkit-box;
+    max-width: 400px;
+    overflow: hidden;
+    color: #111827;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.qm-cell-name__id {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 3px;
+}
+
+.qm-cell-name__id > span {
+    font-size: 11.5px;
+    color: #6B7280;
+    font-weight: 500;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    letter-spacing: 0.02em;
+}
+
+.qm-copy-id-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: #9ca3af;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.qm-copy-id-btn:hover {
+    background: #f1f5f9;
+    color: #2563eb;
+}
+
+/* Tags row: category + chips inline */
+.qm-cell-name__tags {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+}
+
+.qm-cell-name__category-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.qm-cell-name__tags .teacher-quiz-chip {
+    font-size: 11px;
+    padding: 2px 7px;
+    margin-top: 0;
+}
+
+.qm-cell-name__tags .teacher-join-chip {
+    margin-top: 0;
+    font-size: 10px;
+    padding: 2px 6px;
+}
+
+/* Column: Trạng thái – Badge */
+.qm-cell-status {
+    min-width: 100px;
+    text-align: center;
+}
+
+.qm-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.qm-badge--published {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.qm-badge--draft {
+    background: #fef9c3;
+    color: #b45309;
+}
+
+.qm-badge--archived {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.qm-cell-status small {
+    display: block;
+    margin-top: 4px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Column: Thời gian */
+.qm-cell-info {
+    min-width: 90px;
+    text-align: center;
+}
+
+.qm-cell-info span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.qm-cell-info svg {
+    color: #2563eb;
+    flex-shrink: 0;
+}
+
+/* Column: Câu hỏi */
+.qm-cell-count {
+    min-width: 64px;
+    text-align: center;
+}
+
+.qm-cell-count > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: #1d4ed8;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.qm-cell-count small {
+    display: block;
+    margin-top: 3px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* Column: Thao tác – Compact Icon Buttons */
+.qm-col-actions {
+    width: 120px;
+    text-align: center;
+}
+
+.qm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.qm-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #e5e7eb;
+    border-radius: 7px;
+    background: #fff;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.qm-icon-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+}
+
+.qm-icon-btn--link {
+    color: #2563eb;
+    border-color: #bfdbfe;
+    background: #eff6ff;
+}
+
+.qm-icon-btn--link:hover {
+    color: #1e40af;
+    background: #dbeafe;
+    border-color: #93c5fd;
+}
+
+.qm-icon-btn--edit:hover {
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.qm-icon-btn--danger:hover {
+    color: #b91c1c;
+    background: #fef2f2;
+    border-color: #fecaca;
+}
+
+/* ── Pagination ── */
+.qm-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 16px;
+    font-size: 13px;
+    color: #64748b;
+    border-top: 1px solid #f1f5f9;
+}
+
+.qm-pagination div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.qm-pagination button {
+    padding: 6px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #475569;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.qm-pagination button:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+.qm-pagination button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.qm-pagination__current {
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+/* ── Join chip fallback ── */
+.teacher-join-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+.teacher-join-chip.is-on {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.teacher-join-chip.is-off {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+/* ── Quiz-type chip: code variant ── */
+.teacher-quiz-chip.is-code {
+    background: #ede9fe;
+    color: #6d28d9;
+}
+
+/* ── Responsive: Toolbar stacks on narrower screens ── */
+@media (max-width: 900px) {
+    .qm-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .qm-toolbar__search {
+        flex: 1 1 auto;
+    }
+
+    .qm-toolbar__actions {
+        flex-wrap: wrap;
+    }
+
+    .qm-toolbar__select {
+        flex: 1 1 auto;
+        min-width: 120px;
+    }
+
+    .qm-toolbar__create-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 700px) {
+    .qm-table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .qm-pagination {
+        flex-direction: column;
+        gap: 12px;
+        text-align: center;
+    }
+}

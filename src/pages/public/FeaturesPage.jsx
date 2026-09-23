@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 
 import { useState, useEffect, useRef } from 'react';
-import PublicFooter from '../../components/PublicFooter';
+import PublicFooter from '@/shared/ui/PublicFooter';
 
 
 

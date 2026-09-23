@@ -1,4 +1,5 @@
 import { API_BASE_URL, request } from '@/shared/api/client';
+import { consumeSse } from '@/shared/api/sse';
 
 const API_URL = `${API_BASE_URL}/notifications`;
 
@@ -26,4 +27,8 @@ export function markNotificationAsRead(id) {
 
 export function markAllNotificationsAsRead() {
     return req('/read-all', { method: 'PATCH' });
+}
+
+export function streamNotifications(options) {
+    return consumeSse(`${API_URL}/stream`, options);
 }

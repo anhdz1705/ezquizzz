@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { CheckCircle2, Edit3, EyeOff, FolderTree, Plus, Trash2, X } from 'lucide-react';
-import * as adminApi from '@/services/adminService';
+import { CheckCircle2, Edit3, EllipsisVertical, EyeOff, FolderTree, Plus, Trash2 } from 'lucide-react';
+import * as adminApi from '@/features/admin/api';
 import { formatNumber, getInitial } from '@/features/admin/shared/lib/format';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import CategoryModal from './CategoryModal';
@@ -13,6 +13,7 @@ export default function CategoriesPanel({ onChanged }) {
     const [modal, setModal] = useState(null);
     const [saving, setSaving] = useState(false);
     const [actionId, setActionId] = useState(null);
+    const [openActionId, setOpenActionId] = useState(null);
 
     const loadCategories = useCallback(async () => {
         setLoading(true);
@@ -30,6 +31,22 @@ export default function CategoriesPanel({ onChanged }) {
     useEffect(() => {
         loadCategories();
     }, [loadCategories]);
+
+    useEffect(() => {
+        if (openActionId === null) return undefined;
+        const closeMenu = (event) => {
+            if (!event.target.closest('[data-admin-category-actions]')) setOpenActionId(null);
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') setOpenActionId(null);
+        };
+        document.addEventListener('pointerdown', closeMenu);
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.removeEventListener('pointerdown', closeMenu);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [openActionId]);
 
     const saveCategory = async (form) => {
         setSaving(true);
@@ -53,6 +70,7 @@ export default function CategoriesPanel({ onChanged }) {
     };
 
     const toggleCategory = async (category) => {
+        setOpenActionId(null);
         setActionId(category.id);
         try {
             const result = await adminApi.updateAdminCategory(category.id, { is_active: !category.is_active });
@@ -67,6 +85,7 @@ export default function CategoriesPanel({ onChanged }) {
     };
 
     const deleteCategory = async (category) => {
+        setOpenActionId(null);
         const confirmed = window.confirm(`Xóa danh mục "${category.name}"? Nếu danh mục đã có bài thi hoặc câu hỏi, hệ thống sẽ chuyển sang trạng thái ẩn.`);
         if (!confirmed) return;
 
@@ -84,19 +103,17 @@ export default function CategoriesPanel({ onChanged }) {
     };
 
     return (
-        <section className="admin-section">
-            <div className="admin-toolbar">
+        <section className="admin-section admin-categories-panel">
+            <header className="admin-categories-heading">
                 <div>
-                    <strong>Danh mục hệ thống</strong>
-                    <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 13 }}>
-                        Admin tạo danh mục hệ thống dùng chung; danh mục cá nhân do giảng viên tự tạo trong dashboard riêng.
-                    </p>
+                    <h2>Danh mục</h2>
+                    <p>Admin tạo danh mục hệ thống dùng chung; danh mục cá nhân do giảng viên tự tạo trong dashboard riêng.</p>
                 </div>
-                <button className="admin-btn admin-btn--primary" onClick={() => setModal({ mode: 'create', category: null })}>
+                <button type="button" className="admin-btn admin-btn--primary admin-categories-add" onClick={() => setModal({ mode: 'create', category: null })}>
                     <Plus size={15} />
                     Thêm danh mục
                 </button>
-            </div>
+            </header>
 
             {error ? (
                 <ErrorBlock message={error} onRetry={loadCategories} />
@@ -113,7 +130,10 @@ export default function CategoriesPanel({ onChanged }) {
                                 <div>
                                     <strong>{category.name}</strong>
                                     <span>/{category.slug} · {category.description || 'Chưa có mô tả'}</span>
-                                    <span>{category.is_active ? <CheckCircle2 size={13} /> : <EyeOff size={13} />} {category.is_active ? 'Đang dùng' : 'Đang ẩn'}</span>
+                                    <span className={`admin-category-status ${category.is_active ? 'is-active' : 'is-hidden'}`}>
+                                        {category.is_active ? <CheckCircle2 size={13} /> : <EyeOff size={13} />}
+                                        {category.is_active ? 'Đang dùng' : 'Đang ẩn'}
+                                    </span>
                                 </div>
                             </div>
                             <div className="admin-category-metrics">
@@ -121,19 +141,48 @@ export default function CategoriesPanel({ onChanged }) {
                                 <span>{formatNumber(category.question_count)} câu hỏi</span>
                                 <span>{formatNumber(category.attempt_count)} lượt thi</span>
                             </div>
-                            <div className="admin-row-actions">
-                                <button className="admin-btn admin-btn--secondary" onClick={() => setModal({ mode: 'edit', category })}>
+                            <div className="admin-row-actions admin-category-actions" data-admin-category-actions>
+                                <button
+                                    type="button"
+                                    className="admin-category-actions__edit"
+                                    onClick={() => {
+                                        setOpenActionId(null);
+                                        setModal({ mode: 'edit', category });
+                                    }}
+                                    aria-label={`Sửa danh mục ${category.name}`}
+                                    title="Sửa danh mục"
+                                >
                                     <Edit3 size={15} />
-                                    Sửa
                                 </button>
-                                <button className="admin-btn admin-btn--warning" disabled={actionId === category.id} onClick={() => toggleCategory(category)}>
-                                    {category.is_active ? <EyeOff size={15} /> : <CheckCircle2 size={15} />}
-                                    {category.is_active ? 'Ẩn' : 'Khôi phục'}
+                                <button
+                                    type="button"
+                                    className="admin-category-actions__trigger"
+                                    disabled={actionId === category.id}
+                                    onClick={() => setOpenActionId((current) => current === category.id ? null : category.id)}
+                                    aria-label={`Mở thao tác cho danh mục ${category.name}`}
+                                    aria-haspopup="menu"
+                                    aria-expanded={openActionId === category.id}
+                                >
+                                    <EllipsisVertical size={17} />
                                 </button>
-                                <button className="admin-btn admin-btn--danger" disabled={actionId === category.id} onClick={() => deleteCategory(category)}>
-                                    <Trash2 size={15} />
-                                    Xóa
-                                </button>
+                                {openActionId === category.id && (
+                                    <div className="admin-category-actions__menu" role="menu">
+                                        <button type="button" onClick={() => toggleCategory(category)} role="menuitem">
+                                            {category.is_active ? <EyeOff size={15} /> : <CheckCircle2 size={15} />}
+                                            <span>
+                                                <strong>{category.is_active ? 'Ẩn danh mục' : 'Khôi phục danh mục'}</strong>
+                                                <small>{category.is_active ? 'Ngừng hiển thị khi tạo nội dung mới' : 'Cho phép sử dụng trở lại'}</small>
+                                            </span>
+                                        </button>
+                                        <button type="button" className="is-destructive" onClick={() => deleteCategory(category)} role="menuitem">
+                                            <Trash2 size={15} />
+                                            <span>
+                                                <strong>Xóa danh mục</strong>
+                                                <small>Yêu cầu xác nhận trước khi xóa</small>
+                                            </span>
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     ))}

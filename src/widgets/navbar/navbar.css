@@ -430,6 +430,7 @@
                     border-radius: 10px;
                     background: #f8fafc;
                     color: #475569;
+                }
                 .notification-item {
                     transition: all 0.2s ease;
                 }

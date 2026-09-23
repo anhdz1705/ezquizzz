@@ -120,9 +120,16 @@ export default function TeacherPaymentResult() {
         return () => window.clearTimeout(timer);
     }, [payment?.status, countdown, navigate]);
 
-    // Tự động đóng tab ZaloPay khi thanh toán thành công
+    // Tự động báo về tab chính và đóng tab/popup thanh toán khi thành công
     useEffect(() => {
         if (payment?.status === 'success') {
+            if (window.opener && !window.opener.closed) {
+                try {
+                    window.opener.postMessage({ type: 'EZQUIZZZ_PAYMENT_SUCCESS', orderId }, '*');
+                } catch {
+                    // ignore
+                }
+            }
             try {
                 if (window.zalopayCheckoutWindow && !window.zalopayCheckoutWindow.closed) {
                     window.zalopayCheckoutWindow.close();
@@ -131,8 +138,14 @@ export default function TeacherPaymentResult() {
             } catch {
                 window.zalopayCheckoutWindow = null;
             }
+            // Nếu chính trang này nằm trong popup gateway do script mở, tự động đóng nó
+            try {
+                window.close();
+            } catch {
+                // ignore
+            }
         }
-    }, [payment?.status]);
+    }, [payment?.status, orderId]);
 
     const status = payment?.status || (error ? 'failed' : 'pending');
     const meta = STATUS_META[status] || STATUS_META.pending;
@@ -221,14 +234,26 @@ export default function TeacherPaymentResult() {
                 )}
 
                 <div className="payment-result-actions">
-                    <Link to="/teacher/dashboard?tab=billing" className="payment-result-btn payment-result-btn--ghost">
-                        <ArrowLeft size={17} />
-                        Quay lại trang gói dịch vụ
-                    </Link>
-                    <Link to="/teacher/dashboard" className="payment-result-btn payment-result-btn--primary">
-                        <LayoutDashboard size={17} />
-                        Về Dashboard giảng viên
-                    </Link>
+                    {window.opener ? (
+                        <button
+                            type="button"
+                            className="payment-result-btn payment-result-btn--primary"
+                            onClick={() => window.close()}
+                        >
+                            Đóng cửa sổ này
+                        </button>
+                    ) : (
+                        <>
+                            <Link to="/teacher/dashboard?tab=billing" className="payment-result-btn payment-result-btn--ghost">
+                                <ArrowLeft size={17} />
+                                Quay lại trang gói dịch vụ
+                            </Link>
+                            <Link to="/teacher/dashboard" className="payment-result-btn payment-result-btn--primary">
+                                <LayoutDashboard size={17} />
+                                Về Dashboard giảng viên
+                            </Link>
+                        </>
+                    )}
                     {payment?.status === 'pending' && (
                         <button type="button" className="payment-result-btn payment-result-btn--refresh" onClick={() => loadStatus()}>
                             <RefreshCw size={17} />

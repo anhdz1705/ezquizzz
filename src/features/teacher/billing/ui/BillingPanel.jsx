@@ -64,6 +64,11 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
 
     useEffect(() => {
         loadBillingData();
+        const handleSubscriptionUpdated = () => {
+            loadBillingData();
+        };
+        window.addEventListener('teacher-subscription-updated', handleSubscriptionUpdated);
+        return () => window.removeEventListener('teacher-subscription-updated', handleSubscriptionUpdated);
     }, [loadBillingData]);
 
     const currentPlan = overview?.currentPlan || {
@@ -270,7 +275,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                             onClick={() => onUpgrade(plan.code)}
                                         >
                                             {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : isFree ? <Zap size={16} /> : plan.code === 'organization' ? <Building2 size={16} /> : <CreditCard size={16} />}
-                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói cơ bản' : upgrading ? 'Đang tạo thanh toán...' : plan.code === 'organization' ? 'Liên hệ tư vấn' : 'Nâng cấp ngay'}
+                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói cơ bản' : upgrading ? 'Đang tạo thanh toán...' : 'Nâng cấp ngay'}
                                             {!isCurrent && !isFree && !upgrading && <ArrowRight size={15} className="billing-btn-arrow" />}
                                         </button>
                                     </article>

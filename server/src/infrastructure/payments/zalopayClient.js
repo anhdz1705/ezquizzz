@@ -174,7 +174,7 @@ async function createZaloPayOrder({ user, plan, transaction }) {
     }]);
     const appUser = String(user.email || user.name || `teacher_${user.id}`).slice(0, 50);
     const orderId = transaction.order_id || transaction.orderId;
-    const userLabel = user.name ? `${user.name} (${user.email || user.id})` : (user.email || `GV #${user.id}`);
+    const userLabel = user.email || user.name || `GV#${user.id}`;
     const order = {
         app_id: config.appId,
         app_user: appUser || `teacher_${user.id}`,
@@ -183,10 +183,10 @@ async function createZaloPayOrder({ user, plan, transaction }) {
         amount,
         item,
         embed_data: embedData,
-        description: `EZQuizzz - ${plan.name} - ${userLabel} - ${orderId}`.slice(0, 256),
+        description: `EZQuizzz ${plan.name} - ${userLabel}`.slice(0, 70),
         callback_url: config.callbackUrl,
         bank_code: '',
-        title: `EZQuizzz ${plan.name} - ${orderId}`.slice(0, 100),
+        title: `EZQuizzz ${plan.name}`.slice(0, 40),
     };
 
     const hmacInput = [

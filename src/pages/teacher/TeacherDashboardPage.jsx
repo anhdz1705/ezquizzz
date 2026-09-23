@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
@@ -53,6 +53,8 @@ export default function TeacherDashboardPage() {
     const [plansLoading, setPlansLoading] = useState(true);
     const [subscriptionError, setSubscriptionError] = useState('');
     const [upgradingPlan, setUpgradingPlan] = useState('');
+    const pollTimerRef = useRef(null);
+    const popupRef = useRef(null);
 
     const loadSubscription = useCallback(async () => {
         setSubscriptionLoading(true);
@@ -110,7 +112,54 @@ export default function TeacherDashboardPage() {
         }
     }, [searchParams, setSearchParams]);
 
+    useEffect(() => {
+        const handleMessage = async (event) => {
+            if (event.data?.type === 'EZQUIZZZ_PAYMENT_SUCCESS') {
+                if (pollTimerRef.current) {
+                    clearInterval(pollTimerRef.current);
+                    pollTimerRef.current = null;
+                }
+                if (popupRef.current && !popupRef.current.closed) {
+                    try {
+                        popupRef.current.close();
+                    } catch {
+                        // ignore
+                    }
+                    popupRef.current = null;
+                }
+                setUpgradingPlan('');
+                toast.success('Thanh toán thành công! Gói dịch vụ đã được kích hoạt.');
+                await loadSubscription();
+                await loadDashboard();
+            }
+        };
+
+        window.addEventListener('message', handleMessage);
+        return () => window.removeEventListener('message', handleMessage);
+    }, [loadDashboard, loadSubscription]);
+
+    useEffect(() => {
+        return () => {
+            if (pollTimerRef.current) {
+                clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+            }
+            if (popupRef.current && !popupRef.current.closed) {
+                try {
+                    popupRef.current.close();
+                } catch {
+                    // ignore
+                }
+            }
+        };
+    }, []);
+
     const handleCreateZaloPayPayment = async (planCode) => {
+        if (pollTimerRef.current) {
+            clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
+
         setUpgradingPlan(planCode);
         try {
             const res = await api.createZaloPaySubscriptionPayment(planCode);
@@ -119,14 +168,85 @@ export default function TeacherDashboardPage() {
             if (!paymentUrl || !orderId) {
                 throw new Error('Không nhận được liên kết thanh toán từ ZaloPay.');
             }
+
             toast.info('Đang mở cổng thanh toán ZaloPay...');
-            window.zalopayCheckoutWindow = window.open(paymentUrl, '_blank', 'noopener,noreferrer');
-            navigate(`/teacher/payment/result?orderId=${encodeURIComponent(orderId)}`);
+            const popup = window.open(
+                paymentUrl,
+                'ZaloPayGateway',
+                'width=850,height=750,left=200,top=100,scrollbars=yes,resizable=yes'
+            );
+            popupRef.current = popup;
+            window.zalopayCheckoutWindow = popup;
+
+            let attempts = 0;
+            const maxAttempts = 60;
+
+            pollTimerRef.current = setInterval(async () => {
+                attempts += 1;
+                try {
+                    const isClosed = popupRef.current ? popupRef.current.closed : true;
+                    const statusRes = await api.getPaymentStatus(orderId);
+                    const status = statusRes.payment?.status;
+
+                    if (status === 'success') {
+                        clearInterval(pollTimerRef.current);
+                        pollTimerRef.current = null;
+                        if (popupRef.current && !popupRef.current.closed) {
+                            try {
+                                popupRef.current.close();
+                            } catch {
+                                // ignore
+                            }
+                            popupRef.current = null;
+                        }
+                        setUpgradingPlan('');
+                        toast.success('Thanh toán thành công! Gói dịch vụ đã được kích hoạt.');
+                        await loadSubscription();
+                        await loadDashboard();
+                        return;
+                    }
+
+                    if (status === 'failed' || status === 'cancelled') {
+                        clearInterval(pollTimerRef.current);
+                        pollTimerRef.current = null;
+                        if (popupRef.current && !popupRef.current.closed) {
+                            try {
+                                popupRef.current.close();
+                            } catch {
+                                // ignore
+                            }
+                            popupRef.current = null;
+                        }
+                        setUpgradingPlan('');
+                        toast.warn('Giao dịch thanh toán chưa hoàn tất hoặc đã bị hủy.');
+                        return;
+                    }
+
+                    if (isClosed && attempts > 4) {
+                        clearInterval(pollTimerRef.current);
+                        pollTimerRef.current = null;
+                        setUpgradingPlan('');
+                        return;
+                    }
+
+                    if (attempts >= maxAttempts) {
+                        clearInterval(pollTimerRef.current);
+                        pollTimerRef.current = null;
+                        setUpgradingPlan('');
+                    }
+                } catch (pollErr) {
+                    console.error('Polling payment status error:', pollErr);
+                    if (attempts >= maxAttempts) {
+                        clearInterval(pollTimerRef.current);
+                        pollTimerRef.current = null;
+                        setUpgradingPlan('');
+                    }
+                }
+            }, 2500);
         } catch (error) {
             toast.error(error.message || 'Không thể tạo giao dịch thanh toán lúc này.');
-            if (error.status === 401) navigate('/teacher/login');
-        } finally {
             setUpgradingPlan('');
+            if (error.status === 401) navigate('/teacher/login');
         }
     };
 

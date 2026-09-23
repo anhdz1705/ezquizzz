@@ -115,11 +115,13 @@ export default function TeacherDashboardPage() {
         try {
             const res = await api.createZaloPaySubscriptionPayment(planCode);
             const paymentUrl = res.payment?.paymentUrl;
-            if (!paymentUrl) {
+            const orderId = res.payment?.orderId;
+            if (!paymentUrl || !orderId) {
                 throw new Error('Không nhận được liên kết thanh toán từ ZaloPay.');
             }
-            toast.info('Đang chuyển đến cổng thanh toán ZaloPay...');
-            window.location.assign(paymentUrl);
+            toast.info('Đang mở cổng thanh toán ZaloPay...');
+            window.open(paymentUrl, '_blank', 'noopener,noreferrer');
+            navigate(`/teacher/payment/result?orderId=${encodeURIComponent(orderId)}`);
         } catch (error) {
             toast.error(error.message || 'Không thể tạo giao dịch thanh toán lúc này.');
             if (error.status === 401) navigate('/teacher/login');

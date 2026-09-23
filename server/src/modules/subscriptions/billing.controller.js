@@ -1,4 +1,5 @@
 const billingService = require('./billing.service');
+const { reconcilePendingPaymentsForUser } = require('../payments/checkout.service');
 
 // HTTP shell — parse/validate filter + map response; message tiếng Việt và
 // shape response giữ nguyên văn từ teacherBillingController cũ.
@@ -137,6 +138,7 @@ function mapCreditTransaction(row = {}) {
 exports.getBillingOverview = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
+        await reconcilePendingPaymentsForUser(teacherId);
         const { subscriptionRow: row, paymentRow: payment } = await billingService.getOverviewRows(teacherId);
 
         const monthlyQuota = toNumber(row.monthly_quota);

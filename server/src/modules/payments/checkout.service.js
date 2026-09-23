@@ -249,6 +249,31 @@ async function refreshPendingPayment(orderId, userId) {
     }
 }
 
+async function reconcilePendingPaymentsForUser(userId) {
+    if (!userId) return;
+    try {
+        const [rows] = await db.query(
+            `SELECT order_id
+             FROM payment_transactions
+             WHERE user_id = ?
+               AND status = 'pending'
+               AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+             ORDER BY created_at DESC
+             LIMIT 5`,
+            [userId]
+        );
+        for (const row of rows) {
+            try {
+                await refreshPendingPayment(row.order_id, userId);
+            } catch (queryErr) {
+                console.error('[ZaloPay] Auto-reconcile error for', row.order_id, ':', queryErr.message);
+            }
+        }
+    } catch (err) {
+        console.error('[ZaloPay] Auto-reconcile pending payments error:', err.message);
+    }
+}
+
 module.exports = {
     safeJson,
     mapPayment,
@@ -257,4 +282,5 @@ module.exports = {
     isSuccessfulCallbackData,
     applySuccessfulPayment,
     refreshPendingPayment,
+    reconcilePendingPaymentsForUser,
 };

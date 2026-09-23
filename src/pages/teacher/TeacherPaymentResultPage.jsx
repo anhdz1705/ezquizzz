@@ -96,14 +96,14 @@ export default function TeacherPaymentResult() {
         loadStatus();
     }, [loadStatus]);
 
-    // Poll ZaloPay khi trạng thái pending (mỗi 4s, tối đa 12 lần).
+    // Poll ZaloPay khi trạng thái pending (mỗi 3s, tối đa 30 lần ~ 90s).
     useEffect(() => {
-        if (!payment || payment.status !== 'pending' || pollCount >= 12) return undefined;
+        if (!payment || payment.status !== 'pending' || pollCount >= 30) return undefined;
 
         const timer = window.setTimeout(() => {
             setPollCount((count) => count + 1);
             loadStatus({ silent: true });
-        }, 4000);
+        }, 3000);
 
         return () => window.clearTimeout(timer);
     }, [loadStatus, payment, pollCount]);
@@ -176,9 +176,26 @@ export default function TeacherPaymentResult() {
                 )}
 
                 {payment?.status === 'pending' && !error && (
-                    <div className="payment-result-processing">
-                        <span />
-                    </div>
+                    <>
+                        <div className="payment-result-processing">
+                            <span />
+                        </div>
+                        <div className="payment-result-hint" style={{ textAlign: 'center', marginTop: '1rem', padding: '0.75rem 1rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                            <p style={{ margin: 0, fontSize: '0.875rem', color: '#475569' }}>
+                                Cổng thanh toán ZaloPay đã được mở trong tab mới. Hãy quét mã QR trên điện thoại để hoàn tất.
+                            </p>
+                            {payment?.paymentUrl && (
+                                <a
+                                    href={payment.paymentUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ display: 'inline-block', marginTop: '0.5rem', fontSize: '0.875rem', color: '#0284c7', fontWeight: 600, textDecoration: 'underline' }}
+                                >
+                                    Mở lại trang thanh toán ZaloPay ↗
+                                </a>
+                            )}
+                        </div>
+                    </>
                 )}
 
                 <div className="payment-result-actions">

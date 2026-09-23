@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'react-toastify';
 import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, Copy, CreditCard, Loader2, RefreshCw, Sparkles, Zap } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
@@ -17,6 +18,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
     const [overview, setOverview] = useState(null);
     const [payments, setPayments] = useState([]);
     const [credits, setCredits] = useState([]);
+    const [checkingOrderId, setCheckingOrderId] = useState('');
     const displayPlans = plans?.length ? plans : FALLBACK_SUBSCRIPTION_PLANS;
     const currentCode = overview?.currentPlan?.code || currentSubscription?.planCode || 'free';
 
@@ -38,6 +40,27 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
             setBillingLoading(false);
         }
     }, []);
+
+    const handleCheckPayment = async (orderId) => {
+        if (!orderId || checkingOrderId) return;
+        setCheckingOrderId(orderId);
+        try {
+            const res = await api.getPaymentStatus(orderId);
+            const status = res.payment?.status;
+            if (status === 'success') {
+                toast.success('Thanh toán thành công! Gói dịch vụ đã được cập nhật.');
+            } else if (status === 'failed') {
+                toast.error('Giao dịch thanh toán không thành công.');
+            } else {
+                toast.info('Giao dịch vẫn đang chờ xử lý từ ZaloPay.');
+            }
+            await loadBillingData();
+        } catch (err) {
+            toast.error(err.message || 'Không thể kiểm tra trạng thái thanh toán.');
+        } finally {
+            setCheckingOrderId('');
+        }
+    };
 
     useEffect(() => {
         loadBillingData();
@@ -257,7 +280,22 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                                 </td>
                                                 <td>{payment.planName}</td>
                                                 <td className="billing-table__money">{formatVnd(payment.amount)}</td>
-                                                <td><BillingStatusBadge status={payment.status} /></td>
+                                                <td>
+                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                        <BillingStatusBadge status={payment.status} />
+                                                        {payment.status === 'pending' && (
+                                                            <button
+                                                                type="button"
+                                                                className="billing-copy-btn"
+                                                                title="Kiểm tra trạng thái từ ZaloPay"
+                                                                disabled={checkingOrderId === payment.orderId}
+                                                                onClick={() => handleCheckPayment(payment.orderId)}
+                                                            >
+                                                                <RefreshCw size={12} className={checkingOrderId === payment.orderId ? 'teacher-spin' : ''} />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
                                                 <td>{formatBillingDate(payment.createdAt)}</td>
                                                 <td>{formatBillingDate(payment.paidAt)}</td>
                                             </tr>

@@ -7,6 +7,7 @@ const {
     getPaymentRow,
     insertPendingTransaction,
     refreshPendingPayment,
+    reconcilePendingPaymentsForUser,
 } = require('./checkout.service');
 
 // 3 handler thanh toán của giảng viên — move nguyên văn từ paymentController (ARCH-021).
@@ -119,6 +120,8 @@ exports.getTeacherPaymentStatus = async (req, res, next) => {
 
 exports.getTeacherPaymentHistory = async (req, res, next) => {
     try {
+        await reconcilePendingPaymentsForUser(req.user.id);
+
         const [rows] = await db.query(
             `SELECT pt.*,
                     p.code AS plan_code,

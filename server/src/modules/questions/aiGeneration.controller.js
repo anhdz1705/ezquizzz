@@ -14,7 +14,12 @@ const aiGenerateRequestSchema = Joi.object({
         'any.required': 'Vui lòng chọn danh mục.',
     }),
     topic: Joi.string().trim().max(255).allow('', null),
-    difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed').default('medium'),
+    distribution: Joi.object({
+        easy: Joi.number().integer().min(0).default(0),
+        medium: Joi.number().integer().min(0).default(0),
+        hard: Joi.number().integer().min(0).default(0),
+    }).optional(),
     questionCount: Joi.number().integer().min(1).max(aiQuestionService.getMaxQuestionCount()).default(5).messages({
         'number.min': 'Số câu hỏi tối thiểu là 1.',
         'number.max': `Số câu hỏi tối đa là ${aiQuestionService.getMaxQuestionCount()}.`,
@@ -32,6 +37,7 @@ function normalizeAIQuestionPayload(body = {}) {
         categoryId: body.categoryId ?? body.category_id,
         topic: body.topic || '',
         difficulty: body.difficulty || 'medium',
+        distribution: body.distribution || null,
         questionCount: body.questionCount ?? body.count ?? 5,
         content: body.content ?? body.sourceText ?? '',
     };

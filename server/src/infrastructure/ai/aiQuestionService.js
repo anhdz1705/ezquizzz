@@ -28,14 +28,44 @@ function normalizeInput(input = {}) {
         getMaxQuestionCount()
     ));
 
+    const difficulty = ['easy', 'medium', 'hard', 'mixed'].includes(input.difficulty) ? input.difficulty : 'medium';
+    let distribution = null;
+    if (difficulty === 'mixed') {
+        const raw = input.distribution || {};
+        let easy = Math.max(0, Number(raw.easy) || 0);
+        let medium = Math.max(0, Number(raw.medium) || 0);
+        let hard = Math.max(0, Number(raw.hard) || 0);
+
+        if (easy + medium + hard === 0) {
+            easy = Math.round(questionCount * 0.3) || 1;
+            hard = Math.round(questionCount * 0.2) || 1;
+            medium = Math.max(0, questionCount - easy - hard);
+        }
+        distribution = { easy, medium, hard };
+    }
+
     return {
         teacherId: input.teacherId,
         categoryId: Number(input.categoryId ?? input.category_id),
         topic: compactText(input.topic || ''),
-        difficulty: ['easy', 'medium', 'hard'].includes(input.difficulty) ? input.difficulty : 'medium',
+        difficulty,
+        distribution,
         questionCount,
         content: compactText(input.content || input.sourceText || ''),
     };
+}
+
+function formatDifficultyInstructions(normalized) {
+    if (normalized.difficulty === 'mixed' && normalized.distribution) {
+        const { easy, medium, hard } = normalized.distribution;
+        return `- Phân bổ ma trận độ khó (${normalized.questionCount} câu):
+  + ${easy} câu mức Dễ (easy): Đánh giá nhận biết, ghi nhớ thuật ngữ, định nghĩa.
+  + ${medium} câu mức Trung bình (medium): Đánh giá thông hiểu, giải thích và vận dụng cơ bản.
+  + ${hard} câu mức Khó (hard): Đánh giá phân tích, so sánh, vận dụng nâng cao hoặc giải quyết tình huống.
+- QUAN TRỌNG: Gán giá trị trường "difficulty" ("easy", "medium", "hard") chính xác cho từng câu hỏi theo đúng phân bổ trên.
+- CHỐNG TRÙNG LẶP NỘI DUNG: Các câu hỏi giữa các mức độ khó KHÔNG ĐƯỢC lặp lại cùng một câu hỏi hay khái niệm giống nhau, mà phải phân tầng độ sâu tư duy của tài liệu.`;
+    }
+    return `- Độ khó: ${normalized.difficulty}.`;
 }
 
 function buildQuestionGenerationPrompt(input = {}) {
@@ -56,7 +86,7 @@ Yêu cầu:
 - Không tạo câu hỏi quá mơ hồ.
 - Không tạo câu hỏi mẹo quá mức.
 - Mỗi câu có explanation ngắn.
-- Độ khó: ${normalized.difficulty}.
+${formatDifficultyInstructions(normalized)}
 - Chủ đề: ${topic}.
 - Ngôn ngữ: tiếng Việt.
 - Chỉ trả JSON hợp lệ, không markdown, không code fence, không giải thích thêm.
@@ -103,7 +133,7 @@ Yêu cầu:
 - Không tạo câu hỏi quá mơ hồ.
 - Không tạo câu hỏi mẹo quá mức.
 - Mỗi câu có explanation ngắn giải thích vì sao đáp án đúng dựa vào ngữ cảnh.
-- Độ khó: ${normalized.difficulty}.
+${formatDifficultyInstructions(normalized)}
 - Chủ đề: ${topic}.
 - Ngôn ngữ: tiếng Việt.
 - Chỉ trả JSON hợp lệ, không markdown, không code fence, không giải thích thêm.
@@ -244,23 +274,46 @@ function generateLocalDraftQuestions(input = {}) {
     const sentences = splitSentences(normalized.content);
     const keywords = extractKeywords(normalized.content);
     const stems = [
-        (keyword) => `Theo nội dung bài học, nhận định nào đúng về "${keyword}"?`,
+        (kw) => `Theo nội dung bài học, nhận định nào đúng về "${kw}"?`,
         () => 'Ý nào sau đây phản ánh đúng nội dung trọng tâm của bài học?',
         () => 'Nhận định nào phù hợp nhất với tài liệu đã cung cấp?',
-        (keyword) => `Khi phân tích chủ đề "${keyword}", lựa chọn nào là chính xác?`,
+        (kw) => `Khi phân tích chủ đề "${kw}", lựa chọn nào là chính xác?`,
+        (kw) => `Đặc điểm nổi bật nào gắn liền với "${kw}" trong bài học?`,
+        (kw) => `Khẳng định nào dưới đây là chuẩn xác nhất liên quan đến "${kw}"?`,
+        (kw) => `Nội dung nào giải thích đúng bản chất của "${kw}"?`,
+        (kw) => `Xét theo tài liệu đã học, phát biểu nào đúng về "${kw}"?`,
     ];
 
     const drafts = Array.from({ length: normalized.questionCount }, (_, index) => {
         const correctIndex = index % sentences.length;
-        const keyword = normalized.topic || keywords[index % Math.max(keywords.length, 1)] || 'chủ đề chính';
+        const fallbackKw = keywords[index % Math.max(keywords.length, 1)] || normalized.topic || 'chủ đề chính';
+        const keyword = (index % 2 === 0 ? normalized.topic : keywords[index % Math.max(keywords.length, 1)]) || fallbackKw;
         const correctText = shorten(sentences[correctIndex], 170);
         const correctPosition = index % 4;
         const optionTexts = buildDistractors(sentences, correctIndex);
         optionTexts.splice(correctPosition, 0, correctText);
 
+        let assignedDifficulty = normalized.difficulty;
+        if (normalized.difficulty === 'mixed' && normalized.distribution) {
+            const { easy = 0, medium = 0 } = normalized.distribution;
+            if (index < easy) {
+                assignedDifficulty = 'easy';
+            } else if (index < easy + medium) {
+                assignedDifficulty = 'medium';
+            } else {
+                assignedDifficulty = 'hard';
+            }
+        }
+
+        const stemFn = stems[index % stems.length];
+        const cycle = Math.floor(index / stems.length);
+        const questionText = cycle > 0
+            ? `${stemFn(keyword)} (Phần ${cycle + 1})`
+            : stemFn(keyword);
+
         return {
-            questionText: stems[index % stems.length](keyword),
-            difficulty: normalized.difficulty,
+            questionText,
+            difficulty: assignedDifficulty,
             explanation: `Đáp án đúng được rút ra trực tiếp từ nội dung: "${correctText}"`,
             options: optionTexts.slice(0, 4).map((optionText, optionIndex) => ({
                 optionText,
@@ -294,7 +347,7 @@ async function generateQuestionsWithAI(input = {}) {
     const maxContextLength = Number(process.env.AI_MAX_CONTEXT_LENGTH) || 6000;
 
     const chunks = chunkDocument(normalized.content, { chunkSize, overlapSize });
-    const query = [normalized.topic, normalized.difficulty].filter(Boolean).join(' ');
+    const query = [normalized.topic, normalized.difficulty !== 'mixed' ? normalized.difficulty : ''].filter(Boolean).join(' ');
     const scoredChunks = scoreChunks(chunks, query);
     const selectedChunks = selectTopChunks(scoredChunks, {
         maxChunks: maxContextChunks,

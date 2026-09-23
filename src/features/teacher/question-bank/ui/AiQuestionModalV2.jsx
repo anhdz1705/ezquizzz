@@ -34,6 +34,7 @@ export default function AiQuestionModalV2({
         topic: '',
         difficulty: 'medium',
         count: 5,
+        distribution: { easy: 2, medium: 2, hard: 1 },
         sourceText: '',
     });
     const [drafts, setDrafts] = useState([]);
@@ -87,7 +88,53 @@ export default function AiQuestionModalV2({
         && !generating
     );
 
-    const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+    const update = (field, value) => {
+        setForm((current) => {
+            if (field === 'count' && current.difficulty === 'mixed') {
+                const count = Math.max(1, parseInt(value, 10) || 1);
+                const easy = Math.round(count * 0.3) || 1;
+                const hard = Math.round(count * 0.2) || 1;
+                const medium = Math.max(0, count - easy - hard);
+                return {
+                    ...current,
+                    count,
+                    distribution: { easy, medium, hard },
+                };
+            }
+            if (field === 'difficulty' && value === 'mixed') {
+                const count = current.count || 5;
+                const easy = Math.round(count * 0.3) || 1;
+                const hard = Math.round(count * 0.2) || 1;
+                const medium = Math.max(0, count - easy - hard);
+                return {
+                    ...current,
+                    difficulty: value,
+                    distribution: { easy, medium, hard },
+                };
+            }
+            return {
+                ...current,
+                [field]: value,
+            };
+        });
+    };
+
+    const updateDistribution = (level, value) => {
+        const num = Math.max(0, parseInt(value, 10) || 0);
+        setForm((current) => {
+            const newDist = {
+                ...(current.distribution || { easy: 0, medium: 0, hard: 0 }),
+                [level]: num,
+            };
+            const newTotal = (newDist.easy || 0) + (newDist.medium || 0) + (newDist.hard || 0);
+            return {
+                ...current,
+                distribution: newDist,
+                count: Math.max(1, newTotal),
+            };
+        });
+    };
+
     const updateDraft = (tempId, patch) => setDrafts((current) => current.map((draft) => (
         draft.tempId === tempId ? { ...draft, ...patch } : draft
     )));
@@ -167,6 +214,7 @@ export default function AiQuestionModalV2({
                 categoryId: Number(form.category_id),
                 topic: form.topic.trim(),
                 difficulty: form.difficulty,
+                distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
                 questionCount: Number(form.count) || 5,
                 content: form.sourceText.trim(),
             });
@@ -300,9 +348,10 @@ export default function AiQuestionModalV2({
                             <div className="qform-field">
                                 <label htmlFor="aiq-difficulty">Độ khó *</label>
                                 <select id="aiq-difficulty" value={form.difficulty} onChange={(event) => update('difficulty', event.target.value)}>
-                                    <option value="easy">Dễ</option>
-                                    <option value="medium">Trung bình</option>
-                                    <option value="hard">Khó</option>
+                                    <option value="easy">Dễ (100% câu dễ)</option>
+                                    <option value="medium">Trung bình (100% câu vừa)</option>
+                                    <option value="hard">Khó (100% câu nâng cao)</option>
+                                    <option value="mixed">Phân bổ ma trận (Dễ / Vừa / Khó)</option>
                                 </select>
                             </div>
                             <div className="qform-field">
@@ -310,6 +359,91 @@ export default function AiQuestionModalV2({
                                 <input id="aiq-topic" value={form.topic} onChange={(event) => update('topic', event.target.value)} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." />
                             </div>
                         </div>
+
+                        {form.difficulty === 'mixed' && (
+                            <div className="aiq-distribution-card" style={{
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '10px',
+                                padding: '12px 16px',
+                                marginBottom: '14px',
+                            }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <Sparkles size={14} style={{ color: '#6366f1' }} />
+                                        Ma trận phân bổ độ khó (Tổng: {form.count} câu)
+                                    </span>
+                                    <span style={{ fontSize: '11px', color: '#64748b' }}>
+                                        Gợi ý chuẩn: 30% Dễ · 50% Trung bình · 20% Khó
+                                    </span>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#16a34a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }}></span>
+                                            Dễ (Nhận biết)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max={maxPerRequest || AI_QUESTION_MAX}
+                                            value={form.distribution?.easy ?? 0}
+                                            onChange={(e) => updateDistribution('easy', e.target.value)}
+                                            style={{
+                                                padding: '7px 10px',
+                                                borderRadius: '6px',
+                                                border: '1px solid #cbd5e1',
+                                                fontSize: '14px',
+                                                fontWeight: 500,
+                                                background: '#fff',
+                                            }}
+                                        />
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#d97706', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }}></span>
+                                            Trung bình (Vận dụng)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max={maxPerRequest || AI_QUESTION_MAX}
+                                            value={form.distribution?.medium ?? 0}
+                                            onChange={(e) => updateDistribution('medium', e.target.value)}
+                                            style={{
+                                                padding: '7px 10px',
+                                                borderRadius: '6px',
+                                                border: '1px solid #cbd5e1',
+                                                fontSize: '14px',
+                                                fontWeight: 500,
+                                                background: '#fff',
+                                            }}
+                                        />
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }}></span>
+                                            Khó (Vận dụng cao)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max={maxPerRequest || AI_QUESTION_MAX}
+                                            value={form.distribution?.hard ?? 0}
+                                            onChange={(e) => updateDistribution('hard', e.target.value)}
+                                            style={{
+                                                padding: '7px 10px',
+                                                borderRadius: '6px',
+                                                border: '1px solid #cbd5e1',
+                                                fontSize: '14px',
+                                                fontWeight: 500,
+                                                background: '#fff',
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
                         <div className="aiq-source-layout">
                             <div className="qform-field aiq-source-field">

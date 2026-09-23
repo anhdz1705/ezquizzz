@@ -76,3 +76,28 @@ test('generateQuestionsWithAI kích hoạt pipeline RAG-lite và trả về meta
         assert.equal(q.options.filter((o) => o.isCorrect).length, 1);
     }
 });
+
+test('buildContextualPrompt và generateQuestionsWithAI hỗ trợ phân bổ ma trận độ khó (mixed)', async () => {
+    const input = {
+        questionCount: 6,
+        difficulty: 'mixed',
+        distribution: { easy: 2, medium: 3, hard: 1 },
+        topic: 'Lập trình hướng đối tượng OOP',
+        content: 'Tính kế thừa cho phép lớp con tái sử dụng thuộc tính. Tính đóng gói bảo vệ trạng thái nội bộ. Tính đa hình cho phép các đối tượng khác nhau phản ứng với cùng một thông điệp.',
+    };
+
+    const prompt = buildContextualPrompt(input);
+    assert.ok(prompt.includes('Phân bổ ma trận độ khó (6 câu)'));
+    assert.ok(prompt.includes('2 câu mức Dễ (easy)'));
+    assert.ok(prompt.includes('3 câu mức Trung bình (medium)'));
+    assert.ok(prompt.includes('1 câu mức Khó (hard)'));
+    assert.ok(prompt.includes('CHỐNG TRÙNG LẶP NỘI DUNG'));
+
+    const result = await generateQuestionsWithAI(input);
+    assert.equal(result.questions.length, 6);
+    const difficulties = result.questions.map((q) => q.difficulty);
+    assert.equal(difficulties.filter((d) => d === 'easy').length, 2);
+    assert.equal(difficulties.filter((d) => d === 'medium').length, 3);
+    assert.equal(difficulties.filter((d) => d === 'hard').length, 1);
+});
+

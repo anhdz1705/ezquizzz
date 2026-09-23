@@ -54,8 +54,10 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
     expect(document.querySelector('.quiz-progress-strip')).not.toBeInTheDocument();
 
     const warningToastSpy = vi.spyOn(toast, 'warning');
-    window.dispatchEvent(new Event('blur'));
     await waitFor(() => {
+        if (!warningToastSpy.mock.calls.length) {
+            window.dispatchEvent(new Event('blur'));
+        }
         expect(warningToastSpy).toHaveBeenCalledWith(
             'Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.',
             expect.objectContaining({

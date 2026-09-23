@@ -7,7 +7,7 @@ const {
 
 const DEFAULT_MAX_COUNT = 50;
 const HARD_MAX_COUNT = 50;
-const DEFAULT_MAX_CONTENT_LENGTH = 50000;
+const DEFAULT_MAX_CONTENT_LENGTH = 300000;
 const PERSONAL_DOMAINS = new Set(['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com']);
 
 function getMaxQuestionCount() {

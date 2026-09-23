@@ -37,8 +37,8 @@ test('buildQuestionGenerationPrompt duy trì khả năng tương thích ngược
     assert.ok(prompt.includes('Nội dung bài học SQL'));
 });
 
-test('DEFAULT_MAX_CONTENT_LENGTH hỗ trợ tài liệu dài đến 50000 ký tự', () => {
-    assert.equal(DEFAULT_MAX_CONTENT_LENGTH, 50000);
+test('DEFAULT_MAX_CONTENT_LENGTH hỗ trợ tài liệu dài đến 300000 ký tự (~100-150 trang)', () => {
+    assert.equal(DEFAULT_MAX_CONTENT_LENGTH, 300000);
 });
 
 test('generateQuestionsWithAI kích hoạt pipeline RAG-lite và trả về metadata rag', async () => {

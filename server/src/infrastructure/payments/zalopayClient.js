@@ -173,18 +173,20 @@ async function createZaloPayOrder({ user, plan, transaction }) {
         itemquantity: 1,
     }]);
     const appUser = String(user.email || user.name || `teacher_${user.id}`).slice(0, 50);
+    const orderId = transaction.order_id || transaction.orderId;
+    const userLabel = user.email || user.name || `GV#${user.id}`;
     const order = {
         app_id: config.appId,
         app_user: appUser || `teacher_${user.id}`,
-        app_trans_id: transaction.order_id || transaction.orderId,
+        app_trans_id: orderId,
         app_time: Date.now(),
         amount,
         item,
         embed_data: embedData,
-        description: `EZQuizzz - ${plan.name}`.slice(0, 256),
+        description: `EZQuizzz ${plan.name} - ${userLabel}`.slice(0, 70),
         callback_url: config.callbackUrl,
         bank_code: '',
-        title: `EZQuizzz ${plan.name}`.slice(0, 100),
+        title: `EZQuizzz ${plan.name}`.slice(0, 40),
     };
 
     const hmacInput = [
@@ -250,6 +252,7 @@ async function createZaloPayOrder({ user, plan, transaction }) {
         paymentUrl,
         redirectUrl,
         callbackUrl: config.callbackUrl,
+        qrCode: response.qr_code || null,
     };
 }
 

@@ -43,6 +43,16 @@ function buildPlanFromPaymentRow(row = {}) {
 }
 
 function mapPayment(row = {}, subscription = null, extra = {}) {
+    let qrCode = null;
+    if (row.raw_response) {
+        try {
+            const raw = typeof row.raw_response === 'string' ? JSON.parse(row.raw_response) : row.raw_response;
+            qrCode = raw?.qr_code || null;
+        } catch {
+            qrCode = null;
+        }
+    }
+
     return {
         id: row.id,
         orderId: row.order_id,
@@ -51,6 +61,7 @@ function mapPayment(row = {}, subscription = null, extra = {}) {
         amount: toNumber(row.amount),
         currency: row.currency || 'VND',
         paymentUrl: row.payment_url || null,
+        qrCode,
         planCode: row.plan_code,
         planName: row.plan_name,
         aiCreditsGranted: Number(row.plan_ai_credits_per_month || 0),
@@ -138,7 +149,21 @@ async function applySuccessfulPayment(connection, paymentRow, providerPayload = 
     const expectedAmount = Math.round(Number(paymentRow.amount || 0));
     const planAmount = Math.round(Number(paymentRow.plan_price_monthly || 0));
 
-    if (providerAmount !== expectedAmount || providerAmount !== planAmount) {
+    // Khi provider trả amount > 0, kiểm tra 3 chiều (provider vs DB vs plan).
+    // Khi provider không trả amount (query API sandbox), chỉ kiểm tra DB vs plan.
+    const hasProviderAmount = providerAmount > 0;
+    const amountMismatch = hasProviderAmount
+        ? (providerAmount !== expectedAmount || providerAmount !== planAmount)
+        : (expectedAmount !== planAmount);
+
+    if (amountMismatch) {
+        console.error('[ZaloPay] Amount mismatch — marking payment failed:', {
+            orderId: paymentRow.order_id,
+            providerAmount,
+            expectedAmount,
+            planAmount,
+            hasProviderAmount,
+        });
         await connection.query(
             `UPDATE payment_transactions
              SET status = 'failed',
@@ -179,6 +204,14 @@ async function refreshPendingPayment(orderId, userId) {
 
     const queryResponse = await zalopayPaymentService.queryZaloPayOrder(orderId);
     const returnCode = Number(queryResponse.return_code);
+
+    console.log('[ZaloPay] Query order result:', {
+        orderId,
+        return_code: returnCode,
+        return_message: queryResponse.return_message,
+        amount: queryResponse.amount,
+        zp_trans_id: queryResponse.zp_trans_id,
+    });
 
     if (returnCode === 3 || returnCode === 0) {
         return { queryResponse, changed: false };
@@ -227,6 +260,31 @@ async function refreshPendingPayment(orderId, userId) {
     }
 }
 
+async function reconcilePendingPaymentsForUser(userId) {
+    if (!userId) return;
+    try {
+        const [rows] = await db.query(
+            `SELECT order_id
+             FROM payment_transactions
+             WHERE user_id = ?
+               AND status = 'pending'
+               AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+             ORDER BY created_at DESC
+             LIMIT 5`,
+            [userId]
+        );
+        for (const row of rows) {
+            try {
+                await refreshPendingPayment(row.order_id, userId);
+            } catch (queryErr) {
+                console.error('[ZaloPay] Auto-reconcile error for', row.order_id, ':', queryErr.message);
+            }
+        }
+    } catch (err) {
+        console.error('[ZaloPay] Auto-reconcile pending payments error:', err.message);
+    }
+}
+
 module.exports = {
     safeJson,
     mapPayment,
@@ -235,4 +293,5 @@ module.exports = {
     isSuccessfulCallbackData,
     applySuccessfulPayment,
     refreshPendingPayment,
+    reconcilePendingPaymentsForUser,
 };

@@ -7,6 +7,7 @@ const {
     getPaymentRow,
     insertPendingTransaction,
     refreshPendingPayment,
+    reconcilePendingPaymentsForUser,
 } = require('./checkout.service');
 
 // 3 handler thanh toán của giảng viên — move nguyên văn từ paymentController (ARCH-021).
@@ -53,6 +54,7 @@ exports.createZaloPaySubscriptionPayment = async (req, res, next) => {
                 planName: plan.name,
                 paymentUrl: paymentOrder.paymentUrl,
                 redirectUrl: paymentOrder.redirectUrl,
+                qrCode: paymentOrder.qrCode || null,
             },
         });
     } catch (error) {
@@ -86,6 +88,7 @@ exports.getTeacherPaymentStatus = async (req, res, next) => {
         try {
             providerCheck = await refreshPendingPayment(orderId, req.user.id);
         } catch (error) {
+            console.error('[ZaloPay] refreshPendingPayment error for', orderId, ':', error.message);
             providerCheck = {
                 changed: false,
                 error: error.message,
@@ -118,6 +121,8 @@ exports.getTeacherPaymentStatus = async (req, res, next) => {
 
 exports.getTeacherPaymentHistory = async (req, res, next) => {
     try {
+        await reconcilePendingPaymentsForUser(req.user.id);
+
         const [rows] = await db.query(
             `SELECT pt.*,
                     p.code AS plan_code,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'react-toastify';
 import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Building2, CalendarDays, Check, Copy, CreditCard, Loader2, RefreshCw, Sparkles, Zap } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
@@ -17,6 +18,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
     const [overview, setOverview] = useState(null);
     const [payments, setPayments] = useState([]);
     const [credits, setCredits] = useState([]);
+    const [checkingOrderId, setCheckingOrderId] = useState('');
     const displayPlans = plans?.length ? plans : FALLBACK_SUBSCRIPTION_PLANS;
     const currentCode = overview?.currentPlan?.code || currentSubscription?.planCode || 'free';
 
@@ -39,8 +41,34 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
         }
     }, []);
 
+    const handleCheckPayment = async (orderId) => {
+        if (!orderId || checkingOrderId) return;
+        setCheckingOrderId(orderId);
+        try {
+            const res = await api.getPaymentStatus(orderId);
+            const status = res.payment?.status;
+            if (status === 'success') {
+                toast.success('Thanh toán thành công! Gói dịch vụ đã được cập nhật.');
+            } else if (status === 'failed') {
+                toast.error('Giao dịch thanh toán không thành công.');
+            } else {
+                toast.info('Giao dịch vẫn đang chờ xử lý từ ZaloPay.');
+            }
+            await loadBillingData();
+        } catch (err) {
+            toast.error(err.message || 'Không thể kiểm tra trạng thái thanh toán.');
+        } finally {
+            setCheckingOrderId('');
+        }
+    };
+
     useEffect(() => {
         loadBillingData();
+        const handleSubscriptionUpdated = () => {
+            loadBillingData();
+        };
+        window.addEventListener('teacher-subscription-updated', handleSubscriptionUpdated);
+        return () => window.removeEventListener('teacher-subscription-updated', handleSubscriptionUpdated);
     }, [loadBillingData]);
 
     const currentPlan = overview?.currentPlan || {
@@ -49,7 +77,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
         priceMonthly: currentSubscription?.priceMonthly || 0,
         status: currentSubscription?.status || 'active',
         startedAt: currentSubscription?.periodStart || null,
-        expiresAt: currentSubscription?.periodEnd || null,
+        expiresAt: (currentSubscription?.planCode === 'free' || !currentSubscription?.planCode) ? null : (currentSubscription?.periodEnd || null),
     };
     const aiCredits = overview?.aiCredits || {
         monthlyQuota: currentSubscription?.aiCreditsPerMonth || 0,
@@ -74,7 +102,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
     const progressClass = usedPercent > 90 ? 'billing-credit-progress--low' : usedPercent > 70 ? 'billing-credit-progress--warning' : '';
 
     const isExpiringSoon = (() => {
-        if (!currentPlan.expiresAt) return false;
+        if (currentPlan.code === 'free' || !currentPlan.expiresAt) return false;
         const diff = new Date(currentPlan.expiresAt).getTime() - mountedAt;
         return diff > 0 && diff <= 7 * 24 * 60 * 60 * 1000;
     })();
@@ -126,7 +154,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                         <div>
                                             <span>Gói hiện tại</span>
                                             <strong>{currentPlan.name || 'Free'}</strong>
-                                            <small>Hết hạn: {formatBillingDate(currentPlan.expiresAt, 'Không có thời hạn')}</small>
+                                            <small>{currentPlan.code === 'free' ? 'Thời hạn: Vô thời hạn (Gói mặc định)' : `Hết hạn: ${formatBillingDate(currentPlan.expiresAt, 'Không có thời hạn')}`}</small>
                                         </div>
                                         <span className={`billing-plan-status billing-plan-status--${isExpiringSoon ? 'expiring' : currentPlan.status === 'active' ? 'active' : 'inactive'}`}>
                                             {isExpiringSoon ? 'Sắp hết hạn' : currentPlan.status === 'active' ? 'Đang hoạt động' : 'Không hoạt động'}
@@ -135,26 +163,50 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
 
                                     <div className="billing-overview-period-line">
                                         <CalendarDays size={14} />
-                                        <div className="billing-period-grid">
-                                            <span>Chu kỳ gói</span>
-                                            <span>Từ: <strong>{shortDate(currentPlan.startedAt)}</strong></span>
-                                            <span>Đến: <strong>{shortDate(currentPlan.expiresAt)}</strong></span>
-                                        </div>
-                                        <div className="billing-period-grid">
-                                            <span>Kỳ credits</span>
-                                            <span>Từ: <strong>{shortDate(aiCredits.periodStart)}</strong></span>
-                                            <span>Đến: <strong>{shortDate(aiCredits.periodEnd)}</strong></span>
-                                        </div>
+                                        {currentPlan.code === 'free' ? (
+                                            <>
+                                                <div className="billing-period-grid">
+                                                    <span>Thời hạn gói</span>
+                                                    <strong>Vô thời hạn</strong>
+                                                </div>
+                                                <div className="billing-period-grid">
+                                                    <span>Kỳ cấp AI Credits</span>
+                                                    <span>Làm mới vào: <strong>{shortDate(aiCredits.periodEnd)}</strong></span>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className="billing-period-grid">
+                                                    <span>Chu kỳ gói</span>
+                                                    <span>Từ: <strong>{shortDate(currentPlan.startedAt)}</strong></span>
+                                                    <span>Đến: <strong>{shortDate(currentPlan.expiresAt)}</strong></span>
+                                                </div>
+                                                <div className="billing-period-grid">
+                                                    <span>Kỳ credits</span>
+                                                    <span>Từ: <strong>{shortDate(aiCredits.periodStart)}</strong></span>
+                                                    <span>Đến: <strong>{shortDate(aiCredits.periodEnd)}</strong></span>
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
 
                                     <div className="billing-overview-actions">
-                                        <button type="button" className="billing-btn-primary" onClick={() => setActiveBillingTab('plans')}>
-                                            <RefreshCw size={14} />
-                                            Gia hạn gói
-                                        </button>
-                                        <button type="button" className="billing-btn-outline" onClick={() => setActiveBillingTab('plans')}>
-                                            Đổi gói khác
-                                        </button>
+                                        {currentPlan.code === 'free' ? (
+                                            <button type="button" className="billing-btn-primary" onClick={() => setActiveBillingTab('plans')}>
+                                                <Zap size={14} />
+                                                Nâng cấp gói ngay
+                                            </button>
+                                        ) : (
+                                            <>
+                                                <button type="button" className="billing-btn-primary" onClick={() => setActiveBillingTab('plans')}>
+                                                    <RefreshCw size={14} />
+                                                    Gia hạn gói
+                                                </button>
+                                                <button type="button" className="billing-btn-outline" onClick={() => setActiveBillingTab('plans')}>
+                                                    Đổi gói khác
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </section>
 
@@ -223,7 +275,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                             onClick={() => onUpgrade(plan.code)}
                                         >
                                             {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : isFree ? <Zap size={16} /> : plan.code === 'organization' ? <Building2 size={16} /> : <CreditCard size={16} />}
-                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói cơ bản' : upgrading ? 'Đang tạo thanh toán...' : plan.code === 'organization' ? 'Liên hệ tư vấn' : 'Nâng cấp ngay'}
+                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói cơ bản' : upgrading ? 'Đang tạo thanh toán...' : 'Nâng cấp ngay'}
                                             {!isCurrent && !isFree && !upgrading && <ArrowRight size={15} className="billing-btn-arrow" />}
                                         </button>
                                     </article>
@@ -257,7 +309,22 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                                 </td>
                                                 <td>{payment.planName}</td>
                                                 <td className="billing-table__money">{formatVnd(payment.amount)}</td>
-                                                <td><BillingStatusBadge status={payment.status} /></td>
+                                                <td>
+                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                        <BillingStatusBadge status={payment.status} />
+                                                        {payment.status === 'pending' && (
+                                                            <button
+                                                                type="button"
+                                                                className="billing-copy-btn"
+                                                                title="Kiểm tra trạng thái từ ZaloPay"
+                                                                disabled={checkingOrderId === payment.orderId}
+                                                                onClick={() => handleCheckPayment(payment.orderId)}
+                                                            >
+                                                                <RefreshCw size={12} className={checkingOrderId === payment.orderId ? 'teacher-spin' : ''} />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
                                                 <td>{formatBillingDate(payment.createdAt)}</td>
                                                 <td>{formatBillingDate(payment.paidAt)}</td>
                                             </tr>

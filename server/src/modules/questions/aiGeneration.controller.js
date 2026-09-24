@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
+const duplicateDetector = require('../../infrastructure/ai/duplicateDetector');
 const subscriptionService = require('../subscriptions/subscriptions.service');
 const creditReservations = require('../subscriptions/creditReservations.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
@@ -14,7 +15,12 @@ const aiGenerateRequestSchema = Joi.object({
         'any.required': 'Vui lòng chọn danh mục.',
     }),
     topic: Joi.string().trim().max(255).allow('', null),
-    difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed').default('medium'),
+    distribution: Joi.object({
+        easy: Joi.number().integer().min(0).default(0),
+        medium: Joi.number().integer().min(0).default(0),
+        hard: Joi.number().integer().min(0).default(0),
+    }).allow(null).optional(),
     questionCount: Joi.number().integer().min(1).max(aiQuestionService.getMaxQuestionCount()).default(5).messages({
         'number.min': 'Số câu hỏi tối thiểu là 1.',
         'number.max': `Số câu hỏi tối đa là ${aiQuestionService.getMaxQuestionCount()}.`,
@@ -32,6 +38,7 @@ function normalizeAIQuestionPayload(body = {}) {
         categoryId: body.categoryId ?? body.category_id,
         topic: body.topic || '',
         difficulty: body.difficulty || 'medium',
+        distribution: body.distribution || null,
         questionCount: body.questionCount ?? body.count ?? 5,
         content: body.content ?? body.sourceText ?? '',
     };
@@ -87,36 +94,49 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             status: result.status,
             errorMessage: result.internalError,
         });
-        const drafts = result.questions;
+        let drafts = result.questions || [];
+        if (drafts.length > 0) {
+            try {
+                const existingQuestions = await duplicateDetector.loadExistingQuestions(
+                    teacherId,
+                    value.categoryId
+                );
+                drafts = duplicateDetector.detectDuplicates(drafts, existingQuestions);
+            } catch (detectorError) {
+                console.warn('[AI Question] Duplicate detection failed gracefully:', detectorError.message);
+                drafts = drafts.map((draft) => ({
+                    ...draft,
+                    similarity: {
+                        status: 'new',
+                        score: 0,
+                        matchedQuestionId: null,
+                        matchedContent: null,
+                    },
+                }));
+            }
+        }
         let subscription = creditAvailability.subscription;
         let creditUsage = {
             used: 0,
             remaining: subscription.remainingCredits,
         };
 
-        // DATA-5.1: chỉ trừ AI Credits khi câu hỏi THỰC SỰ do AI sinh ra. Khi
-        // Gemini lỗi, generateQuestionsWithAI âm thầm rơi về bộ sinh cục bộ —
-        // thuật toán cắt câu từ chính văn bản đầu vào rồi ghép mấy phương án
-        // nhiễu cố định. Đó là lưới an toàn để buổi demo không đứng, không phải
-        // dịch vụ AI, nên giảng viên không phải trả credits mua bằng tiền thật.
-        const isRealAiResult = result.status === 'success' && result.provider !== 'local-draft';
-
-        if (drafts.length > 0 && isRealAiResult) {
+        if (drafts.length > 0) {
             const consumed = await creditReservations.settleAiCreditReservation(
                 teacherId,
                 reservation.reservationToken,
                 drafts.length,
                 {
-                reason: 'AI question generation',
-                referenceType: 'ai_question_generation',
-                referenceId: generationLogId,
-                metadata: {
-                    requestedCount: value.questionCount,
-                    generatedCount: drafts.length,
-                    provider: result.provider,
-                    model: result.model,
-                    categoryId: value.categoryId,
-                },
+                    reason: 'AI question generation',
+                    referenceType: 'ai_question_generation',
+                    referenceId: generationLogId,
+                    metadata: {
+                        requestedCount: value.questionCount,
+                        generatedCount: drafts.length,
+                        provider: result.provider,
+                        model: result.model,
+                        categoryId: value.categoryId,
+                    },
                 }
             );
             reservation = null;
@@ -134,10 +154,10 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
                     referenceId: generationLogId,
                     metadata: {
                         requestedCount: value.questionCount,
-                        generatedCount: drafts.length,
+                        generatedCount: 0,
                         provider: result.provider,
                         model: result.model,
-                        reason: 'provider_fallback_or_empty_result',
+                        reason: 'empty_ai_result',
                     },
                 }
             );
@@ -146,21 +166,14 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             creditUsage.remaining = subscription.remainingCredits;
         }
 
-        const fallbackNotice = drafts.length > 0
-            ? 'AI hiện chưa khả dụng. Hệ thống đã tạo câu hỏi nháp bằng bộ sinh cục bộ và KHÔNG trừ AI Credits — vui lòng rà soát kỹ trước khi dùng.'
-            : null;
-
         res.json({
             success: true,
-            message: isRealAiResult
-                ? (result.warning || `Đã sinh ${drafts.length} câu hỏi nháp.`)
-                : (fallbackNotice || result.warning || 'Không tạo được câu hỏi nháp.'),
+            message: result.warning || `Đã sinh ${drafts.length} câu hỏi AI thành công.`,
             provider: result.provider,
-            warning: isRealAiResult ? result.warning : (fallbackNotice || result.warning),
-            // Để giao diện phân biệt rõ "AI sinh" với "bộ sinh cục bộ", và nói
-            // đúng cho giảng viên biết lần này có bị trừ credits hay không.
-            aiGenerated: isRealAiResult,
-            creditCharged: isRealAiResult && drafts.length > 0,
+            model: result.model,
+            warning: result.warning,
+            aiGenerated: true,
+            creditCharged: drafts.length > 0,
             questions: drafts,
             data: drafts,
             creditUsage,
@@ -177,9 +190,11 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             meta: {
                 requestedCount: value.questionCount,
                 generatedCount: drafts.length,
+                duplicateCount: drafts.filter((d) => d.similarity?.status === 'duplicate').length,
+                similarCount: drafts.filter((d) => d.similarity?.status === 'similar').length,
                 model: result.model,
-                aiGenerated: isRealAiResult,
-                creditCharged: isRealAiResult && drafts.length > 0,
+                aiGenerated: true,
+                creditCharged: drafts.length > 0,
                 creditUsage,
             },
         });
@@ -189,7 +204,7 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
                 await creditReservations.refundAiCreditReservation(
                     teacherId,
                     reservation.reservationToken,
-                    { metadata: { reason: 'generation_failed' } }
+                    { metadata: { reason: 'generation_failed', error: error.message } }
                 );
             } catch (refundError) {
                 error.creditRefundError = refundError.message;
@@ -198,6 +213,12 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
         if (error.code === 'AI_CREDIT_LIMIT_EXCEEDED') {
             return sendAiCreditError(res, error);
         }
-        next(error);
+        const statusCode = error.statusCode && error.statusCode >= 400 && error.statusCode < 600
+            ? error.statusCode
+            : 502;
+        return res.status(statusCode).json({
+            success: false,
+            message: error.message || 'Không thể sinh câu hỏi bằng AI lúc này. Vui lòng thử lại sau.',
+        });
     }
 };

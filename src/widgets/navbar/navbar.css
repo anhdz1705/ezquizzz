@@ -169,6 +169,23 @@
                     pointer-events: none;
                     color: #ffffff;
                 }
+                .nav-user-chip-org-badge {
+                    position: absolute;
+                    top: -8px;
+                    right: 4px;
+                    z-index: 3;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 18px;
+                    height: 18px;
+                    border: 1.5px solid #ffffff;
+                    border-radius: 50%;
+                    background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+                    box-shadow: 0 4px 10px rgba(13, 148, 136, 0.35);
+                    pointer-events: none;
+                    color: #ffffff;
+                }
                 .nav-avatar-shell {
                     position: relative;
                     display: inline-flex;
@@ -201,6 +218,33 @@
                     border: 1.5px solid #ffffff;
                     z-index: 1;
                 }
+                .nav-avatar-shell--org {
+                    position: relative;
+                }
+                .nav-avatar-shell--org::before {
+                    content: '';
+                    position: absolute;
+                    inset: -2px;
+                    border-radius: 50%;
+                    background: conic-gradient(from 0deg, #059669, #0d9488, #06b6d4, #3b82f6, #10b981, #059669);
+                    animation: tprofileProRotate 4s linear infinite;
+                    z-index: 0;
+                }
+                .nav-avatar-shell--org::after {
+                    content: '';
+                    position: absolute;
+                    inset: -2px;
+                    border-radius: 50%;
+                    background: conic-gradient(from 0deg, #059669, #0d9488, #06b6d4, #3b82f6, #10b981, #059669);
+                    animation: tprofileProRotate 4s linear infinite;
+                    z-index: 0;
+                    filter: blur(3px);
+                    opacity: 0.65;
+                }
+                .nav-avatar-shell--org .nav-avatar {
+                    border: 1.5px solid #ffffff;
+                    z-index: 1;
+                }
                 .nav-avatar {
                     position: relative;
                     isolation: isolate;
@@ -226,6 +270,28 @@
                     color: #ffffff;
                 }
                 .nav-avatar-pro-badge--mobile {
+                    right: -3px;
+                    bottom: -3px;
+                    width: 16px;
+                    height: 16px;
+                }
+                .nav-avatar-org-badge {
+                    position: absolute;
+                    right: -2px;
+                    bottom: -2px;
+                    z-index: 2;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 14px;
+                    height: 14px;
+                    border: 1.5px solid #ffffff;
+                    border-radius: 50%;
+                    background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+                    box-shadow: 0 2px 6px rgba(13, 148, 136, 0.3);
+                    color: #ffffff;
+                }
+                .nav-avatar-org-badge--mobile {
                     right: -3px;
                     bottom: -3px;
                     width: 16px;
@@ -632,7 +698,9 @@
                 }
                 @media (prefers-reduced-motion: reduce) {
                     .nav-avatar-shell--pro::before,
-                    .nav-avatar-shell--pro::after {
+                    .nav-avatar-shell--pro::after,
+                    .nav-avatar-shell--org::before,
+                    .nav-avatar-shell--org::after {
                         animation: none;
                     }
                 }

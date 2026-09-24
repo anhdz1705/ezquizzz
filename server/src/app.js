@@ -46,7 +46,7 @@ function createApp({
         credentials: true,
     }));
     app.use(createRequestContext({ logger }));
-    app.use(express.json());
+    app.use(express.json({ limit: '2mb' }));
     app.use(AVATAR_PUBLIC_PREFIX, express.static(AVATAR_DIR));
     app.use('/api', globalApiLimiter);
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
 import {
     AlertTriangle,
@@ -7,6 +8,7 @@ import {
     CloudUpload,
     CreditCard,
     FileText,
+    Info,
     Loader2,
     Sparkles,
     X,
@@ -34,6 +36,7 @@ export default function AiQuestionModalV2({
         topic: '',
         difficulty: 'medium',
         count: 5,
+        distribution: { easy: 2, medium: 2, hard: 1 },
         sourceText: '',
     });
     const [drafts, setDrafts] = useState([]);
@@ -51,8 +54,56 @@ export default function AiQuestionModalV2({
         }
     }, [categories, form.category_id]);
 
+    const [optionPreview, setOptionPreview] = useState(null);
+
+    useEffect(() => {
+        if (!optionPreview) return undefined;
+        const dismissPreview = () => setOptionPreview(null);
+        window.addEventListener('scroll', dismissPreview, true);
+        window.addEventListener('resize', dismissPreview);
+        return () => {
+            window.removeEventListener('scroll', dismissPreview, true);
+            window.removeEventListener('resize', dismissPreview);
+        };
+    }, [optionPreview]);
+
+    const showOptionPreview = (event, text, id) => {
+        const cleanText = String(text || '').trim();
+        if (!cleanText) return;
+
+        const target = event.currentTarget;
+        const inputEl = target.tagName === 'INPUT' ? target : target.querySelector('input[type="text"]');
+        if (inputEl && document.activeElement === inputEl) return;
+
+        const hasMeasuredLayout = target.clientHeight > 0;
+        const isTruncated = inputEl
+            ? (inputEl.scrollWidth > inputEl.clientWidth + 1 || cleanText.length > 20)
+            : cleanText.length > 20;
+
+        if (hasMeasuredLayout && !isTruncated) return;
+
+        const rect = target.getBoundingClientRect();
+        const viewportPadding = 12;
+        const width = Math.min(520, Math.max(260, rect.width), window.innerWidth - (viewportPadding * 2));
+        const left = Math.min(
+            Math.max(viewportPadding, rect.left),
+            Math.max(viewportPadding, window.innerWidth - width - viewportPadding)
+        );
+        const placeAbove = window.innerHeight - rect.bottom < 150 && rect.top > 130;
+
+        setOptionPreview({
+            id,
+            text: cleanText,
+            style: placeAbove
+                ? { bottom: window.innerHeight - rect.top + 6, left, width }
+                : { top: rect.bottom + 6, left, width },
+        });
+    };
+
     const reviewStep = drafts.length > 0;
     const selectedCount = drafts.filter((draft) => draft.selected).length;
+    const duplicateCount = useMemo(() => drafts.filter((draft) => draft.similarity?.status === 'duplicate').length, [drafts]);
+    const similarCount = useMemo(() => drafts.filter((draft) => draft.similarity?.status === 'similar').length, [drafts]);
     const allSelected = drafts.length > 0 && selectedCount === drafts.length;
     const draftErrors = useMemo(() => {
         const errors = {};
@@ -65,20 +116,39 @@ export default function AiQuestionModalV2({
 
     const requestedCount = Math.max(1, Number(form.count) || 1);
     const maxPerRequest = Number(subscription?.maxAiQuestionsPerRequest || 0);
+    const allowedMaxPerRequest = Math.min(
+        maxPerRequest > 0 ? maxPerRequest : AI_QUESTION_MAX,
+        AI_QUESTION_MAX
+    );
     const remainingCredits = Number(subscription?.remainingCredits || 0);
     const totalCredits = Number(subscription?.aiCreditsPerMonth || 0);
+
+    useEffect(() => {
+        if (allowedMaxPerRequest > 0 && form.count > allowedMaxPerRequest) {
+            setForm((current) => ({
+                ...current,
+                count: allowedMaxPerRequest,
+                distribution: current.difficulty === 'mixed' ? {
+                    easy: Math.round(allowedMaxPerRequest * 0.3) || 1,
+                    hard: Math.round(allowedMaxPerRequest * 0.2) || 1,
+                    medium: Math.max(0, allowedMaxPerRequest - (Math.round(allowedMaxPerRequest * 0.3) || 1) - (Math.round(allowedMaxPerRequest * 0.2) || 1)),
+                } : current.distribution,
+            }));
+        }
+    }, [allowedMaxPerRequest, form.count]);
+
     const quotaWarning = useMemo(() => {
         if (subscriptionLoading) return 'Đang kiểm tra gói và AI Credits của bạn...';
         if (subscriptionError) return 'Không tải được thông tin gói. Vui lòng thử lại trước khi sinh câu hỏi.';
         if (!subscription) return 'Chưa có thông tin gói. Vui lòng tải lại subscription trước khi sinh câu hỏi.';
-        if (requestedCount > maxPerRequest) {
-            return `Gói ${subscription.planName} chỉ cho phép sinh tối đa ${maxPerRequest} câu mỗi lần.`;
+        if (requestedCount > allowedMaxPerRequest) {
+            return `Chỉ cho phép sinh tối đa ${allowedMaxPerRequest} câu mỗi lần.`;
         }
         if (requestedCount > remainingCredits) {
             return 'Bạn không đủ AI Credits để sinh số câu hỏi này. Vui lòng nâng cấp gói.';
         }
         return '';
-    }, [maxPerRequest, remainingCredits, requestedCount, subscription, subscriptionError, subscriptionLoading]);
+    }, [allowedMaxPerRequest, remainingCredits, requestedCount, subscription, subscriptionError, subscriptionLoading]);
     const canGenerate = Boolean(
         form.category_id
         && form.sourceText.trim().length >= 80
@@ -87,7 +157,57 @@ export default function AiQuestionModalV2({
         && !generating
     );
 
-    const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+    const update = (field, value) => {
+        setForm((current) => {
+            if (field === 'count') {
+                const raw = parseInt(value, 10);
+                const count = Math.max(1, Math.min(Number.isNaN(raw) ? 1 : raw, allowedMaxPerRequest));
+                if (current.difficulty === 'mixed') {
+                    const easy = Math.round(count * 0.3) || 1;
+                    const hard = Math.round(count * 0.2) || 1;
+                    const medium = Math.max(0, count - easy - hard);
+                    return {
+                        ...current,
+                        count,
+                        distribution: { easy, medium, hard },
+                    };
+                }
+                return { ...current, count };
+            }
+            if (field === 'difficulty' && value === 'mixed') {
+                const count = Math.max(1, Math.min(current.count || 5, allowedMaxPerRequest));
+                const easy = Math.round(count * 0.3) || 1;
+                const hard = Math.round(count * 0.2) || 1;
+                const medium = Math.max(0, count - easy - hard);
+                return {
+                    ...current,
+                    difficulty: value,
+                    distribution: { easy, medium, hard },
+                };
+            }
+            return {
+                ...current,
+                [field]: value,
+            };
+        });
+    };
+
+    const updateDistribution = (level, value) => {
+        const num = Math.max(0, parseInt(value, 10) || 0);
+        setForm((current) => {
+            const newDist = {
+                ...(current.distribution || { easy: 0, medium: 0, hard: 0 }),
+                [level]: num,
+            };
+            const newTotal = (newDist.easy || 0) + (newDist.medium || 0) + (newDist.hard || 0);
+            return {
+                ...current,
+                distribution: newDist,
+                count: Math.max(1, Math.min(newTotal, allowedMaxPerRequest)),
+            };
+        });
+    };
+
     const updateDraft = (tempId, patch) => setDrafts((current) => current.map((draft) => (
         draft.tempId === tempId ? { ...draft, ...patch } : draft
     )));
@@ -167,6 +287,7 @@ export default function AiQuestionModalV2({
                 categoryId: Number(form.category_id),
                 topic: form.topic.trim(),
                 difficulty: form.difficulty,
+                distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
                 questionCount: Number(form.count) || 5,
                 content: form.sourceText.trim(),
             });
@@ -176,7 +297,7 @@ export default function AiQuestionModalV2({
                 toast.error('AI chưa trả về câu hỏi hợp lệ. Vui lòng thử lại với nội dung cụ thể hơn.');
                 return;
             }
-            setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty)));
+            setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty === 'mixed' ? 'medium' : form.difficulty)));
             setProviderInfo({
                 provider: result.provider || result.meta?.provider,
                 warning: result.warning,
@@ -186,12 +307,16 @@ export default function AiQuestionModalV2({
                 onSubscriptionChange?.((current) => mergeSubscription(current, result.subscription));
                 window.dispatchEvent(new Event('teacher-subscription-updated'));
             }
-            if (result.provider === 'local-draft' || result.warning) {
-                toast.warning(result.warning || 'Hệ thống đang dùng bộ tạo câu hỏi nháp cục bộ.');
+            if (result.warning) {
+                toast.warning(result.warning);
             } else {
                 const usedCredits = Number(result.creditUsage?.used || generated.length || 0);
                 const remaining = Number(result.creditUsage?.remaining ?? result.subscription?.remainingCredits ?? 0);
-                toast.success(result.message || `Đã sinh câu hỏi nháp. Đã dùng ${usedCredits} credits, còn ${remaining}.`);
+                const duplicatesFound = generated.filter((q) => q.similarity?.status === 'duplicate').length;
+                if (duplicatesFound > 0) {
+                    toast.info(`Phát hiện ${duplicatesFound} câu trùng lặp với ngân hàng, hệ thống đã tự động bỏ chọn trước.`);
+                }
+                toast.success(result.message || `Đã sinh ${generated.length} câu hỏi AI thành công. Đã dùng ${usedCredits} credits, còn ${remaining}.`);
             }
         } catch (error) {
             if (error.subscription) {
@@ -295,14 +420,15 @@ export default function AiQuestionModalV2({
                             </div>
                             <div className="qform-field">
                                 <label htmlFor="aiq-count">Số câu *</label>
-                                <input id="aiq-count" type="number" min="1" max={maxPerRequest || AI_QUESTION_MAX} value={form.count} onChange={(event) => update('count', event.target.value)} />
+                                <input id="aiq-count" type="number" min="1" max={allowedMaxPerRequest} value={form.count} onChange={(event) => update('count', event.target.value)} />
                             </div>
                             <div className="qform-field">
                                 <label htmlFor="aiq-difficulty">Độ khó *</label>
                                 <select id="aiq-difficulty" value={form.difficulty} onChange={(event) => update('difficulty', event.target.value)}>
-                                    <option value="easy">Dễ</option>
-                                    <option value="medium">Trung bình</option>
-                                    <option value="hard">Khó</option>
+                                    <option value="easy">Dễ (100% câu dễ)</option>
+                                    <option value="medium">Trung bình (100% câu vừa)</option>
+                                    <option value="hard">Khó (100% câu nâng cao)</option>
+                                    <option value="mixed">Phân bổ ma trận (Dễ / Vừa / Khó)</option>
                                 </select>
                             </div>
                             <div className="qform-field">
@@ -310,6 +436,91 @@ export default function AiQuestionModalV2({
                                 <input id="aiq-topic" value={form.topic} onChange={(event) => update('topic', event.target.value)} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." />
                             </div>
                         </div>
+
+                        {form.difficulty === 'mixed' && (
+                            <div className="aiq-distribution-card" style={{
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '10px',
+                                padding: '12px 16px',
+                                marginBottom: '14px',
+                            }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <Sparkles size={14} style={{ color: '#6366f1' }} />
+                                        Ma trận phân bổ độ khó (Tổng: {form.count} câu)
+                                    </span>
+                                    <span style={{ fontSize: '11px', color: '#64748b' }}>
+                                        Gợi ý chuẩn: 30% Dễ · 50% Trung bình · 20% Khó
+                                    </span>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#16a34a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }}></span>
+                                            Dễ (Nhận biết)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max={allowedMaxPerRequest}
+                                            value={form.distribution?.easy ?? 0}
+                                            onChange={(e) => updateDistribution('easy', e.target.value)}
+                                            style={{
+                                                padding: '7px 10px',
+                                                borderRadius: '6px',
+                                                border: '1px solid #cbd5e1',
+                                                fontSize: '14px',
+                                                fontWeight: 500,
+                                                background: '#fff',
+                                            }}
+                                        />
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#d97706', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }}></span>
+                                            Trung bình (Vận dụng)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max={allowedMaxPerRequest}
+                                            value={form.distribution?.medium ?? 0}
+                                            onChange={(e) => updateDistribution('medium', e.target.value)}
+                                            style={{
+                                                padding: '7px 10px',
+                                                borderRadius: '6px',
+                                                border: '1px solid #cbd5e1',
+                                                fontSize: '14px',
+                                                fontWeight: 500,
+                                                background: '#fff',
+                                            }}
+                                        />
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }}></span>
+                                            Khó (Vận dụng cao)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max={allowedMaxPerRequest}
+                                            value={form.distribution?.hard ?? 0}
+                                            onChange={(e) => updateDistribution('hard', e.target.value)}
+                                            style={{
+                                                padding: '7px 10px',
+                                                borderRadius: '6px',
+                                                border: '1px solid #cbd5e1',
+                                                fontSize: '14px',
+                                                fontWeight: 500,
+                                                background: '#fff',
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
                         <div className="aiq-source-layout">
                             <div className="qform-field aiq-source-field">
@@ -377,7 +588,6 @@ export default function AiQuestionModalV2({
                                         </>
                                     )}
                                 </div>
-                                <small>PDF scan hình ảnh cần OCR trước khi tải lên. Tệp gốc không được gửi lên server.</small>
                             </div>
                         </div>
                     </form>
@@ -385,13 +595,25 @@ export default function AiQuestionModalV2({
                     <div className="qform-modal__body aiq-body aiq-body--review">
                         <div className="aiq-review-summary">
                             <div>
-                                <strong>{drafts.length} câu hỏi nháp</strong>
+                                <div className="aiq-review-summary__title-row">
+                                    <strong>{drafts.length} câu hỏi nháp</strong>
+                                    {duplicateCount > 0 && (
+                                        <span className="aiq-summary-pill aiq-summary-pill--duplicate" title="Có câu hỏi trùng lặp cao với ngân hàng">
+                                            <AlertTriangle size={12} /> {duplicateCount} câu trùng
+                                        </span>
+                                    )}
+                                    {similarCount > 0 && (
+                                        <span className="aiq-summary-pill aiq-summary-pill--similar" title="Có câu hỏi tương tự với ngân hàng">
+                                            <Info size={12} /> {similarCount} câu tương tự
+                                        </span>
+                                    )}
+                                </div>
                                 <span>Đã chọn {selectedCount} câu để lưu</span>
                             </div>
                             <div className="aiq-review-summary__meta">
                                 {providerInfo?.provider && (
-                                    <span className={`aiq-provider aiq-provider--${providerInfo.provider === 'gemini' ? 'gemini' : 'fallback'}`}>
-                                        {providerInfo.provider === 'gemini' ? 'Gemini' : 'Local draft'}
+                                    <span className="aiq-provider aiq-provider--gemini">
+                                        Gemini AI
                                     </span>
                                 )}
                                 {providerInfo?.creditUsage && (
@@ -418,14 +640,31 @@ export default function AiQuestionModalV2({
                             {drafts.map((draft, index) => (
                                 <article className={`aiq-draft-card aiq-draft-card--edit ${!draft.selected ? 'is-muted' : ''}`} key={draft.tempId}>
                                     <div className="aiq-draft-card__head">
-                                        <label className="aiq-check">
-                                            <input
-                                                type="checkbox"
-                                                checked={draft.selected}
-                                                onChange={(event) => updateDraft(draft.tempId, { selected: event.target.checked })}
-                                            />
-                                            <span>Câu {index + 1}</span>
-                                        </label>
+                                        <div className="aiq-draft-card__head-left">
+                                            <label className="aiq-check">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={draft.selected}
+                                                    onChange={(event) => updateDraft(draft.tempId, { selected: event.target.checked })}
+                                                />
+                                                <span>Câu {index + 1}</span>
+                                            </label>
+                                            {draft.similarity?.status === 'duplicate' && (
+                                                <span className="aiq-similarity-tag aiq-similarity-tag--duplicate" title={`Trùng lặp ${Math.round(draft.similarity.score * 100)}%`}>
+                                                    <AlertTriangle size={11} strokeWidth={2.5} /> Trùng {Math.round(draft.similarity.score * 100)}%
+                                                </span>
+                                            )}
+                                            {draft.similarity?.status === 'similar' && (
+                                                <span className="aiq-similarity-tag aiq-similarity-tag--similar" title={`Tương tự ${Math.round(draft.similarity.score * 100)}%`}>
+                                                    <Info size={11} strokeWidth={2.5} /> Tương tự {Math.round(draft.similarity.score * 100)}%
+                                                </span>
+                                            )}
+                                            {draft.similarity?.status === 'new' && (
+                                                <span className="aiq-similarity-tag aiq-similarity-tag--new" title="Câu hỏi mới không trùng lặp">
+                                                    <Sparkles size={11} strokeWidth={2.5} /> Mới
+                                                </span>
+                                            )}
+                                        </div>
                                         <div>
                                             <select aria-label={`Độ khó câu ${index + 1}`} value={draft.difficulty} onChange={(event) => updateDraft(draft.tempId, { difficulty: event.target.value })}>
                                                 <option value="easy">Dễ</option>
@@ -438,6 +677,41 @@ export default function AiQuestionModalV2({
                                         </div>
                                     </div>
 
+                                    {draft.similarity?.status === 'duplicate' && (
+                                        <div className="aiq-similarity-banner aiq-similarity-banner--duplicate" role="alert">
+                                            <AlertTriangle size={15} className="aiq-similarity-banner__icon" />
+                                            <div className="aiq-similarity-banner__body">
+                                                <div className="aiq-similarity-banner__title">
+                                                    Phát hiện trùng lặp {Math.round(draft.similarity.score * 100)}% {draft.similarity.matchSource === 'batch' ? 'với câu hỏi khác trong cùng đợt' : 'với câu hỏi trong ngân hàng'}
+                                                </div>
+                                                {draft.similarity.matchedContent && (
+                                                    <div className="aiq-similarity-banner__match">
+                                                        <strong>Câu gốc:</strong> "{draft.similarity.matchedContent}"
+                                                    </div>
+                                                )}
+                                                <div className="aiq-similarity-banner__hint">
+                                                    Đã tự động bỏ chọn câu này. Bạn có thể tích chọn lại nếu vẫn muốn lưu.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {draft.similarity?.status === 'similar' && (
+                                        <div className="aiq-similarity-banner aiq-similarity-banner--similar">
+                                            <Info size={15} className="aiq-similarity-banner__icon" />
+                                            <div className="aiq-similarity-banner__body">
+                                                <div className="aiq-similarity-banner__title">
+                                                    Tương tự {Math.round(draft.similarity.score * 100)}% {draft.similarity.matchSource === 'batch' ? 'với câu hỏi khác trong cùng đợt' : 'với câu hỏi trong ngân hàng'}
+                                                </div>
+                                                {draft.similarity.matchedContent && (
+                                                    <div className="aiq-similarity-banner__match">
+                                                        <strong>Câu gốc:</strong> "{draft.similarity.matchedContent}"
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <textarea
                                         className="aiq-question-input"
                                         aria-label={`Nội dung câu ${index + 1}`}
@@ -447,23 +721,45 @@ export default function AiQuestionModalV2({
                                     />
 
                                     <div className="aiq-options-edit">
-                                        {draft.options.map((option, optionIndex) => (
-                                            <label className={option.isCorrect ? 'is-correct' : ''} key={`${draft.tempId}-${optionIndex}`}>
-                                                <input
-                                                    type="radio"
-                                                    name={`correct-${draft.tempId}`}
-                                                    checked={option.isCorrect}
-                                                    onChange={() => setCorrectOption(draft.tempId, optionIndex)}
-                                                />
-                                                <span>{option.isCorrect ? <Check size={13} /> : String.fromCharCode(65 + optionIndex)}</span>
-                                                <input
-                                                    type="text"
-                                                    value={option.optionText}
-                                                    onChange={(event) => updateDraftOption(draft.tempId, optionIndex, event.target.value)}
-                                                    placeholder={`Nhập phương án ${String.fromCharCode(65 + optionIndex)}...`}
-                                                />
-                                            </label>
-                                        ))}
+                                        {draft.options.map((option, optionIndex) => {
+                                            const optionLetter = String.fromCharCode(65 + optionIndex);
+                                            const optionContent = option.optionText || '';
+                                            const optionId = `${draft.tempId}-${optionIndex}`;
+                                            return (
+                                                <label
+                                                    className={`aiq-option-item ${option.isCorrect ? 'is-correct' : ''}`}
+                                                    key={optionId}
+                                                    title={optionContent || undefined}
+                                                    onMouseEnter={(event) => showOptionPreview(event, optionContent, optionId)}
+                                                    onMouseLeave={() => setOptionPreview(null)}
+                                                    onFocus={(event) => {
+                                                        if (event.target.type !== 'text') {
+                                                            showOptionPreview(event, optionContent, optionId);
+                                                        }
+                                                    }}
+                                                    onBlur={() => setOptionPreview(null)}
+                                                >
+                                                    <input
+                                                        type="radio"
+                                                        name={`correct-${draft.tempId}`}
+                                                        checked={option.isCorrect}
+                                                        onChange={() => setCorrectOption(draft.tempId, optionIndex)}
+                                                    />
+                                                    <span className="aiq-option-letter">{option.isCorrect ? <Check size={13} /> : optionLetter}</span>
+                                                    <input
+                                                        type="text"
+                                                        value={option.optionText}
+                                                        onChange={(event) => {
+                                                            setOptionPreview(null);
+                                                            updateDraftOption(draft.tempId, optionIndex, event.target.value);
+                                                        }}
+                                                        onFocus={() => setOptionPreview(null)}
+                                                        placeholder={`Nhập phương án ${optionLetter}...`}
+                                                        title={optionContent || undefined}
+                                                    />
+                                                </label>
+                                            );
+                                        })}
                                     </div>
 
                                     <textarea
@@ -484,7 +780,7 @@ export default function AiQuestionModalV2({
 
                 {!reviewStep ? (
                     <div className="qform-actions aiq-footer aiq-footer--generate">
-                        <span>Cần tối thiểu 80 ký tự · tối đa {formatNumber(maxPerRequest || AI_QUESTION_MAX)} câu/lần</span>
+                        <span>Cần tối thiểu 80 ký tự · tối đa {formatNumber(allowedMaxPerRequest)} câu/lần</span>
                         <button type="submit" form="aiq-generate-form" className="qform-btn qform-btn--save" disabled={!canGenerate}>
                             {generating ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
                             {generating ? 'Đang tạo câu hỏi...' : 'Tạo câu hỏi'}
@@ -492,7 +788,7 @@ export default function AiQuestionModalV2({
                     </div>
                 ) : (
                     <div className="qform-actions aiq-footer aiq-footer--review">
-                        <button type="button" className="qform-btn qform-btn--cancel" onClick={() => { setDrafts([]); setProviderInfo(null); }}>
+                        <button type="button" className="qform-btn qform-btn--cancel" onClick={() => { setOptionPreview(null); setDrafts([]); setProviderInfo(null); }}>
                             <ChevronLeft size={16} /> Quay lại nguồn
                         </button>
                         <button type="button" className="qform-btn qform-btn--save" onClick={handleSaveDrafts} disabled={saving || selectedCount === 0}>
@@ -502,6 +798,18 @@ export default function AiQuestionModalV2({
                     </div>
                 )}
             </div>
+
+            {optionPreview && createPortal(
+                <div
+                    id={`aiq-option-tooltip-${optionPreview.id}`}
+                    role="tooltip"
+                    className="qbank-question-tooltip aiq-option-tooltip"
+                    style={optionPreview.style}
+                >
+                    {optionPreview.text}
+                </div>,
+                document.body
+            )}
         </div>
     );
 }

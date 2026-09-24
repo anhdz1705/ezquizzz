@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Crown, LogOut, Settings, UserRound } from 'lucide-react';
+import { Building2, Crown, LogOut, Settings, UserRound } from 'lucide-react';
 import { guestLinks, toolLinks } from '../lib/links';
 
 /** Menu mobile ≤1023px (JSX giữ nguyên từ Navbar cũ). */
@@ -8,6 +8,7 @@ export default function MobileMenu({
     avatarUrl,
     accentGradient,
     hasTeacherProBadge,
+    hasTeacherOrgBadge,
     toolsActive,
     profilePath,
     settingsPath,
@@ -20,7 +21,7 @@ export default function MobileMenu({
             {user ? (
                 <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', marginBottom: 8 }}>
-                        <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : ''}`}>
+                        <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : hasTeacherOrgBadge ? 'nav-avatar-shell--org' : ''}`}>
                             <div className="nav-avatar" style={{ width: 36, height: 36, borderRadius: '50%', background: accentGradient, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, overflow: 'hidden' }}>
                                 {avatarUrl ? (
                                     <img src={avatarUrl} alt="Ảnh đại diện" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -29,6 +30,11 @@ export default function MobileMenu({
                             {hasTeacherProBadge && (
                                 <span className="nav-avatar-pro-badge nav-avatar-pro-badge--mobile" title="Teacher Pro" aria-label="Teacher Pro">
                                     <Crown size={8} strokeWidth={3} fill="#ffffff" color="#ffffff" />
+                                </span>
+                            )}
+                            {hasTeacherOrgBadge && (
+                                <span className="nav-avatar-org-badge nav-avatar-org-badge--mobile" title="Tài khoản Tổ chức (Organization)" aria-label="Organization">
+                                    <Building2 size={8} strokeWidth={2.5} color="#ffffff" />
                                 </span>
                             )}
                         </div>

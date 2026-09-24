@@ -1,4 +1,4 @@
-export const AI_CONTENT_LIMIT = 50000;
+export const AI_CONTENT_LIMIT = 250000;
 export const AI_QUESTION_MAX = 10;
 
 export function cleanAIText(value = '') {
@@ -14,12 +14,28 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
     const firstCorrect = sourceOptions.findIndex((option) => Boolean(option.isCorrect ?? option.is_correct ?? option.correct));
     const correctIndex = firstCorrect >= 0 ? firstCorrect : 0;
 
+    const safeFallback = ['easy', 'medium', 'hard'].includes(fallbackDifficulty) ? fallbackDifficulty : 'medium';
+    const safeDifficulty = ['easy', 'medium', 'hard'].includes(question.difficulty) ? question.difficulty : safeFallback;
+
+    const similarity = question.similarity ? {
+        status: question.similarity.status || 'new',
+        score: typeof question.similarity.score === 'number' ? question.similarity.score : 0,
+        matchedQuestionId: question.similarity.matchedQuestionId ?? null,
+        matchedContent: question.similarity.matchedContent ?? null,
+        matchSource: question.similarity.matchSource ?? null,
+    } : null;
+
+    // Câu hỏi trùng lặp cao (status === 'duplicate') mặc định bỏ chọn để tránh trùng trong ngân hàng
+    const isDuplicate = similarity?.status === 'duplicate';
+    const defaultSelected = isDuplicate ? false : (question.selected ?? true);
+
     return {
         tempId: question.tempId || `ai-${Date.now()}-${index}`,
-        selected: true,
+        selected: defaultSelected,
         questionText: question.questionText || question.content || '',
-        difficulty: ['easy', 'medium', 'hard'].includes(question.difficulty) ? question.difficulty : fallbackDifficulty,
+        difficulty: safeDifficulty,
         explanation: question.explanation || '',
+        similarity,
         options: sourceOptions.map((option, optionIndex) => ({
             optionText: option.optionText || option.option_text || option.text || '',
             isCorrect: optionIndex === correctIndex,

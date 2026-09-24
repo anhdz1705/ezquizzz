@@ -64,6 +64,12 @@ test('AI modal tách rõ bước tạo nguồn và bước review trước khi l
 
     expect(await screen.findByText('1 câu hỏi nháp')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lưu 1 câu đã chọn' })).toBeInTheDocument();
+    expect(screen.getAllByTitle('HyperText Transfer Protocol').length).toBeGreaterThanOrEqual(1);
+
+    const optionItem = screen.getAllByTitle('HyperText Transfer Protocol')[0].closest('.aiq-option-item');
+    await user.hover(optionItem);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('HyperText Transfer Protocol');
+
     expect(screen.queryByRole('button', { name: 'Tạo câu hỏi' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Quay lại nguồn/ })).toBeInTheDocument();
 });
@@ -136,3 +142,268 @@ test('trích xuất tài liệu TXT chuẩn hóa nội dung và chặn định d
     await expect(extractTextFromDocument(file)).resolves.toBe('Dòng một\n\nDòng hai');
     expect(validateDocumentFile({ name: 'legacy.doc', size: 100 })).toContain('TXT, PDF');
 });
+
+test('AI modal hiển thị nhãn trùng lặp, cảnh báo tương tự và tự động bỏ chọn câu duplicate', async () => {
+    seedAuth('teacher');
+    const user = userEvent.setup();
+    renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            subscription={{
+                planName: 'Teacher Pro',
+                planCode: 'teacher_pro',
+                remainingCredits: 300,
+                aiCreditsPerMonth: 300,
+                maxAiQuestionsPerRequest: 10,
+            }}
+            subscriptionLoading={false}
+            subscriptionError=""
+            onOpenBilling={() => {}}
+            onSubscriptionChange={() => {}}
+            onRefreshSubscription={() => {}}
+            onClose={() => {}}
+            onSaved={() => {}}
+        />,
+        {
+            routes: [{
+                url: '/api/teacher/ai/generate-questions',
+                method: 'POST',
+                body: {
+                    provider: 'gemini',
+                    creditUsage: { used: 2, remaining: 298 },
+                    questions: [
+                        {
+                            tempId: 'ai-q1',
+                            questionText: 'Khóa chính trong SQL là gì?',
+                            difficulty: 'medium',
+                            explanation: 'Xác định duy nhất bản ghi.',
+                            options: [
+                                { optionText: 'Định danh duy nhất mỗi hàng', isCorrect: true },
+                                { optionText: 'Khóa ngoại tham chiếu', isCorrect: false },
+                                { optionText: 'Chỉ mục không trùng', isCorrect: false },
+                                { optionText: 'Một thuộc tính bất kỳ', isCorrect: false },
+                            ],
+                            similarity: {
+                                status: 'duplicate',
+                                score: 0.95,
+                                matchedQuestionId: 42,
+                                matchedContent: 'Khóa chính trong cơ sở dữ liệu dùng để làm gì?',
+                            },
+                        },
+                        {
+                            tempId: 'ai-q2',
+                            questionText: 'Chỉ mục INDEX tăng tốc độ truy vấn như thế nào?',
+                            difficulty: 'easy',
+                            explanation: 'Tạo cấu trúc B-Tree.',
+                            options: [
+                                { optionText: 'Tối ưu tìm kiếm qua cây chỉ mục', isCorrect: true },
+                                { optionText: 'Nén toàn bộ bảng dữ liệu', isCorrect: false },
+                                { optionText: 'Xóa bớt dữ liệu thừa', isCorrect: false },
+                                { optionText: 'Tạo bản sao tạm thời', isCorrect: false },
+                            ],
+                            similarity: {
+                                status: 'new',
+                                score: 0.15,
+                                matchedQuestionId: null,
+                                matchedContent: null,
+                            },
+                        },
+                    ],
+                },
+            }],
+        }
+    );
+
+    await user.type(screen.getByLabelText('Nội dung tài liệu / bài giảng *'), 'Nội dung bài học về cơ sở dữ liệu quan hệ, bảng dữ liệu, khóa chính và chỉ mục INDEX nhằm tối ưu truy vấn.');
+    await user.click(screen.getByRole('button', { name: 'Tạo câu hỏi' }));
+
+    // Review summary hiển thị 2 câu nháp, 1 câu trùng, và chỉ chọn 1 câu (vì câu duplicate tự động bỏ chọn)
+    expect(await screen.findByText('2 câu hỏi nháp')).toBeInTheDocument();
+    expect(screen.getByText('Đã chọn 1 câu để lưu')).toBeInTheDocument();
+    expect(screen.getByText(/1 câu trùng/)).toBeInTheDocument();
+
+    // Câu 1 có nhãn Trùng 95% và banner cảnh báo
+    expect(screen.getByText(/Trùng 95%/)).toBeInTheDocument();
+    expect(screen.getByText(/Phát hiện trùng lặp 95%/)).toBeInTheDocument();
+    expect(screen.getByText(/"Khóa chính trong cơ sở dữ liệu dùng để làm gì\?"/)).toBeInTheDocument();
+
+    // Câu 2 có nhãn Mới
+    expect(screen.getByText('Mới')).toBeInTheDocument();
+});
+
+test('AI modal giới hạn trần 10 câu/lần ngay cả khi gói đăng ký cho phép nhiều hơn (gói Organization 50 câu/lần)', async () => {
+    seedAuth('teacher');
+    const user = userEvent.setup();
+    renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            subscription={{
+                planName: 'Organization',
+                planCode: 'organization',
+                remainingCredits: 2000,
+                aiCreditsPerMonth: 2000,
+                maxAiQuestionsPerRequest: 50,
+            }}
+            subscriptionLoading={false}
+            subscriptionError=""
+            onOpenBilling={() => {}}
+            onSubscriptionChange={() => {}}
+            onRefreshSubscription={() => {}}
+            onClose={() => {}}
+            onSaved={() => {}}
+        />
+    );
+
+    // Chân trang và input số câu phải hiển thị tối đa 10 câu/lần thay vì 50
+    expect(screen.getByText(/tối đa 10 câu\/lần/)).toBeInTheDocument();
+    const countInput = screen.getByLabelText('Số câu *');
+    expect(countInput).toHaveAttribute('max', '10');
+
+    // Thử nhập 25 câu -> tự động chặn/clamp về 10
+    await user.clear(countInput);
+    await user.type(countInput, '25');
+    expect(countInput).toHaveValue(10);
+});
+
+test('Giai đoạn 4: flow hoàn chỉnh upload file tài liệu → sinh AI → phân loại similarity → tự động bỏ chọn duplicate → lưu câu đã chọn vào ngân hàng', async () => {
+    seedAuth('teacher');
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    let bulkSavedPayload = null;
+
+    renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            subscription={{
+                planName: 'Teacher Pro',
+                planCode: 'teacher_pro',
+                remainingCredits: 300,
+                aiCreditsPerMonth: 300,
+                maxAiQuestionsPerRequest: 10,
+            }}
+            subscriptionLoading={false}
+            subscriptionError=""
+            onOpenBilling={() => {}}
+            onSubscriptionChange={() => {}}
+            onRefreshSubscription={() => {}}
+            onClose={() => {}}
+            onSaved={onSaved}
+        />,
+        {
+            routes: [
+                {
+                    url: '/api/teacher/ai/generate-questions',
+                    method: 'POST',
+                    body: {
+                        provider: 'gemini',
+                        creditUsage: { used: 3, remaining: 297 },
+                        questions: [
+                            {
+                                tempId: 'flow-q1',
+                                questionText: 'Đặc trưng cơ bản của hệ quản trị cơ sở dữ liệu là gì?',
+                                difficulty: 'medium',
+                                explanation: 'Quản lý tập trung và đảm bảo tính nhất quán dữ liệu.',
+                                options: [
+                                    { optionText: 'Đảm bảo tính toàn vẹn và bảo mật dữ liệu', isCorrect: true },
+                                    { optionText: 'Lưu trữ dữ liệu dạng văn bản đơn giản', isCorrect: false },
+                                    { optionText: 'Chỉ cho phép một người dùng tại một thời điểm', isCorrect: false },
+                                    { optionText: 'Không hỗ trợ giao dịch đồng thời', isCorrect: false },
+                                ],
+                                similarity: {
+                                    status: 'duplicate',
+                                    score: 0.92,
+                                    matchedQuestionId: 101,
+                                    matchedContent: 'Hệ quản trị cơ sở dữ liệu có những đặc trưng cơ bản nào?',
+                                    matchSource: 'bank',
+                                },
+                            },
+                            {
+                                tempId: 'flow-q2',
+                                questionText: 'Ngôn ngữ DDL trong SQL bao gồm các lệnh nào?',
+                                difficulty: 'easy',
+                                explanation: 'DDL gồm CREATE, ALTER, DROP.',
+                                options: [
+                                    { optionText: 'CREATE, ALTER, DROP', isCorrect: true },
+                                    { optionText: 'SELECT, INSERT, UPDATE', isCorrect: false },
+                                    { optionText: 'GRANT, REVOKE', isCorrect: false },
+                                    { optionText: 'COMMIT, ROLLBACK', isCorrect: false },
+                                ],
+                                similarity: {
+                                    status: 'similar',
+                                    score: 0.68,
+                                    matchedQuestionId: 105,
+                                    matchedContent: 'Nhóm lệnh nào thuộc DDL trong SQL?',
+                                    matchSource: 'bank',
+                                },
+                            },
+                            {
+                                tempId: 'flow-q3',
+                                questionText: 'Mô hình E-R dùng để làm gì trong thiết kế CSDL?',
+                                difficulty: 'hard',
+                                explanation: 'Mô hình hóa thực thể và mối quan hệ ở mức quan niệm.',
+                                options: [
+                                    { optionText: 'Mô hình hóa thực thể và mối liên kết ở mức quan niệm', isCorrect: true },
+                                    { optionText: 'Cài đặt cấu trúc lưu trữ vật lý trên đĩa cứng', isCorrect: false },
+                                    { optionText: 'Tạo chỉ mục tự động cho các bảng', isCorrect: false },
+                                    { optionText: 'Phân quyền truy cập người dùng', isCorrect: false },
+                                ],
+                                similarity: {
+                                    status: 'new',
+                                    score: 0.1,
+                                    matchedQuestionId: null,
+                                    matchedContent: null,
+                                    matchSource: null,
+                                },
+                            },
+                        ],
+                    },
+                },
+                {
+                    url: '/api/teacher/questions/bulk-create',
+                    method: 'POST',
+                    body: (url, options) => {
+                        bulkSavedPayload = JSON.parse(options.body || '{}');
+                        return {
+                            success: true,
+                            createdCount: bulkSavedPayload?.questions?.length || 0,
+                            message: `Đã lưu ${bulkSavedPayload?.questions?.length || 0} câu hỏi vào ngân hàng.`,
+                        };
+                    },
+                },
+            ],
+        }
+    );
+
+    // 1. Tải tài liệu qua input file
+    const fileInput = document.querySelector('input[type="file"]');
+    const lessonText = 'Hệ quản trị cơ sở dữ liệu cung cấp môi trường thuận tiện để lưu trữ và truy xuất thông tin. Ngôn ngữ SQL bao gồm DDL và DML. Mô hình thực thể kết hợp ER rất quan trọng.';
+    await user.upload(fileInput, new File([lessonText], 'csdl_bai1.txt', { type: 'text/plain' }));
+    expect(screen.getByText('csdl_bai1.txt')).toBeInTheDocument();
+
+    // 2. Bấm "Tạo câu hỏi"
+    await user.click(screen.getByRole('button', { name: 'Tạo câu hỏi' }));
+
+    // 3. Chuyển sang bước 2 (Kiểm tra)
+    expect(await screen.findByText('3 câu hỏi nháp')).toBeInTheDocument();
+    expect(screen.getByText('1 câu trùng')).toBeInTheDocument();
+    expect(screen.getByText('1 câu tương tự')).toBeInTheDocument();
+
+    // Câu 1 (duplicate) mặc định bỏ chọn -> Chỉ có 2 câu được chọn lưu
+    expect(screen.getByText('Đã chọn 2 câu để lưu')).toBeInTheDocument();
+
+    // Kiểm tra các tag hiển thị
+    expect(screen.getAllByText(/Trùng 92%/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Tương tự 68%/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Mới')).toBeInTheDocument();
+
+    // 4. Bấm "Lưu 2 câu đã chọn"
+    await user.click(screen.getByRole('button', { name: 'Lưu 2 câu đã chọn' }));
+
+    // 5. Xác nhận callback onSaved được gọi và payload gửi đi chỉ gồm 2 câu được chọn (loại bỏ câu duplicate)
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(bulkSavedPayload.questions).toHaveLength(2);
+    expect(bulkSavedPayload.questions[0].questionText).toContain('Ngôn ngữ DDL');
+    expect(bulkSavedPayload.questions[1].questionText).toContain('Mô hình E-R');
+});
+
+

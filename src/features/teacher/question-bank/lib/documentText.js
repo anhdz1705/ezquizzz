@@ -2,7 +2,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 export const DOCUMENT_ACCEPT = '.txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
-export const MAX_PDF_PAGES = 100;
+export const MAX_PDF_PAGES = 500;
 
 function getExtension(fileName = '') {
     return String(fileName).toLowerCase().split('.').pop();

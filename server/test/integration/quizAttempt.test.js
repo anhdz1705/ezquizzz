@@ -1678,7 +1678,7 @@ test('an invalidated attempt still consumes the configured attempt allowance', a
     latestPrimaryStart = null;
     const retry = await startAttempt();
     assert.equal(retry.status, 403, JSON.stringify(retry.body));
-    assert.match(retry.body.message, /dung het 1 luot thi/);
+    assert.match(retry.body.message, /(?:dùng hết|dung het) 1 (?:lượt|luot) thi/i);
 });
 
 test('submit within the ten-second grace period accepts the final payload and marks the reason', async () => {

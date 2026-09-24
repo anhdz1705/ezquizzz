@@ -40,3 +40,22 @@ test('Navbar cho giảng viên tải thông báo và hiển thị pill AI credit
     // Credits được format hiển thị.
     expect((await screen.findAllByText('123')).length).toBeGreaterThan(0);
 });
+
+test('Navbar cho giảng viên gói Organization hiển thị badge ORG và avatar shell org', async () => {
+    seedAuth('teacher');
+    renderWithProviders(<Navbar />, {
+        route: '/teacher/dashboard',
+        routes: [
+            { url: '/api/notifications', body: { data: [], unreadCount: 0 } },
+            {
+                url: '/api/teacher/subscription/me',
+                body: {
+                    success: true,
+                    subscription: { planCode: 'organization', planName: 'Organization', remainingCredits: 1800 },
+                },
+            },
+        ],
+    });
+
+    expect(await screen.findByTitle('Tài khoản Tổ chức (Organization)')).toBeInTheDocument();
+});

@@ -423,6 +423,17 @@
         grid-template-columns: 1fr;
     }
 
+    .aiq-draft-card--edit .aiq-draft-card__head {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .aiq-draft-card--edit .aiq-draft-card__head>div:last-child {
+        width: 100%;
+        justify-content: space-between;
+    }
+
     .aiq-credit-strip button {
         width: 100%;
     }

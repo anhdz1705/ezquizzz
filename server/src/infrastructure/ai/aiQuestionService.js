@@ -72,20 +72,27 @@ function buildQuestionGenerationPrompt(input = {}) {
     const normalized = normalizeInput(input);
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
 
-    return `Bạn là trợ lý tạo câu hỏi trắc nghiệm cho hệ thống học tập EZQuizzz.
+    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizzz.
 
 Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên nội dung bài học được cung cấp.
 
-Yêu cầu:
-- Câu hỏi phải dựa trên nội dung được cung cấp.
-- Không bịa kiến thức ngoài nội dung.
+Yêu cầu về độ bao quát và chất lượng câu hỏi:
+- ĐỘ BAO QUÁT TOÀN DIỆN: Khai thác toàn diện các phần kiến thức quan trọng của tài liệu, phân bổ câu hỏi đồng đều, không dồn vào một đoạn văn duy nhất.
+- ĐA DẠNG HÓA KIẾN THỨC: Mỗi câu hỏi phải tập trung vào một khái niệm, quy luật, nguyên lý hoặc tình huống vận dụng riêng biệt, không sinh câu hỏi tương tự nhau.
+- Câu hỏi phải dựa trên nội dung được cung cấp, tuyệt đối không bịa kiến thức ngoài bài học.
+
+Yêu cầu về văn phong và ngôn ngữ (BẮT BUỘC):
+- VĂN PHONG HỌC THUẬT TỰ NHIÊN, CHUẨN ĐỀ THI: Câu hỏi phải được hành văn trực diện, gãy gọn, trang trọng như đề thi đại học chính thức, KHÔNG mang giọng điệu máy móc của AI.
+- TUYỆT ĐỐI CẤM dùng các cụm từ tham chiếu meta vào tài liệu trong thân câu hỏi và đáp án:
+  + CẤM viết: "Theo tài liệu...", "Theo bài giảng...", "Được nêu trong tài liệu...", "Trong tài liệu này...", "Giáo trình cho biết...", "Theo nội dung bài học...".
+  + CẤM ghép tên tác giả/học giả với tài liệu (Ví dụ TUYỆT ĐỐI CẤM: "Theo Lênin và tài liệu", "Theo Mác và tài liệu"). Nếu hỏi về quan điểm của học giả hay học thuyết, hãy hỏi trực tiếp và tự nhiên: "Theo quan điểm của V.I. Lênin, ...", "Theo chủ nghĩa duy vật biện chứng, ...".
+- LỜI GIẢI THÍCH (explanation): Giải thích súc tích, khách quan bản chất khoa học vì sao đáp án đúng. TUYỆT ĐỐI KHÔNG mở đầu bằng: "Tài liệu nêu rõ...", "Theo tài liệu...", "Giáo trình chỉ ra...", "Đoạn trích cho biết...".
+
+Yêu cầu kỹ thuật:
 - Mỗi câu có đúng 4 lựa chọn.
-- Chỉ có 1 đáp án đúng.
-- Không dùng đáp án "Tất cả các đáp án trên".
-- Không dùng đáp án "Cả A và B".
-- Không tạo câu hỏi quá mơ hồ.
-- Không tạo câu hỏi mẹo quá mức.
-- Mỗi câu có explanation ngắn.
+- Chỉ có 1 đáp án đúng duy nhất.
+- Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
+- Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
 - Chủ đề: ${topic}.
 - Ngôn ngữ: tiếng Việt.
@@ -119,20 +126,27 @@ function buildContextualPrompt(input = {}) {
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
     const context = compactText(input.context || normalized.content);
 
-    return `Bạn là trợ lý tạo câu hỏi trắc nghiệm cho hệ thống học tập EZQuizzz.
+    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizzz.
 
-Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên ngữ cảnh được trích xuất từ tài liệu bài học.
+Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên các phân đoạn kiến thức được trích xuất từ tài liệu bài học.
 
-Yêu cầu:
-- Các đoạn dưới đây là phần được trích xuất và chọn lọc từ tài liệu gốc, tập trung vào chủ đề yêu cầu. Chỉ sinh câu hỏi dựa trên nội dung này.
+Yêu cầu về độ bao quát và chất lượng câu hỏi:
+- ĐỘ BAO QUÁT TOÀN DIỆN (COMPREHENSIVE COVERAGE): Ngữ cảnh trích xuất được phân bổ từ nhiều phân đoạn khác nhau trải dài từ đầu đến cuối tài liệu (được đánh dấu rõ ràng qua từng phân đoạn). Bạn PHẢI rải đều các câu hỏi qua TẤT CẢ các phân đoạn này, TUYỆT ĐỐI KHÔNG tập trung dồn nhiều câu hỏi vào một phân đoạn duy nhất.
+- ĐA DẠNG HÓA KIẾN THỨC: Mỗi câu hỏi phải khai thác một khái niệm, thuật ngữ, quy luật hoặc ứng dụng khác nhau, không sinh các câu hỏi có nội dung tương tự hay lặp ý.
 - Câu hỏi phải dựa trên nội dung được cung cấp, tuyệt đối không bịa kiến thức ngoài ngữ cảnh.
+
+Yêu cầu về văn phong và ngôn ngữ (BẮT BUỘC):
+- VĂN PHONG HỌC THUẬT TỰ NHIÊN, CHUẨN ĐỀ THI: Câu hỏi phải được hành văn trực diện, gãy gọn, trang trọng như đề thi đại học chính thức, KHÔNG mang giọng điệu máy móc của AI.
+- TUYỆT ĐỐI CẤM dùng các cụm từ tham chiếu meta vào tài liệu trong thân câu hỏi và đáp án:
+  + CẤM viết: "Theo tài liệu...", "Theo bài giảng...", "Được nêu trong tài liệu...", "Trong tài liệu này...", "Giáo trình cho biết...", "Theo nội dung bài học...".
+  + CẤM ghép tên tác giả/học giả với tài liệu (Ví dụ TUYỆT ĐỐI CẤM: "Theo Lênin và tài liệu", "Theo Mác và tài liệu"). Nếu hỏi về quan điểm của học giả hay học thuyết, hãy hỏi trực tiếp và tự nhiên: "Theo quan điểm của V.I. Lênin, ...", "Theo chủ nghĩa duy vật biện chứng, ...".
+- LỜI GIẢI THÍCH (explanation): Giải thích súc tích, khách quan bản chất khoa học vì sao đáp án đúng. TUYỆT ĐỐI KHÔNG mở đầu bằng: "Tài liệu nêu rõ...", "Theo tài liệu...", "Giáo trình chỉ ra...", "Đoạn trích cho biết...".
+
+Yêu cầu kỹ thuật:
 - Mỗi câu có đúng 4 lựa chọn.
-- Chỉ có 1 đáp án đúng.
-- Không dùng đáp án "Tất cả các đáp án trên".
-- Không dùng đáp án "Cả A và B".
-- Không tạo câu hỏi quá mơ hồ.
-- Không tạo câu hỏi mẹo quá mức.
-- Mỗi câu có explanation ngắn giải thích vì sao đáp án đúng dựa vào ngữ cảnh.
+- Chỉ có 1 đáp án đúng duy nhất.
+- Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
+- Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
 - Chủ đề: ${topic}.
 - Ngôn ngữ: tiếng Việt.
@@ -302,20 +316,32 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
         throw error;
     }
 
-    // --- PHA 1: RAG-lite (Chunking + TF-IDF Retrieval) ---
+    // --- PHA 1: RAG-lite (Chunking + TF-IDF Retrieval + Distributed Stratified Sampling) ---
     const chunkSize = Number(process.env.AI_CHUNK_SIZE) || 500;
     const overlapSize = Number(process.env.AI_CHUNK_OVERLAP) || 50;
-    const maxContextChunks = Number(process.env.AI_MAX_CONTEXT_CHUNKS) || 3;
-    const maxContextLength = Number(process.env.AI_MAX_CONTEXT_LENGTH) || 6000;
+    const maxContextChunks = Number(process.env.AI_MAX_CONTEXT_CHUNKS) || 8;
+    const maxContextLength = Number(process.env.AI_MAX_CONTEXT_LENGTH) || 24000;
 
     const chunks = chunkDocument(normalized.content, { chunkSize, overlapSize });
     const query = [normalized.topic, normalized.difficulty !== 'mixed' ? normalized.difficulty : ''].filter(Boolean).join(' ');
     const scoredChunks = scoreChunks(chunks, query);
+
+    // Tính diversityOffset để các lần tạo câu hỏi liên tiếp từ cùng tài liệu quét qua các phân đoạn khác nhau
+    const diversityOffset = Number.isInteger(input.diversityOffset)
+        ? input.diversityOffset
+        : Math.floor(Date.now() / 1000) % 100;
+
     const selectedChunks = selectTopChunks(scoredChunks, {
         maxChunks: maxContextChunks,
         maxTotalLength: maxContextLength,
+        diversityOffset,
     });
-    const contextText = selectedChunks.map((c) => c.text).join('\n\n---\n\n') || normalized.content;
+    const contextText = selectedChunks.length > 0
+        ? selectedChunks.map((c, idx) => {
+            const header = c.sectionLabel ? `--- [${c.sectionLabel}] ---` : `--- [Phân đoạn ${idx + 1}/${selectedChunks.length}] ---`;
+            return `${header}\n${c.text}`;
+        }).join('\n\n')
+        : normalized.content;
 
     const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 
@@ -331,6 +357,7 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
             rag: {
                 totalChunks: chunks.length,
                 selectedChunks: selectedChunks.length,
+                diversityOffset,
             },
             questions,
         };

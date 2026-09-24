@@ -117,3 +117,47 @@ test('selectTopChunks khống chế tổng độ dài ngữ cảnh không vượ
     const totalChars = selected.reduce((sum, c) => sum + c.text.length, 0);
     assert.ok(totalChars <= 800, `Total characters should be <= 800, got ${totalChars}`);
 });
+
+test('selectTopChunks phân bổ đều (strided sampling) bao quát từ đầu, giữa đến cuối tài liệu dài khi query rỗng', () => {
+    // Giả lập tài liệu 30 chunks (~50-100 trang) không có từ khóa đặc thù (score đều = 0)
+    const chunks = Array.from({ length: 30 }, (_, i) => ({
+        index: i,
+        text: `Nội dung phần ${i + 1} của tài liệu giáo trình tổng quan`,
+        score: 0,
+    }));
+
+    const selected = selectTopChunks(chunks, { maxChunks: 5, maxTotalLength: 20000, diversityOffset: 0 });
+
+    assert.equal(selected.length, 5);
+    // Phải bao quát từ đầu (chunk 0), giữa (các chunk ~6, 12, 18), và cuối (chunk ~24)
+    assert.equal(selected[0].index, 0);
+    assert.ok(selected[selected.length - 1].index >= 24, 'Last chunk should be near the end of the document');
+
+    // Kiểm tra metadata phân đoạn
+    assert.equal(selected[0].sectionIndex, 1);
+    assert.equal(selected[0].totalSections, 5);
+    assert.ok(selected[0].sectionLabel.includes('Đầu tài liệu'));
+    assert.ok(selected[selected.length - 1].sectionLabel.includes('Cuối tài liệu'));
+});
+
+test('selectTopChunks với diversityOffset khác nhau chọn các chunk khác nhau (chống lặp lại khi sinh nhiều lần)', () => {
+    const chunks = Array.from({ length: 20 }, (_, i) => ({
+        index: i,
+        text: `Đoạn ${i + 1} của bài học`,
+        score: 0,
+    }));
+
+    // Lần 1: diversityOffset = 0
+    const run1 = selectTopChunks(chunks, { maxChunks: 4, diversityOffset: 0 });
+    // Lần 2: diversityOffset = 1
+    const run2 = selectTopChunks(chunks, { maxChunks: 4, diversityOffset: 1 });
+
+    const indices1 = run1.map((c) => c.index);
+    const indices2 = run2.map((c) => c.index);
+
+    // Hai lần tạo không được trùng hoàn toàn các index chunk
+    assert.notDeepEqual(indices1, indices2);
+    // Kiểm tra độ phân kỳ: không chunk nào trùng nhau nếu bước nhảy đủ lớn
+    const overlap = indices1.filter((idx) => indices2.includes(idx));
+    assert.equal(overlap.length, 0, 'Consecutive generations should pick non-overlapping chunks');
+});

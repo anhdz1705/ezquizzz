@@ -15,6 +15,7 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'contracts', 'reportsService.test.js'),
     path.join(SERVER_ROOT, 'test', 'contracts', 'textUtils.test.js'),
     path.join(SERVER_ROOT, 'test', 'contracts', 'documentChunker.test.js'),
+    path.join(SERVER_ROOT, 'test', 'contracts', 'duplicateDetector.test.js'),
     path.join(SERVER_ROOT, 'test', 'contracts', 'aiQuestionService.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'serverBootstrap.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'avatarStorage.test.js'),

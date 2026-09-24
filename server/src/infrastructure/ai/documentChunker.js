@@ -203,39 +203,135 @@ function scoreChunks(chunks = [], query = '') {
 }
 
 /**
- * Lựa chọn top-K chunks có điểm liên quan cao nhất, sau đó sắp xếp lại theo
- * thứ tự xuất hiện gốc trong tài liệu để giữ mạch logic ngữ cảnh.
- * Đồng thời bảo đảm tổng độ dài ký tự không vượt quá `maxTotalLength`.
+ * Mô tả vị trí tương đối của chunk trong toàn bộ văn bản.
+ * @param {number} idx - Index của chunk.
+ * @param {number} total - Tổng số chunk.
+ * @returns {string}
+ */
+function getPositionDescription(idx, total) {
+    if (total <= 1) return 'Toàn bộ tài liệu';
+    const ratio = idx / Math.max(1, total - 1);
+    if (ratio < 0.3) return 'Đầu tài liệu';
+    if (ratio < 0.7) return 'Giữa tài liệu';
+    return 'Cuối tài liệu';
+}
+
+/**
+ * Lựa chọn các chunks phân bổ đều hoặc liên quan nhất từ tài liệu, bảo đảm
+ * bao quát toàn bộ nội dung giáo trình (từ đầu, giữa, đến cuối sách)
+ * và hỗ trợ diversityOffset để khi sinh câu hỏi nhiều lần trên cùng 1 tài liệu,
+ * các chunk không bị trùng lặp lặp đi lặp lại.
  *
- * @param {Array<{ index: number, text: string, score: number }>} scoredChunks
+ * @param {Array<{ index: number, text: string, score?: number }>} scoredChunks
  * @param {object} [options]
- * @param {number} [options.maxChunks=3] - Số lượng chunk tối đa cần chọn.
- * @param {number} [options.maxTotalLength=6000] - Giới hạn tổng ký tự ngữ cảnh.
- * @returns {Array<{ index: number, text: string, score: number }>}
+ * @param {number} [options.maxChunks=8] - Số lượng chunk tối đa cần chọn.
+ * @param {number} [options.maxTotalLength=24000] - Giới hạn tổng ký tự ngữ cảnh.
+ * @param {number} [options.diversityOffset=0] - Độ lệch xoay vòng để đa dạng hóa phân đoạn qua các lần sinh.
+ * @param {'auto'|'strided'|'top'} [options.strideMode='auto'] - Chế độ phân bổ chunk.
+ * @returns {Array<{ index: number, text: string, score: number, sectionIndex: number, totalSections: number, sectionLabel: string }>}
  */
 function selectTopChunks(scoredChunks = [], options = {}) {
     if (!Array.isArray(scoredChunks) || scoredChunks.length === 0) return [];
 
     const {
-        maxChunks = 3,
-        maxTotalLength = 6000,
+        maxChunks = 8,
+        maxTotalLength = 24000,
+        diversityOffset = 0,
+        strideMode = 'auto',
     } = options;
 
-    // 1. Lấy top-K chunk có điểm cao nhất
-    const topK = scoredChunks.slice(0, Math.max(1, maxChunks));
+    const total = scoredChunks.length;
+    const targetCount = Math.max(1, Math.min(maxChunks, total));
 
-    // 2. Sắp xếp lại theo thứ tự gốc (index tăng dần) để mạch đọc tài liệu logic
-    topK.sort((a, b) => a.index - b.index);
+    // Sắp xếp bản sao theo điểm số giảm dần
+    const sortedByScore = [...scoredChunks].sort((a, b) => (b.score || 0) - (a.score || 0) || a.index - b.index);
+    const maxScore = sortedByScore[0]?.score || 0;
+    const minScore = sortedByScore[sortedByScore.length - 1]?.score || 0;
+    // Điểm có tính phân hóa khi maxScore > 0 và cao hơn minScore
+    const hasRelevanceContrast = maxScore > 0 && maxScore > minScore;
 
-    // 3. Khống chế tổng độ dài ngữ cảnh
+    let chosenChunks = [];
+
+    // Chế độ 1: Thuần top theo điểm số (nếu người dùng ép strideMode === 'top' hoặc tổng chunk ít hơn số cần lấy)
+    if (strideMode === 'top' || total <= targetCount) {
+        chosenChunks = sortedByScore.slice(0, targetCount);
+    }
+    // Chế độ 2: Phân bổ đều theo chiều dài tài liệu (Strided Stratified Sampling)
+    // Kích hoạt khi strideMode === 'strided' HOẶC (strideMode === 'auto' và không có contrast điểm số)
+    else if (strideMode === 'strided' || !hasRelevanceContrast) {
+        // Tài liệu được chia thành targetCount phân đoạn đều nhau
+        const byIndex = [...scoredChunks].sort((a, b) => a.index - b.index);
+        const step = total / targetCount;
+        const offset = Math.abs(Number(diversityOffset) || 0);
+
+        for (let i = 0; i < targetCount; i++) {
+            const startIdx = Math.floor(i * step);
+            const endIdx = Math.min(total - 1, Math.floor((i + 1) * step) - 1);
+            const windowSize = Math.max(1, endIdx - startIdx + 1);
+            // Dùng diversityOffset để chọn chunk xoay vòng trong phân đoạn này
+            const selectedIdx = startIdx + (offset % windowSize);
+            chosenChunks.push(byIndex[selectedIdx]);
+        }
+    }
+    // Chế độ 3: Hybrid (Kết hợp Relevance + Distributed Coverage)
+    // Khi có truy vấn từ khóa cụ thể, lấy các chunk liên quan nhất VÀ bổ sung chunk đại diện toàn cảnh
+    else {
+        // Lấy 60% từ top liên quan nhất
+        const relevanceCount = Math.max(1, Math.round(targetCount * 0.6));
+        const coverageCount = targetCount - relevanceCount;
+
+        const topRelevance = sortedByScore.slice(0, relevanceCount);
+        const pickedIndices = new Set(topRelevance.map((c) => c.index));
+        chosenChunks.push(...topRelevance);
+
+        if (coverageCount > 0) {
+            // Lấy các chunk phân bổ đều từ các vùng còn lại của tài liệu chưa được đại diện
+            const byIndex = [...scoredChunks].sort((a, b) => a.index - b.index);
+            const step = total / coverageCount;
+            const offset = Math.abs(Number(diversityOffset) || 0);
+
+            for (let i = 0; i < coverageCount; i++) {
+                const startIdx = Math.floor(i * step);
+                const endIdx = Math.min(total - 1, Math.floor((i + 1) * step) - 1);
+                const windowSize = Math.max(1, endIdx - startIdx + 1);
+                let candidate = null;
+                for (let attempt = 0; attempt < windowSize; attempt++) {
+                    const testIdx = startIdx + ((offset + attempt) % windowSize);
+                    if (!pickedIndices.has(byIndex[testIdx].index)) {
+                        candidate = byIndex[testIdx];
+                        break;
+                    }
+                }
+                if (!candidate) {
+                    candidate = byIndex[startIdx];
+                }
+                pickedIndices.add(candidate.index);
+                chosenChunks.push(candidate);
+            }
+        }
+    }
+
+    // Sắp xếp lại theo thứ tự gốc (index tăng dần) để giữ mạch logic
+    chosenChunks.sort((a, b) => a.index - b.index);
+
+    // Gắn nhãn sectionLabel cho từng chunk để prompt phân chia rõ ràng
+    const totalSelected = chosenChunks.length;
+    const labeledChunks = chosenChunks.map((chunk, idx) => ({
+        ...chunk,
+        sectionIndex: idx + 1,
+        totalSections: totalSelected,
+        sectionLabel: `Phân đoạn ${idx + 1}/${totalSelected} (Vị trí: ${getPositionDescription(chunk.index, total)})`,
+    }));
+
+    // Khống chế tổng độ dài ngữ cảnh không vượt quá maxTotalLength
     const selected = [];
     let currentLength = 0;
 
-    for (const chunk of topK) {
+    for (const chunk of labeledChunks) {
         const chunkLength = chunk.text.length;
         if (currentLength + chunkLength <= maxTotalLength) {
             selected.push(chunk);
-            currentLength += chunkLength + 4; // bù khoảng cách ngăn cách giữa các chunk
+            currentLength += chunkLength + 4;
         } else {
             const remainingSpace = maxTotalLength - currentLength;
             if (remainingSpace > 100) {
@@ -248,11 +344,10 @@ function selectTopChunks(scoredChunks = [], options = {}) {
         }
     }
 
-    // Nếu không chunk nào được đưa vào do giới hạn quá nhỏ, giữ chunk đầu tiên được cắt
-    if (selected.length === 0 && topK.length > 0) {
+    if (selected.length === 0 && labeledChunks.length > 0) {
         selected.push({
-            ...topK[0],
-            text: topK[0].text.slice(0, maxTotalLength).trim(),
+            ...labeledChunks[0],
+            text: labeledChunks[0].text.slice(0, maxTotalLength).trim(),
         });
     }
 

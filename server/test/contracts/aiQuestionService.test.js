@@ -232,3 +232,92 @@ test('schemas.aiGenerate chấp nhận difficulty mixed, distribution và nội 
     assert.ok(invalidError.message.includes('difficulty'));
 });
 
+test('sanitizeAcademicQuestion và sanitizeAcademicExplanation loại bỏ triệt để các cụm từ meta-tài liệu máy móc', () => {
+    const {
+        sanitizeAcademicQuestion,
+        sanitizeAcademicExplanation,
+        validateGeneratedQuestions,
+    } = require('../../src/infrastructure/ai/aiQuestionValidator');
+
+    // 1. "Theo [Học giả] và tài liệu"
+    assert.equal(
+        sanitizeAcademicQuestion('Theo Lênin và tài liệu, con đường nhận thức chân lý trải qua những giai đoạn nào?'),
+        'Theo Lênin, con đường nhận thức chân lý trải qua những giai đoạn nào?'
+    );
+
+    // 2. "Theo tài liệu," ở đầu câu
+    assert.equal(
+        sanitizeAcademicQuestion('Theo tài liệu, quy luật mâu thuẫn vạch ra điều gì?'),
+        'Quy luật mâu thuẫn vạch ra điều gì?'
+    );
+
+    // 3. "Được nêu trong tài liệu," ở đầu hoặc giữa câu
+    assert.equal(
+        sanitizeAcademicQuestion('Các nguyên lý cơ bản được nêu trong tài liệu bao gồm những yếu tố nào?'),
+        'Các nguyên lý cơ bản bao gồm những yếu tố nào?'
+    );
+
+    // 4. "được trích dẫn trong bài giảng"
+    assert.equal(
+        sanitizeAcademicQuestion('Đặc trưng cốt lõi được trích dẫn trong bài giảng là gì?'),
+        'Đặc trưng cốt lõi là gì?'
+    );
+
+    // 5. "Giáo trình trong tài liệu tiếp"
+    assert.equal(
+        sanitizeAcademicQuestion('Giáo trình trong tài liệu tiếp tục phân tích vấn đề nào?'),
+        'Phân tích vấn đề nào?'
+    );
+
+    // 6. Lời giải thích: "Tài liệu nêu rõ giáo trình..."
+    assert.equal(
+        sanitizeAcademicExplanation('Tài liệu nêu rõ giáo trình: Con đường nhận thức từ trực quan sinh động đến tư duy trừu tượng.'),
+        'Con đường nhận thức từ trực quan sinh động đến tư duy trừu tượng.'
+    );
+
+    // 7. Lời giải thích: "Tài liệu nêu rõ: Quy luật..."
+    assert.equal(
+        sanitizeAcademicExplanation('Tài liệu nêu rõ: Quy luật giá trị thặng dư là quy luật kinh tế tuyệt đối của CNTB.'),
+        'Quy luật giá trị thặng dư là quy luật kinh tế tuyệt đối của CNTB.'
+    );
+
+    // 8. Tích hợp tự động trong validateGeneratedQuestions
+    const rawQuestions = [
+        {
+            questionText: 'Theo Lênin và tài liệu, con đường nhận thức chân lý là gì?',
+            difficulty: 'easy',
+            explanation: 'Tài liệu nêu rõ: Từ trực quan sinh động đến tư duy trừu tượng.',
+            options: [
+                { optionText: 'Nhận thức cảm tính đến lý tính', isCorrect: true },
+                { optionText: 'Trực giác tâm linh', isCorrect: false },
+                { optionText: 'Kinh nghiệm thuần túy', isCorrect: false },
+                { optionText: 'Tư duy tiên nghiệm', isCorrect: false },
+            ],
+        },
+    ];
+
+    const validated = validateGeneratedQuestions(rawQuestions, 1);
+    assert.equal(validated[0].questionText, 'Theo Lênin, con đường nhận thức chân lý là gì?');
+    assert.equal(validated[0].explanation, 'Từ trực quan sinh động đến tư duy trừu tượng.');
+});
+
+test('buildContextualPrompt chứa đầy đủ negative rules và chỉ thị bao quát toàn bộ tài liệu', () => {
+    const prompt = buildContextualPrompt({
+        questionCount: 5,
+        topic: 'Triết học Mác - Lênin',
+        content: 'Nội dung giáo trình',
+        context: '--- [Phân đoạn 1/4 (Vị trí: Đầu tài liệu)] ---\nNội dung A\n\n--- [Phân đoạn 4/4 (Vị trí: Cuối tài liệu)] ---\nNội dung B',
+    });
+
+    // Chỉ thị bao quát
+    assert.ok(prompt.includes('ĐỘ BAO QUÁT TOÀN DIỆN (COMPREHENSIVE COVERAGE)'));
+    assert.ok(prompt.includes('rải đều các câu hỏi qua TẤT CẢ các phân đoạn'));
+
+    // Negative constraints
+    assert.ok(prompt.includes('TUYỆT ĐỐI CẤM dùng các cụm từ tham chiếu meta'));
+    assert.ok(prompt.includes('CẤM viết: "Theo tài liệu..."'));
+    assert.ok(prompt.includes('CẤM ghép tên tác giả/học giả với tài liệu'));
+    assert.ok(prompt.includes('VĂN PHONG HỌC THUẬT TỰ NHIÊN, CHUẨN ĐỀ THI'));
+    assert.ok(prompt.includes('LỜI GIẢI THÍCH (explanation)'));
+});
+

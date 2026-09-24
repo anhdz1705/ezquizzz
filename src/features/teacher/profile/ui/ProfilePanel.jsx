@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { Sparkles, X } from 'lucide-react';
+import { Building2, Sparkles, X } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '@/shared/api/config';
 import * as api from '@/features/teacher/api';
@@ -187,6 +187,7 @@ export default function ProfilePanel({ subscription }) {
     const avatarSrc = rawAvatar?.startsWith('/uploads') ? toBackendUrl(rawAvatar) : rawAvatar;
     const liveProfileName = form.name.trim() || profile?.name || user?.name || 'Chưa cập nhật';
     const hasTeacherProBadge = subscription?.planCode === 'teacher_pro';
+    const hasTeacherOrgBadge = subscription?.planCode === 'organization' || subscription?.planCode === 'org';
 
     return (
         <div className="teacher-profile-page">
@@ -206,7 +207,7 @@ export default function ProfilePanel({ subscription }) {
                         onDragLeave={handleAvatarDragLeave}
                         onDrop={handleAvatarDrop}
                     >
-                        <div className={`tprofile-avatar-shell ${hasTeacherProBadge ? 'tprofile-avatar-shell--pro' : ''}`}>
+                        <div className={`tprofile-avatar-shell ${hasTeacherProBadge ? 'tprofile-avatar-shell--pro' : hasTeacherOrgBadge ? 'tprofile-avatar-shell--org' : ''}`}>
                             <div className="tprofile-avatar tprofile-avatar--large">
                                 {avatarSrc ? <img src={avatarSrc} alt="Avatar giảng viên" /> : <span>{getInitials(liveProfileName)}</span>}
                             </div>
@@ -214,6 +215,12 @@ export default function ProfilePanel({ subscription }) {
                                 <span className="tprofile-avatar-pro-seal" title="Teacher Pro" aria-label="Teacher Pro">
                                     <Sparkles size={11} strokeWidth={2.5} />
                                     <span>PRO</span>
+                                </span>
+                            )}
+                            {hasTeacherOrgBadge && (
+                                <span className="tprofile-avatar-org-seal" title="Gói Doanh nghiệp / Tổ chức" aria-label="Organization">
+                                    <Building2 size={11} strokeWidth={2.5} />
+                                    <span>ORG</span>
                                 </span>
                             )}
                         </div>

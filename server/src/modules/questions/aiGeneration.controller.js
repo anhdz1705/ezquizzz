@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
+const duplicateDetector = require('../../infrastructure/ai/duplicateDetector');
 const subscriptionService = require('../subscriptions/subscriptions.service');
 const creditReservations = require('../subscriptions/creditReservations.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
@@ -93,7 +94,27 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             status: result.status,
             errorMessage: result.internalError,
         });
-        const drafts = result.questions || [];
+        let drafts = result.questions || [];
+        if (drafts.length > 0) {
+            try {
+                const existingQuestions = await duplicateDetector.loadExistingQuestions(
+                    teacherId,
+                    value.categoryId
+                );
+                drafts = duplicateDetector.detectDuplicates(drafts, existingQuestions);
+            } catch (detectorError) {
+                console.warn('[AI Question] Duplicate detection failed gracefully:', detectorError.message);
+                drafts = drafts.map((draft) => ({
+                    ...draft,
+                    similarity: {
+                        status: 'new',
+                        score: 0,
+                        matchedQuestionId: null,
+                        matchedContent: null,
+                    },
+                }));
+            }
+        }
         let subscription = creditAvailability.subscription;
         let creditUsage = {
             used: 0,
@@ -169,6 +190,8 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             meta: {
                 requestedCount: value.questionCount,
                 generatedCount: drafts.length,
+                duplicateCount: drafts.filter((d) => d.similarity?.status === 'duplicate').length,
+                similarCount: drafts.filter((d) => d.similarity?.status === 'similar').length,
                 model: result.model,
                 aiGenerated: true,
                 creditCharged: drafts.length > 0,

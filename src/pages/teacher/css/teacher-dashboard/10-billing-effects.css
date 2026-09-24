@@ -64,6 +64,71 @@
     letter-spacing: 0.05em;
 }
 
+/* ══════ Rotating Gradient Aura for Organization ══════ */
+.tprofile-avatar-shell--org::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #059669, #0d9488, #06b6d4, #3b82f6, #10b981, #059669);
+    animation: tprofileProRotate 4s linear infinite;
+    z-index: 0;
+}
+
+.tprofile-avatar-shell--org::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #059669, #0d9488, #06b6d4, #3b82f6, #10b981, #059669);
+    animation: tprofileProRotate 4s linear infinite;
+    z-index: 0;
+    filter: blur(6px);
+    opacity: 0.65;
+}
+
+.tprofile-avatar-shell--org .tprofile-avatar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 200%;
+    height: 200%;
+    background: linear-gradient(45deg,
+            rgba(255, 255, 255, 0) 30%,
+            rgba(255, 255, 255, 0.35) 45%,
+            rgba(255, 255, 255, 0.55) 50%,
+            rgba(255, 255, 255, 0.35) 55%,
+            rgba(255, 255, 255, 0) 70%);
+    z-index: 3;
+    transform: translate(-100%, -100%) rotate(45deg);
+    animation: tprofileProSweep 3.5s ease-in-out infinite;
+    pointer-events: none;
+}
+
+.tprofile-avatar-org-seal {
+    position: absolute;
+    right: -8px;
+    bottom: -2px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 3px 8px;
+    height: 22px;
+    border: 2px solid #ffffff;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(13, 148, 136, 0.95) 0%, rgba(2, 132, 199, 0.95) 100%);
+    backdrop-filter: blur(4px);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.35);
+    pointer-events: none;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+}
+
 @keyframes tprofileProRotate {
     from {
         transform: rotate(0deg);

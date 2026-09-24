@@ -341,14 +341,14 @@ exports.startQuiz = async (req, res, next) => {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
-            return res.status(403).json({ message: 'Bai thi chua den thoi gian mo.' });
+            return res.status(403).json({ message: 'Bài thi chưa đến thời gian mở.' });
         }
 
         if (Number(quiz.after_close || 0) === 1) {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
-            return res.status(403).json({ message: 'Bai thi da dong.' });
+            return res.status(403).json({ message: 'Bài thi đã đóng.' });
         }
 
         const maxAttempts = Number(quiz.max_attempts || 0);
@@ -362,7 +362,7 @@ exports.startQuiz = async (req, res, next) => {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
-            return res.status(403).json({ message: `Ban da dung het ${maxAttempts} luot thi cho bai nay.` });
+            return res.status(403).json({ message: `Bạn đã dùng hết ${maxAttempts} lượt thi cho bài này.` });
         }
 
         const [result] = await connection.query(
@@ -430,7 +430,7 @@ exports.submitQuiz = async (req, res, next) => {
         const safeAttemptId = toPositiveInteger(attemptId);
 
         if (!quizId || !safeAttemptId) {
-            return res.status(400).json({ message: 'Thieu ma luot thi.' });
+            return res.status(400).json({ message: 'Thiếu mã lượt thi' });
         }
 
         connection = await db.getConnection();

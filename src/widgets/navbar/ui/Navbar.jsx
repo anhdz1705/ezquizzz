@@ -45,7 +45,9 @@ export default function Navbar() {
             : 'linear-gradient(135deg, #3E65FE, #D23CFF)';
     const rawAvatarUrl = user?.avatarUrl || user?.avatar;
     const avatarUrl = rawAvatarUrl?.startsWith('/uploads') ? toBackendUrl(rawAvatarUrl) : rawAvatarUrl;
-    const hasTeacherProBadge = role === 'teacher' && teacherSubscription?.planCode === 'teacher_pro';
+    const teacherPlanCode = teacherSubscription?.planCode;
+    const hasTeacherProBadge = role === 'teacher' && teacherPlanCode === 'teacher_pro';
+    const hasTeacherOrgBadge = role === 'teacher' && (teacherPlanCode === 'organization' || teacherPlanCode === 'org');
 
     const isActive = (path) => location.pathname === path;
 
@@ -174,6 +176,7 @@ export default function Navbar() {
                                     avatarUrl={avatarUrl}
                                     accentGradient={accentGradient}
                                     hasTeacherProBadge={hasTeacherProBadge}
+                                    hasTeacherOrgBadge={hasTeacherOrgBadge}
                                     profilePath={profilePath}
                                     settingsPath={settingsPath}
                                     onNavigate={handleProfileMenuNavigate}
@@ -230,6 +233,7 @@ export default function Navbar() {
                     avatarUrl={avatarUrl}
                     accentGradient={accentGradient}
                     hasTeacherProBadge={hasTeacherProBadge}
+                    hasTeacherOrgBadge={hasTeacherOrgBadge}
                     toolsActive={toolsActive}
                     profilePath={profilePath}
                     settingsPath={settingsPath}

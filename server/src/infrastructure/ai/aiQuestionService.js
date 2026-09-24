@@ -210,16 +210,44 @@ async function callGemini(prompt) {
 
     const { GoogleGenAI } = await import('@google/genai');
     const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+    const primaryModel = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+    const fallbackModel = 'gemini-3.5-flash-lite';
 
-    return ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-            temperature: 0.35,
-            responseMimeType: 'application/json',
-        },
-    });
+    // Thử model chính kèm tự động retry khi gặp lỗi tạm thời (503 / high demand)
+    const modelsToTry = primaryModel !== fallbackModel ? [primaryModel, fallbackModel] : [primaryModel];
+    let lastError = null;
+
+    for (const model of modelsToTry) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                if (attempt > 0) {
+                    await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+                }
+                const response = await ai.models.generateContent({
+                    model,
+                    contents: prompt,
+                    config: {
+                        temperature: 0.35,
+                        responseMimeType: 'application/json',
+                    },
+                });
+                if (response && typeof response === 'object') {
+                    response.modelUsed = model;
+                }
+                return response;
+            } catch (err) {
+                lastError = err;
+                const status = err.status || err.statusCode;
+                const msg = err.message || '';
+                const isOverloaded = status === 503 || msg.includes('high demand') || msg.includes('UNAVAILABLE');
+                if (!isOverloaded) {
+                    break;
+                }
+            }
+        }
+    }
+
+    throw lastError;
 }
 
 function mapGeminiError(error) {
@@ -298,7 +326,7 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
         const questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
         return {
             provider: 'gemini',
-            model,
+            model: response?.modelUsed || model,
             status: 'success',
             rag: {
                 totalChunks: chunks.length,

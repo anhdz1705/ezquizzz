@@ -56,20 +56,43 @@ test('generateQuestionsWithAI kích hoạt pipeline RAG-lite và trả về meta
         'Cài đặt web hook từ GitHub gửi tín hiệu kích hoạt runner tự động build.',
     ].join('\n\n');
 
-    // Chạy với local fallback (không cần API key bên ngoài)
+    const mockCallGemini = async () => ({
+        candidates: [{
+            content: {
+                parts: [{
+                    text: JSON.stringify({
+                        questions: [
+                            {
+                                questionText: 'Pod trong Kubernetes là gì?',
+                                difficulty: 'medium',
+                                explanation: 'Pod là đơn vị triển khai nhỏ nhất trong K8s.',
+                                options: [
+                                    { optionText: 'Đơn vị triển khai nhỏ nhất', isCorrect: true },
+                                    { optionText: 'Container registry', isCorrect: false },
+                                    { optionText: 'CI/CD pipeline runner', isCorrect: false },
+                                    { optionText: 'Load balancer phần cứng', isCorrect: false },
+                                ],
+                            },
+                        ],
+                    }),
+                }],
+            },
+        }],
+    });
+
     const result = await generateQuestionsWithAI({
         topic: 'Kubernetes Pod và ReplicaSet',
         difficulty: 'medium',
-        questionCount: 3,
+        questionCount: 1,
         content: fullContent,
-    });
+    }, { callGeminiFn: mockCallGemini });
 
     assert.ok(result.questions.length > 0, 'Questions must be generated');
+    assert.equal(result.provider, 'gemini');
     assert.ok(result.rag, 'RAG metadata must be present');
     assert.ok(result.rag.totalChunks >= 1, 'Total chunks must be >= 1');
     assert.ok(result.rag.selectedChunks >= 1, 'Selected chunks must be >= 1');
 
-    // Các câu hỏi sinh ra có cấu trúc hợp lệ
     for (const q of result.questions) {
         assert.ok(q.questionText && q.questionText.length > 0);
         assert.equal(q.options.length, 4);
@@ -79,26 +102,98 @@ test('generateQuestionsWithAI kích hoạt pipeline RAG-lite và trả về meta
 
 test('buildContextualPrompt và generateQuestionsWithAI hỗ trợ phân bổ ma trận độ khó (mixed)', async () => {
     const input = {
-        questionCount: 6,
+        questionCount: 3,
         difficulty: 'mixed',
-        distribution: { easy: 2, medium: 3, hard: 1 },
+        distribution: { easy: 1, medium: 1, hard: 1 },
         topic: 'Lập trình hướng đối tượng OOP',
         content: 'Tính kế thừa cho phép lớp con tái sử dụng thuộc tính. Tính đóng gói bảo vệ trạng thái nội bộ. Tính đa hình cho phép các đối tượng khác nhau phản ứng với cùng một thông điệp.',
     };
 
     const prompt = buildContextualPrompt(input);
-    assert.ok(prompt.includes('Phân bổ ma trận độ khó (6 câu)'));
-    assert.ok(prompt.includes('2 câu mức Dễ (easy)'));
-    assert.ok(prompt.includes('3 câu mức Trung bình (medium)'));
+    assert.ok(prompt.includes('Phân bổ ma trận độ khó (3 câu)'));
+    assert.ok(prompt.includes('1 câu mức Dễ (easy)'));
+    assert.ok(prompt.includes('1 câu mức Trung bình (medium)'));
     assert.ok(prompt.includes('1 câu mức Khó (hard)'));
     assert.ok(prompt.includes('CHỐNG TRÙNG LẶP NỘI DUNG'));
 
-    const result = await generateQuestionsWithAI(input);
-    assert.equal(result.questions.length, 6);
+    const mockCallGemini = async () => ({
+        candidates: [{
+            content: {
+                parts: [{
+                    text: JSON.stringify({
+                        questions: [
+                            {
+                                questionText: 'Tính kế thừa trong OOP có tác dụng gì?',
+                                difficulty: 'easy',
+                                explanation: 'Tái sử dụng thuộc tính và phương thức',
+                                options: [
+                                    { optionText: 'Tái sử dụng thuộc tính', isCorrect: true },
+                                    { optionText: 'Bảo vệ biến riêng tư', isCorrect: false },
+                                    { optionText: 'Biên dịch mã nguồn', isCorrect: false },
+                                    { optionText: 'Định tuyến mạng', isCorrect: false },
+                                ],
+                            },
+                            {
+                                questionText: 'Ý nghĩa của tính đóng gói là gì?',
+                                difficulty: 'medium',
+                                explanation: 'Bảo vệ trạng thái nội bộ',
+                                options: [
+                                    { optionText: 'Bảo vệ trạng thái nội bộ', isCorrect: true },
+                                    { optionText: 'Chạy song song nhiều luồng', isCorrect: false },
+                                    { optionText: 'Nạp chồng phương thức', isCorrect: false },
+                                    { optionText: 'Kế thừa đa lớp', isCorrect: false },
+                                ],
+                            },
+                            {
+                                questionText: 'Phân tích cơ chế tính đa hình trong lập trình?',
+                                difficulty: 'hard',
+                                explanation: 'Cho phép phản ứng linh hoạt với thông điệp',
+                                options: [
+                                    { optionText: 'Phản ứng linh hoạt theo đối tượng', isCorrect: true },
+                                    { optionText: 'Khởi tạo bộ nhớ tĩnh', isCorrect: false },
+                                    { optionText: 'Định nghĩa biến toàn cục', isCorrect: false },
+                                    { optionText: 'Tối ưu hóa database', isCorrect: false },
+                                ],
+                            },
+                        ],
+                    }),
+                }],
+            },
+        }],
+    });
+
+    const result = await generateQuestionsWithAI(input, { callGeminiFn: mockCallGemini });
+    assert.equal(result.questions.length, 3);
     const difficulties = result.questions.map((q) => q.difficulty);
-    assert.equal(difficulties.filter((d) => d === 'easy').length, 2);
-    assert.equal(difficulties.filter((d) => d === 'medium').length, 3);
+    assert.equal(difficulties.filter((d) => d === 'easy').length, 1);
+    assert.equal(difficulties.filter((d) => d === 'medium').length, 1);
     assert.equal(difficulties.filter((d) => d === 'hard').length, 1);
+});
+
+test('generateQuestionsWithAI ném lỗi trực tiếp khi AI gặp sự cố (không còn fallback cục bộ)', async () => {
+    const input = {
+        questionCount: 2,
+        difficulty: 'medium',
+        topic: 'Thử nghiệm lỗi',
+        content: 'Nội dung bài học kiểm thử ngắn nhưng đủ dài để qua bước kiểm tra tối thiểu 80 ký tự của hệ thống.',
+    };
+
+    const failingCallGemini = async () => {
+        const error = new Error('This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.');
+        error.status = 503;
+        throw error;
+    };
+
+    await assert.rejects(
+        async () => {
+            await generateQuestionsWithAI(input, { callGeminiFn: failingCallGemini });
+        },
+        (err) => {
+            assert.equal(err.statusCode, 503);
+            assert.ok(err.message.includes('quá tải') || err.message.includes('không khả dụng'));
+            return true;
+        }
+    );
 });
 
 test('schemas.aiGenerate chấp nhận difficulty mixed, distribution và nội dung lớn lên tới 300,000 ký tự', () => {

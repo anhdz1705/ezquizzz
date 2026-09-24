@@ -234,12 +234,12 @@ export default function AiQuestionModalV2({
                 onSubscriptionChange?.((current) => mergeSubscription(current, result.subscription));
                 window.dispatchEvent(new Event('teacher-subscription-updated'));
             }
-            if (result.provider === 'local-draft' || result.warning) {
-                toast.warning(result.warning || 'Hệ thống đang dùng bộ tạo câu hỏi nháp cục bộ.');
+            if (result.warning) {
+                toast.warning(result.warning);
             } else {
                 const usedCredits = Number(result.creditUsage?.used || generated.length || 0);
                 const remaining = Number(result.creditUsage?.remaining ?? result.subscription?.remainingCredits ?? 0);
-                toast.success(result.message || `Đã sinh câu hỏi nháp. Đã dùng ${usedCredits} credits, còn ${remaining}.`);
+                toast.success(result.message || `Đã sinh ${generated.length} câu hỏi AI thành công. Đã dùng ${usedCredits} credits, còn ${remaining}.`);
             }
         } catch (error) {
             if (error.subscription) {
@@ -511,7 +511,6 @@ export default function AiQuestionModalV2({
                                         </>
                                     )}
                                 </div>
-                                <small>PDF scan hình ảnh cần OCR trước khi tải lên. Tệp gốc không được gửi lên server.</small>
                             </div>
                         </div>
                     </form>
@@ -524,8 +523,8 @@ export default function AiQuestionModalV2({
                             </div>
                             <div className="aiq-review-summary__meta">
                                 {providerInfo?.provider && (
-                                    <span className={`aiq-provider aiq-provider--${providerInfo.provider === 'gemini' ? 'gemini' : 'fallback'}`}>
-                                        {providerInfo.provider === 'gemini' ? 'Gemini' : 'Local draft'}
+                                    <span className="aiq-provider aiq-provider--gemini">
+                                        Gemini AI
                                     </span>
                                 )}
                                 {providerInfo?.creditUsage && (

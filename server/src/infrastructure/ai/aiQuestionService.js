@@ -203,12 +203,14 @@ function parseAndNormalizeAIResponse(response, requestedCount) {
 async function callGemini(prompt) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-        throw new Error('GEMINI_API_KEY is not configured');
+        const error = new Error('Hệ thống chưa được cấu hình GEMINI_API_KEY. Vui lòng liên hệ quản trị viên.');
+        error.statusCode = 503;
+        throw error;
     }
 
     const { GoogleGenAI } = await import('@google/genai');
     const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 
     return ai.models.generateContent({
         model,
@@ -220,112 +222,37 @@ async function callGemini(prompt) {
     });
 }
 
-function splitSentences(content) {
-    const sentences = compactText(content)
-        .replace(/([.!?。])\s+/g, '$1|')
-        .split('|')
-        .map((sentence) => sentence.replace(/^[-•\d.)\s]+/, '').trim())
-        .filter((sentence) => sentence.length >= 35);
+function mapGeminiError(error) {
+    const status = error.status || error.statusCode || error.code;
+    const msg = error.message || '';
 
-    return sentences.length ? sentences : [compactText(content).slice(0, 220)];
+    if (status === 503 || msg.includes('high demand') || msg.includes('UNAVAILABLE')) {
+        const err = new Error('Mô hình AI Gemini hiện đang quá tải hoặc tạm thời không khả dụng. Vui lòng thử lại sau giây lát.');
+        err.statusCode = 503;
+        return err;
+    }
+    if (status === 429 || msg.includes('quota') || msg.includes('RESOURCE_EXHAUSTED')) {
+        const err = new Error('Đã vượt quá hạn mức sử dụng AI Gemini. Vui lòng thử lại sau ít phút.');
+        err.statusCode = 429;
+        return err;
+    }
+    if (status === 401 || status === 403 || msg.includes('API key') || msg.includes('PERMISSION_DENIED')) {
+        const err = new Error('GEMINI_API_KEY không hợp lệ hoặc không có quyền truy cập.');
+        err.statusCode = 403;
+        return err;
+    }
+    if (status === 404 || msg.includes('NOT_FOUND') || msg.includes('no longer available')) {
+        const err = new Error(`Mô hình AI (${process.env.GEMINI_MODEL || 'gemini-3.6-flash'}) không tồn tại hoặc đã ngừng hỗ trợ.`);
+        err.statusCode = 404;
+        return err;
+    }
+
+    const err = new Error(error.statusCode && error.message ? error.message : `Không thể tạo câu hỏi từ AI: ${msg || 'Lỗi không xác định từ Gemini'}`);
+    err.statusCode = status && Number.isInteger(Number(status)) ? Number(status) : 502;
+    return err;
 }
 
-function extractKeywords(content) {
-    const stopWords = new Set([
-        'của', 'và', 'là', 'có', 'cho', 'trong', 'với', 'được', 'những', 'các',
-        'một', 'này', 'đó', 'theo', 'khi', 'về', 'từ', 'để', 'hoặc', 'không',
-        'người', 'nội', 'dung', 'bài', 'học', 'liệu', 'phần', 'trên',
-    ]);
-    const words = compactText(content).toLowerCase().match(/[\p{L}\p{N}-]{4,}/gu) || [];
-    const counts = new Map();
-
-    words.forEach((word) => {
-        if (stopWords.has(word) || PERSONAL_DOMAINS.has(word)) return;
-        counts.set(word, (counts.get(word) || 0) + 1);
-    });
-
-    return [...counts.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 16)
-        .map(([word]) => word);
-}
-
-function shorten(value = '', length = 170) {
-    const text = compactText(value);
-    return text.length <= length ? text : `${text.slice(0, length - 3).trim()}...`;
-}
-
-function buildDistractors(sentences, correctIndex) {
-    const distractors = sentences
-        .filter((_, index) => index !== correctIndex)
-        .map((sentence) => shorten(sentence, 150))
-        .filter(Boolean);
-
-    return [
-        ...distractors,
-        'Nhận định này chưa phản ánh đúng trọng tâm của tài liệu.',
-        'Nội dung này không được tài liệu nhấn mạnh như ý chính.',
-        'Đây là cách diễn giải quá rộng so với nội dung đã cung cấp.',
-    ].slice(0, 3);
-}
-
-function generateLocalDraftQuestions(input = {}) {
-    const normalized = normalizeInput(input);
-    const sentences = splitSentences(normalized.content);
-    const keywords = extractKeywords(normalized.content);
-    const stems = [
-        (kw) => `Theo nội dung bài học, nhận định nào đúng về "${kw}"?`,
-        () => 'Ý nào sau đây phản ánh đúng nội dung trọng tâm của bài học?',
-        () => 'Nhận định nào phù hợp nhất với tài liệu đã cung cấp?',
-        (kw) => `Khi phân tích chủ đề "${kw}", lựa chọn nào là chính xác?`,
-        (kw) => `Đặc điểm nổi bật nào gắn liền với "${kw}" trong bài học?`,
-        (kw) => `Khẳng định nào dưới đây là chuẩn xác nhất liên quan đến "${kw}"?`,
-        (kw) => `Nội dung nào giải thích đúng bản chất của "${kw}"?`,
-        (kw) => `Xét theo tài liệu đã học, phát biểu nào đúng về "${kw}"?`,
-    ];
-
-    const drafts = Array.from({ length: normalized.questionCount }, (_, index) => {
-        const correctIndex = index % sentences.length;
-        const fallbackKw = keywords[index % Math.max(keywords.length, 1)] || normalized.topic || 'chủ đề chính';
-        const keyword = (index % 2 === 0 ? normalized.topic : keywords[index % Math.max(keywords.length, 1)]) || fallbackKw;
-        const correctText = shorten(sentences[correctIndex], 170);
-        const correctPosition = index % 4;
-        const optionTexts = buildDistractors(sentences, correctIndex);
-        optionTexts.splice(correctPosition, 0, correctText);
-
-        let assignedDifficulty = normalized.difficulty;
-        if (normalized.difficulty === 'mixed' && normalized.distribution) {
-            const { easy = 0, medium = 0 } = normalized.distribution;
-            if (index < easy) {
-                assignedDifficulty = 'easy';
-            } else if (index < easy + medium) {
-                assignedDifficulty = 'medium';
-            } else {
-                assignedDifficulty = 'hard';
-            }
-        }
-
-        const stemFn = stems[index % stems.length];
-        const cycle = Math.floor(index / stems.length);
-        const questionText = cycle > 0
-            ? `${stemFn(keyword)} (Phần ${cycle + 1})`
-            : stemFn(keyword);
-
-        return {
-            questionText,
-            difficulty: assignedDifficulty,
-            explanation: `Đáp án đúng được rút ra trực tiếp từ nội dung: "${correctText}"`,
-            options: optionTexts.slice(0, 4).map((optionText, optionIndex) => ({
-                optionText,
-                isCorrect: optionIndex === correctPosition,
-            })),
-        };
-    });
-
-    return validateGeneratedQuestions(drafts, normalized.questionCount, { maxCount: getMaxQuestionCount() });
-}
-
-async function generateQuestionsWithAI(input = {}) {
+async function generateQuestionsWithAI(input = {}, options = {}) {
     const normalized = normalizeInput(input);
     const maxContentLength = getMaxContentLength();
 
@@ -337,6 +264,13 @@ async function generateQuestionsWithAI(input = {}) {
     if (normalized.content.length > maxContentLength) {
         const error = new Error(`Nội dung bài học không được vượt quá ${maxContentLength} ký tự.`);
         error.statusCode = 400;
+        throw error;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey && !options.callGeminiFn) {
+        const error = new Error('Hệ thống chưa được cấu hình GEMINI_API_KEY. Vui lòng thiết lập khóa API để sử dụng tính năng sinh câu hỏi AI.');
+        error.statusCode = 503;
         throw error;
     }
 
@@ -355,52 +289,26 @@ async function generateQuestionsWithAI(input = {}) {
     });
     const contextText = selectedChunks.map((c) => c.text).join('\n\n---\n\n') || normalized.content;
 
-    const provider = String(process.env.AI_PROVIDER || '').toLowerCase();
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 
-    if (provider === 'gemini' && process.env.GEMINI_API_KEY) {
-        try {
-            const prompt = buildContextualPrompt({ ...normalized, context: contextText });
-            const response = await callGemini(prompt);
-            const questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
-            return {
-                provider: 'gemini',
-                model,
-                status: 'success',
-                rag: {
-                    totalChunks: chunks.length,
-                    selectedChunks: selectedChunks.length,
-                },
-                questions,
-            };
-        } catch (error) {
-            const questions = generateLocalDraftQuestions({ ...normalized, content: contextText });
-            return {
-                provider: 'local-draft',
-                model: 'local-draft',
-                status: 'fallback',
-                warning: 'AI provider chưa khả dụng, hệ thống đã tạo câu hỏi nháp bằng bộ sinh cục bộ.',
-                internalError: error.message,
-                rag: {
-                    totalChunks: chunks.length,
-                    selectedChunks: selectedChunks.length,
-                },
-                questions,
-            };
-        }
+    try {
+        const prompt = buildContextualPrompt({ ...normalized, context: contextText });
+        const callFn = options.callGeminiFn || callGemini;
+        const response = await callFn(prompt);
+        const questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
+        return {
+            provider: 'gemini',
+            model,
+            status: 'success',
+            rag: {
+                totalChunks: chunks.length,
+                selectedChunks: selectedChunks.length,
+            },
+            questions,
+        };
+    } catch (error) {
+        throw mapGeminiError(error);
     }
-
-    return {
-        provider: 'local-draft',
-        model: 'local-draft',
-        status: 'fallback',
-        warning: 'AI provider chưa khả dụng, hệ thống đã tạo câu hỏi nháp bằng bộ sinh cục bộ.',
-        rag: {
-            totalChunks: chunks.length,
-            selectedChunks: selectedChunks.length,
-        },
-        questions: generateLocalDraftQuestions({ ...normalized, content: contextText }),
-    };
 }
 
 module.exports = {
@@ -413,7 +321,6 @@ module.exports = {
     callGemini,
     parseAndNormalizeAIResponse,
     validateGeneratedQuestions,
-    generateLocalDraftQuestions,
     normalizeInput,
     getMaxQuestionCount,
     getMaxContentLength,

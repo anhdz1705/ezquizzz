@@ -56,10 +56,9 @@ async function postGenerate(token, payload) {
     return { response, body };
 }
 
-// DATA-5.1: bộ sinh cục bộ là lưới an toàn để buổi demo không đứng khi Gemini
-// lỗi — nó chỉ cắt câu từ chính văn bản đầu vào rồi ghép phương án nhiễu cố
-// định. Trước đây nó vẫn trừ đủ AI Credits mà giảng viên mua bằng tiền thật.
-test('AI generation falls back to the local draft generator WITHOUT consuming credits', async () => {
+// Yêu cầu mới: bỏ hẳn bộ sinh nháp cục bộ, chỉ dùng AI thật. Khi AI chưa cấu hình
+// hoặc gặp sự cố, hệ thống trả về lỗi rõ ràng và hoàn giữ chỗ credits (không trừ credits).
+test('AI generation returns a clear error and refunds reservations when AI service is unavailable (without local fallback)', async () => {
     const { response, body } = await postGenerate(fixture.teacherToken, {
         categoryId: fixture.categoryId,
         difficulty: 'easy',
@@ -67,23 +66,9 @@ test('AI generation falls back to the local draft generator WITHOUT consuming cr
         content: LESSON_CONTENT,
     });
 
-    assert.equal(response.status, 200);
-    assert.equal(body.success, true);
-    assert.equal(body.provider, 'local-draft', 'without AI_PROVIDER config the local generator must answer');
-    assert.ok(Array.isArray(body.questions) && body.questions.length > 0, 'draft questions are returned');
-    for (const question of body.questions) {
-        assert.equal(question.options.length, 4, 'every draft has exactly 4 options');
-        assert.equal(
-            question.options.filter((option) => option.isCorrect === true).length,
-            1,
-            'every draft has exactly 1 correct option'
-        );
-    }
-    assert.equal(body.aiGenerated, false, 'bản nháp cục bộ không được coi là do AI sinh');
-    assert.equal(body.creditCharged, false, 'phải nói rõ cho giảng viên là không bị trừ credits');
-    assert.equal(body.creditUsage.used, 0, 'bộ sinh cục bộ không tiêu thụ credits');
-    assert.match(body.message, /KHÔNG trừ AI Credits/, 'thông báo phải nêu rõ điều này');
-    assert.equal(body.subscription.planCode, 'free', 'teacher is auto-provisioned on the free plan');
+    assert.equal(response.status, 503);
+    assert.equal(body.success, false);
+    assert.ok(body.message.includes('GEMINI_API_KEY') || body.message.includes('AI'));
 
     const [creditRows] = await pool.query(
         `SELECT id FROM ai_credit_transactions
@@ -99,7 +84,7 @@ test('AI generation falls back to the local draft generator WITHOUT consuming cr
          LIMIT 1`,
         [fixture.teacherId]
     );
-    assert.equal(reservationRows[0]?.status, 'refunded', 'fallback phải hoàn giữ chỗ credits');
+    assert.equal(reservationRows[0]?.status, 'refunded', 'khi lỗi phải hoàn giữ chỗ credits');
 
     // Số dư phải nguyên vẹn so với hạn mức của gói.
     const [balanceRows] = await pool.query(

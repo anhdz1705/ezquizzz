@@ -148,6 +148,7 @@ const schemas = Object.freeze({
         }).allow(null).optional(),
         questionType: Joi.string().valid('auto', 'single_choice', 'multiple_choice', 'true_false', 'fill_blank').default('auto'),
         question_type: Joi.string().valid('auto', 'single_choice', 'multiple_choice', 'true_false', 'fill_blank').optional(),
+        language: Joi.string().valid('auto', 'vi', 'en').default('auto'),
         questionCount: Joi.number().integer().min(1).max(50),
         count: Joi.number().integer().min(1).max(50),
         content: Joi.string().trim().min(80).max(300000),

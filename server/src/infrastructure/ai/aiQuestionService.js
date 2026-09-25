@@ -49,6 +49,9 @@ function normalizeInput(input = {}) {
         ? rawQuestionType
         : 'auto';
 
+    const rawLanguage = input.language || 'auto';
+    const language = ['auto', 'vi', 'en'].includes(rawLanguage) ? rawLanguage : 'auto';
+
     return {
         teacherId: input.teacherId,
         categoryId: Number(input.categoryId ?? input.category_id),
@@ -56,6 +59,7 @@ function normalizeInput(input = {}) {
         difficulty,
         distribution,
         questionType,
+        language,
         questionCount,
         content: compactText(input.content || input.sourceText || ''),
     };
@@ -96,8 +100,206 @@ function formatQuestionTypeInstructions(normalized) {
   + QUAN TRỌNG: Gán chính xác trường "questionType" ("single_choice", "multiple_choice", "true_false", "fill_blank") cho từng câu hỏi.`;
 }
 
+function detectContentLanguage(input = {}) {
+    const explicit = String(input.language || '').toLowerCase().trim();
+    if (explicit === 'vi' || explicit === 'en') return explicit;
+
+    const topic = String(input.topic || '').toLowerCase();
+    const categoryName = String(input.categoryName || input.category_name || '').toLowerCase();
+    const content = String(input.content || input.sourceText || input.context || '').slice(0, 4000).toLowerCase();
+
+    // Kiểm tra từ khóa môn Tiếng Anh trong chủ đề hoặc danh mục
+    const englishKeywords = [
+        'tiếng anh', 'tieng anh', 'english', 'toeic', 'ielts', 'toefl', 'cefr',
+        'grammar', 'reading comprehension', 'vocabulary', 'english language', 'esl', 'efl'
+    ];
+    if (englishKeywords.some((kw) => topic.includes(kw) || categoryName.includes(kw))) {
+        return 'en';
+    }
+
+    const sampleText = `${topic} ${content}`;
+    const vietnameseMarkers = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+    const hasVietnameseAccents = vietnameseMarkers.test(sampleText);
+
+    const englishStopWords = new Set([
+        'the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i',
+        'it', 'for', 'not', 'on', 'with', 'he', 'as', 'you', 'do', 'at',
+        'this', 'but', 'his', 'by', 'from', 'they', 'we', 'say', 'her', 'she',
+        'or', 'an', 'will', 'my', 'one', 'all', 'would', 'there', 'their', 'what',
+        'so', 'up', 'out', 'if', 'about', 'who', 'get', 'which', 'go', 'me',
+        'when', 'make', 'can', 'like', 'time', 'no', 'just', 'him', 'know', 'take',
+        'people', 'into', 'year', 'your', 'good', 'some', 'could', 'them', 'see', 'other',
+        'than', 'then', 'now', 'look', 'only', 'come', 'its', 'over', 'think', 'also'
+    ]);
+
+    const tokens = sampleText.replace(/[^\w\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+    if (!tokens.length) return hasVietnameseAccents ? 'vi' : 'vi';
+
+    let englishWordCount = 0;
+    for (const token of tokens) {
+        if (englishStopWords.has(token)) {
+            englishWordCount++;
+        }
+    }
+
+    const stopWordRatio = englishWordCount / tokens.length;
+
+    if (hasVietnameseAccents && stopWordRatio < 0.15) {
+        return 'vi';
+    }
+
+    if (stopWordRatio >= 0.08 || (!hasVietnameseAccents && stopWordRatio >= 0.04)) {
+        return 'en';
+    }
+
+    return 'vi';
+}
+
+function formatEnglishDifficultyInstructions(normalized) {
+    if (normalized.difficulty === 'mixed' && normalized.distribution) {
+        const { easy, medium, hard } = normalized.distribution;
+        return `- Difficulty Matrix Distribution (${normalized.questionCount} questions):
+  + ${easy} Easy questions (easy): Assessing recall, core definitions, and basic vocabulary/grammar recognition.
+  + ${medium} Medium questions (medium): Assessing comprehension, interpretation, and standard contextual application.
+  + ${hard} Hard questions (hard): Assessing deep inference, critical analysis, subtle nuances, or complex syntax.
+- CRITICAL: Accurately assign "difficulty" ("easy", "medium", "hard") to each question according to the distribution above.
+- NO REPETITION: Questions across difficulty levels MUST NOT repeat the same concept or stem; they must test progressive cognitive depths.`;
+    }
+    return `- Difficulty level: ${normalized.difficulty}.`;
+}
+
+function formatEnglishQuestionTypeInstructions(normalized) {
+    if (normalized.questionType === 'single_choice') {
+        return `- Question Type: Single choice with ONE correct answer (single_choice). Exactly 4 distinct options (A, B, C, D) with EXACTLY 1 option having isCorrect = true. Set "questionType": "single_choice".`;
+    }
+    if (normalized.questionType === 'multiple_choice') {
+        return `- Question Type: Multiple choice with MULTIPLE correct answers (multiple_choice). 4 to 5 distinct options with 2 to 3 options having isCorrect = true. The question stem must end with: "(Select all correct answers)". Set "questionType": "multiple_choice".`;
+    }
+    if (normalized.questionType === 'true_false') {
+        return `- Question Type: True / False (true_false). State a clear, objective academic assertion. Exactly 2 options: "True" and "False", with EXACTLY 1 option having isCorrect = true. Set "questionType": "true_false".`;
+    }
+    if (normalized.questionType === 'fill_blank') {
+        return `- Question Type: Fill in the blank (fill_blank). The question stem contains a blank denoted by "[...]". The options array has EXACTLY 1 item with isCorrect = true representing the exact target word or phrase to fill in. Set "questionType": "fill_blank".`;
+    }
+    return `- Diverse QUESTION TYPES distribution (questionType: "single_choice" | "multiple_choice" | "true_false" | "fill_blank"):
+  + Combine the following question formats:
+    * single_choice (~60%): 4 options, exactly 1 correct answer.
+    * multiple_choice (~20%): 4-5 options, 2-3 correct answers. End stem with "(Select all correct answers)".
+    * true_false (~10%): Exactly 2 options ("True" and "False"), exactly 1 correct answer.
+    * fill_blank (~10%): Stem contains "[...]", options array contains exactly 1 correct word/phrase.
+  + CRITICAL: Accurately assign "questionType" ("single_choice", "multiple_choice", "true_false", "fill_blank") to each question.`;
+}
+
+function buildEnglishContextualPrompt(input = {}) {
+    const normalized = normalizeInput(input);
+    const topic = normalized.topic || 'Provided lesson material';
+    const context = compactText(input.context || normalized.content);
+
+    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizzz examination platform.
+
+Create ${normalized.questionCount} high-quality examination questions in English based on the knowledge segments extracted from the lesson material.
+
+Coverage and Quality Standards:
+- COMPREHENSIVE COVERAGE: The context is extracted across multiple segments spanning the document. You MUST distribute questions evenly across ALL segments, NEVER clustering questions into a single paragraph.
+- KNOWLEDGE DIVERSITY: Each question must test a distinct concept, vocabulary in context, grammar rule, reading comprehension inference, or application. Do not generate repetitive or similar questions.
+- Strictly grounded in context: Questions must be completely grounded in the provided material, with zero external hallucinations.
+
+Tone and Academic Language Guidelines (STRICTLY ENFORCED):
+- NATURAL ACADEMIC EXAMINATION STYLE: Direct, crisp, formal university exam phrasing with NO robotic AI expressions.
+- STRICTLY FORBIDDEN: NEVER use meta-reference phrases pointing to the document or passage in question stems or options:
+  + FORBIDDEN to write: "According to the text...", "Based on the reading...", "As stated in the document...", "The author states that...", "In this passage...".
+  + FORBIDDEN to combine scholar/author names with the document (e.g. NEVER write: "According to Smith and the text"). If asking about a scholar's view or theory, ask directly: "According to Adam Smith, ..." or "Under Keynesian economic theory, ...".
+- EXPLANATION (explanation): Provide a concise, objective scientific explanation for why the correct answer is right. NEVER begin with: "The text clearly states...", "According to the passage...", "The document mentions...".
+- SOURCE CITATION (citation): Extract 1-2 short sentences directly from the material as evidence directly validating the question and answer.
+
+Technical Specifications & Question Types:
+${formatEnglishQuestionTypeInstructions(normalized)}
+- Do not use "All of the above" or "Both A and B" as options.
+- Avoid vague, misleading, or trivial trick questions.
+${formatEnglishDifficultyInstructions(normalized)}
+- Topic: ${topic}.
+- Language: English (strictly generate in English).
+- Return ONLY valid JSON, no markdown fences, no comments.
+
+Mandatory JSON Schema:
+{
+  "questions": [
+    {
+      "questionText": "string",
+      "questionType": "single_choice|multiple_choice|true_false|fill_blank",
+      "difficulty": "easy|medium|hard",
+      "explanation": "string",
+      "citation": "string (1-2 short sentences directly quoted as evidence)",
+      "options": [
+        { "optionText": "string", "isCorrect": true }
+      ]
+    }
+  ]
+}
+
+Extracted context from document:
+"""
+${context}
+"""`;
+}
+
+function buildEnglishQuestionGenerationPrompt(input = {}) {
+    const normalized = normalizeInput(input);
+    const topic = normalized.topic || 'Provided lesson material';
+
+    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizzz examination platform.
+
+Create ${normalized.questionCount} high-quality examination questions in English based on the lesson material provided below.
+
+Coverage and Quality Standards:
+- COMPREHENSIVE COVERAGE: Extract knowledge comprehensively across all key sections of the document, spreading questions evenly.
+- KNOWLEDGE DIVERSITY: Each question must test a distinct concept, vocabulary in context, grammar rule, or reading comprehension inference.
+- Strictly grounded: Questions must be completely grounded in the provided material, with zero external hallucinations.
+
+Tone and Academic Language Guidelines (STRICTLY ENFORCED):
+- NATURAL ACADEMIC EXAMINATION STYLE: Direct, crisp, formal university exam phrasing with NO robotic AI expressions.
+- STRICTLY FORBIDDEN: NEVER use meta-reference phrases pointing to the document/reading in question stems or options:
+  + FORBIDDEN: "According to the text...", "Based on the reading...", "As stated in the document...", "The author states that...".
+  + FORBIDDEN to combine author names with the document. Ask directly about the subject matter.
+- EXPLANATION (explanation): Concise, objective scientific rationale. NEVER begin with "The text clearly states...", "According to the passage...".
+- SOURCE CITATION (citation): Extract 1-2 short sentences directly from the text as evidence.
+
+Technical Specifications & Question Types:
+${formatEnglishQuestionTypeInstructions(normalized)}
+- Do not use "All of the above" or "Both A and B".
+- Avoid vague, misleading, or trick questions.
+${formatEnglishDifficultyInstructions(normalized)}
+- Topic: ${topic}.
+- Language: English (strictly generate in English).
+- Return ONLY valid JSON, no markdown fences, no comments.
+
+Mandatory JSON Schema:
+{
+  "questions": [
+    {
+      "questionText": "string",
+      "questionType": "single_choice|multiple_choice|true_false|fill_blank",
+      "difficulty": "easy|medium|hard",
+      "explanation": "string",
+      "citation": "string (1-2 short sentences directly quoted as evidence)",
+      "options": [
+        { "optionText": "string", "isCorrect": true }
+      ]
+    }
+  ]
+}
+
+Lesson material:
+"""
+${normalized.content}
+"""`;
+}
+
 function buildQuestionGenerationPrompt(input = {}) {
     const normalized = normalizeInput(input);
+    if (detectContentLanguage(input) === 'en') {
+        return buildEnglishQuestionGenerationPrompt(input);
+    }
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
 
     return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizzz.
@@ -150,6 +352,9 @@ ${normalized.content}
 
 function buildContextualPrompt(input = {}) {
     const normalized = normalizeInput(input);
+    if (detectContentLanguage(input) === 'en') {
+        return buildEnglishContextualPrompt(input);
+    }
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
     const context = compactText(input.context || normalized.content);
 
@@ -371,8 +576,16 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
 
     const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 
+    const resolvedLanguage = detectContentLanguage({
+        ...normalized,
+        context: contextText,
+        categoryName: input.categoryName,
+    });
+
     try {
-        const prompt = buildContextualPrompt({ ...normalized, context: contextText });
+        const prompt = resolvedLanguage === 'en'
+            ? buildEnglishContextualPrompt({ ...normalized, context: contextText, language: 'en' })
+            : buildContextualPrompt({ ...normalized, context: contextText, language: 'vi' });
         const callFn = options.callGeminiFn || callGemini;
         const response = await callFn(prompt);
         const questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
@@ -380,6 +593,7 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
             provider: 'gemini',
             model: response?.modelUsed || model,
             status: 'success',
+            detectedLanguage: resolvedLanguage,
             rag: {
                 totalChunks: chunks.length,
                 selectedChunks: selectedChunks.length,
@@ -399,6 +613,9 @@ module.exports = {
     generateQuestionsWithAI,
     buildQuestionGenerationPrompt,
     buildContextualPrompt,
+    buildEnglishQuestionGenerationPrompt,
+    buildEnglishContextualPrompt,
+    detectContentLanguage,
     callGemini,
     parseAndNormalizeAIResponse,
     validateGeneratedQuestions,

@@ -56,12 +56,20 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
             isCorrect: true,
         }];
     } else if (questionType === 'true_false') {
+        const questionText = String(question.questionText || question.content || '');
+        const hasVietnamese = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(questionText);
+        const isEnglish = rawOptions.some((o) => /^(true|false)$/i.test(o.optionText || o.option_text || o.text || ''))
+            || (!hasVietnamese && /\b(the|is|are|was|were|true|false)\b/i.test(questionText));
+
+        const trueLabel = isEnglish ? 'True' : 'Đúng';
+        const falseLabel = isEnglish ? 'False' : 'Sai';
+
         const isTrueCorrect = rawOptions.length >= 2
             ? Boolean(rawOptions[0]?.isCorrect ?? rawOptions[0]?.is_correct ?? rawOptions[0]?.correct)
             : true;
         normalizedOptions = [
-            { optionText: 'Đúng', isCorrect: isTrueCorrect },
-            { optionText: 'Sai', isCorrect: !isTrueCorrect },
+            { optionText: trueLabel, isCorrect: isTrueCorrect },
+            { optionText: falseLabel, isCorrect: !isTrueCorrect },
         ];
     } else if (questionType === 'multiple_choice') {
         normalizedOptions = rawOptions.map((opt) => ({

@@ -238,7 +238,7 @@
 
 .aiq-form-grid--v3 {
     display: grid;
-    grid-template-columns: minmax(150px, 1.2fr) minmax(125px, 1fr) 75px 120px minmax(140px, 1fr);
+    grid-template-columns: minmax(150px, 1.2fr) minmax(130px, 1fr) minmax(120px, 0.9fr) 72px minmax(120px, 0.9fr) minmax(140px, 1.1fr);
     gap: 10px;
 }
 

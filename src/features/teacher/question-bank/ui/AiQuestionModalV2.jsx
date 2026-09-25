@@ -45,6 +45,7 @@ export default function AiQuestionModalV2({
         topic: '',
         difficulty: 'medium',
         questionType: 'auto',
+        language: 'auto',
         count: 5,
         distribution: { easy: 2, medium: 2, hard: 1 },
         sourceText: '',
@@ -332,6 +333,7 @@ export default function AiQuestionModalV2({
                 difficulty: form.difficulty,
                 distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
                 questionType: form.questionType || 'auto',
+                language: form.language || 'auto',
                 questionCount: Number(form.count) || 5,
                 content: form.sourceText.trim(),
             });
@@ -344,6 +346,7 @@ export default function AiQuestionModalV2({
             setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty === 'mixed' ? 'medium' : form.difficulty)));
             setProviderInfo({
                 provider: result.provider || result.meta?.provider,
+                detectedLanguage: result.detectedLanguage,
                 warning: result.warning,
                 creditUsage: result.creditUsage,
             });
@@ -474,6 +477,14 @@ export default function AiQuestionModalV2({
                                     <option value="multiple_choice">Nhiều đáp án</option>
                                     <option value="true_false">Đúng / Sai</option>
                                     <option value="fill_blank">Điền từ khuyết</option>
+                                </select>
+                            </div>
+                            <div className="qform-field">
+                                <label htmlFor="aiq-language">Ngôn ngữ</label>
+                                <select id="aiq-language" value={form.language || 'auto'} onChange={(event) => update('language', event.target.value)}>
+                                    <option value="auto">Tự động nhận diện</option>
+                                    <option value="vi">Tiếng Việt</option>
+                                    <option value="en">Tiếng Anh (English)</option>
                                 </select>
                             </div>
                             <div className="qform-field">
@@ -672,6 +683,11 @@ export default function AiQuestionModalV2({
                                 {providerInfo?.provider && (
                                     <span className="aiq-provider aiq-provider--gemini">
                                         Gemini AI
+                                    </span>
+                                )}
+                                {providerInfo?.detectedLanguage === 'en' && (
+                                    <span className="aiq-summary-pill" style={{ background: '#e0e7ff', color: '#3730a3', border: '1px solid #c7d2fe' }}>
+                                        🇬🇧 Tiếng Anh
                                     </span>
                                 )}
                                 {providerInfo?.creditUsage && (

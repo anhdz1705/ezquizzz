@@ -167,3 +167,25 @@ test('validateAIDraft catches validation errors per question type', () => {
         ],
     }), 'Câu hỏi nhiều đáp án cần chọn ít nhất 2 đáp án đúng.');
 });
+
+test('Pha 2: normalizeAIDraft normalizes English true_false to True and False', () => {
+    const raw = {
+        questionType: 'true_false',
+        questionText: 'TCP is a connection-oriented protocol.',
+        difficulty: 'easy',
+        citation: 'Networking unit 2',
+        options: [
+            { optionText: 'True', isCorrect: true },
+            { optionText: 'False', isCorrect: false },
+        ],
+    };
+
+    const draft = normalizeAIDraft(raw, 0);
+    assert.equal(draft.questionType, 'true_false');
+    assert.equal(draft.options.length, 2);
+    assert.equal(draft.options[0].optionText, 'True');
+    assert.equal(draft.options[0].isCorrect, true);
+    assert.equal(draft.options[1].optionText, 'False');
+    assert.equal(draft.options[1].isCorrect, false);
+    assert.equal(validateAIDraft(draft), '');
+});

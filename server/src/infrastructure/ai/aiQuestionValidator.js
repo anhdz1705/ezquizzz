@@ -133,20 +133,44 @@ function sanitizeAcademicExplanation(text = '') {
     return cleaned;
 }
 
+const VALID_QUESTION_TYPES = new Set(['single_choice', 'multiple_choice', 'true_false', 'fill_blank']);
+
 function toDraftQuestion(question) {
     const rawQuestionText = normalizeQuestionText(question);
     const questionText = sanitizeAcademicQuestion(rawQuestionText);
+    const rawType = question.questionType || question.question_type || 'single_choice';
+    const questionType = VALID_QUESTION_TYPES.has(rawType) ? rawType : 'single_choice';
     const difficulty = VALID_DIFFICULTIES.has(question.difficulty) ? question.difficulty : 'medium';
-    const options = Array.isArray(question.options) ? question.options.map(normalizeOption) : [];
+    let options = Array.isArray(question.options) ? question.options.map(normalizeOption) : [];
     const rawExplanation = compactText(question.explanation || '');
     const explanation = sanitizeAcademicExplanation(rawExplanation);
+    const citation = compactText(question.citation || question.sourceCitation || '');
+
+    // Chuẩn hóa cấu trúc options cho từng loại câu nếu cần
+    if (questionType === 'true_false') {
+        if (options.length === 2) {
+            // Đảm bảo có nhãn Đúng / Sai rõ ràng
+            const hasTrueFalse = options.some((o) => /^(đúng|sai|true|false)$/i.test(o.optionText));
+            if (!hasTrueFalse) {
+                options[0].optionText = 'Đúng';
+                options[1].optionText = 'Sai';
+            }
+        }
+    } else if (questionType === 'fill_blank' && options.length > 1) {
+        // Với fill_blank, chỉ giữ lại đáp án đúng
+        const correctOne = options.find((o) => o.isCorrect) || options[0];
+        options = [{ ...correctOne, isCorrect: true }];
+    }
 
     return {
         tempId: question.tempId || `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         questionText,
         content: questionText,
+        questionType,
+        question_type: questionType,
         difficulty,
         explanation,
+        citation,
         options: options.map((option) => ({
             optionText: option.optionText,
             option_text: option.optionText,
@@ -190,17 +214,63 @@ function validateGeneratedQuestions(questions, requestedCount = 10, options = {}
             errors.push('Một câu hỏi có độ khó không hợp lệ.');
             continue;
         }
-        if (question.options.length !== 4) {
-            errors.push('Mỗi câu hỏi phải có đúng 4 lựa chọn.');
+        if (!VALID_QUESTION_TYPES.has(question.questionType)) {
+            errors.push('Một câu hỏi có loại câu hỏi không hợp lệ.');
+            continue;
+        }
+        if (!Array.isArray(question.options) || question.options.length === 0) {
+            errors.push('Một câu hỏi không có lựa chọn đáp án.');
             continue;
         }
         if (question.options.some((option) => !option.optionText || option.optionText.length > 1000)) {
             errors.push('Một lựa chọn bị trống hoặc quá dài.');
             continue;
         }
-        if (question.options.filter((option) => option.isCorrect).length !== 1) {
-            errors.push('Mỗi câu hỏi phải có đúng 1 đáp án đúng.');
-            continue;
+
+        const correctCount = question.options.filter((option) => option.isCorrect).length;
+
+        if (question.questionType === 'single_choice') {
+            if (question.options.length !== 4) {
+                errors.push('Câu hỏi trắc nghiệm một đáp án phải có đúng 4 lựa chọn.');
+                continue;
+            }
+            if (correctCount !== 1) {
+                errors.push('Câu hỏi trắc nghiệm một đáp án phải có đúng 1 đáp án đúng.');
+                continue;
+            }
+        } else if (question.questionType === 'multiple_choice') {
+            if (question.options.length < 3 || question.options.length > 6) {
+                errors.push('Câu hỏi nhiều đáp án phải có từ 3 đến 6 lựa chọn.');
+                continue;
+            }
+            if (correctCount < 2 || correctCount >= question.options.length) {
+                errors.push('Câu hỏi nhiều đáp án phải có từ 2 đáp án đúng trở lên và không đúng toàn bộ.');
+                continue;
+            }
+            // Đảm bảo thân câu hỏi có ghi chú chọn nhiều đáp án
+            if (!question.questionText.includes('(') && !question.questionText.toLowerCase().includes('chọn')) {
+                question.questionText = `${question.questionText} (Chọn các phương án đúng)`;
+                question.content = question.questionText;
+            }
+        } else if (question.questionType === 'true_false') {
+            if (question.options.length !== 2) {
+                errors.push('Câu hỏi Đúng/Sai phải có đúng 2 lựa chọn.');
+                continue;
+            }
+            if (correctCount !== 1) {
+                errors.push('Câu hỏi Đúng/Sai phải có đúng 1 đáp án đúng.');
+                continue;
+            }
+        } else if (question.questionType === 'fill_blank') {
+            if (question.options.length !== 1 || !question.options[0].isCorrect) {
+                errors.push('Câu hỏi điền chỗ trống phải có đúng 1 đáp án điền vào.');
+                continue;
+            }
+            // Đảm bảo thân câu hỏi có ký hiệu chỗ trống
+            if (!question.questionText.includes('[...]') && !question.questionText.includes('___')) {
+                question.questionText = `${question.questionText} [...]`;
+                question.content = question.questionText;
+            }
         }
 
         seen.add(key);
@@ -222,4 +292,5 @@ module.exports = {
     compactText,
     sanitizeAcademicQuestion,
     sanitizeAcademicExplanation,
+    VALID_QUESTION_TYPES,
 };

@@ -172,14 +172,16 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic) {
 
         const questionIds = [];
         for (const question of questions) {
+            const questionType = question.questionType || question.question_type || 'single_choice';
             const [result] = await connection.query(
-                `INSERT INTO questions (content, category_id, topic, difficulty, explanation, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
                 [
                     question.questionText,
                     categoryId,
                     compactText(topic || question.topic || ''),
                     question.difficulty || 'medium',
+                    questionType,
                     question.explanation || null,
                     teacherId,
                 ]

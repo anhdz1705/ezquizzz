@@ -321,3 +321,117 @@ test('buildContextualPrompt chứa đầy đủ negative rules và chỉ thị b
     assert.ok(prompt.includes('LỜI GIẢI THÍCH (explanation)'));
 });
 
+test('Pha 1: validateGeneratedQuestions hỗ trợ 4 định dạng câu hỏi và citation grounding', () => {
+    const {
+        validateGeneratedQuestions,
+        VALID_QUESTION_TYPES,
+    } = require('../../src/infrastructure/ai/aiQuestionValidator');
+
+    assert.ok(VALID_QUESTION_TYPES.has('single_choice'));
+    assert.ok(VALID_QUESTION_TYPES.has('multiple_choice'));
+    assert.ok(VALID_QUESTION_TYPES.has('true_false'));
+    assert.ok(VALID_QUESTION_TYPES.has('fill_blank'));
+    assert.equal(VALID_QUESTION_TYPES.size, 4);
+
+    const rawMultiTypeQuestions = [
+        {
+            questionType: 'single_choice',
+            questionText: 'TCP là giao thức hoạt động ở tầng nào trong mô hình OSI?',
+            difficulty: 'easy',
+            citation: 'Giáo trình Mạng máy tính - Chương 3, mục 3.2',
+            explanation: 'TCP thuộc tầng Giao vận (Transport Layer).',
+            options: [
+                { optionText: 'Tầng mạng', isCorrect: false },
+                { optionText: 'Tầng giao vận', isCorrect: true },
+                { optionText: 'Tầng liên kết dữ liệu', isCorrect: false },
+                { optionText: 'Tầng ứng dụng', isCorrect: false },
+            ],
+        },
+        {
+            questionType: 'multiple_choice',
+            questionText: 'Các giao thức nào sau đây thuộc tầng ứng dụng?',
+            difficulty: 'medium',
+            citation: 'Chương 4: Các giao thức ứng dụng phổ biến',
+            explanation: 'HTTP, DNS và FTP đều thuộc tầng ứng dụng.',
+            options: [
+                { optionText: 'HTTP', isCorrect: true },
+                { optionText: 'DNS', isCorrect: true },
+                { optionText: 'FTP', isCorrect: true },
+                { optionText: 'IP', isCorrect: false },
+            ],
+        },
+        {
+            questionType: 'true_false',
+            questionText: 'Địa chỉ IPv4 có độ dài là 32 bit.',
+            difficulty: 'easy',
+            citation: 'Mục 2.1: Cấu trúc địa chỉ IPv4',
+            explanation: 'IPv4 gồm 4 byte tương đương 32 bit.',
+            options: [
+                { optionText: 'Đúng', isCorrect: true },
+                { optionText: 'Sai', isCorrect: false },
+            ],
+        },
+        {
+            questionType: 'fill_blank',
+            questionText: 'Giao thức [...] được sử dụng để phân giải tên miền thành địa chỉ IP.',
+            difficulty: 'easy',
+            citation: 'Mục 4.2: Dịch vụ tên miền DNS',
+            explanation: 'DNS thực hiện nhiệm vụ ánh xạ tên miền sang IP.',
+            options: [
+                { optionText: 'DNS', isCorrect: true },
+            ],
+        },
+    ];
+
+    const validated = validateGeneratedQuestions(rawMultiTypeQuestions, 4);
+    assert.equal(validated.length, 4);
+
+    // 1. single_choice
+    assert.equal(validated[0].questionType, 'single_choice');
+    assert.equal(validated[0].options.length, 4);
+    assert.equal(validated[0].citation, 'Giáo trình Mạng máy tính - Chương 3, mục 3.2');
+
+    // 2. multiple_choice (tự động gắn gợi ý nếu thiếu)
+    assert.equal(validated[1].questionType, 'multiple_choice');
+    assert.ok(validated[1].questionText.includes('(Chọn các phương án đúng)'));
+    assert.equal(validated[1].options.filter(o => o.isCorrect).length, 3);
+    assert.equal(validated[1].citation, 'Chương 4: Các giao thức ứng dụng phổ biến');
+
+    // 3. true_false
+    assert.equal(validated[2].questionType, 'true_false');
+    assert.equal(validated[2].options.length, 2);
+    assert.equal(validated[2].options[0].optionText, 'Đúng');
+    assert.equal(validated[2].options[1].optionText, 'Sai');
+
+    // 4. fill_blank
+    assert.equal(validated[3].questionType, 'fill_blank');
+    assert.equal(validated[3].options.length, 1);
+    assert.equal(validated[3].options[0].optionText, 'DNS');
+    assert.ok(validated[3].questionText.includes('[...]'));
+});
+
+test('Pha 1: buildContextualPrompt tích hợp chỉ thị loại câu hỏi và citation', () => {
+    const promptAuto = buildContextualPrompt({
+        questionCount: 4,
+        topic: 'Mạng máy tính',
+        content: 'Nội dung',
+        questionType: 'auto',
+    });
+    assert.ok(promptAuto.includes('LOẠI CÂU HỎI ĐA DẠNG'));
+    assert.ok(promptAuto.includes('single_choice'));
+    assert.ok(promptAuto.includes('multiple_choice'));
+    assert.ok(promptAuto.includes('true_false'));
+    assert.ok(promptAuto.includes('fill_blank'));
+    assert.ok(promptAuto.includes('CĂN CỨ TÀI LIỆU (citation)'));
+
+    const promptTF = buildContextualPrompt({
+        questionCount: 3,
+        topic: 'Mạng máy tính',
+        content: 'Nội dung',
+        questionType: 'true_false',
+    });
+    assert.ok(promptTF.includes('Đúng / Sai (true_false)'));
+});
+
+
+

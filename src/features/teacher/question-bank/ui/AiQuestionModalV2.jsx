@@ -3,13 +3,16 @@ import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
 import {
     AlertTriangle,
+    BookOpen,
     Check,
+    CheckSquare,
     ChevronLeft,
     CloudUpload,
     CreditCard,
     FileText,
     Info,
     Loader2,
+    Plus,
     Sparkles,
     X,
 } from 'lucide-react';
@@ -17,7 +20,13 @@ import * as api from '@/features/teacher/api';
 import { getCategoryLabel } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 import { getPlanTone, mergeSubscription } from '@/features/teacher/shared/lib/subscription';
-import { AI_CONTENT_LIMIT, AI_QUESTION_MAX, normalizeAIDraft, validateAIDraft } from '../lib/aiDrafts';
+import {
+    AI_CONTENT_LIMIT,
+    AI_QUESTION_MAX,
+    QUESTION_TYPE_LABELS,
+    normalizeAIDraft,
+    validateAIDraft
+} from '../lib/aiDrafts';
 import { DOCUMENT_ACCEPT, extractTextFromDocument, validateDocumentFile } from '../lib/documentText';
 
 export default function AiQuestionModalV2({
@@ -35,10 +44,12 @@ export default function AiQuestionModalV2({
         category_id: categories[0]?.id || '',
         topic: '',
         difficulty: 'medium',
+        questionType: 'auto',
         count: 5,
         distribution: { easy: 2, medium: 2, hard: 1 },
         sourceText: '',
     });
+
     const [drafts, setDrafts] = useState([]);
     const [providerInfo, setProviderInfo] = useState(null);
     const [sourceFile, setSourceFile] = useState(null);
@@ -235,6 +246,38 @@ export default function AiQuestionModalV2({
         }));
     };
 
+    const toggleCorrectOption = (tempId, optionIndex) => {
+        setDrafts((current) => current.map((draft) => {
+            if (draft.tempId !== tempId) return draft;
+            return {
+                ...draft,
+                options: draft.options.map((option, index) => (
+                    index === optionIndex ? { ...option, isCorrect: !option.isCorrect } : option
+                )),
+            };
+        }));
+    };
+
+    const addDraftOption = (tempId) => {
+        setDrafts((current) => current.map((draft) => {
+            if (draft.tempId !== tempId || draft.options.length >= 6) return draft;
+            return {
+                ...draft,
+                options: [...draft.options, { optionText: '', isCorrect: false }],
+            };
+        }));
+    };
+
+    const removeDraftOption = (tempId, optionIndex) => {
+        setDrafts((current) => current.map((draft) => {
+            if (draft.tempId !== tempId || draft.options.length <= 3) return draft;
+            return {
+                ...draft,
+                options: draft.options.filter((_, idx) => idx !== optionIndex),
+            };
+        }));
+    };
+
     const handleDocument = async (file) => {
         const validationError = validateDocumentFile(file);
         if (validationError) {
@@ -288,6 +331,7 @@ export default function AiQuestionModalV2({
                 topic: form.topic.trim(),
                 difficulty: form.difficulty,
                 distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
+                questionType: form.questionType || 'auto',
                 questionCount: Number(form.count) || 5,
                 content: form.sourceText.trim(),
             });
@@ -348,9 +392,12 @@ export default function AiQuestionModalV2({
                 categoryId: Number(form.category_id),
                 topic: form.topic.trim(),
                 questions: selectedDrafts.map((draft) => ({
+                    questionType: draft.questionType || 'single_choice',
+                    question_type: draft.questionType || 'single_choice',
                     questionText: draft.questionText.trim(),
                     difficulty: draft.difficulty,
-                    explanation: draft.explanation.trim(),
+                    explanation: draft.explanation ? draft.explanation.trim() : '',
+                    citation: draft.citation ? draft.citation.trim() : null,
                     options: draft.options.map((option) => ({
                         optionText: option.optionText.trim(),
                         isCorrect: !!option.isCorrect,
@@ -365,6 +412,7 @@ export default function AiQuestionModalV2({
             setSaving(false);
         }
     };
+
 
     return (
         <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
@@ -416,6 +464,16 @@ export default function AiQuestionModalV2({
                                     {categories.map((category) => (
                                         <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
                                     ))}
+                                </select>
+                            </div>
+                            <div className="qform-field">
+                                <label htmlFor="aiq-question-type">Loại câu hỏi *</label>
+                                <select id="aiq-question-type" value={form.questionType || 'auto'} onChange={(event) => update('questionType', event.target.value)}>
+                                    <option value="auto">Tự động (Đa dạng)</option>
+                                    <option value="single_choice">Một đáp án</option>
+                                    <option value="multiple_choice">Nhiều đáp án</option>
+                                    <option value="true_false">Đúng / Sai</option>
+                                    <option value="fill_blank">Điền từ khuyết</option>
                                 </select>
                             </div>
                             <div className="qform-field">
@@ -649,6 +707,9 @@ export default function AiQuestionModalV2({
                                                 />
                                                 <span>Câu {index + 1}</span>
                                             </label>
+                                            <span className={`aiq-type-badge aiq-type-badge--${draft.questionType || 'single_choice'}`} title={`Định dạng: ${QUESTION_TYPE_LABELS[draft.questionType] || 'Một đáp án'}`}>
+                                                {QUESTION_TYPE_LABELS[draft.questionType] || 'Một đáp án'}
+                                            </span>
                                             {draft.similarity?.status === 'duplicate' && (
                                                 <span className="aiq-similarity-tag aiq-similarity-tag--duplicate" title={`Trùng lặp ${Math.round(draft.similarity.score * 100)}%`}>
                                                     <AlertTriangle size={11} strokeWidth={2.5} /> Trùng {Math.round(draft.similarity.score * 100)}%
@@ -720,47 +781,179 @@ export default function AiQuestionModalV2({
                                         rows="2"
                                     />
 
-                                    <div className="aiq-options-edit">
-                                        {draft.options.map((option, optionIndex) => {
-                                            const optionLetter = String.fromCharCode(65 + optionIndex);
-                                            const optionContent = option.optionText || '';
-                                            const optionId = `${draft.tempId}-${optionIndex}`;
-                                            return (
-                                                <label
-                                                    className={`aiq-option-item ${option.isCorrect ? 'is-correct' : ''}`}
-                                                    key={optionId}
-                                                    title={optionContent || undefined}
-                                                    onMouseEnter={(event) => showOptionPreview(event, optionContent, optionId)}
-                                                    onMouseLeave={() => setOptionPreview(null)}
-                                                    onFocus={(event) => {
-                                                        if (event.target.type !== 'text') {
-                                                            showOptionPreview(event, optionContent, optionId);
-                                                        }
-                                                    }}
-                                                    onBlur={() => setOptionPreview(null)}
-                                                >
-                                                    <input
-                                                        type="radio"
-                                                        name={`correct-${draft.tempId}`}
-                                                        checked={option.isCorrect}
-                                                        onChange={() => setCorrectOption(draft.tempId, optionIndex)}
-                                                    />
-                                                    <span className="aiq-option-letter">{option.isCorrect ? <Check size={13} /> : optionLetter}</span>
-                                                    <input
-                                                        type="text"
-                                                        value={option.optionText}
-                                                        onChange={(event) => {
-                                                            setOptionPreview(null);
-                                                            updateDraftOption(draft.tempId, optionIndex, event.target.value);
-                                                        }}
-                                                        onFocus={() => setOptionPreview(null)}
-                                                        placeholder={`Nhập phương án ${optionLetter}...`}
+                                    {draft.citation && (
+                                        <div className="aiq-citation" title="Căn cứ trích dẫn từ tài liệu nguồn">
+                                            <BookOpen size={13} className="aiq-citation__icon" />
+                                            <div className="aiq-citation__body">
+                                                <span className="aiq-citation__label">Căn cứ trích dẫn:</span>
+                                                <span className="aiq-citation__text">"{draft.citation}"</span>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {draft.questionType === 'fill_blank' ? (
+                                        <div className="aiq-blank-box">
+                                            <div className="aiq-blank-field">
+                                                <span className="aiq-blank-tag">Đáp án đúng:</span>
+                                                <input
+                                                    type="text"
+                                                    className="aiq-blank-input"
+                                                    aria-label={`Đáp án điền khuyết câu ${index + 1}`}
+                                                    value={draft.options[0]?.optionText || ''}
+                                                    onChange={(event) => updateDraftOption(draft.tempId, 0, event.target.value)}
+                                                    placeholder="Nhập từ hoặc cụm từ điền vào vị trí [...]"
+                                                />
+                                            </div>
+                                            <span className="aiq-blank-hint">Học sinh sẽ điền cụm từ này vào vị trí [...] trong nội dung câu hỏi.</span>
+                                        </div>
+                                    ) : draft.questionType === 'true_false' ? (
+                                        <div className="aiq-options-edit aiq-options-edit--tf">
+                                            {draft.options.map((option, optionIndex) => {
+                                                const optionContent = option.optionText || '';
+                                                const optionId = `${draft.tempId}-${optionIndex}`;
+                                                const isTrue = optionIndex === 0;
+                                                return (
+                                                    <label
+                                                        className={`aiq-option-item ${option.isCorrect ? 'is-correct' : ''}`}
+                                                        key={optionId}
                                                         title={optionContent || undefined}
-                                                    />
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name={`correct-${draft.tempId}`}
+                                                            checked={option.isCorrect}
+                                                            onChange={() => setCorrectOption(draft.tempId, optionIndex)}
+                                                        />
+                                                        <span className="aiq-option-letter">{option.isCorrect ? <Check size={13} /> : (isTrue ? 'Đ' : 'S')}</span>
+                                                        <input
+                                                            type="text"
+                                                            value={option.optionText}
+                                                            onChange={(event) => updateDraftOption(draft.tempId, optionIndex, event.target.value)}
+                                                            placeholder={isTrue ? 'Đúng' : 'Sai'}
+                                                            title={optionContent || undefined}
+                                                        />
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : draft.questionType === 'multiple_choice' ? (
+                                        <div className="aiq-options-container">
+                                            <div className="aiq-options-edit aiq-options-edit--multi">
+                                                {draft.options.map((option, optionIndex) => {
+                                                    const optionLetter = String.fromCharCode(65 + optionIndex);
+                                                    const optionContent = option.optionText || '';
+                                                    const optionId = `${draft.tempId}-${optionIndex}`;
+                                                    return (
+                                                        <label
+                                                            className={`aiq-option-item ${option.isCorrect ? 'is-correct' : ''} ${draft.options.length > 3 ? 'has-delete' : ''}`}
+                                                            key={optionId}
+                                                            title={optionContent || undefined}
+                                                            onMouseEnter={(event) => showOptionPreview(event, optionContent, optionId)}
+                                                            onMouseLeave={() => setOptionPreview(null)}
+                                                            onFocus={(event) => {
+                                                                if (event.target.type !== 'text') {
+                                                                    showOptionPreview(event, optionContent, optionId);
+                                                                }
+                                                            }}
+                                                            onBlur={() => setOptionPreview(null)}
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={option.isCorrect}
+                                                                onChange={() => toggleCorrectOption(draft.tempId, optionIndex)}
+                                                                aria-label={`Đáp án đúng ${optionLetter}`}
+                                                            />
+                                                            <span className="aiq-option-letter">{option.isCorrect ? <Check size={13} /> : optionLetter}</span>
+                                                            <input
+                                                                type="text"
+                                                                value={option.optionText}
+                                                                onChange={(event) => {
+                                                                    setOptionPreview(null);
+                                                                    updateDraftOption(draft.tempId, optionIndex, event.target.value);
+                                                                }}
+                                                                onFocus={() => setOptionPreview(null)}
+                                                                placeholder={`Nhập phương án ${optionLetter}...`}
+                                                                title={optionContent || undefined}
+                                                            />
+                                                            {draft.options.length > 3 && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="aiq-opt-del-btn"
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        e.stopPropagation();
+                                                                        removeDraftOption(draft.tempId, optionIndex);
+                                                                    }}
+                                                                    title="Xóa phương án này"
+                                                                    aria-label={`Xóa phương án ${optionLetter}`}
+                                                                >
+                                                                    <X size={12} />
+                                                                </button>
+                                                            )}
+                                                        </label>
+                                                    );
+                                                })}
+                                            </div>
+                                            <div className="aiq-options-toolbar">
+                                                <span className="aiq-options-hint">
+                                                    <CheckSquare size={13} />
+                                                    <span>Chọn tất cả các phương án đúng (tối thiểu 2)</span>
+                                                </span>
+                                                {draft.options.length < 6 && (
+                                                    <button
+                                                        type="button"
+                                                        className="aiq-add-opt-btn"
+                                                        onClick={() => addDraftOption(draft.tempId)}
+                                                    >
+                                                        <Plus size={13} strokeWidth={2.5} />
+                                                        <span>Thêm lựa chọn ({draft.options.length}/6)</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="aiq-options-edit">
+                                            {draft.options.map((option, optionIndex) => {
+                                                const optionLetter = String.fromCharCode(65 + optionIndex);
+                                                const optionContent = option.optionText || '';
+                                                const optionId = `${draft.tempId}-${optionIndex}`;
+                                                return (
+                                                    <label
+                                                        className={`aiq-option-item ${option.isCorrect ? 'is-correct' : ''}`}
+                                                        key={optionId}
+                                                        title={optionContent || undefined}
+                                                        onMouseEnter={(event) => showOptionPreview(event, optionContent, optionId)}
+                                                        onMouseLeave={() => setOptionPreview(null)}
+                                                        onFocus={(event) => {
+                                                            if (event.target.type !== 'text') {
+                                                                showOptionPreview(event, optionContent, optionId);
+                                                            }
+                                                        }}
+                                                        onBlur={() => setOptionPreview(null)}
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name={`correct-${draft.tempId}`}
+                                                            checked={option.isCorrect}
+                                                            onChange={() => setCorrectOption(draft.tempId, optionIndex)}
+                                                        />
+                                                        <span className="aiq-option-letter">{option.isCorrect ? <Check size={13} /> : optionLetter}</span>
+                                                        <input
+                                                            type="text"
+                                                            value={option.optionText}
+                                                            onChange={(event) => {
+                                                                setOptionPreview(null);
+                                                                updateDraftOption(draft.tempId, optionIndex, event.target.value);
+                                                            }}
+                                                            onFocus={() => setOptionPreview(null)}
+                                                            placeholder={`Nhập phương án ${optionLetter}...`}
+                                                            title={optionContent || undefined}
+                                                        />
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
 
                                     <textarea
                                         className="aiq-explain-input"

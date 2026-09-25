@@ -44,12 +44,18 @@ function normalizeInput(input = {}) {
         distribution = { easy, medium, hard };
     }
 
+    const rawQuestionType = input.questionType || input.question_type || 'auto';
+    const questionType = ['auto', 'single_choice', 'multiple_choice', 'true_false', 'fill_blank'].includes(rawQuestionType)
+        ? rawQuestionType
+        : 'auto';
+
     return {
         teacherId: input.teacherId,
         categoryId: Number(input.categoryId ?? input.category_id),
         topic: compactText(input.topic || ''),
         difficulty,
         distribution,
+        questionType,
         questionCount,
         content: compactText(input.content || input.sourceText || ''),
     };
@@ -66,6 +72,28 @@ function formatDifficultyInstructions(normalized) {
 - CHỐNG TRÙNG LẶP NỘI DUNG: Các câu hỏi giữa các mức độ khó KHÔNG ĐƯỢC lặp lại cùng một câu hỏi hay khái niệm giống nhau, mà phải phân tầng độ sâu tư duy của tài liệu.`;
     }
     return `- Độ khó: ${normalized.difficulty}.`;
+}
+
+function formatQuestionTypeInstructions(normalized) {
+    if (normalized.questionType === 'single_choice') {
+        return `- Loại câu hỏi: Trắc nghiệm 1 đáp án đúng (single_choice). Mỗi câu có đúng 4 lựa chọn, chỉ có đúng 1 lựa chọn isCorrect = true. Gán "questionType": "single_choice".`;
+    }
+    if (normalized.questionType === 'multiple_choice') {
+        return `- Loại câu hỏi: Trắc nghiệm NHIỀU đáp án đúng (multiple_choice). Mỗi câu có 4 lựa chọn, trong đó CÓ TỪ 2 ĐẾN 3 ĐÁP ÁN ĐÚNG (isCorrect = true). Cuối thân câu hỏi ghi rõ: "(Chọn các phương án đúng)". Gán "questionType": "multiple_choice".`;
+    }
+    if (normalized.questionType === 'true_false') {
+        return `- Loại câu hỏi: Đúng / Sai (true_false). Đưa ra một nhận định học thuật rõ ràng. Mỗi câu có ĐÚNG 2 LỰA CHỌN: "Đúng" và "Sai", trong đó CHỈ CÓ 1 LỰA CHỌN isCorrect = true. Gán "questionType": "true_false".`;
+    }
+    if (normalized.questionType === 'fill_blank') {
+        return `- Loại câu hỏi: Điền vào chỗ trống (fill_blank). Thân câu hỏi chứa vị trí khuyết được đánh dấu bằng "[...]". Danh sách options CHỈ CÓ ĐÚNG 1 PHẦN TỬ với isCorrect = true là từ hoặc cụm từ chuẩn xác cần điền vào chỗ trống. Gán "questionType": "fill_blank".`;
+    }
+    return `- Phân bổ LOẠI CÂU HỎI ĐA DẠNG (questionType: "single_choice" | "multiple_choice" | "true_false" | "fill_blank"):
+  + Hãy kết hợp phong phú các dạng câu hỏi sau:
+    * single_choice (~60%): 4 lựa chọn, đúng 1 đáp án đúng.
+    * multiple_choice (~20%): 4 lựa chọn, có từ 2-3 đáp án đúng. Cuối câu hỏi ghi "(Chọn các phương án đúng)".
+    * true_false (~10%): Đúng 2 lựa chọn "Đúng" và "Sai", đúng 1 đáp án đúng.
+    * fill_blank (~10%): Thân câu hỏi có chỗ trống "[...]", options chỉ gồm 1 lựa chọn là từ/cụm từ điền vào.
+  + QUAN TRỌNG: Gán chính xác trường "questionType" ("single_choice", "multiple_choice", "true_false", "fill_blank") cho từng câu hỏi.`;
 }
 
 function buildQuestionGenerationPrompt(input = {}) {
@@ -87,10 +115,10 @@ Yêu cầu về văn phong và ngôn ngữ (BẮT BUỘC):
   + CẤM viết: "Theo tài liệu...", "Theo bài giảng...", "Được nêu trong tài liệu...", "Trong tài liệu này...", "Giáo trình cho biết...", "Theo nội dung bài học...".
   + CẤM ghép tên tác giả/học giả với tài liệu (Ví dụ TUYỆT ĐỐI CẤM: "Theo Lênin và tài liệu", "Theo Mác và tài liệu"). Nếu hỏi về quan điểm của học giả hay học thuyết, hãy hỏi trực tiếp và tự nhiên: "Theo quan điểm của V.I. Lênin, ...", "Theo chủ nghĩa duy vật biện chứng, ...".
 - LỜI GIẢI THÍCH (explanation): Giải thích súc tích, khách quan bản chất khoa học vì sao đáp án đúng. TUYỆT ĐỐI KHÔNG mở đầu bằng: "Tài liệu nêu rõ...", "Theo tài liệu...", "Giáo trình chỉ ra...", "Đoạn trích cho biết...".
+- CĂN CỨ TÀI LIỆU (citation): Trích xuất 1-2 câu ngắn từ nội dung làm căn cứ chứng minh trực tiếp cho câu hỏi và đáp án.
 
-Yêu cầu kỹ thuật:
-- Mỗi câu có đúng 4 lựa chọn.
-- Chỉ có 1 đáp án đúng duy nhất.
+Yêu cầu kỹ thuật & Loại câu hỏi:
+${formatQuestionTypeInstructions(normalized)}
 - Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
 - Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
@@ -103,13 +131,12 @@ Schema JSON bắt buộc:
   "questions": [
     {
       "questionText": "string",
+      "questionType": "single_choice|multiple_choice|true_false|fill_blank",
       "difficulty": "easy|medium|hard",
       "explanation": "string",
+      "citation": "string (đoạn trích 1-2 câu ngắn làm căn cứ)",
       "options": [
-        { "optionText": "string", "isCorrect": false },
-        { "optionText": "string", "isCorrect": true },
-        { "optionText": "string", "isCorrect": false },
-        { "optionText": "string", "isCorrect": false }
+        { "optionText": "string", "isCorrect": true }
       ]
     }
   ]
@@ -141,10 +168,10 @@ Yêu cầu về văn phong và ngôn ngữ (BẮT BUỘC):
   + CẤM viết: "Theo tài liệu...", "Theo bài giảng...", "Được nêu trong tài liệu...", "Trong tài liệu này...", "Giáo trình cho biết...", "Theo nội dung bài học...".
   + CẤM ghép tên tác giả/học giả với tài liệu (Ví dụ TUYỆT ĐỐI CẤM: "Theo Lênin và tài liệu", "Theo Mác và tài liệu"). Nếu hỏi về quan điểm của học giả hay học thuyết, hãy hỏi trực tiếp và tự nhiên: "Theo quan điểm của V.I. Lênin, ...", "Theo chủ nghĩa duy vật biện chứng, ...".
 - LỜI GIẢI THÍCH (explanation): Giải thích súc tích, khách quan bản chất khoa học vì sao đáp án đúng. TUYỆT ĐỐI KHÔNG mở đầu bằng: "Tài liệu nêu rõ...", "Theo tài liệu...", "Giáo trình chỉ ra...", "Đoạn trích cho biết...".
+- CĂN CỨ TÀI LIỆU (citation): Trích xuất 1-2 câu ngắn từ ngữ cảnh tài liệu làm căn cứ trực tiếp chứng minh vì sao đáp án đúng.
 
-Yêu cầu kỹ thuật:
-- Mỗi câu có đúng 4 lựa chọn.
-- Chỉ có 1 đáp án đúng duy nhất.
+Yêu cầu kỹ thuật & Loại câu hỏi:
+${formatQuestionTypeInstructions(normalized)}
 - Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
 - Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
@@ -157,13 +184,12 @@ Schema JSON bắt buộc:
   "questions": [
     {
       "questionText": "string",
+      "questionType": "single_choice|multiple_choice|true_false|fill_blank",
       "difficulty": "easy|medium|hard",
       "explanation": "string",
+      "citation": "string (đoạn trích 1-2 câu ngắn từ tài liệu làm căn cứ)",
       "options": [
-        { "optionText": "string", "isCorrect": false },
-        { "optionText": "string", "isCorrect": true },
-        { "optionText": "string", "isCorrect": false },
-        { "optionText": "string", "isCorrect": false }
+        { "optionText": "string", "isCorrect": true }
       ]
     }
   ]

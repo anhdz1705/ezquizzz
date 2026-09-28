@@ -51,6 +51,7 @@ export default function QuizPlayPage() {
     const navigate = useGuardedNavigate();
     const quizRootRef = useRef(null);
     const questionHeadingRef = useRef(null);
+    const questionBodyRef = useRef(null);
     const previousQuestionRef = useRef(null);
     const saveTimeoutRef = useRef({});
     // Autosave khởi tạo sau useQuizAttempt (cần attemptId) nhưng bootstrap cần
@@ -219,6 +220,9 @@ export default function QuizPlayPage() {
 
     useEffect(() => {
         if (!currentQuestion) return;
+        if (questionBodyRef.current) {
+            questionBodyRef.current.scrollTop = 0;
+        }
         if (previousQuestionRef.current !== null && previousQuestionRef.current !== current) {
             questionHeadingRef.current?.focus({ preventScroll: true });
         }
@@ -397,53 +401,55 @@ export default function QuizPlayPage() {
                     )}
 
                     <article className="quiz-question-card">
-                        <div className="quiz-question-head">
-                            <div>
-                                <span>Câu hỏi {current + 1}</span>
-                                <h1 ref={questionHeadingRef} tabIndex="-1">{currentQuestion.content}</h1>
+                        <div className="quiz-question-body" ref={questionBodyRef}>
+                            <div className="quiz-question-head">
+                                <div>
+                                    <span>Câu hỏi {current + 1}</span>
+                                    <h1 ref={questionHeadingRef} tabIndex="-1">{currentQuestion.content}</h1>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={toggleFlag}
+                                    className={`quiz-flag-btn ${flagged[current] ? 'is-active' : ''}`}
+                                    aria-pressed={Boolean(flagged[current])}
+                                >
+                                    <CircleHelp size={17} strokeWidth={flagged[current] ? 2.5 : 2} />
+                                    {flagged[current] ? 'Bỏ phân vân' : 'Phân vân'}
+                                </button>
                             </div>
-                            <button
-                                type="button"
-                                onClick={toggleFlag}
-                                className={`quiz-flag-btn ${flagged[current] ? 'is-active' : ''}`}
-                                aria-pressed={Boolean(flagged[current])}
-                            >
-                                <CircleHelp size={17} strokeWidth={flagged[current] ? 2.5 : 2} />
-                                {flagged[current] ? 'Bỏ phân vân' : 'Phân vân'}
-                            </button>
-                        </div>
 
-                        {currentQuestion.questionType === 'fill_blank' ? (
-                            <div className="quiz-fill-answer">
-                                <label htmlFor="fill-answer">Câu trả lời của bạn</label>
-                                <input
-                                    id="fill-answer"
-                                    value={answers[current] || ''}
-                                    onChange={(event) => handleTextAnswer(event.target.value)}
-                                    placeholder="Nhập đáp án..."
-                                    autoComplete="off"
-                                />
-                            </div>
-                        ) : <div className="quiz-options">
-                            {(currentQuestion.options || []).map((option, optionIndex) => {
-                                const selected = currentQuestion.questionType === 'multiple_choice'
-                                    ? (answers[current] || []).includes(option.id)
-                                    : answers[current] === option.id;
-                                return (
-                                    <button
-                                        type="button"
-                                        key={option.id}
-                                        onClick={() => handleSelect(option.id)}
-                                        className={selected ? 'is-selected' : ''}
-                                        aria-pressed={selected}
-                                    >
-                                        <span>{String.fromCharCode(65 + optionIndex)}</span>
-                                        <strong>{option.option_text}</strong>
-                                        {selected && <CheckCircle2 size={18} />}
-                                    </button>
-                                );
-                            })}
-                        </div>}
+                            {currentQuestion.questionType === 'fill_blank' ? (
+                                <div className="quiz-fill-answer">
+                                    <label htmlFor="fill-answer">Câu trả lời của bạn</label>
+                                    <input
+                                        id="fill-answer"
+                                        value={answers[current] || ''}
+                                        onChange={(event) => handleTextAnswer(event.target.value)}
+                                        placeholder="Nhập đáp án..."
+                                        autoComplete="off"
+                                    />
+                                </div>
+                            ) : <div className="quiz-options">
+                                {(currentQuestion.options || []).map((option, optionIndex) => {
+                                    const selected = currentQuestion.questionType === 'multiple_choice'
+                                        ? (answers[current] || []).includes(option.id)
+                                        : answers[current] === option.id;
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={option.id}
+                                            onClick={() => handleSelect(option.id)}
+                                            className={selected ? 'is-selected' : ''}
+                                            aria-pressed={selected}
+                                        >
+                                            <span>{String.fromCharCode(65 + optionIndex)}</span>
+                                            <strong>{option.option_text}</strong>
+                                            {selected && <CheckCircle2 size={18} />}
+                                        </button>
+                                    );
+                                })}
+                            </div>}
+                        </div>
 
                         <footer className="quiz-actions">
                             <button type="button" onClick={() => goToQuestion(current - 1)} disabled={current === 0}>

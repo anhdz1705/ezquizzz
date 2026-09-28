@@ -266,7 +266,15 @@
 .quiz-question-card {
     display: flex;
     flex-direction: column;
-    min-height: calc(100vh - 216px);
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0;
+}
+
+.quiz-question-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
     padding: 26px 28px 0;
 }
 
@@ -398,10 +406,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    margin-top: 28px;
-    margin-right: -28px;
+    margin-top: auto;
+    margin-right: 0;
     margin-bottom: 0;
-    margin-left: -28px;
+    margin-left: 0;
     padding: 16px 28px 18px;
     border-top: 1px solid #edf2f7;
     border-radius: 0 0 18px 18px;

@@ -22,8 +22,11 @@ const generatedQuestion = Joi.object({
     questionText: Joi.string().trim().min(1).max(5000).required(),
     topic: shortText.allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
+    questionType: Joi.string().valid('single_choice', 'multiple_choice', 'true_false', 'fill_blank').default('single_choice'),
+    question_type: Joi.string().valid('single_choice', 'multiple_choice', 'true_false', 'fill_blank').optional(),
     explanation: Joi.string().trim().max(10000).allow('', null),
-    options: Joi.array().items(generatedOption).min(2).max(10).required(),
+    citation: Joi.string().trim().max(1000).allow('', null),
+    options: Joi.array().items(generatedOption).min(1).max(10).required(),
 }).unknown(false);
 
 const question = Joi.object({
@@ -143,6 +146,9 @@ const schemas = Object.freeze({
             medium: Joi.number().integer().min(0).default(0),
             hard: Joi.number().integer().min(0).default(0),
         }).allow(null).optional(),
+        questionType: Joi.string().valid('auto', 'single_choice', 'multiple_choice', 'true_false', 'fill_blank').default('auto'),
+        question_type: Joi.string().valid('auto', 'single_choice', 'multiple_choice', 'true_false', 'fill_blank').optional(),
+        language: Joi.string().valid('auto', 'vi', 'en').default('auto'),
         questionCount: Joi.number().integer().min(1).max(50),
         count: Joi.number().integer().min(1).max(50),
         content: Joi.string().trim().min(80).max(300000),

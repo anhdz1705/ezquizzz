@@ -3,9 +3,18 @@ const { test } = require('node:test');
 const {
     buildQuestionGenerationPrompt,
     buildContextualPrompt,
+    buildEnglishContextualPrompt,
+    buildEnglishQuestionGenerationPrompt,
+    detectContentLanguage,
     generateQuestionsWithAI,
     DEFAULT_MAX_CONTENT_LENGTH,
 } = require('../../src/infrastructure/ai/aiQuestionService');
+const {
+    isEnglishText,
+    sanitizeAcademicQuestion,
+    sanitizeAcademicExplanation,
+    validateGeneratedQuestions,
+} = require('../../src/infrastructure/ai/aiQuestionValidator');
 
 test('buildContextualPrompt tạo đúng cấu trúc prompt kèm ngữ cảnh trích xuất', () => {
     const input = {
@@ -320,4 +329,231 @@ test('buildContextualPrompt chứa đầy đủ negative rules và chỉ thị b
     assert.ok(prompt.includes('VĂN PHONG HỌC THUẬT TỰ NHIÊN, CHUẨN ĐỀ THI'));
     assert.ok(prompt.includes('LỜI GIẢI THÍCH (explanation)'));
 });
+
+test('Pha 1: validateGeneratedQuestions hỗ trợ 4 định dạng câu hỏi và citation grounding', () => {
+    const {
+        validateGeneratedQuestions,
+        VALID_QUESTION_TYPES,
+    } = require('../../src/infrastructure/ai/aiQuestionValidator');
+
+    assert.ok(VALID_QUESTION_TYPES.has('single_choice'));
+    assert.ok(VALID_QUESTION_TYPES.has('multiple_choice'));
+    assert.ok(VALID_QUESTION_TYPES.has('true_false'));
+    assert.ok(VALID_QUESTION_TYPES.has('fill_blank'));
+    assert.equal(VALID_QUESTION_TYPES.size, 4);
+
+    const rawMultiTypeQuestions = [
+        {
+            questionType: 'single_choice',
+            questionText: 'TCP là giao thức hoạt động ở tầng nào trong mô hình OSI?',
+            difficulty: 'easy',
+            citation: 'Giáo trình Mạng máy tính - Chương 3, mục 3.2',
+            explanation: 'TCP thuộc tầng Giao vận (Transport Layer).',
+            options: [
+                { optionText: 'Tầng mạng', isCorrect: false },
+                { optionText: 'Tầng giao vận', isCorrect: true },
+                { optionText: 'Tầng liên kết dữ liệu', isCorrect: false },
+                { optionText: 'Tầng ứng dụng', isCorrect: false },
+            ],
+        },
+        {
+            questionType: 'multiple_choice',
+            questionText: 'Các giao thức nào sau đây thuộc tầng ứng dụng?',
+            difficulty: 'medium',
+            citation: 'Chương 4: Các giao thức ứng dụng phổ biến',
+            explanation: 'HTTP, DNS và FTP đều thuộc tầng ứng dụng.',
+            options: [
+                { optionText: 'HTTP', isCorrect: true },
+                { optionText: 'DNS', isCorrect: true },
+                { optionText: 'FTP', isCorrect: true },
+                { optionText: 'IP', isCorrect: false },
+            ],
+        },
+        {
+            questionType: 'true_false',
+            questionText: 'Địa chỉ IPv4 có độ dài là 32 bit.',
+            difficulty: 'easy',
+            citation: 'Mục 2.1: Cấu trúc địa chỉ IPv4',
+            explanation: 'IPv4 gồm 4 byte tương đương 32 bit.',
+            options: [
+                { optionText: 'Đúng', isCorrect: true },
+                { optionText: 'Sai', isCorrect: false },
+            ],
+        },
+        {
+            questionType: 'fill_blank',
+            questionText: 'Giao thức [...] được sử dụng để phân giải tên miền thành địa chỉ IP.',
+            difficulty: 'easy',
+            citation: 'Mục 4.2: Dịch vụ tên miền DNS',
+            explanation: 'DNS thực hiện nhiệm vụ ánh xạ tên miền sang IP.',
+            options: [
+                { optionText: 'DNS', isCorrect: true },
+            ],
+        },
+    ];
+
+    const validated = validateGeneratedQuestions(rawMultiTypeQuestions, 4);
+    assert.equal(validated.length, 4);
+
+    // 1. single_choice
+    assert.equal(validated[0].questionType, 'single_choice');
+    assert.equal(validated[0].options.length, 4);
+    assert.equal(validated[0].citation, 'Giáo trình Mạng máy tính - Chương 3, mục 3.2');
+
+    // 2. multiple_choice (tự động gắn gợi ý nếu thiếu)
+    assert.equal(validated[1].questionType, 'multiple_choice');
+    assert.ok(validated[1].questionText.includes('(Chọn các phương án đúng)'));
+    assert.equal(validated[1].options.filter(o => o.isCorrect).length, 3);
+    assert.equal(validated[1].citation, 'Chương 4: Các giao thức ứng dụng phổ biến');
+
+    // 3. true_false
+    assert.equal(validated[2].questionType, 'true_false');
+    assert.equal(validated[2].options.length, 2);
+    assert.equal(validated[2].options[0].optionText, 'Đúng');
+    assert.equal(validated[2].options[1].optionText, 'Sai');
+
+    // 4. fill_blank
+    assert.equal(validated[3].questionType, 'fill_blank');
+    assert.equal(validated[3].options.length, 1);
+    assert.equal(validated[3].options[0].optionText, 'DNS');
+    assert.ok(validated[3].questionText.includes('[...]'));
+});
+
+test('Pha 1: buildContextualPrompt tích hợp chỉ thị loại câu hỏi và citation', () => {
+    const promptAuto = buildContextualPrompt({
+        questionCount: 4,
+        topic: 'Mạng máy tính',
+        content: 'Nội dung',
+        questionType: 'auto',
+    });
+    assert.ok(promptAuto.includes('LOẠI CÂU HỎI ĐA DẠNG'));
+    assert.ok(promptAuto.includes('single_choice'));
+    assert.ok(promptAuto.includes('multiple_choice'));
+    assert.ok(promptAuto.includes('true_false'));
+    assert.ok(promptAuto.includes('fill_blank'));
+    assert.ok(promptAuto.includes('CĂN CỨ TÀI LIỆU (citation)'));
+
+    const promptTF = buildContextualPrompt({
+        questionCount: 3,
+        topic: 'Mạng máy tính',
+        content: 'Nội dung',
+        questionType: 'true_false',
+    });
+    assert.ok(promptTF.includes('Đúng / Sai (true_false)'));
+});
+
+test('Pha 2: detectContentLanguage phát hiện chính xác ngôn ngữ', () => {
+    // 1. Explicit
+    assert.equal(detectContentLanguage({ language: 'en' }), 'en');
+    assert.equal(detectContentLanguage({ language: 'vi' }), 'vi');
+
+    // 2. Tự động qua từ khóa chuyên ngành môn học
+    assert.equal(detectContentLanguage({ topic: 'English Grammar Tenses', content: 'Simple past vs Present perfect' }), 'en');
+    assert.equal(detectContentLanguage({ categoryName: 'Tiếng Anh B1', content: 'Vocabulary unit 1' }), 'en');
+    assert.equal(detectContentLanguage({ topic: 'TOEIC Reading Comprehension Part 5' }), 'en');
+
+    // 3. Tự động qua nội dung tiếng Anh
+    const englishArticle = 'Artificial intelligence is transforming education worldwide. Large language models provide students with personalized tutoring, while teachers can automate grading and question generation.';
+    assert.equal(detectContentLanguage({ content: englishArticle }), 'en');
+
+    // 4. Tự động qua nội dung tiếng Việt có dấu
+    const vietnameseArticle = 'Trí tuệ nhân tạo đang làm thay đổi nền giáo dục trên toàn thế giới. Các mô hình ngôn ngữ lớn giúp cá nhân hóa lộ trình học tập cho sinh viên.';
+    assert.equal(detectContentLanguage({ content: vietnameseArticle }), 'vi');
+});
+
+test('Pha 2: buildEnglishContextualPrompt và buildEnglishQuestionGenerationPrompt xây dựng chuẩn khảo thí tiếng Anh', () => {
+    const englishInput = {
+        questionCount: 4,
+        topic: 'English Verb Tenses',
+        content: 'The present perfect tense is used to describe an action that occurred at an indefinite time in the past.',
+        context: '--- [Section 1] ---\nThe present perfect tense connects the past with the present.',
+        questionType: 'auto',
+        language: 'en',
+    };
+
+    const prompt = buildEnglishContextualPrompt(englishInput);
+    assert.ok(prompt.includes('standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS)'));
+    assert.ok(prompt.includes('Create 4 high-quality examination questions in English'));
+    assert.ok(prompt.includes('single_choice'));
+    assert.ok(prompt.includes('multiple_choice'));
+    assert.ok(prompt.includes('true_false'));
+    assert.ok(prompt.includes('fill_blank'));
+    assert.ok(prompt.includes('NATURAL ACADEMIC EXAMINATION STYLE'));
+    assert.ok(prompt.includes('STRICTLY FORBIDDEN'));
+    assert.ok(prompt.includes('According to the text'));
+    assert.ok(prompt.includes('Language: English'));
+
+    // buildContextualPrompt tự động dispatch sang prompt tiếng Anh khi language: 'en'
+    const dispatchedPrompt = buildContextualPrompt(englishInput);
+    assert.ok(dispatchedPrompt.includes('examination specialist'));
+});
+
+test('Pha 2: sanitizeAcademicQuestion và sanitizeAcademicExplanation làm sạch meta-phrases tiếng Anh', () => {
+    // Thân câu hỏi tiếng Anh
+    assert.equal(
+        sanitizeAcademicQuestion('According to the text, what is the primary role of an operating system?'),
+        'What is the primary role of an operating system?'
+    );
+    assert.equal(
+        sanitizeAcademicQuestion('Based on the reading passage, which of the following is true?'),
+        'Which of the following is true?'
+    );
+    assert.equal(
+        sanitizeAcademicQuestion('According to Noam Chomsky and the text, language acquisition is innate.'),
+        'According to Noam Chomsky, language acquisition is innate.'
+    );
+    assert.equal(
+        sanitizeAcademicQuestion('The passage clearly states that memory paging prevents external fragmentation.'),
+        'Memory paging prevents external fragmentation.'
+    );
+
+    // Lời giải thích tiếng Anh
+    assert.equal(
+        sanitizeAcademicExplanation('The reading clearly states that Python uses automated garbage collection.'),
+        'Python uses automated garbage collection.'
+    );
+    assert.equal(
+        sanitizeAcademicExplanation('According to the article, TCP provides reliable ordered data transfer.'),
+        'TCP provides reliable ordered data transfer.'
+    );
+});
+
+test('Pha 2: validateGeneratedQuestions chuẩn hóa True/False và multiple choice suffix tiếng Anh', () => {
+    const rawEnglishQuestions = [
+        {
+            questionText: 'Which protocols operate at the transport layer of the OSI model?',
+            questionType: 'multiple_choice',
+            difficulty: 'medium',
+            citation: 'Transport layer protocols include TCP and UDP.',
+            options: [
+                { optionText: 'TCP', isCorrect: true },
+                { optionText: 'UDP', isCorrect: true },
+                { optionText: 'HTTP', isCorrect: false },
+                { optionText: 'IP', isCorrect: false },
+            ],
+        },
+        {
+            questionText: 'TCP is a connection-oriented protocol that guarantees packet delivery.',
+            questionType: 'true_false',
+            difficulty: 'easy',
+            citation: 'TCP establishes a connection via a 3-way handshake.',
+            options: [
+                { optionText: 'True', isCorrect: true },
+                { optionText: 'False', isCorrect: false },
+            ],
+        },
+    ];
+
+    const validated = validateGeneratedQuestions(rawEnglishQuestions, 2);
+    assert.equal(validated.length, 2);
+
+    // Multiple choice có hậu tố tiếng Anh chuẩn
+    assert.ok(validated[0].questionText.includes('(Select all correct answers)'));
+
+    // True/False giữ nhãn True/False
+    assert.equal(validated[1].options[0].optionText, 'True');
+    assert.equal(validated[1].options[1].optionText, 'False');
+});
+
+
 

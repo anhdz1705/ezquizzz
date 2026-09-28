@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, expect } from 'vitest';
 import {
     VALID_QUESTION_TYPES,
     QUESTION_TYPE_LABELS,
@@ -10,43 +9,43 @@ import {
 } from './aiDrafts.js';
 
 test('VALID_QUESTION_TYPES and labels include all 4 types', () => {
-    assert.deepEqual(VALID_QUESTION_TYPES, ['single_choice', 'multiple_choice', 'true_false', 'fill_blank']);
-    assert.equal(QUESTION_TYPE_LABELS.single_choice, 'Một đáp án');
-    assert.equal(QUESTION_TYPE_LABELS.multiple_choice, 'Nhiều đáp án');
-    assert.equal(QUESTION_TYPE_LABELS.true_false, 'Đúng / Sai');
-    assert.equal(QUESTION_TYPE_LABELS.fill_blank, 'Điền từ khuyết');
+    expect(VALID_QUESTION_TYPES).toEqual(['single_choice', 'multiple_choice', 'true_false', 'fill_blank']);
+    expect(QUESTION_TYPE_LABELS.single_choice).toBe('Một đáp án');
+    expect(QUESTION_TYPE_LABELS.multiple_choice).toBe('Nhiều đáp án');
+    expect(QUESTION_TYPE_LABELS.true_false).toBe('Đúng / Sai');
+    expect(QUESTION_TYPE_LABELS.fill_blank).toBe('Điền từ khuyết');
 });
 
 test('inferQuestionType detects types accurately from content and options', () => {
     // Explicit type
-    assert.equal(inferQuestionType({ questionType: 'multiple_choice' }), 'multiple_choice');
-    assert.equal(inferQuestionType({ question_type: 'fill_blank' }), 'fill_blank');
+    expect(inferQuestionType({ questionType: 'multiple_choice' })).toBe('multiple_choice');
+    expect(inferQuestionType({ question_type: 'fill_blank' })).toBe('fill_blank');
 
     // Inferred fill_blank
-    assert.equal(inferQuestionType({ questionText: 'HTML là [...] đánh dấu.' }), 'fill_blank');
-    assert.equal(inferQuestionType({ questionText: 'HTML là ____ đánh dấu.' }), 'fill_blank');
+    expect(inferQuestionType({ questionText: 'HTML là [...] đánh dấu.' })).toBe('fill_blank');
+    expect(inferQuestionType({ questionText: 'HTML là ____ đánh dấu.' })).toBe('fill_blank');
 
     // Inferred true_false
-    assert.equal(inferQuestionType({
+    expect(inferQuestionType({
         options: [{ optionText: 'Đúng' }, { optionText: 'Sai' }],
-    }), 'true_false');
+    })).toBe('true_false');
 
     // Inferred multiple_choice (> 1 isCorrect)
-    assert.equal(inferQuestionType({
+    expect(inferQuestionType({
         options: [
             { optionText: 'A', isCorrect: true },
             { optionText: 'B', isCorrect: true },
             { optionText: 'C', isCorrect: false },
         ],
-    }), 'multiple_choice');
+    })).toBe('multiple_choice');
 
     // Default single_choice
-    assert.equal(inferQuestionType({
+    expect(inferQuestionType({
         options: [
             { optionText: 'A', isCorrect: true },
             { optionText: 'B', isCorrect: false },
         ],
-    }), 'single_choice');
+    })).toBe('single_choice');
 });
 
 test('normalizeAIDraft normalizes single_choice to 4 options and preserves citation', () => {
@@ -61,12 +60,12 @@ test('normalizeAIDraft normalizes single_choice to 4 options and preserves citat
     };
 
     const draft = normalizeAIDraft(raw, 0);
-    assert.equal(draft.questionType, 'single_choice');
-    assert.equal(draft.options.length, 4);
-    assert.equal(draft.options[0].isCorrect, true);
-    assert.equal(draft.options[1].isCorrect, false);
-    assert.equal(draft.citation, 'Chương 1, trang 15');
-    assert.equal(validateAIDraft(draft), 'Không được để trống lựa chọn.'); // options 2 & 3 are empty
+    expect(draft.questionType).toBe('single_choice');
+    expect(draft.options.length).toBe(4);
+    expect(draft.options[0].isCorrect).toBe(true);
+    expect(draft.options[1].isCorrect).toBe(false);
+    expect(draft.citation).toBe('Chương 1, trang 15');
+    expect(validateAIDraft(draft)).toBe('Không được để trống lựa chọn.'); // options 2 & 3 are empty
 });
 
 test('normalizeAIDraft normalizes multiple_choice options and preserves multiple correct choices', () => {
@@ -83,11 +82,11 @@ test('normalizeAIDraft normalizes multiple_choice options and preserves multiple
     };
 
     const draft = normalizeAIDraft(raw, 0);
-    assert.equal(draft.questionType, 'multiple_choice');
-    assert.equal(draft.options.length, 3);
-    assert.equal(draft.options.filter(o => o.isCorrect).length, 2);
-    assert.equal(draft.citation, 'Chương 2, mục 2.3');
-    assert.equal(validateAIDraft(draft), '');
+    expect(draft.questionType).toBe('multiple_choice');
+    expect(draft.options.length).toBe(3);
+    expect(draft.options.filter(o => o.isCorrect).length).toBe(2);
+    expect(draft.citation).toBe('Chương 2, mục 2.3');
+    expect(validateAIDraft(draft)).toBe('');
 });
 
 test('normalizeAIDraft normalizes true_false to 2 options', () => {
@@ -103,13 +102,13 @@ test('normalizeAIDraft normalizes true_false to 2 options', () => {
     };
 
     const draft = normalizeAIDraft(raw, 0);
-    assert.equal(draft.questionType, 'true_false');
-    assert.equal(draft.options.length, 2);
-    assert.equal(draft.options[0].optionText, 'Đúng');
-    assert.equal(draft.options[0].isCorrect, true);
-    assert.equal(draft.options[1].optionText, 'Sai');
-    assert.equal(draft.options[1].isCorrect, false);
-    assert.equal(validateAIDraft(draft), '');
+    expect(draft.questionType).toBe('true_false');
+    expect(draft.options.length).toBe(2);
+    expect(draft.options[0].optionText).toBe('Đúng');
+    expect(draft.options[0].isCorrect).toBe(true);
+    expect(draft.options[1].optionText).toBe('Sai');
+    expect(draft.options[1].isCorrect).toBe(false);
+    expect(validateAIDraft(draft)).toBe('');
 });
 
 test('normalizeAIDraft normalizes fill_blank to 1 option', () => {
@@ -125,38 +124,38 @@ test('normalizeAIDraft normalizes fill_blank to 1 option', () => {
     };
 
     const draft = normalizeAIDraft(raw, 0);
-    assert.equal(draft.questionType, 'fill_blank');
-    assert.equal(draft.options.length, 1);
-    assert.equal(draft.options[0].optionText, 'DNS');
-    assert.equal(draft.options[0].isCorrect, true);
-    assert.equal(validateAIDraft(draft), '');
+    expect(draft.questionType).toBe('fill_blank');
+    expect(draft.options.length).toBe(1);
+    expect(draft.options[0].optionText).toBe('DNS');
+    expect(draft.options[0].isCorrect).toBe(true);
+    expect(validateAIDraft(draft)).toBe('');
 });
 
 test('validateAIDraft catches validation errors per question type', () => {
     // Missing text
-    assert.equal(validateAIDraft({ questionText: '', difficulty: 'easy', options: [] }), 'Câu hỏi chưa có nội dung.');
+    expect(validateAIDraft({ questionText: '', difficulty: 'easy', options: [] })).toBe('Câu hỏi chưa có nội dung.');
 
     // Bad difficulty
-    assert.equal(validateAIDraft({ questionText: 'Q', difficulty: 'super_hard', options: [] }), 'Độ khó không hợp lệ.');
+    expect(validateAIDraft({ questionText: 'Q', difficulty: 'super_hard', options: [] })).toBe('Độ khó không hợp lệ.');
 
     // fill_blank missing answer
-    assert.equal(validateAIDraft({
+    expect(validateAIDraft({
         questionType: 'fill_blank',
         questionText: 'Q [...]',
         difficulty: 'easy',
         options: [{ optionText: '', isCorrect: true }],
-    }), 'Không được để trống đáp án điền.');
+    })).toBe('Không được để trống đáp án điền.');
 
     // true_false not 2 options
-    assert.equal(validateAIDraft({
+    expect(validateAIDraft({
         questionType: 'true_false',
         questionText: 'Q',
         difficulty: 'easy',
         options: [{ optionText: 'Đúng', isCorrect: true }],
-    }), 'Câu hỏi Đúng/Sai cần đúng 2 phương án.');
+    })).toBe('Câu hỏi Đúng/Sai cần đúng 2 phương án.');
 
     // multiple_choice fewer than 2 correct
-    assert.equal(validateAIDraft({
+    expect(validateAIDraft({
         questionType: 'multiple_choice',
         questionText: 'Q',
         difficulty: 'easy',
@@ -165,7 +164,7 @@ test('validateAIDraft catches validation errors per question type', () => {
             { optionText: 'B', isCorrect: false },
             { optionText: 'C', isCorrect: false },
         ],
-    }), 'Câu hỏi nhiều đáp án cần chọn ít nhất 2 đáp án đúng.');
+    })).toBe('Câu hỏi nhiều đáp án cần chọn ít nhất 2 đáp án đúng.');
 });
 
 test('Pha 2: normalizeAIDraft normalizes English true_false to True and False', () => {
@@ -181,11 +180,11 @@ test('Pha 2: normalizeAIDraft normalizes English true_false to True and False', 
     };
 
     const draft = normalizeAIDraft(raw, 0);
-    assert.equal(draft.questionType, 'true_false');
-    assert.equal(draft.options.length, 2);
-    assert.equal(draft.options[0].optionText, 'True');
-    assert.equal(draft.options[0].isCorrect, true);
-    assert.equal(draft.options[1].optionText, 'False');
-    assert.equal(draft.options[1].isCorrect, false);
-    assert.equal(validateAIDraft(draft), '');
+    expect(draft.questionType).toBe('true_false');
+    expect(draft.options.length).toBe(2);
+    expect(draft.options[0].optionText).toBe('True');
+    expect(draft.options[0].isCorrect).toBe(true);
+    expect(draft.options[1].optionText).toBe('False');
+    expect(draft.options[1].isCorrect).toBe(false);
+    expect(validateAIDraft(draft)).toBe('');
 });

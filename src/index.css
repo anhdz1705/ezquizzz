@@ -510,3 +510,52 @@ body {
 @media (max-width: 700px) {
     .feat-card__head, .feat-two-factor, .feat-inline-form, .feat-filters { align-items: stretch; flex-direction: column; }
 }
+
+/* ==========================================================================
+   KaTeX & Math Rendering Foundations (Phase 3)
+   ========================================================================== */
+
+.math-renderer-root {
+    display: inline;
+}
+
+.katex-display-wrapper {
+    display: block;
+    margin: 0.75em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    text-align: center;
+    padding: 2px 0;
+    scrollbar-width: thin;
+}
+
+.katex-inline-wrapper {
+    display: inline-block;
+    vertical-align: middle;
+    line-height: 1;
+    margin: 0 1px;
+}
+
+/* KaTeX font & color integration with current theme */
+.katex {
+    font-size: 1.05em;
+    text-rendering: auto;
+    color: inherit;
+}
+
+.katex-display {
+    margin: 0.5em 0 !important;
+}
+
+/* Fallback badge if syntax is malformed */
+.math-fallback {
+    display: inline-block;
+    padding: 1px 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85em;
+    background: #f1f5f9;
+    color: #b91c1c;
+    border-radius: 4px;
+    border: 1px dashed #fca5a5;
+}

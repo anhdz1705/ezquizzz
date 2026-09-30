@@ -18,6 +18,7 @@ import {
 import { reviewAttempt } from '@/features/student/quiz-attempt/api/attemptApi';
 import CommunityReviewsSection from '@/features/student/quiz-result/ui/CommunityReviewsSection';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
+import MathRenderer from '@/shared/ui/MathRenderer';
 import './StudentQuizExperience.css';
 
 const filters = [
@@ -429,7 +430,7 @@ export default function ResultPage() {
                                     <div className="review-question-card__head">
                                         <div>
                                             <span>Câu {qIndex + 1}</span>
-                                            <h2>{question.content}</h2>
+                                            <h2><MathRenderer content={question.content} /></h2>
                                         </div>
                                         <b>{getQuestionLabel(state)}</b>
                                     </div>
@@ -441,7 +442,7 @@ export default function ResultPage() {
                                             return (
                                                 <div key={option.id} className={`${correct ? 'is-correct' : ''} ${selected && !correct ? 'is-wrong-choice' : ''}`}>
                                                     <span>{String.fromCharCode(65 + optionIndex)}</span>
-                                                    <p>{option.option_text}</p>
+                                                    <p><MathRenderer content={option.option_text} inline /></p>
                                                     {correct && <strong>Đáp án đúng</strong>}
                                                     {selected && !correct && <strong>Bạn chọn</strong>}
                                                 </div>
@@ -456,7 +457,7 @@ export default function ResultPage() {
                                             </span>
                                             <div>
                                                 <strong>Giải thích</strong>
-                                                <p>{question.explanation}</p>
+                                                <p><MathRenderer content={question.explanation} /></p>
                                             </div>
                                         </div>
                                     )}

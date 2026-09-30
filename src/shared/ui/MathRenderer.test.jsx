@@ -1,0 +1,96 @@
+import { test, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import MathRenderer from './MathRenderer';
+import { parseMathContent } from '@/shared/lib/mathParser';
+
+test('parseMathContent handles plain text without math', () => {
+    const text = 'Thủ đô của Việt Nam là Hà Nội.';
+    const segments = parseMathContent(text);
+    expect(segments).toEqual([{ type: 'text', value: text }]);
+});
+
+test('parseMathContent handles null and non-string inputs safely', () => {
+    expect(parseMathContent(null)).toEqual([]);
+    expect(parseMathContent(undefined)).toEqual([]);
+    expect(parseMathContent(123)).toEqual([]);
+});
+
+test('parseMathContent identifies inline math $...$ and display math $$...$$', () => {
+    const text = 'Cho hàm số $f(x) = x^2$ với tích phân: $$\\int_{0}^{1} x dx = 1$$';
+    const segments = parseMathContent(text);
+
+    expect(segments.length).toBe(4);
+    expect(segments[0]).toEqual({ type: 'text', value: 'Cho hàm số ' });
+    expect(segments[1]).toEqual({
+        type: 'math',
+        formula: 'f(x) = x^2',
+        displayMode: false,
+        raw: '$f(x) = x^2$',
+    });
+    expect(segments[2]).toEqual({ type: 'text', value: ' với tích phân: ' });
+    expect(segments[3]).toEqual({
+        type: 'math',
+        formula: '\\int_{0}^{1} x dx = 1',
+        displayMode: true,
+        raw: '$$\\int_{0}^{1} x dx = 1$$',
+    });
+});
+
+test('parseMathContent identifies standard LaTeX bracket delimiters \\[...\\] and \\(...\\)', () => {
+    const text = 'Biểu thức \\(E = mc^2\\) và khối \\[a^2 + b^2 = c^2\\]';
+    const segments = parseMathContent(text);
+
+    expect(segments).toHaveLength(4);
+    expect(segments[1].formula).toBe('E = mc^2');
+    expect(segments[1].displayMode).toBe(false);
+    expect(segments[3].formula).toBe('a^2 + b^2 = c^2');
+    expect(segments[3].displayMode).toBe(true);
+});
+
+test('parseMathContent does not mistakenly parse single currency symbols as math', () => {
+    const text = 'Khóa học có giá $100 và $200 cho gói Pro.';
+    const segments = parseMathContent(text);
+
+    // Should remain purely as text because $100 has no matching $ and "$100 và $" has trailing whitespace before $
+    expect(segments).toEqual([{ type: 'text', value: text }]);
+});
+
+test('MathRenderer renders KaTeX HTML for inline math', () => {
+    const { container } = render(
+        <MathRenderer content="Giải phương trình $x^2 - 4 = 0$" />
+    );
+
+    expect(container.querySelector('.katex')).toBeInTheDocument();
+    expect(container.querySelector('.katex-inline-wrapper')).toBeInTheDocument();
+    expect(screen.getByText('Giải phương trình')).toBeInTheDocument();
+});
+
+test('MathRenderer renders display math with display wrapper', () => {
+    const { container } = render(
+        <MathRenderer content="Tính tích phân: $$\int_{0}^{1} x^2 dx$$" />
+    );
+
+    expect(container.querySelector('.katex-display-wrapper')).toBeInTheDocument();
+    expect(container.querySelector('.katex-display')).toBeInTheDocument();
+});
+
+test('MathRenderer renders plain text without KaTeX container overhead', () => {
+    const { container } = render(
+        <MathRenderer content="Đây là một câu hỏi lý thuyết thông thường." />
+    );
+
+    expect(container.querySelector('.katex')).not.toBeInTheDocument();
+    expect(screen.getByText('Đây là một câu hỏi lý thuyết thông thường.')).toBeInTheDocument();
+});
+
+test('MathRenderer supports children prop and custom className and tag', () => {
+    const { container } = render(
+        <MathRenderer as="h2" className="my-math-title">
+            Phương trình $a x + b = 0$
+        </MathRenderer>
+    );
+
+    const h2 = container.querySelector('h2.my-math-title');
+    expect(h2).toBeInTheDocument();
+    expect(h2.querySelector('.katex')).toBeInTheDocument();
+});

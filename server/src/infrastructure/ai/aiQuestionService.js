@@ -8,7 +8,6 @@ const {
 const DEFAULT_MAX_COUNT = 50;
 const HARD_MAX_COUNT = 50;
 const DEFAULT_MAX_CONTENT_LENGTH = 300000;
-const PERSONAL_DOMAINS = new Set(['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com']);
 
 function getMaxQuestionCount() {
     const configuredCount = Number(process.env.AI_QUESTION_MAX_COUNT);
@@ -132,19 +131,19 @@ function detectContentLanguage(input = {}) {
         'than', 'then', 'now', 'look', 'only', 'come', 'its', 'over', 'think', 'also'
     ]);
 
-    const tokens = sampleText.replace(/[^\w\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+    const tokens = sampleText.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length >= 2);
     if (!tokens.length) return hasVietnameseAccents ? 'vi' : 'vi';
 
     let englishWordCount = 0;
     for (const token of tokens) {
-        if (englishStopWords.has(token)) {
+        if (englishStopWords.has(token.toLowerCase())) {
             englishWordCount++;
         }
     }
 
     const stopWordRatio = englishWordCount / tokens.length;
 
-    if (hasVietnameseAccents && stopWordRatio < 0.15) {
+    if (hasVietnameseAccents && stopWordRatio < 0.25) {
         return 'vi';
     }
 
@@ -190,6 +189,70 @@ function formatEnglishQuestionTypeInstructions(normalized) {
   + CRITICAL: Accurately assign "questionType" ("single_choice", "multiple_choice", "true_false", "fill_blank") to each question.`;
 }
 
+function formatLatexInstructions() {
+    return `- QUY CHUẨN CÔNG THỨC TOÁN HỌC & KHTN (LaTeX / KaTeX):
+  + BẮT BUỘC sử dụng cú pháp LaTeX chuẩn khi câu hỏi hoặc đáp án chứa công thức toán, lý, hóa, thống kê:
+    * Công thức cùng dòng (inline math): Luôn bọc trong một cặp dấu đô-la \`$ ... $\`. Ví dụ: \`$f(x) = x^2 - 4x + 3$\`, \`$\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$\`, \`$\\sqrt{x^2 + 1}$\`, \`$\\frac{a}{b}$\`, \`$\\mu = 5$\`, \`$\\sigma = 2$\`.
+    * Công thức dạng khối (display math): Bọc trong cặp dấu hai đô-la \`$$ ... $$\`, ví dụ: \`$$\\int_{0}^{1} x e^x dx = 1$$\`.
+    * Phản ứng hóa học / Ký hiệu khoa học: Sử dụng LaTeX chuẩn: \`$\\text{Fe} + 2\\text{HCl} \\to \\text{FeCl}_2 + \\text{H}_2 \\uparrow$\`.
+  + TUYỆT ĐỐI KHÔNG dùng text ASCII thô (như x^2, sqrt(x), a/b) hay ký tự unicode nửa vời. Luôn dùng cú pháp LaTeX để giao diện KaTeX hiển thị chuẩn đẹp.
+  + ĐẶC BIỆT LƯU Ý VỀ JSON ESCAPING: Trong chuỗi JSON, mọi dấu gạch chéo ngược \`\\\` của lệnh LaTeX PHẢI được escape thành hai dấu gạch chéo ngược \`\\\\\` (ví dụ: \`\\\\frac\`, \`\\\\mu\`, \`\\\\sigma\`, \`\\\\sqrt\`, \`\\\\text\`). Tuyệt đối không để lại ký tự escape đơn lẻ gây lỗi cú pháp JSON.`;
+}
+
+function formatEnglishLatexInstructions() {
+    return `- MATHEMATICAL & SCIENTIFIC FORMULA STANDARDS (LaTeX / KaTeX):
+  + MANDATORY to format mathematical, physical, or chemical equations/symbols using standard LaTeX:
+    * Inline math: MUST be enclosed in single dollar signs \`$ ... $\`, e.g. \`$f(x) = x^2 - 4x + 3$\`, \`$\\mu = 10$\`, \`$\\sigma = 2$\`, \`$\\frac{a}{b}$\`.
+    * Display/block math: Enclosed in double dollar signs \`$$ ... $$\`, e.g. \`$$\\int_{0}^{1} x e^x dx = 1$$\`.
+    * Chemical reactions / scientific notations: Use standard LaTeX: \`$\\text{Fe} + 2\\text{HCl} \\to \\text{FeCl}_2 + \\text{H}_2 \\uparrow$\`.
+  + NEVER use raw ASCII math (like x^2, sqrt(x), a/b) or unicode fractions. Always use standard LaTeX for crystal-clear KaTeX rendering.
+  + CRITICAL JSON ESCAPING: Inside JSON strings, every LaTeX backslash \`\\\` MUST be properly escaped as double backslash \`\\\\\` (e.g. \`\\\\frac\`, \`\\\\mu\`, \`\\\\sigma\`, \`\\\\sqrt\`, \`\\\\text\`). Never leave unescaped single backslashes in JSON output.`;
+}
+
+function formatAcademicPromptRules() {
+    return `- YÊU CẦU VỀ TÍNH ĐỘC LẬP TỰ ĐỦ (100% SELF-CONTAINED) VÀ CHẤT LƯỢNG HỌC THUẬT (BẮT BUỘC):
+  + TÍNH ĐỘC LẬP TỰ ĐỦ (100% SELF-CONTAINED):
+    * Sinh viên/thí sinh làm bài thi KHÔNG nhìn thấy tài liệu gốc. Do đó mỗi câu hỏi trắc nghiệm PHẢI TỰ ĐỦ HOÀN TOÀN: cung cấp đầy đủ mọi giả thiết, số liệu, hàm số, điều kiện cần thiết ngay trong thân câu hỏi để người học có thể giải quyết độc lập.
+    * TUYỆT ĐỐI CẤM hỏi các câu hỏi meta dựa vào vị trí hay số hiệu câu trong tài liệu:
+      - CẤM viết: "Đại lượng nào được khảo sát tại câu (a)...", "Ý (b) của bài toán yêu cầu gì?", "Nội dung bài tập 3.18 đề cập đến việc gì?", "Trong phần cuối tài liệu câu (c) làm gì?".
+      - BẮT BUỘC CHUYỂN HÓA BÀI TẬP: Khi gặp bài tập có nhiều câu nhỏ (a), (b), (c) hoặc số hiệu bài tập trong tài liệu, PHẢI lấy toàn bộ dữ kiện bài toán và hỏi TRỰC TIẾP đại lượng cần tính hoặc kết luận khoa học cụ thể. (Ví dụ: Thay vì hỏi "Câu (a) yêu cầu gì?", PHẢI hỏi: "Cho hai biến ngẫu nhiên $X$ và $Y$ có hàm mật độ đồng thời $f_{X,Y}(x,y) = \\frac{2}{5}(2x + 3y)$ khi $0 < x, y < 1$. Hãy tính kỳ vọng $E[X]$?" hoặc "Xác định xác suất $P(X > 0.5, Y < 0.5)$?").
+  + TUYỆT ĐỐI CẤM HỎI VỀ THÔNG TIN XUẤT BẢN / MỤC LỤC / TÁC GIẢ:
+    * CẤM hỏi về tác giả, chủ biên, người biên soạn, nhà xuất bản, năm xuất bản, mã học phần, lời giới thiệu, bìa sách (Ví dụ TUYỆT ĐỐI CẤM: "Tác giả biên soạn tài liệu tham khảo Xác suất thống kê (MI2020) xuất bản năm 2025 là ai?", "Tài liệu được xuất bản năm nào?", "Mã học phần là gì?").
+    * CẤM hỏi về mục lục, tiêu đề chương, số trang, phân chia chương hồi (Ví dụ TUYỆT ĐỐI CẤM: "Theo mục lục của tài liệu bài học, nội dung nào được trình bày tại Chương 1?", "Dựa vào mục lục của tài liệu, Chương 1 có tiêu đề là gì?").
+    * CHỈ HỎI VỀ NỘI DUNG CHUYÊN MÔN: Khái niệm, định nghĩa, định lý, công thức, bài toán tính toán và suy luận khoa học.
+  + ĐÁP ÁN VÀ LỜI GIẢI PHẢI KHỚP CHẶT CHẼ VỚI CÂU HỎI (STRICT COHERENCE):
+    * TUYỆT ĐỐI TRÁNH "câu hỏi một đường, đáp án một nẻo": 4 phương án lựa chọn (options) phải trực tiếp trả lời đúng câu hỏi đặt ra ở phần thân câu hỏi. Nếu câu hỏi yêu cầu tính xác suất, các đáp án phải là giá trị số xác suất. Nếu câu hỏi yêu cầu tìm kỳ vọng, đáp án phải là giá trị kỳ vọng.
+    * Lời giải thích (explanation): Phải trình bày lập luận khoa học hoặc các bước giải toán trực tiếp chứng minh vì sao đáp án đúng được chọn, KHÔNG giải thích vòng vo hay nói chung chung.
+  + VĂN PHONG HỌC THUẬT TỰ NHIÊN, CHUẨN ĐỀ THI: Câu hỏi và phương án phải được hành văn trực diện, gãy gọn, trang trọng như đề thi đại học chính thức, KHÔNG mang giọng điệu máy móc của AI.
+  + TUYỆT ĐỐI CẤM dùng các cụm từ tham chiếu meta vào tài liệu trong thân câu hỏi và đáp án:
+    * CẤM viết: "Theo tài liệu...", "Theo bài giảng...", "Được nêu trong tài liệu...", "Trong tài liệu này...", "Giáo trình cho biết...", "Theo nội dung bài học...", "Theo phân đoạn 2...", "Theo mục lục...", "Theo bài tập 1.11...", "Từ Bài tập 3.17...", "Xét Bài tập 3.13...", "Trong Bài tập...", "Ở Bài tập...", "Dựa vào bài 4.2...", "Dựa vào câu (c) phần cuối tài liệu...".
+    * CẤM ghép tên tác giả/học giả với tài liệu (Ví dụ TUYỆT ĐỐI CẤM: "Theo Lênin và tài liệu", "Theo Mác và tài liệu"). Nếu hỏi về quan điểm của học giả hay học thuyết, hãy hỏi trực tiếp và tự nhiên: "Theo quan điểm của V.I. Lênin, ...", "Theo chủ nghĩa duy vật biện chứng, ...".
+  + LỜI GIẢI THÍCH (explanation): Giải thích súc tích, khách quan bản chất khoa học vì sao đáp án đúng. TUYỆT ĐỐI KHÔNG mở đầu bằng: "Tài liệu nêu rõ...", "Theo tài liệu...", "Giáo trình chỉ ra...", "Đoạn trích cho biết...", "Theo bài tập...".
+  + CĂN CỨ TÀI LIỆU (citation): Trích xuất 1-2 câu ngắn từ ngữ cảnh tài liệu làm căn cứ trực tiếp chứng minh vì sao đáp án đúng.`;
+}
+
+function formatEnglishAcademicPromptRules() {
+    return `- SELF-CONTAINED QUALITY & ACADEMIC COHERENCE STANDARDS (STRICTLY ENFORCED):
+  + 100% SELF-CONTAINED & INDEPENDENT QUESTIONS:
+    * Students taking the exam DO NOT have access to the original source document or textbook. Every question MUST be completely self-contained, providing all necessary premises, data, equations, and context within the question stem so it can be solved independently.
+    * STRICTLY FORBIDDEN to generate meta-questions referencing problem sub-indices or numbers:
+      - NEVER write: "What is surveyed in item (a)?", "What does exercise 3.18 state?", "In question (c) of the document...".
+      - MANDATORY TRANSFORMATION: Convert exercises with sub-questions into direct, objective questions testing calculation or reasoning (e.g. "Given continuous random variables $X$ and $Y$ with joint density $f_{X,Y}(x,y) = \\frac{2}{5}(2x+3y)$ for $0 < x, y < 1$, what is the marginal expectation $E[X]$?").
+  + STRICTLY FORBIDDEN TO ASK ABOUT PUBLISHING METADATA / TABLE OF CONTENTS / AUTHORS:
+    * NEVER generate questions about book authors, editors, publishers, publication year, course codes, preface, or book covers (e.g. STRICTLY FORBIDDEN: "Who is the author of this material?", "In what year was this material published?", "What is the course code?").
+    * NEVER generate questions about the table of contents or chapter titles (e.g. STRICTLY FORBIDDEN: "According to the table of contents, what is presented in Chapter 1?", "What is the title of Chapter 1?").
+    * ONLY test substantive subject matter: concepts, theorems, formulas, quantitative calculations, and scientific reasoning.
+  + STRICT COHERENCE (NO STEM-OPTION MISMATCH):
+    * The options must directly and precisely answer what the question stem is asking. If the question asks for a probability, the options must be probabilities. If it asks for an inference, options must be complete declarative statements.
+    * Explanations must provide step-by-step scientific calculation or conceptual reasoning directly supporting the correct choice, never referencing exercise numbers.
+  + NATURAL ACADEMIC EXAMINATION STYLE: Direct, crisp, formal university exam phrasing with NO robotic AI expressions.
+  + ZERO META-REFERENCES (DE-INDEXING):
+    * NEVER reference "Exercise 1.11", "Segment 2", "In the passage", "According to the reading", "From Exercise 3.17...", "Consider Exercise...". Questions must read like standard university entrance or certification exam questions.
+    * FORBIDDEN: "According to the text...", "Based on the reading...", "As stated in the document...".
+    * Explanations must NEVER begin with: "The text clearly states...", "According to the passage...", "The document mentions...".
+  + SOURCE CITATION (citation): Extract 1-2 short sentences directly from the material as evidence directly validating the question and answer.`;
+}
+
 function buildEnglishContextualPrompt(input = {}) {
     const normalized = normalizeInput(input);
     const topic = normalized.topic || 'Provided lesson material';
@@ -197,23 +260,18 @@ function buildEnglishContextualPrompt(input = {}) {
 
     return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizzz examination platform.
 
-Create ${normalized.questionCount} high-quality examination questions in English based on the knowledge segments extracted from the lesson material.
+Create ${normalized.questionCount} high-quality examination questions in English based on the lesson material provided below.
 
 Coverage and Quality Standards:
-- COMPREHENSIVE COVERAGE: The context is extracted across multiple segments spanning the document. You MUST distribute questions evenly across ALL segments, NEVER clustering questions into a single paragraph.
+- COMPREHENSIVE COVERAGE: The context is extracted across multiple key sections of the document. You MUST distribute questions evenly across all sections, NEVER clustering questions into a single paragraph.
 - KNOWLEDGE DIVERSITY: Each question must test a distinct concept, vocabulary in context, grammar rule, reading comprehension inference, or application. Do not generate repetitive or similar questions.
 - Strictly grounded in context: Questions must be completely grounded in the provided material, with zero external hallucinations.
 
-Tone and Academic Language Guidelines (STRICTLY ENFORCED):
-- NATURAL ACADEMIC EXAMINATION STYLE: Direct, crisp, formal university exam phrasing with NO robotic AI expressions.
-- STRICTLY FORBIDDEN: NEVER use meta-reference phrases pointing to the document or passage in question stems or options:
-  + FORBIDDEN to write: "According to the text...", "Based on the reading...", "As stated in the document...", "The author states that...", "In this passage...".
-  + FORBIDDEN to combine scholar/author names with the document (e.g. NEVER write: "According to Smith and the text"). If asking about a scholar's view or theory, ask directly: "According to Adam Smith, ..." or "Under Keynesian economic theory, ...".
-- EXPLANATION (explanation): Provide a concise, objective scientific explanation for why the correct answer is right. NEVER begin with: "The text clearly states...", "According to the passage...", "The document mentions...".
-- SOURCE CITATION (citation): Extract 1-2 short sentences directly from the material as evidence directly validating the question and answer.
+${formatEnglishAcademicPromptRules()}
 
 Technical Specifications & Question Types:
 ${formatEnglishQuestionTypeInstructions(normalized)}
+${formatEnglishLatexInstructions()}
 - Do not use "All of the above" or "Both A and B" as options.
 - Avoid vague, misleading, or trivial trick questions.
 ${formatEnglishDifficultyInstructions(normalized)}
@@ -256,16 +314,11 @@ Coverage and Quality Standards:
 - KNOWLEDGE DIVERSITY: Each question must test a distinct concept, vocabulary in context, grammar rule, or reading comprehension inference.
 - Strictly grounded: Questions must be completely grounded in the provided material, with zero external hallucinations.
 
-Tone and Academic Language Guidelines (STRICTLY ENFORCED):
-- NATURAL ACADEMIC EXAMINATION STYLE: Direct, crisp, formal university exam phrasing with NO robotic AI expressions.
-- STRICTLY FORBIDDEN: NEVER use meta-reference phrases pointing to the document/reading in question stems or options:
-  + FORBIDDEN: "According to the text...", "Based on the reading...", "As stated in the document...", "The author states that...".
-  + FORBIDDEN to combine author names with the document. Ask directly about the subject matter.
-- EXPLANATION (explanation): Concise, objective scientific rationale. NEVER begin with "The text clearly states...", "According to the passage...".
-- SOURCE CITATION (citation): Extract 1-2 short sentences directly from the text as evidence.
+${formatEnglishAcademicPromptRules()}
 
 Technical Specifications & Question Types:
 ${formatEnglishQuestionTypeInstructions(normalized)}
+${formatEnglishLatexInstructions()}
 - Do not use "All of the above" or "Both A and B".
 - Avoid vague, misleading, or trick questions.
 ${formatEnglishDifficultyInstructions(normalized)}
@@ -311,16 +364,11 @@ Yêu cầu về độ bao quát và chất lượng câu hỏi:
 - ĐA DẠNG HÓA KIẾN THỨC: Mỗi câu hỏi phải tập trung vào một khái niệm, quy luật, nguyên lý hoặc tình huống vận dụng riêng biệt, không sinh câu hỏi tương tự nhau.
 - Câu hỏi phải dựa trên nội dung được cung cấp, tuyệt đối không bịa kiến thức ngoài bài học.
 
-Yêu cầu về văn phong và ngôn ngữ (BẮT BUỘC):
-- VĂN PHONG HỌC THUẬT TỰ NHIÊN, CHUẨN ĐỀ THI: Câu hỏi phải được hành văn trực diện, gãy gọn, trang trọng như đề thi đại học chính thức, KHÔNG mang giọng điệu máy móc của AI.
-- TUYỆT ĐỐI CẤM dùng các cụm từ tham chiếu meta vào tài liệu trong thân câu hỏi và đáp án:
-  + CẤM viết: "Theo tài liệu...", "Theo bài giảng...", "Được nêu trong tài liệu...", "Trong tài liệu này...", "Giáo trình cho biết...", "Theo nội dung bài học...".
-  + CẤM ghép tên tác giả/học giả với tài liệu (Ví dụ TUYỆT ĐỐI CẤM: "Theo Lênin và tài liệu", "Theo Mác và tài liệu"). Nếu hỏi về quan điểm của học giả hay học thuyết, hãy hỏi trực tiếp và tự nhiên: "Theo quan điểm của V.I. Lênin, ...", "Theo chủ nghĩa duy vật biện chứng, ...".
-- LỜI GIẢI THÍCH (explanation): Giải thích súc tích, khách quan bản chất khoa học vì sao đáp án đúng. TUYỆT ĐỐI KHÔNG mở đầu bằng: "Tài liệu nêu rõ...", "Theo tài liệu...", "Giáo trình chỉ ra...", "Đoạn trích cho biết...".
-- CĂN CỨ TÀI LIỆU (citation): Trích xuất 1-2 câu ngắn từ nội dung làm căn cứ chứng minh trực tiếp cho câu hỏi và đáp án.
+${formatAcademicPromptRules()}
 
 Yêu cầu kỹ thuật & Loại câu hỏi:
 ${formatQuestionTypeInstructions(normalized)}
+${formatLatexInstructions()}
 - Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
 - Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
@@ -360,23 +408,18 @@ function buildContextualPrompt(input = {}) {
 
     return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizzz.
 
-Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên các phân đoạn kiến thức được trích xuất từ tài liệu bài học.
+Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên nội dung tài liệu bài học được cung cấp.
 
 Yêu cầu về độ bao quát và chất lượng câu hỏi:
-- ĐỘ BAO QUÁT TOÀN DIỆN (COMPREHENSIVE COVERAGE): Ngữ cảnh trích xuất được phân bổ từ nhiều phân đoạn khác nhau trải dài từ đầu đến cuối tài liệu (được đánh dấu rõ ràng qua từng phân đoạn). Bạn PHẢI rải đều các câu hỏi qua TẤT CẢ các phân đoạn này, TUYỆT ĐỐI KHÔNG tập trung dồn nhiều câu hỏi vào một phân đoạn duy nhất.
+- ĐỘ BAO QUÁT TOÀN DIỆN (COMPREHENSIVE COVERAGE): Ngữ cảnh trích xuất được phân bổ từ nhiều phân đoạn khác nhau trải dài từ đầu đến cuối tài liệu. Bạn PHẢI rải đều các câu hỏi qua TẤT CẢ các phân đoạn, TUYỆT ĐỐI KHÔNG tập trung dồn nhiều câu hỏi vào một phân đoạn duy nhất.
 - ĐA DẠNG HÓA KIẾN THỨC: Mỗi câu hỏi phải khai thác một khái niệm, thuật ngữ, quy luật hoặc ứng dụng khác nhau, không sinh các câu hỏi có nội dung tương tự hay lặp ý.
 - Câu hỏi phải dựa trên nội dung được cung cấp, tuyệt đối không bịa kiến thức ngoài ngữ cảnh.
 
-Yêu cầu về văn phong và ngôn ngữ (BẮT BUỘC):
-- VĂN PHONG HỌC THUẬT TỰ NHIÊN, CHUẨN ĐỀ THI: Câu hỏi phải được hành văn trực diện, gãy gọn, trang trọng như đề thi đại học chính thức, KHÔNG mang giọng điệu máy móc của AI.
-- TUYỆT ĐỐI CẤM dùng các cụm từ tham chiếu meta vào tài liệu trong thân câu hỏi và đáp án:
-  + CẤM viết: "Theo tài liệu...", "Theo bài giảng...", "Được nêu trong tài liệu...", "Trong tài liệu này...", "Giáo trình cho biết...", "Theo nội dung bài học...".
-  + CẤM ghép tên tác giả/học giả với tài liệu (Ví dụ TUYỆT ĐỐI CẤM: "Theo Lênin và tài liệu", "Theo Mác và tài liệu"). Nếu hỏi về quan điểm của học giả hay học thuyết, hãy hỏi trực tiếp và tự nhiên: "Theo quan điểm của V.I. Lênin, ...", "Theo chủ nghĩa duy vật biện chứng, ...".
-- LỜI GIẢI THÍCH (explanation): Giải thích súc tích, khách quan bản chất khoa học vì sao đáp án đúng. TUYỆT ĐỐI KHÔNG mở đầu bằng: "Tài liệu nêu rõ...", "Theo tài liệu...", "Giáo trình chỉ ra...", "Đoạn trích cho biết...".
-- CĂN CỨ TÀI LIỆU (citation): Trích xuất 1-2 câu ngắn từ ngữ cảnh tài liệu làm căn cứ trực tiếp chứng minh vì sao đáp án đúng.
+${formatAcademicPromptRules()}
 
 Yêu cầu kỹ thuật & Loại câu hỏi:
 ${formatQuestionTypeInstructions(normalized)}
+${formatLatexInstructions()}
 - Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
 - Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
@@ -425,23 +468,161 @@ function extractResponseText(response) {
     return '';
 }
 
-function parseAndNormalizeAIResponse(response, requestedCount) {
-    const text = stripJsonFences(extractResponseText(response));
-    let parsed;
+/**
+ * Tự động sửa chữa các dấu gạch chéo ngược chưa được escape (unescaped backslash)
+ * thường xuất hiện khi LLM sinh công thức LaTeX trong chuỗi JSON (ví dụ: \mu, \sigma, \frac, \alpha,...).
+ * @param {string} jsonStr
+ * @returns {string}
+ */
+function repairJsonLatexBackslashes(jsonStr) {
+    if (!jsonStr || typeof jsonStr !== 'string') return jsonStr;
 
-    try {
-        parsed = JSON.parse(text);
-    } catch {
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) {
-            const error = new Error('AI trả về dữ liệu chưa đúng định dạng. Vui lòng thử lại với nội dung rõ ràng hơn.');
-            error.statusCode = 422;
-            throw error;
+    let result = '';
+    let inString = false;
+    let inMath = false;
+    let i = 0;
+    const len = jsonStr.length;
+
+    while (i < len) {
+        const char = jsonStr[i];
+
+        // Nhận diện ranh giới mở/đóng chuỗi JSON (bỏ qua dấu nháy kép đã được escape)
+        if (char === '"' && (i === 0 || jsonStr[i - 1] !== '\\' || (i >= 2 && jsonStr[i - 2] === '\\' && jsonStr[i - 1] === '\\'))) {
+            inString = !inString;
+            inMath = false;
+            result += char;
+            i++;
+            continue;
         }
-        parsed = JSON.parse(jsonMatch[0]);
+
+        if (!inString) {
+            result += char;
+            i++;
+            continue;
+        }
+
+        // Trong chuỗi JSON: theo dõi dấu $ của công thức toán
+        if (char === '$') {
+            inMath = !inMath;
+            result += char;
+            i++;
+            continue;
+        }
+
+        // Trong chuỗi JSON: sửa ký tự xuống dòng / tab chưa escape thành \n / \t
+        if (char === '\n') {
+            result += '\\n';
+            i++;
+            continue;
+        }
+        if (char === '\r') {
+            result += '\\r';
+            i++;
+            continue;
+        }
+        if (char === '\t') {
+            result += '\\t';
+            i++;
+            continue;
+        }
+
+        // Trong chuỗi JSON: xử lý dấu gạch chéo ngược \
+        if (char === '\\') {
+            const nextChar = jsonStr[i + 1];
+
+            // 1. Nếu đã là dấu gạch chéo kép \\
+            if (nextChar === '\\') {
+                result += '\\\\';
+                i += 2;
+                continue;
+            }
+
+            // 2. Dấu nháy kép được escape \"
+            if (nextChar === '"') {
+                result += '\\"';
+                i += 2;
+                continue;
+            }
+
+            // 3. Ký tự Unicode hợp lệ \uXXXX
+            if (nextChar === 'u' && /^[0-9a-fA-F]{4}$/.test(jsonStr.slice(i + 2, i + 6))) {
+                result += jsonStr.slice(i, i + 6);
+                i += 6;
+                continue;
+            }
+
+            // 4. Kiểm tra các escape JSON chuẩn: \" \\ \/ \b \f \n \r \t \u
+            // Đối với câu hỏi trắc nghiệm / học thuật, các lệnh LaTeX bắt đầu bằng b, f, t, n (ví dụ: \frac, \bar, \beta, \binom, \times, \text, \theta, \tan, \nabla, \nu, \neq, \not)
+            // hoặc bất kỳ ký tự nào khác (như \mu, \sigma, \alpha, \lambda, \sim, \sum, \sqrt, \le, \ge, \pm)
+            // đều là lệnh LaTeX cần được escape thành \\ để JSON.parse không ném lỗi Bad escaped character!
+            const remaining = jsonStr.slice(i + 1);
+            const isWordFollowing = /^[a-zA-Z]/.test(nextChar);
+            const isCommonLatexWithBFTN = /^(frac|forall|bar|beta|binom|begin|bmod|bold|times|text|tan|tau|theta|tilde|to|top|triangle|nabla|nu|neq|not|null)/i.test(remaining);
+            const isMathLatex = inMath && isWordFollowing;
+
+            const isInvalidJsonEscape = !['"', '\\', '/', 'b', 'f', 'n', 'r', 't'].includes(nextChar)
+                && !(nextChar === 'u' && /^[0-9a-fA-F]{4}/.test(jsonStr.slice(i + 2)));
+
+            if (isInvalidJsonEscape || isCommonLatexWithBFTN || isMathLatex || nextChar === 'b' || nextChar === 'f') {
+                result += '\\\\';
+                i++;
+                continue;
+            }
+
+            // Giữ lại escape hợp lệ (như \n ngoài toán, \", \/, \r, \t)
+            result += char + nextChar;
+            i += 2;
+            continue;
+        }
+
+        result += char;
+        i++;
     }
 
-    const questions = Array.isArray(parsed) ? parsed : parsed.questions;
+    return result;
+}
+
+function parseAndNormalizeAIResponse(response, requestedCount) {
+    const rawText = stripJsonFences(extractResponseText(response));
+    let parsed;
+
+    // Lần 1: Thử parse trực tiếp
+    try {
+        parsed = JSON.parse(rawText);
+    } catch {
+        // Lần 2: Trích xuất khối JSON object hoặc array
+        const jsonMatch = rawText.match(/(\[[\s\S]*\]|\{[\s\S]*\})/);
+        const candidate = jsonMatch ? jsonMatch[0] : rawText;
+
+        try {
+            parsed = JSON.parse(candidate);
+        } catch {
+            // Lần 3: Tự động sửa lỗi unescaped backslash của LaTeX (ví dụ: \mu, \sigma, \frac, \alpha,...)
+            try {
+                const repaired = repairJsonLatexBackslashes(candidate);
+                parsed = JSON.parse(repaired);
+            } catch (err) {
+                // Lần 4: Thử sửa trên toàn bộ text thô nếu candidate bị cắt
+                if (candidate !== rawText) {
+                    try {
+                        const repairedAll = repairJsonLatexBackslashes(rawText);
+                        parsed = JSON.parse(repairedAll);
+                    } catch {
+                        // Không thể parse
+                    }
+                }
+
+                if (!parsed) {
+                    console.error('[AIQuestionService] Failed to parse AI JSON response:', err.message, '\nRaw text sample:', rawText.slice(0, 300));
+                    const error = new Error('AI trả về dữ liệu chưa đúng chuẩn cú pháp JSON. Vui lòng thử lại với nội dung rõ ràng hơn.');
+                    error.statusCode = 422;
+                    throw error;
+                }
+            }
+        }
+    }
+
+    const questions = Array.isArray(parsed) ? parsed : (parsed.questions || parsed.data || []);
     return validateGeneratedQuestions(questions, requestedCount, { maxCount: getMaxQuestionCount() });
 }
 
@@ -568,10 +749,7 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
         diversityOffset,
     });
     const contextText = selectedChunks.length > 0
-        ? selectedChunks.map((c, idx) => {
-            const header = c.sectionLabel ? `--- [${c.sectionLabel}] ---` : `--- [Phân đoạn ${idx + 1}/${selectedChunks.length}] ---`;
-            return `${header}\n${c.text}`;
-        }).join('\n\n')
+        ? selectedChunks.map((c) => c.text.trim()).filter(Boolean).join('\n\n---\n\n')
         : normalized.content;
 
     const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
@@ -618,6 +796,7 @@ module.exports = {
     detectContentLanguage,
     callGemini,
     parseAndNormalizeAIResponse,
+    repairJsonLatexBackslashes,
     validateGeneratedQuestions,
     normalizeInput,
     getMaxQuestionCount,

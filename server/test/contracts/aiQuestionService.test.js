@@ -4,13 +4,13 @@ const {
     buildQuestionGenerationPrompt,
     buildContextualPrompt,
     buildEnglishContextualPrompt,
-    buildEnglishQuestionGenerationPrompt,
     detectContentLanguage,
     generateQuestionsWithAI,
+    parseAndNormalizeAIResponse,
+    repairJsonLatexBackslashes,
     DEFAULT_MAX_CONTENT_LENGTH,
 } = require('../../src/infrastructure/ai/aiQuestionService');
 const {
-    isEnglishText,
     sanitizeAcademicQuestion,
     sanitizeAcademicExplanation,
     validateGeneratedQuestions,
@@ -554,6 +554,220 @@ test('Pha 2: validateGeneratedQuestions chuẩn hóa True/False và multiple cho
     assert.equal(validated[1].options[0].optionText, 'True');
     assert.equal(validated[1].options[1].optionText, 'False');
 });
+
+test('Pha 3: buildContextualPrompt và buildEnglishContextualPrompt tích hợp quy chuẩn công thức toán học LaTeX', () => {
+    const viPrompt = buildContextualPrompt({
+        questionCount: 3,
+        topic: 'Giải tích 1: Tích phân',
+        content: 'Nội dung toán học',
+    });
+    assert.ok(viPrompt.includes('QUY CHUẨN CÔNG THỨC TOÁN HỌC & KHTN (LaTeX / KaTeX)'));
+    assert.ok(viPrompt.includes('$ ... $'));
+    assert.ok(viPrompt.includes('$$ ... $$'));
+
+    const enPrompt = buildContextualPrompt({
+        questionCount: 3,
+        topic: 'Calculus: Derivatives and Integrals',
+        content: 'Mathematical content in English',
+        language: 'en',
+    });
+    assert.ok(enPrompt.includes('MATHEMATICAL & SCIENTIFIC FORMULA STANDARDS (LaTeX / KaTeX)'));
+    assert.ok(enPrompt.includes('$ ... $'));
+    assert.ok(enPrompt.includes('$$ ... $$'));
+});
+
+test('Pha 3: repairJsonLatexBackslashes tự động sửa các lỗi Bad escaped character do công thức LaTeX xác suất thống kê', () => {
+    // Chuỗi JSON chứa các lệnh LaTeX không được escape: \mu, \sigma, \frac, \Phi, \approx,...
+    const badJson = '{"questionText": "Cho biến ngẫu nhiên $X \\sim \\mathcal{N}(\\mu, \\sigma^2)$ với kỳ vọng $\\mu = 10$ và phương sai $\\sigma^2 = 4$.", "explanation": "Áp dụng công thức chuẩn hóa $Z = \\frac{X - \\mu}{\\sigma}$ để tính xác suất."}';
+
+    // Parse thông thường sẽ văng lỗi Bad escaped character
+    assert.throws(() => {
+        JSON.parse(badJson);
+    }, /Bad escaped character/);
+
+    // Sau khi qua repairJsonLatexBackslashes thì parse thành công 100%
+    const repaired = repairJsonLatexBackslashes(badJson);
+    const parsed = JSON.parse(repaired);
+    assert.ok(parsed.questionText.includes('\\mu'));
+    assert.ok(parsed.questionText.includes('\\sigma'));
+    assert.ok(parsed.explanation.includes('\\frac'));
+});
+
+test('Pha 3: parseAndNormalizeAIResponse tự động khắc phục phản hồi AI chứa công thức toán/thống kê có unescaped backslashes', () => {
+    const rawAiResponse = '```json\n{\n  "questions": [\n    {\n      "questionText": "Cho biến ngẫu nhiên $X \\sim \\mathcal{N}(\\mu, \\sigma^2)$ với $\\mu = 5$ và $\\sigma = 2$. Tính $P(X > 7)$:",\n      "questionType": "single_choice",\n      "difficulty": "medium",\n      "options": [\n        { "optionText": "$P(Z > 1) \\approx 0.1587$", "isCorrect": true },\n        { "optionText": "$P(Z > 1) \\approx 0.8413$", "isCorrect": false },\n        { "optionText": "$P(Z < 1) = 0.5$", "isCorrect": false },\n        { "optionText": "$\\Phi(1) = 0.5$", "isCorrect": false }\n      ],\n      "explanation": "Ta có: $Z = \\frac{7 - 5}{2} = 1$. Tra bảng phân phối: $P(X > 7) = 1 - \\Phi(1) \\approx 0.1587$."\n    }\n  ]\n}\n```';
+
+    const result = parseAndNormalizeAIResponse(rawAiResponse, 1);
+    assert.equal(result.length, 1);
+    assert.ok(result[0].questionText.includes('\\mu'));
+    assert.ok(result[0].questionText.includes('\\sigma'));
+    assert.equal(result[0].options.length, 4);
+    assert.ok(result[0].options[0].isCorrect);
+    assert.ok(result[0].explanation.includes('\\frac'));
+});
+
+test('Tối ưu hóa: Prompt tích hợp nguyên tắc ĐỘC LẬP TỰ ĐỦ (100% SELF-CONTAINED) và chống lệch đáp án', () => {
+    const promptVi = buildContextualPrompt({
+        questionCount: 5,
+        topic: 'Xác suất thống kê',
+        content: 'Nội dung bài học',
+        context: 'Nội dung phân đoạn',
+    });
+
+    assert.ok(promptVi.includes('100% SELF-CONTAINED'));
+    assert.ok(promptVi.includes('Sinh viên/thí sinh làm bài thi KHÔNG nhìn thấy tài liệu gốc'));
+    assert.ok(promptVi.includes('TUYỆT ĐỐI CẤM hỏi các câu hỏi meta dựa vào vị trí hay số hiệu câu trong tài liệu'));
+    assert.ok(promptVi.includes('BẮT BUỘC CHUYỂN HÓA BÀI TẬP'));
+    assert.ok(promptVi.includes('TUYỆT ĐỐI TRÁNH "câu hỏi một đường, đáp án một nẻo"'));
+
+    const promptEn = buildEnglishContextualPrompt({
+        questionCount: 5,
+        topic: 'Probability and Statistics',
+        content: 'Lesson content',
+        context: 'Context segment',
+        language: 'en',
+    });
+
+    assert.ok(promptEn.includes('100% SELF-CONTAINED & INDEPENDENT QUESTIONS'));
+    assert.ok(promptEn.includes('STRICT COHERENCE (NO STEM-OPTION MISMATCH)'));
+    assert.ok(promptEn.includes('ZERO META-REFERENCES (DE-INDEXING)'));
+});
+
+test('Tối ưu hóa: Làm sạch toàn bộ các dạng sạn số bài tập, phân đoạn, câu con và tài liệu', () => {
+    // 1. "Theo bài tập 1.11,"
+    assert.equal(
+        sanitizeAcademicExplanation('Theo bài tập 1.11, xác suất của biến ngẫu nhiên là 0.5.'),
+        'Xác suất của biến ngẫu nhiên là 0.5.'
+    );
+
+    // 2. "Theo nội dung phân đoạn 2,"
+    assert.equal(
+        sanitizeAcademicExplanation('Theo nội dung phân đoạn 2, hàm mật độ xác suất liên tục.'),
+        'Hàm mật độ xác suất liên tục.'
+    );
+
+    // 3. "Nội dung bài tập 3.18 đề cập đến việc"
+    assert.equal(
+        sanitizeAcademicExplanation('Nội dung bài tập 3.18 đề cập đến việc xác định kỳ vọng của X.'),
+        'Xác định kỳ vọng của X.'
+    );
+
+    // 4. "Dựa vào nội dung Bài tập 4.2,"
+    assert.equal(
+        sanitizeAcademicExplanation('Dựa vào nội dung Bài tập 4.2, hãy tính phương sai.'),
+        'Hãy tính phương sai.'
+    );
+
+    // 5. "Theo Bài tập 4.3,"
+    assert.equal(
+        sanitizeAcademicExplanation('Theo Bài tập 4.3, mức ý nghĩa alpha = 0.05.'),
+        'Mức ý nghĩa alpha = 0.05.'
+    );
+
+    // 6. "Nội dung phần điều tra doanh thu hộ gia đình nêu rõ:"
+    assert.equal(
+        sanitizeAcademicExplanation('Nội dung phần điều tra doanh thu hộ gia đình nêu rõ: doanh thu trung bình tăng 10%.'),
+        'Doanh thu trung bình tăng 10%.'
+    );
+
+    // 7. "Dựa vào nội dung câu (c) trong phần cuối tài liệu,"
+    assert.equal(
+        sanitizeAcademicExplanation('Dựa vào nội dung câu (c) trong phần cuối tài liệu, hãy kết luận kiểm định.'),
+        'Hãy kết luận kiểm định.'
+    );
+
+    // 8. "Các câu hỏi (b), (d), (e) trong phần cuối tài liệu sử dụng..."
+    assert.equal(
+        sanitizeAcademicExplanation('Các câu hỏi (b), (d), (e) trong phần cuối tài liệu sử dụng các mức ý nghĩa 1% và 5% để kiểm định và kết luận.'),
+        'Sử dụng các mức ý nghĩa 1% và 5% để kiểm định và kết luận.'
+    );
+
+    // 9. Câu hỏi chứa "tại câu (a) của bài toán này"
+    const rawQuestion = 'Cho hai biến ngẫu nhiên $X$ và $Y$ có hàm mật độ đồng thời $f_{X,Y}(x,y) = \\frac{2}{5}(2x + 3y)$ khi $0 < x, y < 1$. Đại lượng nào được khảo sát tại câu (a) của bài toán này?';
+    const cleanedQuestion = sanitizeAcademicQuestion(rawQuestion);
+    assert.ok(!cleanedQuestion.includes('câu (a)'));
+    assert.ok(cleanedQuestion.includes('Đại lượng nào sau đây cần xác định từ các giả thiết trên?'));
+
+    // 10. Options cũng được tự động làm sạch
+    const validated = validateGeneratedQuestions([
+        {
+            questionText: 'Biến ngẫu nhiên rời rạc có tính chất nào?',
+            questionType: 'single_choice',
+            options: [
+                { optionText: 'Theo bài tập 1.11, tổng xác suất bằng 1', isCorrect: true },
+                { optionText: 'Theo tài liệu, kỳ vọng luôn âm', isCorrect: false },
+                { optionText: 'Phương sai luôn nhỏ hơn 0', isCorrect: false },
+                { optionText: 'Xác suất có thể lớn hơn 1', isCorrect: false },
+            ],
+            explanation: 'Theo phân đoạn 2, tổng xác suất của toàn không gian mẫu luôn bằng 1.',
+        },
+    ], 1);
+
+    assert.equal(validated[0].options[0].optionText, 'Tổng xác suất bằng 1');
+    assert.equal(validated[0].options[1].optionText, 'Kỳ vọng luôn âm');
+    assert.equal(validated[0].explanation, 'Tổng xác suất của toàn không gian mẫu luôn bằng 1.');
+
+    // 11. Các dạng mới: "Từ Bài tập...", "Xét Bài tập...", "Theo mục lục..."
+    assert.equal(
+        sanitizeAcademicQuestion('Từ Bài tập 3.17, hãy tính kỳ vọng E[X].'),
+        'Hãy tính kỳ vọng E[X].'
+    );
+    assert.equal(
+        sanitizeAcademicQuestion('Xét Bài tập 3.13, cho hai biến ngẫu nhiên X và Y có hàm mật độ đồng thời...'),
+        'Cho hai biến ngẫu nhiên X và Y có hàm mật độ đồng thời...'
+    );
+    assert.equal(
+        sanitizeAcademicQuestion('Theo mục lục của tài liệu bài học, nội dung nào được trình bày tại Chương 1?'),
+        'Nội dung nào được trình bày tại Chương 1?'
+    );
+    assert.equal(
+        sanitizeAcademicExplanation('Dựa vào mục lục của tài liệu, Chương 1 có tiêu đề là \'Sự kiện ngẫu nhiên và phép tính xác suất\'.'),
+        'Chương 1 có tiêu đề là \'Sự kiện ngẫu nhiên và phép tính xác suất\'.'
+    );
+});
+
+test('Tối ưu hóa: isJunkMetadataQuestion và validateGeneratedQuestions tự động loại bỏ câu hỏi rác về tác giả, NXB, năm xuất bản và mục lục', () => {
+    const { isJunkMetadataQuestion } = require('../../src/infrastructure/ai/aiQuestionValidator');
+
+    const authorQuestion = 'Tác giả biên soạn tài liệu tham khảo Xác suất thống kê (MI2020) xuất bản năm 2025 là ai?';
+    const tocQuestion = 'Theo mục lục của tài liệu bài học, nội dung nào được trình bày tại Chương 1?';
+    const legitimateQuestion = 'Cho biến ngẫu nhiên $X \\sim \\mathcal{B}(n, p)$. Kỳ vọng của $X$ được tính theo công thức nào sau đây?';
+
+    assert.equal(isJunkMetadataQuestion(authorQuestion), true, 'Author question must be identified as junk');
+    assert.equal(isJunkMetadataQuestion(tocQuestion), true, 'TOC question must be identified as junk');
+    assert.equal(isJunkMetadataQuestion(legitimateQuestion), false, 'Academic math question must not be marked as junk');
+
+    // validateGeneratedQuestions phải tự động bỏ qua các câu hỏi rác và giữ lại câu hỏi chuyên môn
+    const aiOutput = [
+        {
+            questionText: authorQuestion,
+            questionType: 'single_choice',
+            options: [
+                { optionText: 'PGS. TS Nguyễn Văn A', isCorrect: true },
+                { optionText: 'ThS Trần B', isCorrect: false },
+                { optionText: 'GS Lê C', isCorrect: false },
+                { optionText: 'TS Phạm D', isCorrect: false },
+            ],
+            explanation: 'Tài liệu do PGS. TS Nguyễn Văn A biên soạn.',
+        },
+        {
+            questionText: legitimateQuestion,
+            questionType: 'single_choice',
+            options: [
+                { optionText: '$E[X] = np$', isCorrect: true },
+                { optionText: '$E[X] = np(1-p)$', isCorrect: false },
+                { optionText: '$E[X] = \\sqrt{np}$', isCorrect: false },
+                { optionText: '$E[X] = p$', isCorrect: false },
+            ],
+            explanation: 'Đối với biến ngẫu nhiên nhị thức, kỳ vọng $E[X] = np$.',
+        },
+    ];
+
+    const validated = validateGeneratedQuestions(aiOutput, 1);
+    assert.equal(validated.length, 1);
+    assert.equal(validated[0].questionText, legitimateQuestion);
+    assert.equal(validated[0].options[0].optionText, '$E[X] = np$');
+});
+
 
 
 

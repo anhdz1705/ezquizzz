@@ -9,8 +9,9 @@ function normalizeQuestionText(question) {
 }
 
 function normalizeOption(option) {
+    const rawText = compactText(option.optionText || option.option_text || option.text || '');
     return {
-        optionText: compactText(option.optionText || option.option_text || option.text || ''),
+        optionText: sanitizeAcademicQuestion(rawText),
         isCorrect: Boolean(option.isCorrect ?? option.is_correct ?? option.correct),
     };
 }
@@ -61,71 +62,142 @@ function sanitizeAcademicQuestion(text = '') {
     let cleaned = text;
 
     // ── TIẾNG VIỆT ──
-    // 1. "Theo/Dựa vào [Nhà khoa học/Học thuyết] và tài liệu[,:]" -> "Theo $2, "
+    // 1. "Theo/Dựa vào/Căn cứ vào/Từ/Xét/Trong/Ở Bài tập 1.11 / Bài 4.2 / Phân đoạn 2 / Ví dụ 3.1..."
     cleaned = cleaned.replace(
-        /(Theo|Dựa vào)\s+([^,;:\n]+?)\s+và\s+(?:tài liệu|giáo trình|bài giảng|đoạn trích)(?:,\s*|:\s*|\s+)/gi,
-        '$1 $2, '
-    );
-
-    // 2. Tiền tố đầu câu: "Theo tài liệu (này/trên/được cung cấp)[,:]", "Theo giáo trình[,:]", "Theo bài giảng[,:]"
-    cleaned = cleaned.replace(
-        /^(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?(?:tài liệu(?: này| trên| được cung cấp)?|giáo trình|bài giảng|đoạn trích(?: trên)?)(?:,\s*|:\s*|\s+)/i,
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào|Từ|Xét|Trong|Ở)\s+(?:nội dung\s+)?(?:bài tập|bài toán|bài|ví dụ|phân đoạn|phần|mục)\s+[0-9]+(?:\.[0-9]+)*(?:\s*\([a-z0-9]+\))?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
-    // 3. Tiền tố đầu câu: "Được nêu trong tài liệu[,:]", "Được trích dẫn trong bài giảng[,:]"
+    // 2. "Theo/Dựa vào mục lục của tài liệu bài học..."
     cleaned = cleaned.replace(
-        /^(?:Được\s+)?(?:nêu|ghi|đề cập|trích dẫn|viết)\s+trong\s+(?:tài liệu|giáo trình|bài giảng)(?:\s+(?:này|trên|tiếp))?(?:,\s*|:\s*|\s+)/i,
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?mục lục(?:\s+của\s+(?:tài liệu|giáo trình|bài học|sách)(?:\s+bài học)?)?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
-    // 4. Các cụm chêm ở giữa hoặc cuối câu tiếng Việt:
+    // 3. "Nội dung bài tập 3.18 đề cập đến việc / cho biết / nêu rõ..."
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Nội dung\s+)?(?:bài tập|bài toán|bài|ví dụ|phân đoạn)\s+[0-9]+(?:\.[0-9]+)*\s+(?:đề cập đến việc|đề cập|cho biết|nêu rõ|nói về|yêu cầu)(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 4. "Theo nội dung phân đoạn 2..."
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?(?:phân đoạn\s+[0-9]+(?:\/[0-9]+)?|phần cuối tài liệu|tài liệu này|tài liệu)(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 5. "Dựa vào nội dung câu (c) trong phần cuối tài liệu..."
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Dựa vào|Theo|Căn cứ vào)\s+(?:nội dung\s+)?(?:câu|ý|mục)\s*\([a-z0-9]+\)(?:\s+trong\s+[^,;:.?!]+)?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 6. "Các câu hỏi (b), (d), (e) trong phần cuối tài liệu..."
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Các\s+)?câu\s+hỏi\s*\([a-z0-9]+\)(?:,\s*\([a-z0-9]+\))*(?:\s+trong\s+[^,;:.?!]+)?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 7. Cụm hỏi về câu con "(a) của bài toán này"
+    cleaned = cleaned.replace(
+        /Đại lượng nào được khảo sát (?:tại|ở|trong)\s+(?:câu|ý|mục)\s*\([a-z0-9]+\)\s+của\s+bài\s*(?:toán|tập)?\s*(?:này)?\??/gi,
+        'Đại lượng nào sau đây cần xác định từ các giả thiết trên?'
+    );
+    cleaned = cleaned.replace(
+        /(?:tại|ở|trong)\s+(?:câu|ý|mục)\s*\([a-z0-9]+\)\s+của\s+bài\s*(?:toán|tập)?\s*(?:này)?/gi,
+        'từ các giả thiết trên'
+    );
+    cleaned = cleaned.replace(
+        /(?:tại|ở|trong)\s+(?:câu|ý|mục)\s*\([a-z0-9]+\)/gi,
+        ''
+    );
+
+    // 8. Các cụm chêm ở giữa hoặc cuối câu tiếng Việt (đặt TRƯỚC khi xóa cụm tài liệu đơn lẻ):
     cleaned = cleaned.replace(
         /\s*(?:,\s*)?(?:được\s+)?(?:nêu|ghi|đề cập|trích dẫn|viết)\s+trong\s+(?:tài liệu|giáo trình|bài giảng)(?:\s+(?:này|trên|tiếp))?/gi,
         ''
     );
 
-    // 5. Cụm "giáo trình trong tài liệu tiếp" hoặc "trong tài liệu tiếp tục"
+    // 9. Cụm "giáo trình trong tài liệu tiếp" hoặc "trong tài liệu tiếp tục"
     cleaned = cleaned.replace(
         /\s*(?:giáo trình\s+)?trong\s+tài liệu\s+(?:tiếp\s*tục|tiếp|trên|này)\s*/gi,
         ' '
     );
 
-    // 6. Cụm thừa "và tài liệu" còn sót lại sau tác giả
+    // 10. Cụm "trong phần cuối tài liệu" hoặc "trong tài liệu này"
+    cleaned = cleaned.replace(/\s*(?:ở|tại|trong)\s+(?:phần cuối\s+)?tài liệu(?:\s+này)?/gi, '');
+
+    // 11. "Theo/Dựa vào [Nhà khoa học/Học thuyết] và tài liệu[,:]" -> "Theo $2, "
+    cleaned = cleaned.replace(
+        /(Theo|Dựa vào)\s+([^,;:\n]+?)\s+và\s+(?:tài liệu|giáo trình|bài giảng|đoạn trích)(?:,\s*|:\s*|\s+)/gi,
+        '$1 $2, '
+    );
+
+    // 12. Tiền tố đầu câu: "Theo tài liệu (này/trên/được cung cấp)[,:]", "Theo giáo trình[,:]", "Theo bài giảng[,:]"
+    cleaned = cleaned.replace(
+        /^(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?(?:tài liệu(?: này| trên| được cung cấp)?|giáo trình|bài giảng|đoạn trích(?: trên)?)(?:,\s*|:\s*|\s+)/i,
+        ''
+    );
+
+    // 13. Tiền tố đầu câu: "Được nêu trong tài liệu[,:]", "Được trích dẫn trong bài giảng[,:]"
+    cleaned = cleaned.replace(
+        /^(?:Được\s+)?(?:nêu|ghi|đề cập|trích dẫn|viết)\s+trong\s+(?:tài liệu|giáo trình|bài giảng)(?:\s+(?:này|trên|tiếp))?(?:,\s*|:\s*|\s+)/i,
+        ''
+    );
+
+    // 14. Cụm thừa "và tài liệu" còn sót lại sau tác giả
     cleaned = cleaned.replace(/\s+và\s+tài liệu\b/gi, '');
 
     // ── TIẾNG ANH ──
-    // 7. "According to [Author/Theorist] and the text/reading/passage" -> "According to $2, "
+    // 15. Exercise / problem / part references in English:
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:From|Consider|In|At|According to|Based on)\s+(?:Exercise|Problem|Example|Section)\s+[0-9]+(?:\.[0-9]+)*(?:\s*\([a-z0-9]+\))?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:According to|Based on)\s+(?:the\s+)?table\s+of\s+contents(?:\s+of\s+the\s+(?:document|text|book))?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:In|From)\s+(?:part|question)\s*\([a-z0-9]+\)(?:\s+of\s+the\s+problem)?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+    cleaned = cleaned.replace(
+        /(?:in|for|of)\s+(?:part|question)\s*\([a-z0-9]+\)\s+of\s+this\s+problem/gi,
+        'from the given problem statement'
+    );
+
+    // 15. "According to [Author/Theorist] and the text/reading/passage" -> "According to $2, "
     cleaned = cleaned.replace(
         /(According to|Based on)\s+([^,;:\n]+?)\s+and\s+the\s+(?:reading\s+passage|reading\s+text|text|reading|passage|document|article|lecture|material)(?:,\s*|:\s*|\s+)/gi,
         '$1 $2, '
     );
 
-    // 8. Tiền tố đầu câu tiếng Anh: "According to the text/reading/passage...", "Based on the reading...", "As stated in the document..."
+    // 16. Tiền tố đầu câu tiếng Anh: "According to the text/reading/passage...", "Based on the reading...", "As stated in the document..."
     cleaned = cleaned.replace(
         /^(?:According to|Based on|As stated in|As mentioned in|As indicated in|As discussed in)\s+the\s+(?:reading\s+passage|reading\s+text|text|reading|passage|document|article|lecture|lesson|material)(?:,\s*|:\s*|\s+)/i,
         ''
     );
 
-    // 9. "The passage/document/reading states that..."
+    // 17. "The passage/document/reading states that..."
     cleaned = cleaned.replace(
         /^(?:The\s+)?(?:reading\s+passage|reading\s+text|passage|reading|document|text|article)\s+(?:clearly\s+states|states|indicates|shows|mentions|points out)\s+that\s+/i,
         ''
     );
 
-    // 10. "In the text/reading/passage..."
+    // 18. "In the text/reading/passage..."
     cleaned = cleaned.replace(
         /^(?:In\s+the\s+(?:reading\s+passage|reading\s+text|reading|passage|document|text|article|lesson|material))(?:,\s*|:\s*|\s+)/i,
         ''
     );
 
-    // 11. Các cụm chêm tiếng Anh ở giữa hoặc cuối câu
+    // 19. Các cụm chêm tiếng Anh ở giữa hoặc cuối câu
     cleaned = cleaned.replace(
         /\s*(?:,\s*)?(?:as\s+)?(?:stated|mentioned|indicated|described|noted|discussed)\s+in\s+the\s+(?:reading\s+passage|reading\s+text|reading|passage|document|text|article|lesson|material)/gi,
         ''
     );
 
-    // 12. "and the text/document/passage" còn sót lại sau tác giả
+    // 20. "and the text/document/passage" còn sót lại sau tác giả
     cleaned = cleaned.replace(/\s+and\s+the\s+(?:reading\s+passage|reading\s+text|document|text|passage|reading|article|material)\b/gi, '');
 
     // Làm sạch khoảng trắng thừa và chuẩn hóa viết hoa
@@ -138,6 +210,7 @@ function sanitizeAcademicQuestion(text = '') {
 /**
  * Loại bỏ các mẫu tham chiếu meta-tài liệu máy móc khỏi lời giải thích:
  * - "Tài liệu nêu rõ giáo trình..." -> "Giáo trình..."
+ * - "Theo bài tập 1.11, xác suất..." -> "Xác suất..."
  * - "The reading clearly states that..." -> "..."
  *
  * @param {string} text - Lời giải thích (explanation)
@@ -148,6 +221,58 @@ function sanitizeAcademicExplanation(text = '') {
     let cleaned = text;
 
     // ── TIẾNG VIỆT ──
+    // 1. "Theo/Dựa vào/Căn cứ vào/Từ/Xét/Trong/Ở bài tập 1.11,", "Dựa vào nội dung Bài tập 4.2,", "Theo Bài tập 4.3,"
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào|Từ|Xét|Trong|Ở)\s+(?:nội dung\s+)?(?:bài tập|bài toán|bài|ví dụ|phân đoạn|phần|mục)\s+[0-9]+(?:\.[0-9]+)*(?:\s*\([a-z0-9]+\))?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 2. "Theo/Dựa vào mục lục của tài liệu bài học..."
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?mục lục(?:\s+của\s+(?:tài liệu|giáo trình|bài học|sách)(?:\s+bài học)?)?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 3. "Nội dung bài tập 3.18 đề cập đến việc..."
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Nội dung\s+)?(?:bài tập|bài toán|bài|ví dụ|phân đoạn)\s+[0-9]+(?:\.[0-9]+)*\s+(?:đề cập đến việc|đề cập|cho biết|nêu rõ|nói về|yêu cầu)(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 4. "Theo nội dung phân đoạn 2,"
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?(?:phân đoạn\s+[0-9]+(?:\/[0-9]+)?|phần cuối tài liệu|tài liệu này|tài liệu)(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 5. "Dựa vào nội dung câu (c) trong phần cuối tài liệu,"
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Dựa vào|Theo|Căn cứ vào)\s+(?:nội dung\s+)?(?:câu|ý|mục)\s*\([a-z0-9]+\)(?:\s+trong\s+[^,;:.?!]+)?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 5. "Các câu hỏi (b), (d), (e) trong phần cuối tài liệu sử dụng..." -> "Sử dụng..."
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Các\s+)?câu\s+hỏi\s*\([a-z0-9]+\)(?:,\s*\([a-z0-9]+\))*(?:\s+trong\s+[^,;:.?!]+)?\s+(sử dụng|nêu|cho thấy|áp dụng)\s+/gi,
+        (match, verb) => `${verb} `
+    );
+
+    // 6. "Nội dung phần điều tra doanh thu hộ gia đình nêu rõ: "
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Nội dung\s+)?phần\s+[^,;:\n.?!]+?\s+(?:nêu rõ|chỉ rõ|cho biết|khẳng định)(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 7. Các cụm chêm ở giữa hoặc cuối câu (đặt TRƯỚC khi xóa cụm tài liệu đơn lẻ):
+    cleaned = cleaned.replace(
+        /\s*(?:,\s*)?(?:được\s+)?(?:nêu|ghi|đề cập|trích dẫn)\s+trong\s+(?:tài liệu|giáo trình|bài giảng)(?:\s+(?:này|trên))?/gi,
+        ''
+    );
+
+    // 8. Cụm "trong phần cuối tài liệu"
+    cleaned = cleaned.replace(/\s*(?:ở|tại|trong)\s+(?:phần cuối\s+)?tài liệu(?:\s+này)?/gi, '');
+
+    // 9. Các mẫu tiền tố cũ
     cleaned = cleaned.replace(
         /^(?:Tài liệu|Giáo trình|Bài giảng|Đoạn trích)\s+(?:nêu rõ(?:\s+rằng)?|cho biết(?:\s+rằng)?|chỉ rõ(?:\s+rằng)?|khẳng định(?:\s+rằng)?|ghi rõ(?:\s+rằng)?|đề cập(?:\s+rằng)?)(?:\s+giáo trình)?(?:,\s*|:\s*|\s+)/i,
         ''
@@ -162,11 +287,6 @@ function sanitizeAcademicExplanation(text = '') {
 
     cleaned = cleaned.replace(
         /^tài liệu\s+(?:nêu rõ|chỉ rõ)\s+(?:giáo trình\s*)?/i,
-        ''
-    );
-
-    cleaned = cleaned.replace(
-        /\s*(?:,\s*)?(?:được\s+)?(?:nêu|ghi|đề cập|trích dẫn)\s+trong\s+(?:tài liệu|giáo trình|bài giảng)(?:\s+(?:này|trên))?/gi,
         ''
     );
 
@@ -244,6 +364,30 @@ function toDraftQuestion(question) {
     };
 }
 
+/**
+ * Nhận diện câu hỏi rác liên quan đến thông tin xuất bản, tác giả, nhà xuất bản, mục lục sách.
+ * @param {string} text - Thân câu hỏi (questionText)
+ * @returns {boolean} True nếu là câu hỏi rác về metadata cần loại bỏ.
+ */
+function isJunkMetadataQuestion(text = '') {
+    if (!text || typeof text !== 'string') return false;
+    const lower = text.toLowerCase();
+
+    // 1. Câu hỏi về tác giả, nhà xuất bản, năm xuất bản, mã học phần của tài liệu
+    const isPublishing = /(?:tác giả|ai là tác giả|biên soạn|chủ biên|nhà xuất bản|năm xuất bản|mã học phần|xuất bản năm nào|in tại đâu|ai chịu trách nhiệm xuất bản)/i.test(lower)
+        && /(?:tài liệu|giáo trình|sách|bài giảng|tham khảo|học phần)/i.test(lower);
+
+    // 2. Câu hỏi về mục lục hoặc tiêu đề chương
+    const isToc = /(?:mục lục|table of contents)/i.test(lower)
+        || /(?:tiêu đề|tên)\s+của\s+chương\s+[0-9ivx]+/i.test(lower)
+        || /chương\s+[0-9ivx]+\s+có\s+tiêu đề\s+là/i.test(lower);
+
+    // 3. Tiếng Anh
+    const isEnglishMetadata = /(?:who is the author|what year was .* published|publisher of this|course code of this|according to the table of contents)/i.test(lower);
+
+    return Boolean(isPublishing || isToc || isEnglishMetadata);
+}
+
 function validateGeneratedQuestions(questions, requestedCount = 10, options = {}) {
     const maxCount = Math.max(1, Number(options.maxCount || requestedCount || 10));
     const safeRequestedCount = Math.max(1, Math.min(Number(requestedCount) || maxCount, maxCount));
@@ -269,6 +413,10 @@ function validateGeneratedQuestions(questions, requestedCount = 10, options = {}
         }
         if (question.questionText.length > 1200) {
             errors.push('Một câu hỏi vượt quá độ dài cho phép.');
+            continue;
+        }
+        if (isJunkMetadataQuestion(question.questionText)) {
+            // Tự động bỏ qua câu hỏi rác về thông tin xuất bản / mục lục
             continue;
         }
         if (seen.has(key)) {
@@ -360,5 +508,6 @@ module.exports = {
     isEnglishText,
     sanitizeAcademicQuestion,
     sanitizeAcademicExplanation,
+    isJunkMetadataQuestion,
     VALID_QUESTION_TYPES,
 };

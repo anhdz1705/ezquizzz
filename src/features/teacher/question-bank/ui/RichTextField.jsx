@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { Bold, Braces, Code2, ImagePlus, Italic, List, Sigma, X } from 'lucide-react';
+import MathRenderer from '@/shared/ui/MathRenderer';
+import { hasMath } from '@/shared/lib/mathParser';
 
 function ToolbarButton({ label, children, onClick }) {
     return (
@@ -100,6 +102,17 @@ export default function RichTextField({
                     maxLength={maxLength}
                     required={required}
                 />
+                {hasMath(value) && (
+                    <div className="qrich-math-preview">
+                        <span className="qrich-math-preview__title">
+                            <Sigma size={13} />
+                            <span>Xem trước công thức:</span>
+                        </span>
+                        <div className="qrich-math-preview__body">
+                            <MathRenderer content={value} />
+                        </div>
+                    </div>
+                )}
             </div>
             <small className="qrich-hint">Hỗ trợ cú pháp định dạng cho chữ, danh sách, code, công thức và ảnh liên kết.</small>
         </div>

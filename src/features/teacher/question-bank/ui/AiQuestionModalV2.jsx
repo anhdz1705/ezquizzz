@@ -13,10 +13,13 @@ import {
     Info,
     Loader2,
     Plus,
+    Sigma,
     Sparkles,
     X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
+import MathRenderer from '@/shared/ui/MathRenderer';
+import { hasMath } from '@/shared/lib/mathParser';
 import { getCategoryLabel } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 import { getPlanTone, mergeSubscription } from '@/features/teacher/shared/lib/subscription';
@@ -797,6 +800,18 @@ export default function AiQuestionModalV2({
                                         rows="2"
                                     />
 
+                                    {hasMath(draft.questionText) && (
+                                        <div className="aiq-math-preview">
+                                            <span className="aiq-math-preview__label">
+                                                <Sigma size={13} />
+                                                <span>Xem trước công thức:</span>
+                                            </span>
+                                            <div className="aiq-math-preview__body">
+                                                <MathRenderer content={draft.questionText} />
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {draft.citation && (
                                         <div className="aiq-citation" title="Căn cứ trích dẫn từ tài liệu nguồn">
                                             <BookOpen size={13} className="aiq-citation__icon" />
@@ -980,6 +995,18 @@ export default function AiQuestionModalV2({
                                         placeholder="Giải thích ngắn cho đáp án đúng..."
                                     />
 
+                                    {hasMath(draft.explanation) && (
+                                        <div className="aiq-math-preview aiq-math-preview--explain">
+                                            <span className="aiq-math-preview__label">
+                                                <Sigma size={13} />
+                                                <span>Xem trước công thức giải thích:</span>
+                                            </span>
+                                            <div className="aiq-math-preview__body">
+                                                <MathRenderer content={draft.explanation} />
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {draftErrors[draft.tempId] && <div className="aiq-card-error">{draftErrors[draft.tempId]}</div>}
                                 </article>
                             ))}
@@ -1015,7 +1042,7 @@ export default function AiQuestionModalV2({
                     className="qbank-question-tooltip aiq-option-tooltip"
                     style={optionPreview.style}
                 >
-                    {optionPreview.text}
+                    <MathRenderer content={optionPreview.text} inline />
                 </div>,
                 document.body
             )}

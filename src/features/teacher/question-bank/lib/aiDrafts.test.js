@@ -2,7 +2,6 @@ import { test, expect } from 'vitest';
 import {
     VALID_QUESTION_TYPES,
     QUESTION_TYPE_LABELS,
-    cleanAIText,
     inferQuestionType,
     normalizeAIDraft,
     validateAIDraft,

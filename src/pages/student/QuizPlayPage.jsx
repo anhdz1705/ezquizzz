@@ -33,6 +33,7 @@ import QuizNavigationSheet, {
 } from '@/features/student/quiz-attempt/ui/QuizNavigationSheet';
 import QuizTimer from '@/features/student/quiz-attempt/ui/QuizTimer';
 import SubmitQuizButton from '@/features/student/quiz-attempt/ui/SubmitQuizButton';
+import MathRenderer from '@/shared/ui/MathRenderer';
 import './StudentQuizExperience.css';
 
 const QUIZ_TOAST_OPTIONS = {
@@ -405,7 +406,7 @@ export default function QuizPlayPage() {
                             <div className="quiz-question-head">
                                 <div>
                                     <span>Câu hỏi {current + 1}</span>
-                                    <h1 ref={questionHeadingRef} tabIndex="-1">{currentQuestion.content}</h1>
+                                    <h1 ref={questionHeadingRef} tabIndex="-1"><MathRenderer content={currentQuestion.content} /></h1>
                                 </div>
                                 <button
                                     type="button"
@@ -443,7 +444,7 @@ export default function QuizPlayPage() {
                                             aria-pressed={selected}
                                         >
                                             <span>{String.fromCharCode(65 + optionIndex)}</span>
-                                            <strong>{option.option_text}</strong>
+                                            <strong><MathRenderer content={option.option_text} inline /></strong>
                                             {selected && <CheckCircle2 size={18} />}
                                         </button>
                                     );

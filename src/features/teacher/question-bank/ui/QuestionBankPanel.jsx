@@ -27,6 +27,7 @@ import QuestionFormModal from './QuestionFormModal';
 import TeacherCategoryModal from './TeacherCategoryModal';
 import AiQuestionModalV2 from './AiQuestionModalV2';
 import CsvImportModal from './CsvImportModal';
+import MathRenderer from '@/shared/ui/MathRenderer';
 
 const questionTypeLabels = {
     single_choice: 'Một đáp án',
@@ -341,7 +342,7 @@ export default function QuestionBankPanel({
                                                 onFocus={(event) => showQuestionPreview(event, q)}
                                                 onBlur={() => setQuestionPreview(null)}
                                             >
-                                                {q.content}
+                                                <MathRenderer content={q.content} inline />
                                             </div>
                                             <div className="qbank-question-main__meta">
                                                 <span>{questionId}</span>
@@ -401,7 +402,7 @@ export default function QuestionBankPanel({
                     className="qbank-question-tooltip"
                     style={questionPreview.style}
                 >
-                    {questionPreview.text}
+                    <MathRenderer content={questionPreview.text} />
                 </div>,
                 document.body
             )}

@@ -217,6 +217,56 @@ function getPositionDescription(idx, total) {
 }
 
 /**
+ * Nhận diện xem một đoạn văn bản có phải là mục lục (Table of Contents),
+ * thông tin xuất bản, trang bìa sách hoặc danh mục tài liệu tham khảo hay không.
+ *
+ * @param {string} text - Nội dung chunk.
+ * @returns {boolean} True nếu là metadata / mục lục cần loại trừ khỏi ngữ cảnh học tập.
+ */
+function isMetadataOrToc(text = '') {
+    if (!text || typeof text !== 'string') return false;
+    const lower = text.toLowerCase();
+
+    // 1. Dấu hiệu Mục lục (Table of Contents)
+    const hasTocTitle = /\b(mục lục|table of contents|danh mục nội dung)\b/i.test(lower);
+    const tocPatternMatches = (text.match(/(?:chương|phần|bài|mục)\s+[0-9ivx]+[\s\S]{1,50}?(?:trang|\.{3,}|\t)\s*\d+/gi) || []).length;
+    const dottedLeaders = (text.match(/\.{4,}\s*\d+/g) || []).length;
+    if (hasTocTitle || tocPatternMatches >= 2 || dottedLeaders >= 3) {
+        return true;
+    }
+
+    // 2. Dấu hiệu Thông tin xuất bản / Bìa sách / Lời nói đầu thuần túy
+    const publishingSignals = [
+        /\bnhà xuất bản\b/i,
+        /\bchịu trách nhiệm xuất bản\b/i,
+        /\bchịu trách nhiệm nội dung\b/i,
+        /\bgiấy phép xuất bản\b/i,
+        /\bmã số sách\b/i,
+        /\bisbn\b/i,
+        /\bin xong và nộp lưu chiểu\b/i,
+        /\blưu hành nội bộ\b/i,
+        /\bban biên tập\b/i,
+        /\bhội đồng biên soạn\b/i,
+    ];
+    let signalCount = 0;
+    for (const pattern of publishingSignals) {
+        if (pattern.test(lower)) signalCount++;
+    }
+    if (signalCount >= 2 || (signalCount >= 1 && /\b(năm xuất bản|in tại|nộp lưu chiểu|mã học phần)\b/i.test(lower))) {
+        return true;
+    }
+
+    // 3. Danh mục tài liệu tham khảo thuần túy
+    const hasRefTitle = /\b(tài liệu tham khảo|references|bibliography)\b/i.test(lower);
+    const bracketedCitations = (text.match(/\[\d+\]\s+[A-ZÀ-Ỹ]/g) || []).length;
+    if (hasRefTitle && bracketedCitations >= 3) {
+        return true;
+    }
+
+    return false;
+}
+
+/**
  * Lựa chọn các chunks phân bổ đều hoặc liên quan nhất từ tài liệu, bảo đảm
  * bao quát toàn bộ nội dung giáo trình (từ đầu, giữa, đến cuối sách)
  * và hỗ trợ diversityOffset để khi sinh câu hỏi nhiều lần trên cùng 1 tài liệu,
@@ -240,11 +290,17 @@ function selectTopChunks(scoredChunks = [], options = {}) {
         strideMode = 'auto',
     } = options;
 
-    const total = scoredChunks.length;
+    // Lọc bỏ các chunk mục lục / trang bìa / thông tin xuất bản nếu tài liệu có đủ chunk nội dung
+    const contentChunks = scoredChunks.filter((c) => !isMetadataOrToc(c.text));
+    const workingPool = contentChunks.length >= Math.min(maxChunks, scoredChunks.length)
+        ? contentChunks
+        : (contentChunks.length > 0 ? contentChunks : scoredChunks);
+
+    const total = workingPool.length;
     const targetCount = Math.max(1, Math.min(maxChunks, total));
 
     // Sắp xếp bản sao theo điểm số giảm dần
-    const sortedByScore = [...scoredChunks].sort((a, b) => (b.score || 0) - (a.score || 0) || a.index - b.index);
+    const sortedByScore = [...workingPool].sort((a, b) => (b.score || 0) - (a.score || 0) || a.index - b.index);
     const maxScore = sortedByScore[0]?.score || 0;
     const minScore = sortedByScore[sortedByScore.length - 1]?.score || 0;
     // Điểm có tính phân hóa khi maxScore > 0 và cao hơn minScore
@@ -260,7 +316,7 @@ function selectTopChunks(scoredChunks = [], options = {}) {
     // Kích hoạt khi strideMode === 'strided' HOẶC (strideMode === 'auto' và không có contrast điểm số)
     else if (strideMode === 'strided' || !hasRelevanceContrast) {
         // Tài liệu được chia thành targetCount phân đoạn đều nhau
-        const byIndex = [...scoredChunks].sort((a, b) => a.index - b.index);
+        const byIndex = [...workingPool].sort((a, b) => a.index - b.index);
         const step = total / targetCount;
         const offset = Math.abs(Number(diversityOffset) || 0);
 
@@ -286,7 +342,7 @@ function selectTopChunks(scoredChunks = [], options = {}) {
 
         if (coverageCount > 0) {
             // Lấy các chunk phân bổ đều từ các vùng còn lại của tài liệu chưa được đại diện
-            const byIndex = [...scoredChunks].sort((a, b) => a.index - b.index);
+            const byIndex = [...workingPool].sort((a, b) => a.index - b.index);
             const step = total / coverageCount;
             const offset = Math.abs(Number(diversityOffset) || 0);
 
@@ -359,4 +415,5 @@ module.exports = {
     chunkDocument,
     scoreChunks,
     selectTopChunks,
+    isMetadataOrToc,
 };

@@ -23,6 +23,7 @@ import {
 import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
 import { usePageLeaveGuard } from '@/shared/lib/useGuardedNavigate';
+import MathRenderer from '@/shared/ui/MathRenderer';
 
 const DIRTY_WARNING = 'Bạn có thay đổi chưa lưu trong đề thi. Nếu rời đi, phần soạn thảo này sẽ bị mất. Bạn vẫn muốn rời đi?';
 
@@ -166,12 +167,12 @@ function StudentPreview({ form, settings, selectedQuestions, categories }) {
                                 <span>Câu {index + 1}</span>
                                 <small>{difficultyLabels[question.difficulty] || question.difficulty}</small>
                             </div>
-                            <p>{question.content}</p>
+                            <p><MathRenderer content={question.content} /></p>
                             <div className="twizard-preview-options">
                                 {(question.options?.length ? question.options : [{ text: 'Đáp án A' }, { text: 'Đáp án B' }, { text: 'Đáp án C' }, { text: 'Đáp án D' }]).slice(0, 4).map((option, optionIndex) => (
                                     <button type="button" key={`${question.id}-${optionIndex}`}>
                                         <span>{String.fromCharCode(65 + optionIndex)}</span>
-                                        {option.text}
+                                        <MathRenderer content={option.text} inline />
                                     </button>
                                 ))}
                             </div>
@@ -767,7 +768,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             >
                                                 <span className="twizard-check">{selectedIds.has(question.id) && <CheckCircle2 size={16} />}</span>
                                                 <span>
-                                                    <strong>{question.content}</strong>
+                                                    <strong><MathRenderer content={question.content} inline /></strong>
                                                     <small>{question.categoryName} • {difficultyLabels[question.difficulty] || question.difficulty} • {question.optionCount || 0} đáp án</small>
                                                 </span>
                                             </button>
@@ -804,7 +805,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             {selectedQuestions.map((question, index) => (
                                                 <div key={question.id}>
                                                     <span>{index + 1}</span>
-                                                    <p>{question.content}</p>
+                                                    <p><MathRenderer content={question.content} inline /></p>
                                                     <div>
                                                         <input
                                                             className="feat-score-input"

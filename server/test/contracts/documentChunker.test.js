@@ -161,3 +161,30 @@ test('selectTopChunks với diversityOffset khác nhau chọn các chunk khác n
     const overlap = indices1.filter((idx) => indices2.includes(idx));
     assert.equal(overlap.length, 0, 'Consecutive generations should pick non-overlapping chunks');
 });
+
+test('isMetadataOrToc và selectTopChunks tự động nhận diện và loại trừ các chunk Trang bìa / Mục lục / Thông tin xuất bản', () => {
+    const { isMetadataOrToc } = require('../../src/infrastructure/ai/documentChunker');
+
+    const coverChunk = 'BÀI GIẢNG XÁC SUẤT THỐNG KÊ (MI2020)\nBiên soạn: PGS. TS Nguyễn Văn A\nNhà xuất bản Bách Khoa, năm xuất bản 2025\nMã học phần: MI2020\nChịu trách nhiệm xuất bản: Giám đốc Bách Khoa';
+    const tocChunk = 'MỤC LỤC\nChương 1: Biến cố ngẫu nhiên .................... 5\nChương 2: Biến ngẫu nhiên ....................... 30\nChương 3: Lý thuyết mẫu ......................... 65';
+    const contentChunk = 'Chương 1: Biến cố ngẫu nhiên và xác suất\nKhái niệm phép thử: Một phép thử ngẫu nhiên là quá trình quan sát một hiện tượng mà kết quả không thể đoán trước được với độ chắc chắn tuyệt đối.';
+
+    assert.equal(isMetadataOrToc(coverChunk), true, 'Cover page chunk must be identified as metadata');
+    assert.equal(isMetadataOrToc(tocChunk), true, 'TOC chunk must be identified as metadata');
+    assert.equal(isMetadataOrToc(contentChunk), false, 'Content chunk must not be marked as metadata');
+
+    // Khi chọn top chunks, cover & TOC phải bị loại bỏ nếu có đủ content chunks
+    const chunks = [
+        { index: 0, text: coverChunk, score: 10 }, // điểm cao vì chứa từ khóa trùng tên sách
+        { index: 1, text: tocChunk, score: 9 },    // điểm cao vì chứa mục lục tên các chương
+        { index: 2, text: contentChunk, score: 8 },
+        { index: 3, text: 'Nội dung kiến thức về xác suất có điều kiện và công thức Bayes.', score: 7 },
+        { index: 4, text: 'Nội dung kiến thức về biến ngẫu nhiên rời rạc và hàm phân phối.', score: 6 },
+    ];
+
+    const selected = selectTopChunks(chunks, { maxChunks: 3 });
+    const selectedTexts = selected.map((c) => c.text);
+    assert.ok(!selectedTexts.includes(coverChunk), 'Cover page must be filtered out');
+    assert.ok(!selectedTexts.includes(tocChunk), 'TOC must be filtered out');
+    assert.equal(selected.length, 3);
+});

@@ -101,9 +101,10 @@ async function captureVersionSnapshot(connection, quiz, reviewCount, options = {
     };
 
     const [result] = await connection.query(
-        `INSERT IGNORE INTO quiz_versions
+        `INSERT INTO quiz_versions
             (quiz_id, version_number, snapshot, review_count_at_snapshot, created_by)
-         VALUES (?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (quiz_id, version_number) DO NOTHING`,
         [
             quiz.id,
             versionNumber,

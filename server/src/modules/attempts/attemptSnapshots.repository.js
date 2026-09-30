@@ -159,7 +159,7 @@ async function loadSourceQuestionRows(connection, quizId) {
                AND q.status = 'active'
                AND (? IS NULL OR q.topic = ?)
                ${exclusions}
-             ORDER BY RAND()
+             ORDER BY RANDOM()
              LIMIT ?`,
             [Number(rule.points || 1), ...parameters]
         );
@@ -194,11 +194,12 @@ async function createAttemptQuestionSnapshot(connection, attemptId, quizId, opti
     if (!orderedRows.length) return [];
 
     await connection.query(
-        `INSERT IGNORE INTO attempt_question_snapshots
+        `INSERT INTO attempt_question_snapshots
             (attempt_id, question_id, original_question_id, question_text,
              question_type, difficulty, explanation, points,
              question_order, display_order)
-         VALUES ?`,
+         VALUES ?
+         ON CONFLICT DO NOTHING`,
         [orderedRows.map((row) => [
             attemptId,
             row.originalQuestionId,
@@ -249,11 +250,12 @@ async function createAttemptQuestionSnapshot(connection, attemptId, quizId, opti
         }
 
         await connection.query(
-            `INSERT IGNORE INTO attempt_option_snapshots
+            `INSERT INTO attempt_option_snapshots
                 (attempt_id, question_id, option_id, attempt_question_snapshot_id,
                  original_question_id, original_option_id, option_text,
                  is_correct, option_order, display_order)
-             VALUES ?`,
+             VALUES ?
+             ON CONFLICT DO NOTHING`,
             [orderedOptions.map((row) => [
                 attemptId,
                 row.question_id,

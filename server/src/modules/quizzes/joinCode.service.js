@@ -113,7 +113,7 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          WHERE q.join_code = ?
          LIMIT 1
-         ${forUpdate ? 'FOR UPDATE' : ''}`,
+         ${forUpdate ? 'FOR UPDATE OF q' : ''}`,
         [code]
     );
 

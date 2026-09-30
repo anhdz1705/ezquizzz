@@ -33,13 +33,17 @@ function httpError(statusCode, message) {
 }
 
 async function getQuizQuality(connection, quizId, teacherId = null) {
+    const teacherCheckSql = teacherId !== null
+        ? '(q.created_by IS NULL OR q.created_by <> ?)'
+        : 'FALSE';
+    const params = teacherId !== null ? [teacherId, quizId] : [quizId];
     const [rows] = await connection.query(
         `SELECT COUNT(DISTINCT qq.question_id) AS questionCount,
                 COALESCE(SUM(
                     CASE
                         WHEN q.id IS NULL
                           OR q.status <> 'active'
-                          OR (? IS NOT NULL AND (q.created_by IS NULL OR q.created_by <> ?))
+                          OR ${teacherCheckSql}
                           OR COALESCE(option_stats.optionCount, 0) < 2
                           OR COALESCE(option_stats.correctCount, 0) < 1
                         THEN 1 ELSE 0
@@ -55,7 +59,7 @@ async function getQuizQuality(connection, quizId, teacherId = null) {
              GROUP BY question_id
          ) option_stats ON option_stats.question_id = qq.question_id
          WHERE qq.quiz_id = ?`,
-        [teacherId, teacherId, quizId]
+        params
     );
 
     return {
@@ -121,7 +125,7 @@ async function listTeacherContributions(teacherId) {
          LEFT JOIN quiz_questions qq ON qq.quiz_id = q.id
          LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id
          WHERE q.created_by = ?
-         GROUP BY q.id
+         GROUP BY q.id, c.name
          ORDER BY FIELD(q.community_status, 'pending', 'rejected', 'approved', 'withdrawn', 'none'),
                   COALESCE(q.community_submitted_at, q.updated_at) DESC`,
         [teacherId]
@@ -305,7 +309,7 @@ async function listAdminContributions({ status, search, limit, offset }) {
              JOIN quiz_categories c ON c.id = q.category_id
              LEFT JOIN quiz_questions qq ON qq.quiz_id = q.id
              WHERE ${where}
-             GROUP BY q.id
+             GROUP BY q.id, c.name, u.id, u.name, u.email
              ORDER BY COALESCE(q.community_submitted_at, q.updated_at) DESC
              LIMIT ? OFFSET ?`,
             [...params, limit, offset]

@@ -23,9 +23,9 @@ function wrapClient(rawClient) {
     return {
         rawClient,
         async query(sql, params) {
-            const { sql: preparedSql, params: preparedParams } = preparePostgresQuery(sql, params);
+            const { sql: preparedSql, params: preparedParams, aliasMap } = preparePostgresQuery(sql, params);
             const result = await rawClient.query(preparedSql, preparedParams);
-            return formatPostgresResult(result);
+            return formatPostgresResult(result, aliasMap);
         },
         async beginTransaction() {
             await rawClient.query('BEGIN');
@@ -45,9 +45,9 @@ function wrapClient(rawClient) {
 const pool = {
     rawPool,
     async query(sql, params) {
-        const { sql: preparedSql, params: preparedParams } = preparePostgresQuery(sql, params);
+        const { sql: preparedSql, params: preparedParams, aliasMap } = preparePostgresQuery(sql, params);
         const result = await rawPool.query(preparedSql, preparedParams);
-        return formatPostgresResult(result);
+        return formatPostgresResult(result, aliasMap);
     },
     async getConnection() {
         const rawClient = await rawPool.connect();

@@ -34,6 +34,14 @@ CREATE OR REPLACE FUNCTION curdate() RETURNS date AS $$
   SELECT CURRENT_DATE;
 $$ LANGUAGE sql STABLE;
 
+CREATE OR REPLACE FUNCTION database() RETURNS text AS $$
+  SELECT current_schema();
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION schema() RETURNS text AS $$
+  SELECT current_schema();
+$$ LANGUAGE sql STABLE;
+
 CREATE OR REPLACE FUNCTION now(prec integer) RETURNS timestamptz AS $$
   SELECT clock_timestamp();
 $$ LANGUAGE sql STABLE;
@@ -102,6 +110,72 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+CREATE OR REPLACE FUNCTION month(d timestamptz) RETURNS integer AS $$
+  SELECT EXTRACT(MONTH FROM d)::integer;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION month(d date) RETURNS integer AS $$
+  SELECT EXTRACT(MONTH FROM d)::integer;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION year(d timestamptz) RETURNS integer AS $$
+  SELECT EXTRACT(YEAR FROM d)::integer;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION year(d date) RETURNS integer AS $$
+  SELECT EXTRACT(YEAR FROM d)::integer;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION day(d timestamptz) RETURNS integer AS $$
+  SELECT EXTRACT(DAY FROM d)::integer;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION day(d date) RETURNS integer AS $$
+  SELECT EXTRACT(DAY FROM d)::integer;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION rand() RETURNS double precision AS $$
+  SELECT random();
+$$ LANGUAGE sql;
+
+CREATE OR REPLACE FUNCTION concat(text, text) RETURNS text AS $$
+  SELECT coalesce($1, '') || coalesce($2, '');
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION concat(text, text, text) RETURNS text AS $$
+  SELECT coalesce($1, '') || coalesce($2, '') || coalesce($3, '');
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION sum_bool_accum(acc bigint, val boolean) RETURNS bigint AS $$
+  SELECT acc + CASE WHEN val THEN 1 ELSE 0 END;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE AGGREGATE sum(boolean) (
+  SFUNC = sum_bool_accum,
+  STYPE = bigint,
+  INITCOND = 0
+);
+
+CREATE OR REPLACE FUNCTION max_bool_accum(acc boolean, val boolean) RETURNS boolean AS $$
+  SELECT acc OR val;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE AGGREGATE max(boolean) (
+  SFUNC = max_bool_accum,
+  STYPE = boolean,
+  INITCOND = false
+);
+
+CREATE OR REPLACE FUNCTION min_bool_accum(acc boolean, val boolean) RETURNS boolean AS $$
+  SELECT acc AND val;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE AGGREGATE min(boolean) (
+  SFUNC = min_bool_accum,
+  STYPE = boolean,
+  INITCOND = true
+);
+
 
 -- 1. USERS
 CREATE TABLE users (
@@ -145,6 +219,8 @@ CREATE TABLE auth_sessions (
     id                 CHAR(36) PRIMARY KEY,
     user_id            INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     refresh_token_hash CHAR(64) NOT NULL UNIQUE,
+    previous_token_hash CHAR(64) DEFAULT NULL,
+    previous_token_valid_until TIMESTAMPTZ DEFAULT NULL,
     token_version      INT NOT NULL DEFAULT 0,
     user_agent         VARCHAR(255) DEFAULT NULL,
     ip_address         VARCHAR(64) DEFAULT NULL,
@@ -337,7 +413,7 @@ CREATE INDEX idx_qp_status ON quiz_participants (status);
 CREATE TABLE quiz_attempts (
     id                  SERIAL PRIMARY KEY,
     user_id             INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    quiz_id             INT NOT NULL REFERENCES quizzes(id) ON DELETE RESTRICT,
+    quiz_id             INT NOT NULL,
     quiz_version        INT NOT NULL DEFAULT 1,
     started_at          TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     submitted_at        TIMESTAMPTZ DEFAULT NULL,
@@ -353,6 +429,7 @@ CREATE TABLE quiz_attempts (
     invalidated_at      TIMESTAMPTZ DEFAULT NULL,
     invalidated_by      INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
     invalidation_reason VARCHAR(500) DEFAULT NULL,
+    CONSTRAINT fk_quiz_attempts_quiz FOREIGN KEY (quiz_id) REFERENCES quizzes(id) ON DELETE RESTRICT,
     CONSTRAINT chk_qa_submitted_at CHECK (status <> 'submitted' OR submitted_at IS NOT NULL),
     CONSTRAINT chk_qa_invalidation_metadata CHECK (
         status <> 'invalidated'
@@ -775,9 +852,12 @@ CREATE INDEX idx_smart_review_due ON smart_review_cards (user_id, due_at);
 
 -- 37. SCHEMA_MIGRATIONS
 CREATE TABLE IF NOT EXISTS schema_migrations (
-    name       VARCHAR(255) PRIMARY KEY,
-    checksum   VARCHAR(64) NOT NULL,
-    applied_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    id           SERIAL PRIMARY KEY,
+    name         VARCHAR(255) NOT NULL UNIQUE,
+    checksum     CHAR(64) NULL,
+    status       VARCHAR(20) NOT NULL DEFAULT 'applied' CHECK (status IN ('applied', 'baselined')),
+    execution_ms INT NULL,
+    applied_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ============================================================
@@ -1004,3 +1084,31 @@ FROM users u, quizzes qz WHERE u.email = 'student@ezquizzz.vn' AND qz.title = 'L
 INSERT INTO quiz_attempts (user_id, quiz_id, started_at, submitted_at, score, total_questions, correct_answers, time_taken_seconds, status, result)
 SELECT u.id, qz.id, '2026-02-15 16:20:00+07', '2026-02-15 16:45:00+07', 40, 10, 4, 1680, 'submitted', 'failed'
 FROM users u, quizzes qz WHERE u.email = 'student@ezquizzz.vn' AND qz.title = 'Cơ sở dữ liệu SQL';
+
+-- 10. Schema Migrations Ledger Seed
+INSERT INTO schema_migrations (name, checksum, status, execution_ms) VALUES
+('migrate_category_scope.sql', 'snapshot', 'baselined', 0),
+('migrate_quiz_security.sql', 'snapshot', 'baselined', 0),
+('migrate_anticheat_report.sql', 'snapshot', 'baselined', 0),
+('migrate_ai_question_generator.sql', 'snapshot', 'baselined', 0),
+('migrate_quiz_access_portal.sql', 'snapshot', 'baselined', 0),
+('migrate_quiz_result_visibility.sql', 'snapshot', 'baselined', 0),
+('migrate_teacher_subscription_ai_credits.sql', 'migration', 'applied', 10),
+('migrate_zalopay_subscription_payment.sql', 'migration', 'applied', 10),
+('migrate_google_auth_passwords.sql', 'snapshot', 'baselined', 0),
+('migrate_auth_sessions.sql', 'snapshot', 'baselined', 0),
+('migrate_quiz_community_contributions.sql', 'snapshot', 'baselined', 0),
+('migrate_community_quiz_rewards.sql', 'snapshot', 'baselined', 0),
+('migrate_subscription_entitlements.sql', 'migration', 'applied', 10),
+('migrate_community_quiz_reviews_versions.sql', 'snapshot', 'baselined', 0),
+('migrate_attempt_answer_snapshots.sql', 'snapshot', 'baselined', 0),
+('migrate_persist_attempt_shuffle_order.sql', 'snapshot', 'baselined', 0),
+('migrate_quiz_attempt_immutable_snapshot.sql', 'snapshot', 'baselined', 0),
+('migrate_attempt_state_machine.sql', 'snapshot', 'baselined', 0),
+('migrate_remove_teacher_verification_institution.sql', 'snapshot', 'baselined', 0),
+('migrate_hash_password_reset_token.sql', 'migration', 'applied', 10),
+('migrate_exam_anticheat_enforcement.sql', 'migration', 'applied', 10),
+('migrate_data_lifecycle_integrity.sql', 'migration', 'applied', 10),
+('migrate_ops_maintenance_indexes.sql', 'migration', 'applied', 10),
+('migrate_feat_platform_capabilities.sql', 'migration', 'applied', 10)
+ON CONFLICT (name) DO NOTHING;

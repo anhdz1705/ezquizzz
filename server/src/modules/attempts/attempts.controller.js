@@ -213,7 +213,7 @@ exports.startQuiz = async (req, res, next) => {
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              WHERE q.id = ?
              LIMIT 1
-             FOR UPDATE`,
+             FOR UPDATE OF q`,
             [quizId]
         );
 

@@ -100,10 +100,10 @@ test('question CRUD and report CSV export work end to end', async () => {
         await pool.query(
             `INSERT INTO user_subscriptions (user_id, plan_id, status, expires_at)
              VALUES (?, ?, 'active', DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 1 MONTH))
-             ON DUPLICATE KEY UPDATE
-                plan_id = VALUES(plan_id),
+             ON CONFLICT (user_id) DO UPDATE SET
+                plan_id = EXCLUDED.plan_id,
                 status = 'active',
-                expires_at = VALUES(expires_at)`,
+                expires_at = EXCLUDED.expires_at`,
             [fixture.teacherId, exportPlan.id]
         );
 

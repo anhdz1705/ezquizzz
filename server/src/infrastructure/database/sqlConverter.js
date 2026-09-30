@@ -98,8 +98,25 @@ function shouldAppendReturningId(sql) {
     return !NO_ID_TABLES.has(table);
 }
 
+function convertSqlDialect(sql) {
+    if (!sql || typeof sql !== 'string') return sql;
+
+    // Auto-quote unquoted unit in TIMESTAMPDIFF: TIMESTAMPDIFF(SECOND, a, b) -> TIMESTAMPDIFF('SECOND', a, b)
+    let s = sql.replace(/\bTIMESTAMPDIFF\s*\(\s*([A-Za-z]+)\s*,/gi, (match, unit) => {
+        return `TIMESTAMPDIFF('${unit}',`;
+    });
+
+    // Auto-quote unquoted integer interval: INTERVAL 1 MONTH -> INTERVAL '1 MONTH'
+    s = s.replace(/\bINTERVAL\s+(\d+)\s+([A-Za-z]+)\b(?!\s*')/gi, (match, num, unit) => {
+        return `INTERVAL '${num} ${unit}'`;
+    });
+
+    return s;
+}
+
 function preparePostgresQuery(sql, params = []) {
-    let { sql: convertedSql, params: convertedParams } = convertSqlPlaceholders(sql, params);
+    const normalizedSql = convertSqlDialect(sql);
+    let { sql: convertedSql, params: convertedParams } = convertSqlPlaceholders(normalizedSql, params);
 
     if (shouldAppendReturningId(convertedSql)) {
         const trimmed = convertedSql.trim();

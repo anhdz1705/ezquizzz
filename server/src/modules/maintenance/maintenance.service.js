@@ -57,33 +57,43 @@ async function cleanupOperationalData(config = getMaintenanceConfig(), connectio
         const [sessions, activityLogs, notifications, payments] = await Promise.all([
             transaction.query(
                 `DELETE FROM auth_sessions
-                 WHERE (
-                     expires_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? DAY)
-                     OR revoked_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? DAY)
-                 )
-                 LIMIT ?`,
+                 WHERE id IN (
+                     SELECT id FROM auth_sessions
+                     WHERE expires_at < UTC_TIMESTAMP(3) - (? * INTERVAL '1 day')
+                        OR revoked_at < UTC_TIMESTAMP(3) - (? * INTERVAL '1 day')
+                     LIMIT ?
+                 )`,
                 [config.authSessionDays, config.authSessionDays, config.batchSize]
             ),
             transaction.query(
                 `DELETE FROM activity_logs
-                 WHERE created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? DAY)
-                 LIMIT ?`,
+                 WHERE id IN (
+                     SELECT id FROM activity_logs
+                     WHERE created_at < UTC_TIMESTAMP(3) - (? * INTERVAL '1 day')
+                     LIMIT ?
+                 )`,
                 [config.activityLogDays, config.batchSize]
             ),
             transaction.query(
                 `DELETE FROM notifications
-                 WHERE is_read = TRUE
-                   AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? DAY)
-                 LIMIT ?`,
+                 WHERE id IN (
+                     SELECT id FROM notifications
+                     WHERE is_read = TRUE
+                       AND created_at < UTC_TIMESTAMP(3) - (? * INTERVAL '1 day')
+                     LIMIT ?
+                 )`,
                 [config.notificationDays, config.batchSize]
             ),
             transaction.query(
                 `UPDATE payment_transactions
                  SET status = 'expired',
                      updated_at = UTC_TIMESTAMP(3)
-                 WHERE status = 'pending'
-                   AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? HOUR)
-                 LIMIT ?`,
+                 WHERE id IN (
+                     SELECT id FROM payment_transactions
+                     WHERE status = 'pending'
+                       AND created_at < UTC_TIMESTAMP(3) - (? * INTERVAL '1 hour')
+                     LIMIT ?
+                 )`,
                 [config.pendingPaymentHours, config.batchSize]
             ),
         ]);

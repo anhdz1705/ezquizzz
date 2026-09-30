@@ -10,6 +10,99 @@ CREATE SCHEMA public;
 -- Enable UUID extension if needed
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
+-- ============================================================================
+-- POSTGRESQL COMPATIBILITY FUNCTIONS (Dialect parity with MySQL queries)
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION field(anyelement, VARIADIC anyarray) RETURNS integer AS $$
+  SELECT coalesce(array_position($2, $1), 0);
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION field(text, VARIADIC text[]) RETURNS integer AS $$
+  SELECT coalesce(array_position($2, $1), 0);
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION utc_timestamp() RETURNS timestamptz AS $$
+  SELECT clock_timestamp() AT TIME ZONE 'UTC';
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION utc_timestamp(prec integer) RETURNS timestamptz AS $$
+  SELECT clock_timestamp() AT TIME ZONE 'UTC';
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION curdate() RETURNS date AS $$
+  SELECT CURRENT_DATE;
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION now(prec integer) RETURNS timestamptz AS $$
+  SELECT clock_timestamp();
+$$ LANGUAGE sql STABLE;
+
+CREATE OR REPLACE FUNCTION json_length(val jsonb) RETURNS integer AS $$
+  SELECT CASE WHEN val IS NULL OR jsonb_typeof(val) != 'array' THEN 0 ELSE jsonb_array_length(val) END;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION json_length(val text) RETURNS integer AS $$
+  SELECT CASE WHEN val IS NULL OR val = '' THEN 0 ELSE json_length(val::jsonb) END;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION date_sub(timestamptz, interval) RETURNS timestamptz AS $$
+  SELECT date_subtract($1, $2);
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION date_sub(date, interval) RETURNS timestamptz AS $$
+  SELECT date_subtract($1::timestamptz, $2);
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION date_format(ts timestamptz, fmt text) RETURNS text AS $$
+DECLARE
+  v_fmt text := fmt;
+BEGIN
+  IF ts IS NULL THEN RETURN NULL; END IF;
+  v_fmt := replace(v_fmt, '%Y', 'YYYY');
+  v_fmt := replace(v_fmt, '%m', 'MM');
+  v_fmt := replace(v_fmt, '%d', 'DD');
+  v_fmt := replace(v_fmt, '%H', 'HH24');
+  v_fmt := replace(v_fmt, '%i', 'MI');
+  v_fmt := replace(v_fmt, '%s', 'SS');
+  RETURN to_char(ts, v_fmt);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION date_format(d date, fmt text) RETURNS text AS $$
+DECLARE
+  v_fmt text := fmt;
+BEGIN
+  IF d IS NULL THEN RETURN NULL; END IF;
+  v_fmt := replace(v_fmt, '%Y', 'YYYY');
+  v_fmt := replace(v_fmt, '%m', 'MM');
+  v_fmt := replace(v_fmt, '%d', 'DD');
+  v_fmt := replace(v_fmt, '%H', 'HH24');
+  v_fmt := replace(v_fmt, '%i', 'MI');
+  v_fmt := replace(v_fmt, '%s', 'SS');
+  RETURN to_char(d, v_fmt);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION timestampdiff(unit text, start_ts timestamptz, end_ts timestamptz) RETURNS numeric AS $$
+BEGIN
+  IF UPPER(unit) IN ('SECOND', 'SECONDS') THEN
+    RETURN ROUND(EXTRACT(EPOCH FROM (end_ts - start_ts)));
+  ELSIF UPPER(unit) IN ('MICROSECOND', 'MICROSECONDS') THEN
+    RETURN (EXTRACT(EPOCH FROM (end_ts - start_ts)) * 1000000);
+  ELSIF UPPER(unit) IN ('MINUTE', 'MINUTES') THEN
+    RETURN ROUND(EXTRACT(EPOCH FROM (end_ts - start_ts)) / 60);
+  ELSIF UPPER(unit) IN ('HOUR', 'HOURS') THEN
+    RETURN ROUND(EXTRACT(EPOCH FROM (end_ts - start_ts)) / 3600);
+  ELSIF UPPER(unit) IN ('DAY', 'DAYS') THEN
+    RETURN ROUND(EXTRACT(EPOCH FROM (end_ts - start_ts)) / 86400);
+  ELSE
+    RETURN ROUND(EXTRACT(EPOCH FROM (end_ts - start_ts)));
+  END IF;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+
 -- 1. USERS
 CREATE TABLE users (
     id                            SERIAL PRIMARY KEY,

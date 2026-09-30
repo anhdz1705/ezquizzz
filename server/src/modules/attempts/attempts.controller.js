@@ -458,7 +458,7 @@ exports.submitQuiz = async (req, res, next) => {
                     GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                     CASE
                         WHEN acs.duration_minutes > 0
-                         AND NOW() >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                         AND NOW() >= (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                         THEN 1 ELSE 0
                     END AS duration_expired,
                     CASE WHEN acs.close_at IS NOT NULL AND NOW() > acs.close_at THEN 1 ELSE 0 END AS quiz_closed,
@@ -467,11 +467,11 @@ exports.submitQuiz = async (req, res, next) => {
                             CASE
                                 WHEN acs.duration_minutes > 0 AND acs.close_at IS NOT NULL
                                 THEN LEAST(
-                                    DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                                    (a.started_at + (acs.duration_minutes * INTERVAL '1 minute')),
                                     acs.close_at
                                 )
                                 WHEN acs.duration_minutes > 0
-                                THEN DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                                THEN (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                                 ELSE acs.close_at
                             END
                         ) IS NULL THEN 0
@@ -481,11 +481,11 @@ exports.submitQuiz = async (req, res, next) => {
                                 CASE
                                     WHEN acs.duration_minutes > 0 AND acs.close_at IS NOT NULL
                                     THEN LEAST(
-                                        DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                                        (a.started_at + (acs.duration_minutes * INTERVAL '1 minute')),
                                         acs.close_at
                                     )
                                     WHEN acs.duration_minutes > 0
-                                    THEN DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                                    THEN (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                                     ELSE acs.close_at
                                 END,
                                 NOW(3)
@@ -641,7 +641,7 @@ exports.saveAnswer = async (req, res, next) => {
                     GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                     CASE
                         WHEN acs.duration_minutes > 0
-                         AND NOW() >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                         AND NOW() >= (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                         THEN 1 ELSE 0
                     END AS duration_expired,
                     CASE WHEN acs.close_at IS NOT NULL AND NOW() > acs.close_at THEN 1 ELSE 0 END AS quiz_closed
@@ -742,13 +742,13 @@ exports.saveAnswer = async (req, res, next) => {
                 selected_option_snapshot_ids, text_answer,
                 is_flagged, answered_at
              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
-             ON DUPLICATE KEY UPDATE
-                selected_option_id = VALUES(selected_option_id),
-                attempt_question_snapshot_id = VALUES(attempt_question_snapshot_id),
-                selected_option_snapshot_id = VALUES(selected_option_snapshot_id),
-                selected_option_snapshot_ids = VALUES(selected_option_snapshot_ids),
-                text_answer = VALUES(text_answer),
-                is_flagged = VALUES(is_flagged),
+             ON CONFLICT (attempt_id, question_id) DO UPDATE SET
+                selected_option_id = EXCLUDED.selected_option_id,
+                attempt_question_snapshot_id = EXCLUDED.attempt_question_snapshot_id,
+                selected_option_snapshot_id = EXCLUDED.selected_option_snapshot_id,
+                selected_option_snapshot_ids = EXCLUDED.selected_option_snapshot_ids,
+                text_answer = EXCLUDED.text_answer,
+                is_flagged = EXCLUDED.is_flagged,
                 answered_at = NOW()`,
             [
                 safeAttemptId,

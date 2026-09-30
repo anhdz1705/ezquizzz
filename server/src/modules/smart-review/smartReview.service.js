@@ -44,10 +44,10 @@ async function recordAttemptOutcomes(connection, userId, outcomes) {
                     (user_id, original_question_id, repetitions, interval_days,
                      ease_factor, due_at, last_answer_correct, last_reviewed_at)
                  VALUES (?, ?, 0, 1, 2.50, NOW(), FALSE, NOW())
-                 ON DUPLICATE KEY UPDATE
+                 ON CONFLICT (user_id, original_question_id) DO UPDATE SET
                     repetitions = 0,
                     interval_days = 1,
-                    ease_factor = GREATEST(1.30, ease_factor - 0.20),
+                    ease_factor = GREATEST(1.30, smart_review_cards.ease_factor - 0.20),
                     due_at = NOW(),
                     last_answer_correct = FALSE,
                     last_reviewed_at = NOW()`,
@@ -63,14 +63,11 @@ async function recordAttemptOutcomes(connection, userId, outcomes) {
                          ELSE LEAST(365, ROUND(interval_days * ease_factor))
                      END,
                      ease_factor = LEAST(3.00, ease_factor + 0.10),
-                     due_at = DATE_ADD(
-                         NOW(),
-                         INTERVAL CASE
-                             WHEN repetitions = 0 THEN 1
-                             WHEN repetitions = 1 THEN 6
-                             ELSE LEAST(365, ROUND(interval_days * ease_factor))
-                         END DAY
-                     ),
+                     due_at = NOW() + ((CASE
+                         WHEN repetitions = 0 THEN 1
+                         WHEN repetitions = 1 THEN 6
+                         ELSE LEAST(365, ROUND(interval_days * ease_factor))
+                     END) * INTERVAL '1 day'),
                      last_answer_correct = TRUE,
                      last_reviewed_at = NOW()
                  WHERE user_id = ? AND original_question_id = ?`,
@@ -163,11 +160,11 @@ async function answerCard(userId, cardId, answer) {
                          ELSE LEAST(365, ROUND(interval_days * ease_factor))
                      END,
                      ease_factor = LEAST(3.00, ease_factor + 0.10),
-                     due_at = DATE_ADD(NOW(), INTERVAL CASE
+                     due_at = NOW() + ((CASE
                          WHEN repetitions = 0 THEN 1
                          WHEN repetitions = 1 THEN 6
                          ELSE LEAST(365, ROUND(interval_days * ease_factor))
-                     END DAY),
+                     END) * INTERVAL '1 day'),
                      last_answer_correct = TRUE,
                      last_reviewed_at = NOW()
                  WHERE id = ?`,
@@ -179,7 +176,7 @@ async function answerCard(userId, cardId, answer) {
                  SET repetitions = 0,
                      interval_days = 1,
                      ease_factor = GREATEST(1.30, ease_factor - 0.20),
-                     due_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                     due_at = NOW() + INTERVAL '1 day',
                      last_answer_correct = FALSE,
                      last_reviewed_at = NOW()
                  WHERE id = ?`,

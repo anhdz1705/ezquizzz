@@ -367,7 +367,7 @@ async function releaseQuizResults(quizId, quizTitle) {
     await db.query(
         `INSERT INTO quiz_settings (quiz_id, show_result_after, show_explanation)
          VALUES (?, 'immediately', TRUE)
-         ON DUPLICATE KEY UPDATE
+         ON CONFLICT (quiz_id) DO UPDATE SET
             show_result_after = 'immediately',
             show_explanation = TRUE`,
         [quizId]

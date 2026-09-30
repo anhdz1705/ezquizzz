@@ -84,3 +84,15 @@ test('formatPostgresResult: returns MySQL-compatible [rows, header] structure wi
     assert.equal(header.insertId, 42);
     assert.equal(header.affectedRows, 1);
 });
+
+test('preparePostgresQuery: converts TIMESTAMPDIFF and unquoted INTERVAL to Postgres-compatible syntax', () => {
+    const input = "SELECT TIMESTAMPDIFF(SECOND, started_at, NOW()) AS elapsed, DATE_ADD(created_at, INTERVAL 7 DAY) AS expiry FROM users WHERE id = ?";
+    const result = preparePostgresQuery(input, [10]);
+
+    assert.equal(
+        result.sql,
+        "SELECT TIMESTAMPDIFF('SECOND', started_at, NOW()) AS elapsed, DATE_ADD(created_at, INTERVAL '7 DAY') AS expiry FROM users WHERE id = $1"
+    );
+    assert.deepEqual(result.params, [10]);
+});
+

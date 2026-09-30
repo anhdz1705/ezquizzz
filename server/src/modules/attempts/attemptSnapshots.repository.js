@@ -378,17 +378,17 @@ async function loadInProgressAttemptSnapshot(connection, studentId, quizId) {
                 CASE
                     WHEN acs.duration_minutes > 0 AND acs.close_at IS NOT NULL
                     THEN LEAST(
-                        DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                        (a.started_at + (acs.duration_minutes * INTERVAL '1 minute')),
                         acs.close_at
                     )
                     WHEN acs.duration_minutes > 0
-                    THEN DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                    THEN (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                     ELSE acs.close_at
                 END AS deadline_at,
                 GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                 CASE
                     WHEN acs.duration_minutes > 0
-                     AND NOW() >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                     AND NOW() >= (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                     THEN 1 ELSE 0
                 END AS duration_expired,
                 CASE
@@ -418,13 +418,13 @@ async function findExpiredAttemptIds(connection, limit = 100) {
                (
                    acs.duration_minutes > 0
                    AND UTC_TIMESTAMP(3) > DATE_ADD(
-                       DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                       (a.started_at + (acs.duration_minutes * INTERVAL '1 minute')),
                        INTERVAL 10 SECOND
                    )
                )
                OR (
                    acs.close_at IS NOT NULL
-                   AND UTC_TIMESTAMP(3) > DATE_ADD(acs.close_at, INTERVAL 10 SECOND)
+                   AND UTC_TIMESTAMP(3) > (acs.close_at + INTERVAL '10 second')
                )
            )
          ORDER BY a.started_at ASC, a.id ASC
@@ -447,7 +447,7 @@ async function loadExpiredAttemptForUpdate(connection, attemptId) {
                 GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, UTC_TIMESTAMP(3)), 0) AS elapsed_seconds,
                 CASE
                     WHEN acs.duration_minutes > 0
-                     AND UTC_TIMESTAMP(3) >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                     AND UTC_TIMESTAMP(3) >= (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                     THEN 1 ELSE 0
                 END AS duration_expired,
                 CASE
@@ -462,13 +462,13 @@ async function loadExpiredAttemptForUpdate(connection, attemptId) {
                (
                    acs.duration_minutes > 0
                    AND UTC_TIMESTAMP(3) > DATE_ADD(
-                       DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE),
+                       (a.started_at + (acs.duration_minutes * INTERVAL '1 minute')),
                        INTERVAL 10 SECOND
                    )
                )
                OR (
                    acs.close_at IS NOT NULL
-                   AND UTC_TIMESTAMP(3) > DATE_ADD(acs.close_at, INTERVAL 10 SECOND)
+                   AND UTC_TIMESTAMP(3) > (acs.close_at + INTERVAL '10 second')
                )
            )
          LIMIT 1

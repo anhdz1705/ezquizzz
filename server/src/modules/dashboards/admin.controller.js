@@ -22,12 +22,12 @@ exports.getDashboard = async (req, res, next) => {
             db.query(`
                 SELECT
                     COUNT(*) AS totalUsers,
-                    SUM(role = 'student') AS totalStudents,
-                    SUM(role = 'teacher') AS totalTeachers,
-                    SUM(role = 'admin') AS totalAdmins,
-                    SUM(status = 'active') AS activeUsers,
-                    SUM(status = 'locked') AS lockedUsers,
-                    SUM(created_at >= CURDATE()) AS newUsersToday
+                    SUM(CASE WHEN role = 'student' THEN 1 ELSE 0 END) AS totalStudents,
+                    SUM(CASE WHEN role = 'teacher' THEN 1 ELSE 0 END) AS totalTeachers,
+                    SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS totalAdmins,
+                    SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS activeUsers,
+                    SUM(CASE WHEN status = 'locked' THEN 1 ELSE 0 END) AS lockedUsers,
+                    SUM(CASE WHEN created_at >= CURDATE() THEN 1 ELSE 0 END) AS newUsersToday
                 FROM users
             `),
             db.query(`
@@ -44,8 +44,8 @@ exports.getDashboard = async (req, res, next) => {
             `),
             db.query(`
                 SELECT role, COUNT(*) AS total,
-                       SUM(status = 'active') AS active,
-                       SUM(status = 'locked') AS locked
+                       SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
+                       SUM(CASE WHEN status = 'locked' THEN 1 ELSE 0 END) AS locked
                 FROM users
                 GROUP BY role
                 ORDER BY FIELD(role, 'admin', 'teacher', 'student')
@@ -126,9 +126,9 @@ exports.getDashboard = async (req, res, next) => {
             `),
             db.query(`
                 WITH RECURSIVE dates AS (
-                    SELECT DATE_SUB(CURRENT_DATE, INTERVAL 29 DAY) AS date
+                    SELECT (CURRENT_DATE - INTERVAL '29 day')::date AS date
                     UNION ALL
-                    SELECT DATE_ADD(date, INTERVAL 1 DAY)
+                    SELECT (date + INTERVAL '1 day')::date
                     FROM dates
                     WHERE date < CURRENT_DATE
                 )

@@ -110,7 +110,7 @@ async function loadSecurityAttempt(connection, attemptId, studentId) {
                 GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                 CASE
                     WHEN acs.duration_minutes > 0
-                     AND NOW() >= DATE_ADD(a.started_at, INTERVAL acs.duration_minutes MINUTE)
+                     AND NOW() >= (a.started_at + (acs.duration_minutes * INTERVAL '1 minute'))
                     THEN 1 ELSE 0
                 END AS duration_expired,
                 CASE WHEN acs.close_at IS NOT NULL AND NOW() > acs.close_at THEN 1 ELSE 0 END AS quiz_closed

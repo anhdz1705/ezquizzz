@@ -50,7 +50,7 @@ async function getQuizQuality(connection, quizId, teacherId = null) {
          LEFT JOIN (
              SELECT question_id,
                     COUNT(*) AS optionCount,
-                    SUM(is_correct = TRUE) AS correctCount
+                    SUM(CASE WHEN is_correct = TRUE THEN 1 ELSE 0 END) AS correctCount
              FROM question_options
              GROUP BY question_id
          ) option_stats ON option_stats.question_id = qq.question_id
@@ -499,7 +499,7 @@ async function approveContribution(quizId, adminNote, adminId, meta, expectedSub
         await connection.query(
             `INSERT INTO quiz_settings (quiz_id, show_result_after, show_explanation)
              VALUES (?, 'immediately', TRUE)
-             ON DUPLICATE KEY UPDATE
+             ON CONFLICT (quiz_id) DO UPDATE SET
                  show_result_after = 'immediately',
                  show_explanation = TRUE`,
             [quizId]

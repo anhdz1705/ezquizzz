@@ -75,6 +75,25 @@ services:
       - "${APP_PORT:-8080}:80"
     restart: unless-stopped
 
+  postgres:
+    image: postgres:16
+    container_name: ezquizz-postgres
+    environment:
+      POSTGRES_DB: ezquizz
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ezquizz_secret_local}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ezquizz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
 volumes:
   mysql-data:
+  postgres-data:
   uploads-data:

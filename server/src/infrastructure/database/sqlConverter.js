@@ -157,6 +157,16 @@ function convertSqlDialect(sql) {
             s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (user_id) DO UPDATE SET');
         } else if (/INSERT\s+INTO\s+(?:student|teacher)_profiles\b/i.test(s)) {
             s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (user_id) DO UPDATE SET');
+        } else if (/INSERT\s+INTO\s+users\b/i.test(s)) {
+            s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (email) DO UPDATE SET');
+        } else if (/INSERT\s+INTO\s+quiz_categories\b/i.test(s)) {
+            s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (slug) DO UPDATE SET');
+        } else if (/INSERT\s+INTO\s+quiz_settings\b/i.test(s)) {
+            s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (quiz_id) DO UPDATE SET');
+        } else if (/INSERT\s+INTO\s+quiz_questions\b/i.test(s)) {
+            s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (quiz_id, question_id) DO UPDATE SET');
+        } else if (/INSERT\s+INTO\s+attempt_answers\b/i.test(s)) {
+            s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (attempt_id, question_id) DO UPDATE SET');
         }
     }
 

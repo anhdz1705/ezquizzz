@@ -18,6 +18,8 @@
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
 const mysql = require('mysql2/promise');
+const { Client } = require('pg');
+const { preparePostgresQuery, formatPostgresResult } = require('./sqlConverter');
 const {
     MIGRATIONS,
     MIGRATIONS_DIRECTORY,
@@ -25,7 +27,18 @@ const {
 } = require('../../../database/migrations/manifest');
 
 const LEDGER_TABLE = 'schema_migrations';
-const CREATE_LEDGER_SQL = `
+const CREATE_LEDGER_SQL_POSTGRES = `
+CREATE TABLE IF NOT EXISTS ${LEDGER_TABLE} (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE,
+    checksum CHAR(64) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'applied',
+    execution_ms INT NULL,
+    applied_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+`;
+
+const CREATE_LEDGER_SQL_MYSQL = `
 CREATE TABLE IF NOT EXISTS ${LEDGER_TABLE} (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(255) NOT NULL UNIQUE,
@@ -35,6 +48,13 @@ CREATE TABLE IF NOT EXISTS ${LEDGER_TABLE} (
     applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 `;
+
+function isPostgresConfig(config) {
+    return (process.env.DB_CLIENT || '').toLowerCase() === 'postgres'
+        || Number(config.port) === 5432
+        || config.client === 'postgres'
+        || !process.env.DB_CLIENT;
+}
 
 function getLogger(logger) {
     if (logger === null) return () => {};
@@ -87,6 +107,33 @@ async function assertManifestIntegrity() {
 }
 
 async function withConnection(config, work) {
+    if (isPostgresConfig(config)) {
+        const client = new Client({
+            host: config.host,
+            port: config.port,
+            user: config.user,
+            password: config.password,
+            database: config.database,
+        });
+        await client.connect();
+        const connection = {
+            isPostgres: true,
+            async query(sql, params) {
+                const { sql: preparedSql, params: preparedParams, aliasMap } = preparePostgresQuery(sql, params);
+                const res = await client.query(preparedSql, preparedParams);
+                return formatPostgresResult(res, aliasMap);
+            },
+            async end() {
+                return client.end();
+            },
+        };
+        try {
+            return await work(connection);
+        } finally {
+            await connection.end();
+        }
+    }
+
     const connection = await mysql.createConnection({
         host: config.host,
         port: config.port,
@@ -103,10 +150,17 @@ async function withConnection(config, work) {
 }
 
 async function ensureLedger(connection) {
-    await connection.query(CREATE_LEDGER_SQL);
+    await connection.query(connection.isPostgres ? CREATE_LEDGER_SQL_POSTGRES : CREATE_LEDGER_SQL_MYSQL);
 }
 
 async function ledgerExists(connection, database) {
+    if (connection.isPostgres) {
+        const [rows] = await connection.query(
+            "SELECT 1 FROM information_schema.tables WHERE table_name = ? AND table_schema = 'public' LIMIT 1",
+            [LEDGER_TABLE]
+        );
+        return rows.length > 0;
+    }
     const [rows] = await connection.query(
         'SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ? LIMIT 1',
         [database, LEDGER_TABLE]

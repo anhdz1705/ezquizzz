@@ -1,7 +1,8 @@
 const path = require('path');
 const dotenv = require('dotenv');
-const mysql = require('mysql2/promise');
+const pool = require('../src/infrastructure/database/pool');
 const bcrypt = require('bcryptjs');
+const { createAttemptQuestionSnapshot } = require('../src/modules/attempts/attemptSnapshots.repository');
 
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
@@ -808,15 +809,7 @@ function requireEnv(name) {
 }
 
 async function createConnection() {
-    return mysql.createConnection({
-        host: requireEnv('DB_HOST'),
-        port: Number(process.env.DB_PORT || 3306),
-        user: requireEnv('DB_USER'),
-        password: process.env.DB_PASSWORD || '',
-        database: requireEnv('DB_NAME'),
-        charset: 'utf8mb4',
-        multipleStatements: false,
-    });
+    return pool.getConnection();
 }
 
 async function upsertUser(connection, user) {
@@ -830,7 +823,7 @@ async function upsertUser(connection, user) {
             role = VALUES(role),
             status = VALUES(status),
             provider = 'local',
-            email_verified_at = COALESCE(email_verified_at, VALUES(email_verified_at))`,
+            email_verified_at = COALESCE(users.email_verified_at, VALUES(email_verified_at))`,
         [
             user.name,
             user.email,
@@ -1189,25 +1182,64 @@ async function upsertDemoAttempt(connection, studentId, quizId, questions, attem
         attemptId = insertResult.insertId;
     }
 
+    // Ensure snapshot questions & options exist for this attempt
+    let [snapshotQuestions] = await connection.query(
+        `SELECT id, original_question_id FROM attempt_question_snapshots WHERE attempt_id = ?`,
+        [attemptId]
+    );
+    if (!snapshotQuestions || snapshotQuestions.length === 0) {
+        await createAttemptQuestionSnapshot(connection, attemptId, quizId, { shuffleQuestions: false, shuffleOptions: false });
+        [snapshotQuestions] = await connection.query(
+            `SELECT id, original_question_id FROM attempt_question_snapshots WHERE attempt_id = ?`,
+            [attemptId]
+        );
+    }
+
+    const [snapshotOptions] = await connection.query(
+        `SELECT id, attempt_question_snapshot_id, original_option_id, is_correct
+         FROM attempt_option_snapshots WHERE attempt_id = ?`,
+        [attemptId]
+    );
+
+    const snapshotQuestionMap = new Map(
+        snapshotQuestions.map((sq) => [Number(sq.original_question_id), Number(sq.id)])
+    );
+
+    const optionsBySnapshotQuestion = new Map();
+    for (const opt of snapshotOptions) {
+        const sqId = Number(opt.attempt_question_snapshot_id);
+        if (!optionsBySnapshotQuestion.has(sqId)) optionsBySnapshotQuestion.set(sqId, []);
+        optionsBySnapshotQuestion.get(sqId).push(opt);
+    }
+
     for (let index = 0; index < questions.length; index += 1) {
         const question = questions[index];
-        const selectedOptionId = index < correctCount
-            ? question.correctOptionId
-            : question.wrongOptionId;
+        const snapshotQuestionId = snapshotQuestionMap.get(Number(question.id));
+        const availableOptions = optionsBySnapshotQuestion.get(snapshotQuestionId) || [];
+        const correctOpt = availableOptions.find((o) => !!o.is_correct) || availableOptions[0];
+        const wrongOpt = availableOptions.find((o) => !o.is_correct) || availableOptions[0];
+
         const isCorrect = index < correctCount ? 1 : 0;
+        const chosenOpt = isCorrect ? correctOpt : wrongOpt;
+        const selectedOptionId = chosenOpt ? chosenOpt.original_option_id : (index < correctCount ? question.correctOptionId : question.wrongOptionId);
+        const selectedOptionSnapshotId = chosenOpt ? chosenOpt.id : null;
 
         await connection.execute(
             `INSERT INTO attempt_answers
-                (attempt_id, question_id, selected_option_id, is_correct, answered_at)
-             VALUES (?, ?, ?, ?, ?)
+                (attempt_id, question_id, selected_option_id, attempt_question_snapshot_id, selected_option_snapshot_id, is_correct, answered_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 selected_option_id = VALUES(selected_option_id),
+                attempt_question_snapshot_id = VALUES(attempt_question_snapshot_id),
+                selected_option_snapshot_id = VALUES(selected_option_snapshot_id),
                 is_correct = VALUES(is_correct),
                 answered_at = VALUES(answered_at)`,
             [
                 attemptId,
                 question.id,
                 selectedOptionId,
+                snapshotQuestionId,
+                selectedOptionSnapshotId,
                 isCorrect,
                 attempt.submitted_at,
             ]
@@ -1292,7 +1324,10 @@ async function seedDemoData() {
         console.error('Seed demo data failed:', error.message);
         process.exitCode = 1;
     } finally {
-        await connection.end();
+        if (connection) {
+            await connection.end();
+        }
+        await pool.end();
     }
 }
 

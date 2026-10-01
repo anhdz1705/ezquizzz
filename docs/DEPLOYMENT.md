@@ -15,7 +15,7 @@ OAuth của frontend. Biến `FRONTEND_URL` được ép về cổng Docker `808
 lấy nhầm origin `5173` của môi trường dev. Nếu chưa có `server/.env`, tạo từ
 `server/.env.example` và thay toàn bộ placeholder/secret trước khi chạy.
 
-Mở `http://localhost:8080`. Backend tự đợi MySQL healthy, chạy toàn bộ
+Mở `http://localhost:8080`. Backend tự đợi PostgreSQL healthy, chạy toàn bộ
 migration theo manifest rồi mới khởi động. Kiểm tra trực tiếp:
 
 ```powershell
@@ -23,18 +23,18 @@ Invoke-RestMethod http://localhost:8080/api/health
 docker compose logs -f backend
 ```
 
-`/api/health` chỉ trả `200` khi kết nối MySQL thành công; nếu DB lỗi endpoint
+`/api/health` chỉ trả `200` khi kết nối PostgreSQL thành công; nếu DB lỗi endpoint
 trả `503`. Log backend là JSON một dòng, có `requestId`, `userId`, `route`,
 `statusCode` và `durationMs`, không ghi request body hoặc token.
 
 ## Biến môi trường bắt buộc khi deploy thật
 
 - `JWT_SECRET`: chuỗi ngẫu nhiên tối thiểu 32 ký tự, không dùng giá trị demo.
-- `MYSQL_ROOT_PASSWORD` (hoặc thay compose bằng một DB user riêng).
+- `DB_PASSWORD` (mật khẩu người dùng PostgreSQL, ví dụ `postgres`).
 - `FRONTEND_URL`: origin HTTPS thật của frontend.
 - `GOOGLE_CLIENT_ID`, email, Gemini và ZaloPay nếu bật các tính năng tương ứng.
 
-MySQL và mysql2 đều chạy UTC. Chỉ đổi `OPS_CRON_SCHEDULE` khi có nhu cầu vận
+PostgreSQL hoạt động ở múi giờ UTC. Chỉ đổi `OPS_CRON_SCHEDULE` khi có nhu cầu vận
 hành cụ thể; job mặc định chạy mỗi 5 phút, không chồng lấn lần chạy trước.
 
 ## Migration
@@ -47,7 +47,7 @@ npm run db:migrate --prefix server
 npm run db:migrate:status --prefix server
 ```
 
-Với DB mới đã nạp `database_schema.sql`, dùng:
+Với DB mới đã nạp `database_schema_postgres.sql`, dùng:
 
 ```powershell
 node server/scripts/db-migrate.js up --baseline-from-schema
@@ -58,20 +58,18 @@ Không chỉnh sửa migration đã áp dụng. Luôn thêm file mới vào cu�
 
 ## Sao lưu và khôi phục
 
-Máy chạy lệnh cần có `mysqldump` trong `PATH`. Script không đưa mật khẩu lên
-dòng lệnh; nó truyền `MYSQL_PWD` riêng cho tiến trình con:
+Script tự động sử dụng `pg_dump` từ host `PATH` hoặc tự động gọi qua container Docker `ezquizz-postgres`:
 
 ```powershell
 npm run db:backup --prefix server
 ```
 
 Mặc định file nằm trong `server/backups`. Có thể đặt `DB_BACKUP_DIR` và
-`MYSQLDUMP_BIN`. Kiểm tra file backup định kỳ và diễn tập khôi phục trên DB
+`PGDUMP_BIN`. Kiểm tra file backup định kỳ và diễn tập khôi phục trên DB
 khác trước khi coi backup là hợp lệ:
 
 ```powershell
-mysql -h localhost -P 3307 -u root -p ezquizz_restore_test `
-  -e "source server/backups/ezquizz-<timestamp>.sql"
+docker exec -i ezquizz-postgres psql -U postgres -d ezquizz_restore_test < server/backups/ezquizz-<timestamp>.sql
 ```
 
 ## Load test nộp bài

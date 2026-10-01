@@ -60,8 +60,8 @@ Hai luồng học viên chính:
 
 - Node.js
 - Express
-- MySQL
-- mysql2/promise
+- PostgreSQL 16
+- pg (node-postgres)
 - JWT
 - bcryptjs
 - Nodemailer
@@ -116,10 +116,11 @@ Backend `server/.env`:
 
 ```env
 PORT=5000
+DB_CLIENT=postgres
 DB_HOST=localhost
-DB_PORT=3307
-DB_USER=root
-DB_PASSWORD=your_mysql_password
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=ezquizz_secret_local
 DB_NAME=ezquizz
 
 JWT_SECRET=replace_with_a_strong_secret
@@ -181,39 +182,46 @@ Frontend mặc định: `http://localhost:5173`
 
 Kiểm tra API gốc: `http://localhost:5000/api`
 
-## Database Setup
+## Database Setup (PostgreSQL 16)
 
-Schema chính nằm tại:
+Schema chính thức nằm tại:
 
 ```text
-server/database/schema/database_schema.sql
+server/database/schema/database_schema_postgres.sql
 ```
 
-Lệnh local với XAMPP/MySQL port `3307`:
+Hệ thống chạy trên PostgreSQL 16 qua Docker container `ezquizz-postgres` (hoặc PostgreSQL local).
+
+Khởi động container cơ sở dữ liệu:
 
 ```powershell
-cmd /c "C:\xampp\mysql\bin\mysql.exe -u root -P 3307 < server\database\schema\database_schema.sql"
+docker run -d --name ezquizz-postgres -e POSTGRES_PASSWORD=ezquizz_secret_local -e POSTGRES_DB=ezquizz -p 5432:5432 postgres:16-alpine
 ```
 
-Lưu ý quan trọng:
+(Nếu container đã tồn tại: `docker start ezquizz-postgres`)
 
-- File schema hiện có `DROP DATABASE IF EXISTS ezquizz`.
-- Không chạy lệnh schema trên database có dữ liệu cần giữ.
-- Nên backup trước khi reset database.
-- Task seed demo không tự chạy schema, không DROP database và không DROP table.
+Khởi tạo schema và seed dữ liệu demo:
 
-### Migration ledger (từ ARCH-005)
+```powershell
+# Chạy migrations
+npm run db:migrate --prefix server
 
-Migrations được quản lý bằng bảng `schema_migrations` và runner `server/scripts/db-migrate.js`; thứ tự thực thi nằm trong `server/database/migrations/manifest.js`. Engine chính thức là MySQL 8 (xem `docs/adr/ADR-0002-db-engine-migrations.md`). Chạy các lệnh trong thư mục `server/`:
+# Hoặc khởi tạo dữ liệu mẫu (demo accounts, quizzes, questions, snapshots)
+npm run db:seed:demo --prefix server
+```
+
+### Migration ledger & Quản trị
+
+Migrations được quản lý bằng bảng `schema_migrations` và runner `server/scripts/db-migrate.js`; thứ tự thực thi nằm trong `server/database/migrations/manifest.js`. Engine chính thức là PostgreSQL 16 (xem [ADR-0003](file:///docs/adr/ADR-0003-migrate-to-postgresql.md)). Chạy các lệnh trong thư mục `server/`:
 
 | Tình huống | Lệnh |
 |---|---|
-| Database mới vừa dựng từ `database_schema.sql` | `node scripts/db-migrate.js up --baseline-from-schema` |
-| Database đang dùng từ trước, chưa có ledger (đã đủ bảng) | `npm run db:migrate:baseline` |
-| Áp dụng migration mới | `npm run db:migrate` |
-| Xem trạng thái đã chạy/chưa chạy | `npm run db:migrate:status` |
-
-Không cần chạy tay từng file `migrate_*.sql` bằng mysql CLI nữa. Migration mới phải tương thích MySQL 8 và mysql2 (không `DELIMITER`, không `ADD COLUMN IF NOT EXISTS` kiểu MariaDB) — runner sẽ từ chối nếu vi phạm.
+| Kiểm tra trạng thái migrations | `npm run db:migrate:status` |
+| Áp dụng migrations mới | `npm run db:migrate` |
+| Xác minh migration trên DB sạch | `npm run db:migrate:verify-clean` |
+| Khởi tạo dữ liệu mẫu (Seed Demo) | `npm run db:seed:demo` |
+| Sao lưu cơ sở dữ liệu (`pg_dump`) | `npm run db:backup` |
+| Chạy kiểm thử tự động (195 tests) | `npm run test:integration` |
 
 Hướng dẫn migration loại bỏ Teacher Verification/Institution:
 `docs/teacher-verification-institution-removal.md`.

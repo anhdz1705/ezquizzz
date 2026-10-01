@@ -27,6 +27,9 @@ function wrapClient(rawClient) {
             const result = await rawClient.query(preparedSql, preparedParams);
             return formatPostgresResult(result, aliasMap);
         },
+        async execute(sql, params) {
+            return this.query(sql, params);
+        },
         async beginTransaction() {
             await rawClient.query('BEGIN');
         },
@@ -38,6 +41,9 @@ function wrapClient(rawClient) {
         },
         release(destroy) {
             return rawClient.release(destroy);
+        },
+        async end() {
+            return rawClient.release();
         },
     };
 }

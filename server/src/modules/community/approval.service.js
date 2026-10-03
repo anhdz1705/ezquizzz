@@ -27,15 +27,16 @@ async function invalidateQuizApproval(quizId, connection = db) {
 async function invalidateQuestionApprovals(questionId, teacherId, connection = db) {
     const [result] = await connection.query(
         `UPDATE quizzes q
-         JOIN quiz_questions qq ON qq.quiz_id = q.id
-         SET q.community_status = 'rejected',
-             q.access_type = 'private',
-             q.join_enabled = FALSE,
-             q.community_admin_note = 'Câu hỏi đã thay đổi sau khi gửi duyệt. Vui lòng gửi lại bản mới.',
-             q.community_reviewed_at = NULL,
-             q.community_reviewed_by = NULL,
-             q.community_submission_version = NULL
-         WHERE qq.question_id = ?
+         SET community_status = 'rejected',
+             access_type = 'private',
+             join_enabled = FALSE,
+             community_admin_note = 'Câu hỏi đã thay đổi sau khi gửi duyệt. Vui lòng gửi lại bản mới.',
+             community_reviewed_at = NULL,
+             community_reviewed_by = NULL,
+             community_submission_version = NULL
+         FROM quiz_questions qq
+         WHERE qq.quiz_id = q.id
+           AND qq.question_id = ?
            AND q.created_by = ?
            AND q.community_status IN ('pending', 'approved')`,
         [questionId, teacherId]

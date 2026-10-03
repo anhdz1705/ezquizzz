@@ -16,7 +16,7 @@ exports.getDashboardStats = async (req, res, next) => {
             [questionWeeklyRows],
             [attemptWeeklyRows],
         ] = await Promise.all([
-            db.query(`SELECT COUNT(*) AS total, SUM(status='published') AS published, SUM(status='draft') AS draft FROM quizzes WHERE created_by = ?`, [teacherId]),
+            db.query(`SELECT COUNT(*) AS total, SUM(CASE WHEN status='published' THEN 1 ELSE 0 END) AS published, SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS draft FROM quizzes WHERE created_by = ?`, [teacherId]),
             db.query(`SELECT COUNT(*) AS total FROM questions WHERE created_by = ? AND status = 'active'`, [teacherId]),
             db.query(`SELECT COUNT(*) AS total, COALESCE(ROUND(AVG(a.score),1),0) AS avgScore, COUNT(DISTINCT a.user_id) AS uniqueStudents FROM quiz_attempts a JOIN quizzes q ON q.id = a.quiz_id WHERE q.created_by = ? AND a.status = 'submitted'`, [teacherId]),
             db.query(`SELECT q.id, q.title, q.status, q.difficulty, q.question_count,

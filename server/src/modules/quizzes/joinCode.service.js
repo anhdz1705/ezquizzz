@@ -113,7 +113,7 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          WHERE q.join_code = ?
          LIMIT 1
-         ${forUpdate ? 'FOR UPDATE' : ''}`,
+         ${forUpdate ? 'FOR UPDATE OF q' : ''}`,
         [code]
     );
 
@@ -135,8 +135,8 @@ async function upsertParticipant(quizId, studentId, joinedBy, connection = db) {
     await connection.query(
         `INSERT INTO quiz_participants (quiz_id, student_id, joined_by, status)
          VALUES (?, ?, ?, 'joined')
-         ON DUPLICATE KEY UPDATE
-            joined_by = CASE WHEN status = 'joined' THEN VALUES(joined_by) ELSE joined_by END,
+         ON CONFLICT (quiz_id, student_id) DO UPDATE SET
+            joined_by = CASE WHEN quiz_participants.status = 'joined' THEN EXCLUDED.joined_by ELSE quiz_participants.joined_by END,
             updated_at = CURRENT_TIMESTAMP`,
         [quizId, studentId, joinedBy]
     );

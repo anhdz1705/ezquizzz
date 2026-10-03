@@ -49,7 +49,7 @@ exports.getReports = async (req, res, next) => {
                 AND a.submitted_at >= ?
                 AND a.submitted_at < ?
             WHERE q.created_by = ?
-            GROUP BY q.id
+            GROUP BY q.id, qs.show_explanation, qs.show_result_after, qs.close_at
             ORDER BY q.created_at DESC
         `, [...currentBounds, teacherId]);
 
@@ -230,7 +230,7 @@ exports.getQuizAttempts = async (req, res, next) => {
                    COALESCE(es.concurrent_session_count, 0) AS concurrent_session_count,
                    es.last_heartbeat_at,
                    CASE
-                       WHEN COALESCE(acs.anti_cheat_enabled, 0) = 1
+                       WHEN COALESCE(acs.anti_cheat_enabled, FALSE) = TRUE
                         AND a.status = 'in_progress'
                         AND es.last_heartbeat_at IS NOT NULL
                         AND TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()) > 60
@@ -240,7 +240,7 @@ exports.getQuizAttempts = async (req, res, next) => {
                    COALESCE(acs.max_tab_switches, 5) AS max_tab_switches,
                    COALESCE(acs.violation_action, 'warn') AS violation_action,
                    COALESCE(es.violation_level, 'none') AS violation_level,
-                   COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted
+                   COALESCE(es.is_auto_submitted, FALSE) AS is_auto_submitted
             FROM quiz_attempts a
             JOIN users u ON u.id = a.user_id
             LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
@@ -342,7 +342,7 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
 
         await connection.query(
             `UPDATE quiz_participants qp
-             SET qp.status = CASE
+             SET status = CASE
                     WHEN EXISTS (
                         SELECT 1 FROM quiz_attempts submitted_attempt
                         WHERE submitted_attempt.quiz_id = qp.quiz_id
@@ -357,7 +357,7 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
                     ) THEN 'in_progress'
                     ELSE 'joined'
                  END,
-                 qp.updated_at = CURRENT_TIMESTAMP
+                 updated_at = CURRENT_TIMESTAMP
              WHERE qp.quiz_id = ? AND qp.student_id = ?`,
             [attempt.quiz_id, attempt.user_id]
         );
@@ -456,7 +456,7 @@ exports.getQuizSecurityReport = async (req, res, next) => {
                    COALESCE(es.concurrent_session_count, 0) AS concurrent_session_count,
                    es.last_heartbeat_at,
                    CASE
-                       WHEN COALESCE(acs.anti_cheat_enabled, 0) = 1
+                       WHEN COALESCE(acs.anti_cheat_enabled, FALSE) = TRUE
                         AND a.status = 'in_progress'
                         AND es.last_heartbeat_at IS NOT NULL
                         AND TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()) > 60
@@ -466,7 +466,7 @@ exports.getQuizSecurityReport = async (req, res, next) => {
                    COALESCE(acs.max_tab_switches, 5) AS max_tab_switches,
                    COALESCE(acs.violation_action, 'warn') AS violation_action,
                    COALESCE(es.violation_level, 'none') AS violation_level,
-                   COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted
+                   COALESCE(es.is_auto_submitted, FALSE) AS is_auto_submitted
             FROM quiz_attempts a
             JOIN users u ON u.id = a.user_id
             LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
@@ -513,7 +513,7 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                    COALESCE(es.concurrent_session_count, 0) AS concurrent_session_count,
                    es.last_heartbeat_at,
                    CASE
-                       WHEN COALESCE(acs.anti_cheat_enabled, 0) = 1
+                       WHEN COALESCE(acs.anti_cheat_enabled, FALSE) = TRUE
                         AND a.status = 'in_progress'
                         AND es.last_heartbeat_at IS NOT NULL
                         AND TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()) > 60
@@ -523,7 +523,7 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                    COALESCE(acs.max_tab_switches, 5) AS max_tab_switches,
                    COALESCE(acs.violation_action, 'warn') AS violation_action,
                    COALESCE(es.violation_level, 'none') AS violation_level,
-                   COALESCE(es.is_auto_submitted, 0) AS is_auto_submitted,
+                   COALESCE(es.is_auto_submitted, FALSE) AS is_auto_submitted,
                    es.log_data
             FROM quiz_attempts a
             JOIN quizzes q ON q.id = a.quiz_id

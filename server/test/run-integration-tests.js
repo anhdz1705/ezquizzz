@@ -53,6 +53,7 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         ...process.env,
         NODE_ENV: 'test',
         PORT: String(port),
+        DB_CLIENT: 'postgres',
         DB_HOST: config.host,
         DB_PORT: String(config.port),
         DB_USER: config.user,
@@ -117,9 +118,14 @@ async function waitForServer(serverProcess, baseUrl) {
 }
 
 async function runTests(environment) {
+    const filters = process.argv.slice(2);
+    const filesToRun = filters.length > 0
+        ? TEST_FILES.filter((file) => filters.some((filter) => file.toLowerCase().includes(filter.toLowerCase())))
+        : TEST_FILES;
+
     const testProcess = spawn(
         process.execPath,
-        ['--test', '--test-concurrency=1', ...TEST_FILES],
+        ['--test', '--test-concurrency=1', ...filesToRun],
         {
             cwd: SERVER_ROOT,
             env: environment,

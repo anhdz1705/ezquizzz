@@ -162,13 +162,13 @@ async function grantMonthlyCredits(userId, planId, options = {}) {
                  (user_id, monthly_quota, monthly_remaining_credits, remaining_credits,
                   used_credits, period_start, period_end, last_reset_at)
              VALUES (?, ?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
-             ON DUPLICATE KEY UPDATE
-                 monthly_quota = VALUES(monthly_quota),
-                 monthly_remaining_credits = VALUES(monthly_remaining_credits),
-                 remaining_credits = VALUES(monthly_remaining_credits) + bonus_credits,
+             ON CONFLICT (user_id) DO UPDATE SET
+                 monthly_quota = EXCLUDED.monthly_quota,
+                 monthly_remaining_credits = EXCLUDED.monthly_remaining_credits,
+                 remaining_credits = EXCLUDED.monthly_remaining_credits + ai_credit_balances.bonus_credits,
                  used_credits = 0,
-                 period_start = VALUES(period_start),
-                 period_end = VALUES(period_end),
+                 period_start = EXCLUDED.period_start,
+                 period_end = EXCLUDED.period_end,
                  last_reset_at = CURRENT_TIMESTAMP`,
             [userId, quota, quota, quota, start, end]
         );
@@ -261,12 +261,12 @@ async function ensureTeacherHasSubscription(userId, options = {}) {
 
             await connection.query(
                 `INSERT INTO user_subscriptions (user_id, plan_id, status, started_at, expires_at)
-                 VALUES (?, ?, 'active', CURRENT_TIMESTAMP, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 MONTH))
-                 ON DUPLICATE KEY UPDATE
-                     plan_id = VALUES(plan_id),
+                 VALUES (?, ?, 'active', CURRENT_TIMESTAMP, (CURRENT_TIMESTAMP + INTERVAL '1 month'))
+                 ON CONFLICT (user_id) DO UPDATE SET
+                     plan_id = EXCLUDED.plan_id,
                      status = 'active',
                      started_at = CURRENT_TIMESTAMP,
-                     expires_at = VALUES(expires_at)`,
+                     expires_at = EXCLUDED.expires_at`,
                 [userId, freePlan.id]
             );
             subscription = { ...freePlan, subscription_status: 'active' };
@@ -605,12 +605,12 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
 
         await connection.query(
             `INSERT INTO user_subscriptions (user_id, plan_id, status, started_at, expires_at)
-             VALUES (?, ?, 'active', CURRENT_TIMESTAMP, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 MONTH))
-             ON DUPLICATE KEY UPDATE
-                 plan_id = VALUES(plan_id),
+             VALUES (?, ?, 'active', CURRENT_TIMESTAMP, (CURRENT_TIMESTAMP + INTERVAL '1 month'))
+             ON CONFLICT (user_id) DO UPDATE SET
+                 plan_id = EXCLUDED.plan_id,
                  status = 'active',
                  started_at = CURRENT_TIMESTAMP,
-                 expires_at = VALUES(expires_at)`,
+                 expires_at = EXCLUDED.expires_at`,
             [userId, plan.id]
         );
 
@@ -635,13 +635,13 @@ async function activatePaidSubscription({ userId, planId, paymentTransactionId, 
                      (user_id, monthly_quota, monthly_remaining_credits, remaining_credits,
                       used_credits, period_start, period_end, last_reset_at)
                  VALUES (?, ?, ?, ?, 0, ?, ?, CURRENT_TIMESTAMP)
-                 ON DUPLICATE KEY UPDATE
-                     monthly_quota = VALUES(monthly_quota),
-                     monthly_remaining_credits = VALUES(monthly_remaining_credits),
-                     remaining_credits = VALUES(monthly_remaining_credits) + bonus_credits,
+                 ON CONFLICT (user_id) DO UPDATE SET
+                     monthly_quota = EXCLUDED.monthly_quota,
+                     monthly_remaining_credits = EXCLUDED.monthly_remaining_credits,
+                     remaining_credits = EXCLUDED.monthly_remaining_credits + ai_credit_balances.bonus_credits,
                      used_credits = 0,
-                     period_start = VALUES(period_start),
-                     period_end = VALUES(period_end),
+                     period_start = EXCLUDED.period_start,
+                     period_end = EXCLUDED.period_end,
                      last_reset_at = CURRENT_TIMESTAMP,
                      updated_at = CURRENT_TIMESTAMP`,
                 [userId, quota, quota, quota, start, end]

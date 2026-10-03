@@ -22,9 +22,84 @@ function buildBackupPath(now = new Date()) {
     return path.join(directory, `${requireSafeDatabaseName(process.env.DB_NAME)}-${stamp}.sql`);
 }
 
-async function main() {
-    const backupPath = buildBackupPath();
-    const partialPath = `${backupPath}.partial`;
+async function runProcess(command, args, options = {}) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+            ...options,
+            windowsHide: true,
+        });
+        child.once('error', reject);
+        child.once('exit', (code) => {
+            if (code !== 0) {
+                reject(new Error(`${command} exited with code ${code}`));
+            } else {
+                resolve();
+            }
+        });
+    });
+}
+
+async function backupPostgres(backupPath, partialPath, dbName) {
+    const dbUser = process.env.DB_USER || 'postgres';
+    const dbHost = process.env.DB_HOST || '127.0.0.1';
+    const dbPort = Number(process.env.DB_PORT || 5432);
+    const dbPassword = process.env.DB_PASSWORD ?? '';
+
+    // If PGDUMP_BIN is explicitly provided, use it
+    if (process.env.PGDUMP_BIN) {
+        const args = [
+            `--host=${dbHost}`,
+            `--port=${dbPort}`,
+            `--username=${dbUser}`,
+            '--clean',
+            '--if-exists',
+            `--file=${partialPath}`,
+            dbName,
+        ];
+        await runProcess(process.env.PGDUMP_BIN, args, {
+            env: { ...process.env, PGPASSWORD: dbPassword },
+            stdio: ['ignore', 'inherit', 'inherit'],
+        });
+        return;
+    }
+
+    // Try running pg_dump directly
+    try {
+        const args = [
+            `--host=${dbHost}`,
+            `--port=${dbPort}`,
+            `--username=${dbUser}`,
+            '--clean',
+            '--if-exists',
+            `--file=${partialPath}`,
+            dbName,
+        ];
+        await runProcess('pg_dump', args, {
+            env: { ...process.env, PGPASSWORD: dbPassword },
+            stdio: ['ignore', 'inherit', 'inherit'],
+        });
+        return;
+    } catch {
+        // If pg_dump is not in host PATH, attempt running pg_dump inside Docker container ezquizz-postgres
+        const containerName = process.env.DOCKER_PG_CONTAINER || 'ezquizz-postgres';
+        const fileStream = fs.createWriteStream(partialPath);
+        await new Promise((resolve, reject) => {
+            const child = spawn('docker', ['exec', containerName, 'pg_dump', '-U', dbUser, '--clean', '--if-exists', dbName], {
+                stdio: ['ignore', 'pipe', 'inherit'],
+                windowsHide: true,
+            });
+            child.stdout.pipe(fileStream);
+            child.once('error', reject);
+            child.once('exit', (code) => {
+                fileStream.close();
+                if (code !== 0) reject(new Error(`docker exec pg_dump exited with code ${code}`));
+                else resolve();
+            });
+        });
+    }
+}
+
+async function backupMysql(backupPath, partialPath, dbName) {
     const args = [
         `--host=${process.env.DB_HOST || '127.0.0.1'}`,
         `--port=${Number(process.env.DB_PORT || 3306)}`,
@@ -36,24 +111,32 @@ async function main() {
         '--events',
         '--set-gtid-purged=OFF',
         `--result-file=${partialPath}`,
-        requireSafeDatabaseName(process.env.DB_NAME),
+        dbName,
     ];
+    await runProcess(process.env.MYSQLDUMP_BIN || 'mysqldump', args, {
+        env: {
+            ...process.env,
+            MYSQL_PWD: process.env.DB_PASSWORD || '',
+        },
+        stdio: ['ignore', 'inherit', 'inherit'],
+    });
+}
+
+async function main() {
+    const dbName = requireSafeDatabaseName(process.env.DB_NAME);
+    const backupPath = buildBackupPath();
+    const partialPath = `${backupPath}.partial`;
+
+    const isPostgres = (process.env.DB_CLIENT || '').toLowerCase() === 'postgres'
+        || Number(process.env.DB_PORT) === 5432
+        || !process.env.DB_CLIENT;
+
     try {
-        const child = spawn(process.env.MYSQLDUMP_BIN || 'mysqldump', args, {
-            env: {
-                ...process.env,
-                MYSQL_PWD: process.env.DB_PASSWORD || '',
-            },
-            stdio: ['ignore', 'inherit', 'inherit'],
-            windowsHide: true,
-        });
-        const exitCode = await new Promise((resolve, reject) => {
-            child.once('error', error => {
-                reject(new Error(`Could not start mysqldump: ${error.message}`));
-            });
-            child.once('exit', resolve);
-        });
-        if (exitCode !== 0) throw new Error(`mysqldump exited with code ${exitCode}.`);
+        if (isPostgres) {
+            await backupPostgres(backupPath, partialPath, dbName);
+        } else {
+            await backupMysql(backupPath, partialPath, dbName);
+        }
         fs.renameSync(partialPath, backupPath);
     } catch (error) {
         fs.rmSync(partialPath, { force: true });

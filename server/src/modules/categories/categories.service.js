@@ -94,7 +94,7 @@ async function listSystemWithStats(includeInactive, connection = db) {
         LEFT JOIN questions ques ON ques.category_id = c.id
         LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.status = 'submitted'
         WHERE c.scope = 'system' ${includeInactive ? '' : 'AND c.is_active = TRUE'}
-        GROUP BY c.id
+        GROUP BY c.id, creator.name, p.name
         ORDER BY c.sort_order ASC, c.name ASC
     `);
     return rows;
@@ -128,7 +128,7 @@ async function insertSystemCategory(fields, connection = db) {
 
 async function getSystemCategory(categoryId, connection = db) {
     const [rows] = await connection.query(
-        'SELECT * FROM quiz_categories WHERE id = ? AND scope = "system" LIMIT 1',
+        "SELECT * FROM quiz_categories WHERE id = ? AND scope = 'system' LIMIT 1",
         [categoryId]
     );
     return rows[0] || null;

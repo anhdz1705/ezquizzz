@@ -200,12 +200,12 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
                  attempt_question_snapshot_id, selected_option_snapshot_id,
                  selected_option_snapshot_ids, text_answer, answered_at)
              VALUES ${valuePlaceholders}
-             ON DUPLICATE KEY UPDATE
-                selected_option_id = VALUES(selected_option_id),
-                attempt_question_snapshot_id = VALUES(attempt_question_snapshot_id),
-                selected_option_snapshot_id = VALUES(selected_option_snapshot_id),
-                selected_option_snapshot_ids = VALUES(selected_option_snapshot_ids),
-                text_answer = VALUES(text_answer),
+             ON CONFLICT (attempt_id, question_id) DO UPDATE SET
+                selected_option_id = EXCLUDED.selected_option_id,
+                attempt_question_snapshot_id = EXCLUDED.attempt_question_snapshot_id,
+                selected_option_snapshot_id = EXCLUDED.selected_option_snapshot_id,
+                selected_option_snapshot_ids = EXCLUDED.selected_option_snapshot_ids,
+                text_answer = EXCLUDED.text_answer,
                 is_correct = NULL,
                 answered_at = NOW()`,
             submittedAnswerRows.flat()
@@ -353,8 +353,8 @@ async function notifyAttemptSubmitted(req, attempt, connection) {
     if (!attempt.created_by) return;
 
     await safeCreateNotification(attempt.created_by, {
-        title: 'Hoc vien vua nop bai',
-        message: `${req.user?.email || 'Mot hoc vien'} da nop bai "${attempt.quizTitle}" voi diem ${Number(attempt.score || 0)}%.`,
+        title: 'Học viên vừa nộp bài',
+        message: `${req.user?.email || 'Một học viên'} đã nộp bài "${attempt.quizTitle}" với điểm ${Number(attempt.score || 0)}%.`,
         type: 'quiz',
         link: `/teacher/dashboard?tab=results`,
     }, connection);

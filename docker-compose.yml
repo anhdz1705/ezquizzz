@@ -1,24 +1,21 @@
 services:
-  database:
-    image: mysql:8.0
+  postgres:
+    image: postgres:16
+    container_name: ezquizz-postgres
     environment:
-      MYSQL_DATABASE: ezquizz
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ezquizzz-demo-root}
-      # The application uses a fixed +00:00 offset, so named timezone tables
-      # are unnecessary and only add noisy init warnings in the demo image.
-      MYSQL_INITDB_SKIP_TZINFO: "1"
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-      - --default-time-zone=+00:00
+      POSTGRES_DB: ezquizz
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ezquizz_secret_local}
+    ports:
+      - "5432:5432"
     volumes:
-      - mysql-data:/var/lib/mysql
-      - ./server/database/schema/database_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+      - ./server/database/schema/database_schema_postgres.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p$$MYSQL_ROOT_PASSWORD --silent"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ezquizz"]
       interval: 5s
       timeout: 5s
-      retries: 20
+      retries: 10
     restart: unless-stopped
 
   backend:
@@ -28,10 +25,11 @@ services:
       NODE_ENV: production
       PORT: 5000
       TRUST_PROXY_HOPS: 1
-      DB_HOST: database
-      DB_PORT: 3306
-      DB_USER: root
-      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ezquizzz-demo-root}
+      DB_CLIENT: postgres
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-ezquizz_secret_local}
       DB_NAME: ezquizz
       JWT_SECRET: ${JWT_SECRET:-replace-this-demo-secret-before-public-deployment}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
@@ -48,7 +46,7 @@ services:
       - -c
       - node scripts/db-migrate.js up --baseline-from-schema && node index.js
     depends_on:
-      database:
+      postgres:
         condition: service_healthy
     volumes:
       - uploads-data:/app/uploads
@@ -66,8 +64,8 @@ services:
   frontend:
     build:
       context: .
-      args:
-        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    args:
+      VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     depends_on:
       backend:
         condition: service_healthy
@@ -76,5 +74,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  mysql-data:
+  postgres-data:
   uploads-data:

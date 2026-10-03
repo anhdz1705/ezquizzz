@@ -1326,21 +1326,25 @@ test('submit transaction rolls back answer and result changes when persistence f
 
     const triggerName = `fail_submit_${fixture.suffix}`;
     await pool.query(
-        `CREATE TRIGGER \`${triggerName}\`
-         BEFORE UPDATE ON quiz_attempts
-         FOR EACH ROW
+        `CREATE OR REPLACE FUNCTION ${triggerName}_fn() RETURNS trigger AS $$
          BEGIN
              IF NEW.id = ${Number(start.body.attemptId)} AND NEW.status = 'submitted' THEN
-                 SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced submit rollback';
+                 RAISE EXCEPTION 'forced submit rollback';
              END IF;
-         END`
+             RETURN NEW;
+         END;
+         $$ LANGUAGE plpgsql;
+         CREATE TRIGGER "${triggerName}"
+         BEFORE UPDATE ON quiz_attempts
+         FOR EACH ROW
+         EXECUTE FUNCTION ${triggerName}_fn();`
     );
 
     let response;
     try {
         response = await submitAttempt(start.body.attemptId, correctAnswers());
     } finally {
-        await pool.query(`DROP TRIGGER IF EXISTS \`${triggerName}\``);
+        await pool.query(`DROP TRIGGER IF EXISTS "${triggerName}" ON quiz_attempts; DROP FUNCTION IF EXISTS ${triggerName}_fn();`);
     }
     assert.equal(response.status, 500, JSON.stringify(response.body));
 

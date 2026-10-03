@@ -61,7 +61,7 @@ async function captureVersionSnapshot(connection, quiz, reviewCount, options = {
             [quiz.id]
         ),
         connection.query(
-            `SELECT q.id, q.content, q.topic, q.difficulty, q.explanation,
+            `SELECT q.id, q.content, q.topic, q.difficulty, q.question_type AS questionType, q.question_type, q.explanation,
                     qq.order_number AS orderNumber, qq.score
              FROM quiz_questions qq
              JOIN questions q ON q.id = qq.question_id
@@ -101,9 +101,10 @@ async function captureVersionSnapshot(connection, quiz, reviewCount, options = {
     };
 
     const [result] = await connection.query(
-        `INSERT IGNORE INTO quiz_versions
+        `INSERT INTO quiz_versions
             (quiz_id, version_number, snapshot, review_count_at_snapshot, created_by)
-         VALUES (?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (quiz_id, version_number) DO NOTHING`,
         [
             quiz.id,
             versionNumber,
@@ -130,11 +131,11 @@ async function getReviewOverview(quizId, studentId, options = {}) {
         connection.query(
             `SELECT COUNT(*) AS reviewCount,
                     ROUND(AVG(rating), 1) AS averageRating,
-                    SUM(rating = 5) AS fiveStarCount,
-                    SUM(rating = 4) AS fourStarCount,
-                    SUM(rating = 3) AS threeStarCount,
-                    SUM(rating = 2) AS twoStarCount,
-                    SUM(rating = 1) AS oneStarCount
+                    SUM(CASE WHEN rating = 5 THEN 1 ELSE 0 END) AS fiveStarCount,
+                    SUM(CASE WHEN rating = 4 THEN 1 ELSE 0 END) AS fourStarCount,
+                    SUM(CASE WHEN rating = 3 THEN 1 ELSE 0 END) AS threeStarCount,
+                    SUM(CASE WHEN rating = 2 THEN 1 ELSE 0 END) AS twoStarCount,
+                    SUM(CASE WHEN rating = 1 THEN 1 ELSE 0 END) AS oneStarCount
              FROM community_quiz_reviews
              WHERE quiz_id = ? AND quiz_version = ? AND status = 'visible'`,
             [quiz.id, version]
@@ -242,10 +243,10 @@ async function saveReview(quizId, studentId, payload = {}) {
             `INSERT INTO community_quiz_reviews
                 (quiz_id, student_id, quiz_version, verified_attempt_id, rating, comment, status)
              VALUES (?, ?, ?, ?, ?, ?, 'visible')
-             ON DUPLICATE KEY UPDATE
-                verified_attempt_id = VALUES(verified_attempt_id),
-                rating = VALUES(rating),
-                comment = VALUES(comment),
+             ON CONFLICT (quiz_id, student_id, quiz_version) DO UPDATE SET
+                verified_attempt_id = EXCLUDED.verified_attempt_id,
+                rating = EXCLUDED.rating,
+                comment = EXCLUDED.comment,
                 status = 'visible',
                 updated_at = CURRENT_TIMESTAMP`,
             [quiz.id, studentId, version, attemptRows[0].id, rating, comment]

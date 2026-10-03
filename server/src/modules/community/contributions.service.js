@@ -33,15 +33,45 @@ function httpError(statusCode, message) {
 }
 
 async function getQuizQuality(connection, quizId, teacherId = null) {
+    const teacherCheckSql = teacherId !== null
+        ? '(q.created_by IS NULL OR q.created_by <> ?)'
+        : 'FALSE';
+    const params = teacherId !== null ? [teacherId, quizId] : [quizId];
     const [rows] = await connection.query(
         `SELECT COUNT(DISTINCT qq.question_id) AS questionCount,
                 COALESCE(SUM(
                     CASE
                         WHEN q.id IS NULL
                           OR q.status <> 'active'
-                          OR (? IS NOT NULL AND (q.created_by IS NULL OR q.created_by <> ?))
-                          OR COALESCE(option_stats.optionCount, 0) < 2
-                          OR COALESCE(option_stats.correctCount, 0) < 1
+                          OR ${teacherCheckSql}
+                          OR (
+                              q.question_type = 'fill_blank'
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) < 1
+                                  OR COALESCE(option_stats.correctCount, 0) < 1
+                              )
+                          )
+                          OR (
+                              q.question_type = 'multiple_choice'
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) < 2
+                                  OR COALESCE(option_stats.correctCount, 0) < 2
+                              )
+                          )
+                          OR (
+                              q.question_type = 'true_false'
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) <> 2
+                                  OR COALESCE(option_stats.correctCount, 0) <> 1
+                              )
+                          )
+                          OR (
+                              COALESCE(q.question_type, 'single_choice') NOT IN ('fill_blank', 'multiple_choice', 'true_false')
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) < 2
+                                  OR COALESCE(option_stats.correctCount, 0) <> 1
+                              )
+                          )
                         THEN 1 ELSE 0
                     END
                 ), 0) AS invalidQuestionCount
@@ -50,12 +80,12 @@ async function getQuizQuality(connection, quizId, teacherId = null) {
          LEFT JOIN (
              SELECT question_id,
                     COUNT(*) AS optionCount,
-                    SUM(is_correct = TRUE) AS correctCount
+                    SUM(CASE WHEN is_correct = TRUE THEN 1 ELSE 0 END) AS correctCount
              FROM question_options
              GROUP BY question_id
          ) option_stats ON option_stats.question_id = qq.question_id
          WHERE qq.quiz_id = ?`,
-        [teacherId, teacherId, quizId]
+        params
     );
 
     return {
@@ -69,19 +99,33 @@ function getQualityError(quality) {
         return `Quiz cần ít nhất ${MIN_COMMUNITY_QUESTIONS} câu hỏi trước khi gửi duyệt.`;
     }
     if (quality.invalidQuestionCount > 0) {
-        return 'Mỗi câu hỏi phải đang hoạt động, có ít nhất 2 đáp án và ít nhất 1 đáp án đúng.';
+        return 'Mỗi câu hỏi phải đang hoạt động và có đáp án hợp lệ theo từng loại câu hỏi.';
     }
     return null;
+}
+
+function isSnapshotQuestionValid(question) {
+    const options = Array.isArray(question.options) ? question.options : [];
+    const type = question.question_type || question.questionType || (options.length === 1 ? 'fill_blank' : 'single_choice');
+    const correctCount = options.filter((option) => !!(option.isCorrect ?? option.is_correct)).length;
+
+    if (type === 'fill_blank') {
+        return options.length >= 1 && correctCount >= 1;
+    }
+    if (type === 'multiple_choice') {
+        return options.length >= 2 && correctCount >= 2;
+    }
+    if (type === 'true_false') {
+        return options.length === 2 && correctCount === 1;
+    }
+    return options.length >= 2 && correctCount === 1;
 }
 
 function getSnapshotQuality(snapshot = {}) {
     const questions = Array.isArray(snapshot.questions) ? snapshot.questions : [];
     return {
         questionCount: questions.length,
-        invalidQuestionCount: questions.filter((question) => {
-            const options = Array.isArray(question.options) ? question.options : [];
-            return options.length < 2 || !options.some((option) => !!option.isCorrect);
-        }).length,
+        invalidQuestionCount: questions.filter((question) => !isSnapshotQuestionValid(question)).length,
     };
 }
 
@@ -121,7 +165,7 @@ async function listTeacherContributions(teacherId) {
          LEFT JOIN quiz_questions qq ON qq.quiz_id = q.id
          LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id
          WHERE q.created_by = ?
-         GROUP BY q.id
+         GROUP BY q.id, c.name
          ORDER BY FIELD(q.community_status, 'pending', 'rejected', 'approved', 'withdrawn', 'none'),
                   COALESCE(q.community_submitted_at, q.updated_at) DESC`,
         [teacherId]
@@ -305,7 +349,7 @@ async function listAdminContributions({ status, search, limit, offset }) {
              JOIN quiz_categories c ON c.id = q.category_id
              LEFT JOIN quiz_questions qq ON qq.quiz_id = q.id
              WHERE ${where}
-             GROUP BY q.id
+             GROUP BY q.id, c.name, u.id, u.name, u.email
              ORDER BY COALESCE(q.community_submitted_at, q.updated_at) DESC
              LIMIT ? OFFSET ?`,
             [...params, limit, offset]
@@ -381,7 +425,7 @@ async function getContributionDetail(quizId) {
 
     const [[questionRows], [optionRows], [settingRows]] = await Promise.all([
         db.query(
-            `SELECT q.id, q.content, q.topic, q.difficulty, q.explanation,
+            `SELECT q.id, q.content, q.topic, q.difficulty, q.question_type AS questionType, q.question_type, q.explanation,
                     qq.order_number AS orderNumber
              FROM quiz_questions qq
              JOIN questions q ON q.id = qq.question_id
@@ -499,7 +543,7 @@ async function approveContribution(quizId, adminNote, adminId, meta, expectedSub
         await connection.query(
             `INSERT INTO quiz_settings (quiz_id, show_result_after, show_explanation)
              VALUES (?, 'immediately', TRUE)
-             ON DUPLICATE KEY UPDATE
+             ON CONFLICT (quiz_id) DO UPDATE SET
                  show_result_after = 'immediately',
                  show_explanation = TRUE`,
             [quizId]

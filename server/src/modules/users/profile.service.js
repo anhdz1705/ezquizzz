@@ -52,7 +52,7 @@ async function applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPa
 
     await db.query(`
         INSERT INTO teacher_profiles (user_id, phone, bio) VALUES (?, ?, ?)
-        ON DUPLICATE KEY UPDATE phone = VALUES(phone), bio = VALUES(bio)
+        ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, bio = EXCLUDED.bio
     `, [teacherId, phone || null, bio || null]);
 
     if (hashedPassword) {
@@ -119,11 +119,11 @@ async function applyStudentProfileUpdate(studentId, { name, email, phone, school
     await db.query(
         `INSERT INTO student_profiles (user_id, phone, school, major, bio, join_date)
          VALUES (?, ?, ?, ?, ?, COALESCE((SELECT current_profile.join_date FROM (SELECT join_date FROM student_profiles WHERE user_id = ?) AS current_profile), CURRENT_DATE))
-         ON DUPLICATE KEY UPDATE
-            phone = VALUES(phone),
-            school = VALUES(school),
-            major = VALUES(major),
-            bio = VALUES(bio)`,
+         ON CONFLICT (user_id) DO UPDATE SET
+            phone = EXCLUDED.phone,
+            school = EXCLUDED.school,
+            major = EXCLUDED.major,
+            bio = EXCLUDED.bio`,
         [
             studentId,
             phone?.trim() || null,
@@ -139,7 +139,7 @@ async function saveStudentAvatar(studentId, publicPath) {
     await db.query(
         `INSERT INTO student_profiles (user_id, avatar_url, join_date)
          VALUES (?, ?, CURRENT_DATE)
-         ON DUPLICATE KEY UPDATE avatar_url = VALUES(avatar_url)`,
+         ON CONFLICT (user_id) DO UPDATE SET avatar_url = EXCLUDED.avatar_url`,
         [studentId, publicPath]
     );
 

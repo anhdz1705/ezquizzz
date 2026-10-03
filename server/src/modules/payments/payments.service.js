@@ -44,7 +44,7 @@ async function getSummaryRows() {
                 COALESCE(SUM(CASE WHEN status = 'success' THEN amount ELSE 0 END), 0) AS revenue_this_month,
                 COUNT(*) AS transactions_this_month
              FROM payment_transactions
-             WHERE created_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')`
+             WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE)`
         ),
     ]);
 

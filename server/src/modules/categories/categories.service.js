@@ -128,7 +128,7 @@ async function insertSystemCategory(fields, connection = db) {
 
 async function getSystemCategory(categoryId, connection = db) {
     const [rows] = await connection.query(
-        'SELECT * FROM quiz_categories WHERE id = ? AND scope = "system" LIMIT 1',
+        "SELECT * FROM quiz_categories WHERE id = ? AND scope = 'system' LIMIT 1",
         [categoryId]
     );
     return rows[0] || null;

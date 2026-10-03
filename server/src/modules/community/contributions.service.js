@@ -44,8 +44,34 @@ async function getQuizQuality(connection, quizId, teacherId = null) {
                         WHEN q.id IS NULL
                           OR q.status <> 'active'
                           OR ${teacherCheckSql}
-                          OR COALESCE(option_stats.optionCount, 0) < 2
-                          OR COALESCE(option_stats.correctCount, 0) < 1
+                          OR (
+                              q.question_type = 'fill_blank'
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) < 1
+                                  OR COALESCE(option_stats.correctCount, 0) < 1
+                              )
+                          )
+                          OR (
+                              q.question_type = 'multiple_choice'
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) < 2
+                                  OR COALESCE(option_stats.correctCount, 0) < 2
+                              )
+                          )
+                          OR (
+                              q.question_type = 'true_false'
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) <> 2
+                                  OR COALESCE(option_stats.correctCount, 0) <> 1
+                              )
+                          )
+                          OR (
+                              COALESCE(q.question_type, 'single_choice') NOT IN ('fill_blank', 'multiple_choice', 'true_false')
+                              AND (
+                                  COALESCE(option_stats.optionCount, 0) < 2
+                                  OR COALESCE(option_stats.correctCount, 0) <> 1
+                              )
+                          )
                         THEN 1 ELSE 0
                     END
                 ), 0) AS invalidQuestionCount
@@ -73,19 +99,33 @@ function getQualityError(quality) {
         return `Quiz cần ít nhất ${MIN_COMMUNITY_QUESTIONS} câu hỏi trước khi gửi duyệt.`;
     }
     if (quality.invalidQuestionCount > 0) {
-        return 'Mỗi câu hỏi phải đang hoạt động, có ít nhất 2 đáp án và ít nhất 1 đáp án đúng.';
+        return 'Mỗi câu hỏi phải đang hoạt động và có đáp án hợp lệ theo từng loại câu hỏi.';
     }
     return null;
+}
+
+function isSnapshotQuestionValid(question) {
+    const options = Array.isArray(question.options) ? question.options : [];
+    const type = question.question_type || question.questionType || (options.length === 1 ? 'fill_blank' : 'single_choice');
+    const correctCount = options.filter((option) => !!(option.isCorrect ?? option.is_correct)).length;
+
+    if (type === 'fill_blank') {
+        return options.length >= 1 && correctCount >= 1;
+    }
+    if (type === 'multiple_choice') {
+        return options.length >= 2 && correctCount >= 2;
+    }
+    if (type === 'true_false') {
+        return options.length === 2 && correctCount === 1;
+    }
+    return options.length >= 2 && correctCount === 1;
 }
 
 function getSnapshotQuality(snapshot = {}) {
     const questions = Array.isArray(snapshot.questions) ? snapshot.questions : [];
     return {
         questionCount: questions.length,
-        invalidQuestionCount: questions.filter((question) => {
-            const options = Array.isArray(question.options) ? question.options : [];
-            return options.length < 2 || !options.some((option) => !!option.isCorrect);
-        }).length,
+        invalidQuestionCount: questions.filter((question) => !isSnapshotQuestionValid(question)).length,
     };
 }
 
@@ -385,7 +425,7 @@ async function getContributionDetail(quizId) {
 
     const [[questionRows], [optionRows], [settingRows]] = await Promise.all([
         db.query(
-            `SELECT q.id, q.content, q.topic, q.difficulty, q.explanation,
+            `SELECT q.id, q.content, q.topic, q.difficulty, q.question_type AS questionType, q.question_type, q.explanation,
                     qq.order_number AS orderNumber
              FROM quiz_questions qq
              JOIN questions q ON q.id = qq.question_id

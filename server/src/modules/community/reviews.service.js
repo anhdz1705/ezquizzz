@@ -61,7 +61,7 @@ async function captureVersionSnapshot(connection, quiz, reviewCount, options = {
             [quiz.id]
         ),
         connection.query(
-            `SELECT q.id, q.content, q.topic, q.difficulty, q.explanation,
+            `SELECT q.id, q.content, q.topic, q.difficulty, q.question_type AS questionType, q.question_type, q.explanation,
                     qq.order_number AS orderNumber, qq.score
              FROM quiz_questions qq
              JOIN questions q ON q.id = qq.question_id

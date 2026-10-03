@@ -5,6 +5,13 @@ import { formatNumber, formatDate } from '@/features/admin/shared/lib/format';
 import { CommunityStatusBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock } from '@/features/admin/shared/ui/blocks';
 
+const QUESTION_TYPE_LABELS = {
+    single_choice: 'Trắc nghiệm đơn',
+    multiple_choice: 'Nhiều đáp án',
+    true_false: 'Đúng / Sai',
+    fill_blank: 'Điền từ khuyết',
+};
+
 export default function CommunityContributionDetailModal({ detail, loading, saving, onClose, onReview }) {
     const [adminNote, setAdminNote] = useState('');
 
@@ -69,7 +76,9 @@ export default function CommunityContributionDetailModal({ detail, loading, savi
                                             <span>{String(index + 1).padStart(2, '0')}</span>
                                             <div>
                                                 <strong>{question.content}</strong>
-                                                <small>{question.topic || 'Chưa có chủ đề'} · {question.difficulty || 'medium'}</small>
+                                                <small>
+                                                    {QUESTION_TYPE_LABELS[question.questionType || question.question_type] || 'Trắc nghiệm đơn'} · {question.topic || 'Chưa có chủ đề'} · {question.difficulty || 'medium'}
+                                                </small>
                                             </div>
                                         </div>
                                         <div className="admin-community-options">

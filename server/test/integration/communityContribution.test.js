@@ -216,3 +216,89 @@ test('teacher contribution list reports stats and reward config', async () => {
     assert.ok(body.minimumQuestions >= 1);
     assert.ok(body.approvalRewardCredits > 0);
 });
+
+test('teacher can submit quiz with diverse question types (fill_blank, multiple_choice, true_false) for review', async () => {
+    await pool.query('DELETE FROM quiz_questions WHERE quiz_id = ?', [fixture.quizId]);
+
+    const [q1] = await pool.query(
+        `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, status)
+         VALUES ('Single choice Q', ?, 'Topic 1', 'easy', 'single_choice', 'Exp 1', ?, 'active')`,
+        [fixture.categoryId, fixture.teacherId]
+    );
+    await pool.query(
+        `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
+         VALUES (?, 'Opt A', true, 1), (?, 'Opt B', false, 2)`,
+        [q1.insertId, q1.insertId]
+    );
+
+    const [q2] = await pool.query(
+        `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, status)
+         VALUES ('Fill blank Q', ?, 'Topic 2', 'easy', 'fill_blank', 'Exp 2', ?, 'active')`,
+        [fixture.categoryId, fixture.teacherId]
+    );
+    await pool.query(
+        `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
+         VALUES (?, 'Accepted answer', true, 1)`,
+        [q2.insertId]
+    );
+
+    const [q3] = await pool.query(
+        `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, status)
+         VALUES ('Multiple choice Q', ?, 'Topic 3', 'medium', 'multiple_choice', 'Exp 3', ?, 'active')`,
+        [fixture.categoryId, fixture.teacherId]
+    );
+    await pool.query(
+        `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
+         VALUES (?, 'Opt A', true, 1), (?, 'Opt B', true, 2), (?, 'Opt C', false, 3)`,
+        [q3.insertId, q3.insertId, q3.insertId]
+    );
+
+    const [q4] = await pool.query(
+        `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, status)
+         VALUES ('True false Q', ?, 'Topic 4', 'easy', 'true_false', 'Exp 4', ?, 'active')`,
+        [fixture.categoryId, fixture.teacherId]
+    );
+    await pool.query(
+        `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
+         VALUES (?, 'Dung', true, 1), (?, 'Sai', false, 2)`,
+        [q4.insertId, q4.insertId]
+    );
+
+    await pool.query(
+        `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
+         VALUES (?, ?, 1, 1), (?, ?, 2, 1), (?, ?, 3, 1), (?, ?, 4, 1)`,
+        [fixture.quizId, q1.insertId, fixture.quizId, q2.insertId, fixture.quizId, q3.insertId, fixture.quizId, q4.insertId]
+    );
+
+    fixture.questions.push(
+        { questionId: q1.insertId },
+        { questionId: q2.insertId },
+        { questionId: q3.insertId },
+        { questionId: q4.insertId }
+    );
+
+    const { response, body } = await call(submitPath(), fixture.teacherToken, {
+        method: 'PUT',
+        body: JSON.stringify({ submissionNote: 'Diverse quiz test' }),
+    });
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(body.communityStatus, 'pending');
+
+    const detail = await call(`/api/admin/community-contributions/${fixture.quizId}`, fixture.adminToken);
+    assert.equal(detail.response.status, 200);
+    assert.equal(detail.body.data.questions.length, 4);
+
+    const submissionVersion = await getSubmissionVersion();
+    const approve = await call(
+        `/api/admin/community-contributions/${fixture.quizId}/approve`,
+        fixture.adminToken,
+        { method: 'PUT', body: JSON.stringify({ adminNote: 'Duyet tot', submissionVersion }) }
+    );
+    assert.equal(approve.response.status, 200, JSON.stringify(approve.body));
+    assert.equal(approve.body.success, true);
+    const [[approvedQuiz]] = await pool.query(
+        'SELECT community_status FROM quizzes WHERE id = ?',
+        [fixture.quizId]
+    );
+    assert.equal(approvedQuiz.community_status, 'approved');
+});

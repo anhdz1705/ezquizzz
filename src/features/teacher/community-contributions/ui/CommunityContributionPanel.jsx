@@ -148,7 +148,7 @@ export default function CommunityContributionPanel() {
                     <Check size={18} />
                     <div>
                         <strong>Tiêu chuẩn tối thiểu</strong>
-                        <span>Từ {minimumQuestions} câu hỏi, mỗi câu có ít nhất 2 lựa chọn và 1 đáp án đúng. Nội dung sửa sau khi duyệt sẽ tự động chuyển về chờ duyệt lại.</span>
+                        <span>Từ {minimumQuestions} câu hỏi, mỗi câu có đáp án hợp lệ theo từng loại câu hỏi (trắc nghiệm, đúng/sai, điền từ...). Nội dung sửa sau khi duyệt sẽ tự động chuyển về chờ duyệt lại.</span>
                     </div>
                 </div>
                 <div className="teacher-community-guideline teacher-community-guideline--reward">

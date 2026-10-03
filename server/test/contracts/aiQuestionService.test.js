@@ -14,7 +14,9 @@ const {
     sanitizeAcademicQuestion,
     sanitizeAcademicExplanation,
     validateGeneratedQuestions,
+    sanitizeSvgCode,
 } = require('../../src/infrastructure/ai/aiQuestionValidator');
+const { schemas } = require('../../src/http/validation/writeSchemas');
 
 test('buildContextualPrompt tạo đúng cấu trúc prompt kèm ngữ cảnh trích xuất', () => {
     const input = {
@@ -767,6 +769,158 @@ test('Tối ưu hóa: isJunkMetadataQuestion và validateGeneratedQuestions tự
     assert.equal(validated[0].questionText, legitimateQuestion);
     assert.equal(validated[0].options[0].optionText, '$E[X] = np$');
 });
+
+test('Pha 4: buildContextualPrompt và buildEnglishContextualPrompt tích hợp quy chuẩn Visual Hint và Sơ đồ vector SVG', () => {
+    const viPrompt = buildContextualPrompt({
+        questionCount: 3,
+        topic: 'Hình học không gian và Đồ thị hàm số',
+        content: 'Khối chóp S.ABCD có đáy là hình vuông cạnh a.',
+        context: 'Nội dung khối chóp S.ABCD',
+    });
+
+    assert.ok(viPrompt.includes('QUY CHUẨN HÌNH ẢNH MINH HỌA & SƠ ĐỒ VECTOR SVG'));
+    assert.ok(viPrompt.includes('"visualHint"'));
+    assert.ok(viPrompt.includes('"svgDiagram"'));
+
+    const enPrompt = buildEnglishContextualPrompt({
+        questionCount: 3,
+        topic: 'Coordinate Geometry & Functions',
+        content: 'Graph of parabola y = x^2 - 4x + 3',
+        context: 'Parabola coordinates and vertex.',
+    });
+
+    assert.ok(enPrompt.includes('VISUAL ILLUSTRATIONS & VECTOR SVG DIAGRAM STANDARDS'));
+    assert.ok(enPrompt.includes('"visualHint"'));
+    assert.ok(enPrompt.includes('"svgDiagram"'));
+});
+
+test('Pha 4: sanitizeSvgCode làm sạch mã vector SVG an toàn tuyệt đối', () => {
+    // 1. SVG hợp lệ được bóc tách từ code block
+    const rawMarkdownSvg = `\`\`\`svg
+<svg viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="150" cy="100" r="50" fill="#3b82f6" />
+  <text x="150" y="105" text-anchor="middle" fill="#ffffff">A</text>
+</svg>
+\`\`\``;
+    const cleanSvg = sanitizeSvgCode(rawMarkdownSvg);
+    assert.ok(cleanSvg);
+    assert.ok(cleanSvg.startsWith('<svg'));
+    assert.ok(cleanSvg.endsWith('</svg>'));
+    assert.ok(cleanSvg.includes('circle'));
+    assert.ok(cleanSvg.includes('text-anchor'));
+
+    // 2. Chống XSS: tự động loại bỏ thẻ script, foreignObject và thuộc tính on*
+    const maliciousSvg = `<svg viewBox="0 0 100 100" onload="alert('xss')" onclick="hack()">
+  <script>evil()</script>
+  <foreignObject><iframe src="javascript:bad()"></iframe></foreignObject>
+  <rect x="0" y="0" width="50" height="50" fill="red" onerror="steal()" />
+  <a href="javascript:attack()">Click</a>
+</svg>`;
+    const sanitized = sanitizeSvgCode(maliciousSvg);
+    assert.ok(sanitized);
+    assert.ok(!sanitized.includes('<script>'), 'Loại bỏ thẻ script');
+    assert.ok(!sanitized.includes('evil()'), 'Loại bỏ nội dung script');
+    assert.ok(!sanitized.includes('foreignObject'), 'Loại bỏ foreignObject');
+    assert.ok(!sanitized.includes('iframe'), 'Loại bỏ iframe');
+    assert.ok(!sanitized.includes('onload='), 'Loại bỏ onload');
+    assert.ok(!sanitized.includes('onclick='), 'Loại bỏ onclick');
+    assert.ok(!sanitized.includes('onerror='), 'Loại bỏ onerror');
+    assert.ok(!sanitized.includes('javascript:'), 'Loại bỏ javascript: URL');
+    assert.ok(sanitized.includes('<rect'), 'Bảo toàn thẻ hình khối rect');
+    assert.ok(sanitized.includes('xmlns="http://www.w3.org/2000/svg"'), 'Tự động bổ sung xmlns');
+
+    // 3. Chuỗi rỗng hoặc không phải SVG trả về null
+    assert.equal(sanitizeSvgCode(''), null);
+    assert.equal(sanitizeSvgCode('không có thẻ đồ họa nào'), null);
+    assert.equal(sanitizeSvgCode(null), null);
+});
+
+test('Pha 4: validateGeneratedQuestions chuẩn hóa và bảo toàn trường visualHint và svgDiagram', () => {
+    const aiOutput = [
+        {
+            questionText: 'Cho hình chóp tam giác đều $S.ABC$ có cạnh đáy bằng $a$. Tính thể tích khối chóp?',
+            questionType: 'single_choice',
+            difficulty: 'medium',
+            citation: 'Thể tích khối chóp bằng một phần ba diện tích đáy nhân chiều cao.',
+            visualHint: {
+                hasImage: true,
+                description: 'Hình chóp tam giác đều S.ABC với đáy ABC là tam giác đều cạnh a, đỉnh S.',
+                suggestedCaption: 'Khối chóp tam giác đều S.ABC',
+            },
+            svgDiagram: '<svg viewBox="0 0 300 200"><polygon points="150,20 60,170 240,170" fill="none" stroke="#2563eb" stroke-width="2"/><text x="150" y="15">S</text></svg>',
+            options: [
+                { optionText: '$V = \\frac{a^3 \\sqrt{2}}{12}$', isCorrect: true },
+                { optionText: '$V = \\frac{a^3 \\sqrt{3}}{12}$', isCorrect: false },
+                { optionText: '$V = \\frac{a^3}{6}$', isCorrect: false },
+                { optionText: '$V = \\frac{a^3 \\sqrt{2}}{4}$', isCorrect: false },
+            ],
+            explanation: 'Thể tích khối chóp tam giác đều $V = \\frac{1}{3} S_{ đáy} \\cdot h = \\frac{a^3 \\sqrt{2}}{12}$.',
+        },
+        {
+            questionText: 'Hàm số $y = x^3 - 3x$ đồng biến trên khoảng nào?',
+            questionType: 'single_choice',
+            difficulty: 'easy',
+            citation: 'Đạo hàm $y\' = 3x^2 - 3 > 0$ khi $x \\in (-\\infty, -1) \\cup (1, +\\infty)$.',
+            visualHint: null,
+            svgDiagram: null,
+            options: [
+                { optionText: '$(1, +\\infty)$', isCorrect: true },
+                { optionText: '$(-1, 1)$', isCorrect: false },
+                { optionText: '$(-1, 0)$', isCorrect: false },
+                { optionText: '$(0, 1)$', isCorrect: false },
+            ],
+            explanation: 'Đạo hàm mang dấu dương trên $(1, +\\infty)$.',
+        },
+    ];
+
+    const validated = validateGeneratedQuestions(aiOutput, 2);
+    assert.equal(validated.length, 2);
+
+    // Câu 1 có visualHint và svgDiagram
+    assert.equal(validated[0].visualHint.hasImage, true);
+    assert.ok(validated[0].visualHint.description.includes('S.ABC'));
+    assert.ok(validated[0].svgDiagram.includes('<polygon'));
+    assert.ok(validated[0].svgDiagram.includes('xmlns="http://www.w3.org/2000/svg"'));
+
+    // Câu 2 không có visualHint
+    assert.equal(validated[1].visualHint, null);
+    assert.equal(validated[1].svgDiagram, null);
+});
+
+test('Pha 4: schemas.bulkQuestions chấp nhận visualHint, svgDiagram và imageUrl trong request payload', () => {
+    const payload = {
+        categoryId: 1,
+        topic: 'Hình học không gian',
+        questions: [
+            {
+                questionText: 'Tính thể tích khối chóp tam giác đều $S.ABC$?',
+                questionType: 'single_choice',
+                difficulty: 'medium',
+                citation: 'Tài liệu hình học 12',
+                visualHint: {
+                    hasImage: true,
+                    description: 'Hình chóp tam giác đều',
+                    suggestedCaption: 'Hình chóp S.ABC',
+                },
+                svgDiagram: '<svg viewBox="0 0 300 200"><rect width="100" height="100"/></svg>',
+                imageUrl: 'https://example.com/diagram.png',
+                options: [
+                    { optionText: 'Phương án A', isCorrect: true },
+                    { optionText: 'Phương án B', isCorrect: false },
+                    { optionText: 'Phương án C', isCorrect: false },
+                    { optionText: 'Phương án D', isCorrect: false },
+                ],
+                explanation: 'Lời giải chi tiết...',
+            },
+        ],
+    };
+
+    const { error, value } = schemas.bulkQuestions.validate(payload);
+    assert.equal(error, undefined, 'Schema bulkQuestions không được báo lỗi với visualHint, svgDiagram, imageUrl');
+    assert.equal(value.questions[0].svgDiagram, payload.questions[0].svgDiagram);
+    assert.equal(value.questions[0].imageUrl, payload.questions[0].imageUrl);
+});
+
 
 
 

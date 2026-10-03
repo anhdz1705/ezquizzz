@@ -173,11 +173,19 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic) {
         const questionIds = [];
         for (const question of questions) {
             const questionType = question.questionType || question.question_type || 'single_choice';
+            let finalContent = (question.questionText || question.content || '').trim();
+            if (question.svgDiagram && !finalContent.includes('<svg') && !finalContent.includes('```svg')) {
+                finalContent = `${finalContent}\n\n${question.svgDiagram}`;
+            } else if (question.imageUrl && !finalContent.includes(question.imageUrl)) {
+                const caption = question.visualHint?.suggestedCaption || 'Hình minh họa';
+                finalContent = `${finalContent}\n\n![${caption}](${question.imageUrl})`;
+            }
+
             const [result] = await connection.query(
                 `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?)`,
                 [
-                    question.questionText,
+                    finalContent,
                     categoryId,
                     compactText(topic || question.topic || ''),
                     question.difficulty || 'medium',

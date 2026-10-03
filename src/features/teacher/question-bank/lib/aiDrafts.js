@@ -114,11 +114,37 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
     const rawCitation = question.citation || question.source_citation || '';
     const citation = typeof rawCitation === 'string' ? cleanAIText(rawCitation) : '';
 
+    let visualHint = null;
+    if (question.visualHint && typeof question.visualHint === 'object') {
+        const hasImage = Boolean(question.visualHint.hasImage);
+        const description = cleanAIText(question.visualHint.description || '');
+        const suggestedCaption = cleanAIText(question.visualHint.suggestedCaption || '');
+        if (hasImage || description || suggestedCaption) {
+            visualHint = {
+                hasImage: hasImage || Boolean(description),
+                description,
+                suggestedCaption,
+            };
+        }
+    }
+
+    const rawSvg = typeof question.svgDiagram === 'string'
+        ? question.svgDiagram
+        : (typeof question.svg === 'string' ? question.svg : '');
+    const svgDiagram = rawSvg && rawSvg.includes('<svg') ? rawSvg.trim() : null;
+
+    const imageUrl = typeof question.imageUrl === 'string'
+        ? question.imageUrl.trim()
+        : (typeof question.image_url === 'string' ? question.image_url.trim() : '');
+
     return {
         tempId: question.tempId || `ai-${Date.now()}-${index}`,
         selected: defaultSelected,
         questionType,
         citation,
+        visualHint,
+        svgDiagram,
+        imageUrl,
         questionText: question.questionText || question.content || '',
         difficulty: safeDifficulty,
         explanation: question.explanation || '',
@@ -161,4 +187,59 @@ export function validateAIDraft(draft) {
     if (draft.options.filter((option) => option.isCorrect).length !== 1) return 'Cần chọn đúng 1 đáp án đúng.';
     return '';
 }
+
+export const AI_DRAFTS_STORAGE_KEY = 'ezquizzz_teacher_ai_drafts_v2';
+export const DRAFT_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000; // 7 ngày
+
+export function loadSavedAiDrafts() {
+    try {
+        const raw = localStorage.getItem(AI_DRAFTS_STORAGE_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data || !Array.isArray(data.drafts) || data.drafts.length === 0) return null;
+        if (Date.now() - (data.savedAt || 0) > DRAFT_EXPIRY_MS) {
+            localStorage.removeItem(AI_DRAFTS_STORAGE_KEY);
+            return null;
+        }
+        return data;
+    } catch {
+        return null;
+    }
+}
+
+export function saveAiDraftsToStorage(drafts, form, providerInfo) {
+    try {
+        if (!drafts || drafts.length === 0) {
+            localStorage.removeItem(AI_DRAFTS_STORAGE_KEY);
+            return;
+        }
+        const data = {
+            drafts,
+            form: {
+                category_id: form?.category_id,
+                topic: form?.topic || '',
+                difficulty: form?.difficulty || 'medium',
+                questionType: form?.questionType || 'auto',
+                language: form?.language || 'auto',
+                count: form?.count || 5,
+                distribution: form?.distribution,
+                sourceText: form?.sourceText || '',
+            },
+            providerInfo: providerInfo || null,
+            savedAt: Date.now(),
+        };
+        localStorage.setItem(AI_DRAFTS_STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {
+        console.warn('[AiQuestionModal] Failed to cache drafts:', e);
+    }
+}
+
+export function clearSavedAiDrafts() {
+    try {
+        localStorage.removeItem(AI_DRAFTS_STORAGE_KEY);
+    } catch {
+        // ignore
+    }
+}
+
 

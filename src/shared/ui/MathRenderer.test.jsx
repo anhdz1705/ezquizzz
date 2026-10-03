@@ -94,3 +94,40 @@ test('MathRenderer supports children prop and custom className and tag', () => {
     expect(h2).toBeInTheDocument();
     expect(h2.querySelector('.katex')).toBeInTheDocument();
 });
+
+test('MathRenderer renders markdown image ![alt](url)', () => {
+    const { container } = render(
+        <MathRenderer content="Xem hình vẽ sau: ![Sơ đồ mạch điện](https://example.com/circuit.png) để trả lời." />
+    );
+
+    const img = container.querySelector('img');
+    expect(img).toBeInTheDocument();
+    expect(img.getAttribute('src')).toBe('https://example.com/circuit.png');
+    expect(img.getAttribute('alt')).toBe('Sơ đồ mạch điện');
+    expect(screen.getByText('Sơ đồ mạch điện')).toBeInTheDocument();
+});
+
+test('MathRenderer renders inline SVG diagrams inside content', () => {
+    const content = 'Cho đồ thị sau: <svg viewBox="0 0 200 100"><circle cx="50" cy="50" r="30" fill="green" /></svg> Hỏi tọa độ tâm?';
+    const { container } = render(<MathRenderer content={content} />);
+
+    expect(container.querySelector('svg')).toBeInTheDocument();
+    expect(container.querySelector('circle')).toBeInTheDocument();
+    expect(screen.getByText(/Hỏi tọa độ tâm/)).toBeInTheDocument();
+});
+
+test('MathRenderer renders attached svgDiagram prop', () => {
+    const svgCode = '<svg viewBox="0 0 300 200"><rect width="100" height="100" fill="purple" /></svg>';
+    const { container } = render(
+        <MathRenderer
+            content="Cho hình vẽ khối hộp chữ nhật."
+            svgDiagram={svgCode}
+            imageCaption="Khối hộp ABCD.A'B'C'D'"
+        />
+    );
+
+    expect(container.querySelector('svg')).toBeInTheDocument();
+    expect(container.querySelector('rect')).toBeInTheDocument();
+    expect(screen.getByText("Khối hộp ABCD.A'B'C'D'")).toBeInTheDocument();
+});
+

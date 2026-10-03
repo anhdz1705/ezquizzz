@@ -187,3 +187,33 @@ test('Pha 2: normalizeAIDraft normalizes English true_false to True and False', 
     expect(draft.options[1].isCorrect).toBe(false);
     expect(validateAIDraft(draft)).toBe('');
 });
+
+test('Pha 4: normalizeAIDraft preserves visualHint, svgDiagram and imageUrl', () => {
+    const raw = {
+        questionText: 'Tính diện tích hình tròn có bán kính $r = 5$.',
+        difficulty: 'easy',
+        visualHint: {
+            hasImage: true,
+            description: 'Hình tròn tâm O bán kính r = 5',
+            suggestedCaption: 'Hình tròn tâm O',
+        },
+        svgDiagram: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>',
+        imageUrl: 'https://example.com/circle.png',
+        options: [
+            { optionText: '$25\\pi$', isCorrect: true },
+            { optionText: '$10\\pi$', isCorrect: false },
+            { optionText: '$5\\pi$', isCorrect: false },
+            { optionText: '$50\\pi$', isCorrect: false },
+        ],
+    };
+
+    const draft = normalizeAIDraft(raw, 0);
+    expect(draft.visualHint).toEqual({
+        hasImage: true,
+        description: 'Hình tròn tâm O bán kính r = 5',
+        suggestedCaption: 'Hình tròn tâm O',
+    });
+    expect(draft.svgDiagram).toBe('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>');
+    expect(draft.imageUrl).toBe('https://example.com/circle.png');
+});
+

@@ -406,4 +406,92 @@ test('Giai đoạn 4: flow hoàn chỉnh upload file tài liệu → sinh AI →
     expect(bulkSavedPayload.questions[1].questionText).toContain('Mô hình E-R');
 });
 
+test('AI modal bảo vệ câu hỏi khi lỡ tay bấm ra ngoài và tự khôi phục bản nháp từ localStorage', async () => {
+    seedAuth('teacher');
+    localStorage.clear();
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+
+    const { unmount } = renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            subscription={{ planName: 'Pro', planCode: 'teacher_pro', remainingCredits: 100, aiCreditsPerMonth: 100, maxAiQuestionsPerRequest: 5 }}
+            subscriptionLoading={false}
+            subscriptionError=""
+            onOpenBilling={() => {}}
+            onSubscriptionChange={() => {}}
+            onRefreshSubscription={() => {}}
+            onClose={onClose}
+            onSaved={() => {}}
+        />,
+        {
+            routes: [{
+                url: '/api/teacher/ai/generate-questions',
+                method: 'POST',
+                body: {
+                    provider: 'gemini',
+                    creditUsage: { used: 1, remaining: 99 },
+                    questions: [{
+                        questionText: 'Tính tích phân $\\int x dx$?',
+                        difficulty: 'easy',
+                        explanation: 'Lời giải...',
+                        options: [
+                            { optionText: '$\\frac{x^2}{2} + C$', isCorrect: true },
+                            { optionText: '$x^2 + C$', isCorrect: false },
+                            { optionText: '$2x + C$', isCorrect: false },
+                            { optionText: '$x + C$', isCorrect: false },
+                        ],
+                    }],
+                },
+            }],
+        }
+    );
+
+    // 1. Nhập văn bản và sinh câu hỏi
+    await user.type(screen.getByLabelText('Nội dung tài liệu / bài giảng *'), 'Nội dung bài giảng giải tích về nguyên hàm và tích phân cơ bản dành cho sinh viên.');
+    await user.click(screen.getByRole('button', { name: 'Tạo câu hỏi' }));
+
+    // 2. Chuyển sang bước review
+    expect(await screen.findByText('1 câu hỏi nháp')).toBeInTheDocument();
+
+    // 3. Lỡ tay bấm vào overlay bên ngoài popup
+    const overlay = document.querySelector('.qform-overlay');
+    await user.click(overlay);
+
+    // Xác nhận: onClose KHÔNG ĐƯỢC GỌI, thay vào đó hiển thị hộp thoại xác nhận bảo vệ credits!
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Bạn có 1 câu hỏi AI chưa lưu!')).toBeInTheDocument();
+
+    // 4. Chọn "Lưu bản nháp & Đóng"
+    await user.click(screen.getByRole('button', { name: 'Lưu bản nháp & Đóng' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Unmount modal giả lập việc popup bị đóng
+    unmount();
+
+    // 5. Mở lại modal AI sinh câu hỏi (render lại)
+    renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            subscription={{ planName: 'Pro', planCode: 'teacher_pro', remainingCredits: 99, aiCreditsPerMonth: 100, maxAiQuestionsPerRequest: 5 }}
+            subscriptionLoading={false}
+            subscriptionError=""
+            onOpenBilling={() => {}}
+            onSubscriptionChange={() => {}}
+            onRefreshSubscription={() => {}}
+            onClose={() => {}}
+            onSaved={() => {}}
+        />
+    );
+
+    // Xác nhận: Tự động khôi phục câu hỏi nháp mà không cần sinh lại AI!
+    expect(await screen.findByText('1 câu hỏi nháp')).toBeInTheDocument();
+    expect(screen.getByText(/Đã tự động khôi phục 1 câu hỏi AI/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Tính tích phân/).length).toBeGreaterThanOrEqual(1);
+
+    // Dọn dẹp
+    localStorage.clear();
+});
+
+
 

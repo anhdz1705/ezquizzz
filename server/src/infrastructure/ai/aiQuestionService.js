@@ -199,6 +199,44 @@ function formatLatexInstructions() {
   + ĐẶC BIỆT LƯU Ý VỀ JSON ESCAPING: Trong chuỗi JSON, mọi dấu gạch chéo ngược \`\\\` của lệnh LaTeX PHẢI được escape thành hai dấu gạch chéo ngược \`\\\\\` (ví dụ: \`\\\\frac\`, \`\\\\mu\`, \`\\\\sigma\`, \`\\\\sqrt\`, \`\\\\text\`). Tuyệt đối không để lại ký tự escape đơn lẻ gây lỗi cú pháp JSON.`;
 }
 
+function formatVisualAndSvgInstructions() {
+    return `- QUY CHUẨN HÌNH ẢNH MINH HỌA & SƠ ĐỒ VECTOR SVG (VISUAL HINT & SVG DIAGRAM):
+  + Đối với các câu hỏi về Hình học, Đồ thị hàm số, Trục số, Xác suất Venn, Sơ đồ thuật toán/khối logic, Cấu trúc sinh học/hóa học, hoặc bài toán đòi hỏi hình vẽ để giải:
+    * BẮT BUỘC cung cấp trường "visualHint":
+      {
+        "hasImage": true,
+        "description": "Mô tả chi tiết hình vẽ hoặc sơ đồ minh họa cần thiết để hiểu hoặc giải bài toán",
+        "suggestedCaption": "Tên chú thích ngắn gọn cho hình vẽ (VD: Khối chóp S.ABCD, Đồ thị hàm số y = f(x), Biểu đồ Venn)"
+      }
+    * ĐẶC BIỆT KHUYẾN KHÍCH XUẤT SƠ ĐỒ VECTOR SVG TRỰC TIẾP trong trường "svgDiagram":
+      - Nếu sơ đồ có thể biểu diễn bằng hình học vector 2D (như tam giác, tứ giác, hình chóp chiếu 2D, hệ trục tọa độ Oxy, biểu đồ Venn 2-3 tập hợp, sơ đồ cây, sơ đồ khối logic, trục số thực):
+        Hãy sinh chuỗi mã vector SVG hoàn chỉnh trong trường "svgDiagram", ví dụ:
+        "<svg viewBox=\\"0 0 320 200\\" xmlns=\\"http://www.w3.org/2000/svg\\"><rect .../><text ...>...</text></svg>"
+      - Tiêu chuẩn SVG: Sử dụng viewBox chuẩn (chiều rộng 300-400, chiều cao 180-260), nét vẽ stroke rõ ràng (stroke="#334155", stroke-width="2"), màu nền trang nhã (fill="#f8fafc" hoặc "none"), nhãn chữ sans-serif dễ đọc (font-family="sans-serif", font-size="12-14", fill="#0f172a"). TUYỆT ĐỐI KHÔNG dùng thẻ script hay liên kết ngoài.
+  + Đối với các câu hỏi lý thuyết thuần túy, câu hỏi đọc hiểu văn bản không cần hình minh họa:
+    * Đặt "visualHint": null hoặc { "hasImage": false, "description": "", "suggestedCaption": "" }.
+    * Đặt "svgDiagram": null.`;
+}
+
+function formatEnglishVisualAndSvgInstructions() {
+    return `- VISUAL ILLUSTRATIONS & VECTOR SVG DIAGRAM STANDARDS (VISUAL HINT & SVG DIAGRAM):
+  + For questions involving Geometry, Function graphs, Coordinate axes, Venn diagrams, Flowcharts, Logic trees, Circuit symbols, or any problem requiring a visual figure to solve:
+    * MANDATORY to provide "visualHint":
+      {
+        "hasImage": true,
+        "description": "Clear description of the visual illustration or diagram required to understand or solve the problem",
+        "suggestedCaption": "Concise caption for the figure (e.g. Pyramid S.ABCD, Function graph y = f(x), Venn Diagram)"
+      }
+    * STRONGLY ENCOURAGED to generate a direct vector SVG diagram in "svgDiagram":
+      - If the diagram can be represented in 2D vector geometry (such as geometric figures, coordinate axes, Venn diagrams, decision trees, flowcharts, number lines):
+        Provide a complete standalone SVG string in "svgDiagram", e.g.:
+        "<svg viewBox=\\"0 0 320 200\\" xmlns=\\"http://www.w3.org/2000/svg\\">...</svg>"
+      - SVG Specifications: Standard viewBox (width 300-400, height 180-260), crisp strokes (stroke="#334155", stroke-width="2"), elegant fills (fill="#f8fafc" or "none"), clean readable sans-serif labels (font-family="sans-serif", font-size="12-14"). NEVER include script tags or external links.
+  + For standard text-only questions that do not need visual illustration:
+    * Set "visualHint": null or { "hasImage": false, "description": "", "suggestedCaption": "" }.
+    * Set "svgDiagram": null.`;
+}
+
 function formatEnglishLatexInstructions() {
     return `- MATHEMATICAL & SCIENTIFIC FORMULA STANDARDS (LaTeX / KaTeX):
   + MANDATORY to format mathematical, physical, or chemical equations/symbols using standard LaTeX:
@@ -272,6 +310,7 @@ ${formatEnglishAcademicPromptRules()}
 Technical Specifications & Question Types:
 ${formatEnglishQuestionTypeInstructions(normalized)}
 ${formatEnglishLatexInstructions()}
+${formatEnglishVisualAndSvgInstructions()}
 - Do not use "All of the above" or "Both A and B" as options.
 - Avoid vague, misleading, or trivial trick questions.
 ${formatEnglishDifficultyInstructions(normalized)}
@@ -288,6 +327,12 @@ Mandatory JSON Schema:
       "difficulty": "easy|medium|hard",
       "explanation": "string",
       "citation": "string (1-2 short sentences directly quoted as evidence)",
+      "visualHint": {
+        "hasImage": true,
+        "description": "string (description of illustration if needed, or false)",
+        "suggestedCaption": "string"
+      },
+      "svgDiagram": "string (valid <svg...>...</svg> code or null)",
       "options": [
         { "optionText": "string", "isCorrect": true }
       ]
@@ -319,6 +364,7 @@ ${formatEnglishAcademicPromptRules()}
 Technical Specifications & Question Types:
 ${formatEnglishQuestionTypeInstructions(normalized)}
 ${formatEnglishLatexInstructions()}
+${formatEnglishVisualAndSvgInstructions()}
 - Do not use "All of the above" or "Both A and B".
 - Avoid vague, misleading, or trick questions.
 ${formatEnglishDifficultyInstructions(normalized)}
@@ -335,6 +381,12 @@ Mandatory JSON Schema:
       "difficulty": "easy|medium|hard",
       "explanation": "string",
       "citation": "string (1-2 short sentences directly quoted as evidence)",
+      "visualHint": {
+        "hasImage": true,
+        "description": "string (description of illustration if needed, or false)",
+        "suggestedCaption": "string"
+      },
+      "svgDiagram": "string (valid <svg...>...</svg> code or null)",
       "options": [
         { "optionText": "string", "isCorrect": true }
       ]
@@ -369,6 +421,7 @@ ${formatAcademicPromptRules()}
 Yêu cầu kỹ thuật & Loại câu hỏi:
 ${formatQuestionTypeInstructions(normalized)}
 ${formatLatexInstructions()}
+${formatVisualAndSvgInstructions()}
 - Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
 - Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
@@ -385,6 +438,12 @@ Schema JSON bắt buộc:
       "difficulty": "easy|medium|hard",
       "explanation": "string",
       "citation": "string (đoạn trích 1-2 câu ngắn làm căn cứ)",
+      "visualHint": {
+        "hasImage": true,
+        "description": "string (mô tả hình minh họa nếu cần, hoặc false)",
+        "suggestedCaption": "string"
+      },
+      "svgDiagram": "string (mã <svg...>...</svg> vector 2D nếu vẽ được, hoặc null)",
       "options": [
         { "optionText": "string", "isCorrect": true }
       ]
@@ -420,6 +479,7 @@ ${formatAcademicPromptRules()}
 Yêu cầu kỹ thuật & Loại câu hỏi:
 ${formatQuestionTypeInstructions(normalized)}
 ${formatLatexInstructions()}
+${formatVisualAndSvgInstructions()}
 - Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
 - Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
@@ -436,6 +496,12 @@ Schema JSON bắt buộc:
       "difficulty": "easy|medium|hard",
       "explanation": "string",
       "citation": "string (đoạn trích 1-2 câu ngắn từ tài liệu làm căn cứ)",
+      "visualHint": {
+        "hasImage": true,
+        "description": "string (mô tả hình minh họa nếu cần, hoặc false)",
+        "suggestedCaption": "string"
+      },
+      "svgDiagram": "string (mã <svg...>...</svg> vector 2D nếu vẽ được, hoặc null)",
       "options": [
         { "optionText": "string", "isCorrect": true }
       ]

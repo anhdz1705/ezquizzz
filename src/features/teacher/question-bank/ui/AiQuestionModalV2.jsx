@@ -8,18 +8,25 @@ import {
     CheckSquare,
     ChevronLeft,
     CloudUpload,
+    Code,
     CreditCard,
     FileText,
+    Image as ImageIcon,
     Info,
+    Link as LinkIcon,
     Loader2,
     Plus,
+    PlusCircle,
     Sigma,
     Sparkles,
+    Trash2,
+    Upload,
     X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import MathRenderer from '@/shared/ui/MathRenderer';
-import { hasMath } from '@/shared/lib/mathParser';
+import SvgRenderer from '@/shared/ui/SvgRenderer';
+import { hasMath, hasRichContent } from '@/shared/lib/mathParser';
 import { getCategoryLabel } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 import { getPlanTone, mergeSubscription } from '@/features/teacher/shared/lib/subscription';
@@ -27,6 +34,10 @@ import {
     AI_CONTENT_LIMIT,
     AI_QUESTION_MAX,
     QUESTION_TYPE_LABELS,
+    AI_DRAFTS_STORAGE_KEY,
+    loadSavedAiDrafts,
+    saveAiDraftsToStorage,
+    clearSavedAiDrafts,
     normalizeAIDraft,
     validateAIDraft
 } from '../lib/aiDrafts';
@@ -43,25 +54,45 @@ export default function AiQuestionModalV2({
     onClose,
     onSaved,
 }) {
-    const [form, setForm] = useState({
-        category_id: categories[0]?.id || '',
-        topic: '',
-        difficulty: 'medium',
-        questionType: 'auto',
-        language: 'auto',
-        count: 5,
-        distribution: { easy: 2, medium: 2, hard: 1 },
-        sourceText: '',
+    const initialSaved = useMemo(() => loadSavedAiDrafts(), []);
+
+    const [form, setForm] = useState(() => {
+        if (initialSaved?.form) {
+            return {
+                ...initialSaved.form,
+                category_id: initialSaved.form.category_id || categories[0]?.id || '',
+            };
+        }
+        return {
+            category_id: categories[0]?.id || '',
+            topic: '',
+            difficulty: 'medium',
+            questionType: 'auto',
+            language: 'auto',
+            count: 5,
+            distribution: { easy: 2, medium: 2, hard: 1 },
+            sourceText: '',
+        };
     });
 
-    const [drafts, setDrafts] = useState([]);
-    const [providerInfo, setProviderInfo] = useState(null);
+    const [drafts, setDrafts] = useState(() => initialSaved?.drafts || []);
+    const [providerInfo, setProviderInfo] = useState(() => initialSaved?.providerInfo || null);
+    const [restoredFromCache, setRestoredFromCache] = useState(() => Boolean(initialSaved?.drafts?.length));
+    const [showCloseConfirm, setShowCloseConfirm] = useState(false);
     const [sourceFile, setSourceFile] = useState(null);
     const [dragActive, setDragActive] = useState(false);
     const [extracting, setExtracting] = useState(false);
     const [generating, setGenerating] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [mediaEditors, setMediaEditors] = useState({});
     const documentInputRef = useRef(null);
+
+    // Tự động lưu bản nháp vào localStorage khi có thay đổi trong drafts
+    useEffect(() => {
+        if (drafts.length > 0) {
+            saveAiDraftsToStorage(drafts, form, providerInfo);
+        }
+    }, [drafts, form, providerInfo]);
 
     useEffect(() => {
         if (!form.category_id && categories[0]?.id) {
@@ -223,9 +254,114 @@ export default function AiQuestionModalV2({
         });
     };
 
+    const handleOverlayClick = (event) => {
+        if (event.target !== event.currentTarget) return;
+        if (generating) {
+            toast.info('AI đang tạo câu hỏi, vui lòng đợi trong giây lát...');
+            return;
+        }
+        if (reviewStep) {
+            // Ngăn chặn tắt popup làm mất câu hỏi AI khi lỡ tay bấm ra ngoài
+            setShowCloseConfirm(true);
+            return;
+        }
+        onClose();
+    };
+
+    const handleCloseButton = () => {
+        if (generating) {
+            toast.info('AI đang tạo câu hỏi, vui lòng đợi trong giây lát...');
+            return;
+        }
+        if (reviewStep) {
+            setShowCloseConfirm(true);
+            return;
+        }
+        onClose();
+    };
+
+    useEffect(() => {
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                if (showCloseConfirm) {
+                    setShowCloseConfirm(false);
+                } else if (reviewStep) {
+                    setShowCloseConfirm(true);
+                } else if (!generating) {
+                    onClose();
+                }
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [reviewStep, showCloseConfirm, generating, onClose]);
+
     const updateDraft = (tempId, patch) => setDrafts((current) => current.map((draft) => (
         draft.tempId === tempId ? { ...draft, ...patch } : draft
     )));
+
+    const toggleMediaEditor = (tempId, mode) => {
+        setMediaEditors((current) => ({
+            ...current,
+            [tempId]: current[tempId] === mode ? null : mode,
+        }));
+    };
+
+    const handleUploadImage = (tempId, file) => {
+        if (!file.type.startsWith('image/')) {
+            toast.error('Vui lòng chọn tệp định dạng hình ảnh hợp lệ (PNG, JPG, SVG, WebP).');
+            return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+            toast.error('Dung lượng ảnh vượt quá giới hạn 2MB.');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const dataUrl = event.target.result;
+            const caption = file.name.replace(/\.[^/.]+$/, '');
+            updateDraft(tempId, {
+                imageUrl: dataUrl,
+                visualHint: {
+                    hasImage: true,
+                    description: 'Hình ảnh tải lên từ máy tính',
+                    suggestedCaption: caption,
+                },
+            });
+            toast.success(`Đã đính kèm ảnh "${file.name}".`);
+        };
+        reader.onerror = () => {
+            toast.error('Không thể đọc file ảnh. Vui lòng thử lại.');
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleAddDefaultSvg = (tempId) => {
+        const defaultSvg = `<svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+  <rect x="5" y="5" width="390" height="190" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+  <circle cx="200" cy="100" r="45" fill="#3b82f6" fill-opacity="0.15" stroke="#2563eb" stroke-width="2"/>
+  <text x="200" y="105" text-anchor="middle" font-size="14" fill="#1e293b" font-weight="600">Sơ đồ minh họa</text>
+</svg>`;
+        updateDraft(tempId, {
+            svgDiagram: defaultSvg,
+            visualHint: {
+                hasImage: true,
+                description: 'Sơ đồ vector SVG',
+                suggestedCaption: 'Sơ đồ minh họa',
+            },
+        });
+        setMediaEditors((current) => ({ ...current, [tempId]: 'svg' }));
+    };
+
+    const handleRemoveMedia = (tempId) => {
+        updateDraft(tempId, {
+            svgDiagram: null,
+            imageUrl: null,
+            visualHint: null,
+        });
+        setMediaEditors((current) => ({ ...current, [tempId]: null }));
+    };
     const updateDraftOption = (tempId, optionIndex, optionText) => {
         setDrafts((current) => current.map((draft) => {
             if (draft.tempId !== tempId) return draft;
@@ -346,13 +482,17 @@ export default function AiQuestionModalV2({
                 toast.error('AI chưa trả về câu hỏi hợp lệ. Vui lòng thử lại với nội dung cụ thể hơn.');
                 return;
             }
-            setDrafts(generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty === 'mixed' ? 'medium' : form.difficulty)));
-            setProviderInfo({
+            const newDrafts = generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty === 'mixed' ? 'medium' : form.difficulty));
+            setDrafts(newDrafts);
+            const newProvider = {
                 provider: result.provider || result.meta?.provider,
                 detectedLanguage: result.detectedLanguage,
                 warning: result.warning,
                 creditUsage: result.creditUsage,
-            });
+            };
+            setProviderInfo(newProvider);
+            setRestoredFromCache(false);
+            saveAiDraftsToStorage(newDrafts, form, newProvider);
             if (result.subscription) {
                 onSubscriptionChange?.((current) => mergeSubscription(current, result.subscription));
                 window.dispatchEvent(new Event('teacher-subscription-updated'));
@@ -397,20 +537,36 @@ export default function AiQuestionModalV2({
             const result = await api.bulkCreateQuestions({
                 categoryId: Number(form.category_id),
                 topic: form.topic.trim(),
-                questions: selectedDrafts.map((draft) => ({
-                    questionType: draft.questionType || 'single_choice',
-                    question_type: draft.questionType || 'single_choice',
-                    questionText: draft.questionText.trim(),
-                    difficulty: draft.difficulty,
-                    explanation: draft.explanation ? draft.explanation.trim() : '',
-                    citation: draft.citation ? draft.citation.trim() : null,
-                    options: draft.options.map((option) => ({
-                        optionText: option.optionText.trim(),
-                        isCorrect: !!option.isCorrect,
-                    })),
-                })),
+                questions: selectedDrafts.map((draft) => {
+                    let questionText = draft.questionText.trim();
+                    if (draft.svgDiagram && !questionText.includes('<svg') && !questionText.includes('```svg')) {
+                        questionText = `${questionText}\n\n${draft.svgDiagram}`;
+                    } else if (draft.imageUrl && !questionText.includes(draft.imageUrl)) {
+                        const caption = draft.visualHint?.suggestedCaption || 'Hình minh họa';
+                        questionText = `${questionText}\n\n![${caption}](${draft.imageUrl})`;
+                    }
+
+                    return {
+                        questionType: draft.questionType || 'single_choice',
+                        question_type: draft.questionType || 'single_choice',
+                        questionText,
+                        difficulty: draft.difficulty,
+                        explanation: draft.explanation ? draft.explanation.trim() : '',
+                        citation: draft.citation ? draft.citation.trim() : null,
+                        visualHint: draft.visualHint || null,
+                        svgDiagram: draft.svgDiagram || null,
+                        imageUrl: draft.imageUrl || null,
+                        options: draft.options.map((option) => ({
+                            optionText: option.optionText.trim(),
+                            isCorrect: !!option.isCorrect,
+                        })),
+                    };
+                }),
             });
             toast.success(result.message || `Đã lưu ${selectedDrafts.length} câu hỏi vào ngân hàng.`);
+            clearSavedAiDrafts();
+            setDrafts([]);
+            setRestoredFromCache(false);
             onSaved();
         } catch (error) {
             toast.error(error.message);
@@ -421,7 +577,7 @@ export default function AiQuestionModalV2({
 
 
     return (
-        <div className="qform-overlay" onClick={(event) => event.target === event.currentTarget && onClose()}>
+        <div className="qform-overlay" onClick={handleOverlayClick}>
             <div className="qform-modal aiq-modal aiq-modal--v3" role="dialog" aria-modal="true" aria-labelledby="aiq-modal-title">
                 <div className="qform-modal__head aiq-head aiq-head--v3">
                     <div className="aiq-head__copy">
@@ -443,7 +599,7 @@ export default function AiQuestionModalV2({
                             <li className={!reviewStep ? 'is-active' : 'is-complete'}><span>{reviewStep ? <Check size={12} /> : '1'}</span>Nguồn</li>
                             <li className={reviewStep ? 'is-active' : ''}><span>2</span>Kiểm tra</li>
                         </ol>
-                        <button type="button" className="aiq-close" onClick={onClose} aria-label="Đóng">
+                        <button type="button" className="aiq-close" onClick={handleCloseButton} aria-label="Đóng">
                             <X size={19} />
                         </button>
                     </div>
@@ -713,6 +869,31 @@ export default function AiQuestionModalV2({
                             <div className="aiq-warning">{providerInfo.warning} Vui lòng kiểm tra lại nội dung trước khi lưu.</div>
                         )}
 
+                        {restoredFromCache && (
+                            <div className="aiq-restored-banner" role="status">
+                                <div className="aiq-restored-banner__content">
+                                    <Sparkles size={15} className="aiq-restored-banner__icon" />
+                                    <span>
+                                        <strong>Đã tự động khôi phục {drafts.length} câu hỏi AI</strong> từ phiên trước (giúp bảo toàn credits của bạn).
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="aiq-restored-banner__discard-btn"
+                                    onClick={() => {
+                                        clearSavedAiDrafts();
+                                        setDrafts([]);
+                                        setProviderInfo(null);
+                                        setRestoredFromCache(false);
+                                    }}
+                                    title="Hủy các câu hỏi nháp này để quay lại tạo mới"
+                                >
+                                    <Trash2 size={13} />
+                                    <span>Hủy bản nháp</span>
+                                </button>
+                            </div>
+                        )}
+
                         <div className="aiq-draft-list aiq-draft-list--editable">
                             {drafts.map((draft, index) => (
                                 <article className={`aiq-draft-card aiq-draft-card--edit ${!draft.selected ? 'is-muted' : ''}`} key={draft.tempId}>
@@ -800,15 +981,197 @@ export default function AiQuestionModalV2({
                                         rows="2"
                                     />
 
-                                    {hasMath(draft.questionText) && (
+                                    {hasRichContent(draft.questionText) && (
                                         <div className="aiq-math-preview">
                                             <span className="aiq-math-preview__label">
                                                 <Sigma size={13} />
-                                                <span>Xem trước công thức:</span>
+                                                <span>Xem trước công thức & nội dung:</span>
                                             </span>
                                             <div className="aiq-math-preview__body">
                                                 <MathRenderer content={draft.questionText} />
                                             </div>
+                                        </div>
+                                    )}
+
+                                    {/* Khối Minh họa & Sơ đồ SVG (Pha 4) */}
+                                    {(draft.visualHint?.hasImage || draft.svgDiagram || draft.imageUrl) ? (
+                                        <div className="aiq-visual-box">
+                                            <div className="aiq-visual-box__head">
+                                                <div className="aiq-visual-box__title">
+                                                    <ImageIcon size={14} className="aiq-visual-icon" />
+                                                    <strong>Minh họa & Sơ đồ</strong>
+                                                    {draft.svgDiagram ? (
+                                                        <span className="aiq-visual-badge aiq-visual-badge--svg">Vector SVG</span>
+                                                    ) : draft.imageUrl ? (
+                                                        <span className="aiq-visual-badge aiq-visual-badge--img">Hình ảnh</span>
+                                                    ) : (
+                                                        <span className="aiq-visual-badge aiq-visual-badge--hint">Gợi ý AI</span>
+                                                    )}
+                                                </div>
+                                                <div className="aiq-visual-box__actions">
+                                                    <button
+                                                        type="button"
+                                                        className={`aiq-visual-btn ${mediaEditors[draft.tempId] === 'svg' ? 'is-active' : ''}`}
+                                                        onClick={() => toggleMediaEditor(draft.tempId, 'svg')}
+                                                        title="Chỉnh sửa mã SVG"
+                                                    >
+                                                        <Code size={13} />
+                                                        <span>{draft.svgDiagram ? 'Sửa mã SVG' : 'Thêm sơ đồ SVG'}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={`aiq-visual-btn ${mediaEditors[draft.tempId] === 'image' ? 'is-active' : ''}`}
+                                                        onClick={() => toggleMediaEditor(draft.tempId, 'image')}
+                                                        title="Đổi URL hoặc chú thích ảnh"
+                                                    >
+                                                        <LinkIcon size={13} />
+                                                        <span>{draft.imageUrl ? 'Sửa ảnh / URL' : 'Dán URL ảnh'}</span>
+                                                    </button>
+                                                    <label className="aiq-visual-btn aiq-visual-btn--upload" title="Tải ảnh minh họa từ máy tính (tối đa 2MB)">
+                                                        <Upload size={13} />
+                                                        <span>Tải ảnh lên</span>
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*"
+                                                            className="sr-only"
+                                                            onChange={(e) => {
+                                                                const file = e.target.files?.[0];
+                                                                if (file) handleUploadImage(draft.tempId, file);
+                                                                e.target.value = '';
+                                                            }}
+                                                        />
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        className="aiq-visual-btn aiq-visual-btn--danger"
+                                                        onClick={() => handleRemoveMedia(draft.tempId)}
+                                                        title="Xóa minh họa này"
+                                                    >
+                                                        <Trash2 size={13} />
+                                                        <span>Xóa</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            {draft.visualHint?.description && (
+                                                <p className="aiq-visual-desc">
+                                                    <strong>Gợi ý hình ảnh:</strong> {draft.visualHint.description}
+                                                </p>
+                                            )}
+
+                                            {/* Live Preview của Sơ đồ SVG hoặc Ảnh */}
+                                            {draft.svgDiagram ? (
+                                                <div className="aiq-visual-preview">
+                                                    <SvgRenderer svg={draft.svgDiagram} caption={draft.visualHint?.suggestedCaption} />
+                                                </div>
+                                            ) : draft.imageUrl ? (
+                                                <div className="aiq-visual-preview">
+                                                    <figure className="aiq-img-figure">
+                                                        <img src={draft.imageUrl} alt={draft.visualHint?.suggestedCaption || 'Hình minh họa'} />
+                                                        {draft.visualHint?.suggestedCaption && (
+                                                            <figcaption>{draft.visualHint.suggestedCaption}</figcaption>
+                                                        )}
+                                                    </figure>
+                                                </div>
+                                            ) : null}
+
+                                            {/* Trình soạn thảo mã SVG trực tiếp */}
+                                            {mediaEditors[draft.tempId] === 'svg' && (
+                                                <div className="aiq-media-editor aiq-media-editor--svg">
+                                                    <div className="aiq-media-editor__head">
+                                                        <label htmlFor={`svg-code-${draft.tempId}`}>
+                                                            <Code size={13} />
+                                                            <span>Mã nguồn Vector SVG (chuẩn XML với viewBox):</span>
+                                                        </label>
+                                                        <button
+                                                            type="button"
+                                                            className="aiq-btn-xs"
+                                                            onClick={() => handleAddDefaultSvg(draft.tempId)}
+                                                            title="Tải mẫu SVG cơ bản"
+                                                        >
+                                                            Khôi phục mẫu SVG
+                                                        </button>
+                                                    </div>
+                                                    <textarea
+                                                        id={`svg-code-${draft.tempId}`}
+                                                        className="aiq-svg-code-input"
+                                                        value={draft.svgDiagram || ''}
+                                                        onChange={(e) => updateDraft(draft.tempId, { svgDiagram: e.target.value })}
+                                                        placeholder="<svg viewBox=&quot;0 0 400 200&quot; xmlns=&quot;http://www.w3.org/2000/svg&quot;>&#10;  <!-- Vẽ hình tại đây -->&#10;</svg>"
+                                                        rows="6"
+                                                        spellCheck="false"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        className="aiq-caption-input"
+                                                        value={draft.visualHint?.suggestedCaption || ''}
+                                                        onChange={(e) => updateDraft(draft.tempId, {
+                                                            visualHint: {
+                                                                ...(draft.visualHint || { hasImage: true, description: '' }),
+                                                                suggestedCaption: e.target.value,
+                                                            },
+                                                        })}
+                                                        placeholder="Chú thích dưới sơ đồ (tùy chọn)..."
+                                                    />
+                                                </div>
+                                            )}
+
+                                            {/* Trình nhập link ảnh và chú thích */}
+                                            {mediaEditors[draft.tempId] === 'image' && (
+                                                <div className="aiq-media-editor aiq-media-editor--image">
+                                                    <label htmlFor={`img-url-${draft.tempId}`}>Đường dẫn hình ảnh (URL):</label>
+                                                    <input
+                                                        id={`img-url-${draft.tempId}`}
+                                                        type="url"
+                                                        className="aiq-url-input"
+                                                        value={draft.imageUrl || ''}
+                                                        onChange={(e) => updateDraft(draft.tempId, {
+                                                            imageUrl: e.target.value,
+                                                            visualHint: {
+                                                                ...(draft.visualHint || { hasImage: true, description: '' }),
+                                                                hasImage: true,
+                                                            },
+                                                        })}
+                                                        placeholder="https://example.com/hinh-anh.png hoặc https://..."
+                                                     />
+                                                    <input
+                                                        type="text"
+                                                        className="aiq-caption-input"
+                                                        value={draft.visualHint?.suggestedCaption || ''}
+                                                        onChange={(e) => updateDraft(draft.tempId, {
+                                                            visualHint: {
+                                                                ...(draft.visualHint || { hasImage: true, description: '' }),
+                                                                suggestedCaption: e.target.value,
+                                                            },
+                                                        })}
+                                                        placeholder="Chú thích ảnh (tùy chọn)..."
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <div className="aiq-visual-toolbar">
+                                            <button
+                                                type="button"
+                                                className="aiq-add-visual-btn"
+                                                onClick={() => handleAddDefaultSvg(draft.tempId)}
+                                            >
+                                                <PlusCircle size={13} />
+                                                <span>Thêm sơ đồ SVG</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="aiq-add-visual-btn"
+                                                onClick={() => {
+                                                    updateDraft(draft.tempId, {
+                                                        visualHint: { hasImage: true, description: 'Hình ảnh đính kèm', suggestedCaption: '' },
+                                                    });
+                                                    toggleMediaEditor(draft.tempId, 'image');
+                                                }}
+                                            >
+                                                <ImageIcon size={13} />
+                                                <span>Đính kèm hình ảnh</span>
+                                            </button>
                                         </div>
                                     )}
 
@@ -1024,7 +1387,17 @@ export default function AiQuestionModalV2({
                     </div>
                 ) : (
                     <div className="qform-actions aiq-footer aiq-footer--review">
-                        <button type="button" className="qform-btn qform-btn--cancel" onClick={() => { setOptionPreview(null); setDrafts([]); setProviderInfo(null); }}>
+                        <button
+                            type="button"
+                            className="qform-btn qform-btn--cancel"
+                            onClick={() => {
+                                setOptionPreview(null);
+                                clearSavedAiDrafts();
+                                setDrafts([]);
+                                setProviderInfo(null);
+                                setRestoredFromCache(false);
+                            }}
+                        >
                             <ChevronLeft size={16} /> Quay lại nguồn
                         </button>
                         <button type="button" className="qform-btn qform-btn--save" onClick={handleSaveDrafts} disabled={saving || selectedCount === 0}>
@@ -1034,6 +1407,66 @@ export default function AiQuestionModalV2({
                     </div>
                 )}
             </div>
+
+            {/* Hộp thoại xác nhận khi người dùng cố ý/vô tình bấm đóng khi đang có câu hỏi chưa lưu */}
+            {showCloseConfirm && (
+                <div
+                    className="aiq-confirm-overlay"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="aiq-confirm-title"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className="aiq-confirm-card">
+                        <div className="aiq-confirm-card__icon">
+                            <AlertTriangle size={26} />
+                        </div>
+                        <h3 id="aiq-confirm-title" className="aiq-confirm-card__title">
+                            Bạn có {drafts.length} câu hỏi AI chưa lưu!
+                        </h3>
+                        <p className="aiq-confirm-card__desc">
+                            Các câu hỏi này đã sử dụng AI credits. Bạn có muốn lưu bản nháp để quay lại xem và lưu vào ngân hàng sau không?
+                        </p>
+                        <div className="aiq-confirm-card__actions">
+                            <button
+                                type="button"
+                                className="aiq-confirm-btn aiq-confirm-btn--primary"
+                                onClick={() => {
+                                    saveAiDraftsToStorage(drafts, form, providerInfo);
+                                    toast.info(`Đã lưu tạm ${drafts.length} câu hỏi nháp. Bạn có thể mở lại AI bất cứ lúc nào để tiếp tục.`);
+                                    setShowCloseConfirm(false);
+                                    onClose();
+                                }}
+                            >
+                                <Check size={15} />
+                                <span>Lưu bản nháp & Đóng</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="aiq-confirm-btn aiq-confirm-btn--secondary"
+                                onClick={() => setShowCloseConfirm(false)}
+                            >
+                                <span>Tiếp tục chỉnh sửa</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="aiq-confirm-btn aiq-confirm-btn--danger"
+                                onClick={() => {
+                                    clearSavedAiDrafts();
+                                    setDrafts([]);
+                                    setProviderInfo(null);
+                                    setRestoredFromCache(false);
+                                    setShowCloseConfirm(false);
+                                    onClose();
+                                }}
+                            >
+                                <Trash2 size={14} />
+                                <span>Hủy bỏ (Không lưu)</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {optionPreview && createPortal(
                 <div

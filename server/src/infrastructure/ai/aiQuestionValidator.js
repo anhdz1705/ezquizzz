@@ -314,6 +314,53 @@ function sanitizeAcademicExplanation(text = '') {
 
 const VALID_QUESTION_TYPES = new Set(['single_choice', 'multiple_choice', 'true_false', 'fill_blank']);
 
+/**
+ * Làm sạch và chuẩn hóa mã vector SVG nhằm đảm bảo an toàn tuyệt đối (chống XSS, script injection).
+ * @param {string} rawSvg - Chuỗi mã SVG thô.
+ * @returns {string|null} Chuỗi SVG an toàn hoặc null nếu không hợp lệ.
+ */
+function sanitizeSvgCode(rawSvg = '') {
+    if (!rawSvg || typeof rawSvg !== 'string') return null;
+    let svg = rawSvg.trim();
+
+    // Bóc tách thẻ <svg>...</svg> nếu chuỗi bị bọc trong markdown code fence
+    const codeBlockMatch = svg.match(/```(?:xml|svg)?\s*([\s\S]*?)```/i);
+    if (codeBlockMatch) {
+        svg = codeBlockMatch[1].trim();
+    }
+
+    const svgMatch = svg.match(/<svg[\s\S]*?<\/svg>/i);
+    if (!svgMatch) return null;
+    svg = svgMatch[0];
+
+    // Loại bỏ hoàn toàn các thẻ nguy hiểm có thể thực thi mã độc
+    svg = svg.replace(/<script[\s\S]*?<\/script>/gi, '');
+    svg = svg.replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '');
+    svg = svg.replace(/<\/?(?:iframe|object|embed|applet|meta|link|style)[^>]*>/gi, '');
+
+    // Loại bỏ mọi thuộc tính event handler dạng on* (onload, onclick, onerror,...)
+    svg = svg.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+
+    // Loại bỏ URI javascript: trong href hoặc xlink:href
+    svg = svg.replace(/\s+(?:href|xlink:href)\s*=\s*(?:"javascript:[^"]*"|'javascript:[^']*')/gi, '');
+
+    // Đảm bảo có thuộc tính xmlns
+    if (!svg.includes('xmlns=')) {
+        svg = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+
+    // Đảm bảo có viewBox chuẩn nếu thiếu
+    if (!svg.includes('viewBox=') && !svg.includes('viewbox=')) {
+        const widthMatch = svg.match(/\bwidth=["']?([0-9]+)["']?/i);
+        const heightMatch = svg.match(/\bheight=["']?([0-9]+)["']?/i);
+        const width = widthMatch ? widthMatch[1] : 320;
+        const height = heightMatch ? heightMatch[1] : 200;
+        svg = svg.replace(/<svg\b/i, `<svg viewBox="0 0 ${width} ${height}"`);
+    }
+
+    return svg;
+}
+
 function toDraftQuestion(question) {
     const rawQuestionText = normalizeQuestionText(question);
     const questionText = sanitizeAcademicQuestion(rawQuestionText);
@@ -324,6 +371,34 @@ function toDraftQuestion(question) {
     const rawExplanation = compactText(question.explanation || '');
     const explanation = sanitizeAcademicExplanation(rawExplanation);
     const citation = compactText(question.citation || question.sourceCitation || '');
+
+    // Trích xuất visualHint (nếu có)
+    let visualHint = null;
+    if (question.visualHint && typeof question.visualHint === 'object') {
+        const hasImage = Boolean(question.visualHint.hasImage);
+        const description = compactText(question.visualHint.description || '');
+        const suggestedCaption = compactText(question.visualHint.suggestedCaption || '');
+        if (hasImage || description || suggestedCaption) {
+            visualHint = {
+                hasImage: hasImage || Boolean(description),
+                description,
+                suggestedCaption,
+            };
+        }
+    }
+
+    // Trích xuất và làm sạch sơ đồ vector SVG (nếu có)
+    const rawSvg = typeof question.svgDiagram === 'string'
+        ? question.svgDiagram
+        : (typeof question.svg === 'string' ? question.svg : '');
+    const svgDiagram = rawSvg ? sanitizeSvgCode(rawSvg) : null;
+    if (svgDiagram && !visualHint) {
+        visualHint = {
+            hasImage: true,
+            description: 'Sơ đồ minh họa vector SVG',
+            suggestedCaption: 'Sơ đồ minh họa',
+        };
+    }
 
     // Chuẩn hóa cấu trúc options cho từng loại câu nếu cần
     if (questionType === 'true_false') {
@@ -346,6 +421,12 @@ function toDraftQuestion(question) {
         options = [{ ...correctOne, isCorrect: true }];
     }
 
+    // Trích xuất link ảnh minh họa (nếu có)
+    const rawImageUrl = typeof question.imageUrl === 'string'
+        ? question.imageUrl.trim()
+        : (typeof question.image === 'string' ? question.image.trim() : null);
+    const imageUrl = rawImageUrl || null;
+
     return {
         tempId: question.tempId || `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         questionText,
@@ -355,6 +436,9 @@ function toDraftQuestion(question) {
         difficulty,
         explanation,
         citation,
+        visualHint,
+        svgDiagram,
+        imageUrl,
         options: options.map((option) => ({
             optionText: option.optionText,
             option_text: option.optionText,
@@ -411,7 +495,7 @@ function validateGeneratedQuestions(questions, requestedCount = 10, options = {}
             errors.push('Một câu hỏi thiếu nội dung.');
             continue;
         }
-        if (question.questionText.length > 1200) {
+        if (question.questionText.length > 20000) {
             errors.push('Một câu hỏi vượt quá độ dài cho phép.');
             continue;
         }
@@ -509,5 +593,6 @@ module.exports = {
     sanitizeAcademicQuestion,
     sanitizeAcademicExplanation,
     isJunkMetadataQuestion,
+    sanitizeSvgCode,
     VALID_QUESTION_TYPES,
 };

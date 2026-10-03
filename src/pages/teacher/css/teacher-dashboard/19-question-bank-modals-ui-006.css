@@ -1341,3 +1341,427 @@
     line-height: 1.6;
     overflow-x: auto;
 }
+
+/* Pha 4: Visual Hint & Sơ đồ Vector SVG UI */
+.aiq-visual-box {
+    margin-top: 10px;
+    padding: 12px 14px;
+    background: #fdfefe;
+    border: 1px solid #e0e7ff;
+    border-left: 3px solid #6366f1;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.aiq-visual-box__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.aiq-visual-box__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #4338ca;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.aiq-visual-icon {
+    color: #6366f1;
+}
+
+.aiq-visual-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.aiq-visual-badge--svg {
+    background: #eef2ff;
+    color: #4f46e5;
+    border: 1px solid #c7d2fe;
+}
+
+.aiq-visual-badge--img {
+    background: #f0fdf4;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+}
+
+.aiq-visual-badge--hint {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.aiq-visual-box__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.aiq-visual-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.aiq-visual-btn:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #1e293b;
+}
+
+.aiq-visual-btn.is-active {
+    background: #eef2ff;
+    border-color: #818cf8;
+    color: #4338ca;
+}
+
+.aiq-visual-btn--upload {
+    position: relative;
+    cursor: pointer;
+}
+
+.aiq-visual-btn--danger {
+    color: #dc2626;
+    border-color: #fecaca;
+}
+
+.aiq-visual-btn--danger:hover {
+    background: #fef2f2;
+    border-color: #f87171;
+    color: #b91c1c;
+}
+
+.aiq-visual-desc {
+    margin: 4px 0 8px;
+    color: #475569;
+    font-size: 11.5px;
+    line-height: 1.5;
+    background: #f8fafc;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border-left: 2px solid #cbd5e1;
+}
+
+.aiq-visual-desc strong {
+    color: #334155;
+}
+
+.aiq-visual-preview {
+    margin: 8px 0;
+    display: flex;
+    justify-content: center;
+    overflow-x: auto;
+}
+
+.aiq-img-figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0;
+}
+
+.aiq-img-figure img {
+    max-height: 220px;
+    max-width: 100%;
+    object-fit: contain;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.aiq-img-figure figcaption {
+    margin-top: 5px;
+    color: #64748b;
+    font-size: 11px;
+    font-style: italic;
+}
+
+.aiq-media-editor {
+    margin-top: 10px;
+    padding: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.aiq-media-editor__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.aiq-media-editor__head label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.aiq-btn-xs {
+    padding: 2px 7px;
+    font-size: 10.5px;
+    color: #4f46e5;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.aiq-btn-xs:hover {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+.aiq-svg-code-input {
+    width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #0f172a;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px;
+    resize: vertical;
+}
+
+.aiq-svg-code-input:focus,
+.aiq-url-input:focus,
+.aiq-caption-input:focus {
+    border-color: #6366f1;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+}
+
+.aiq-url-input,
+.aiq-caption-input {
+    width: 100%;
+    font-size: 12px;
+    color: #1e293b;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+
+.aiq-visual-toolbar {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.aiq-add-visual-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: transparent;
+    border: 1px dashed #cbd5e1;
+    border-radius: 6px;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.aiq-add-visual-btn:hover {
+    border-color: #6366f1;
+    color: #4f46e5;
+    background: #f5f3ff;
+}
+
+/* AI Drafts Persistence & Accidental Close Protection */
+.aiq-restored-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 14px;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    border-left: 4px solid #6366f1;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    font-size: 12.5px;
+    color: #3730a3;
+    animation: aiqFadeIn 0.2s ease-out;
+}
+
+.aiq-restored-banner__content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.aiq-restored-banner__icon {
+    color: #4f46e5;
+    flex-shrink: 0;
+}
+
+.aiq-restored-banner__discard-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #dc2626;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.aiq-restored-banner__discard-btn:hover {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
+.aiq-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.65);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(3px);
+    animation: aiqFadeIn 0.15s ease-out;
+    padding: 16px;
+}
+
+.aiq-confirm-card {
+    background: #ffffff;
+    border-radius: 14px;
+    max-width: 440px;
+    width: 100%;
+    padding: 24px 22px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    text-align: center;
+    border: 1px solid #e2e8f0;
+    animation: aiqScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aiq-confirm-card__icon {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: #fef3c7;
+    color: #d97706;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 14px;
+}
+
+.aiq-confirm-card__title {
+    font-size: 17px;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 0 0 8px;
+    letter-spacing: -0.01em;
+}
+
+.aiq-confirm-card__desc {
+    font-size: 13px;
+    color: #64748b;
+    line-height: 1.55;
+    margin: 0 0 20px;
+}
+
+.aiq-confirm-card__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.aiq-confirm-btn {
+    height: 38px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    border: none;
+    transition: all 0.15s ease;
+}
+
+.aiq-confirm-btn--primary {
+    background: #4f46e5;
+    color: #ffffff;
+}
+
+.aiq-confirm-btn--primary:hover {
+    background: #4338ca;
+}
+
+.aiq-confirm-btn--secondary {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+}
+
+.aiq-confirm-btn--secondary:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.aiq-confirm-btn--danger {
+    background: transparent;
+    color: #dc2626;
+}
+
+.aiq-confirm-btn--danger:hover {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+@keyframes aiqFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes aiqScaleIn {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+

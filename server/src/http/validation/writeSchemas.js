@@ -18,19 +18,28 @@ const generatedOption = Joi.object({
     isCorrect: Joi.boolean().required(),
 }).unknown(false);
 
+const visualHint = Joi.object({
+    hasImage: Joi.boolean().optional(),
+    description: Joi.string().trim().max(1000).allow('', null).optional(),
+    suggestedCaption: Joi.string().trim().max(500).allow('', null).optional(),
+}).unknown(true);
+
 const generatedQuestion = Joi.object({
-    questionText: Joi.string().trim().min(1).max(5000).required(),
+    questionText: Joi.string().trim().min(1).max(20000).required(),
     topic: shortText.allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
     questionType: Joi.string().valid('single_choice', 'multiple_choice', 'true_false', 'fill_blank').default('single_choice'),
     question_type: Joi.string().valid('single_choice', 'multiple_choice', 'true_false', 'fill_blank').optional(),
     explanation: Joi.string().trim().max(10000).allow('', null),
     citation: Joi.string().trim().max(1000).allow('', null),
+    visualHint: visualHint.allow(null).optional(),
+    svgDiagram: Joi.string().trim().max(50000).allow('', null).optional(),
+    imageUrl: Joi.string().trim().max(500000).allow('', null).optional(),
     options: Joi.array().items(generatedOption).min(1).max(10).required(),
 }).unknown(false);
 
 const question = Joi.object({
-    content: Joi.string().trim().min(1).max(5000).required(),
+    content: Joi.string().trim().min(1).max(20000).required(),
     category_id: id.required(),
     topic: shortText.allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),

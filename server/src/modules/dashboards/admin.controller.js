@@ -72,8 +72,8 @@ exports.getDashboard = async (req, res, next) => {
                 SELECT DATE_FORMAT(started_at, '%Y-%m-%d') AS date, COUNT(*) AS total
                 FROM quiz_attempts
                 WHERE started_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-                GROUP BY DATE(started_at)
-                ORDER BY DATE(started_at) ASC
+                GROUP BY DATE_FORMAT(started_at, '%Y-%m-%d')
+                ORDER BY DATE_FORMAT(started_at, '%Y-%m-%d') ASC
             `),
             db.query(`
                 SELECT action, targetType, targetId, title, subtitle, createdAt

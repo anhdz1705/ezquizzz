@@ -57,6 +57,7 @@ const MIGRATIONS = [
     { name: 'migrate_data_lifecycle_integrity.sql', inSchemaSnapshot: false },
     { name: 'migrate_ops_maintenance_indexes.sql', inSchemaSnapshot: false },
     { name: 'migrate_feat_platform_capabilities.sql', inSchemaSnapshot: false },
+    { name: 'migrate_clo_outcomes.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

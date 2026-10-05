@@ -1,0 +1,301 @@
+const db = require('../../infrastructure/database/pool');
+
+function normalizeTerm(term) {
+    const text = String(term || '').trim();
+    return text || null;
+}
+
+async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
+    const [rows] = await connection.query(
+        'SELECT * FROM courses WHERE id = ? AND created_by = ? LIMIT 1',
+        [courseId, teacherId]
+    );
+    if (!rows.length) {
+        const error = new Error('Học phần không tồn tại hoặc bạn không có quyền truy cập.');
+        error.statusCode = 404;
+        error.code = 'COURSE_NOT_FOUND';
+        throw error;
+    }
+    return rows[0];
+}
+
+async function listTeacherCourses(teacherId) {
+    const [rows] = await db.query(
+        `SELECT c.*,
+                (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id AND is_active = TRUE) AS active_clo_count,
+                (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS component_count,
+                (SELECT COUNT(*) FROM quizzes WHERE course_id = c.id) AS quiz_count,
+                (SELECT COUNT(*) FROM questions WHERE course_id = c.id AND status = 'active') AS question_count
+         FROM courses c
+         WHERE c.created_by = ?
+         ORDER BY c.status ASC, c.created_at DESC`,
+        [teacherId]
+    );
+
+    return rows.map((row) => ({
+        ...row,
+        credits: Number(row.credits || 3),
+        student_threshold: Number(row.student_threshold || 50),
+        class_target: Number(row.class_target || 70),
+        show_clo_to_students: Boolean(row.show_clo_to_students),
+        active_clo_count: Number(row.active_clo_count || 0),
+        component_count: Number(row.component_count || 0),
+        quiz_count: Number(row.quiz_count || 0),
+        question_count: Number(row.question_count || 0),
+    }));
+}
+
+async function getCourseById(teacherId, courseId) {
+    const course = await ensureTeacherOwnsCourse(teacherId, courseId);
+    const [clos] = await db.query(
+        `SELECT id, course_id, code, description, domain, bloom_level, level_text,
+                is_core, threshold, target, sort_order, is_active, created_at, updated_at
+         FROM course_clos
+         WHERE course_id = ?
+         ORDER BY sort_order ASC, code ASC`,
+        [courseId]
+    );
+
+    const [components] = await db.query(
+        `SELECT id, course_id, group_type, name, weight, sort_order, created_at, updated_at
+         FROM assessment_components
+         WHERE course_id = ?
+         ORDER BY sort_order ASC, id ASC`,
+        [courseId]
+    );
+
+    const componentIds = components.map((cmp) => cmp.id);
+    let allocations = [];
+    if (componentIds.length > 0) {
+        const [allocRows] = await db.query(
+            `SELECT a.component_id, a.clo_id, a.percent,
+                    c.code AS clo_code, c.description AS clo_description
+             FROM component_clo_allocations a
+             JOIN course_clos c ON c.id = a.clo_id
+             WHERE a.component_id IN (?)
+             ORDER BY c.sort_order ASC`,
+            [componentIds]
+        );
+        allocations = allocRows;
+    }
+
+    const allocationsByComponent = new Map();
+    for (const alloc of allocations) {
+        const cmpId = Number(alloc.component_id);
+        if (!allocationsByComponent.has(cmpId)) {
+            allocationsByComponent.set(cmpId, []);
+        }
+        allocationsByComponent.get(cmpId).push({
+            clo_id: Number(alloc.clo_id),
+            clo_code: alloc.clo_code,
+            clo_description: alloc.clo_description,
+            percent: Number(alloc.percent),
+        });
+    }
+
+    return {
+        ...course,
+        credits: Number(course.credits || 3),
+        student_threshold: Number(course.student_threshold || 50),
+        class_target: Number(course.class_target || 70),
+        show_clo_to_students: Boolean(course.show_clo_to_students),
+        clos: clos.map((clo) => ({
+            ...clo,
+            is_core: Boolean(clo.is_core),
+            is_active: Boolean(clo.is_active),
+            threshold: clo.threshold !== null ? Number(clo.threshold) : null,
+            target: clo.target !== null ? Number(clo.target) : null,
+            sort_order: Number(clo.sort_order || 0),
+        })),
+        components: components.map((cmp) => ({
+            ...cmp,
+            weight: Number(cmp.weight),
+            sort_order: Number(cmp.sort_order || 0),
+            allocations: allocationsByComponent.get(Number(cmp.id)) || [],
+        })),
+    };
+}
+
+async function createCourse(teacherId, data) {
+    const code = String(data.code || '').trim().toUpperCase();
+    const name = String(data.name || '').trim();
+    if (!code) {
+        const error = new Error('Mã học phần là bắt buộc.');
+        error.statusCode = 400;
+        throw error;
+    }
+    if (!name) {
+        const error = new Error('Tên học phần là bắt buộc.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const academicTerm = normalizeTerm(data.academic_term);
+    const credits = Math.max(1, Math.min(20, Number(data.credits || 3)));
+    const studentThreshold = data.student_threshold != null ? Math.max(0, Math.min(100, Number(data.student_threshold))) : 50;
+    const classTarget = data.class_target != null ? Math.max(0, Math.min(100, Number(data.class_target))) : 70;
+    const aggregationMethod = ['effective_weight', 'equal_components'].includes(data.aggregation_method) ? data.aggregation_method : 'effective_weight';
+    const attemptPolicy = ['latest', 'best'].includes(data.attempt_policy) ? data.attempt_policy : 'latest';
+    const showCloToStudents = Boolean(data.show_clo_to_students);
+
+    // Check duplicate code in same term for teacher
+    const [existing] = await db.query(
+        'SELECT id FROM courses WHERE created_by = ? AND code = ? AND (academic_term = ? OR (academic_term IS NULL AND ? IS NULL)) LIMIT 1',
+        [teacherId, code, academicTerm, academicTerm]
+    );
+    if (existing.length) {
+        const error = new Error(`Mã học phần "${code}" đã tồn tại trong kỳ học này.`);
+        error.statusCode = 409;
+        error.code = 'COURSE_CODE_DUPLICATE';
+        throw error;
+    }
+
+    const [result] = await db.query(
+        `INSERT INTO courses (
+            code, name, name_en, credits, academic_term, description,
+            student_threshold, class_target, aggregation_method, attempt_policy,
+            show_clo_to_students, status, created_by
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
+        [
+            code,
+            name,
+            String(data.name_en || '').trim() || null,
+            credits,
+            academicTerm,
+            String(data.description || '').trim() || null,
+            studentThreshold,
+            classTarget,
+            aggregationMethod,
+            attemptPolicy,
+            showCloToStudents,
+            teacherId,
+        ]
+    );
+
+    return getCourseById(teacherId, result.insertId);
+}
+
+async function updateCourse(teacherId, courseId, data) {
+    await ensureTeacherOwnsCourse(teacherId, courseId);
+
+    const updates = [];
+    const values = [];
+
+    if (data.code !== undefined) {
+        const code = String(data.code || '').trim().toUpperCase();
+        if (!code) {
+            const error = new Error('Mã học phần không được để trống.');
+            error.statusCode = 400;
+            throw error;
+        }
+        updates.push('code = ?');
+        values.push(code);
+    }
+
+    if (data.name !== undefined) {
+        const name = String(data.name || '').trim();
+        if (!name) {
+            const error = new Error('Tên học phần không được để trống.');
+            error.statusCode = 400;
+            throw error;
+        }
+        updates.push('name = ?');
+        values.push(name);
+    }
+
+    if (data.name_en !== undefined) {
+        updates.push('name_en = ?');
+        values.push(String(data.name_en || '').trim() || null);
+    }
+
+    if (data.credits !== undefined) {
+        const credits = Math.max(1, Math.min(20, Number(data.credits || 3)));
+        updates.push('credits = ?');
+        values.push(credits);
+    }
+
+    if (data.academic_term !== undefined) {
+        updates.push('academic_term = ?');
+        values.push(normalizeTerm(data.academic_term));
+    }
+
+    if (data.description !== undefined) {
+        updates.push('description = ?');
+        values.push(String(data.description || '').trim() || null);
+    }
+
+    if (data.student_threshold !== undefined) {
+        updates.push('student_threshold = ?');
+        values.push(Math.max(0, Math.min(100, Number(data.student_threshold))));
+    }
+
+    if (data.class_target !== undefined) {
+        updates.push('class_target = ?');
+        values.push(Math.max(0, Math.min(100, Number(data.class_target))));
+    }
+
+    if (data.aggregation_method !== undefined && ['effective_weight', 'equal_components'].includes(data.aggregation_method)) {
+        updates.push('aggregation_method = ?');
+        values.push(data.aggregation_method);
+    }
+
+    if (data.attempt_policy !== undefined && ['latest', 'best'].includes(data.attempt_policy)) {
+        updates.push('attempt_policy = ?');
+        values.push(data.attempt_policy);
+    }
+
+    if (data.show_clo_to_students !== undefined) {
+        updates.push('show_clo_to_students = ?');
+        values.push(Boolean(data.show_clo_to_students));
+    }
+
+    if (data.status !== undefined && ['active', 'archived'].includes(data.status)) {
+        updates.push('status = ?');
+        values.push(data.status);
+    }
+
+    if (!updates.length) {
+        return getCourseById(teacherId, courseId);
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+    values.push(courseId, teacherId);
+
+    await db.query(
+        `UPDATE courses SET ${updates.join(', ')} WHERE id = ? AND created_by = ?`,
+        values
+    );
+
+    return getCourseById(teacherId, courseId);
+}
+
+async function deleteCourse(teacherId, courseId) {
+    await ensureTeacherOwnsCourse(teacherId, courseId);
+
+    // Check if there are quiz attempts or published quizzes
+    const [quizRows] = await db.query(
+        `SELECT COUNT(*) AS total FROM quizzes WHERE course_id = ?`,
+        [courseId]
+    );
+    if (Number(quizRows[0]?.total || 0) > 0) {
+        // Soft delete / archive if quizzes exist to protect integrity
+        await db.query(
+            `UPDATE courses SET status = 'archived', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND created_by = ?`,
+            [courseId, teacherId]
+        );
+        return { archived: true, message: 'Học phần đã có đề thi, đã chuyển sang trạng thái lưu trữ (archived).' };
+    }
+
+    // Otherwise cascade delete
+    await db.query('DELETE FROM courses WHERE id = ? AND created_by = ?', [courseId, teacherId]);
+    return { deleted: true, message: 'Đã xóa học phần thành công.' };
+}
+
+module.exports = {
+    ensureTeacherOwnsCourse,
+    listTeacherCourses,
+    getCourseById,
+    createCourse,
+    updateCourse,
+    deleteCourse,
+};

@@ -10,6 +10,7 @@ const billingController = require('../../modules/subscriptions/billing.controlle
 const usersTeacherController = require('../../modules/users/teacher.controller');
 const dashboardsTeacherController = require('../../modules/dashboards/teacher.controller');
 const reportsTeacherController = require('../../modules/reports/teacher.controller');
+const teacherOutcomesController = require('../../modules/outcomes/teacher.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 const { aiGenerationLimiter, paymentPollLimiter } = require('../middleware/rateLimiters');
 const { validate } = require('../middleware/validate');
@@ -71,5 +72,25 @@ router.get('/reports/:quizId/monitor/stream', reportsTeacherController.streamExa
 router.get('/profile', usersTeacherController.getProfile);
 router.post('/profile/avatar', validate(schemas.empty, { skipContentTypes: ['multipart/form-data'] }), usersTeacherController.uploadAvatar);
 router.patch('/profile', validate(schemas.teacherProfile), usersTeacherController.updateProfile);
+
+// Courses & Learning Outcomes (CLO)
+router.get('/courses', teacherOutcomesController.getCourses);
+router.post('/courses', validate(schemas.createCourse), teacherOutcomesController.createCourse);
+router.get('/courses/:id', teacherOutcomesController.getCourse);
+router.patch('/courses/:id', validate(schemas.updateCourse), teacherOutcomesController.updateCourse);
+router.delete('/courses/:id', validate(schemas.empty), teacherOutcomesController.deleteCourse);
+
+router.get('/courses/:courseId/clos', teacherOutcomesController.getCourseClos);
+router.post('/courses/:courseId/clos', validate(schemas.createClo), teacherOutcomesController.createClo);
+router.patch('/clos/:id', validate(schemas.updateClo), teacherOutcomesController.updateClo);
+router.delete('/clos/:id', validate(schemas.empty), teacherOutcomesController.deleteClo);
+router.put('/courses/:courseId/clos/order', validate(schemas.reorderClos), teacherOutcomesController.reorderClos);
+
+router.get('/courses/:courseId/components', teacherOutcomesController.getComponents);
+router.post('/courses/:courseId/components', validate(schemas.createAssessmentComponent), teacherOutcomesController.createComponent);
+router.patch('/components/:id', validate(schemas.updateAssessmentComponent), teacherOutcomesController.updateComponent);
+router.delete('/components/:id', validate(schemas.empty), teacherOutcomesController.deleteComponent);
+
+router.get('/courses/:courseId/alignment', teacherOutcomesController.getAlignment);
 
 module.exports = router;

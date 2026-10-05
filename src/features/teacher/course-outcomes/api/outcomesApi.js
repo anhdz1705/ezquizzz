@@ -1,0 +1,60 @@
+import { API_BASE_URL, request } from '@/shared/api/client';
+
+const API = `${API_BASE_URL}/teacher`;
+
+const req = (url, options = {}) => request(url, {
+    fallbackMessage: 'Lỗi kết nối server',
+    strictJson: true,
+    requireToken: true,
+    ...options,
+});
+
+// Courses
+export const getCourses = () => req(`${API}/courses`);
+export const getCourse = (id) => req(`${API}/courses/${id}`);
+export const createCourse = (data) => req(`${API}/courses`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+});
+export const updateCourse = (id, data) => req(`${API}/courses/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+});
+export const deleteCourse = (id) => req(`${API}/courses/${id}`, {
+    method: 'DELETE',
+});
+
+// CLOs
+export const getCourseClos = (courseId) => req(`${API}/courses/${courseId}/clos`);
+export const createClo = (courseId, data) => req(`${API}/courses/${courseId}/clos`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+});
+export const updateClo = (id, data) => req(`${API}/clos/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+});
+export const deleteClo = (id) => req(`${API}/clos/${id}`, {
+    method: 'DELETE',
+});
+export const reorderClos = (courseId, orderedIds) => req(`${API}/courses/${courseId}/clos/order`, {
+    method: 'PUT',
+    body: JSON.stringify({ orderedIds }),
+});
+
+// Assessment Components
+export const getComponents = (courseId) => req(`${API}/courses/${courseId}/components`);
+export const createComponent = (courseId, data) => req(`${API}/courses/${courseId}/components`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+});
+export const updateComponent = (id, data) => req(`${API}/components/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+});
+export const deleteComponent = (id) => req(`${API}/components/${id}`, {
+    method: 'DELETE',
+});
+
+// Alignment Matrix
+export const getCourseAlignment = (courseId) => req(`${API}/courses/${courseId}/alignment`);

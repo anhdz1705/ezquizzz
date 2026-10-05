@@ -150,6 +150,21 @@ not depend on an admin approval or verification-request status.
 | GET | `/api/teacher/profile` | Current teacher only |
 | POST | `/api/teacher/profile/avatar` | Avatar path is written only to current teacher |
 | PATCH | `/api/teacher/profile` | Current teacher only |
+| GET | `/api/teacher/courses` | Current teacher courses only |
+| POST | `/api/teacher/courses` | `teacher_id` comes from current teacher |
+| GET | `/api/teacher/courses/:id` | Course ID and `teacher_id` must match |
+| PATCH | `/api/teacher/courses/:id` | Course ID and `teacher_id` must match |
+| DELETE | `/api/teacher/courses/:id` | Course ID and `teacher_id` must match; prevents deletion if referenced |
+| GET | `/api/teacher/courses/:courseId/clos` | Course ID and `teacher_id` must match |
+| POST | `/api/teacher/courses/:courseId/clos` | Course ID and `teacher_id` must match |
+| PATCH | `/api/teacher/clos/:id` | Course ownership verified through CLO record |
+| DELETE | `/api/teacher/clos/:id` | Course ownership verified; soft-deactivates if referenced |
+| PUT | `/api/teacher/courses/:courseId/clos/order` | Course ID and `teacher_id` must match |
+| GET | `/api/teacher/courses/:courseId/components` | Course ID and `teacher_id` must match |
+| POST | `/api/teacher/courses/:courseId/components` | Course ID and `teacher_id` must match; validates allocation sum = 100% |
+| PATCH | `/api/teacher/components/:id` | Course ownership verified; validates allocation sum = 100% |
+| DELETE | `/api/teacher/components/:id` | Course ownership verified; prevents deletion if referenced by quizzes |
+| GET | `/api/teacher/courses/:courseId/alignment` | Course ID and `teacher_id` must match; returns matrix, weights, warnings |
 
 ## Admin Routes
 

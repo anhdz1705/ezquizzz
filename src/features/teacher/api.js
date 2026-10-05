@@ -52,3 +52,20 @@ export {
     updateTeacherProfile,
     uploadTeacherAvatar,
 } from './profile/api/profileApi';
+export {
+    getCourses,
+    getCourse,
+    createCourse,
+    updateCourse,
+    deleteCourse,
+    getCourseClos,
+    createClo,
+    updateClo,
+    deleteClo,
+    reorderClos,
+    getComponents,
+    createComponent,
+    updateComponent,
+    deleteComponent,
+    getCourseAlignment,
+} from './course-outcomes/api/outcomesApi';

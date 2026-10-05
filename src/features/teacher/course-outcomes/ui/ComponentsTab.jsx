@@ -80,8 +80,8 @@ export default function ComponentsTab({ course, clos, components, onRefresh }) {
                     </div>
                 </div>
 
-                <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
-                    <Plus size={16} />
+                <button type="button" className="clo-btn-compact-primary" onClick={handleAdd}>
+                    <Plus size={14} />
                     Thêm thành phần
                 </button>
             </div>
@@ -394,10 +394,10 @@ function ComponentModal({ course, clos, component, onClose, onSaved }) {
 
                 <form className="clo-form-wrapper" onSubmit={handleSubmit}>
                     <div className="qform-modal__body clo-modal__body">
-                        {/* Section 1: Thông tin thành phần */}
+                        {/* Section 1: Thông tin thành phần - 3 input trên cùng 1 hàng */}
                         <div className="clo-form-section">
-                            <div className="clo-form-grid-3">
-                                <div className="qform-field clo-field" style={{ gridColumn: 'span 2' }}>
+                            <div className="clo-form-grid-3-comp">
+                                <div className="qform-field clo-field">
                                     <label htmlFor="comp-name">Tên thành phần đánh giá *</label>
                                     <input
                                         id="comp-name"
@@ -417,39 +417,38 @@ function ComponentModal({ course, clos, component, onClose, onSaved }) {
                                         id="comp-group"
                                         value={groupType}
                                         onChange={(e) => setGroupType(e.target.value)}
-                                        className="qbank-select clo-select"
+                                        className="clo-select"
                                     >
                                         <option value="regular">Đánh giá thường xuyên</option>
                                         <option value="midterm">Đánh giá giữa kỳ</option>
                                         <option value="final">Đánh giá cuối kỳ</option>
                                     </select>
                                 </div>
-                            </div>
 
-                            <div className="qform-field clo-field" style={{ marginTop: '10px' }}>
-                                <div className="clo-field-label-group">
-                                    <label htmlFor="comp-weight">Trọng số trong điểm học phần w_k (%) *</label>
-                                    <span className="clo-field-hint">Tổng trọng số học phần = 100%</span>
+                                <div className="qform-field clo-field">
+                                    <div className="clo-field-label-group">
+                                        <label htmlFor="comp-weight">Trọng số w_k (%) *</label>
+                                    </div>
+                                    <div className="clo-input-suffix-wrapper">
+                                        <input
+                                            id="comp-weight"
+                                            type="number"
+                                            step="0.5"
+                                            min="0.1"
+                                            max="100"
+                                            placeholder="VD: 30"
+                                            value={weight}
+                                            onChange={(e) => setWeight(e.target.value)}
+                                            required
+                                            className="clo-input-text"
+                                        />
+                                        <span className="clo-input-suffix">%</span>
+                                    </div>
                                 </div>
-                                <div className="clo-input-suffix-wrapper" style={{ maxWidth: '240px' }}>
-                                    <input
-                                        id="comp-weight"
-                                        type="number"
-                                        step="0.5"
-                                        min="0.1"
-                                        max="100"
-                                        placeholder="VD: 30"
-                                        value={weight}
-                                        onChange={(e) => setWeight(e.target.value)}
-                                        required
-                                        className="clo-input-text"
-                                    />
-                                    <span className="clo-input-suffix">%</span>
-                                </div>
-                                <small className="clo-micro-help">
-                                    Tỷ lệ % đóng góp của thành phần này vào điểm tổng kết học phần.
-                                </small>
                             </div>
+                            <small className="clo-micro-help">
+                                * Tỷ lệ % đóng góp của thành phần này vào điểm tổng kết học phần (Tổng các thành phần = 100%).
+                            </small>
                         </div>
 
                         {/* Section 2: Phân bổ CLO */}

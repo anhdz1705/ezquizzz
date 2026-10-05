@@ -238,8 +238,8 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                     </div>
                 ) : viewMode === 'table' ? (
                     /* Table View: Maximum information density matching Question Bank table */
-                    <div className="qbank-table-container qbank-table-container--questions">
-                        <table className="qbank-table qbank-table--questions clo-table-modern" aria-label="Bảng học phần">
+                    <div className="clo-table-container">
+                        <table className="clo-clos-table" aria-label="Bảng học phần">
                             <thead>
                                 <tr>
                                     <th style={{ width: '110px' }}>Mã HP</th>

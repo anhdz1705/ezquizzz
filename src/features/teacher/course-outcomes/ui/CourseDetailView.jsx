@@ -84,10 +84,10 @@ export default function CourseDetailView({ courseId, onBack }) {
                 <div className="clo-top-actions">
                     <button
                         type="button"
-                        className="teacher-btn-secondary"
+                        className="clo-btn-compact-secondary"
                         onClick={() => setEditModalOpen(true)}
                     >
-                        <Edit3 size={15} />
+                        <Edit3 size={13} />
                         Chỉnh sửa học phần
                     </button>
                 </div>

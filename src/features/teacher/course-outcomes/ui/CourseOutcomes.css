@@ -1,13 +1,14 @@
 /* ==========================================================================
    Teacher Portal — Học phần & Chuẩn đầu ra (CLO) Design System
-   Matches Question Bank aesthetic, typography, spacing, inputs, and modals
+   Matches Question Bank aesthetic, typography, spacing, inputs, and modals.
+   Refined for high information density, sleek compact controls, and clear UX.
    ========================================================================== */
 
 /* ─── Base Section & Animations ────────────────────────────────────────── */
 .clo-section {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
     animation: cloFadeIn 180ms ease-out;
 }
 
@@ -28,22 +29,22 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding-bottom: 2px;
 }
 
 .clo-back-link {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 10px;
-    border-radius: 7px;
+    padding: 5px 10px;
+    border-radius: 6px;
     border: 1px solid #e2e8f0;
     background: #ffffff;
     color: #475569;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 140ms ease;
+    transition: all 130ms ease;
+    text-decoration: none;
 }
 
 .clo-back-link:hover {
@@ -58,31 +59,80 @@
     gap: 8px;
 }
 
+/* Compact, refined buttons */
+.clo-btn-compact-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: 1px solid #dbe3ee;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 130ms ease;
+    white-space: nowrap;
+}
+
+.clo-btn-compact-secondary:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.clo-btn-compact-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 6px;
+    border: 1px solid #1d4ed8;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 130ms ease;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.15);
+    white-space: nowrap;
+}
+
+.clo-btn-compact-primary:hover {
+    background: #1d4ed8;
+    border-color: #1e40af;
+}
+
 /* ─── Detail View Header Banner (Compact, Space-Efficient) ─────────────── */
 .clo-detail-header-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 16px 20px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    border-radius: 10px;
+    padding: 14px 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
 .clo-detail-header-card__main {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
 }
 
 .clo-detail-header-card__title-row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
 }
 
 .clo-detail-header-card__title {
     margin: 0;
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 720;
     color: #0f172a;
     letter-spacing: -0.015em;
@@ -91,15 +141,15 @@
 
 .clo-detail-header-card__sub {
     color: #64748b;
-    font-size: 13px;
+    font-size: 12.5px;
     font-style: italic;
     font-weight: 500;
 }
 
 .clo-detail-header-card__desc {
     margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: 12.5px;
+    line-height: 1.45;
     color: #475569;
     max-width: 900px;
 }
@@ -108,20 +158,20 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 7px;
-    padding-top: 4px;
+    gap: 6px;
+    padding-top: 2px;
 }
 
 .clo-detail-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 3px 9px;
-    border-radius: 6px;
+    padding: 3px 8px;
+    border-radius: 5px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     color: #475569;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 540;
 }
 
@@ -142,25 +192,25 @@
 .clo-modern-tabs {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     border-bottom: 1px solid #e2e8f0;
-    padding: 0 4px;
+    padding: 0 2px;
     margin-bottom: 2px;
 }
 
 .clo-tab-item {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 10px 16px;
+    gap: 6px;
+    padding: 8px 14px;
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
     color: #64748b;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 140ms ease;
+    transition: all 130ms ease;
     margin-bottom: -1px;
 }
 
@@ -179,13 +229,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
     border-radius: 9999px;
     background: #f1f5f9;
     color: #475569;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
     line-height: 1;
 }
@@ -198,13 +248,13 @@
 .clo-tab-content {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
 }
 
 .clo-tab-pane {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
 }
 
 .clo-subtab-toolbar {
@@ -212,17 +262,17 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 10px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 12px 18px;
+    border-radius: 8px;
+    padding: 10px 14px;
 }
 
 .clo-subtab-toolbar__intro {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
 }
 
 .clo-subtab-icon {
@@ -232,14 +282,14 @@
 
 .clo-subtab-title {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 700;
     color: #0f172a;
 }
 
 .clo-subtab-desc {
-    margin: 2px 0 0;
-    font-size: 12px;
+    margin: 1px 0 0;
+    font-size: 11.5px;
     color: #64748b;
 }
 
@@ -248,28 +298,28 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 2px 7px;
-    border-radius: 5px;
+    padding: 2px 6px;
+    border-radius: 4px;
     background: #eff6ff;
     border: 1px solid #bfdbfe;
     color: #1d4ed8;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.02em;
     white-space: nowrap;
 }
 
 .clo-code-pill--lg {
-    padding: 3px 9px;
-    font-size: 13px;
-    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12.5px;
+    border-radius: 5px;
 }
 
 .clo-status-tag {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
+    padding: 2px 7px;
     border-radius: 9999px;
     font-size: 11px;
     font-weight: 650;
@@ -291,33 +341,36 @@
 .clo-tc-pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 7px;
-    border-radius: 5px;
+    padding: 2px 6px;
+    border-radius: 4px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     color: #334155;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 650;
+    white-space: nowrap;
 }
 
 .clo-term-pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 7px;
-    border-radius: 5px;
+    padding: 2px 6px;
+    border-radius: 4px;
     background: #f1f5f9;
     color: #475569;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 550;
+    white-space: nowrap;
 }
 
 .clo-count-badge {
     display: inline-flex;
     align-items: center;
-    padding: 2px 7px;
-    border-radius: 5px;
-    font-size: 11.5px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
     font-weight: 650;
+    white-space: nowrap;
 }
 
 .clo-count-badge--clos {
@@ -335,51 +388,55 @@
 .clo-core-badge {
     display: inline-flex;
     align-items: center;
-    padding: 1px 6px;
+    padding: 1px 5px;
     border-radius: 4px;
     background: #fef2f2;
     border: 1px solid #fecaca;
     color: #b91c1c;
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
+    white-space: nowrap;
 }
 
 .clo-core-badge-mini {
     display: inline-flex;
     align-items: center;
-    padding: 0 5px;
+    padding: 0 4px;
     border-radius: 3px;
     background: #fef2f2;
     color: #b91c1c;
     border: 1px solid #fecaca;
     font-size: 9.5px;
     font-weight: 700;
+    white-space: nowrap;
 }
 
 .clo-domain-tag {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
-    border-radius: 5px;
+    padding: 2px 7px;
+    border-radius: 4px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     color: #475569;
     font-size: 11.5px;
     font-weight: 600;
+    white-space: nowrap;
 }
 
 .clo-bloom-tag {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
-    border-radius: 5px;
+    padding: 2px 7px;
+    border-radius: 4px;
     border: 1px solid color-mix(in srgb, var(--clo-bloom-color, #2563eb) 35%, transparent);
     background: color-mix(in srgb, var(--clo-bloom-color, #2563eb) 8%, #ffffff);
     color: var(--clo-bloom-color, #2563eb);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 680;
+    white-space: nowrap;
 }
 
 .clo-bloom-tag--default {
@@ -392,32 +449,35 @@
     display: inline-flex;
     align-items: center;
     padding: 0 5px;
-    border-radius: 4px;
+    border-radius: 3px;
     background: #f1f5f9;
     color: #475569;
     font-size: 10px;
     font-weight: 650;
+    white-space: nowrap;
 }
 
 .clo-threshold-badge {
     display: inline-flex;
     align-items: center;
-    padding: 2px 7px;
-    border-radius: 5px;
+    padding: 2px 6px;
+    border-radius: 4px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     color: #0f172a;
     font-size: 11.5px;
     font-weight: 700;
+    white-space: nowrap;
 }
 
 .clo-threshold-cell {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 650;
     color: #334155;
+    white-space: nowrap;
 }
 
 .clo-threshold-cell .clo-sep {
@@ -429,6 +489,19 @@
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
+}
+
+.clo-table-modern th {
+    white-space: nowrap;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: #64748b;
+    padding: 10px 12px;
+}
+
+.clo-table-modern td {
+    padding: 10px 12px;
+    vertical-align: middle;
 }
 
 .clo-row-interactive:hover td {
@@ -447,7 +520,7 @@
     padding: 0;
     margin: 0;
     text-align: left;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 700;
     color: #1e293b;
     cursor: pointer;
@@ -461,7 +534,7 @@
 }
 
 .clo-table-course-subtitle {
-    font-size: 11.5px;
+    font-size: 11px;
     color: #64748b;
     font-style: italic;
 }
@@ -476,15 +549,16 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 10px;
-    border-radius: 6px;
+    padding: 4px 9px;
+    border-radius: 5px;
     border: 1px solid #cbd5e1;
     background: #ffffff;
     color: #1e293b;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 650;
     cursor: pointer;
     transition: all 130ms ease;
+    white-space: nowrap;
 }
 
 .clo-btn-detail:hover {
@@ -496,7 +570,7 @@
 .clo-code-wrapper {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
 }
 
 .clo-desc-text {
@@ -504,7 +578,7 @@
     line-height: 1.45;
     color: #334155;
     font-weight: 500;
-    max-width: 480px;
+    max-width: 440px;
 }
 
 /* ─── Reorder Buttons (Arrows) ─────────────────────────────────────────── */
@@ -518,8 +592,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 25px;
+    height: 25px;
     border: 1px solid #dbe3ee;
     border-radius: 5px;
     background: #ffffff;
@@ -541,7 +615,7 @@
 }
 
 .clo-order-btn:disabled {
-    opacity: 0.3;
+    opacity: 0.25;
     cursor: not-allowed;
     background: #f8fafc;
     border-color: #e2e8f0;
@@ -553,20 +627,20 @@
     align-items: center;
     padding: 2px;
     border: 1px solid #e2e8f0;
-    border-radius: 7px;
+    border-radius: 6px;
     background: #f8fafc;
     gap: 2px;
-    margin-left: 6px;
+    margin-left: 4px;
 }
 
 .clo-view-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     border: none;
-    border-radius: 5px;
+    border-radius: 4px;
     background: transparent;
     color: #64748b;
     cursor: pointer;
@@ -587,16 +661,16 @@
 /* ─── Compact Cards Grid ───────────────────────────────────────────────── */
 .clo-course-grid-compact {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 14px;
-    padding: 14px 0;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 12px;
+    padding: 12px 0;
 }
 
 .clo-card-compact {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 14px 16px;
+    border-radius: 9px;
+    padding: 13px 15px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -614,12 +688,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    margin-bottom: 7px;
 }
 
 .clo-card-compact__title {
     margin: 0 0 2px 0;
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 700;
     color: #0f172a;
     cursor: pointer;
@@ -631,8 +705,8 @@
 }
 
 .clo-card-compact__sub {
-    margin: 0 0 10px 0;
-    font-size: 12px;
+    margin: 0 0 9px 0;
+    font-size: 11.5px;
     color: #64748b;
     font-style: italic;
 }
@@ -641,15 +715,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .clo-meta-tag {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 7px;
-    border-radius: 5px;
+    padding: 2px 6px;
+    border-radius: 4px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     font-size: 11px;
@@ -674,7 +748,7 @@
     align-items: center;
     justify-content: space-between;
     border-top: 1px solid #f1f5f9;
-    padding-top: 10px;
+    padding-top: 9px;
     margin-top: auto;
 }
 
@@ -682,9 +756,9 @@
 .clo-weight-banner {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
-    padding: 12px 18px;
-    border-radius: 10px;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 8px;
     border: 1px solid #e2e8f0;
     background: #ffffff;
 }
@@ -721,9 +795,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 6px;
-    font-size: 13.5px;
+    gap: 10px;
+    margin-bottom: 5px;
+    font-size: 13px;
 }
 
 .clo-weight-banner__title-row strong {
@@ -731,13 +805,13 @@
 }
 
 .clo-weight-banner__status {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
 }
 
 .clo-progress-track {
     width: 100%;
-    height: 7px;
+    height: 6px;
     background: rgba(0, 0, 0, 0.06);
     border-radius: 9999px;
     overflow: hidden;
@@ -749,29 +823,23 @@
     transition: width 250ms ease;
 }
 
-.clo-progress-bar.is-success {
-    background: #16a34a;
-}
-.clo-progress-bar.is-warning {
-    background: #f59e0b;
-}
-.clo-progress-bar.is-danger {
-    background: #dc2626;
-}
+.clo-progress-bar.is-success { background: #16a34a; }
+.clo-progress-bar.is-warning { background: #f59e0b; }
+.clo-progress-bar.is-danger { background: #dc2626; }
 
 /* ─── Components List Cards ────────────────────────────────────────────── */
 .clo-components-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
 }
 
 .clo-component-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 14px 18px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    border-radius: 9px;
+    padding: 12px 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .clo-component-card__top {
@@ -779,19 +847,19 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 10px;
+    gap: 8px;
+    margin-bottom: 9px;
 }
 
 .clo-component-card__identity {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
 }
 
 .clo-component-card__name {
     margin: 0;
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 700;
     color: #0f172a;
 }
@@ -799,29 +867,31 @@
 .clo-group-pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 7px;
-    border-radius: 5px;
+    padding: 2px 6px;
+    border-radius: 4px;
     border: 1px solid transparent;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 650;
+    white-space: nowrap;
 }
 
 .clo-component-card__actions-wrap {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
 .clo-weight-chip {
     display: inline-flex;
     align-items: center;
-    padding: 3px 8px;
-    border-radius: 6px;
+    padding: 2px 7px;
+    border-radius: 5px;
     background: #eff6ff;
     border: 1px solid #bfdbfe;
     color: #1d4ed8;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
 }
 
 .clo-weight-chip strong {
@@ -832,17 +902,17 @@
 .clo-component-allocations {
     background: #f8fafc;
     border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px 14px;
+    border-radius: 7px;
+    padding: 9px 12px;
 }
 
 .clo-component-allocations__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 8px;
-    font-size: 12.5px;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-size: 12px;
 }
 
 .clo-allocations-label {
@@ -854,21 +924,16 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
 }
 
-.clo-allocations-feedback.is-valid {
-    color: #15803d;
-}
-
-.clo-allocations-feedback.is-invalid {
-    color: #b45309;
-}
+.clo-allocations-feedback.is-valid { color: #15803d; }
+.clo-allocations-feedback.is-invalid { color: #b45309; }
 
 .clo-allocations-empty {
     margin: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     color: #94a3b8;
     font-style: italic;
 }
@@ -876,18 +941,18 @@
 .clo-allocations-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
 }
 
 .clo-alloc-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 3px 8px;
-    border-radius: 6px;
+    padding: 3px 7px;
+    border-radius: 5px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    font-size: 12px;
+    font-size: 11.5px;
 }
 
 .clo-alloc-chip__code {
@@ -901,25 +966,283 @@
 }
 
 .clo-alloc-chip__eff {
-    font-size: 10.5px;
+    font-size: 10px;
     color: #64748b;
 }
 
-/* ─── Alignment Matrix ─────────────────────────────────────────────────── */
+/* ==========================================================================
+   ALIGNMENT MATRIX TAB (Clean, Creative, Organized, No Wrapping)
+   ========================================================================== */
+
+/* Top Unified Dashboard Strip */
+.clo-matrix-dashboard-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    padding: 10px 14px;
+}
+
+.clo-matrix-strip-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.clo-matrix-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.clo-matrix-strip-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Mini KPI Metric Cards */
+.clo-matrix-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+}
+
+.clo-matrix-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
+}
+
+.clo-matrix-kpi-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    flex-shrink: 0;
+}
+.clo-matrix-kpi-icon--green { background: #f0fdf4; color: #16a34a; }
+.clo-matrix-kpi-icon--blue { background: #eff6ff; color: #2563eb; }
+.clo-matrix-kpi-icon--amber { background: #fefce8; color: #ca8a04; }
+
+.clo-matrix-kpi-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.clo-matrix-kpi-info span {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 550;
+}
+
+.clo-matrix-kpi-info strong {
+    font-size: 15px;
+    font-weight: 750;
+    color: #0f172a;
+}
+
+/* Matrix Formula Drawer / Accordion */
+.clo-formula-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 12px;
+    color: #475569;
+}
+
+.clo-formula-bar code {
+    background: #e2e8f0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: #0f172a;
+    font-weight: 700;
+    font-family: ui-monospace, monospace;
+}
+
+/* Matrix Table: Horizontal Scrolling Wrapper with No Text Splitting */
+.clo-matrix-scroll-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.clo-matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    text-align: left;
+}
+
+.clo-matrix-table th {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    border-right: 1px solid #f1f5f9;
+    padding: 10px 14px;
+    font-weight: 700;
+    color: #334155;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.clo-matrix-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    border-right: 1px solid #f8fafc;
+    vertical-align: middle;
+}
+
+.clo-matrix-table tr:hover td {
+    background: #fafcff;
+}
+
+/* Sticky first column so users can scroll across components cleanly */
+.clo-matrix-col-sticky {
+    position: sticky;
+    left: 0;
+    background: #ffffff;
+    z-index: 2;
+    box-shadow: 2px 0 5px rgba(0, 0, 0, 0.03);
+    min-width: 220px;
+    max-width: 260px;
+}
+
+.clo-matrix-table th.clo-matrix-col-sticky {
+    background: #f8fafc;
+    z-index: 3;
+}
+
+.clo-matrix-table th.clo-comp-header {
+    text-align: center;
+    min-width: 140px;
+    padding: 8px 12px;
+}
+
+.clo-comp-title-line {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+}
+
+.clo-comp-weight-pill {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 3px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Cell content */
+.clo-cell-contribution {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+}
+
+.clo-cell-contribution strong {
+    font-size: 12px;
+    color: #166534;
+}
+
+.clo-cell-contribution small {
+    font-size: 10px;
+    color: #15803d;
+    font-weight: 600;
+}
+
+.clo-cell-empty-dash {
+    color: #cbd5e1;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+/* Effective Weight column */
+.clo-eff-weight-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.clo-eff-weight-number {
+    font-size: 13.5px;
+    font-weight: 750;
+    color: #0284c7;
+}
+
+.clo-eff-mini-track {
+    width: 60px;
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.clo-eff-mini-fill {
+    height: 100%;
+    background: #0284c7;
+    border-radius: 9999px;
+}
+
+/* Matrix Table Footer */
+.clo-matrix-footer tr {
+    background: #f8fafc;
+    font-weight: 700;
+    border-top: 2px solid #cbd5e1;
+}
+
+.clo-matrix-footer td {
+    padding: 11px 14px;
+    font-size: 12.5px;
+}
+
+/* Warnings list */
 .clo-warnings-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
 }
 
 .clo-alert {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 10px 14px;
-    border-radius: 8px;
-    font-size: 13px;
-    line-height: 1.45;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    line-height: 1.4;
 }
 
 .clo-alert--success {
@@ -940,136 +1263,44 @@
     color: #b91c1c;
 }
 
-.clo-formula-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px 14px;
-    font-size: 12.5px;
-    color: #475569;
-}
-
-.clo-formula-card__title {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-weight: 700;
-    color: #1e293b;
-    margin-bottom: 2px;
-}
-
-.clo-formula-card__text {
-    margin: 0;
-    line-height: 1.45;
-}
-
-.clo-formula-code {
-    background: #e2e8f0;
-    padding: 1px 5px;
-    border-radius: 4px;
-    color: #0f172a;
-    font-weight: 700;
-    font-family: ui-monospace, monospace;
-}
-
-.clo-table-matrix th {
-    vertical-align: bottom;
-    padding: 10px 12px;
-}
-
-.clo-th-comp-name {
-    font-size: 13px;
-    font-weight: 700;
-    color: #0f172a;
-}
-
-.clo-th-comp-weight {
-    font-size: 11px;
-    color: #0284c7;
-    font-weight: 650;
-    margin-top: 1px;
-}
-
-.clo-matrix-desc-preview {
-    margin: 2px 0 0;
-    font-size: 11.5px;
-    color: #64748b;
-    max-width: 260px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.clo-matrix-cell-val {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-}
-
-.clo-matrix-cell-val strong {
-    font-size: 12.5px;
-    color: #0f172a;
-}
-
-.clo-matrix-cell-val small {
-    font-size: 10px;
-    color: #059669;
-    font-weight: 600;
-}
-
-.clo-matrix-cell--active {
-    background: #f0fdf4;
-}
-
-.clo-matrix-dash {
-    color: #cbd5e1;
-    font-weight: 500;
-}
-
-.clo-matrix-tfoot-row td {
-    padding: 10px 12px;
-    border-top: 2px solid #cbd5e1;
-    font-size: 12.5px;
-}
-
 /* ─── Empty State ──────────────────────────────────────────────────────── */
 .clo-empty-state {
-    padding: 40px 20px;
+    padding: 36px 16px;
     text-align: center;
     background: #ffffff;
     border: 1px dashed #cbd5e1;
-    border-radius: 12px;
+    border-radius: 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 .clo-empty-icon {
     color: #94a3b8;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .clo-empty-state h4 {
     margin: 0;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 700;
     color: #1e293b;
 }
 
 .clo-empty-state p {
-    margin: 0 0 8px 0;
-    font-size: 13px;
+    margin: 0 0 6px 0;
+    font-size: 12.5px;
     color: #64748b;
     max-width: 440px;
 }
 
 /* ==========================================================================
-   MODAL FIXES & REDESIGN
-   Solves the scroll bug completely and establishes clean, modern inputs.
-   Header is pinned top, footer is pinned bottom, body scrolls seamlessly.
+   MODALS REDESIGN & DROPDOWN ARROWS
+   - Custom SVG chevron arrow on all select controls
+   - Compact 3-column & 4-column responsive form grids
+   - Fixed pinned footer and smoothly scrolling body
    ========================================================================== */
 
 .clo-modal-dialog {
@@ -1077,9 +1308,9 @@
     flex-direction: column !important;
     width: min(640px, calc(100vw - 28px));
     max-width: 640px;
-    max-height: min(90vh, 760px) !important;
+    max-height: min(90vh, 740px) !important;
     overflow: hidden !important;
-    border-radius: 14px !important;
+    border-radius: 12px !important;
     background: #ffffff;
     box-shadow: 0 24px 70px rgba(15, 23, 42, 0.22) !important;
     animation: cloModalSlide 180ms ease-out;
@@ -1093,7 +1324,7 @@
 @keyframes cloModalSlide {
     from {
         opacity: 0;
-        transform: translateY(12px) scale(0.98);
+        transform: translateY(10px) scale(0.98);
     }
     to {
         opacity: 1;
@@ -1106,7 +1337,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 22px !important;
+    padding: 14px 20px !important;
     border-bottom: 1px solid #e2e8f0;
     background: #ffffff;
 }
@@ -1114,16 +1345,16 @@
 .clo-modal-head__info {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
 }
 
 .clo-modal-head__icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
     background: #eff6ff;
     color: #2563eb;
     flex-shrink: 0;
@@ -1131,23 +1362,23 @@
 
 .clo-modal-head h2 {
     margin: 0;
-    font-size: 17px !important;
+    font-size: 16px !important;
     font-weight: 750 !important;
     color: #0f172a !important;
     letter-spacing: -0.01em;
 }
 
 .clo-modal-head p {
-    margin: 2px 0 0 !important;
-    font-size: 12px !important;
+    margin: 1px 0 0 !important;
+    font-size: 11.5px !important;
     color: #64748b !important;
 }
 
 .clo-modal-head button {
     background: none;
     border: none;
-    padding: 5px;
-    border-radius: 7px;
+    padding: 4px;
+    border-radius: 6px;
     color: #64748b;
     cursor: pointer;
     transition: all 120ms ease;
@@ -1176,10 +1407,10 @@
     flex: 1 1 auto !important;
     overflow-y: auto !important;
     min-height: 0 !important;
-    padding: 18px 22px !important;
+    padding: 16px 20px !important;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
 }
 
 /* Modal Actions Footer: Always Pinned at Bottom */
@@ -1188,9 +1419,9 @@
     display: flex !important;
     align-items: center !important;
     justify-content: flex-end !important;
-    gap: 10px !important;
+    gap: 8px !important;
     margin: 0 !important;
-    padding: 12px 22px !important;
+    padding: 10px 20px !important;
     border-top: 1px solid #e2e8f0 !important;
     background: #f8fafc !important;
 }
@@ -1199,41 +1430,59 @@
 .clo-form-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 
 .clo-form-section--accent {
     background: #f8fafc;
     border: 1px solid #e2e8f0;
-    border-radius: 9px;
-    padding: 14px 16px;
+    border-radius: 8px;
+    padding: 12px 14px;
 }
 
 .clo-form-section__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 .clo-form-section__title {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
     color: #1e293b;
     letter-spacing: -0.01em;
 }
 
-/* Grids */
+/* Flexible Form Grids */
 .clo-form-grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: 10px;
 }
 
 .clo-form-grid-3 {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 12px;
+    gap: 10px;
+}
+
+.clo-form-grid-3-comp {
+    display: grid;
+    grid-template-columns: 2fr 1.4fr 1fr;
+    gap: 10px;
+}
+
+.clo-form-grid-4 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.3fr 1fr;
+    gap: 10px;
+}
+
+.clo-form-grid-4-clo {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr 1.7fr 0.9fr;
+    gap: 10px;
 }
 
 /* Inputs & Fields */
@@ -1245,103 +1494,144 @@
 }
 
 .clo-field label {
-    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    min-height: 20px;
+    font-size: 12px;
     font-weight: 650;
     color: #334155;
     margin: 0;
+    white-space: nowrap;
 }
 
 .clo-field-label-group {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 4px;
+    min-height: 20px;
 }
 
 .clo-field-hint {
-    font-size: 10.5px;
+    font-size: 10px;
     color: #94a3b8;
     font-weight: 500;
+    white-space: nowrap;
 }
 
 .clo-micro-help {
-    font-size: 11px;
+    font-size: 10.5px;
     color: #64748b;
-    line-height: 1.35;
+    line-height: 1.3;
     margin-top: 2px;
 }
 
+/* Bulletproof text inputs to prevent padding clipping */
+.qform-modal .clo-input-text,
+.qform-field input.clo-input-text,
+input.clo-input-text,
 .clo-input-text {
-    width: 100%;
-    height: 38px;
-    padding: 8px 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    background: #ffffff;
-    color: #0f172a;
-    font-size: 13px;
-    outline: none;
-    transition: all 130ms ease;
+    width: 100% !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    line-height: 38px !important;
+    padding: 0 11px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    box-sizing: border-box !important;
+    outline: none !important;
+    display: block !important;
+    transition: all 130ms ease !important;
 }
 
+.qform-modal .clo-input-text:focus,
+.qform-field input.clo-input-text:focus,
+input.clo-input-text:focus,
 .clo-input-text:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
 }
 
 .clo-input-text.uppercase {
-    text-transform: uppercase;
-    font-weight: 700;
-    letter-spacing: 0.03em;
+    text-transform: uppercase !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.03em !important;
 }
 
+/* Bulletproof Custom Dropdown Chevron Icon on all selects (NEVER cut off text vertically) */
+.qform-modal .clo-select,
+.qform-field select.clo-select,
+select.clo-select,
 .clo-select {
-    width: 100%;
-    height: 38px;
-    padding: 8px 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    background: #ffffff;
-    color: #0f172a;
-    font-size: 13px;
-    outline: none;
-    cursor: pointer;
-    transition: all 130ms ease;
+    width: 100% !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    line-height: 38px !important;
+    padding: 0 32px 0 11px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px !important;
+    background-color: #ffffff !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 10px center !important;
+    background-size: 15px !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    color: #0f172a !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    outline: none !important;
+    box-sizing: border-box !important;
+    cursor: pointer !important;
+    display: block !important;
+    transition: all 130ms ease !important;
 }
 
+.qform-modal .clo-select:focus,
+.qform-field select.clo-select:focus,
+select.clo-select:focus,
 .clo-select:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
 }
 
 .clo-textarea {
-    width: 100%;
-    padding: 9px 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    background: #ffffff;
-    color: #0f172a;
-    font-size: 13px;
-    line-height: 1.45;
-    outline: none;
-    resize: vertical;
-    font-family: inherit;
-    transition: all 130ms ease;
+    width: 100% !important;
+    padding: 8px 11px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+    outline: none !important;
+    resize: vertical !important;
+    font-family: inherit !important;
+    box-sizing: border-box !important;
+    transition: all 130ms ease !important;
 }
 
 .clo-textarea:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
 }
 
 .clo-input-suffix-wrapper {
     position: relative;
     display: flex;
     align-items: center;
+    width: 100%;
 }
 
-.clo-input-suffix-wrapper input {
-    padding-right: 28px;
+.clo-input-suffix-wrapper input.clo-input-text {
+    padding-right: 28px !important;
 }
 
 .clo-input-suffix {
@@ -1349,41 +1639,84 @@
     right: 10px;
     color: #64748b;
     font-size: 12px;
-    font-weight: 650;
+    font-weight: 600;
     pointer-events: none;
+}
+
+/* Dedicated, Uncorrupted Table Styling for CLO List (Replacing generic question bank layout) */
+.clo-table-container {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.clo-clos-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    background: #ffffff;
+    table-layout: auto;
+}
+
+.clo-clos-table th {
+    padding: 12px 14px;
+    background: #f8fafc;
+    border-bottom: 2px solid #e2e8f0;
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.clo-clos-table td {
+    padding: 11px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+    color: #334155;
+    background: #ffffff;
+}
+
+.clo-clos-table tbody tr:hover td {
+    background: #fbfcfe;
 }
 
 /* Checkboxes in Modals */
 .clo-checkbox-grid {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 4px;
+    gap: 6px;
+    padding-top: 2px;
 }
 
 .clo-checkbox-item {
     display: flex;
     align-items: flex-start;
-    gap: 9px;
+    gap: 8px;
     cursor: pointer;
 }
 
 .clo-checkbox-item input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     margin-top: 2px;
     accent-color: #2563eb;
     cursor: pointer;
 }
 
 .clo-checkbox-item strong {
-    font-size: 12.5px;
+    font-size: 12px;
     color: #1e293b;
 }
 
 .clo-checkbox-item p {
     margin: 1px 0 0;
-    font-size: 11px;
+    font-size: 10.5px;
     color: #64748b;
 }
 
@@ -1392,28 +1725,29 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 10px;
+    gap: 10px;
+    margin-bottom: 8px;
 }
 
 .clo-alloc-head-hint {
-    margin: 2px 0 0;
-    font-size: 11.5px;
+    margin: 1px 0 0;
+    font-size: 11px;
     color: #64748b;
 }
 
 .clo-btn-autobalance {
-    padding: 5px 10px !important;
-    font-size: 12px !important;
+    padding: 4px 9px !important;
+    font-size: 11.5px !important;
     height: auto !important;
     gap: 4px !important;
+    border-radius: 5px !important;
 }
 
 .clo-alloc-items-container {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    max-height: 220px;
+    gap: 5px;
+    max-height: 200px;
     overflow-y: auto;
     padding-right: 2px;
 }
@@ -1422,11 +1756,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 7px 10px;
+    gap: 10px;
+    padding: 6px 9px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 7px;
+    border-radius: 6px;
 }
 
 .clo-alloc-row__info {
@@ -1437,12 +1771,12 @@
 .clo-alloc-row__code-group {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
 }
 
 .clo-alloc-row__desc {
     margin: 2px 0 0;
-    font-size: 11.5px;
+    font-size: 11px;
     color: #64748b;
     white-space: nowrap;
     overflow: hidden;
@@ -1453,19 +1787,19 @@
 .clo-alloc-row__input-wrap {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
 }
 
 .clo-alloc-input {
-    width: 76px !important;
-    height: 32px !important;
+    width: 72px !important;
+    height: 30px !important;
     text-align: right;
-    padding: 4px 8px !important;
+    padding: 3px 6px !important;
     font-weight: 700;
 }
 
 .clo-alloc-pct {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     color: #64748b;
 }
@@ -1474,11 +1808,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 8px 12px;
-    border-radius: 7px;
-    margin-top: 10px;
-    font-size: 12px;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    margin-top: 8px;
+    font-size: 11.5px;
     font-weight: 650;
 }
 
@@ -1497,26 +1831,455 @@
 .clo-alloc-summary-left {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
 }
 
 .clo-alloc-summary-right {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 750;
 }
 
 .clo-alloc-none {
-    padding: 16px;
+    padding: 14px;
     text-align: center;
-    font-size: 12px;
+    font-size: 11.5px;
     color: #94a3b8;
     font-style: italic;
+}
+
+/* Compact Sleek Action Buttons */
+.clo-btn-compact-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    font-weight: 550;
+    color: #ffffff;
+    background: #2563eb;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+    transition: all 140ms ease;
+    white-space: nowrap;
+}
+
+.clo-btn-compact-primary:hover {
+    background: #1d4ed8;
+    transform: translateY(-0.5px);
+    box-shadow: 0 2px 5px rgba(37, 99, 235, 0.3);
+}
+
+.clo-btn-compact-primary:active {
+    transform: translateY(0);
+}
+
+.clo-btn-compact-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    font-weight: 550;
+    color: #334155;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 140ms ease;
+    white-space: nowrap;
+}
+
+.clo-btn-compact-secondary:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+/* KPI Summary Cards for Alignment Matrix */
+.clo-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.clo-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 11px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.clo-kpi-card:hover {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.clo-kpi-card__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.clo-kpi-card__icon--blue {
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #dbeafe;
+}
+
+.clo-kpi-card__icon--green {
+    background: #f0fdf4;
+    color: #16a34a;
+    border: 1px solid #dcfce7;
+}
+
+.clo-kpi-card__icon--purple {
+    background: #faf5ff;
+    color: #9333ea;
+    border: 1px solid #f3e8ff;
+}
+
+.clo-kpi-card__icon--amber {
+    background: #fffbeb;
+    color: #d97706;
+    border: 1px solid #fef3c7;
+}
+
+.clo-kpi-card__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.clo-kpi-card__label {
+    font-size: 11px;
+    font-weight: 650;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.clo-kpi-card__value-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 1px;
+}
+
+.clo-kpi-card__value {
+    font-size: 17px;
+    font-weight: 750;
+    color: #0f172a;
+    letter-spacing: -0.02em;
+}
+
+.clo-kpi-card__badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+.clo-kpi-card__badge--success {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.clo-kpi-card__badge--warning {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.clo-kpi-card__hint {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Compact Formula Banner */
+.clo-formula-banner-compact {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    color: #475569;
+}
+
+.clo-formula-banner-compact__content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.clo-formula-tag {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+/* Modern Matrix Horizontal Scrollable Table */
+.clo-matrix-scroll-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    -webkit-overflow-scrolling: touch;
+}
+
+.clo-matrix-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    text-align: left;
+}
+
+.clo-matrix-table th {
+    padding: 10px 14px;
+    background: #f8fafc;
+    border-bottom: 2px solid #e2e8f0;
+    font-size: 11.5px;
+    font-weight: 650;
+    color: #475569;
+    vertical-align: middle;
+}
+
+.clo-matrix-table td {
+    padding: 9px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+    background: #ffffff;
+}
+
+.clo-matrix-table tr:hover td {
+    background: #fbfcfe;
+}
+
+/* Sticky frozen column 1 */
+.clo-matrix-col-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    background: #ffffff !important;
+    border-right: 1px solid #e2e8f0;
+}
+
+.clo-matrix-table th.clo-matrix-col-sticky {
+    z-index: 5;
+    background: #f8fafc !important;
+}
+
+.clo-matrix-table tfoot td.clo-matrix-col-sticky {
+    background: #f8fafc !important;
+    z-index: 5;
+}
+
+/* Matrix Column Headers */
+.clo-matrix-comp-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+}
+
+.clo-matrix-comp-title {
+    font-weight: 700;
+    color: #1e293b;
+    font-size: 12px;
+}
+
+.clo-matrix-comp-weight-chip {
+    display: inline-flex;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    font-size: 10.5px;
+    font-weight: 650;
+}
+
+.clo-matrix-eff-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+}
+
+.clo-matrix-eff-title {
+    font-weight: 700;
+    color: #0369a1;
+    font-size: 12px;
+}
+
+.clo-matrix-eff-sub {
+    font-size: 10.5px;
+    color: #64748b;
+    font-weight: 500;
+}
+
+/* Matrix Cells */
+.clo-matrix-active-cell {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    min-width: 82px;
+}
+
+.clo-matrix-cell-pct {
+    font-size: 12.5px;
+    font-weight: 750;
+    color: #15803d;
+}
+
+.clo-matrix-cell-eff {
+    font-size: 10px;
+    font-weight: 600;
+    color: #166534;
+}
+
+.clo-matrix-empty-cell {
+    font-size: 14px;
+    color: #cbd5e1;
+    font-weight: 600;
+}
+
+.clo-matrix-wj-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.clo-matrix-wj-val {
+    font-size: 13.5px;
+    font-weight: 800;
+}
+
+.clo-matrix-mini-track {
+    width: 68px;
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.clo-matrix-mini-bar {
+    height: 100%;
+    background: #0284c7;
+    border-radius: 2px;
+    transition: width 200ms ease;
+}
+
+.clo-matrix-clo-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-width: 270px;
+}
+
+.clo-matrix-clo-desc {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Matrix Footer Row */
+.clo-matrix-table tfoot tr {
+    background: #f8fafc;
+    border-top: 2px solid #cbd5e1;
+}
+
+.clo-matrix-footer-valid {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #15803d;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.clo-matrix-footer-valid small {
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.clo-matrix-footer-invalid {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #dc2626;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.clo-matrix-footer-invalid small {
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.clo-matrix-footer-total {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.clo-matrix-total-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 9999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    white-space: nowrap;
 }
 
 /* Responsive adjustments */
 @media (max-width: 640px) {
     .clo-form-grid-2,
-    .clo-form-grid-3 {
+    .clo-form-grid-3,
+    .clo-form-grid-3-comp,
+    .clo-form-grid-4 {
         grid-template-columns: 1fr;
     }
     .clo-modal-dialog {
@@ -1524,3 +2287,4 @@
         max-height: 94vh !important;
     }
 }
+

@@ -25,9 +25,9 @@ const BLOOM_LEVELS = [
 ];
 
 const DOMAINS = [
-    { value: 'cognitive', label: 'Nhận thức (Cognitive)' },
-    { value: 'skill', label: 'Kỹ năng (Skill)' },
-    { value: 'attitude', label: 'Thái độ (Attitude)' },
+    { value: 'cognitive', label: 'Nhận thức (Cognitive)', shortLabel: 'Nhận thức' },
+    { value: 'skill', label: 'Kỹ năng (Skill)', shortLabel: 'Kỹ năng' },
+    { value: 'attitude', label: 'Thái độ (Attitude)', shortLabel: 'Thái độ' },
 ];
 
 export default function CloManagementTab({ course, clos, onRefresh }) {
@@ -111,9 +111,9 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                     </div>
                 </div>
 
-                <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
-                    <Plus size={16} />
-                    Thêm chuẩn đầu ra (CLO)
+                <button type="button" className="clo-btn-compact-primary" onClick={handleAdd}>
+                    <Plus size={14} />
+                    Thêm CLO
                 </button>
             </div>
 
@@ -128,18 +128,18 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                     </button>
                 </div>
             ) : (
-                <div className="qbank-table-container qbank-table-container--questions">
-                    <table className="qbank-table qbank-table--questions clo-table-modern" aria-label="Danh sách chuẩn đầu ra">
+                <div className="clo-table-container">
+                    <table className="clo-clos-table" aria-label="Danh sách chuẩn đầu ra">
                         <thead>
                             <tr>
-                                <th style={{ width: '80px', textAlign: 'center' }}>Thứ tự</th>
-                                <th style={{ width: '110px' }}>Mã CLO</th>
-                                <th>Mô tả chuẩn đầu ra</th>
-                                <th style={{ width: '130px' }}>Miền năng lực</th>
-                                <th style={{ width: '160px' }}>Thang đo Bloom</th>
-                                <th style={{ width: '120px', textAlign: 'center' }}>Ngưỡng SV θ</th>
-                                <th style={{ width: '100px', textAlign: 'center' }}>Trạng thái</th>
-                                <th className="qbank-actions-col" style={{ width: '100px', textAlign: 'right' }}>Thao tác</th>
+                                <th style={{ width: '65px', textAlign: 'center' }}>Thứ tự</th>
+                                <th style={{ width: '130px', textAlign: 'left' }}>Mã CLO</th>
+                                <th style={{ textAlign: 'left' }}>Mô tả chuẩn đầu ra</th>
+                                <th style={{ width: '125px', textAlign: 'center' }}>Miền năng lực</th>
+                                <th style={{ width: '150px', textAlign: 'center' }}>Thang đo Bloom</th>
+                                <th style={{ width: '115px', textAlign: 'center' }}>Ngưỡng SV θ</th>
+                                <th style={{ width: '105px', textAlign: 'center' }}>Trạng thái</th>
+                                <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -148,7 +148,7 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                 const domainInfo = DOMAINS.find((d) => d.value === clo.domain);
 
                                 return (
-                                    <tr key={clo.id} className="qbank-question-row clo-row-interactive" style={{ opacity: clo.is_active ? 1 : 0.6 }}>
+                                    <tr key={clo.id} style={{ opacity: clo.is_active ? 1 : 0.6 }}>
                                         {/* Reorder Up/Down Arrows */}
                                         <td style={{ textAlign: 'center' }}>
                                             <div className="clo-order-controls">
@@ -188,21 +188,21 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                         </td>
 
                                         {/* Mô tả */}
-                                        <td>
+                                        <td style={{ textAlign: 'left' }}>
                                             <div className="clo-desc-text">
                                                 {clo.description}
                                             </div>
                                         </td>
 
                                         {/* Miền năng lực */}
-                                        <td>
+                                        <td style={{ textAlign: 'center' }}>
                                             <span className="clo-domain-tag">
-                                                {domainInfo?.label?.split(' ')[0] || clo.domain || 'Nhận thức'}
+                                                {domainInfo?.shortLabel || domainInfo?.label || 'Nhận thức'}
                                             </span>
                                         </td>
 
                                         {/* Thang đo Bloom */}
-                                        <td>
+                                        <td style={{ textAlign: 'center' }}>
                                             {bloomInfo ? (
                                                 <span
                                                     className="clo-bloom-tag"
@@ -234,15 +234,15 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                         </td>
 
                                         {/* Thao tác */}
-                                        <td style={{ textAlign: 'right' }}>
-                                            <div className="qbank-actions">
+                                        <td style={{ textAlign: 'center' }}>
+                                            <div className="clo-actions-centered">
                                                 <button
                                                     type="button"
                                                     onClick={() => handleEdit(clo)}
                                                     title="Chỉnh sửa CLO"
                                                     aria-label={`Sửa ${clo.code}`}
                                                 >
-                                                    <Edit3 size={15} />
+                                                    <Edit3 size={14} />
                                                 </button>
                                                 <button
                                                     type="button"
@@ -251,7 +251,7 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                                     title="Xóa CLO"
                                                     aria-label={`Xóa ${clo.code}`}
                                                 >
-                                                    <Trash2 size={15} />
+                                                    <Trash2 size={14} />
                                                 </button>
                                             </div>
                                         </td>
@@ -262,6 +262,7 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                     </table>
                 </div>
             )}
+
 
             {/* CLO Modal */}
             {modalOpen && (
@@ -380,15 +381,15 @@ function CloModal({ course, clo, onClose, onSaved }) {
 
                 <form className="clo-form-wrapper" onSubmit={handleSubmit}>
                     <div className="qform-modal__body clo-modal__body">
-                        {/* Section 1: Định danh CLO */}
+                        {/* Section 1: Thông tin định danh CLO & Thang Bloom (4 cột trên 1 hàng) */}
                         <div className="clo-form-section">
-                            <div className="clo-form-grid-2">
+                            <div className="clo-form-grid-4-clo">
                                 <div className="qform-field clo-field">
                                     <label htmlFor="clo-code">Mã CLO *</label>
                                     <input
                                         id="clo-code"
                                         type="text"
-                                        placeholder="VD: CLO1, CLO2"
+                                        placeholder="VD: CLO1"
                                         value={form.code}
                                         onChange={(e) => setForm({ ...form, code: e.target.value })}
                                         required
@@ -402,7 +403,7 @@ function CloModal({ course, clo, onClose, onSaved }) {
                                         id="clo-domain"
                                         value={form.domain}
                                         onChange={(e) => setForm({ ...form, domain: e.target.value })}
-                                        className="qbank-select clo-select"
+                                        className="clo-select"
                                     >
                                         {DOMAINS.map((d) => (
                                             <option key={d.value} value={d.value}>
@@ -411,13 +412,39 @@ function CloModal({ course, clo, onClose, onSaved }) {
                                         ))}
                                     </select>
                                 </div>
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="clo-bloom">Thang đo Bloom</label>
+                                    <select
+                                        id="clo-bloom"
+                                        value={form.bloom_level}
+                                        onChange={handleBloomChange}
+                                        className="clo-select"
+                                    >
+                                        {BLOOM_LEVELS.map((b) => (
+                                            <option key={b.value} value={b.value}>
+                                                {b.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="clo-level-text">Ký hiệu</label>
+                                    <input
+                                        id="clo-level-text"
+                                        type="text"
+                                        placeholder="VD: C2"
+                                        value={form.level_text}
+                                        onChange={(e) => setForm({ ...form, level_text: e.target.value })}
+                                        className="clo-input-text"
+                                    />
+                                </div>
                             </div>
 
-                            <div className="qform-field clo-field">
+                            <div className="qform-field clo-field" style={{ marginTop: '10px' }}>
                                 <label htmlFor="clo-desc">Mô tả chuẩn đầu ra *</label>
                                 <textarea
                                     id="clo-desc"
-                                    rows={3}
+                                    rows={2}
                                     placeholder="VD: Hiểu và giải thích các khái niệm mô hình quan hệ, khóa chính, chuẩn hóa dữ liệu..."
                                     value={form.description}
                                     onChange={(e) => setForm({ ...form, description: e.target.value })}
@@ -428,76 +455,47 @@ function CloModal({ course, clo, onClose, onSaved }) {
                             </div>
                         </div>
 
-                        {/* Section 2: Thang đo Bloom & Ngưỡng */}
-                        <div className="clo-form-section clo-form-section--accent">
+                        {/* Section 2: Ngưỡng đạt chuẩn (2 cột cân đối 50/50, không bị lệch hàng) */}
+                        <div className="clo-form-section">
                             <div className="clo-form-grid-2">
                                 <div className="qform-field clo-field">
-                                    <label htmlFor="clo-bloom">Thang đo Bloom (Cognitive Level)</label>
-                                    <select
-                                        id="clo-bloom"
-                                        value={form.bloom_level}
-                                        onChange={handleBloomChange}
-                                        className="qbank-select clo-select"
-                                    >
-                                        {BLOOM_LEVELS.map((b) => (
-                                            <option key={b.value} value={b.value}>
-                                                {b.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-level-text">Ký hiệu mức độ</label>
-                                    <input
-                                        id="clo-level-text"
-                                        type="text"
-                                        placeholder="VD: C1, C2, Apply"
-                                        value={form.level_text}
-                                        onChange={(e) => setForm({ ...form, level_text: e.target.value })}
-                                        className="clo-input-text"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="clo-form-grid-2" style={{ marginTop: '10px' }}>
-                                <div className="qform-field clo-field">
-                                    <div className="clo-field-label-group">
-                                        <label htmlFor="clo-threshold">Ngưỡng đạt SV θ (%)</label>
-                                        <span className="clo-field-hint">Mặc định: {course.student_threshold ?? 50}%</span>
-                                    </div>
+                                    <label htmlFor="clo-threshold">Ngưỡng đạt SV θ (%)</label>
                                     <div className="clo-input-suffix-wrapper">
                                         <input
                                             id="clo-threshold"
                                             type="number"
                                             min="0"
                                             max="100"
-                                            placeholder={`Học phần: ${course.student_threshold ?? 50}%`}
+                                            placeholder={`Mặc định: ${course.student_threshold ?? 50}`}
                                             value={form.threshold}
                                             onChange={(e) => setForm({ ...form, threshold: e.target.value })}
                                             className="clo-input-text"
                                         />
                                         <span className="clo-input-suffix">%</span>
                                     </div>
+                                    <span className="clo-micro-help">
+                                        Điểm tối thiểu đạt CLO (Mặc định: {course.student_threshold ?? 50}%)
+                                    </span>
                                 </div>
 
                                 <div className="qform-field clo-field">
-                                    <div className="clo-field-label-group">
-                                        <label htmlFor="clo-target">Mục tiêu lớp τ (%)</label>
-                                        <span className="clo-field-hint">Mặc định: {course.class_target ?? 70}%</span>
-                                    </div>
+                                    <label htmlFor="clo-target">Mục tiêu lớp τ (%)</label>
                                     <div className="clo-input-suffix-wrapper">
                                         <input
                                             id="clo-target"
                                             type="number"
                                             min="0"
                                             max="100"
-                                            placeholder={`Học phần: ${course.class_target ?? 70}%`}
+                                            placeholder={`Mặc định: ${course.class_target ?? 70}`}
                                             value={form.target}
                                             onChange={(e) => setForm({ ...form, target: e.target.value })}
                                             className="clo-input-text"
                                         />
                                         <span className="clo-input-suffix">%</span>
                                     </div>
+                                    <span className="clo-micro-help">
+                                        Tỷ lệ SV lớp cần đạt (Mặc định: {course.class_target ?? 70}%)
+                                    </span>
                                 </div>
                             </div>
 
@@ -529,6 +527,8 @@ function CloModal({ course, clo, onClose, onSaved }) {
                                 )}
                             </div>
                         </div>
+
+
                     </div>
 
                     <div className="qform-actions clo-modal-footer">

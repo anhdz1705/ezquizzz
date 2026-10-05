@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { Loader2, X } from 'lucide-react';
+import { BookOpen, Check, Loader2, Sliders, X } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 
 export default function CourseFormModal({ course, onClose, onSaved }) {
@@ -91,150 +91,238 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
     };
 
     return (
-        <div className="clo-modal-backdrop" onClick={onClose}>
-            <div className="clo-modal" onClick={(e) => e.stopPropagation()}>
-                <div className="clo-modal__header">
-                    <h3>{isEdit ? 'Chỉnh sửa học phần' : 'Thêm học phần mới'}</h3>
-                    <button type="button" className="portal-btn-icon" onClick={onClose} aria-label="Đóng">
-                        <X size={20} />
+        <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+            <div
+                className="qform-modal clo-modal-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="course-modal-title"
+            >
+                <div className="qform-modal__head clo-modal-head">
+                    <div className="clo-modal-head__info">
+                        <div className="clo-modal-head__icon">
+                            <BookOpen size={18} />
+                        </div>
+                        <div>
+                            <h2 id="course-modal-title">
+                                {isEdit ? 'Chỉnh sửa học phần' : 'Thêm học phần mới'}
+                            </h2>
+                            <p>Thiết lập thông tin chung và tham số ngưỡng đánh giá chuẩn đầu ra (CLO).</p>
+                        </div>
+                    </div>
+                    <button type="button" onClick={onClose} aria-label="Đóng">
+                        <X size={19} />
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit}>
-                    <div className="clo-modal__body">
-                        <div className="clo-form-row">
-                            <div className="clo-form-group">
-                                <label>Mã học phần *</label>
+                <form className="clo-form-wrapper" onSubmit={handleSubmit}>
+                    <div className="qform-modal__body clo-modal__body">
+                        {/* Section 1: Thông tin học phần */}
+                        <div className="clo-form-section">
+                            <div className="clo-form-section__header">
+                                <span className="clo-form-section__title">1. Thông tin học phần</span>
+                            </div>
+
+                            <div className="clo-form-grid-2">
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="course-code">Mã học phần *</label>
+                                    <input
+                                        id="course-code"
+                                        type="text"
+                                        name="code"
+                                        placeholder="VD: DBS201, PRJ301"
+                                        value={formData.code}
+                                        onChange={handleChange}
+                                        required
+                                        autoFocus
+                                        className="clo-input-text uppercase"
+                                    />
+                                </div>
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="course-credits">Số tín chỉ *</label>
+                                    <input
+                                        id="course-credits"
+                                        type="number"
+                                        name="credits"
+                                        min="1"
+                                        max="20"
+                                        value={formData.credits}
+                                        onChange={handleChange}
+                                        required
+                                        className="clo-input-text"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="qform-field clo-field">
+                                <label htmlFor="course-name">Tên học phần (Tiếng Việt) *</label>
                                 <input
+                                    id="course-name"
                                     type="text"
-                                    name="code"
-                                    placeholder="VD: DBS201, PRJ301"
-                                    value={formData.code}
+                                    name="name"
+                                    placeholder="VD: Hệ cơ sở dữ liệu"
+                                    value={formData.name}
                                     onChange={handleChange}
                                     required
-                                    autoFocus
+                                    className="clo-input-text"
                                 />
                             </div>
-                            <div className="clo-form-group">
-                                <label>Số tín chỉ *</label>
-                                <input
-                                    type="number"
-                                    name="credits"
-                                    min="1"
-                                    max="20"
-                                    value={formData.credits}
-                                    onChange={handleChange}
-                                    required
-                                />
+
+                            <div className="clo-form-grid-2">
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="course-name-en">Tên tiếng Anh (tuỳ chọn)</label>
+                                    <input
+                                        id="course-name-en"
+                                        type="text"
+                                        name="name_en"
+                                        placeholder="VD: Database Systems"
+                                        value={formData.name_en}
+                                        onChange={handleChange}
+                                        className="clo-input-text"
+                                    />
+                                </div>
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="course-term">Học kỳ áp dụng</label>
+                                    <input
+                                        id="course-term"
+                                        type="text"
+                                        name="academic_term"
+                                        placeholder="VD: 2026-2027_HK1"
+                                        value={formData.academic_term}
+                                        onChange={handleChange}
+                                        className="clo-input-text"
+                                    />
+                                </div>
                             </div>
                         </div>
 
-                        <div className="clo-form-group">
-                            <label>Tên học phần (Tiếng Việt) *</label>
-                            <input
-                                type="text"
-                                name="name"
-                                placeholder="VD: Hệ cơ sở dữ liệu"
-                                value={formData.name}
-                                onChange={handleChange}
-                                required
-                            />
-                        </div>
+                        {/* Section 2: Ngưỡng CLO & Chính sách */}
+                        <div className="clo-form-section clo-form-section--accent">
+                            <div className="clo-form-section__header">
+                                <span className="clo-form-section__title">
+                                    <Sliders size={15} style={{ display: 'inline', marginRight: '6px' }} />
+                                    2. Tham số chuẩn đầu ra & Đánh giá
+                                </span>
+                            </div>
 
-                        <div className="clo-form-row">
-                            <div className="clo-form-group">
-                                <label>Tên học phần (Tiếng Anh)</label>
-                                <input
-                                    type="text"
-                                    name="name_en"
-                                    placeholder="VD: Database Systems"
-                                    value={formData.name_en}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                            <div className="clo-form-group">
-                                <label>Học kỳ áp dụng</label>
-                                <input
-                                    type="text"
-                                    name="academic_term"
-                                    placeholder="VD: 2026-2027_HK1"
-                                    value={formData.academic_term}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                        </div>
+                            <div className="clo-form-grid-2">
+                                <div className="qform-field clo-field">
+                                    <div className="clo-field-label-group">
+                                        <label htmlFor="course-theta">Ngưỡng đạt SV θ (%)</label>
+                                        <span className="clo-field-hint">Mặc định 50%</span>
+                                    </div>
+                                    <div className="clo-input-suffix-wrapper">
+                                        <input
+                                            id="course-theta"
+                                            type="number"
+                                            name="student_threshold"
+                                            min="0"
+                                            max="100"
+                                            value={formData.student_threshold}
+                                            onChange={handleChange}
+                                            className="clo-input-text"
+                                        />
+                                        <span className="clo-input-suffix">%</span>
+                                    </div>
+                                    <small className="clo-micro-help">Điểm % tối thiểu để SV được xem là đạt CLO</small>
+                                </div>
 
-                        <div className="clo-form-row">
-                            <div className="clo-form-group">
-                                <label>Ngưỡng đạt SV θ (%)</label>
-                                <input
-                                    type="number"
-                                    name="student_threshold"
-                                    min="0"
-                                    max="100"
-                                    value={formData.student_threshold}
-                                    onChange={handleChange}
-                                />
-                                <small style={{ color: '#64748b' }}>Điểm % tối thiểu để SV được xem là đạt CLO (Mặc định 50%)</small>
+                                <div className="qform-field clo-field">
+                                    <div className="clo-field-label-group">
+                                        <label htmlFor="course-tau">Mục tiêu lớp τ (%)</label>
+                                        <span className="clo-field-hint">Mặc định 70%</span>
+                                    </div>
+                                    <div className="clo-input-suffix-wrapper">
+                                        <input
+                                            id="course-tau"
+                                            type="number"
+                                            name="class_target"
+                                            min="0"
+                                            max="100"
+                                            value={formData.class_target}
+                                            onChange={handleChange}
+                                            className="clo-input-text"
+                                        />
+                                        <span className="clo-input-suffix">%</span>
+                                    </div>
+                                    <small className="clo-micro-help">Tỷ lệ % SV lớp cần đạt để đạt chuẩn học phần</small>
+                                </div>
                             </div>
-                            <div className="clo-form-group">
-                                <label>Mục tiêu lớp τ (%)</label>
-                                <input
-                                    type="number"
-                                    name="class_target"
-                                    min="0"
-                                    max="100"
-                                    value={formData.class_target}
-                                    onChange={handleChange}
-                                />
-                                <small style={{ color: '#64748b' }}>Tỷ lệ % SV lớp cần đạt chuẩn (Mặc định 70%)</small>
-                            </div>
-                        </div>
 
-                        <div className="clo-form-row">
-                            <div className="clo-form-group">
-                                <label>Chính sách lấy điểm bài thi</label>
-                                <select
-                                    name="attempt_policy"
-                                    value={formData.attempt_policy}
-                                    onChange={handleChange}
-                                >
-                                    <option value="latest">Lần làm mới nhất (Khuyên dùng)</option>
-                                    <option value="best">Lần làm điểm cao nhất</option>
-                                </select>
-                            </div>
-                            <div className="clo-form-group">
-                                <label>Trạng thái</label>
-                                <select
-                                    name="status"
-                                    value={formData.status}
-                                    onChange={handleChange}
-                                >
-                                    <option value="active">Đang hoạt động</option>
-                                    <option value="archived">Lưu trữ (Đóng)</option>
-                                </select>
+                            <div className="clo-form-grid-2" style={{ marginTop: '10px' }}>
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="course-policy">Chính sách lấy điểm bài thi</label>
+                                    <select
+                                        id="course-policy"
+                                        name="attempt_policy"
+                                        value={formData.attempt_policy}
+                                        onChange={handleChange}
+                                        className="qbank-select clo-select"
+                                    >
+                                        <option value="latest">Lần làm mới nhất (Khuyên dùng)</option>
+                                        <option value="best">Lần làm điểm cao nhất</option>
+                                    </select>
+                                </div>
+
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="course-status">Trạng thái hoạt động</label>
+                                    <select
+                                        id="course-status"
+                                        name="status"
+                                        value={formData.status}
+                                        onChange={handleChange}
+                                        className="qbank-select clo-select"
+                                    >
+                                        <option value="active">Đang hoạt động</option>
+                                        <option value="archived">Lưu trữ (Đóng)</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
 
-                        <div className="clo-form-group">
-                            <label>Mô tả tóm tắt học phần</label>
-                            <textarea
-                                name="description"
-                                rows="3"
-                                placeholder="Mô tả mục tiêu, đối tượng học phần..."
-                                value={formData.description}
-                                onChange={handleChange}
-                            />
+                        {/* Section 3: Mô tả học phần */}
+                        <div className="clo-form-section">
+                            <div className="qform-field clo-field" style={{ marginBottom: 0 }}>
+                                <label htmlFor="course-desc">Mô tả tóm tắt học phần</label>
+                                <textarea
+                                    id="course-desc"
+                                    name="description"
+                                    rows={2}
+                                    placeholder="Mô tả mục tiêu, đối tượng học phần..."
+                                    value={formData.description}
+                                    onChange={handleChange}
+                                    className="clo-textarea"
+                                    maxLength={1000}
+                                />
+                            </div>
                         </div>
                     </div>
 
-                    <div className="clo-modal__footer">
-                        <button type="button" className="btn-secondary" onClick={onClose} disabled={submitting}>
+                    <div className="qform-actions clo-modal-footer">
+                        <button
+                            type="button"
+                            className="qform-btn qform-btn--cancel"
+                            onClick={onClose}
+                            disabled={submitting}
+                        >
                             Hủy
                         </button>
-                        <button type="submit" className="btn-primary" disabled={submitting}>
-                            {submitting && <Loader2 size={16} className="teacher-spin" style={{ marginRight: '6px' }} />}
-                            {isEdit ? 'Lưu thay đổi' : 'Tạo học phần'}
+                        <button
+                            type="submit"
+                            className="qform-btn qform-btn--save"
+                            disabled={submitting || !formData.code.trim() || !formData.name.trim()}
+                        >
+                            {submitting ? (
+                                <>
+                                    <Loader2 size={16} className="teacher-spin" />
+                                    <span>Đang lưu...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Check size={16} />
+                                    <span>{isEdit ? 'Lưu thay đổi' : 'Tạo học phần'}</span>
+                                </>
+                            )}
                         </button>
                     </div>
                 </form>

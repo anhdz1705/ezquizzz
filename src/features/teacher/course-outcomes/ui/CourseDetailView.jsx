@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
-    ArrowLeft, Award, Calendar, Edit3, Grid,
-    Layers, RefreshCw, Target
+    ArrowLeft,
+    Award,
+    Calendar,
+    ChevronRight,
+    Edit3,
+    Grid,
+    Layers,
+    Loader2,
+    Sliders,
+    Sparkles,
+    Target,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import CloManagementTab from './CloManagementTab';
@@ -42,20 +51,21 @@ export default function CourseDetailView({ courseId, onBack }) {
 
     if (loading && !course) {
         return (
-            <div style={{ textAlign: 'center', padding: '4rem 1rem', color: '#64748b' }}>
-                <RefreshCw size={32} className="teacher-spin" style={{ margin: '0 auto 1rem' }} />
-                <div>Đang tải dữ liệu học phần...</div>
+            <div className="portal-empty-state clo-empty-state" style={{ minHeight: '360px' }}>
+                <Loader2 size={32} className="teacher-spin clo-empty-icon" />
+                <h4>Đang tải dữ liệu học phần...</h4>
+                <p>Hệ thống đang chuẩn bị danh sách CLO và các thành phần đánh giá.</p>
             </div>
         );
     }
 
     if (!course) {
         return (
-            <div className="clo-panel">
-                <button type="button" className="clo-breadcrumb-btn" onClick={onBack}>
+            <div className="clo-section">
+                <button type="button" className="clo-back-link" onClick={onBack}>
                     <ArrowLeft size={16} /> Quay lại danh sách học phần
                 </button>
-                <div className="clo-alert clo-alert--danger">
+                <div className="clo-alert clo-alert--danger" style={{ marginTop: '1rem' }}>
                     Không tìm thấy thông tin học phần này hoặc bạn không có quyền truy cập.
                 </div>
             </div>
@@ -63,121 +73,136 @@ export default function CourseDetailView({ courseId, onBack }) {
     }
 
     return (
-        <div className="clo-panel">
-            {/* Breadcrumb */}
-            <div>
-                <button type="button" className="clo-breadcrumb-btn" onClick={onBack}>
-                    <ArrowLeft size={16} /> Quay lại danh sách học phần
+        <div className="teacher-question-bank clo-section">
+            {/* Top Navigation Bar: Breadcrumbs & Header Actions */}
+            <div className="clo-top-nav">
+                <button type="button" className="clo-back-link" onClick={onBack}>
+                    <ArrowLeft size={15} />
+                    <span>Danh sách học phần</span>
                 </button>
-            </div>
 
-            {/* Course Hero Banner */}
-            <div className="clo-detail-hero">
-                <div className="clo-detail-hero__top">
-                    <div>
-                        <h2 className="clo-detail-hero__title">
-                            <span>{course.name}</span>
-                            <span className="clo-detail-hero__badge">{course.code}</span>
-                        </h2>
-                        {course.name_en && (
-                            <div style={{ color: '#94a3b8', fontSize: '0.95rem', fontStyle: 'italic', marginBottom: '0.5rem' }}>
-                                {course.name_en}
-                            </div>
-                        )}
-                        {course.description && (
-                            <div style={{ color: '#cbd5e1', fontSize: '0.875rem', maxWidth: '720px', lineHeight: '1.4' }}>
-                                {course.description}
-                            </div>
-                        )}
-                    </div>
-
+                <div className="clo-top-actions">
                     <button
                         type="button"
-                        className="btn-secondary"
-                        style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.2)' }}
+                        className="teacher-btn-secondary"
                         onClick={() => setEditModalOpen(true)}
                     >
-                        <Edit3 size={15} style={{ marginRight: '6px' }} />
-                        Sửa thông tin
+                        <Edit3 size={15} />
+                        Chỉnh sửa học phần
                     </button>
-                </div>
-
-                <div className="clo-detail-hero__badges">
-                    <span className="clo-hero-pill">
-                        <Award size={14} color="#60a5fa" />
-                        {course.credits} Tín chỉ
-                    </span>
-                    {course.academic_term && (
-                        <span className="clo-hero-pill">
-                            <Calendar size={14} color="#38bdf8" />
-                            {course.academic_term}
-                        </span>
-                    )}
-                    <span className="clo-hero-pill">
-                        Ngưỡng SV θ: <strong>{course.student_threshold || 50}%</strong>
-                    </span>
-                    <span className="clo-hero-pill">
-                        Mục tiêu lớp τ: <strong>{course.class_target || 70}%</strong>
-                    </span>
-                    <span className="clo-hero-pill">
-                        Chính sách điểm: <strong>{course.attempt_policy === 'best' ? 'Điểm cao nhất' : 'Lần làm mới nhất'}</strong>
-                    </span>
                 </div>
             </div>
 
+            {/* Course Summary Banner: Compact, space-efficient, and professional */}
+            <header className="clo-detail-header-card">
+                <div className="clo-detail-header-card__main">
+                    <div className="clo-detail-header-card__title-row">
+                        <span className="clo-code-pill clo-code-pill--lg">{course.code}</span>
+                        <h2 className="clo-detail-header-card__title">{course.name}</h2>
+                        {course.name_en && (
+                            <span className="clo-detail-header-card__sub">{course.name_en}</span>
+                        )}
+                        <span className={`clo-status-tag ${course.status === 'active' ? 'is-active' : 'is-archived'}`}>
+                            {course.status === 'active' ? 'Đang hoạt động' : 'Lưu trữ'}
+                        </span>
+                    </div>
+
+                    {course.description && (
+                        <p className="clo-detail-header-card__desc">{course.description}</p>
+                    )}
+
+                    {/* Metadata Chips: High density, zero wasted space */}
+                    <div className="clo-detail-chips">
+                        <span className="clo-detail-chip">
+                            <Award size={13} className="clo-chip-icon clo-chip-icon--blue" />
+                            <strong>{course.credits}</strong> Tín chỉ
+                        </span>
+
+                        {course.academic_term && (
+                            <span className="clo-detail-chip">
+                                <Calendar size={13} className="clo-chip-icon clo-chip-icon--cyan" />
+                                Học kỳ: <strong>{course.academic_term}</strong>
+                            </span>
+                        )}
+
+                        <span className="clo-detail-chip" title="Điểm % tối thiểu để SV được công nhận đạt CLO">
+                            <Sliders size={13} className="clo-chip-icon clo-chip-icon--green" />
+                            Ngưỡng SV θ: <strong>{course.student_threshold ?? 50}%</strong>
+                        </span>
+
+                        <span className="clo-detail-chip" title="Tỷ lệ % SV trong lớp cần đạt để học phần đạt chuẩn">
+                            <Target size={13} className="clo-chip-icon clo-chip-icon--purple" />
+                            Mục tiêu lớp τ: <strong>{course.class_target ?? 70}%</strong>
+                        </span>
+
+                        <span className="clo-detail-chip">
+                            Điểm bài thi: <strong>{course.attempt_policy === 'best' ? 'Lần cao nhất' : 'Lần mới nhất'}</strong>
+                        </span>
+                    </div>
+                </div>
+            </header>
+
             {/* Sub-tabs Navigation */}
-            <div className="clo-subtabs">
+            <div className="clo-modern-tabs" role="tablist">
                 <button
                     type="button"
-                    className={`clo-subtab-btn ${activeSubTab === 'clos' ? 'is-active' : ''}`}
+                    role="tab"
+                    aria-selected={activeSubTab === 'clos'}
+                    className={`clo-tab-item ${activeSubTab === 'clos' ? 'is-active' : ''}`}
                     onClick={() => setActiveSubTab('clos')}
                 >
-                    <Target size={18} />
+                    <Target size={16} />
                     <span>Chuẩn đầu ra (CLO)</span>
-                    <span className="clo-tab-badge">{clos.length}</span>
+                    <span className="clo-tab-count">{clos.length}</span>
                 </button>
 
                 <button
                     type="button"
-                    className={`clo-subtab-btn ${activeSubTab === 'components' ? 'is-active' : ''}`}
+                    role="tab"
+                    aria-selected={activeSubTab === 'components'}
+                    className={`clo-tab-item ${activeSubTab === 'components' ? 'is-active' : ''}`}
                     onClick={() => setActiveSubTab('components')}
                 >
-                    <Layers size={18} />
+                    <Layers size={16} />
                     <span>Thành phần Đánh giá</span>
-                    <span className="clo-tab-badge">{components.length}</span>
+                    <span className="clo-tab-count">{components.length}</span>
                 </button>
 
                 <button
                     type="button"
-                    className={`clo-subtab-btn ${activeSubTab === 'matrix' ? 'is-active' : ''}`}
+                    role="tab"
+                    aria-selected={activeSubTab === 'matrix'}
+                    className={`clo-tab-item ${activeSubTab === 'matrix' ? 'is-active' : ''}`}
                     onClick={() => setActiveSubTab('matrix')}
                 >
-                    <Grid size={18} />
+                    <Grid size={16} />
                     <span>Ma trận Tương thích</span>
                 </button>
             </div>
 
-            {/* Sub-tab Content */}
-            {activeSubTab === 'clos' && (
-                <CloManagementTab
-                    course={course}
-                    clos={clos}
-                    onRefresh={loadCourseData}
-                />
-            )}
+            {/* Active Sub-tab View */}
+            <div className="clo-tab-content">
+                {activeSubTab === 'clos' && (
+                    <CloManagementTab
+                        course={course}
+                        clos={clos}
+                        onRefresh={loadCourseData}
+                    />
+                )}
 
-            {activeSubTab === 'components' && (
-                <ComponentsTab
-                    course={course}
-                    clos={clos}
-                    components={components}
-                    onRefresh={loadCourseData}
-                />
-            )}
+                {activeSubTab === 'components' && (
+                    <ComponentsTab
+                        course={course}
+                        clos={clos}
+                        components={components}
+                        onRefresh={loadCourseData}
+                    />
+                )}
 
-            {activeSubTab === 'matrix' && (
-                <AlignmentMatrixTab course={course} />
-            )}
+                {activeSubTab === 'matrix' && (
+                    <AlignmentMatrixTab course={course} />
+                )}
+            </div>
 
             {/* Edit Course Modal */}
             {editModalOpen && (

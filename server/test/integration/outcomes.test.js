@@ -125,7 +125,20 @@ test('CLO & Course Lifecycle: course CRUD, CLO management, component allocations
     assert.equal(clo3Res.status, 201);
     const clo3 = clo3Res.body.clo;
 
-    // 3. Duplicate CLO code in the same course should be rejected with 409 Conflict (Rule CLO-01)
+    // 3. Test Reorder CLOs
+    const reorderRes = await request(`/api/teacher/courses/${course.id}/clos/order`, {
+        method: 'PUT',
+        body: {
+            orderedIds: [clo3.id, clo1.id, clo2.id],
+        },
+    });
+    assert.equal(reorderRes.status, 200);
+    assert.equal(reorderRes.body.success, true);
+    assert.equal(reorderRes.body.clos[0].id, clo3.id);
+    assert.equal(reorderRes.body.clos[1].id, clo1.id);
+    assert.equal(reorderRes.body.clos[2].id, clo2.id);
+
+    // 4. Duplicate CLO code in the same course should be rejected with 409 Conflict (Rule CLO-01)
     const dupCloRes = await request(`/api/teacher/courses/${course.id}/clos`, {
         method: 'POST',
         body: {
@@ -135,7 +148,7 @@ test('CLO & Course Lifecycle: course CRUD, CLO management, component allocations
     });
     assert.equal(dupCloRes.status, 409);
 
-    // 4. Assessment component allocations must sum to 100% (Rule CMP-01)
+    // 5. Assessment component allocations must sum to 100% (Rule CMP-01)
     const invalidCompRes = await request(`/api/teacher/courses/${course.id}/components`, {
         method: 'POST',
         body: {

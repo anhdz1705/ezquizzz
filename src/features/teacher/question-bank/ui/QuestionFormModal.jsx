@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
@@ -16,6 +16,8 @@ const getDefaultOptions = () => DEFAULT_OPTIONS.map((option) => ({ ...option }))
 
 export default function QuestionFormModal({ editData, categories, onClose, onSaved }) {
     const isEdit = !!editData?.id;
+    const [courses, setCourses] = useState([]);
+    const [clos, setClos] = useState([]);
     const [form, setForm] = useState({
         content: editData?.content || '',
         category_id: editData?.category_id || (categories[0]?.id || ''),
@@ -23,6 +25,11 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
         difficulty: editData?.difficulty || 'medium',
         question_type: editData?.question_type || 'single_choice',
         explanation: editData?.explanation || '',
+        course_id: editData?.course_id ? String(editData.course_id) : '',
+        clo_id: editData?.clos?.[0]?.clo_id
+            ? String(editData.clos[0].clo_id)
+            : (editData?.clo_id ? String(editData.clo_id) : ''),
+        bloom_level: editData?.bloom_level || '',
     });
     const [options, setOptions] = useState(
         editData?.options?.length
@@ -34,8 +41,89 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
     );
     const [saving, setSaving] = useState(false);
 
+    useEffect(() => {
+        let mounted = true;
+        const fetchCourses = async () => {
+            try {
+                const res = await api.getCourses({ status: 'active' });
+                if (mounted) setCourses(res?.courses || res?.data || (Array.isArray(res) ? res : []));
+            } catch (err) {
+                console.error('Failed to load courses', err);
+            }
+        };
+        fetchCourses();
+        return () => { mounted = false; };
+    }, []);
+
+    useEffect(() => {
+        let mounted = true;
+        if (!form.course_id) {
+            setClos([]);
+            return;
+        }
+        const fetchClos = async () => {
+            try {
+                const res = await api.getCourseClos(form.course_id);
+                if (mounted) {
+                    const cloList = res?.clos || res?.data || (Array.isArray(res) ? res : []);
+                    const activeClos = cloList.filter((c) => c.is_active !== false);
+                    setClos(activeClos);
+                }
+            } catch (err) {
+                console.error('Failed to load course CLOs', err);
+            }
+        };
+        fetchClos();
+        return () => { mounted = false; };
+    }, [form.course_id]);
+
     const updateForm = (field, value) => setForm((current) => ({ ...current, [field]: value }));
     const handleChange = (event) => updateForm(event.target.name, event.target.value);
+
+    const handleCourseChange = (event) => {
+        const nextCourseId = event.target.value;
+        setForm((current) => ({
+            ...current,
+            course_id: nextCourseId,
+            clo_id: '',
+        }));
+    };
+
+    const handleCloChange = (event) => {
+        const nextCloId = event.target.value;
+        const selectedClo = clos.find((c) => String(c.id) === String(nextCloId));
+        setForm((current) => {
+            const nextBloom = selectedClo?.bloom_level || current.bloom_level;
+            let nextDiff = current.difficulty;
+            if (nextBloom) {
+                if (nextBloom === 'remember') nextDiff = 'easy';
+                else if (['understand', 'apply'].includes(nextBloom)) nextDiff = 'medium';
+                else if (['analyze', 'evaluate', 'create'].includes(nextBloom)) nextDiff = 'hard';
+            }
+            return {
+                ...current,
+                clo_id: nextCloId,
+                bloom_level: nextBloom || current.bloom_level,
+                difficulty: nextDiff,
+            };
+        });
+    };
+
+    const handleBloomChange = (event) => {
+        const nextBloom = event.target.value;
+        setForm((current) => {
+            let nextDiff = current.difficulty;
+            if (nextBloom === 'remember') nextDiff = 'easy';
+            else if (['understand', 'apply'].includes(nextBloom)) nextDiff = 'medium';
+            else if (['analyze', 'evaluate', 'create'].includes(nextBloom)) nextDiff = 'hard';
+            return {
+                ...current,
+                bloom_level: nextBloom,
+                difficulty: nextDiff,
+            };
+        });
+    };
+
     const changeType = (event) => {
         const questionType = event.target.value;
         updateForm('question_type', questionType);
@@ -88,7 +176,13 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
 
         setSaving(true);
         try {
-            const payload = { ...form, options: validOptions };
+            const payload = {
+                ...form,
+                course_id: form.course_id ? Number(form.course_id) : null,
+                clo_id: form.clo_id ? Number(form.clo_id) : null,
+                bloom_level: form.bloom_level || null,
+                options: validOptions,
+            };
             if (isEdit) await api.updateQuestion(editData.id, payload);
             else await api.createQuestion(payload);
             toast.success(isEdit ? 'Cập nhật câu hỏi thành công.' : 'Thêm câu hỏi thành công.');
@@ -108,13 +202,14 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
                 <div className="qform-modal__head qquestion-head">
                     <div>
                         <h2 id="qquestion-title">{isEdit ? 'Chỉnh sửa câu hỏi' : 'Thêm câu hỏi mới'}</h2>
-                        <p>Soạn nội dung, cấu hình đáp án và lời giải trong một luồng.</p>
+                        <p>Soạn nội dung, cấu hình đáp án và chuẩn đầu ra trong một luồng.</p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng"><X size={19} /></button>
                 </div>
 
                 <form className="qquestion-form" onSubmit={handleSubmit}>
                     <div className="qform-modal__body qquestion-body">
+                        {/* 1. Nội dung câu hỏi */}
                         <RichTextField
                             id="qquestion-content"
                             label="Nội dung câu hỏi"
@@ -126,45 +221,25 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
                             required
                         />
 
-                        <div className="qform-row qquestion-settings-grid">
-                            <div className="qform-field">
-                                <label htmlFor="qquestion-category">Danh mục *</label>
-                                <select id="qquestion-category" name="category_id" value={form.category_id} onChange={handleChange}>
-                                    {categories.map((category) => (
-                                        <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="qform-field">
-                                <label htmlFor="qquestion-type">Loại câu hỏi</label>
-                                <select id="qquestion-type" name="question_type" value={form.question_type} onChange={changeType}>
-                                    <option value="single_choice">Một đáp án đúng</option>
-                                    <option value="multiple_choice">Nhiều đáp án đúng</option>
-                                    <option value="true_false">Đúng / Sai</option>
-                                    <option value="fill_blank">Điền khuyết</option>
-                                </select>
-                            </div>
-                            <div className="qform-field">
-                                <label htmlFor="qquestion-difficulty">Độ khó</label>
-                                <select id="qquestion-difficulty" name="difficulty" value={form.difficulty} onChange={handleChange}>
-                                    <option value="easy">Dễ</option>
-                                    <option value="medium">Trung bình</option>
-                                    <option value="hard">Khó</option>
-                                </select>
-                            </div>
-                            <div className="qform-field">
-                                <label htmlFor="qquestion-topic">Chủ đề</label>
-                                <input id="qquestion-topic" name="topic" value={form.topic} onChange={handleChange} placeholder="VD: SQL JOIN" maxLength={255} />
-                            </div>
-                        </div>
-
+                        {/* 2. Các phương án & Đáp án đúng (kèm chọn loại câu hỏi ngay tại đầu khối) */}
                         <fieldset className="qquestion-options-field">
                             <div className="qquestion-options-head">
-                                <div>
+                                <div className="qquestion-options-head__title">
                                     <legend>{fillBlank ? 'Đáp án được chấp nhận' : 'Các phương án'} *</legend>
                                     <span>{fillBlank ? 'Có thể thêm nhiều cách viết tương đương.' : multipleChoice ? 'Chọn từ hai đáp án đúng trở lên.' : 'Chọn chính xác một đáp án đúng.'}</span>
                                 </div>
-                                <small>{options.length}/8</small>
+                                <div className="qquestion-options-head__controls">
+                                    <div className="qquestion-type-select-wrap">
+                                        <label htmlFor="qquestion-type">Loại câu hỏi:</label>
+                                        <select id="qquestion-type" name="question_type" value={form.question_type} onChange={changeType}>
+                                            <option value="single_choice">Một đáp án đúng</option>
+                                            <option value="multiple_choice">Nhiều đáp án đúng</option>
+                                            <option value="true_false">Đúng / Sai</option>
+                                            <option value="fill_blank">Điền khuyết</option>
+                                        </select>
+                                    </div>
+                                    <small className="qquestion-options-count">{options.length}/8</small>
+                                </div>
                             </div>
 
                             <div className="qquestion-options-list">
@@ -218,6 +293,7 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
                             )}
                         </fieldset>
 
+                        {/* 3. Lời giải / Giải thích chi tiết */}
                         <RichTextField
                             id="qquestion-explanation"
                             label="Lời giải"
@@ -227,6 +303,80 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
                             rows={4}
                             maxLength={10000}
                         />
+
+                        {/* 4. Chuẩn đầu ra & Phân loại học phần (đặt dưới cùng) */}
+                        <div className="qquestion-metadata-panel">
+                            <div className="qquestion-metadata-panel__title">
+                                <strong>Chuẩn đầu ra & Phân loại học phần</strong>
+                                <span>Gắn chuẩn CLO, thang đo Bloom, danh mục và chủ đề</span>
+                            </div>
+
+                            <div className="qform-row qquestion-settings-grid qquestion-settings-grid--outcomes">
+                                <div className="qform-field">
+                                    <label htmlFor="qquestion-course">Học phần (Tùy chọn)</label>
+                                    <select id="qquestion-course" name="course_id" value={form.course_id} onChange={handleCourseChange}>
+                                        <option value="">-- Không gắn học phần --</option>
+                                        {courses.map((course) => (
+                                            <option key={course.id} value={course.id}>
+                                                [{course.code}] {course.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="qquestion-clo">Chuẩn đầu ra (CLO)</label>
+                                    <select
+                                        id="qquestion-clo"
+                                        name="clo_id"
+                                        value={form.clo_id}
+                                        onChange={handleCloChange}
+                                        disabled={!form.course_id}
+                                    >
+                                        <option value="">{form.course_id ? '-- Chọn CLO --' : '-- Chọn học phần trước --'}</option>
+                                        {clos.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.code} {c.bloom_level ? `(${c.bloom_level})` : ''} - {c.description.slice(0, 36)}{c.description.length > 36 ? '...' : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="qquestion-bloom">Thang Bloom</label>
+                                    <select id="qquestion-bloom" name="bloom_level" value={form.bloom_level} onChange={handleBloomChange}>
+                                        <option value="">-- Tự động theo CLO / Chưa gắn --</option>
+                                        <option value="remember">Nhớ (Remember)</option>
+                                        <option value="understand">Hiểu (Understand)</option>
+                                        <option value="apply">Vận dụng (Apply)</option>
+                                        <option value="analyze">Phân tích (Analyze)</option>
+                                        <option value="evaluate">Đánh giá (Evaluate)</option>
+                                        <option value="create">Sáng tạo (Create)</option>
+                                    </select>
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="qquestion-difficulty">Độ khó</label>
+                                    <select id="qquestion-difficulty" name="difficulty" value={form.difficulty} onChange={handleChange}>
+                                        <option value="easy">Dễ</option>
+                                        <option value="medium">Trung bình</option>
+                                        <option value="hard">Khó</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="qform-row qquestion-settings-grid qquestion-settings-grid--taxo">
+                                <div className="qform-field">
+                                    <label htmlFor="qquestion-category">Danh mục *</label>
+                                    <select id="qquestion-category" name="category_id" value={form.category_id} onChange={handleChange}>
+                                        {categories.map((category) => (
+                                            <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="qform-field qform-field--flex2">
+                                    <label htmlFor="qquestion-topic">Chủ đề bài học</label>
+                                    <input id="qquestion-topic" name="topic" value={form.topic} onChange={handleChange} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." maxLength={255} />
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div className="qform-actions qquestion-actions">

@@ -9,6 +9,7 @@ import {
     CalendarDays,
     CheckCircle2,
     FlaskConical,
+    GraduationCap,
     Loader2,
     Search,
     ShieldAlert,
@@ -36,6 +37,7 @@ import SecurityReportSection from './SecurityReportSection';
 import SecurityEventsModal from './SecurityEventsModal';
 import ExamRoomMonitor from './ExamRoomMonitor';
 import ItemAnalysisSection from './ItemAnalysisSection';
+import QuizCloReportSection from './QuizCloReportSection';
 import { formatScoreOutOf100 } from '../lib/scoreFormat';
 
 const toInputDate = (date) => {
@@ -401,6 +403,10 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                         <FlaskConical size={15} />
                         Phân tích câu hỏi
                     </button>
+                    <button type="button" className={reportView === 'clo' ? 'is-active' : ''} onClick={() => setReportView('clo')}>
+                        <GraduationCap size={15} />
+                        Chuẩn đầu ra (CLO)
+                    </button>
                 </div>
 
                 {reportView === 'results' ? (
@@ -554,8 +560,10 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                     />
                 ) : reportView === 'monitor' ? (
                     <ExamRoomMonitor quizId={selectedQuiz.id} />
-                ) : (
+                ) : reportView === 'analysis' ? (
                     <ItemAnalysisSection quizId={selectedQuiz.id} />
+                ) : (
+                    <QuizCloReportSection quizId={selectedQuiz.id} />
                 )}
                 <SecurityEventsModal
                     detail={securityDetail}

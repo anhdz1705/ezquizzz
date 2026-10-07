@@ -159,6 +159,30 @@ exports.updateQuiz = async (req, res, next) => {
 
         res.json({ success: true, message: 'Cập nhật bài thi thành công.' });
     } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+                details: error.details,
+            });
+        }
+        next(error);
+    }
+};
+
+exports.getQuizCloMatrix = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const data = await quizzesService.getQuizCloMatrix(teacherId, quizId);
+        res.json({ success: true, data });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         next(error);
     }
 };

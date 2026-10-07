@@ -427,6 +427,12 @@ function toDraftQuestion(question) {
         : (typeof question.image === 'string' ? question.image.trim() : null);
     const imageUrl = rawImageUrl || null;
 
+    const rawBloom = String(question.bloomLevel || question.bloom_level || '').toLowerCase().trim();
+    const validBloomLevels = ['remember', 'understand', 'apply', 'analyze', 'evaluate', 'create'];
+    const bloomLevel = validBloomLevels.includes(rawBloom) ? rawBloom : null;
+    const cloCode = question.cloCode || question.clo_code || null;
+    const cloId = question.cloId || question.clo_id || null;
+
     return {
         tempId: question.tempId || `ai-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         questionText,
@@ -439,6 +445,10 @@ function toDraftQuestion(question) {
         visualHint,
         svgDiagram,
         imageUrl,
+        bloomLevel,
+        bloom_level: bloomLevel,
+        cloCode,
+        cloId,
         options: options.map((option) => ({
             optionText: option.optionText,
             option_text: option.optionText,

@@ -58,6 +58,7 @@ async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
         `SELECT q.id, q.title, q.status, q.join_code, q.join_enabled,
                 q.join_expires_at, q.join_max_uses, q.access_type, q.quiz_type,
                 q.community_status, q.content_version,
+                q.course_id, q.assessment_component_id,
                 (SELECT COUNT(*) FROM quiz_attempts qa
                  WHERE qa.quiz_id = q.id) AS attempt_count,
                 (SELECT COUNT(*) FROM quiz_attempts qa
@@ -84,11 +85,16 @@ async function listQuizzes(teacherId, { limit, offset }) {
                     q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
                     q.community_status, q.community_submission_note, q.community_admin_note,
                     q.community_submitted_at, q.community_reviewed_at, q.content_version,
+                    q.course_id, q.assessment_component_id,
+                    co.code AS courseCode, co.name AS courseName,
+                    ac.name AS assessmentComponentName,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attemptCount,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS inProgressAttempts
             FROM quizzes q
             JOIN quiz_categories c ON c.id = q.category_id
+            LEFT JOIN courses co ON co.id = q.course_id
+            LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
             WHERE q.created_by = ?
             ORDER BY q.created_at DESC
             LIMIT ? OFFSET ?
@@ -101,12 +107,16 @@ async function listQuizzes(teacherId, { limit, offset }) {
 async function getQuizDetail(teacherId, quizId) {
     const [qRows] = await db.query(
         `SELECT q.*, c.name AS categoryName,
+                co.code AS courseCode, co.name AS courseName,
+                ac.name AS assessmentComponentName, ac.component_group AS assessmentComponentGroup,
                 (SELECT COUNT(*)
                  FROM quiz_attempts qa
                  WHERE qa.quiz_id = q.id
                    AND qa.status = 'in_progress') AS inProgressAttempts
          FROM quizzes q
          JOIN quiz_categories c ON c.id = q.category_id
+         LEFT JOIN courses co ON co.id = q.course_id
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          WHERE q.id = ? AND q.created_by = ?`,
         [quizId, teacherId]
     );
@@ -114,25 +124,53 @@ async function getQuizDetail(teacherId, quizId) {
 
     const [settings] = await db.query(`SELECT * FROM quiz_settings WHERE quiz_id = ?`, [quizId]);
     const [questions] = await db.query(`
-        SELECT q.id, q.content, q.difficulty, q.question_type, qq.order_number, qq.score
+        SELECT q.id, q.content, q.difficulty, q.question_type, q.bloom_level, qq.order_number, qq.score
         FROM quiz_questions qq
         JOIN questions q ON q.id = qq.question_id
         WHERE qq.quiz_id = ?
         ORDER BY qq.order_number ASC
     `, [quizId]);
 
+    const questionIds = questions.map(q => q.id);
+    const [cloRows] = questionIds.length ? await db.query(`
+        SELECT qc.question_id, qc.clo_id, qc.weight, c.code, c.description, c.bloom_level
+        FROM question_clos qc
+        JOIN course_clos c ON c.id = qc.clo_id
+        WHERE qc.question_id IN (?)
+    `, [questionIds]) : [[]];
+
+    const closByQuestion = new Map();
+    for (const row of cloRows) {
+        const qId = Number(row.question_id);
+        if (!closByQuestion.has(qId)) closByQuestion.set(qId, []);
+        closByQuestion.get(qId).push({
+            id: Number(row.clo_id),
+            code: row.code,
+            description: row.description,
+            weight: Number(row.weight),
+            bloomLevel: row.bloom_level,
+        });
+    }
+
+    const enhancedQuestions = questions.map(q => ({
+        ...q,
+        clos: closByQuestion.get(Number(q.id)) || [],
+    }));
+
     const [blueprintRules] = await db.query(
-        `SELECT id, topic, difficulty, question_count, points, sort_order
-         FROM quiz_blueprint_rules
-         WHERE quiz_id = ?
-         ORDER BY sort_order ASC, id ASC`,
+        `SELECT b.id, b.topic, b.difficulty, b.question_count, b.points, b.sort_order,
+                b.clo_id, b.bloom_level, c.code AS clo_code, c.description AS clo_description
+         FROM quiz_blueprint_rules b
+         LEFT JOIN course_clos c ON c.id = b.clo_id
+         WHERE b.quiz_id = ?
+         ORDER BY b.sort_order ASC, b.id ASC`,
         [quizId]
     );
 
     return {
         ...qRows[0],
         settings: settings[0] || {},
-        questions,
+        questions: enhancedQuestions,
         blueprintRules,
     };
 }
@@ -172,7 +210,18 @@ async function disableJoinCode(teacherId, quizId) {
     );
 }
 
-async function createQuiz(teacherId, { title, description, category_id, difficulty, duration, passing_score, status, settings }) {
+async function createQuiz(teacherId, {
+    title,
+    description,
+    category_id,
+    difficulty,
+    duration,
+    passing_score,
+    status,
+    settings,
+    course_id,
+    assessment_component_id,
+}) {
     const requestedSettings = settings || {};
     await subscriptionPolicy.assertCanCreateQuiz(teacherId);
     if (requestedSettings.anti_cheat_enabled) {
@@ -180,9 +229,24 @@ async function createQuiz(teacherId, { title, description, category_id, difficul
     }
 
     const [result] = await db.query(`
-        INSERT INTO quizzes (title, description, category_id, difficulty, duration, passing_score, status, created_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [title.trim(), description?.trim() || null, category_id, difficulty || 'medium', duration || 20, passing_score || 60, status || 'draft', teacherId]);
+        INSERT INTO quizzes (
+            title, description, category_id, difficulty,
+            duration, passing_score, status, created_by,
+            course_id, assessment_component_id
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+        title.trim(),
+        description?.trim() || null,
+        category_id,
+        difficulty || 'medium',
+        duration || 20,
+        passing_score || 60,
+        status || 'draft',
+        teacherId,
+        course_id || null,
+        assessment_component_id || null,
+    ]);
 
     const quizId = result.insertId;
 
@@ -245,13 +309,24 @@ async function createQuiz(teacherId, { title, description, category_id, difficul
 
 async function findOwnQuiz(teacherId, quizId, connection = db) {
     const [existing] = await connection.query(
-        `SELECT id, title, status, community_status FROM quizzes WHERE id = ? AND created_by = ?`,
+        `SELECT id, title, status, community_status, course_id, assessment_component_id FROM quizzes WHERE id = ? AND created_by = ?`,
         [quizId, teacherId]
     );
     return existing[0] || null;
 }
 
-async function updateQuiz(teacherId, quizId, { title, description, category_id, difficulty, duration, passing_score, status, settings }, previousQuiz) {
+async function updateQuiz(teacherId, quizId, {
+    title,
+    description,
+    category_id,
+    difficulty,
+    duration,
+    passing_score,
+    status,
+    settings,
+    course_id,
+    assessment_component_id,
+}, previousQuiz) {
     if (settings?.anti_cheat_enabled) {
         await subscriptionPolicy.assertCanUseAdvancedAntiCheat(teacherId);
     }
@@ -260,15 +335,54 @@ async function updateQuiz(teacherId, quizId, { title, description, category_id, 
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
+
+        const updateFields = [
+            'title = COALESCE(?, title)',
+            'description = ?',
+            'category_id = COALESCE(?, category_id)',
+            'difficulty = COALESCE(?, difficulty)',
+            'duration = COALESCE(?, duration)',
+            'passing_score = COALESCE(?, passing_score)',
+            'status = COALESCE(?, status)',
+            'join_enabled = CASE WHEN ? = \'archived\' THEN FALSE ELSE join_enabled END',
+            'access_type = CASE WHEN ? = \'archived\' AND access_type = \'code\' THEN \'private\' ELSE access_type END',
+        ];
+        const updateParams = [
+            title?.trim(),
+            description?.trim() || null,
+            category_id,
+            difficulty,
+            duration,
+            passing_score,
+            status,
+            status || null,
+            status || null,
+        ];
+
+        if (course_id !== undefined) {
+            updateFields.push('course_id = ?');
+            updateParams.push(course_id || null);
+        }
+        if (assessment_component_id !== undefined) {
+            updateFields.push('assessment_component_id = ?');
+            updateParams.push(assessment_component_id || null);
+        }
+
+        updateParams.push(quizId);
+
         await connection.query(`
             UPDATE quizzes
-            SET title = COALESCE(?, title), description = ?, category_id = COALESCE(?, category_id),
-                difficulty = COALESCE(?, difficulty), duration = COALESCE(?, duration),
-                passing_score = COALESCE(?, passing_score), status = COALESCE(?, status),
-                join_enabled = CASE WHEN ? = 'archived' THEN FALSE ELSE join_enabled END,
-                access_type = CASE WHEN ? = 'archived' AND access_type = 'code' THEN 'private' ELSE access_type END
+            SET ${updateFields.join(', ')}
             WHERE id = ?
-        `, [title?.trim(), description?.trim() || null, category_id, difficulty, duration, passing_score, status, status || null, status || null, quizId]);
+        `, updateParams);
+
+        const effectiveComponentId = assessment_component_id !== undefined
+            ? assessment_component_id
+            : previousQuiz.assessment_component_id;
+
+        if (status === 'published' && effectiveComponentId) {
+            await validateQuizCloCoverage(quizId, effectiveComponentId, connection);
+        }
 
         if (settings) {
             const {
@@ -449,7 +563,7 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
             ? options.blueprintRules
             : [];
         const [currentBlueprintRows] = await connection.query(
-            `SELECT topic, difficulty, question_count, points
+            `SELECT topic, difficulty, question_count, points, clo_id, bloom_level
              FROM quiz_blueprint_rules
              WHERE quiz_id = ?
              ORDER BY sort_order ASC, id ASC
@@ -461,12 +575,16 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
             difficulty: rule.difficulty,
             question_count: Number(rule.questionCount),
             points: Number(rule.points || 1),
+            clo_id: rule.clo_id ? Number(rule.clo_id) : null,
+            bloom_level: rule.bloom_level || null,
         })));
         const currentBlueprintSignature = JSON.stringify(currentBlueprintRows.map((rule) => ({
             topic: rule.topic || null,
             difficulty: rule.difficulty,
             question_count: Number(rule.question_count),
             points: Number(rule.points),
+            clo_id: rule.clo_id ? Number(rule.clo_id) : null,
+            bloom_level: rule.bloom_level || null,
         })));
         const scoreByQuestion = new Map(
             (options.questions || []).map((question) => [
@@ -503,8 +621,8 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
             const rule = blueprintRules[i];
             await connection.query(
                 `INSERT INTO quiz_blueprint_rules
-                    (quiz_id, topic, difficulty, question_count, points, sort_order)
-                 VALUES (?, ?, ?, ?, ?, ?)`,
+                    (quiz_id, topic, difficulty, question_count, points, sort_order, clo_id, bloom_level)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     quizId,
                     String(rule.topic || '').trim() || null,
@@ -512,6 +630,8 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
                     Number(rule.questionCount),
                     Number(rule.points || 1),
                     i + 1,
+                    rule.clo_id ? Number(rule.clo_id) : null,
+                    rule.bloom_level || null,
                 ]
             );
         }
@@ -532,6 +652,326 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
     }
 }
 
+const QUESTION_TYPE_LABELS = {
+    single_choice: 'Trắc nghiệm đơn',
+    multiple_choice: 'Nhiều đáp án',
+    true_false: 'Đúng / Sai',
+    fill_blank: 'Điền khuyết',
+};
+
+async function validateQuizCloCoverage(quizId, assessmentComponentId, connection = db) {
+    if (!assessmentComponentId) {
+        return { valid: true, missingClos: [], warnings: [] };
+    }
+
+    const [allocations] = await connection.query(
+        `SELECT cca.clo_id, cca.percent AS allocated_weight, c.code, c.description, c.bloom_level
+         FROM component_clo_allocations cca
+         JOIN course_clos c ON c.id = cca.clo_id
+         WHERE cca.component_id = ? AND cca.percent > 0
+         ORDER BY c.sort_order ASC, c.id ASC`,
+        [assessmentComponentId]
+    );
+
+    if (!allocations.length) {
+        return { valid: true, missingClos: [], warnings: [] };
+    }
+
+    const [quizQuestions] = await connection.query(
+        `SELECT qq.question_id, qq.order_number, qq.score,
+                q.question_type, q.content, q.bloom_level,
+                qc.clo_id, qc.weight AS clo_weight,
+                c.code AS clo_code, c.description AS clo_description
+         FROM quiz_questions qq
+         JOIN questions q ON q.id = qq.question_id
+         LEFT JOIN question_clos qc ON qc.question_id = q.id
+         LEFT JOIN course_clos c ON c.id = qc.clo_id
+         WHERE qq.quiz_id = ?
+         ORDER BY qq.order_number ASC`,
+        [quizId]
+    );
+
+    const [blueprintRules] = await connection.query(
+        `SELECT b.id, b.clo_id, b.bloom_level, b.question_count, b.points,
+                c.code AS clo_code, c.description AS clo_description
+         FROM quiz_blueprint_rules b
+         LEFT JOIN course_clos c ON c.id = b.clo_id
+         WHERE b.quiz_id = ?`,
+        [quizId]
+    );
+
+    const coveredCloIds = new Set();
+    const cloPointsMap = new Map();
+    let totalQuizPoints = 0;
+
+    for (const q of quizQuestions) {
+        const score = Number(q.score || 1);
+        totalQuizPoints += score;
+        if (q.clo_id) {
+            coveredCloIds.add(Number(q.clo_id));
+            const cloWeightFactor = Number(q.clo_weight || 100) / 100;
+            const pts = score * cloWeightFactor;
+            cloPointsMap.set(Number(q.clo_id), (cloPointsMap.get(Number(q.clo_id)) || 0) + pts);
+        }
+    }
+
+    for (const rule of blueprintRules) {
+        const rulePoints = Number(rule.question_count || 0) * Number(rule.points || 1);
+        totalQuizPoints += rulePoints;
+        if (rule.clo_id) {
+            coveredCloIds.add(Number(rule.clo_id));
+            cloPointsMap.set(Number(rule.clo_id), (cloPointsMap.get(Number(rule.clo_id)) || 0) + rulePoints);
+        }
+    }
+
+    const missingClos = [];
+    const warnings = [];
+
+    // QZ-01 Check: Every allocated CLO must have at least one question / rule
+    for (const alloc of allocations) {
+        if (!coveredCloIds.has(Number(alloc.clo_id))) {
+            missingClos.push({
+                cloId: alloc.clo_id,
+                code: alloc.code,
+                description: alloc.description,
+            });
+        }
+    }
+
+    if (missingClos.length > 0) {
+        const error = new Error(`CLO ${missingClos[0].code} của thành phần đánh giá chưa có câu hỏi nào đo lường trong đề thi.`);
+        error.statusCode = 400;
+        error.code = 'CLO_PUBLISH_GUARD_FAILED';
+        error.details = { missingClos };
+        throw error;
+    }
+
+    // QZ-02 Check: Unassigned questions
+    const unassignedQuestionCount = quizQuestions.filter((q) => !q.clo_id).length;
+    if (unassignedQuestionCount > 0 && !blueprintRules.length) {
+        warnings.push({
+            type: 'QZ-02',
+            message: `Có ${unassignedQuestionCount} câu hỏi trong đề thi chưa được gắn Chuẩn đầu ra (CLO).`,
+        });
+    }
+
+    // QZ-03 Check: Discrepancy > 5%
+    if (totalQuizPoints > 0) {
+        for (const alloc of allocations) {
+            const actualPoints = cloPointsMap.get(Number(alloc.clo_id)) || 0;
+            const actualWeightPercent = (actualPoints / totalQuizPoints) * 100;
+            const allocatedWeight = Number(alloc.allocated_weight);
+            const delta = Math.abs(actualWeightPercent - allocatedWeight);
+            if (delta > 5) {
+                warnings.push({
+                    type: 'QZ-03',
+                    cloCode: alloc.code,
+                    allocatedWeight,
+                    actualWeightPercent: Math.round(actualWeightPercent * 10) / 10,
+                    message: `Trọng số CLO ${alloc.code} trong đề (${actualWeightPercent.toFixed(1)}%) lệch quá 5% so với phân bổ đề cương (${allocatedWeight}%).`,
+                });
+            }
+        }
+    }
+
+    return {
+        valid: missingClos.length === 0,
+        missingClos,
+        warnings,
+    };
+}
+
+async function getQuizCloMatrix(teacherId, quizId) {
+    const quiz = await ensureTeacherOwnsQuiz(teacherId, quizId);
+    if (!quiz) {
+        const error = new Error('Không tìm thấy bài thi.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const [quizRows] = await db.query(
+        `SELECT q.id, q.title, q.course_id, q.assessment_component_id,
+                c.code AS course_code, c.name AS course_name,
+                ac.name AS component_name, ac.group_type AS component_group
+         FROM quizzes q
+         LEFT JOIN courses c ON c.id = q.course_id
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+         WHERE q.id = ?`,
+        [quizId]
+    );
+    const quizMeta = quizRows[0] || {};
+
+    const [allocations] = quizMeta.assessment_component_id ? await db.query(
+        `SELECT cca.clo_id, cca.percent AS allocated_weight, c.code, c.description, c.bloom_level, c.sort_order
+         FROM component_clo_allocations cca
+         JOIN course_clos c ON c.id = cca.clo_id
+         WHERE cca.component_id = ?
+         ORDER BY c.sort_order ASC, c.id ASC`,
+        [quizMeta.assessment_component_id]
+    ) : [[]];
+
+    const [quizQuestions] = await db.query(
+        `SELECT qq.question_id, qq.order_number, qq.score,
+                q.question_type, q.content, q.bloom_level,
+                qc.clo_id, qc.weight AS clo_weight,
+                c.code AS clo_code, c.description AS clo_description
+         FROM quiz_questions qq
+         JOIN questions q ON q.id = qq.question_id
+         LEFT JOIN question_clos qc ON qc.question_id = q.id
+         LEFT JOIN course_clos c ON c.id = qc.clo_id
+         WHERE qq.quiz_id = ?
+         ORDER BY qq.order_number ASC`,
+        [quizId]
+    );
+
+    const [blueprintRules] = await db.query(
+        `SELECT b.id, b.clo_id, b.bloom_level, b.difficulty, b.topic, b.question_count, b.points,
+                c.code AS clo_code, c.description AS clo_description
+         FROM quiz_blueprint_rules b
+         LEFT JOIN course_clos c ON c.id = b.clo_id
+         WHERE b.quiz_id = ?
+         ORDER BY b.sort_order ASC, b.id ASC`,
+        [quizId]
+    );
+
+    let totalQuizPoints = 0;
+    const cloMap = new Map();
+
+    for (const alloc of allocations) {
+        cloMap.set(Number(alloc.clo_id), {
+            cloId: Number(alloc.clo_id),
+            cloCode: alloc.code,
+            cloDescription: alloc.description,
+            bloomLevel: alloc.bloom_level,
+            allocatedWeight: Number(alloc.allocated_weight),
+            questionTypes: new Set(),
+            questionNumbers: [],
+            questionCount: 0,
+            maxPoints: 0,
+        });
+    }
+
+    for (const q of quizQuestions) {
+        const score = Number(q.score || 1);
+        totalQuizPoints += score;
+        if (q.clo_id) {
+            const cloId = Number(q.clo_id);
+            if (!cloMap.has(cloId)) {
+                cloMap.set(cloId, {
+                    cloId,
+                    cloCode: q.clo_code || `CLO #${cloId}`,
+                    cloDescription: q.clo_description || '',
+                    bloomLevel: q.bloom_level || '',
+                    allocatedWeight: 0,
+                    questionTypes: new Set(),
+                    questionNumbers: [],
+                    questionCount: 0,
+                    maxPoints: 0,
+                });
+            }
+            const item = cloMap.get(cloId);
+            const factor = Number(q.clo_weight || 100) / 100;
+            item.maxPoints += score * factor;
+            item.questionCount += 1;
+            item.questionNumbers.push(q.order_number);
+            const typeLabel = QUESTION_TYPE_LABELS[q.question_type] || q.question_type || 'Trắc nghiệm đơn';
+            item.questionTypes.add(typeLabel);
+        }
+    }
+
+    for (const rule of blueprintRules) {
+        const pts = Number(rule.question_count || 0) * Number(rule.points || 1);
+        totalQuizPoints += pts;
+        if (rule.clo_id) {
+            const cloId = Number(rule.clo_id);
+            if (!cloMap.has(cloId)) {
+                cloMap.set(cloId, {
+                    cloId,
+                    cloCode: rule.clo_code || `CLO #${cloId}`,
+                    cloDescription: rule.clo_description || '',
+                    bloomLevel: rule.bloom_level || '',
+                    allocatedWeight: 0,
+                    questionTypes: new Set(),
+                    questionNumbers: [],
+                    questionCount: 0,
+                    maxPoints: 0,
+                });
+            }
+            const item = cloMap.get(cloId);
+            item.maxPoints += pts;
+            item.questionCount += Number(rule.question_count || 0);
+            item.questionNumbers.push(`${rule.question_count} câu (Ma trận)`);
+            item.questionTypes.add('Trắc nghiệm (Ma trận)');
+        }
+    }
+
+    const matrix = Array.from(cloMap.values()).map((item) => {
+        const weightPercent = totalQuizPoints > 0 ? (item.maxPoints / totalQuizPoints) * 100 : 0;
+        const delta = item.allocatedWeight > 0 ? weightPercent - item.allocatedWeight : 0;
+        const status = item.maxPoints <= 0 ? 'missing' : Math.abs(delta) > 5 ? 'warning' : 'covered';
+
+        return {
+            cloId: item.cloId,
+            cloCode: item.cloCode,
+            cloDescription: item.cloDescription,
+            bloomLevel: item.bloomLevel,
+            questionTypes: Array.from(item.questionTypes).join(', ') || 'Chưa có',
+            weightPercent: Math.round(weightPercent * 10) / 10,
+            allocatedWeight: item.allocatedWeight,
+            weightDelta: Math.round(delta * 10) / 10,
+            questionNumbers: item.questionNumbers.length
+                ? (item.questionNumbers[0]?.toString().includes('Ma trận')
+                    ? item.questionNumbers.join(', ')
+                    : `Câu ${item.questionNumbers.join(', ')}`)
+                : 'Chưa có câu hỏi',
+            questionCount: item.questionCount,
+            maxPoints: Math.round(item.maxPoints * 100) / 100,
+            status,
+        };
+    });
+
+    const missingClos = matrix.filter((row) => row.status === 'missing' && row.allocatedWeight > 0);
+    const warnings = [];
+
+    const unassignedCount = quizQuestions.filter((q) => !q.clo_id).length;
+    if (unassignedCount > 0 && !blueprintRules.length) {
+        warnings.push({
+            type: 'QZ-02',
+            message: `Có ${unassignedCount} câu hỏi trong đề thi chưa được gắn Chuẩn đầu ra (CLO).`,
+        });
+    }
+
+    matrix.forEach((row) => {
+        if (row.allocatedWeight > 0 && Math.abs(row.weightDelta) > 5) {
+            warnings.push({
+                type: 'QZ-03',
+                message: `Trọng số CLO ${row.cloCode} (${row.weightPercent}%) lệch ${row.weightDelta > 0 ? '+' : ''}${row.weightDelta}% so với phân bổ đề cương (${row.allocatedWeight}%).`,
+            });
+        }
+    });
+
+    return {
+        quiz: {
+            id: quizId,
+            title: quiz.title,
+            courseCode: quizMeta.course_code,
+            courseName: quizMeta.course_name,
+            componentName: quizMeta.component_name,
+            componentGroup: quizMeta.component_group,
+            totalQuizPoints: Math.round(totalQuizPoints * 100) / 100,
+            totalQuestions: quizQuestions.length || blueprintRules.reduce((s, r) => s + Number(r.question_count || 0), 0),
+        },
+        matrix,
+        summary: {
+            isFullyCovered: missingClos.length === 0,
+            missingCount: missingClos.length,
+            warningCount: warnings.length,
+            missingClos,
+            warnings,
+        },
+    };
+}
+
 module.exports = {
     normalizeResultVisibility,
     normalizeOptionalDate,
@@ -548,4 +988,6 @@ module.exports = {
     releaseQuizResults,
     deleteQuiz,
     setQuizQuestions,
+    validateQuizCloCoverage,
+    getQuizCloMatrix,
 };

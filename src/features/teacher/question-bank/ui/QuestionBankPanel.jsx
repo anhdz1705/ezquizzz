@@ -10,6 +10,7 @@ import {
     Copy,
     FileSpreadsheet,
     FolderTree,
+    Layers,
     Loader2,
     Pencil,
     Plus,
@@ -22,11 +23,12 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
-import { diffLabel, getCategoryLabel } from '@/features/teacher/shared/lib/labels';
+import { diffLabel, getCategoryLabel, BLOOM_LEVELS, getBloomInfo, getBloomLabel } from '@/features/teacher/shared/lib/labels';
 import QuestionFormModal from './QuestionFormModal';
 import TeacherCategoryModal from './TeacherCategoryModal';
 import AiQuestionModalV2 from './AiQuestionModalV2';
 import CsvImportModal from './CsvImportModal';
+import BulkAssignCloModal from './BulkAssignCloModal';
 import MathRenderer from '@/shared/ui/MathRenderer';
 
 const questionTypeLabels = {
@@ -55,9 +57,20 @@ export default function QuestionBankPanel({
 }) {
     const [questions, setQuestions] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [courses, setCourses] = useState([]);
+    const [courseClos, setCourseClos] = useState([]);
+    const [allClos, setAllClos] = useState([]);
+    const [selectedIds, setSelectedIds] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
     const [questionStats, setQuestionStats] = useState({ categoryCount: 0, needsCompletion: 0 });
-    const [filters, setFilters] = useState({ search: '', category: 'all', difficulty: 'all' });
+    const [filters, setFilters] = useState({
+        search: '',
+        category: 'all',
+        difficulty: 'all',
+        course_id: 'all',
+        clo_id: 'all',
+        bloom_level: 'all',
+    });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [cloningId, setCloningId] = useState(null);
@@ -65,12 +78,52 @@ export default function QuestionBankPanel({
     const [showAiForm, setShowAiForm] = useState(false);
     const [showImportForm, setShowImportForm] = useState(false);
     const [showCategoryForm, setShowCategoryForm] = useState(false);
+    const [showBulkAssign, setShowBulkAssign] = useState(false);
     const [editData, setEditData] = useState(null);
     const [questionPreview, setQuestionPreview] = useState(null);
 
     const loadCategories = useCallback(async () => {
-        try { const res = await api.getCategories(); setCategories(res.data || []); } catch (e) { console.error(e); }
+        try {
+            const res = await api.getCategories();
+            setCategories(res.data || []);
+        } catch (e) {
+            console.error(e);
+        }
     }, []);
+
+    const loadAllClos = useCallback(async (courseList) => {
+        if (!courseList || courseList.length === 0) {
+            setAllClos([]);
+            return;
+        }
+        try {
+            const promises = courseList.map((course) =>
+                api.getCourseClos(course.id)
+                    .then((res) => (res?.clos || res?.data || (Array.isArray(res) ? res : [])).map((clo) => ({
+                        ...clo,
+                        course_id: course.id,
+                        course_code: course.code,
+                        course_name: course.name,
+                    })))
+                    .catch(() => [])
+            );
+            const results = await Promise.all(promises);
+            setAllClos(results.flat());
+        } catch (err) {
+            console.error('Lỗi nạp tất cả CLO:', err);
+        }
+    }, []);
+
+    const loadCourses = useCallback(async () => {
+        try {
+            const res = await api.getCourses({ status: 'active' });
+            const courseList = res?.courses || res?.data || (Array.isArray(res) ? res : []);
+            setCourses(courseList);
+            loadAllClos(courseList);
+        } catch (e) {
+            console.error(e);
+        }
+    }, [loadAllClos]);
 
     const loadQuestions = useCallback(async (page = 1) => {
         setLoading(true);
@@ -86,12 +139,20 @@ export default function QuestionBankPanel({
         } catch (e) {
             setError(e.message);
             toast.error(e.message);
+        } finally {
+            setLoading(false);
         }
-        finally { setLoading(false); }
     }, [filters, pagination.limit]);
 
-    useEffect(() => { loadCategories(); }, [loadCategories]);
-    useEffect(() => { loadQuestions(1); }, [filters]); // eslint-disable-line
+    useEffect(() => {
+        loadCategories();
+        loadCourses();
+    }, [loadCategories, loadCourses]);
+
+    useEffect(() => {
+        loadQuestions(1);
+    }, [filters]); // eslint-disable-line
+
     useEffect(() => {
         if (!questionPreview) return undefined;
         const dismissPreview = () => setQuestionPreview(null);
@@ -103,12 +164,56 @@ export default function QuestionBankPanel({
         };
     }, [questionPreview]);
 
+    const handleCourseFilterChange = async (e) => {
+        const nextCourseId = e.target.value;
+        setFilters((prev) => ({ ...prev, course_id: nextCourseId, clo_id: 'all' }));
+        if (nextCourseId && nextCourseId !== 'all' && nextCourseId !== 'unassigned') {
+            const cached = allClos.filter((c) => String(c.course_id) === String(nextCourseId));
+            if (cached.length > 0) {
+                setCourseClos(cached);
+            } else {
+                try {
+                    const res = await api.getCourseClos(nextCourseId);
+                    setCourseClos(res.data || []);
+                } catch (err) {
+                    console.error('Lỗi tải CLO:', err);
+                    setCourseClos([]);
+                }
+            }
+        } else {
+            setCourseClos([]);
+        }
+    };
+
+    const handleCloFilterChange = (e) => {
+        const nextCloId = e.target.value;
+        if (nextCloId === 'all' || nextCloId === 'unassigned') {
+            setFilters((prev) => ({ ...prev, clo_id: nextCloId }));
+            return;
+        }
+
+        const targetClo = allClos.find((c) => String(c.id) === String(nextCloId));
+        if (targetClo && filters.course_id === 'all') {
+            setFilters((prev) => ({
+                ...prev,
+                course_id: String(targetClo.course_id),
+                clo_id: nextCloId,
+            }));
+            const relatedClos = allClos.filter((c) => String(c.course_id) === String(targetClo.course_id));
+            setCourseClos(relatedClos);
+        } else {
+            setFilters((prev) => ({ ...prev, clo_id: nextCloId }));
+        }
+    };
+
     const handleEdit = async (id) => {
         try {
             const res = await api.getQuestion(id);
             setEditData(res.data);
             setShowForm(true);
-        } catch (e) { toast.error(e.message); }
+        } catch (e) {
+            toast.error(e.message);
+        }
     };
 
     const handleDelete = async (question) => {
@@ -122,7 +227,9 @@ export default function QuestionBankPanel({
             await api.deleteQuestion(question.id);
             toast.success('Đã xóa câu hỏi.');
             loadQuestions(pagination.page);
-        } catch (e) { toast.error(e.message); }
+        } catch (e) {
+            toast.error(e.message);
+        }
     };
 
     const handleFormSaved = () => {
@@ -154,6 +261,12 @@ export default function QuestionBankPanel({
                 difficulty: source.difficulty || 'medium',
                 question_type: source.question_type || 'single_choice',
                 explanation: source.explanation || '',
+                course_id: source.course_id || null,
+                bloom_level: source.bloom_level || null,
+                clos: (source.clos || []).map((c) => ({
+                    clo_id: c.clo_id || c.id,
+                    weight: c.weight || 100,
+                })),
                 options: (source.options || []).map((option) => ({
                     option_text: option.option_text,
                     is_correct: !!option.is_correct,
@@ -168,7 +281,47 @@ export default function QuestionBankPanel({
         }
     };
 
-    const hasActiveFilters = filters.search.trim() || filters.category !== 'all' || filters.difficulty !== 'all';
+    const allOnPageSelected = questions.length > 0 && questions.every((q) => selectedIds.includes(q.id));
+
+    const handleToggleSelectAll = () => {
+        if (allOnPageSelected) {
+            setSelectedIds((prev) => prev.filter((id) => !questions.some((q) => q.id === id)));
+        } else {
+            const pageIds = questions.map((q) => q.id);
+            setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+        }
+    };
+
+    const handleToggleSelect = (id) => {
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    };
+
+    const handleBulkAssigned = () => {
+        setShowBulkAssign(false);
+        setSelectedIds([]);
+        loadQuestions(pagination.page);
+    };
+
+    const hasActiveFilters =
+        filters.search.trim() ||
+        filters.category !== 'all' ||
+        filters.difficulty !== 'all' ||
+        filters.course_id !== 'all' ||
+        filters.clo_id !== 'all' ||
+        filters.bloom_level !== 'all';
+
+    const handleClearFilters = () => {
+        setFilters({
+            search: '',
+            category: 'all',
+            difficulty: 'all',
+            course_id: 'all',
+            clo_id: 'all',
+            bloom_level: 'all',
+        });
+        setCourseClos([]);
+    };
+
     const readyQuestionCount = Math.max(0, pagination.total - questionStats.needsCompletion);
     const readyPercentage = pagination.total ? Math.round((readyQuestionCount / pagination.total) * 100) : 0;
 
@@ -201,7 +354,7 @@ export default function QuestionBankPanel({
             <div className="teacher-heading teacher-heading--question-bank">
                 <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Ngân hàng câu hỏi</h2>
-                    <p>Tổ chức, kiểm tra chất lượng và tái sử dụng câu hỏi cho các bài thi.</p>
+                    <p>Tổ chức, kiểm tra chất lượng, gắn chuẩn đầu ra CLO và tái sử dụng câu hỏi cho đề thi.</p>
                 </div>
                 <div className="teacher-question-actions">
                     <div className="teacher-question-actions__secondary">
@@ -262,20 +415,97 @@ export default function QuestionBankPanel({
 
             <section className="qbank-workspace" aria-label="Danh sách và bộ lọc câu hỏi">
                 <header className="qbank-toolbar">
-                    <div className="qbank-toolbar__intro">
-                        <span className="qbank-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
-                        <div>
-                            <strong>Danh sách câu hỏi</strong>
-                            <span>{pagination.total} kết quả</span>
+                    <div className="qbank-toolbar__top">
+                        <div className="qbank-toolbar__intro">
+                            <span className="qbank-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
+                            <div className="qbank-toolbar__title-wrap">
+                                <strong>Danh sách câu hỏi</strong>
+                                <span className="qbank-count-pill">{pagination.total} kết quả</span>
+                            </div>
+                        </div>
+                        <div className="qbank-toolbar__actions">
+                            <label className="qbank-search qbank-search--question">
+                                <span className="sr-only">Tìm kiếm</span>
+                                <Search size={16} aria-hidden="true" />
+                                <input
+                                    type="search"
+                                    placeholder="Nhập nội dung câu hỏi..."
+                                    aria-label="Tìm kiếm"
+                                    value={filters.search}
+                                    onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+                                />
+                            </label>
+                            {hasActiveFilters && (
+                                <button
+                                    type="button"
+                                    className="qbank-clear-filters"
+                                    onClick={handleClearFilters}
+                                    title="Xóa tất cả bộ lọc đang áp dụng"
+                                >
+                                    <X size={14} />
+                                    <span>Xóa lọc</span>
+                                </button>
+                            )}
                         </div>
                     </div>
-                    <div className="qbank-toolbar__controls">
-                        <label className="qbank-filter-field qbank-filter-field--search">
-                            <span>Tìm kiếm</span>
-                            <span className="qbank-search qbank-search--question">
-                                <Search size={17} aria-hidden="true" />
-                                <input type="search" placeholder="Nhập nội dung câu hỏi..." value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} />
-                            </span>
+
+                    <div className="qbank-toolbar__filters">
+                        <label className="qbank-filter-field">
+                            <span>Học phần</span>
+                            <select className="qbank-select" value={filters.course_id} onChange={handleCourseFilterChange}>
+                                <option value="all">Tất cả học phần</option>
+                                <option value="unassigned">Chưa gán học phần</option>
+                                {courses.map((c) => (
+                                    <option key={c.id} value={c.id}>[{c.code}] {c.name}</option>
+                                ))}
+                            </select>
+                        </label>
+                        <label className="qbank-filter-field">
+                            <span>Chuẩn đầu ra (CLO)</span>
+                            <select
+                                className="qbank-select"
+                                value={filters.clo_id}
+                                onChange={handleCloFilterChange}
+                            >
+                                <option value="all">
+                                    {filters.course_id !== 'all' && filters.course_id !== 'unassigned'
+                                        ? 'Tất cả CLO trong học phần'
+                                        : 'Tất cả CLO'}
+                                </option>
+                                <option value="unassigned">Chưa gán CLO</option>
+                                {filters.course_id === 'all' ? (
+                                    courses.map((course) => {
+                                        const closInCourse = allClos.filter((c) => String(c.course_id) === String(course.id));
+                                        if (!closInCourse.length) return null;
+                                        return (
+                                            <optgroup key={course.id} label={`[${course.code}] ${course.name}`}>
+                                                {closInCourse.map((c) => (
+                                                    <option key={c.id} value={c.id}>
+                                                        {c.code} {c.bloom_level ? `(${c.bloom_level})` : ''} - {c.description.slice(0, 32)}{c.description.length > 32 ? '...' : ''}
+                                                    </option>
+                                                ))}
+                                            </optgroup>
+                                        );
+                                    })
+                                ) : filters.course_id !== 'unassigned' ? (
+                                    (courseClos.length > 0 ? courseClos : allClos.filter((c) => String(c.course_id) === String(filters.course_id))).map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.code} {c.bloom_level ? `(${c.bloom_level})` : ''} - {c.description.slice(0, 32)}{c.description.length > 32 ? '...' : ''}
+                                        </option>
+                                    ))
+                                ) : null}
+                            </select>
+                        </label>
+                        <label className="qbank-filter-field">
+                            <span>Thang đo Bloom</span>
+                            <select className="qbank-select" value={filters.bloom_level} onChange={(e) => setFilters((f) => ({ ...f, bloom_level: e.target.value }))}>
+                                <option value="all">Tất cả bậc Bloom</option>
+                                {BLOOM_LEVELS.map((b) => (
+                                    <option key={b.value} value={b.value}>
+                                        {b.label}
+                                    </option>
+                                ))}
+                            </select>
                         </label>
                         <label className="qbank-filter-field">
                             <span>Danh mục</span>
@@ -293,44 +523,77 @@ export default function QuestionBankPanel({
                                 <option value="hard">Khó</option>
                             </select>
                         </label>
-                        {hasActiveFilters && (
-                            <button
-                                type="button"
-                                className="qbank-clear-filters"
-                                onClick={() => setFilters({ search: '', category: 'all', difficulty: 'all' })}
-                            >
-                                <X size={15} />
-                                Xóa lọc
-                            </button>
-                        )}
                     </div>
                 </header>
+
+                {selectedIds.length > 0 && (
+                    <div className="qbank-bulk-bar">
+                        <div className="qbank-bulk-bar__info">
+                            <span className="qbank-bulk-badge">{selectedIds.length}</span>
+                            <span>câu hỏi được chọn để thao tác</span>
+                        </div>
+                        <div className="qbank-bulk-bar__actions">
+                            <button
+                                type="button"
+                                className="qbank-bulk-btn qbank-bulk-btn--assign"
+                                onClick={() => setShowBulkAssign(true)}
+                            >
+                                <Layers size={15} />
+                                Gán CLO & Học phần
+                            </button>
+                            <button
+                                type="button"
+                                className="qbank-bulk-btn qbank-bulk-btn--clear"
+                                onClick={() => setSelectedIds([])}
+                            >
+                                Bỏ chọn
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 <div className="qbank-table-container qbank-table-container--questions">
                     <table className="qbank-table qbank-table--questions" aria-label="Danh sách câu hỏi">
                     <thead>
                         <tr>
-                            <th>Câu hỏi</th>
-                            <th>Danh mục</th>
-                            <th>Độ khó</th>
-                            <th>Loại</th>
+                            <th className="qbank-col-checkbox">
+                                <input
+                                    type="checkbox"
+                                    aria-label="Chọn tất cả câu hỏi trên trang này"
+                                    checked={allOnPageSelected}
+                                    onChange={handleToggleSelectAll}
+                                />
+                            </th>
+                            <th className="qbank-col-question">Câu hỏi</th>
+                            <th className="qbank-col-outcome">Học phần & CLO</th>
+                            <th className="qbank-col-category">Danh mục</th>
+                            <th className="qbank-col-difficulty">Bloom & Độ khó</th>
                             <th className="qbank-actions-col">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         {loading ? (
-                            <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải câu hỏi..." spinning /></td></tr>
+                            <tr><td colSpan="6"><TeacherState icon={Loader2} title="Đang tải câu hỏi..." spinning /></td></tr>
                         ) : error ? (
-                            <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
+                            <tr><td colSpan="6"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
                         ) : questions.length === 0 ? (
-                            <tr><td colSpan="5"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc import nhanh từ file CSV." /></td></tr>
+                            <tr><td colSpan="6"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc import nhanh từ file CSV." /></td></tr>
                         ) : (
                             questions.map((q) => {
                                 const needsCompletion = questionNeedsCompletion(q);
                                 const questionId = `Q-${String(q.id).padStart(4, '0')}`;
+                                const isSelected = selectedIds.includes(q.id);
                                 return (
-                                <tr key={q.id} className="qbank-question-row">
-                                    <td data-label="Câu hỏi">
+                                <tr key={q.id} className={`qbank-question-row ${isSelected ? 'is-selected' : ''}`}>
+                                    <td className="qbank-col-checkbox" data-label="Chọn">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Chọn câu hỏi ${questionId}`}
+                                            checked={isSelected}
+                                            onChange={() => handleToggleSelect(q.id)}
+                                        />
+                                    </td>
+                                    <td className="qbank-col-question" data-label="Câu hỏi">
                                         <div className="qbank-question-main">
                                             <div
                                                 className="qbank-question-main__title"
@@ -346,26 +609,67 @@ export default function QuestionBankPanel({
                                             </div>
                                             <div className="qbank-question-main__meta">
                                                 <span>{questionId}</span>
+                                                <span className="qbank-type-pill">{questionTypeLabels[q.question_type] || 'Trắc nghiệm'}</span>
                                                 <span>{Number(q.optionCount || 0)} lựa chọn</span>
                                                 {Number(q.publishedQuizCount || 0) > 0 && <span>{q.publishedQuizCount} bài thi đang dùng</span>}
                                                 {needsCompletion && <span className="is-warning">Cần bổ sung</span>}
                                             </div>
                                         </div>
                                     </td>
-                                    <td data-label="Danh mục">
+                                    <td className="qbank-col-outcome" data-label="Học phần & CLO">
+                                        <div className="qbank-outcome-cell">
+                                            {q.courseCode ? (
+                                                <>
+                                                    <div className="qbank-course-tag" title={q.courseName}>
+                                                        <span className="qbank-course-code">[{q.courseCode}]</span>
+                                                        <span className="qbank-course-name">{q.courseName}</span>
+                                                    </div>
+                                                    {q.clos && q.clos.length > 0 ? (
+                                                        <div className="qbank-clo-tags">
+                                                            {q.clos.map((c) => (
+                                                                <span
+                                                                    key={c.clo_id}
+                                                                    className="qbank-clo-tag"
+                                                                    title={`${c.code}: ${c.description || ''}${c.bloom_level ? ` (${c.bloom_level})` : ''}`}
+                                                                >
+                                                                    {c.code}
+                                                                    {c.weight && c.weight !== 100 ? ` (${c.weight}%)` : ''}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="qbank-unassigned-tag">Chưa gán CLO</span>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <span className="qbank-unassigned-tag">Chưa gán học phần</span>
+                                            )}
+                                        </div>
+                                    </td>
+                                    <td className="qbank-col-category" data-label="Danh mục">
                                         <span className="qbank-category" style={{ '--qbank-category-accent': q.categoryColor || '#2563eb' }}>
                                             {q.categoryName || 'Chưa phân loại'}
                                         </span>
                                     </td>
-                                    <td data-label="Độ khó">
-                                        <span className={`qbank-diff qbank-diff--${q.difficulty}`}>
-                                            {diffLabel[q.difficulty] || q.difficulty}
-                                        </span>
+                                    <td className="qbank-col-difficulty" data-label="Bloom & Độ khó">
+                                        <div className="qbank-bloom-diff-cell">
+                                            {q.bloom_level ? (
+                                                <span
+                                                    className="qbank-bloom-badge"
+                                                    style={{ '--bloom-color': getBloomInfo(q.bloom_level)?.color || '#2563eb' }}
+                                                    title={getBloomLabel(q.bloom_level)}
+                                                >
+                                                    {getBloomInfo(q.bloom_level)?.shortLabel || q.bloom_level}
+                                                </span>
+                                            ) : (
+                                                <span className="qbank-bloom-badge qbank-bloom-badge--none">Chưa gán Bloom</span>
+                                            )}
+                                            <span className={`qbank-diff qbank-diff--${q.difficulty}`}>
+                                                {diffLabel[q.difficulty] || q.difficulty}
+                                            </span>
+                                        </div>
                                     </td>
-                                    <td data-label="Loại">
-                                        <span className="qbank-question-type">{questionTypeLabels[q.question_type] || 'Trắc nghiệm'}</span>
-                                    </td>
-                                    <td data-label="Thao tác">
+                                    <td className="qbank-actions-col" data-label="Thao tác">
                                         <div className="qbank-actions qbank-actions--questions">
                                             <button type="button" aria-label={`Sửa ${questionId}`} title="Sửa câu hỏi" onClick={() => handleEdit(q.id)}>
                                                 <Pencil size={15} />
@@ -444,6 +748,14 @@ export default function QuestionBankPanel({
                     }}
                 />
             )}
+            {showBulkAssign && (
+                <BulkAssignCloModal
+                    selectedIds={selectedIds}
+                    onClose={() => setShowBulkAssign(false)}
+                    onAssigned={handleBulkAssigned}
+                />
+            )}
         </section>
     );
 }
+

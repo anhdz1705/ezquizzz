@@ -19,18 +19,24 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
     return rows[0];
 }
 
-async function listTeacherCourses(teacherId) {
-    const [rows] = await db.query(
-        `SELECT c.*,
+async function listTeacherCourses(teacherId, filters = {}) {
+    let sql = `SELECT c.*,
                 (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id AND is_active = TRUE) AS active_clo_count,
                 (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS component_count,
                 (SELECT COUNT(*) FROM quizzes WHERE course_id = c.id) AS quiz_count,
                 (SELECT COUNT(*) FROM questions WHERE course_id = c.id AND status = 'active') AS question_count
          FROM courses c
-         WHERE c.created_by = ?
-         ORDER BY c.status ASC, c.created_at DESC`,
-        [teacherId]
-    );
+         WHERE c.created_by = ?`;
+    const params = [teacherId];
+
+    if (filters && filters.status) {
+        sql += ` AND c.status = ?`;
+        params.push(filters.status);
+    }
+
+    sql += ` ORDER BY c.status ASC, c.created_at DESC`;
+
+    const [rows] = await db.query(sql, params);
 
     return rows.map((row) => ({
         ...row,

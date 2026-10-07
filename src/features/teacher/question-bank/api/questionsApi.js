@@ -17,11 +17,15 @@ export const getQuestions = (params = {}) => {
 export const getQuestion = (id) => req(`${API}/questions/${id}`);
 export const createQuestion = (data) => req(`${API}/questions`, { method: 'POST', body: JSON.stringify(data) });
 export const bulkCreateQuestions = (data) => req(`${API}/questions/bulk-create`, { method: 'POST', body: JSON.stringify(data) });
-export const importQuestionsCsv = (file) => req(`${API}/questions/import-csv`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/csv; charset=utf-8' },
-    body: file,
-});
+export const bulkAssignClo = (data) => req(`${API}/questions/bulk-assign-clo`, { method: 'POST', body: JSON.stringify(data) });
+export const importQuestionsCsv = (file, options = {}) => {
+    const qs = options.courseId ? `?course_id=${encodeURIComponent(options.courseId)}` : '';
+    return req(`${API}/questions/import-csv${qs}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+        body: file,
+    });
+};
 export const updateQuestion = (id, data) => req(`${API}/questions/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
 export const deleteQuestion = (id) => req(`${API}/questions/${id}`, { method: 'DELETE' });
 export const generateQuestionsWithAI = (data) => req(`${API}/ai/generate-questions`, { method: 'POST', body: JSON.stringify(data) });

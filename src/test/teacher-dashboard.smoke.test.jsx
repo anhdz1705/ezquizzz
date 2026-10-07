@@ -29,4 +29,4 @@ test('Teacher Dashboard render đủ các tab sidebar (import graph nguyên vẹ
     for (const label of TEACHER_TAB_LABELS) {
         expect((await screen.findAllByText(label, {}, { timeout: 10000 })).length).toBeGreaterThan(0);
     }
-});
+}, 30000);

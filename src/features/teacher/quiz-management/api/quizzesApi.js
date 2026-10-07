@@ -34,3 +34,4 @@ export const submitCommunityContribution = (id, submissionNote = '') => req(`${A
     body: JSON.stringify({ submissionNote }),
 });
 export const withdrawCommunityContribution = (id) => req(`${API}/quizzes/${id}/withdraw-contribution`, { method: 'PUT' });
+export const getQuizCloMatrix = (id) => req(`${API}/quizzes/${id}/clo-matrix`);

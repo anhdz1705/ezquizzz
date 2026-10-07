@@ -130,56 +130,53 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
 
             {/* Workspace & Toolbar */}
             <section className="qbank-workspace" aria-label="Danh sách học phần">
-                <header className="qbank-toolbar">
+                <header className="qbank-toolbar qbank-toolbar--inline">
                     <div className="qbank-toolbar__intro">
                         <span className="qbank-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
-                        <div>
+                        <div className="qbank-toolbar__title-wrap">
                             <strong>Danh sách học phần</strong>
-                            <span>{filteredCourses.length} kết quả</span>
+                            <span className="qbank-count-pill">{filteredCourses.length} kết quả</span>
                         </div>
                     </div>
                     <div className="qbank-toolbar__controls">
-                        <label className="qbank-filter-field qbank-filter-field--search">
-                            <span>Tìm kiếm</span>
-                            <span className="qbank-search qbank-search--question">
-                                <Search size={17} aria-hidden="true" />
-                                <input
-                                    type="search"
-                                    placeholder="Tìm theo mã hoặc tên học phần..."
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                />
-                            </span>
+                        <label className="qbank-search" style={{ width: '260px' }}>
+                            <span className="sr-only">Tìm kiếm học phần</span>
+                            <Search size={16} aria-hidden="true" />
+                            <input
+                                type="search"
+                                placeholder="Tìm theo mã hoặc tên học phần..."
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                aria-label="Tìm kiếm theo mã hoặc tên học phần"
+                            />
                         </label>
 
-                        <label className="qbank-filter-field">
-                            <span>Học kỳ</span>
-                            <select
-                                className="qbank-select"
-                                value={termFilter}
-                                onChange={(e) => setTermFilter(e.target.value)}
-                            >
-                                <option value="">Tất cả học kỳ</option>
-                                {availableTerms.map((term) => (
-                                    <option key={term} value={term}>
-                                        {term}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
+                        <select
+                            className="qbank-select"
+                            style={{ width: '150px' }}
+                            value={termFilter}
+                            onChange={(e) => setTermFilter(e.target.value)}
+                            aria-label="Lọc theo học kỳ"
+                        >
+                            <option value="">Tất cả học kỳ</option>
+                            {availableTerms.map((term) => (
+                                <option key={term} value={term}>
+                                    {term}
+                                </option>
+                            ))}
+                        </select>
 
-                        <label className="qbank-filter-field">
-                            <span>Trạng thái</span>
-                            <select
-                                className="qbank-select"
-                                value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
-                            >
-                                <option value="">Tất cả trạng thái</option>
-                                <option value="active">Đang hoạt động</option>
-                                <option value="archived">Đã lưu trữ</option>
-                            </select>
-                        </label>
+                        <select
+                            className="qbank-select"
+                            style={{ width: '140px' }}
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            aria-label="Lọc theo trạng thái"
+                        >
+                            <option value="">Tất cả trạng thái</option>
+                            <option value="active">Đang hoạt động</option>
+                            <option value="archived">Đã lưu trữ</option>
+                        </select>
 
                         {hasActiveFilters && (
                             <button
@@ -188,8 +185,8 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                 onClick={clearFilters}
                                 title="Xóa các bộ lọc"
                             >
-                                <X size={15} />
-                                Xóa lọc
+                                <X size={14} />
+                                <span>Xóa lọc</span>
                             </button>
                         )}
 

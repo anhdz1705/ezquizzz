@@ -39,6 +39,7 @@ router.get('/questions/:id', questionsController.getQuestion);
 router.post('/questions', validate(schemas.question), questionsController.createQuestion);
 router.post('/questions/import-csv', validate(schemas.empty, { skipContentTypes: ['text/csv', 'application/csv'] }), questionsController.importQuestionsCsv);
 router.post('/questions/bulk-create', validate(schemas.bulkQuestions), questionsController.bulkCreateQuestions);
+router.post('/questions/bulk-assign-clo', validate(schemas.bulkAssignClo), questionsController.bulkAssignClo);
 router.patch('/questions/:id', validate(schemas.question), questionsController.updateQuestion);
 router.delete('/questions/:id', validate(schemas.empty), questionsController.deleteQuestion);
 
@@ -50,6 +51,7 @@ router.put('/quizzes/:quizId/join-code/disable', validate(schemas.empty), quizze
 router.put('/quizzes/:quizId/submit-contribution', validate(schemas.contribution), communityTeacherController.submitContribution);
 router.put('/quizzes/:quizId/withdraw-contribution', validate(schemas.empty), communityTeacherController.withdrawContribution);
 router.get('/quizzes/:id', quizzesTeacherController.getQuiz);
+router.get('/quizzes/:id/clo-matrix', quizzesTeacherController.getQuizCloMatrix);
 router.post('/quizzes', validate(schemas.createQuiz), quizzesTeacherController.createQuiz);
 router.patch('/quizzes/:id', validate(schemas.updateQuiz), quizzesTeacherController.updateQuiz);
 router.delete('/quizzes/:id', validate(schemas.empty), quizzesTeacherController.deleteQuiz);
@@ -92,5 +94,8 @@ router.patch('/components/:id', validate(schemas.updateAssessmentComponent), tea
 router.delete('/components/:id', validate(schemas.empty), teacherOutcomesController.deleteComponent);
 
 router.get('/courses/:courseId/alignment', teacherOutcomesController.getAlignment);
+router.get('/courses/:courseId/attainment', teacherOutcomesController.getCourseAttainment);
+router.get('/courses/:courseId/attainment/export', teacherOutcomesController.exportCourseAttainment);
+router.get('/quizzes/:quizId/clo-report', teacherOutcomesController.getQuizCloAttainment);
 
 module.exports = router;

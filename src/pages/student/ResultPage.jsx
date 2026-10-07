@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { reviewAttempt } from '@/features/student/quiz-attempt/api/attemptApi';
 import CommunityReviewsSection from '@/features/student/quiz-result/ui/CommunityReviewsSection';
+import StudentCloAttainmentCard from '@/features/student/quiz-result/ui/StudentCloAttainmentCard';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import MathRenderer from '@/shared/ui/MathRenderer';
 import './StudentQuizExperience.css';
@@ -365,6 +366,11 @@ export default function ResultPage() {
                         )}
                     </div>
                 </section>
+
+                {/* BẢN ĐỒ NĂNG LỰC CHUẨN ĐẦU RA (CLO ATTAINMENT) */}
+                {reviewData?.cloAttainment && (
+                    <StudentCloAttainmentCard cloAttainment={reviewData.cloAttainment} />
+                )}
 
                 {/* ĐÁNH GIÁ CỘNG ĐỒNG */}
                 {communityFeedback?.available && (

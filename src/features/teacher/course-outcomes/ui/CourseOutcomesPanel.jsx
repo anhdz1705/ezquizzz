@@ -21,7 +21,7 @@ export default function CourseOutcomesPanel() {
         setError('');
         try {
             const res = await api.getCourses();
-            setCourses(res.courses || []);
+            setCourses(res?.courses || res?.data || (Array.isArray(res) ? res : []));
         } catch (err) {
             setError(err.message || 'Không thể tải danh sách học phần.');
         } finally {

@@ -23,13 +23,21 @@ function validateQuestionOptions(questionType, options) {
 exports.getQuestions = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const { search = '', category = 'all', difficulty = 'all', status = 'active' } = req.query;
+        const {
+            search = '',
+            category = 'all',
+            difficulty = 'all',
+            status = 'active',
+            course_id = 'all',
+            clo_id = 'all',
+            bloom_level = 'all',
+        } = req.query;
         const page = Math.max(Number(req.query.page) || 1, 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
         const offset = (page - 1) * limit;
         const { rows, total, stats } = await questionsService.listQuestions(
             teacherId,
-            { search, category, difficulty, status },
+            { search, category, difficulty, status, course_id, clo_id, bloom_level },
             { page, limit, offset }
         );
         res.json({
@@ -69,6 +77,11 @@ exports.createQuestion = async (req, res, next) => {
             question_type,
             explanation,
             options,
+            course_id,
+            bloom_level,
+            clo_id,
+            clos,
+            weight,
         } = req.body;
         if (!await ensureTeacherCanUseCategory(teacherId, category_id)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
@@ -83,6 +96,11 @@ exports.createQuestion = async (req, res, next) => {
             question_type,
             explanation,
             options,
+            course_id,
+            bloom_level,
+            clo_id,
+            clos,
+            weight,
         });
         return res.status(201).json({
             success: true,
@@ -90,6 +108,7 @@ exports.createQuestion = async (req, res, next) => {
             questionId,
         });
     } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
         return next(error);
     }
 };
@@ -97,13 +116,15 @@ exports.createQuestion = async (req, res, next) => {
 exports.importQuestionsCsv = async (req, res, next) => {
     try {
         const text = await csvImportService.readCsvBody(req);
-        const result = await csvImportService.importCsv(req.user.id, text);
+        const courseId = req.query.course_id || req.query.courseId || null;
+        const result = await csvImportService.importCsv(req.user.id, text, { courseId });
         return res.status(201).json({
             success: true,
             message: `Đã import ${result.createdCount} câu hỏi trong một giao dịch.`,
             ...result,
         });
     } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
         return next(error);
     }
 };
@@ -112,6 +133,7 @@ exports.bulkCreateQuestions = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
         const categoryId = Number(req.body.categoryId ?? req.body.category_id);
+        const courseId = req.body.courseId ?? req.body.course_id ?? null;
         if (!await ensureTeacherCanUseCategory(teacherId, categoryId)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
@@ -119,13 +141,29 @@ exports.bulkCreateQuestions = async (req, res, next) => {
             teacherId,
             categoryId,
             req.body.questions,
-            req.body.topic
+            req.body.topic,
+            { courseId }
         );
         return res.status(201).json({
             success: true,
             message: `Đã lưu ${questionIds.length} câu hỏi vào ngân hàng.`,
             createdCount: questionIds.length,
             questionIds,
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.bulkAssignClo = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const result = await questionsService.bulkAssignClo(teacherId, req.body);
+        return res.json({
+            success: true,
+            message: `Đã gán học phần và chuẩn đầu ra cho ${result.count} câu hỏi thành công.`,
+            ...result,
         });
     } catch (error) {
         if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
@@ -153,6 +191,7 @@ exports.updateQuestion = async (req, res, next) => {
         await questionsService.updateQuestion(teacherId, req.params.id, req.body);
         return res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
     } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
         return next(error);
     }
 };

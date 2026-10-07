@@ -1,4 +1,4 @@
-import { API_BASE_URL, request } from '@/shared/api/client';
+import { API_BASE_URL, request, withQuery } from '@/shared/api/client';
 
 const API = `${API_BASE_URL}/teacher`;
 
@@ -10,7 +10,7 @@ const req = (url, options = {}) => request(url, {
 });
 
 // Courses
-export const getCourses = () => req(`${API}/courses`);
+export const getCourses = (params = {}) => req(withQuery(`${API}/courses`, params));
 export const getCourse = (id) => req(`${API}/courses/${id}`);
 export const createCourse = (data) => req(`${API}/courses`, {
     method: 'POST',
@@ -58,3 +58,8 @@ export const deleteComponent = (id) => req(`${API}/components/${id}`, {
 
 // Alignment Matrix
 export const getCourseAlignment = (courseId) => req(`${API}/courses/${courseId}/alignment`);
+
+// Attainment & Accreditation
+export const getCourseAttainment = (courseId) => req(`${API}/courses/${courseId}/attainment`);
+export const getQuizCloAttainment = (quizId) => req(`${API}/quizzes/${quizId}/clo-report`);
+export const exportCourseAttainment = (courseId) => req(`${API}/courses/${courseId}/attainment/export`);

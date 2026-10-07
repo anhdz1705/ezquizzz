@@ -1899,34 +1899,36 @@ select.clo-select:focus,
     color: #0f172a;
 }
 
-/* KPI Summary Cards for Alignment Matrix */
+/* KPI Summary Cards for Alignment Matrix & Attainment Engine */
 .clo-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 12px;
-    margin-bottom: 14px;
+    margin-bottom: 0;
 }
 
 .clo-kpi-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 11px 14px;
+    border-radius: 10px;
+    padding: 13px 16px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-    transition: transform 120ms ease, box-shadow 120ms ease;
+    gap: 14px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
 }
 
 .clo-kpi-card:hover {
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
 }
 
 .clo-kpi-card__icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1957,17 +1959,24 @@ select.clo-select:focus,
     border: 1px solid #fef3c7;
 }
 
-.clo-kpi-card__body {
+.clo-kpi-card__body,
+.clo-kpi-card__info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
     flex: 1;
     min-width: 0;
 }
 
 .clo-kpi-card__label {
+    display: block;
     font-size: 11px;
-    font-weight: 650;
+    font-weight: 700;
     color: #64748b;
     text-transform: uppercase;
     letter-spacing: 0.03em;
+    line-height: 1.25;
 }
 
 .clo-kpi-card__value-row {
@@ -1978,9 +1987,11 @@ select.clo-select:focus,
 }
 
 .clo-kpi-card__value {
-    font-size: 17px;
-    font-weight: 750;
+    display: block;
+    font-size: 20px;
+    font-weight: 800;
     color: #0f172a;
+    line-height: 1.2;
     letter-spacing: -0.02em;
 }
 
@@ -2001,13 +2012,16 @@ select.clo-select:focus,
     color: #b45309;
 }
 
-.clo-kpi-card__hint {
-    font-size: 11px;
+.clo-kpi-card__hint,
+.clo-kpi-card__sub {
+    display: block;
+    font-size: 11.5px;
     color: #64748b;
     margin-top: 1px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    line-height: 1.35;
 }
 
 /* Compact Formula Banner */
@@ -2285,6 +2299,60 @@ select.clo-select:focus,
     .clo-modal-dialog {
         width: calc(100vw - 16px);
         max-height: 94vh !important;
+    }
+}
+
+/* ==========================================================================
+   CLO Attainment & Accreditation Styles (Phase 4)
+   ========================================================================== */
+.clo-attainment-container {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.clo-attainment-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.clo-warnings-box {
+    margin: 0 !important;
+    padding: 7px 12px !important;
+    background: #fffbeb !important;
+    border: 1px solid #fde68a !important;
+    border-radius: 7px !important;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.clo-chart-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.clo-chart-card__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+@media (max-width: 900px) {
+    .clo-charts-grid {
+        grid-template-columns: 1fr !important;
     }
 }
 

@@ -164,36 +164,35 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
             </div>
 
             {/* ── Toolbar ── */}
-            <header className="qbank-toolbar">
+            <header className="qbank-toolbar qbank-toolbar--inline">
                 <div className="qbank-toolbar__intro">
                     <span className="qbank-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
-                    <div>
+                    <div className="qbank-toolbar__title-wrap">
                         <strong>Danh sách bài thi</strong>
-                        <span>{pagination.total} kết quả</span>
+                        <span className="qbank-count-pill">{pagination.total} kết quả</span>
                     </div>
                 </div>
                 <div className="qbank-toolbar__controls">
-                    <label className="qbank-filter-field qbank-filter-field--search">
-                        <span>Tìm kiếm</span>
-                        <span className="qbank-search">
-                            <Search size={17} aria-hidden="true" />
-                            <input
-                                type="search"
-                                placeholder="Tìm kiếm bài thi..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                id="quiz-search-input"
-                            />
-                        </span>
+                    <label className="qbank-search" style={{ width: '260px' }}>
+                        <span className="sr-only">Tìm kiếm</span>
+                        <Search size={16} aria-hidden="true" />
+                        <input
+                            type="search"
+                            placeholder="Tìm kiếm bài thi..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            id="quiz-search-input"
+                            aria-label="Tìm kiếm"
+                        />
                     </label>
 
-                    <label className="qbank-filter-field">
-                        <span>Trạng thái</span>
+                    <label className="qbank-filter-field" style={{ minWidth: '150px' }}>
                         <select
                             className="qbank-select"
                             value={filterStatus}
                             onChange={(e) => setFilterStatus(e.target.value)}
                             id="quiz-filter-status"
+                            aria-label="Trạng thái"
                         >
                             {STATUS_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -201,13 +200,13 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                         </select>
                     </label>
 
-                    <label className="qbank-filter-field">
-                        <span>Danh mục</span>
+                    <label className="qbank-filter-field" style={{ minWidth: '160px' }}>
                         <select
                             className="qbank-select"
                             value={filterCategory}
                             onChange={(e) => setFilterCategory(e.target.value)}
                             id="quiz-filter-category"
+                            aria-label="Danh mục"
                         >
                             <option value="">Tất cả danh mục</option>
                             {categories.map((cat) => (

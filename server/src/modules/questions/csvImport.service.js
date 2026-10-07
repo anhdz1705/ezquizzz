@@ -53,6 +53,9 @@ const ALIASES = {
     correct: ['correct', 'correct_option', 'correct_answer', 'answer', 'dap_an_dung', 'dap_an'],
     explanation: ['explanation', 'explain', 'giai_thich', 'loi_giai'],
     questionType: ['question_type', 'type', 'loai_cau_hoi'],
+    course: ['course', 'course_code', 'course_id', 'hoc_phan', 'ma_hoc_phan'],
+    clo: ['clo', 'clo_code', 'chuan_dau_ra', 'ma_clo'],
+    bloom: ['bloom', 'bloom_level', 'bac_nhan_thuc', 'thang_bloom', 'level'],
 };
 
 function getHeaderMap(cells) {
@@ -79,6 +82,9 @@ function getHeaderMap(cells) {
         correct: find(ALIASES.correct),
         explanation: find(ALIASES.explanation),
         questionType: find(ALIASES.questionType),
+        course: find(ALIASES.course),
+        clo: find(ALIASES.clo),
+        bloom: find(ALIASES.bloom),
         optionIndexes,
     };
 }
@@ -99,6 +105,43 @@ function normalizeDifficulty(value) {
     if (['easy', 'de'].includes(normalized)) return 'easy';
     if (['hard', 'kho'].includes(normalized)) return 'hard';
     return 'medium';
+}
+
+function normalizeBloomLevel(value) {
+    if (!value) return null;
+    const normalized = normalizeKey(value);
+    if (['remember', 'nho', 'biet', 'nhan_biet'].includes(normalized)) return 'remember';
+    if (['understand', 'hieu', 'thong_hieu'].includes(normalized)) return 'understand';
+    if (['apply', 'van_dung', 'ap_dung'].includes(normalized)) return 'apply';
+    if (['analyze', 'phan_tich'].includes(normalized)) return 'analyze';
+    if (['evaluate', 'danh_gia'].includes(normalized)) return 'evaluate';
+    if (['create', 'tao_lap', 'sang_tao'].includes(normalized)) return 'create';
+    return null;
+}
+
+function parseCloCodes(value) {
+    if (!value || typeof value !== 'string') return [];
+    const tokens = value.split(/[;,|]+/).map((t) => t.trim()).filter(Boolean);
+    const result = [];
+    for (const token of tokens) {
+        if (token.includes(':')) {
+            const [code, weightStr] = token.split(':');
+            const weight = Number(weightStr) || 100;
+            if (code.trim()) result.push({ code: code.trim().toUpperCase(), weight });
+        } else {
+            result.push({ code: token.trim().toUpperCase(), weight: 100 });
+        }
+    }
+    if (result.length > 1) {
+        const sum = result.reduce((s, c) => s + c.weight, 0);
+        if (sum === result.length * 100) {
+            const equalWeight = Math.round((100 / result.length) * 100) / 100;
+            result.forEach((c, idx) => {
+                c.weight = idx === result.length - 1 ? 100 - (equalWeight * (result.length - 1)) : equalWeight;
+            });
+        }
+    }
+    return result;
 }
 
 function normalizeQuestionType(value, correctCount) {
@@ -141,6 +184,35 @@ async function loadAllowedCategories(teacherId, connection) {
     return { rows, lookup };
 }
 
+async function loadAllowedCoursesAndClos(teacherId, connection) {
+    const [courses] = await connection.query(
+        `SELECT id, code, name FROM courses WHERE created_by = ?`,
+        [teacherId]
+    );
+    const courseLookup = new Map();
+    courses.forEach((c) => {
+        courseLookup.set(String(c.id), c.id);
+        courseLookup.set(normalizeKey(c.code), c.id);
+        courseLookup.set(normalizeKey(c.name), c.id);
+    });
+
+    const cloLookupByCourse = new Map();
+    if (courses.length > 0) {
+        const [clos] = await connection.query(
+            `SELECT id, course_id, code, bloom_level FROM course_clos WHERE is_active = TRUE AND course_id IN (?)`,
+            [courses.map((c) => c.id)]
+        );
+        clos.forEach((clo) => {
+            if (!cloLookupByCourse.has(clo.course_id)) cloLookupByCourse.set(clo.course_id, new Map());
+            const map = cloLookupByCourse.get(clo.course_id);
+            map.set(normalizeKey(clo.code), clo);
+            map.set(String(clo.id), clo);
+        });
+    }
+
+    return { courses, courseLookup, cloLookupByCourse };
+}
+
 function validateQuestion(question) {
     const correctCount = question.options.filter((option) => option.isCorrect).length;
     const prefix = `Dòng ${question.rowNumber}:`;
@@ -158,10 +230,16 @@ function validateQuestion(question) {
     if (question.questionType === 'single_choice' && (question.options.length < 2 || correctCount !== 1)) {
         return `${prefix} câu một lựa chọn cần ít nhất hai phương án và một đáp án đúng.`;
     }
+    if (question.parsedClos?.length > 0 && !question.courseId) {
+        return `${prefix} cần chọn hoặc khai báo học phần để gán chuẩn đầu ra (CLO).`;
+    }
+    if (question.cloError) {
+        return `${prefix} ${question.cloError}`;
+    }
     return null;
 }
 
-async function importCsv(teacherId, text) {
+async function importCsv(teacherId, text, { courseId = null } = {}) {
     const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     if (lines.length < 2) {
         const error = new Error('File CSV phải có hàng tiêu đề và ít nhất một dòng dữ liệu.');
@@ -185,8 +263,12 @@ async function importCsv(teacherId, text) {
     const connection = await db.getConnection();
     try {
         await connection.beginTransaction();
-        const { rows: categories, lookup } = await loadAllowedCategories(teacherId, connection);
+        const { rows: categories, lookup: categoryLookup } = await loadAllowedCategories(teacherId, connection);
+        const { courseLookup, cloLookupByCourse } = await loadAllowedCoursesAndClos(teacherId, connection);
+
+        const defaultCourseId = courseId ? (courseLookup.get(String(courseId)) || null) : null;
         const cellAt = (cells, index) => (index >= 0 ? cells[index] || '' : '');
+
         const questions = dataLines.map((line, index) => {
             const cells = parseLine(line, delimiter);
             const correctIndexes = getCorrectIndexes(cellAt(cells, header.correct));
@@ -195,12 +277,51 @@ async function importCsv(teacherId, text) {
                 cellAt(cells, header.questionType),
                 correctIndexes.size
             );
+
+            const rawCourse = cellAt(cells, header.course);
+            const rowCourseId = rawCourse
+                ? (courseLookup.get(normalizeKey(rawCourse)) || courseLookup.get(String(rawCourse)) || null)
+                : defaultCourseId;
+
+            const rawClo = cellAt(cells, header.clo);
+            const parsedClos = parseCloCodes(rawClo);
+            const resolvedClos = [];
+            let cloError = null;
+
+            if (parsedClos.length > 0 && rowCourseId) {
+                const closMap = cloLookupByCourse.get(rowCourseId);
+                for (const item of parsedClos) {
+                    const cloRecord = closMap ? (closMap.get(normalizeKey(item.code)) || closMap.get(String(item.code))) : null;
+                    if (!cloRecord) {
+                        cloError = `Mã chuẩn đầu ra '${item.code}' không tồn tại trong học phần đã chọn.`;
+                        break;
+                    }
+                    resolvedClos.push({
+                        cloId: cloRecord.id,
+                        code: cloRecord.code,
+                        weight: item.weight,
+                        bloomLevel: cloRecord.bloom_level,
+                    });
+                }
+            }
+
+            const rawBloom = cellAt(cells, header.bloom);
+            let bloomLevel = normalizeBloomLevel(rawBloom);
+            if (!bloomLevel && resolvedClos.length > 0 && resolvedClos[0].bloomLevel) {
+                bloomLevel = resolvedClos[0].bloomLevel;
+            }
+
             return {
                 rowNumber: index + 2,
                 content: cellAt(cells, header.content),
                 categoryId: rawCategory
-                    ? lookup.get(normalizeKey(rawCategory)) || lookup.get(String(rawCategory))
+                    ? categoryLookup.get(normalizeKey(rawCategory)) || categoryLookup.get(String(rawCategory))
                     : categories[0]?.id,
+                courseId: rowCourseId,
+                parsedClos,
+                resolvedClos,
+                cloError,
+                bloomLevel,
                 topic: cellAt(cells, header.topic) || null,
                 difficulty: normalizeDifficulty(cellAt(cells, header.difficulty)),
                 explanation: cellAt(cells, header.explanation) || null,
@@ -219,6 +340,7 @@ async function importCsv(teacherId, text) {
                     })),
             };
         });
+
         const errors = questions.map(validateQuestion).filter(Boolean);
         if (errors.length) {
             const error = new Error(errors.slice(0, 5).join(' '));
@@ -230,8 +352,8 @@ async function importCsv(teacherId, text) {
         for (const question of questions) {
             const [result] = await connection.query(
                 `INSERT INTO questions
-                    (content, category_id, topic, difficulty, question_type, explanation, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     question.content,
                     question.categoryId,
@@ -240,19 +362,34 @@ async function importCsv(teacherId, text) {
                     question.questionType,
                     question.explanation,
                     teacherId,
+                    question.courseId || null,
+                    question.bloomLevel || null,
                 ]
             );
+
+            const questionId = result.insertId;
+
             await connection.query(
                 `INSERT INTO question_options
                     (question_id, option_text, is_correct, sort_order)
                  VALUES ?`,
                 [question.options.map((option, index) => [
-                    result.insertId,
+                    questionId,
                     option.text,
                     option.isCorrect ? 1 : 0,
                     index + 1,
                 ])]
             );
+
+            if (question.resolvedClos.length > 0) {
+                for (const cloItem of question.resolvedClos) {
+                    await connection.query(
+                        `INSERT INTO question_clos (question_id, clo_id, weight)
+                         VALUES (?, ?, ?)`,
+                        [questionId, cloItem.cloId, cloItem.weight]
+                    );
+                }
+            }
         }
         await connection.commit();
         return { createdCount: questions.length };

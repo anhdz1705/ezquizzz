@@ -150,6 +150,10 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
         explanation: question.explanation || '',
         similarity,
         options: normalizedOptions,
+        courseId: question.courseId || question.course_id || null,
+        cloCode: question.cloCode || question.clo_code || null,
+        cloId: question.cloId || question.clo_id || null,
+        bloomLevel: question.bloomLevel || question.bloom_level || null,
     };
 }
 

@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import {
     ArrowLeft,
     Award,
+    BarChart3,
     Calendar,
     ChevronRight,
     Edit3,
@@ -17,6 +18,7 @@ import * as api from '@/features/teacher/api';
 import CloManagementTab from './CloManagementTab';
 import ComponentsTab from './ComponentsTab';
 import AlignmentMatrixTab from './AlignmentMatrixTab';
+import CourseAttainmentTab from './CourseAttainmentTab';
 import CourseFormModal from './CourseFormModal';
 
 export default function CourseDetailView({ courseId, onBack }) {
@@ -35,9 +37,9 @@ export default function CourseDetailView({ courseId, onBack }) {
                 api.getCourseClos(courseId),
                 api.getComponents(courseId),
             ]);
-            setCourse(courseRes.course);
-            setClos(closRes.clos || []);
-            setComponents(compsRes.components || []);
+            setCourse(courseRes?.course || courseRes?.data || null);
+            setClos(closRes?.clos || closRes?.data || (Array.isArray(closRes) ? closRes : []));
+            setComponents(compsRes?.components || compsRes?.data || (Array.isArray(compsRes) ? compsRes : []));
         } catch (err) {
             toast.error(err.message || 'Không thể tải thông tin học phần.');
         } finally {
@@ -178,6 +180,17 @@ export default function CourseDetailView({ courseId, onBack }) {
                     <Grid size={16} />
                     <span>Ma trận Tương thích</span>
                 </button>
+
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSubTab === 'attainment'}
+                    className={`clo-tab-item ${activeSubTab === 'attainment' ? 'is-active' : ''}`}
+                    onClick={() => setActiveSubTab('attainment')}
+                >
+                    <BarChart3 size={16} />
+                    <span>Đo lường Mức đạt (OBE)</span>
+                </button>
             </div>
 
             {/* Active Sub-tab View */}
@@ -201,6 +214,13 @@ export default function CourseDetailView({ courseId, onBack }) {
 
                 {activeSubTab === 'matrix' && (
                     <AlignmentMatrixTab course={course} />
+                )}
+
+                {activeSubTab === 'attainment' && (
+                    <CourseAttainmentTab
+                        course={course}
+                        courseId={courseId}
+                    />
                 )}
             </div>
 

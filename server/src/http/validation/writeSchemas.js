@@ -36,6 +36,18 @@ const generatedQuestion = Joi.object({
     svgDiagram: Joi.string().trim().max(50000).allow('', null).optional(),
     imageUrl: Joi.string().trim().max(500000).allow('', null).optional(),
     options: Joi.array().items(generatedOption).min(1).max(10).required(),
+    course_id: id.allow(null).optional(),
+    courseId: id.allow(null).optional(),
+    bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+    bloomLevel: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+    clo_id: id.allow(null).optional(),
+    cloId: id.allow(null).optional(),
+    clo_code: Joi.string().trim().max(50).allow('', null).optional(),
+    cloCode: Joi.string().trim().max(50).allow('', null).optional(),
+    clos: Joi.array().items(Joi.object({
+        clo_id: id.required(),
+        weight: Joi.number().min(0.01).max(100).required(),
+    }).unknown(false)).optional(),
 }).unknown(false);
 
 const question = Joi.object({
@@ -51,6 +63,13 @@ const question = Joi.object({
     ).default('single_choice'),
     explanation: Joi.string().trim().max(10000).allow('', null),
     options: Joi.array().items(option).min(1).max(10).required(),
+    course_id: id.allow(null).optional(),
+    bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+    clo_id: id.allow(null).optional(),
+    clos: Joi.array().items(Joi.object({
+        clo_id: id.required(),
+        weight: Joi.number().min(0.01).max(100).required(),
+    }).unknown(false)).optional(),
 }).unknown(false);
 
 const quizSettings = Joi.object({
@@ -78,6 +97,8 @@ const quizFields = {
     passing_score: Joi.number().min(0).max(100),
     status: Joi.string().valid('draft', 'published', 'archived'),
     settings: quizSettings,
+    course_id: id.allow(null),
+    assessment_component_id: id.allow(null),
 };
 
 const categoryFields = {
@@ -148,6 +169,8 @@ const schemas = Object.freeze({
     aiGenerate: Joi.object({
         categoryId: id.optional(),
         category_id: id.optional(),
+        courseId: id.allow(null).optional(),
+        course_id: id.allow(null).optional(),
         topic: shortText.allow('', null),
         difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed'),
         distribution: Joi.object({
@@ -170,9 +193,22 @@ const schemas = Object.freeze({
         planCode: Joi.string().trim().min(1).max(50).required(),
     }).unknown(false),
     question,
+    bulkAssignClo: Joi.object({
+        question_ids: Joi.array().items(id).min(1).required(),
+        course_id: id.required(),
+        clo_id: id.allow(null).optional(),
+        bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+        weight: Joi.number().min(0.01).max(100).default(100),
+        clos: Joi.array().items(Joi.object({
+            clo_id: id.required(),
+            weight: Joi.number().min(0.01).max(100).required(),
+        }).unknown(false)).optional(),
+    }).unknown(false),
     bulkQuestions: Joi.object({
         categoryId: id.optional(),
         category_id: id.optional(),
+        courseId: id.allow(null).optional(),
+        course_id: id.allow(null).optional(),
         topic: shortText.allow('', null),
         questions: Joi.array().items(generatedQuestion).min(1).max(50).required(),
     }).or('categoryId', 'category_id').unknown(false),
@@ -196,6 +232,8 @@ const schemas = Object.freeze({
             difficulty: Joi.string().valid('easy', 'medium', 'hard').required(),
             questionCount: Joi.number().integer().min(1).max(500).required(),
             points: Joi.number().positive().max(1000).default(1),
+            clo_id: id.allow(null),
+            bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow('', null),
         }).unknown(false)).max(30).default([]),
     }).or('questionIds', 'questions', 'blueprintRules').unknown(false),
     contribution: Joi.object({

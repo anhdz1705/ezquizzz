@@ -20,6 +20,7 @@ import {
     HelpCircle,
     Info,
     Layers,
+    ListChecks,
     ListFilter,
     Loader2,
     Plus,
@@ -1284,14 +1285,53 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                         {step === 1 && (
                             <div className="twizard-question-layout">
                                 <div className="twizard-section">
-                                    <div className="twizard-section__head" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div className="twizard-section__head">
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                             <ClipboardList size={18} />
                                             <div>
-                                                <h3>Ngân hàng câu hỏi & Ma trận</h3>
-                                                <p>Chọn câu hỏi từ ngân hàng hoặc cấu hình ma trận sinh đề <span className="twizard-formula-badge">CLO × Bloom</span>.</p>
+                                                <h3>Nội dung câu hỏi</h3>
+                                                <p>Lựa chọn phương thức lấy câu hỏi vào bài thi.</p>
                                             </div>
                                         </div>
+                                    </div>
+
+                                    {/* Bộ chuyển phương thức ra đề */}
+                                    <div className="twizard-mode-switcher">
+                                        <button
+                                            type="button"
+                                            className={`twizard-mode-btn ${!useBlueprint ? 'is-active' : ''}`}
+                                            onClick={() => setUseBlueprint(false)}
+                                        >
+                                            <div className="twizard-mode-radio">
+                                                <span className="twizard-mode-radio-inner"></span>
+                                            </div>
+                                            <div className="twizard-mode-btn__icon">
+                                                <ListChecks size={17} />
+                                            </div>
+                                            <div className="twizard-mode-btn__text">
+                                                <strong>Chọn thủ công ({selectedQuestions.length} câu)</strong>
+                                                <small>Cố định bộ câu hỏi cho tất cả học viên</small>
+                                            </div>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`twizard-mode-btn ${useBlueprint ? 'is-active' : ''}`}
+                                            onClick={() => setUseBlueprint(true)}
+                                        >
+                                            <div className="twizard-mode-radio">
+                                                <span className="twizard-mode-radio-inner"></span>
+                                            </div>
+                                            <div className="twizard-mode-btn__icon">
+                                                <Shuffle size={17} />
+                                            </div>
+                                            <div className="twizard-mode-btn__text">
+                                                <strong>
+                                                    Sinh đề theo ma trận
+                                                    <span className="twizard-formula-badge">CLO × Bloom</span>
+                                                </strong>
+                                                <small>Rút đề ngẫu nhiên độc lập cho từng học viên</small>
+                                            </div>
+                                        </button>
                                     </div>
 
                                     {/* Thanh đo độ phủ chuẩn đầu ra CLO */}
@@ -1305,23 +1345,6 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             onOpenMatrix={() => setShowCloMatrixModal(true)}
                                         />
                                     )}
-
-                                    <label className="twizard-blueprint-toggle">
-                                        <input
-                                            type="checkbox"
-                                            checked={useBlueprint}
-                                            onChange={(event) => setUseBlueprint(event.target.checked)}
-                                        />
-                                        <div className="twizard-blueprint-toggle__content">
-                                            <div className="twizard-blueprint-toggle__title">
-                                                <span>Sinh đề riêng theo ma trận</span>
-                                                <span className="twizard-formula-badge">CLO × Bloom</span>
-                                            </div>
-                                            <div className="twizard-blueprint-toggle__desc">
-                                                Rút ngẫu nhiên từ ngân hàng theo độ khó, CLO và mức Bloom cho từng học viên.
-                                            </div>
-                                        </div>
-                                    </label>
 
                                     {useBlueprint && (
                                         <div className="twizard-blueprint-table">

@@ -384,9 +384,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [questionScores, setQuestionScores] = useState({});
     const [useBlueprint, setUseBlueprint] = useState(false);
     const [blueprintRules, setBlueprintRules] = useState([
-        { difficulty: 'easy', topic: '', questionCount: 3, points: 1, clo_id: '', bloom_level: '' },
-        { difficulty: 'medium', topic: '', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
-        { difficulty: 'hard', topic: '', questionCount: 2, points: 1, clo_id: '', bloom_level: '' },
+        { difficulty: 'easy', questionCount: 3, points: 1, clo_id: '', bloom_level: '' },
+        { difficulty: 'medium', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
+        { difficulty: 'hard', questionCount: 2, points: 1, clo_id: '', bloom_level: '' },
     ]);
     const [poolFilters, setPoolFilters] = useState({
         search: '',
@@ -709,8 +709,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 const questionIds = (quiz.questions || []).map((question) => question.id);
                 const nextBlueprintRules = (quiz.blueprintRules || []).map((rule) => ({
                     difficulty: rule.difficulty,
-                    topic: rule.topic || '',
-                    questionCount: Number(rule.question_count),
+                    questionCount: Number(rule.question_count || rule.questionCount || 1),
                     points: Number(rule.points || 1),
                     clo_id: rule.clo_id || '',
                     bloom_level: rule.bloom_level || '',
@@ -991,7 +990,8 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                     score: Number(questionScores[id] || 1),
                 })),
                 blueprintRules: useBlueprint ? blueprintRules.map((rule) => ({
-                    ...rule,
+                    difficulty: rule.difficulty,
+                    topic: null,
                     questionCount: Number(rule.questionCount),
                     points: Number(rule.points || 1),
                     clo_id: rule.clo_id ? Number(rule.clo_id) : null,
@@ -1324,86 +1324,83 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     </label>
 
                                     {useBlueprint && (
-                                        <div className="feat-blueprint-rules" style={{ marginBottom: '14px' }}>
-                                            <div style={{ display: 'grid', gridTemplateColumns: '140px 140px 100px 1fr 75px 75px 36px', gap: '8px', padding: '0 10px', fontSize: '0.74rem', fontWeight: 600, color: '#64748b' }}>
+                                        <div className="twizard-blueprint-table">
+                                            <div className="twizard-blueprint-header">
                                                 <span>Chuẩn đầu ra</span>
                                                 <span>Thang Bloom</span>
                                                 <span>Độ khó</span>
-                                                <span>Chủ đề</span>
-                                                <span>Số câu</span>
-                                                <span>Điểm/câu</span>
+                                                <span style={{ textAlign: 'center' }}>Số câu</span>
+                                                <span style={{ textAlign: 'center' }}>Điểm/câu</span>
                                                 <span></span>
                                             </div>
-                                            {blueprintRules.map((rule, index) => (
-                                                <div className="feat-blueprint-row" key={index}>
-                                                    <select
-                                                        value={rule.clo_id || ''}
-                                                        onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, clo_id: event.target.value } : item))}
-                                                        title="Chọn chuẩn đầu ra CLO"
-                                                    >
-                                                        <option value="">Tất cả CLO</option>
-                                                        {courseClos.map((c) => (
-                                                            <option key={c.id} value={c.id}>{c.code} ({c.bloom_level || c.domain})</option>
-                                                        ))}
-                                                    </select>
-                                                    <select
-                                                        value={rule.bloom_level || ''}
-                                                        onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, bloom_level: event.target.value } : item))}
-                                                        title="Chọn thang đo Bloom"
-                                                    >
-                                                        <option value="">Tất cả Bloom</option>
-                                                        <option value="remember">Nhớ (Remember)</option>
-                                                        <option value="understand">Hiểu (Understand)</option>
-                                                        <option value="apply">Vận dụng (Apply)</option>
-                                                        <option value="analyze">Phân tích (Analyze)</option>
-                                                        <option value="evaluate">Đánh giá (Evaluate)</option>
-                                                        <option value="create">Sáng tạo (Create)</option>
-                                                    </select>
-                                                    <select
-                                                        value={rule.difficulty}
-                                                        onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, difficulty: event.target.value } : item))}
-                                                        title="Chọn độ khó"
-                                                    >
-                                                        <option value="easy">Dễ</option>
-                                                        <option value="medium">Trung bình</option>
-                                                        <option value="hard">Khó</option>
-                                                    </select>
-                                                    <input
-                                                        value={rule.topic}
-                                                        onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, topic: event.target.value } : item))}
-                                                        placeholder="Chủ đề (để trống = tất cả)"
-                                                    />
-                                                    <input
-                                                        type="number"
-                                                        min="1"
-                                                        max="500"
-                                                        value={rule.questionCount}
-                                                        onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, questionCount: event.target.value } : item))}
-                                                        title="Số câu"
-                                                    />
-                                                    <input
-                                                        type="number"
-                                                        min="0.1"
-                                                        step="0.1"
-                                                        value={rule.points}
-                                                        onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, points: event.target.value } : item))}
-                                                        title="Điểm mỗi câu"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        className="del-rule-btn"
-                                                        onClick={() => setBlueprintRules((items) => items.filter((_, itemIndex) => itemIndex !== index))}
-                                                        title="Xóa quy tắc ma trận"
-                                                    >
-                                                        ×
-                                                    </button>
-                                                </div>
-                                            ))}
+                                            <div className="twizard-blueprint-list">
+                                                {blueprintRules.map((rule, index) => (
+                                                    <div className="twizard-blueprint-row" key={index}>
+                                                        <select
+                                                            value={rule.clo_id || ''}
+                                                            onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, clo_id: event.target.value } : item))}
+                                                            title="Chọn chuẩn đầu ra CLO"
+                                                        >
+                                                            <option value="">Tất cả CLO</option>
+                                                            {courseClos.map((c) => (
+                                                                <option key={c.id} value={c.id}>{c.code} ({c.bloom_level || c.domain})</option>
+                                                            ))}
+                                                        </select>
+                                                        <select
+                                                            value={rule.bloom_level || ''}
+                                                            onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, bloom_level: event.target.value } : item))}
+                                                            title="Chọn thang đo Bloom"
+                                                        >
+                                                            <option value="">Tất cả Bloom</option>
+                                                            <option value="remember">Nhớ (Remember)</option>
+                                                            <option value="understand">Hiểu (Understand)</option>
+                                                            <option value="apply">Vận dụng (Apply)</option>
+                                                            <option value="analyze">Phân tích (Analyze)</option>
+                                                            <option value="evaluate">Đánh giá (Evaluate)</option>
+                                                            <option value="create">Sáng tạo (Create)</option>
+                                                        </select>
+                                                        <select
+                                                            value={rule.difficulty}
+                                                            onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, difficulty: event.target.value } : item))}
+                                                            title="Chọn độ khó"
+                                                        >
+                                                            <option value="easy">Dễ</option>
+                                                            <option value="medium">Trung bình</option>
+                                                            <option value="hard">Khó</option>
+                                                        </select>
+                                                        <input
+                                                            type="number"
+                                                            min="1"
+                                                            max="500"
+                                                            value={rule.questionCount}
+                                                            onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, questionCount: event.target.value } : item))}
+                                                            title="Số câu"
+                                                            style={{ textAlign: 'center' }}
+                                                        />
+                                                        <input
+                                                            type="number"
+                                                            min="0.1"
+                                                            step="0.1"
+                                                            value={rule.points}
+                                                            onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, points: event.target.value } : item))}
+                                                            title="Điểm mỗi câu"
+                                                            style={{ textAlign: 'center' }}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            className="twizard-blueprint-del-btn"
+                                                            onClick={() => setBlueprintRules((items) => items.filter((_, itemIndex) => itemIndex !== index))}
+                                                            title="Xóa dòng quy tắc ma trận"
+                                                        >
+                                                            ×
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
                                             <button
                                                 type="button"
-                                                className="feat-button feat-button--quiet"
-                                                onClick={() => setBlueprintRules((items) => [...items, { difficulty: 'medium', topic: '', questionCount: 1, points: 1, clo_id: '', bloom_level: '' }])}
-                                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', fontSize: '0.8rem', fontWeight: 600 }}
+                                                className="twizard-blueprint-add-btn"
+                                                onClick={() => setBlueprintRules((items) => [...items, { difficulty: 'medium', questionCount: 1, points: 1, clo_id: '', bloom_level: '' }])}
                                             >
                                                 <Plus size={14} /> Thêm dòng ma trận (<span className="twizard-formula-badge">CLO × Bloom</span>)
                                             </button>

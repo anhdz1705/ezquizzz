@@ -497,10 +497,7 @@ body {
 .feat-blueprint-toggle { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 12px; border: 1px solid #c7d2fe; border-radius: 11px; background: #eef2ff; }
 .feat-blueprint-toggle span, .feat-blueprint-toggle small { display: block; }
 .feat-blueprint-toggle small { margin-top: 3px; color: #64748b; }
-.feat-blueprint-rules { display: grid; gap: 8px; margin-bottom: 14px; }
-.feat-blueprint-rules > div { display: grid; grid-template-columns: 110px 1fr 72px 72px 34px; gap: 7px; }
-.feat-blueprint-rules input, .feat-blueprint-rules select { min-width: 0; padding: 7px; border: 1px solid #cbd5e1; border-radius: 7px; }
-.feat-blueprint-rules > div button { border: 0; border-radius: 7px; background: #fee2e2; color: #b91c1c; cursor: pointer; }
+.feat-blueprint-rules { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .feat-score-input { width: 58px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 6px; }
 .feat-scoring-settings { grid-column: 1 / -1; }
 .quiz-fill-answer { display: grid; gap: 8px; }

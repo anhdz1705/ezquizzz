@@ -74,6 +74,15 @@ const bloomLabels = {
     create: 'Sáng tạo (Create)',
 };
 
+const bloomShortLabels = {
+    remember: 'Nhớ',
+    understand: 'Hiểu',
+    apply: 'Vận dụng',
+    analyze: 'Phân tích',
+    evaluate: 'Đánh giá',
+    create: 'Sáng tạo',
+};
+
 const bloomColors = {
     remember: '#3b82f6',
     understand: '#06b6d4',
@@ -169,59 +178,188 @@ function getPrimarySaveLabel(status) {
     return 'Lưu bài thi';
 }
 
-function StudentPreview({ form, settings, selectedQuestions, categories }) {
-    const previewQuestions = selectedQuestions;
-    const progress = selectedQuestions.length > 0 ? Math.min(100, Math.round((1 / selectedQuestions.length) * 100)) : 0;
+function StudentPreview({ form, settings, selectedQuestions, categories, course, component, useBlueprint, blueprintRules }) {
+    const [simulatedAnswers, setSimulatedAnswers] = useState({});
 
     return (
-        <div className="twizard-preview">
-            <div className="twizard-preview__top">
-                <div>
-                    <span>{getCategoryName(categories, form.category_id)}</span>
-                    <h3>{form.title || 'Tên bài thi'}</h3>
-                    <p>{form.description || 'Mô tả bài thi sẽ hiển thị tại đây.'}</p>
+        <div className="twizard-preview-container">
+            {/* Simulation Header Banner */}
+            <div className="twizard-sim-header">
+                <div className="twizard-sim-header__badge">
+                    <Eye size={13} /> Chế độ mô phỏng phòng thi học viên
                 </div>
-                <div className="twizard-preview__timer">
-                    <Timer size={18} />
-                    <strong>{Number(form.duration) || 0}:00</strong>
+                <div className="twizard-sim-header__content">
+                    <div className="twizard-sim-header__info">
+                        <span className="twizard-sim-category">
+                            {course ? `${course.code} - ${course.name}` : getCategoryName(categories, form.category_id)}
+                            {component ? ` • ${component.name}` : ''}
+                        </span>
+                        <h2 className="twizard-sim-title">{form.title || 'Đề thi mới (Chưa đặt tên)'}</h2>
+                        {form.description && <p className="twizard-sim-desc">{form.description}</p>}
+                    </div>
+                    <div className="twizard-sim-timer-box">
+                        <div className="twizard-sim-timer-label">Thời gian làm bài</div>
+                        <div className="twizard-sim-timer-val">
+                            <Clock3 size={17} />
+                            <span>{String(form.duration || 0).padStart(2, '0')}:00</span>
+                        </div>
+                    </div>
+                </div>
+                {/* Exam policies strip */}
+                <div className="twizard-sim-policies">
+                    <span className="twizard-sim-policy-pill">
+                        <ListFilter size={12} /> {useBlueprint ? (blueprintRules || []).reduce((s, r) => s + Number(r.questionCount || 0), 0) : selectedQuestions.length} câu hỏi
+                    </span>
+                    {settings.shuffle_questions && (
+                        <span className="twizard-sim-policy-pill">
+                            <Shuffle size={12} /> Trộn thứ tự câu
+                        </span>
+                    )}
+                    {settings.shuffle_options && (
+                        <span className="twizard-sim-policy-pill">
+                            <Shuffle size={12} /> Trộn đáp án
+                        </span>
+                    )}
+                    {settings.anti_cheat_enabled && (
+                        <span className="twizard-sim-policy-pill twizard-sim-policy-pill--warn">
+                            <ShieldAlert size={12} /> Giám sát Anti-cheat
+                        </span>
+                    )}
+                    {settings.fullscreen_mode && (
+                        <span className="twizard-sim-policy-pill twizard-sim-policy-pill--warn">
+                            <ShieldAlert size={12} /> Toàn màn hình
+                        </span>
+                    )}
+                    <span className="twizard-sim-policy-pill">
+                        {settings.scoring_policy === 'weighted_percent' ? 'Chấm theo trọng số' : 'Mỗi câu điểm bằng nhau'}
+                    </span>
                 </div>
             </div>
 
-            <div className="twizard-preview__meta">
-                <span>{selectedQuestions.length} câu hỏi</span>
-                <span>Điểm đạt {form.passing_score}%</span>
-                <span>{settings.max_attempts > 0 ? `${settings.max_attempts} lượt làm` : 'Không giới hạn lượt'}</span>
-            </div>
-
-            <div className="twizard-preview__progress">
-                <span style={{ width: `${progress}%` }} />
-            </div>
-
-            {previewQuestions.length === 0 ? (
-                <div className="twizard-empty">
-                    <HelpCircle size={28} />
-                    <strong>Chưa có câu hỏi để preview</strong>
-                    <span>Quay lại bước Câu hỏi để chọn nội dung cho đề thi.</span>
+            {useBlueprint ? (
+                <div className="twizard-empty" style={{ margin: '20px 0' }}>
+                    <Shuffle size={32} style={{ color: '#4f46e5' }} />
+                    <strong>Đề thi sinh ngẫu nhiên theo ma trận CLO × Bloom</strong>
+                    <span>
+                        Mỗi học viên khi bắt đầu làm bài sẽ nhận một bộ đề thi ngẫu nhiên độc lập tuân thủ {(blueprintRules || []).length} quy tắc ma trận đã cấu hình.
+                    </span>
+                </div>
+            ) : selectedQuestions.length === 0 ? (
+                <div className="twizard-empty" style={{ margin: '20px 0' }}>
+                    <HelpCircle size={32} />
+                    <strong>Chưa có câu hỏi trong đề thi</strong>
+                    <span>Hãy quay lại Bước 2 (Câu hỏi) để thêm câu hỏi vào đề thi trước khi xem trước.</span>
                 </div>
             ) : (
-                <div className="twizard-preview__questions">
-                    {previewQuestions.map((question, index) => (
-                        <div className="twizard-preview-question" key={question.id}>
-                            <div className="twizard-preview-question__head">
-                                <span>Câu {index + 1}</span>
-                                <small>{difficultyLabels[question.difficulty] || question.difficulty}</small>
-                            </div>
-                            <p><MathRenderer content={question.content} /></p>
-                            <div className="twizard-preview-options">
-                                {(question.options?.length ? question.options : [{ text: 'Đáp án A' }, { text: 'Đáp án B' }, { text: 'Đáp án C' }, { text: 'Đáp án D' }]).slice(0, 4).map((option, optionIndex) => (
-                                    <button type="button" key={`${question.id}-${optionIndex}`}>
-                                        <span>{String.fromCharCode(65 + optionIndex)}</span>
-                                        <MathRenderer content={option.text} inline />
-                                    </button>
-                                ))}
-                            </div>
+                <div className="twizard-sim-body">
+                    {/* Questions List */}
+                    <div className="twizard-sim-questions-list">
+                        {selectedQuestions.map((question, index) => {
+                            const qOptions = question.options?.length
+                                ? question.options
+                                : [
+                                    { id: 1, option_text: 'Lựa chọn A', is_correct: true },
+                                    { id: 2, option_text: 'Lựa chọn B', is_correct: false },
+                                    { id: 3, option_text: 'Lựa chọn C', is_correct: false },
+                                    { id: 4, option_text: 'Lựa chọn D', is_correct: false },
+                                ];
+                            const selectedOptionId = simulatedAnswers[question.id];
+
+                            return (
+                                <div className="twizard-sim-qcard" key={question.id} id={`sim-q-${index + 1}`}>
+                                    <div className="twizard-sim-qcard__head">
+                                        <div className="twizard-sim-qcard__num">
+                                            <span>Câu {index + 1}</span>
+                                        </div>
+                                        <div className="twizard-qbadge-group">
+                                            {question.bloom_level && (
+                                                <span
+                                                    className="twizard-qbadge-bloom"
+                                                    style={{ color: bloomColors[question.bloom_level] || '#64748b' }}
+                                                >
+                                                    {bloomShortLabels[question.bloom_level] || question.bloom_level}
+                                                </span>
+                                            )}
+                                            {(question.clos || []).map((c) => (
+                                                <span key={c.clo_id || c.id} className="twizard-qbadge-clo">
+                                                    {c.code}
+                                                </span>
+                                            ))}
+                                            {difficultyLabels[question.difficulty] && (
+                                                <span className={`twizard-diff-badge ${question.difficulty}`}>
+                                                    {difficultyLabels[question.difficulty]}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="twizard-sim-qcard__content">
+                                        <MathRenderer content={question.content} />
+                                    </div>
+
+                                    <div className="twizard-sim-options">
+                                        {qOptions.map((opt, optIndex) => {
+                                            const letter = String.fromCharCode(65 + optIndex);
+                                            const isSelected = selectedOptionId === (opt.id || optIndex);
+                                            const isCorrect = opt.is_correct || opt.isCorrect;
+
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    key={opt.id || optIndex}
+                                                    className={`twizard-sim-option ${isSelected ? 'is-selected' : ''}`}
+                                                    onClick={() => setSimulatedAnswers((prev) => ({
+                                                        ...prev,
+                                                        [question.id]: opt.id || optIndex,
+                                                    }))}
+                                                >
+                                                    <span className="twizard-sim-option__letter">{letter}</span>
+                                                    <span className="twizard-sim-option__text">
+                                                        <MathRenderer content={opt.option_text || opt.text || ''} inline />
+                                                    </span>
+                                                    {isCorrect && (
+                                                        <span className="twizard-sim-correct-indicator" title="Đáp án đúng theo thiết lập">
+                                                            <Check size={11} /> Đáp án đúng
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* Quick Question Navigator Palette */}
+                    <div className="twizard-sim-palette">
+                        <div className="twizard-sim-palette__head">
+                            <CheckCircle2 size={15} style={{ color: '#2563eb' }} />
+                            <span>Bảng câu hỏi ({selectedQuestions.length})</span>
                         </div>
-                    ))}
+                        <p className="twizard-sim-palette__hint">
+                            Bấm để chuyển nhanh tới câu hỏi. Màu xanh biểu thị câu đã thử trả lời.
+                        </p>
+                        <div className="twizard-sim-palette__grid">
+                            {selectedQuestions.map((q, idx) => {
+                                const isAnswered = simulatedAnswers[q.id] !== undefined;
+                                return (
+                                    <button
+                                        type="button"
+                                        key={q.id}
+                                        className={`twizard-sim-palette__btn ${isAnswered ? 'is-answered' : ''}`}
+                                        onClick={() => {
+                                            const el = document.getElementById(`sim-q-${idx + 1}`);
+                                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                        }}
+                                        title={`Chuyển tới Câu ${idx + 1}`}
+                                    >
+                                        {idx + 1}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
                 </div>
             )}
         </div>
@@ -260,7 +398,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [poolPage, setPoolPage] = useState(1);
     const [poolLimit, setPoolLimit] = useState(10);
     const [poolPagination, setPoolPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
-    const [compactMode, setCompactMode] = useState(false);
+    const [compactMode, setCompactMode] = useState(true);
     const [categoryOptions, setCategoryOptions] = useState(initialCategories);
     const [newCategoryName, setNewCategoryName] = useState('');
     const [creatingCategory, setCreatingCategory] = useState(false);
@@ -1127,30 +1265,16 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     </div>
                                     <div className="twizard-two-cols">
                                         <div className="twizard-field">
-                                            <label>Độ khó</label>
-                                            <select name="difficulty" value={form.difficulty} onChange={updateForm}>
-                                                <option value="easy">Dễ</option>
-                                                <option value="medium">Trung bình</option>
-                                                <option value="hard">Khó</option>
-                                            </select>
-                                        </div>
-                                        <div className="twizard-field">
-                                            <label>Trạng thái</label>
+                                            <label>Trạng thái đề thi</label>
                                             <select name="status" value={form.status} onChange={updateForm}>
                                                 <option value="draft">Bản nháp</option>
                                                 <option value="published">Đang mở</option>
                                                 <option value="archived">Đã đóng</option>
                                             </select>
                                         </div>
-                                    </div>
-                                    <div className="twizard-two-cols">
                                         <div className="twizard-field">
-                                            <label>Thời gian (phút)</label>
+                                            <label>Thời gian làm bài (phút)</label>
                                             <input type="number" name="duration" min="1" max="180" value={form.duration} onChange={updateForm} />
-                                        </div>
-                                        <div className="twizard-field">
-                                            <label>Điểm đạt (%)</label>
-                                            <input type="number" name="passing_score" min="1" max="100" value={form.passing_score} onChange={updateForm} />
                                         </div>
                                     </div>
                                 </div>
@@ -1182,16 +1306,21 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         />
                                     )}
 
-                                    <label className="feat-blueprint-toggle" style={{ marginBottom: '12px', padding: '10px 12px' }}>
+                                    <label className="twizard-blueprint-toggle">
                                         <input
                                             type="checkbox"
                                             checked={useBlueprint}
                                             onChange={(event) => setUseBlueprint(event.target.checked)}
                                         />
-                                        <span>
-                                            <strong>Sinh đề riêng theo ma trận (<span className="twizard-formula-badge">CLO × Bloom</span>)</strong>
-                                            <small>Rút ngẫu nhiên từ ngân hàng theo độ khó, CLO và mức Bloom cho từng học viên.</small>
-                                        </span>
+                                        <div className="twizard-blueprint-toggle__content">
+                                            <div className="twizard-blueprint-toggle__title">
+                                                <span>Sinh đề riêng theo ma trận</span>
+                                                <span className="twizard-formula-badge">CLO × Bloom</span>
+                                            </div>
+                                            <div className="twizard-blueprint-toggle__desc">
+                                                Rút ngẫu nhiên từ ngân hàng theo độ khó, CLO và mức Bloom cho từng học viên.
+                                            </div>
+                                        </div>
                                     </label>
 
                                     {useBlueprint && (
@@ -1409,6 +1538,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                         className={`twizard-qcard ${selectedIds.has(question.id) ? 'is-selected' : ''}`}
                                                         key={question.id}
                                                         onClick={() => toggleQuestion(question)}
+                                                        title={question.content}
                                                     >
                                                         <span className="twizard-qcard-check">
                                                             {selectedIds.has(question.id) && <Check size={13} strokeWidth={3} />}
@@ -1435,7 +1565,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                                                 className="twizard-qbadge-bloom"
                                                                                 style={{ color: bloomColors[question.bloom_level] || '#64748b' }}
                                                                             >
-                                                                                {bloomLabels[question.bloom_level]?.split(' ')[0] || question.bloom_level}
+                                                                                {bloomShortLabels[question.bloom_level] || question.bloom_level}
                                                                             </span>
                                                                         )}
                                                                     </span>
@@ -1556,7 +1686,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     ) : (
                                         <div className="twizard-selected-list">
                                             {selectedQuestions.map((question, index) => (
-                                                <div className="twizard-selected-item" key={question.id}>
+                                                <div className="twizard-selected-item" key={question.id} title={question.content}>
                                                     <span className="twizard-selected-num">{index + 1}</span>
                                                     <div className="twizard-selected-body">
                                                         <p><MathRenderer content={question.content} inline /></p>
@@ -1567,7 +1697,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                                 ))}
                                                                 {question.bloom_level && (
                                                                     <span className="twizard-qbadge-bloom" style={{ color: bloomColors[question.bloom_level] || '#64748b' }}>
-                                                                        {bloomLabels[question.bloom_level]?.split(' ')[0] || question.bloom_level}
+                                                                        {bloomShortLabels[question.bloom_level] || question.bloom_level}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -1621,134 +1751,147 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
 
                         {step === 2 && (
                             <div className="twizard-settings-grid">
-                                {/* Card 1: Quy chế làm bài & Trộn đề */}
-                                <div className="twizard-settings-card">
-                                    <div className="twizard-settings-card__head">
-                                        <Shuffle size={18} />
-                                        <h3>Quy chế làm bài & Trộn đề</h3>
+                                {/* Cột 1 (Trái): Quy chế & Chấm điểm */}
+                                <div className="twizard-settings-col">
+                                    <div className="twizard-settings-card">
+                                        <div className="twizard-settings-card__head">
+                                            <Shuffle size={16} />
+                                            <h3>Quy chế làm bài & Trộn đề</h3>
+                                        </div>
+                                        <label className={`twizard-toggle-row ${settings.shuffle_questions ? 'is-active' : ''}`}>
+                                            <div className="twizard-toggle-text">
+                                                <strong>Trộn thứ tự câu hỏi</strong>
+                                                <small>Giảm khả năng trao đổi đáp án giữa các học viên.</small>
+                                            </div>
+                                            <span className="twizard-switch">
+                                                <input type="checkbox" name="shuffle_questions" checked={settings.shuffle_questions} onChange={updateSetting} />
+                                                <span className="twizard-switch-slider"></span>
+                                            </span>
+                                        </label>
+                                        <label className={`twizard-toggle-row ${settings.shuffle_options ? 'is-active' : ''}`}>
+                                            <div className="twizard-toggle-text">
+                                                <strong>Trộn đáp án trong từng câu</strong>
+                                                <small>Mỗi học viên nhìn thấy thứ tự các lựa chọn khác nhau.</small>
+                                            </div>
+                                            <span className="twizard-switch">
+                                                <input type="checkbox" name="shuffle_options" checked={settings.shuffle_options} onChange={updateSetting} />
+                                                <span className="twizard-switch-slider"></span>
+                                            </span>
+                                        </label>
+                                        <label className={`twizard-toggle-row ${settings.show_explanation ? 'is-active' : ''}`}>
+                                            <div className="twizard-toggle-text">
+                                                <strong>Công bố điểm và đáp án ngay</strong>
+                                                <small>Tắt mục này để học viên chỉ thấy trạng thái chờ.</small>
+                                            </div>
+                                            <span className="twizard-switch">
+                                                <input type="checkbox" name="show_explanation" checked={settings.show_explanation} onChange={updateSetting} />
+                                                <span className="twizard-switch-slider"></span>
+                                            </span>
+                                        </label>
                                     </div>
-                                    <label className={`twizard-toggle-row ${settings.shuffle_questions ? 'is-active' : ''}`}>
-                                        <div className="twizard-toggle-text">
-                                            <strong>Trộn thứ tự câu hỏi</strong>
-                                            <small>Giảm khả năng trao đổi đáp án giữa các học viên.</small>
-                                        </div>
-                                        <span className="twizard-switch">
-                                            <input type="checkbox" name="shuffle_questions" checked={settings.shuffle_questions} onChange={updateSetting} />
-                                            <span className="twizard-switch-slider"></span>
-                                        </span>
-                                    </label>
-                                    <label className={`twizard-toggle-row ${settings.shuffle_options ? 'is-active' : ''}`}>
-                                        <div className="twizard-toggle-text">
-                                            <strong>Trộn đáp án trong từng câu</strong>
-                                            <small>Mỗi học viên nhìn thấy thứ tự các lựa chọn khác nhau.</small>
-                                        </div>
-                                        <span className="twizard-switch">
-                                            <input type="checkbox" name="shuffle_options" checked={settings.shuffle_options} onChange={updateSetting} />
-                                            <span className="twizard-switch-slider"></span>
-                                        </span>
-                                    </label>
-                                    <label className={`twizard-toggle-row ${settings.show_explanation ? 'is-active' : ''}`}>
-                                        <div className="twizard-toggle-text">
-                                            <strong>Công bố điểm và đáp án ngay</strong>
-                                            <small>Tắt mục này để học viên chỉ thấy trạng thái chờ; có thể trả điểm sau.</small>
-                                        </div>
-                                        <span className="twizard-switch">
-                                            <input type="checkbox" name="show_explanation" checked={settings.show_explanation} onChange={updateSetting} />
-                                            <span className="twizard-switch-slider"></span>
-                                        </span>
-                                    </label>
-                                </div>
 
-                                {/* Card 2: Chính sách tính điểm */}
-                                <div className="twizard-settings-card feat-scoring-settings">
-                                    <div className="twizard-settings-card__head">
-                                        <Target size={18} />
-                                        <h3>Chính sách tính điểm</h3>
-                                    </div>
-                                    <div className="twizard-field">
-                                        <label>Cách tính điểm bài thi</label>
-                                        <select name="scoring_policy" value={settings.scoring_policy} onChange={updateSetting}>
-                                            <option value="equal_weight_percent">Mỗi câu bằng nhau</option>
-                                            <option value="weighted_percent">Theo trọng số câu hỏi</option>
-                                        </select>
-                                    </div>
-                                    <div className="twizard-field">
-                                        <label>Tỷ lệ điểm âm cho câu sai</label>
-                                        <input type="number" name="negative_marking_rate" min="0" max="1" step="0.05" value={settings.negative_marking_rate} onChange={updateSetting} />
-                                        <small className="twizard-field-note">0 = không trừ, 0.25 = trừ 25% trọng số câu.</small>
-                                    </div>
-                                </div>
-
-                                {/* Card 3: Giám sát & Chống gian lận */}
-                                <div className="twizard-settings-card">
-                                    <div className="twizard-settings-card__head">
-                                        <ShieldAlert size={18} />
-                                        <h3>Giám sát phòng thi & Anti-cheat</h3>
-                                    </div>
-                                    <label className={`twizard-toggle-row ${settings.anti_cheat_enabled ? 'is-active' : ''}`}>
-                                        <div className="twizard-toggle-text">
-                                            <strong>Bật giám sát anti-cheat</strong>
-                                            <small>Ghi nhận rời tab, chặn sao chép, chặn chuột phải.</small>
+                                    <div className="twizard-settings-card feat-scoring-settings">
+                                        <div className="twizard-settings-card__head">
+                                            <Target size={16} />
+                                            <h3>Chính sách tính điểm</h3>
                                         </div>
-                                        <span className="twizard-switch">
-                                            <input type="checkbox" name="anti_cheat_enabled" checked={settings.anti_cheat_enabled} onChange={updateSetting} />
-                                            <span className="twizard-switch-slider"></span>
-                                        </span>
-                                    </label>
-                                    <label className={`twizard-toggle-row ${settings.fullscreen_mode ? 'is-active' : ''}`}>
-                                        <div className="twizard-toggle-text">
-                                            <strong>Yêu cầu toàn màn hình</strong>
-                                            <small>Học viên phải bật fullscreen trước khi vào bài làm.</small>
-                                        </div>
-                                        <span className="twizard-switch">
-                                            <input type="checkbox" name="fullscreen_mode" checked={settings.fullscreen_mode} onChange={updateSetting} />
-                                            <span className="twizard-switch-slider"></span>
-                                        </span>
-                                    </label>
-                                    <div className="twizard-two-cols">
-                                        <div className="twizard-field">
-                                            <label>Ngưỡng rời tab</label>
-                                            <input type="number" name="max_tab_switches" min="1" max="20" value={settings.max_tab_switches} onChange={updateSetting} />
-                                        </div>
-                                        <div className="twizard-field">
-                                            <label>Chế tài vi phạm</label>
-                                            <select name="violation_action" value={settings.violation_action} onChange={updateSetting}>
-                                                <option value="log">Chỉ ghi nhật ký</option>
-                                                <option value="warn">Cảnh báo học viên</option>
-                                                <option value="auto_submit">Tự động nộp bài</option>
-                                                <option value="lock">Khóa lượt thi</option>
-                                            </select>
+                                        <div className="twizard-two-cols">
+                                            <div className="twizard-field">
+                                                <label>Cách tính điểm bài thi</label>
+                                                <select name="scoring_policy" value={settings.scoring_policy} onChange={updateSetting}>
+                                                    <option value="equal_weight_percent">Mỗi câu bằng nhau</option>
+                                                    <option value="weighted_percent">Theo trọng số câu hỏi</option>
+                                                </select>
+                                            </div>
+                                            <div className="twizard-field">
+                                                <label>Tỷ lệ điểm âm câu sai</label>
+                                                <input type="number" name="negative_marking_rate" min="0" max="1" step="0.05" value={settings.negative_marking_rate} onChange={updateSetting} />
+                                                <small className="twizard-field-note">0 = không trừ, 0.25 = trừ 25%</small>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Card 4: Lịch thi & Giới hạn lượt làm */}
-                                <div className="twizard-settings-card">
-                                    <div className="twizard-settings-card__head">
-                                        <Clock3 size={18} />
-                                        <h3>Lịch thi & Giới hạn lượt làm</h3>
+                                {/* Cột 2 (Phải): Giám sát & Lịch thi */}
+                                <div className="twizard-settings-col">
+                                    <div className="twizard-settings-card">
+                                        <div className="twizard-settings-card__head">
+                                            <ShieldAlert size={16} />
+                                            <h3>Giám sát phòng thi & Anti-cheat</h3>
+                                        </div>
+                                        <label className={`twizard-toggle-row ${settings.anti_cheat_enabled ? 'is-active' : ''}`}>
+                                            <div className="twizard-toggle-text">
+                                                <strong>Bật giám sát anti-cheat</strong>
+                                                <small>Ghi nhận rời tab, chặn sao chép, chặn chuột phải.</small>
+                                            </div>
+                                            <span className="twizard-switch">
+                                                <input type="checkbox" name="anti_cheat_enabled" checked={settings.anti_cheat_enabled} onChange={updateSetting} />
+                                                <span className="twizard-switch-slider"></span>
+                                            </span>
+                                        </label>
+                                        <label className={`twizard-toggle-row ${settings.fullscreen_mode ? 'is-active' : ''}`}>
+                                            <div className="twizard-toggle-text">
+                                                <strong>Yêu cầu toàn màn hình</strong>
+                                                <small>Học viên phải bật fullscreen trước khi vào bài.</small>
+                                            </div>
+                                            <span className="twizard-switch">
+                                                <input type="checkbox" name="fullscreen_mode" checked={settings.fullscreen_mode} onChange={updateSetting} />
+                                                <span className="twizard-switch-slider"></span>
+                                            </span>
+                                        </label>
+                                        <div className="twizard-two-cols">
+                                            <div className="twizard-field">
+                                                <label>Ngưỡng rời tab</label>
+                                                <input type="number" name="max_tab_switches" min="1" max="20" value={settings.max_tab_switches} onChange={updateSetting} />
+                                            </div>
+                                            <div className="twizard-field">
+                                                <label>Chế tài vi phạm</label>
+                                                <select name="violation_action" value={settings.violation_action} onChange={updateSetting}>
+                                                    <option value="log">Chỉ ghi nhật ký</option>
+                                                    <option value="warn">Cảnh báo</option>
+                                                    <option value="auto_submit">Tự nộp bài</option>
+                                                    <option value="lock">Khóa lượt</option>
+                                                </select>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div className="twizard-two-cols">
-                                        <div className="twizard-field">
-                                            <label>Mở bài lúc</label>
-                                            <input type="datetime-local" name="open_at" value={settings.open_at} onChange={updateSetting} />
+
+                                    <div className="twizard-settings-card">
+                                        <div className="twizard-settings-card__head">
+                                            <Clock3 size={16} />
+                                            <h3>Lịch thi & Giới hạn lượt làm</h3>
+                                        </div>
+                                        <div className="twizard-two-cols">
+                                            <div className="twizard-field">
+                                                <label>Mở bài lúc</label>
+                                                <input type="datetime-local" name="open_at" value={settings.open_at} onChange={updateSetting} />
+                                            </div>
+                                            <div className="twizard-field">
+                                                <label>Đóng bài lúc</label>
+                                                <input type="datetime-local" name="close_at" value={settings.close_at} onChange={updateSetting} />
+                                            </div>
                                         </div>
                                         <div className="twizard-field">
-                                            <label>Đóng bài lúc</label>
-                                            <input type="datetime-local" name="close_at" value={settings.close_at} onChange={updateSetting} />
+                                            <label>Số lượt làm bài tối đa</label>
+                                            <input type="number" name="max_attempts" min="0" value={settings.max_attempts} onChange={updateSetting} />
+                                            <small className="twizard-field-note">Đặt 0 nếu không giới hạn số lần làm bài.</small>
                                         </div>
-                                    </div>
-                                    <div className="twizard-field">
-                                        <label>Số lượt làm bài tối đa</label>
-                                        <input type="number" name="max_attempts" min="0" value={settings.max_attempts} onChange={updateSetting} />
-                                        <small className="twizard-field-note">Đặt 0 nếu không giới hạn số lần làm bài.</small>
                                     </div>
                                 </div>
                             </div>
                         )}
 
                         {step === 3 && (
-                            <StudentPreview form={form} settings={settings} selectedQuestions={selectedQuestions} categories={categoryOptions} />
+                            <StudentPreview
+                                form={form}
+                                settings={settings}
+                                selectedQuestions={selectedQuestions}
+                                categories={categoryOptions}
+                                course={selectedCourse}
+                                component={selectedComponent}
+                                useBlueprint={useBlueprint}
+                                blueprintRules={blueprintRules}
+                            />
                         )}
                     </div>
                 )}

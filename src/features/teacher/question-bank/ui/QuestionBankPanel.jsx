@@ -30,6 +30,7 @@ import AiQuestionModalV2 from './AiQuestionModalV2';
 import CsvImportModal from './CsvImportModal';
 import BulkAssignCloModal from './BulkAssignCloModal';
 import MathRenderer from '@/shared/ui/MathRenderer';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 const questionTypeLabels = {
     single_choice: 'Một đáp án',
@@ -81,6 +82,8 @@ export default function QuestionBankPanel({
     const [showBulkAssign, setShowBulkAssign] = useState(false);
     const [editData, setEditData] = useState(null);
     const [questionPreview, setQuestionPreview] = useState(null);
+    const [deleteTargetQuestion, setDeleteTargetQuestion] = useState(null);
+    const [deletingQuestion, setDeletingQuestion] = useState(false);
 
     const loadCategories = useCallback(async () => {
         try {
@@ -216,19 +219,22 @@ export default function QuestionBankPanel({
         }
     };
 
-    const handleDelete = async (question) => {
-        const publishedQuizCount = Number(question.publishedQuizCount || 0);
-        const warning = publishedQuizCount > 0
-            ? `Câu hỏi đang được dùng trong ${publishedQuizCount} bài thi đã xuất bản. `
-                + 'Xóa sẽ ngừng đưa câu này vào các lượt làm mới, nhưng không làm thay đổi lượt thi đã bắt đầu. Tiếp tục?'
-            : 'Bạn có chắc muốn xóa câu hỏi này?';
-        if (!window.confirm(warning)) return;
+    const handleDelete = (question) => {
+        setDeleteTargetQuestion(question);
+    };
+
+    const handleConfirmDeleteQuestion = async () => {
+        if (!deleteTargetQuestion) return;
+        setDeletingQuestion(true);
         try {
-            await api.deleteQuestion(question.id);
-            toast.success('Đã xóa câu hỏi.');
+            await api.deleteQuestion(deleteTargetQuestion.id);
+            toast.success('Đã xóa câu hỏi khỏi ngân hàng.');
+            setDeleteTargetQuestion(null);
             loadQuestions(pagination.page);
         } catch (e) {
-            toast.error(e.message);
+            toast.error(e.message || 'Không thể xóa câu hỏi.');
+        } finally {
+            setDeletingQuestion(false);
         }
     };
 
@@ -751,10 +757,40 @@ export default function QuestionBankPanel({
             {showBulkAssign && (
                 <BulkAssignCloModal
                     selectedIds={selectedIds}
+                    selectedQuestions={questions.filter((q) => selectedIds.includes(q.id))}
                     onClose={() => setShowBulkAssign(false)}
                     onAssigned={handleBulkAssigned}
                 />
             )}
+
+            <ConfirmModal
+                isOpen={Boolean(deleteTargetQuestion)}
+                title="Xác nhận xóa câu hỏi"
+                message={
+                    deleteTargetQuestion && (
+                        <div>
+                            <p style={{ margin: 0, color: '#334155' }}>
+                                Bạn có chắc chắn muốn xóa câu hỏi{' '}
+                                <strong style={{ color: '#0f172a' }}>
+                                    "{deleteTargetQuestion.plainText?.slice(0, 85) || 'này'}{deleteTargetQuestion.plainText?.length > 85 ? '...' : ''}"
+                                </strong>{' '}
+                                khỏi ngân hàng?
+                            </p>
+                            {Number(deleteTargetQuestion.publishedQuizCount || 0) > 0 && (
+                                <div style={{ marginTop: '10px', padding: '9px 12px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '7px', fontSize: '12px', color: '#92400e', lineHeight: 1.45 }}>
+                                    ⚠️ Câu hỏi đang được dùng trong <strong>{deleteTargetQuestion.publishedQuizCount}</strong> bài thi đã xuất bản. Xóa sẽ ngừng đưa câu này vào các bài thi mới, nhưng giữ nguyên kết quả các lượt thi đã bắt đầu.
+                                </div>
+                            )}
+                        </div>
+                    )
+                }
+                confirmText="Xóa câu hỏi"
+                cancelText="Hủy bỏ"
+                variant="danger"
+                loading={deletingQuestion}
+                onConfirm={handleConfirmDeleteQuestion}
+                onClose={() => setDeleteTargetQuestion(null)}
+            />
         </section>
     );
 }

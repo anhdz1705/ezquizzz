@@ -14,6 +14,7 @@ import {
     X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 const GROUP_LABELS = {
     regular: 'Đánh giá thường xuyên',
@@ -30,6 +31,8 @@ const GROUP_COLORS = {
 export default function ComponentsTab({ course, clos, components, onRefresh }) {
     const [modalOpen, setModalOpen] = useState(false);
     const [editingComponent, setEditingComponent] = useState(null);
+    const [deleteTargetComp, setDeleteTargetComp] = useState(null);
+    const [deletingComp, setDeletingComp] = useState(false);
 
     // Total course weight
     const totalWeight = useMemo(() => {
@@ -52,15 +55,22 @@ export default function ComponentsTab({ course, clos, components, onRefresh }) {
         setModalOpen(true);
     };
 
-    const handleDelete = async (comp) => {
-        if (!window.confirm(`Bạn có chắc muốn xóa thành phần [${comp.name}]?`)) return;
+    const handleDelete = (comp) => {
+        setDeleteTargetComp(comp);
+    };
 
+    const handleConfirmDeleteComp = async () => {
+        if (!deleteTargetComp) return;
+        setDeletingComp(true);
         try {
-            await api.deleteComponent(comp.id);
-            toast.success(`Đã xóa thành phần ${comp.name}!`);
+            await api.deleteComponent(deleteTargetComp.id);
+            toast.success(`Đã xóa thành phần ${deleteTargetComp.name}!`);
+            setDeleteTargetComp(null);
             onRefresh();
         } catch (err) {
             toast.error(err.message || 'Lỗi khi xóa thành phần đánh giá.');
+        } finally {
+            setDeletingComp(false);
         }
     };
 
@@ -261,6 +271,29 @@ export default function ComponentsTab({ course, clos, components, onRefresh }) {
                     }}
                 />
             )}
+
+            <ConfirmModal
+                isOpen={Boolean(deleteTargetComp)}
+                title="Xác nhận xóa Thành phần Đánh giá"
+                message={
+                    deleteTargetComp && (
+                        <div>
+                            <p style={{ margin: 0, color: '#334155' }}>
+                                Bạn có chắc chắn muốn xóa thành phần <strong style={{ color: '#0f172a' }}>[{deleteTargetComp.name}]</strong> (Trọng số: {deleteTargetComp.weight}%)?
+                            </p>
+                            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                                Hành động này sẽ gỡ bỏ tỷ trọng đóng góp của thành phần này khỏi ma trận tương thích CLO của học phần.
+                            </p>
+                        </div>
+                    )
+                }
+                confirmText="Xóa thành phần"
+                cancelText="Hủy bỏ"
+                variant="danger"
+                loading={deletingComp}
+                onConfirm={handleConfirmDeleteComp}
+                onClose={() => setDeleteTargetComp(null)}
+            />
         </div>
     );
 }

@@ -6,6 +6,7 @@ import {
     getCommunityQuizReviews,
     saveCommunityQuizReview,
 } from '../api/reviewsApi';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 // Khối đánh giá quiz cộng đồng trên trang kết quả — JSX + handler move nguyên văn
 // từ ResultPage (ARCH-023). Cha giữ state communityFeedback (nạp từ reviewAttempt),
@@ -23,6 +24,7 @@ export default function CommunityReviewsSection({ quizId, communityFeedback, set
     const [savingCommunityReview, setSavingCommunityReview] = useState(false);
     const [deletingCommunityReview, setDeletingCommunityReview] = useState(false);
     const [loadingMoreReviews, setLoadingMoreReviews] = useState(false);
+    const [confirmAction, setConfirmAction] = useState(null);
 
     const currentCommunityReview = communityFeedback?.myReview || null;
 
@@ -53,19 +55,27 @@ export default function CommunityReviewsSection({ quizId, communityFeedback, set
         }
     };
 
-    const deleteReview = async () => {
-        if (!window.confirm('Xóa đánh giá của bạn khỏi phiên bản quiz này?')) return;
-        setDeletingCommunityReview(true);
-        try {
-            const result = await deleteCommunityQuizReview(quizId);
-            const refreshed = await getCommunityQuizReviews(quizId, { page: 1, limit: 5 });
-            setCommunityFeedback(refreshed.data);
-            toast.success(result.message || 'Đã xóa đánh giá.');
-        } catch (error) {
-            toast.error(error.message || 'Không thể xóa đánh giá.');
-        } finally {
-            setDeletingCommunityReview(false);
-        }
+    const deleteReview = () => {
+        setConfirmAction({
+            title: 'Xóa đánh giá của bạn',
+            message: 'Bạn có chắc chắn muốn xóa đánh giá của mình khỏi phiên bản bài thi này?',
+            confirmText: 'Xóa đánh giá',
+            confirmVariant: 'danger',
+            onConfirm: async () => {
+                setConfirmAction(null);
+                setDeletingCommunityReview(true);
+                try {
+                    const result = await deleteCommunityQuizReview(quizId);
+                    const refreshed = await getCommunityQuizReviews(quizId, { page: 1, limit: 5 });
+                    setCommunityFeedback(refreshed.data);
+                    toast.success(result.message || 'Đã xóa đánh giá.');
+                } catch (error) {
+                    toast.error(error.message || 'Không thể xóa đánh giá.');
+                } finally {
+                    setDeletingCommunityReview(false);
+                }
+            },
+        });
     };
 
     const loadMoreReviews = async () => {
@@ -189,6 +199,17 @@ export default function CommunityReviewsSection({ quizId, communityFeedback, set
                     )}
                 </div>
             </div>
+
+            <ConfirmModal
+                isOpen={!!confirmAction}
+                title={confirmAction?.title}
+                message={confirmAction?.message}
+                confirmText={confirmAction?.confirmText}
+                confirmVariant={confirmAction?.confirmVariant}
+                loading={confirmAction?.loading}
+                onConfirm={confirmAction?.onConfirm}
+                onClose={() => setConfirmAction(null)}
+            />
         </section>
     );
 }

@@ -18,6 +18,7 @@ import {
     X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 export default function CourseList({ courses, onSelectCourse, onEditCourse, onDeleted, onAddCourse }) {
     const [search, setSearch] = useState('');
@@ -25,6 +26,7 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
     const [statusFilter, setStatusFilter] = useState('');
     const [deletingId, setDeletingId] = useState(null);
     const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
+    const [deleteTargetCourse, setDeleteTargetCourse] = useState(null);
 
     // Extract unique terms for filter dropdown
     const availableTerms = useMemo(() => {
@@ -69,16 +71,18 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
         setStatusFilter('');
     };
 
-    const handleDelete = async (course) => {
-        if (!window.confirm(`Bạn có chắc chắn muốn xóa học phần [${course.code}] ${course.name} không?`)) {
-            return;
-        }
+    const handleDelete = (course) => {
+        setDeleteTargetCourse(course);
+    };
 
-        setDeletingId(course.id);
+    const handleConfirmDeleteCourse = async () => {
+        if (!deleteTargetCourse) return;
+        setDeletingId(deleteTargetCourse.id);
         try {
-            await api.deleteCourse(course.id);
-            toast.success(`Đã xóa học phần ${course.code}!`);
-            onDeleted(course.id);
+            await api.deleteCourse(deleteTargetCourse.id);
+            toast.success(`Đã xóa học phần ${deleteTargetCourse.code}!`);
+            onDeleted(deleteTargetCourse.id);
+            setDeleteTargetCourse(null);
         } catch (err) {
             toast.error(err.message || 'Không thể xóa học phần này.');
         } finally {
@@ -239,10 +243,10 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                         <table className="clo-clos-table" aria-label="Bảng học phần">
                             <thead>
                                 <tr>
-                                    <th style={{ width: '110px' }}>Mã HP</th>
-                                    <th>Tên học phần</th>
+                                    <th style={{ width: '110px', textAlign: 'left' }}>Mã HP</th>
+                                    <th style={{ textAlign: 'left' }}>Tên học phần</th>
                                     <th style={{ width: '90px', textAlign: 'center' }}>Số TC</th>
-                                    <th style={{ width: '130px' }}>Học kỳ</th>
+                                    <th style={{ width: '130px', textAlign: 'left' }}>Học kỳ</th>
                                     <th style={{ width: '100px', textAlign: 'center' }}>Chuẩn CLO</th>
                                     <th style={{ width: '110px', textAlign: 'center' }}>Thành phần</th>
                                     <th style={{ width: '130px', textAlign: 'center' }}>Ngưỡng θ / τ</th>
@@ -253,10 +257,10 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                             <tbody>
                                 {filteredCourses.map((c) => (
                                     <tr key={c.id} className="qbank-question-row clo-row-interactive">
-                                        <td>
+                                        <td style={{ textAlign: 'left' }}>
                                             <span className="clo-code-pill">{c.code}</span>
                                         </td>
-                                        <td>
+                                        <td style={{ textAlign: 'left' }}>
                                             <div className="clo-course-main-cell">
                                                 <button
                                                     type="button"
@@ -274,7 +278,7 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                         <td style={{ textAlign: 'center' }}>
                                             <span className="clo-tc-pill">{c.credits} TC</span>
                                         </td>
-                                        <td>
+                                        <td style={{ textAlign: 'left' }}>
                                             <span className="clo-term-pill">{c.academic_term || '—'}</span>
                                         </td>
                                         <td style={{ textAlign: 'center' }}>
@@ -410,6 +414,32 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                     </div>
                 )}
             </section>
+            {/* Confirm Delete Course Modal */}
+            <ConfirmModal
+                isOpen={Boolean(deleteTargetCourse)}
+                title="Xác nhận xóa Học phần"
+                message={
+                    deleteTargetCourse && (
+                        <div>
+                            <p style={{ margin: 0, color: '#334155' }}>
+                                Bạn có chắc chắn muốn xóa học phần{' '}
+                                <strong style={{ color: '#0f172a' }}>
+                                    [{deleteTargetCourse.code}] {deleteTargetCourse.name}
+                                </strong>?
+                            </p>
+                            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                                Tất cả Chuẩn đầu ra (CLO), thành phần đánh giá và cấu hình ma trận tương thích của học phần này sẽ bị xóa.
+                            </p>
+                        </div>
+                    )
+                }
+                confirmText="Xóa học phần"
+                cancelText="Hủy bỏ"
+                variant="danger"
+                loading={Boolean(deletingId)}
+                onConfirm={handleConfirmDeleteCourse}
+                onClose={() => setDeleteTargetCourse(null)}
+            />
         </section>
     );
 }

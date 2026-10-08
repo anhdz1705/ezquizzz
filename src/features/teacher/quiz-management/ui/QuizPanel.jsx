@@ -8,6 +8,7 @@ import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWizard';
 import ShareQuizModal from './ShareQuizModal';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 /* ════════════════ helpers ════════════════ */
 const STATUS_OPTIONS = [
@@ -19,6 +20,21 @@ const STATUS_OPTIONS = [
 
 const statusLabel = (s) =>
     s === 'published' ? 'Đang mở' : s === 'draft' ? 'Nháp' : 'Đã đóng';
+
+const isQuizExpired = (quiz) => {
+    if (!quiz?.close_at) return false;
+    return new Date(quiz.close_at).getTime() <= Date.now();
+};
+
+const getEffectiveQuizStatus = (quiz) => {
+    if (!quiz) return 'draft';
+    if (quiz.status === 'archived') return 'archived';
+    if (quiz.status === 'draft') return 'draft';
+    if (quiz.status === 'published' && isQuizExpired(quiz)) {
+        return 'archived';
+    }
+    return quiz.status;
+};
 
 const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text).then(
@@ -52,6 +68,8 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
     const [editData, setEditData] = useState(null);
     const [wizardStep, setWizardStep] = useState(0);
     const [shareQuiz, setShareQuiz] = useState(null);
+    const [deleteTargetQuiz, setDeleteTargetQuiz] = useState(null);
+    const [deletingQuiz, setDeletingQuiz] = useState(false);
     const handledInitialActionRef = useRef('');
 
     /* ── Data loading ── */
@@ -103,22 +121,29 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
     }, [initialAction, initialQuizId, loading, onInitialActionHandled, quizzes]);
 
     /* ── Delete / archive ── */
-    const handleDelete = async (quiz) => {
-        const hasAttempts = Number(quiz.attemptCount || 0) > 0;
-        const message = hasAttempts
-            ? 'Bài thi đã có lượt làm nên dữ liệu kết quả phải được giữ lại. Bạn có muốn lưu trữ bài thi này?'
-            : 'Bạn có chắc muốn xóa vĩnh viễn bài thi chưa có lượt làm này?';
-        if (!window.confirm(message)) return;
+    const handleDelete = (quiz) => {
+        setDeleteTargetQuiz(quiz);
+    };
+
+    const handleConfirmDeleteQuiz = async () => {
+        if (!deleteTargetQuiz) return;
+        const hasAttempts = Number(deleteTargetQuiz.attemptCount || 0) > 0;
+        setDeletingQuiz(true);
         try {
             if (hasAttempts) {
-                await api.updateQuiz(quiz.id, { status: 'archived' });
+                await api.updateQuiz(deleteTargetQuiz.id, { status: 'archived' });
                 toast.success('Đã lưu trữ bài thi và giữ nguyên lịch sử làm bài.');
             } else {
-                await api.deleteQuiz(quiz.id);
-                toast.success('Đã xóa bài thi.');
+                await api.deleteQuiz(deleteTargetQuiz.id);
+                toast.success('Đã xóa bài thi thành công.');
             }
+            setDeleteTargetQuiz(null);
             loadData(pagination.page);
-        } catch (e) { toast.error(e.message); }
+        } catch (e) {
+            toast.error(e.message || 'Lỗi thao tác với bài thi.');
+        } finally {
+            setDeletingQuiz(false);
+        }
     };
 
     /* ── Client-side filtering ── */
@@ -132,7 +157,7 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
             );
         }
         if (filterStatus) {
-            list = list.filter((quiz) => quiz.status === filterStatus);
+            list = list.filter((quiz) => getEffectiveQuizStatus(quiz) === filterStatus);
         }
         if (filterCategory) {
             list = list.filter((quiz) => String(quiz.category_id) === filterCategory);
@@ -285,10 +310,22 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
 
                                         {/* ── Trạng thái ── */}
                                         <td className="qm-cell-status">
-                                            <span className={`qm-badge qm-badge--${q.status}`}>
-                                                {statusLabel(q.status)}
-                                            </span>
-                                            <small>{Number(q.attempts || 0)} lượt nộp</small>
+                                            {(() => {
+                                                const effectiveStatus = getEffectiveQuizStatus(q);
+                                                const expired = isQuizExpired(q);
+                                                return (
+                                                    <>
+                                                        <span className={`qm-badge qm-badge--${effectiveStatus}`}>
+                                                            {statusLabel(effectiveStatus)}
+                                                        </span>
+                                                        {expired && q.status === 'published' ? (
+                                                            <small style={{ color: '#dc2626', fontWeight: 600 }}>Hết hạn làm bài</small>
+                                                        ) : (
+                                                            <small>{Number(q.attempts || 0)} lượt nộp</small>
+                                                        )}
+                                                    </>
+                                                );
+                                            })()}
                                         </td>
 
                                         {/* ── Thời gian ── */}
@@ -365,6 +402,39 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                     onChanged={() => loadData(pagination.page)}
                 />
             )}
+
+            <ConfirmModal
+                isOpen={Boolean(deleteTargetQuiz)}
+                title={Number(deleteTargetQuiz?.attemptCount || 0) > 0 ? "Lưu trữ bài thi" : "Xác nhận xóa bài thi"}
+                message={
+                    deleteTargetQuiz && (
+                        <div>
+                            <p style={{ margin: 0, color: '#334155' }}>
+                                {Number(deleteTargetQuiz.attemptCount || 0) > 0 ? (
+                                    <>
+                                        Bài thi <strong style={{ color: '#0f172a' }}>"{deleteTargetQuiz.title}"</strong> đã có <strong>{deleteTargetQuiz.attemptCount}</strong> lượt làm bài.
+                                    </>
+                                ) : (
+                                    <>
+                                        Bạn có chắc muốn xóa vĩnh viễn bài thi <strong style={{ color: '#0f172a' }}>"{deleteTargetQuiz.title}"</strong>?
+                                    </>
+                                )}
+                            </p>
+                            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                                {Number(deleteTargetQuiz.attemptCount || 0) > 0
+                                    ? 'Hệ thống sẽ chuyển trạng thái sang "Đã đóng" để bảo toàn kết quả và lịch sử làm bài của học viên.'
+                                    : 'Bài thi chưa có lượt làm bài nào nên sẽ được xóa hoàn toàn khỏi hệ thống.'}
+                            </p>
+                        </div>
+                    )
+                }
+                confirmText={Number(deleteTargetQuiz?.attemptCount || 0) > 0 ? "Lưu trữ" : "Xóa vĩnh viễn"}
+                cancelText="Hủy bỏ"
+                variant={Number(deleteTargetQuiz?.attemptCount || 0) > 0 ? "warning" : "danger"}
+                loading={deletingQuiz}
+                onConfirm={handleConfirmDeleteQuiz}
+                onClose={() => setDeleteTargetQuiz(null)}
+            />
         </>
     );
 }

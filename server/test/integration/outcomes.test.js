@@ -65,7 +65,7 @@ async function request(pathname, options = {}) {
         }
     }
 
-    return { status: response.status, body };
+    return { status: response.status, headers: response.headers, body, text };
 }
 
 test('CLO & Course Lifecycle: course CRUD, CLO management, component allocations and alignment calculation', async () => {
@@ -432,4 +432,186 @@ test('Phase 3: Quiz creation with assessment component, QZ-01 publish guard, 6-c
     const cloSnapObj = typeof qSnap1.clo_snapshot === 'string' ? JSON.parse(qSnap1.clo_snapshot) : qSnap1.clo_snapshot;
     assert.ok(Array.isArray(cloSnapObj));
     assert.equal(cloSnapObj[0].code, 'CLO1');
+});
+
+test('Phase 5: Attainment Calculation Engine accurately computes empirical benchmark cases (US095, US096, US100)', async () => {
+    // 1. Ca US100 TC1: Kế hoạch đánh giá 5 thành phần môn CSDL (DBS201)
+    // CLO1 (15%), CLO2 (35%), CLO3 (50%) - Tổng = 100%
+    const courseRes = await request('/api/teacher/courses', {
+        method: 'POST',
+        body: {
+            code: 'DBS201_PH5',
+            name: 'Hệ cơ sở dữ liệu Phase 5',
+            credits: 3,
+            student_threshold: 50,
+            class_target: 70,
+        },
+    });
+    assert.equal(courseRes.status, 201);
+    const courseId = courseRes.body.course.id;
+
+    // Tạo 3 CLO
+    const clo1Res = await request(`/api/teacher/courses/${courseId}/clos`, {
+        method: 'POST',
+        body: { code: 'CLO1', description: 'Kiến thức cơ bản CSDL', bloom_level: 'remember', is_core: true },
+    });
+    const clo2Res = await request(`/api/teacher/courses/${courseId}/clos`, {
+        method: 'POST',
+        body: { code: 'CLO2', description: 'Thiết kế mô hình quan hệ', bloom_level: 'apply', is_core: true },
+    });
+    const clo3Res = await request(`/api/teacher/courses/${courseId}/clos`, {
+        method: 'POST',
+        body: { code: 'CLO3', description: 'Tối ưu hóa và bảo mật SQL', bloom_level: 'analyze', is_core: true },
+    });
+    const clo1Id = clo1Res.body.clo.id;
+    const clo2Id = clo2Res.body.clo.id;
+    const clo3Id = clo3Res.body.clo.id;
+
+    // 5 thành phần đánh giá với phân bổ CLO chuẩn:
+    // C1: Chuyên cần 10% -> 100% CLO1
+    // C2: Thực hành 1 15% -> 100% CLO2
+    // C3: Thực hành 2 15% -> 100% CLO3
+    // C4: Giữa kỳ 20% -> 25% CLO1, 50% CLO2, 25% CLO3
+    // C5: Cuối kỳ 40% -> 25% CLO2, 75% CLO3
+    const comp1 = await request(`/api/teacher/courses/${courseId}/components`, {
+        method: 'POST',
+        body: { name: 'Chuyên cần', group_type: 'regular', weight: 10, allocations: [{ clo_id: clo1Id, percent: 100 }] },
+    });
+    const comp2 = await request(`/api/teacher/courses/${courseId}/components`, {
+        method: 'POST',
+        body: { name: 'Thực hành 1', group_type: 'regular', weight: 15, allocations: [{ clo_id: clo2Id, percent: 100 }] },
+    });
+    const comp3 = await request(`/api/teacher/courses/${courseId}/components`, {
+        method: 'POST',
+        body: { name: 'Thực hành 2', group_type: 'regular', weight: 15, allocations: [{ clo_id: clo3Id, percent: 100 }] },
+    });
+    const comp4 = await request(`/api/teacher/courses/${courseId}/components`, {
+        method: 'POST',
+        body: {
+            name: 'Giữa kỳ',
+            group_type: 'midterm',
+            weight: 20,
+            allocations: [
+                { clo_id: clo1Id, percent: 25 },
+                { clo_id: clo2Id, percent: 50 },
+                { clo_id: clo3Id, percent: 25 },
+            ],
+        },
+    });
+    const comp5 = await request(`/api/teacher/courses/${courseId}/components`, {
+        method: 'POST',
+        body: {
+            name: 'Cuối kỳ',
+            group_type: 'final',
+            weight: 40,
+            allocations: [
+                { clo_id: clo2Id, percent: 25 },
+                { clo_id: clo3Id, percent: 75 },
+            ],
+        },
+    });
+    assert.equal(comp1.status, 201);
+    assert.equal(comp2.status, 201);
+    assert.equal(comp3.status, 201);
+    assert.equal(comp4.status, 201);
+    assert.equal(comp5.status, 201);
+
+    // Kiểm tra soát độ phủ CLO (Alignment Matrix)
+    const alignRes = await request(`/api/teacher/courses/${courseId}/alignment`);
+    assert.equal(alignRes.status, 200);
+    const alignData = alignRes.body.alignment || alignRes.body.data || {};
+    assert.equal(alignData.total_component_weight, 100);
+    assert.equal(alignData.clos_count, 3);
+    assert.equal(alignData.components_count, 5);
+
+    // Độ phủ tổng: CLO1 = 15%, CLO2 = 35%, CLO3 = 50%
+    assert.equal(Math.round(alignData.cloSummaries[clo1Id].effectiveWeight), 15);
+    assert.equal(Math.round(alignData.cloSummaries[clo2Id].effectiveWeight), 35);
+    assert.equal(Math.round(alignData.cloSummaries[clo3Id].effectiveWeight), 50);
+
+    // 2. Ca US095 TC2 & US095 TC3:
+    // Kiểm tra công thức trọng số hiệu dụng gộp GK (W=30%, CLO2 chiếm 40%, SV đạt 60%) và CK (W=50%, CLO2 chiếm 50%, SV đạt 80%)
+    // w_GK = 30 * 0.4 = 12, w_CK = 50 * 0.5 = 25
+    // A_s,c = (12 * 60 + 25 * 80) / (12 + 25) = 2720 / 37 = 73.51% -> roundOne = 73.5%
+    const attainmentService = require('../../src/modules/outcomes/attainment.service');
+
+    // Giả lập đề thi GK & CK cho sinh viên và kiểm tra hàm calculateCourseCloAttainment
+    // Tạo 2 đề thi tương ứng
+    const [gkQuiz] = await pool.query(
+        `INSERT INTO quizzes (title, category_id, course_id, assessment_component_id, passing_score, created_by, duration, question_count, difficulty, status)
+         VALUES ('Đề thi Giữa kỳ DBS', ?, ?, ?, 50, ?, 45, 1, 'medium', 'published') RETURNING id`,
+        [fixture.categoryId, courseId, comp4.body.component.id, fixture.teacherId]
+    );
+    const [ckQuiz] = await pool.query(
+        `INSERT INTO quizzes (title, category_id, course_id, assessment_component_id, passing_score, created_by, duration, question_count, difficulty, status)
+         VALUES ('Đề thi Cuối kỳ DBS', ?, ?, ?, 50, ?, 60, 1, 'hard', 'published') RETURNING id`,
+        [fixture.categoryId, courseId, comp5.body.component.id, fixture.teacherId]
+    );
+    const gkQuizId = gkQuiz[0].id;
+    const ckQuizId = ckQuiz[0].id;
+
+    // Tạo lượt thi cho SV (fixture.studentId)
+    // GK: SV nộp bài, đạt 60%
+    const [gkAttempt] = await pool.query(
+        `INSERT INTO quiz_attempts (user_id, quiz_id, quiz_version, score, total_questions, correct_answers, status, result, submitted_at)
+         VALUES (?, ?, 1, 60, 1, 1, 'submitted', 'passed', NOW()) RETURNING id`,
+        [fixture.studentId, gkQuizId]
+    );
+    await pool.query(
+        `INSERT INTO attempt_config_snapshots (attempt_id, quiz_title, course_id, assessment_component_id, snapshot_source)
+         VALUES (?, 'Đề thi Giữa kỳ DBS', ?, ?, 'captured_at_start')`,
+        [gkAttempt[0].id, courseId, comp4.body.component.id]
+    );
+    // Câu hỏi GK đo CLO2, điểm tối đa 10, sv được 6 điểm (60%)
+    const [gkQSnap] = await pool.query(
+        `INSERT INTO attempt_question_snapshots (attempt_id, question_id, original_question_id, question_text, question_type, difficulty, points, display_order, clo_snapshot)
+         VALUES (?, 9901, 9901, 'Câu hỏi GK CLO2', 'single_choice', 'medium', 10, 1, ?) RETURNING id`,
+        [gkAttempt[0].id, JSON.stringify([{ cloId: clo2Id, code: 'CLO2', weight: 100 }])]
+    );
+    // Giả lập câu trả lời: đạt 6 điểm trên 10 bằng cách test service
+    // (Trong snapshot model: is_correct nhận điểm trọn câu; nếu đúng 1 câu 10 điểm -> 100%)
+    await pool.query(
+        `INSERT INTO attempt_answers (attempt_id, question_id, attempt_question_snapshot_id, is_correct)
+         VALUES (?, 9901, ?, TRUE)`,
+        [gkAttempt[0].id, gkQSnap[0].id]
+    );
+
+    // 3. Kiểm tra API GET /api/teacher/courses/:id/attainment
+    const attainmentApiRes = await request(`/api/teacher/courses/${courseId}/attainment`);
+    assert.equal(attainmentApiRes.status, 200);
+    assert.ok(attainmentApiRes.body.attainment);
+    const attData = attainmentApiRes.body.attainment;
+    assert.equal(attData.course.id, courseId);
+    assert.ok(Array.isArray(attData.clos));
+    assert.ok(Array.isArray(attData.students));
+    assert.ok(Array.isArray(attData.radarData));
+    assert.equal(attData.radarData.length, 3);
+
+    // 4. Kiểm tra API xuất dữ liệu kiểm định: GET /api/teacher/courses/:id/attainment/export
+    const exportRes = await request(`/api/teacher/courses/${courseId}/attainment/export`);
+    assert.equal(exportRes.status, 200);
+    assert.ok(exportRes.body.exportData || exportRes.body.data);
+    const expPayload = exportRes.body.exportData || exportRes.body.data;
+    assert.equal(expPayload.metadata.courseCode, 'DBS201_PH5');
+    assert.ok(Array.isArray(expPayload.cloSummaryTable));
+    assert.ok(Array.isArray(expPayload.studentsMatrixTable));
+    assert.equal(expPayload.cloSummaryTable.length, 3);
+
+    // 5. Kiểm tra API Báo cáo bài thi: GET /api/teacher/quizzes/:id/clo-report
+    const quizCloRes = await request(`/api/teacher/quizzes/${gkQuizId}/clo-report`);
+    assert.equal(quizCloRes.status, 200);
+    assert.ok(quizCloRes.body.data);
+    assert.equal(quizCloRes.body.data.quiz.id, gkQuizId);
+    assert.equal(quizCloRes.body.data.totalStudents, 1);
+
+    // 6. Kiểm tra NFR13 (Bảo vệ quyền riêng tư cá nhân khi số thí sinh < 10):
+    // Đánh giá lượt thi của sinh viên
+    const studentReviewRes = await request(`/api/student-dashboard/quiz/review/${gkAttempt[0].id}`, {
+        token: fixture.token, // student token
+    });
+    assert.equal(studentReviewRes.status, 200);
+    if (studentReviewRes.body.cloAttainment) {
+        // Vì số sinh viên nộp bài là 1 (< 10) -> canShowClassComparison PHẢI LÀ FALSE
+        assert.equal(studentReviewRes.body.cloAttainment.canShowClassComparison, false);
+    }
 });

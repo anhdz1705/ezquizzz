@@ -19,6 +19,7 @@ export default function AlignmentMatrixTab({ course }) {
     const [alignment, setAlignment] = useState(null);
     const [error, setError] = useState('');
     const [showFormula, setShowFormula] = useState(false);
+    const [mobileView, setMobileView] = useState('breakdown'); // 'breakdown' | 'matrix'
 
     const loadAlignment = useCallback(async () => {
         if (!courseId) return;
@@ -235,6 +236,99 @@ export default function AlignmentMatrixTab({ course }) {
                 </div>
             </div>
 
+            {/* Mobile View Switcher (chỉ hiện trên màn hình mobile <= 768px) */}
+            {clos.length > 0 && components.length > 0 && (
+                <div className="clo-matrix-mobile-switcher clo-mobile-only">
+                    <button
+                        type="button"
+                        className={`clo-tab-compact-btn ${mobileView === 'breakdown' ? 'is-active' : ''}`}
+                        onClick={() => setMobileView('breakdown')}
+                    >
+                        <Layers size={13} /> Thẻ chi tiết CLO
+                    </button>
+                    <button
+                        type="button"
+                        className={`clo-tab-compact-btn ${mobileView === 'matrix' ? 'is-active' : ''}`}
+                        onClick={() => setMobileView('matrix')}
+                    >
+                        <Grid size={13} /> Bảng ma trận 2D
+                    </button>
+                </div>
+            )}
+
+            {/* Mobile Cards Breakdown View (Mặc định hiển thị trên mobile <= 768px) */}
+            {clos.length > 0 && components.length > 0 && mobileView === 'breakdown' && (
+                <div className="clo-matrix-mobile-cards clo-mobile-only">
+                    {clos.map((clo) => {
+                        const summary = cloSummaries[clo.id] || {};
+                        const effWeight = Number(summary.effectiveWeight || 0);
+                        const isCovered = effWeight > 0;
+
+                        return (
+                            <div key={clo.id} className="clo-matrix-mobile-card">
+                                <div className="clo-matrix-mobile-card__head">
+                                    <div className="clo-code-wrapper">
+                                        <span className="clo-code-pill clo-code-pill--lg">{clo.code}</span>
+                                        {clo.is_core && <span className="clo-core-badge">Cốt lõi</span>}
+                                        <span className={`clo-status-tag ${isCovered ? 'is-active' : 'is-archived'}`}>
+                                            {isCovered ? '✓ Đã phủ' : '⚠️ Mồ côi'}
+                                        </span>
+                                    </div>
+                                    <div style={{ textAlign: 'right' }}>
+                                        <span style={{ fontSize: '10.5px', color: '#64748b', display: 'block' }}>Trọng số W_j</span>
+                                        <strong style={{ fontSize: '15px', color: isCovered ? '#0284c7' : '#dc2626' }}>
+                                            {effWeight.toFixed(2)}%
+                                        </strong>
+                                    </div>
+                                </div>
+
+                                <p className="clo-matrix-mobile-card__desc">
+                                    {clo.description}
+                                </p>
+
+                                <div className="clo-progress-track" style={{ height: '5px', marginBottom: '10px' }}>
+                                    <div
+                                        className={`clo-progress-bar ${isCovered ? 'is-success' : 'is-danger'}`}
+                                        style={{ width: `${Math.min(effWeight, 100)}%` }}
+                                    />
+                                </div>
+
+                                <div className="clo-matrix-mobile-breakdown">
+                                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.02em', display: 'block', marginBottom: '6px' }}>
+                                        Phân bổ từ các thành phần:
+                                    </span>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                        {components.map((comp) => {
+                                            const cell = matrix[clo.id]?.[comp.id];
+                                            const pct = cell?.percent ? Number(cell.percent) : 0;
+                                            const cellEff = cell?.effectiveWeight ? Number(cell.effectiveWeight) : 0;
+
+                                            return (
+                                                <div key={comp.id} className="clo-matrix-mobile-comp-row">
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                        <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '12px' }}>{comp.name}</span>
+                                                        <span className="clo-comp-mini-tag">w_k={Number(comp.weight).toFixed(0)}%</span>
+                                                    </div>
+                                                    <div>
+                                                        {pct > 0 ? (
+                                                            <span style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>
+                                                                {pct.toFixed(1)}% <small style={{ color: '#047857' }}>(+{cellEff.toFixed(2)}%)</small>
+                                                            </span>
+                                                        ) : (
+                                                            <span style={{ fontSize: '12px', color: '#cbd5e1' }}>—</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
             {/* Matrix Table: Horizontal scrollable with sticky frozen first column */}
             {clos.length === 0 || components.length === 0 ? (
                 <div className="portal-empty-state clo-empty-state">
@@ -243,7 +337,7 @@ export default function AlignmentMatrixTab({ course }) {
                     <p>Cần có ít nhất một Chuẩn đầu ra (CLO) và một Thành phần đánh giá để hiển thị ma trận tương thích.</p>
                 </div>
             ) : (
-                <div className="clo-matrix-scroll-wrapper">
+                <div className={`clo-matrix-scroll-wrapper ${mobileView === 'breakdown' ? 'clo-desktop-only' : ''}`}>
                     <table className="clo-matrix-table" aria-label="Ma trận chuẩn đầu ra và thành phần đánh giá">
                         <thead>
                             <tr>

@@ -22,6 +22,7 @@ import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { diffLabel } from '@/features/teacher/shared/lib/labels';
 import { formatDateTime, formatNumber } from '@/features/teacher/shared/lib/format';
 import { contributionStatusMeta } from '../lib/contributionMeta';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 export default function CommunityContributionPanel() {
     const [items, setItems] = useState([]);
@@ -35,6 +36,7 @@ export default function CommunityContributionPanel() {
     const [savingId, setSavingId] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [withdrawTarget, setWithdrawTarget] = useState(null);
 
     const loadContributions = useCallback(async () => {
         setLoading(true);
@@ -82,16 +84,17 @@ export default function CommunityContributionPanel() {
         }
     };
 
-    const withdrawContribution = async (quiz) => {
-        const message = quiz.communityStatus === 'approved'
-            ? 'Gỡ quiz này khỏi thư viện cộng đồng? Học viên sẽ không còn thấy quiz trong mục Ôn tập.'
-            : 'Rút yêu cầu đóng góp quiz này?';
-        if (!window.confirm(message)) return;
+    const withdrawContribution = (quiz) => {
+        setWithdrawTarget(quiz);
+    };
 
-        setSavingId(quiz.id);
+    const handleConfirmWithdraw = async () => {
+        if (!withdrawTarget) return;
+        setSavingId(withdrawTarget.id);
         try {
-            const result = await api.withdrawCommunityContribution(quiz.id);
+            const result = await api.withdrawCommunityContribution(withdrawTarget.id);
             toast.success(result.message || 'Đã rút quiz khỏi luồng đóng góp.');
+            setWithdrawTarget(null);
             await loadContributions();
         } catch (withdrawError) {
             toast.error(withdrawError.message);
@@ -315,6 +318,40 @@ export default function CommunityContributionPanel() {
                     </form>
                 </div>
             )}
+
+            {/* Confirm Withdraw Modal */}
+            <ConfirmModal
+                isOpen={Boolean(withdrawTarget)}
+                title={withdrawTarget?.communityStatus === 'approved' ? 'Gỡ khỏi Thư viện cộng đồng' : 'Rút yêu cầu đóng góp'}
+                message={
+                    withdrawTarget && (
+                        <div>
+                            <p style={{ margin: 0, color: '#334155' }}>
+                                {withdrawTarget.communityStatus === 'approved' ? (
+                                    <>
+                                        Bạn có chắc muốn gỡ bài thi <strong style={{ color: '#0f172a' }}>"{withdrawTarget.title}"</strong> khỏi Thư viện cộng đồng?
+                                    </>
+                                ) : (
+                                    <>
+                                        Bạn có chắc muốn rút yêu cầu đóng góp cho bài thi <strong style={{ color: '#0f172a' }}>"{withdrawTarget.title}"</strong>?
+                                    </>
+                                )}
+                            </p>
+                            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                                {withdrawTarget.communityStatus === 'approved'
+                                    ? 'Học viên sẽ không còn nhìn thấy bài thi này trong mục Ôn tập cộng đồng nữa.'
+                                    : 'Bài thi sẽ quay về trạng thái chưa đóng góp và bạn có thể gửi lại bất cứ lúc nào.'}
+                            </p>
+                        </div>
+                    )
+                }
+                confirmText={withdrawTarget?.communityStatus === 'approved' ? 'Gỡ khỏi cộng đồng' : 'Rút yêu cầu'}
+                cancelText="Hủy bỏ"
+                variant="warning"
+                loading={Boolean(savingId)}
+                onConfirm={handleConfirmWithdraw}
+                onClose={() => setWithdrawTarget(null)}
+            />
         </div>
     );
 }

@@ -165,6 +165,9 @@ not depend on an admin approval or verification-request status.
 | PATCH | `/api/teacher/components/:id` | Course ownership verified; validates allocation sum = 100% |
 | DELETE | `/api/teacher/components/:id` | Course ownership verified; prevents deletion if referenced by quizzes |
 | GET | `/api/teacher/courses/:courseId/alignment` | Course ID and `teacher_id` must match; returns matrix, weights, warnings |
+| GET | `/api/teacher/courses/:courseId/attainment` | Course ID and `teacher_id` must match; computes OBE attainment, pass rates, radar data, student matrix |
+| GET | `/api/teacher/courses/:courseId/attainment/export` | Course ID and `teacher_id` must match; generates AUN-QA accreditation export tables and metadata |
+| GET | `/api/teacher/quizzes/:id/clo-report` | Quiz ID and `created_by` must match; returns quiz-level CLO attainment and student breakdown |
 
 ## Admin Routes
 

@@ -76,7 +76,24 @@ async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
     return rows[0] || null;
 }
 
+async function syncExpiredQuizzes(connection = db) {
+    try {
+        await connection.query(`
+            UPDATE quizzes q
+            SET status = 'archived', updated_at = CURRENT_TIMESTAMP
+            FROM quiz_settings qs
+            WHERE qs.quiz_id = q.id
+              AND q.status = 'published'
+              AND qs.close_at IS NOT NULL
+              AND qs.close_at <= CURRENT_TIMESTAMP
+        `);
+    } catch (err) {
+        console.warn('syncExpiredQuizzes warning:', err.message);
+    }
+}
+
 async function listQuizzes(teacherId, { limit, offset }) {
+    await syncExpiredQuizzes();
     const [[countRow], [rows]] = await Promise.all([
         db.query(`SELECT COUNT(*) AS total FROM quizzes WHERE created_by = ?`, [teacherId]),
         db.query(`
@@ -88,6 +105,7 @@ async function listQuizzes(teacherId, { limit, offset }) {
                     q.course_id, q.assessment_component_id,
                     co.code AS courseCode, co.name AS courseName,
                     ac.name AS assessmentComponentName,
+                    qs.open_at, qs.close_at,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attemptCount,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS inProgressAttempts
@@ -95,6 +113,7 @@ async function listQuizzes(teacherId, { limit, offset }) {
             JOIN quiz_categories c ON c.id = q.category_id
             LEFT JOIN courses co ON co.id = q.course_id
             LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+            LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
             WHERE q.created_by = ?
             ORDER BY q.created_at DESC
             LIMIT ? OFFSET ?
@@ -105,10 +124,12 @@ async function listQuizzes(teacherId, { limit, offset }) {
 }
 
 async function getQuizDetail(teacherId, quizId) {
+    await syncExpiredQuizzes();
     const [qRows] = await db.query(
         `SELECT q.*, c.name AS categoryName,
                 co.code AS courseCode, co.name AS courseName,
-                ac.name AS assessmentComponentName, ac.component_group AS assessmentComponentGroup,
+                ac.name AS assessmentComponentName, ac.group_type AS assessmentComponentGroup,
+                qs.open_at, qs.close_at,
                 (SELECT COUNT(*)
                  FROM quiz_attempts qa
                  WHERE qa.quiz_id = q.id
@@ -117,6 +138,7 @@ async function getQuizDetail(teacherId, quizId) {
          JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN courses co ON co.id = q.course_id
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+         LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          WHERE q.id = ? AND q.created_by = ?`,
         [quizId, teacherId]
     );
@@ -978,6 +1000,7 @@ module.exports = {
     validateSchedule,
     normalizeJoinMaxUses,
     ensureTeacherOwnsQuiz,
+    syncExpiredQuizzes,
     listQuizzes,
     getQuizDetail,
     enableJoinCode,

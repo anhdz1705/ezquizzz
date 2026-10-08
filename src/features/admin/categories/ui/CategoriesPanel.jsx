@@ -5,6 +5,7 @@ import * as adminApi from '@/features/admin/api';
 import { formatNumber, getInitial } from '@/features/admin/shared/lib/format';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import CategoryModal from './CategoryModal';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 export default function CategoriesPanel({ onChanged }) {
     const [categories, setCategories] = useState([]);
@@ -14,6 +15,7 @@ export default function CategoriesPanel({ onChanged }) {
     const [saving, setSaving] = useState(false);
     const [actionId, setActionId] = useState(null);
     const [openActionId, setOpenActionId] = useState(null);
+    const [confirmAction, setConfirmAction] = useState(null);
 
     const loadCategories = useCallback(async () => {
         setLoading(true);
@@ -84,22 +86,28 @@ export default function CategoriesPanel({ onChanged }) {
         }
     };
 
-    const deleteCategory = async (category) => {
+    const deleteCategory = (category) => {
         setOpenActionId(null);
-        const confirmed = window.confirm(`Xóa danh mục "${category.name}"? Nếu danh mục đã có bài thi hoặc câu hỏi, hệ thống sẽ chuyển sang trạng thái ẩn.`);
-        if (!confirmed) return;
-
-        setActionId(category.id);
-        try {
-            const result = await adminApi.deleteAdminCategory(category.id);
-            toast.success(result.message || 'Đã xóa danh mục.');
-            await loadCategories();
-            onChanged();
-        } catch (err) {
-            toast.error(err.message);
-        } finally {
-            setActionId(null);
-        }
+        setConfirmAction({
+            title: `Xóa danh mục "${category.name}"`,
+            message: 'Nếu danh mục này đã có bài thi hoặc câu hỏi liên kết, hệ thống sẽ tự động chuyển sang trạng thái ẩn để bảo toàn dữ liệu.',
+            confirmText: 'Xác nhận xóa',
+            confirmVariant: 'danger',
+            onConfirm: async () => {
+                setConfirmAction(null);
+                setActionId(category.id);
+                try {
+                    const result = await adminApi.deleteAdminCategory(category.id);
+                    toast.success(result.message || 'Đã xóa danh mục.');
+                    await loadCategories();
+                    onChanged();
+                } catch (err) {
+                    toast.error(err.message);
+                } finally {
+                    setActionId(null);
+                }
+            },
+        });
     };
 
     return (
@@ -200,6 +208,17 @@ export default function CategoriesPanel({ onChanged }) {
                     onSubmit={saveCategory}
                 />
             )}
+
+            <ConfirmModal
+                isOpen={!!confirmAction}
+                title={confirmAction?.title}
+                message={confirmAction?.message}
+                confirmText={confirmAction?.confirmText}
+                confirmVariant={confirmAction?.confirmVariant}
+                loading={confirmAction?.loading}
+                onConfirm={confirmAction?.onConfirm}
+                onClose={() => setConfirmAction(null)}
+            />
         </section>
     );
 }

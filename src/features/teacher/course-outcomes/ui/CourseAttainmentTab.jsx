@@ -9,6 +9,7 @@ import {
     CheckCircle2,
     Download,
     FileSpreadsheet,
+    Grid,
     HelpCircle,
     Info,
     Layers,
@@ -50,6 +51,7 @@ export default function CourseAttainmentTab({ course, courseId }) {
     const [studentFilter, setStudentFilter] = useState('all'); // 'all', 'passed_all', 'failed_any'
     const [selectedStudentCloDetail, setSelectedStudentCloDetail] = useState(null);
     const [exporting, setExporting] = useState(false);
+    const [mobileStudentView, setMobileStudentView] = useState('cards'); // 'cards' | 'table'
 
     const loadAttainmentData = async () => {
         setLoading(true);
@@ -465,7 +467,8 @@ export default function CourseAttainmentTab({ course, courseId }) {
                     </h4>
                 </div>
 
-                <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
+                {/* Desktop Table View */}
+                <div className="clo-table-wrapper clo-desktop-only" style={{ overflowX: 'auto' }}>
                     <table className="clo-table" style={{ width: '100%', fontSize: '0.82rem', borderCollapse: 'collapse' }}>
                         <thead>
                             <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #cbd5e1' }}>
@@ -534,11 +537,72 @@ export default function CourseAttainmentTab({ course, courseId }) {
                         </tbody>
                     </table>
                 </div>
+
+                {/* Mobile Cards View for OBE Summary */}
+                <div className="clo-mobile-attainment-summary-cards clo-mobile-only">
+                    {clos.map((c) => (
+                        <div key={c.id} className="clo-mobile-attainment-card">
+                            <div className="clo-mobile-attainment-card__head">
+                                <div className="clo-code-wrapper">
+                                    <span className="clo-code-pill clo-code-pill--lg">{c.code}</span>
+                                    {c.isCore && <span className="clo-core-badge">Cốt lõi</span>}
+                                    <span className="clo-badge clo-badge--bloom" style={{ textTransform: 'capitalize', fontSize: '0.7rem' }}>
+                                        {c.bloomLevel || 'Chưa đặt'}
+                                    </span>
+                                </div>
+                                <div>
+                                    {c.status === 'unassessed' ? (
+                                        <span className="clo-status-badge is-archived" style={{ fontSize: '0.72rem' }}>Chưa đo</span>
+                                    ) : c.isMet ? (
+                                        <span className="clo-status-badge is-active" style={{ fontSize: '0.72rem', background: '#dcfce7', color: '#15803d' }}>
+                                            <CheckCircle2 size={12} style={{ marginRight: 3, display: 'inline' }} /> ĐẠT
+                                        </span>
+                                    ) : (
+                                        <span className="clo-status-badge" style={{ fontSize: '0.72rem', background: '#fee2e2', color: '#b91c1c' }}>
+                                            <AlertCircle size={12} style={{ marginRight: 3, display: 'inline' }} /> CHƯA ĐẠT
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+
+                            <p className="clo-mobile-attainment-card__desc">
+                                {c.description}
+                            </p>
+
+                            <div className="clo-mobile-attainment-grid">
+                                <div className="clo-mobile-attainment-stat">
+                                    <span className="stat-label">Trọng số W_j</span>
+                                    <span className="stat-val">{c.effectiveWeight}%</span>
+                                </div>
+                                <div className="clo-mobile-attainment-stat">
+                                    <span className="stat-label">Chỉ tiêu τ</span>
+                                    <span className="stat-val">{c.target}%</span>
+                                </div>
+                                <div className="clo-mobile-attainment-stat">
+                                    <span className="stat-label">Điểm TB (A)</span>
+                                    <span className="stat-val stat-val--highlight">{c.averageAttainment}%</span>
+                                </div>
+                                <div className="clo-mobile-attainment-stat">
+                                    <span className="stat-label">Tỷ lệ đạt (R)</span>
+                                    <span className={`stat-val ${c.isMet ? 'stat-val--success' : 'stat-val--danger'}`}>
+                                        {c.passRate}%
+                                    </span>
+                                </div>
+                                <div className="clo-mobile-attainment-stat" style={{ gridColumn: 'span 2' }}>
+                                    <span className="stat-label">SV Đạt / Tổng số</span>
+                                    <span className="stat-val" style={{ fontSize: '0.78rem' }}>
+                                        {c.passCount} / {c.totalStudents} sinh viên (Ngưỡng θ: {c.threshold}%)
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
             </div>
 
             {/* Student Attainment Matrix Section */}
             <div className="clo-card">
-                <div className="clo-card-header" style={{ padding: '12px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div className="clo-card-header clo-student-matrix-header" style={{ padding: '12px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                     <div>
                         <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#1e293b' }}>
                             Ma trận Mức đạt Chuẩn đầu ra từng Sinh viên (Sinh viên × CLO)
@@ -548,7 +612,7 @@ export default function CourseAttainmentTab({ course, courseId }) {
                         </p>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <div className="clo-student-matrix-controls">
                         <div style={{ position: 'relative' }}>
                             <Search size={14} style={{ position: 'absolute', left: '9px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                             <input
@@ -570,9 +634,79 @@ export default function CourseAttainmentTab({ course, courseId }) {
                             <option value="failed_any">Chưa đạt ít nhất 1 CLO</option>
                         </select>
                     </div>
+
+                    {/* Switcher hiển thị trên mobile */}
+                    <div className="clo-matrix-mobile-switcher clo-mobile-only" style={{ width: '100%', marginTop: '6px' }}>
+                        <button
+                            type="button"
+                            className={`clo-tab-compact-btn ${mobileStudentView === 'cards' ? 'is-active' : ''}`}
+                            onClick={() => setMobileStudentView('cards')}
+                        >
+                            <Layers size={13} /> Thẻ sinh viên
+                        </button>
+                        <button
+                            type="button"
+                            className={`clo-tab-compact-btn ${mobileStudentView === 'table' ? 'is-active' : ''}`}
+                            onClick={() => setMobileStudentView('table')}
+                        >
+                            <Grid size={13} /> Bảng ma trận
+                        </button>
+                    </div>
                 </div>
 
-                <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
+                {/* Mobile Cards View cho Sinh viên */}
+                {mobileStudentView === 'cards' && (
+                    <div className="clo-mobile-student-list clo-mobile-only">
+                        {filteredStudents.length === 0 ? (
+                            <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: '0.82rem' }}>
+                                Không tìm thấy sinh viên nào phù hợp bộ lọc.
+                            </div>
+                        ) : (
+                            filteredStudents.map((s, idx) => (
+                                <div key={s.userId} className="clo-mobile-student-item">
+                                    <div className="clo-mobile-student-item__head">
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                                            <span className="clo-student-idx">#{idx + 1}</span>
+                                            <div style={{ minWidth: 0 }}>
+                                                <div className="clo-student-name">{s.name}</div>
+                                                <div className="clo-student-email">{s.email}</div>
+                                            </div>
+                                        </div>
+                                        <div className="clo-student-avg">
+                                            <span className="clo-student-avg__label">TB Môn</span>
+                                            <span className="clo-student-avg__val">{s.averageAttainment}%</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="clo-mobile-student-pills">
+                                        {clos.map((c) => {
+                                            const sClo = s.clos ? s.clos[c.code] : null;
+                                            const assessed = sClo && sClo.assessed;
+                                            const passed = sClo && sClo.isPassed;
+
+                                            return (
+                                                <button
+                                                    key={c.id}
+                                                    type="button"
+                                                    className={`clo-student-pill-btn ${assessed ? (passed ? 'is-passed' : 'is-failed') : 'is-none'}`}
+                                                    disabled={!assessed}
+                                                    onClick={() => assessed && setSelectedStudentCloDetail({ student: s, clo: c, scoreData: sClo })}
+                                                    title={assessed ? `Click xem chi tiết ${c.code}` : 'Chưa có bài thi'}
+                                                >
+                                                    <span className="pill-code">{c.code}</span>
+                                                    <span className="pill-score">{assessed ? `${sClo.percent}%` : '—'}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                )}
+
+                {/* Table View (Hiển thị mặc định trên Desktop, hoặc trên Mobile khi chọn Bảng ma trận) */}
+                <div className={`clo-table-wrapper ${mobileStudentView === 'cards' ? 'clo-desktop-only' : ''}`} style={{ overflowX: 'auto' }}>
                     <table className="clo-table" style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
                         <thead>
                             <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #cbd5e1' }}>
@@ -655,8 +789,8 @@ export default function CourseAttainmentTab({ course, courseId }) {
 
             {/* Modal Drawer: Student Component & Quiz Breakdown for a specific CLO */}
             {selectedStudentCloDetail && (
-                <div className="teacher-modal-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <div className="teacher-modal-card" style={{ maxWidth: '580px', width: '92%', borderRadius: '12px', padding: '20px', background: '#fff', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)' }}>
+                <div className="teacher-modal-overlay clo-modal-overlay-attainment">
+                    <div className="teacher-modal-card clo-student-detail-modal">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
                             <div>
                                 <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>

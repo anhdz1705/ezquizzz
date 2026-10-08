@@ -32,6 +32,7 @@ import { usePageLeaveGuard } from '@/shared/lib/useGuardedNavigate';
 import MathRenderer from '@/shared/ui/MathRenderer';
 import CloMatrixModal from './CloMatrixModal';
 import CloCoverageBar from './CloCoverageBar';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 const DIRTY_WARNING = 'Bạn có thay đổi chưa lưu trong đề thi. Nếu rời đi, phần soạn thảo này sẽ bị mất. Bạn vẫn muốn rời đi?';
 
@@ -255,6 +256,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [courseComponents, setCourseComponents] = useState([]);
     const [courseClos, setCourseClos] = useState([]);
     const [showCloMatrixModal, setShowCloMatrixModal] = useState(false);
+    const [confirmAction, setConfirmAction] = useState(null);
 
     const [form, setForm] = useState({
         title: editData?.title || '',
@@ -463,7 +465,19 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
 
     const requestClose = useCallback(() => {
         if (savingMode) return;
-        if (isDirty && !window.confirm(DIRTY_WARNING)) return;
+        if (isDirty) {
+            setConfirmAction({
+                title: 'Rời khỏi trang tạo đề?',
+                message: DIRTY_WARNING,
+                confirmText: 'Rời đi',
+                confirmVariant: 'danger',
+                onConfirm: () => {
+                    setConfirmAction(null);
+                    onClose();
+                },
+            });
+            return;
+        }
         onClose();
     }, [isDirty, onClose, savingMode]);
 
@@ -733,57 +747,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         return true;
     };
 
-    const saveQuiz = async (statusOverride = form.status) => {
-        const finalStatus = statusOverride || form.status;
-        if (!validateInfo()) return;
-
-        // Rule QZ-01 Check: Chặn xuất bản nếu thiếu CLO
-        if (finalStatus === 'published' && selectedComponent) {
-            const missing = activeCpiMatrixData.summary.missingClos;
-            if (missing.length > 0) {
-                toast.error(
-                    `Không thể xuất bản (Quy tắc QZ-01): Chuẩn đầu ra ${missing[0].cloCode} của thành phần "${selectedComponent.name}" chưa có câu hỏi nào đo lường. Hãy bổ sung câu hỏi hoặc lưu ở dạng "Bản nháp".`
-                );
-                setStep(1);
-                return;
-            }
-        }
-
-        if (
-            editData?.id
-            && inProgressAttempts > 0
-            && !window.confirm(
-                `Bài thi đang có ${inProgressAttempts} lượt làm chưa nộp. `
-                + 'Các lượt hiện tại vẫn dùng phiên bản cũ; thay đổi chỉ áp dụng cho lượt làm mới. Tiếp tục?'
-            )
-        ) return;
-
-        if (finalStatus === 'published' && !useBlueprint && selectedOrder.length === 0) {
-            toast.error('Cần chọn ít nhất 1 câu hỏi hoặc bật sinh đề theo ma trận trước khi xuất bản.');
-            setStep(1);
-            return;
-        }
-
-        if (
-            useBlueprint
-            && (
-                blueprintRules.length === 0
-                || blueprintRules.some((rule) => Number(rule.questionCount) < 1 || Number(rule.points) <= 0)
-            )
-        ) {
-            toast.error('Ma trận đề có dòng chưa hợp lệ.');
-            setStep(1);
-            return;
-        }
-
+    const executeSaveQuiz = async (finalStatus) => {
         const openAt = toApiDateTime(settings.open_at);
         const closeAt = toApiDateTime(settings.close_at);
-        if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
-            toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
-            setStep(2);
-            return;
-        }
-
         const mode = finalStatus === 'published' ? 'publish' : finalStatus === 'archived' ? 'archive' : 'draft';
         setSavingMode(mode);
         try {
@@ -847,6 +813,71 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         } finally {
             setSavingMode('');
         }
+    };
+
+    const saveQuiz = async (statusOverride = form.status) => {
+        const finalStatus = statusOverride || form.status;
+        if (!validateInfo()) return;
+
+        // Rule QZ-01 Check: Chặn xuất bản nếu thiếu CLO
+        if (finalStatus === 'published' && selectedComponent) {
+            const missing = activeCpiMatrixData.summary.missingClos;
+            if (missing.length > 0) {
+                toast.error(
+                    `Không thể xuất bản (Quy tắc QZ-01): Chuẩn đầu ra ${missing[0].cloCode} của thành phần "${selectedComponent.name}" chưa có câu hỏi nào đo lường. Hãy bổ sung câu hỏi hoặc lưu ở dạng "Bản nháp".`
+                );
+                setStep(1);
+                return;
+            }
+        }
+
+        if (finalStatus === 'published' && !useBlueprint && selectedOrder.length === 0) {
+            toast.error('Cần chọn ít nhất 1 câu hỏi hoặc bật sinh đề theo ma trận trước khi xuất bản.');
+            setStep(1);
+            return;
+        }
+
+        if (
+            useBlueprint
+            && (
+                blueprintRules.length === 0
+                || blueprintRules.some((rule) => Number(rule.questionCount) < 1 || Number(rule.points) <= 0)
+            )
+        ) {
+            toast.error('Ma trận đề có dòng chưa hợp lệ.');
+            setStep(1);
+            return;
+        }
+
+        const openAt = toApiDateTime(settings.open_at);
+        const closeAt = toApiDateTime(settings.close_at);
+        if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
+            toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
+            setStep(2);
+            return;
+        }
+
+        if (finalStatus === 'published' && closeAt && new Date(closeAt).getTime() <= Date.now()) {
+            toast.error('Thời gian đóng bài phải ở tương lai đối với bài thi đang mở. Nếu bài đã kết thúc, bạn có thể lưu ở trạng thái "Đã đóng".');
+            setStep(2);
+            return;
+        }
+
+        if (editData?.id && inProgressAttempts > 0) {
+            setConfirmAction({
+                title: 'Lưu bài thi đang có lượt làm',
+                message: `Bài thi đang có ${inProgressAttempts} lượt làm chưa nộp. Các lượt hiện tại vẫn dùng phiên bản cũ; thay đổi chỉ áp dụng cho lượt làm mới. Bạn có chắc muốn tiếp tục?`,
+                confirmText: 'Tiếp tục lưu',
+                confirmVariant: 'warning',
+                onConfirm: async () => {
+                    setConfirmAction(null);
+                    await executeSaveQuiz(finalStatus);
+                },
+            });
+            return;
+        }
+
+        await executeSaveQuiz(finalStatus);
     };
 
     const canGoNext = () => {
@@ -1520,6 +1551,17 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 courseName={selectedCourse?.name}
                 courseCode={selectedCourse?.code}
                 componentName={selectedComponent?.name}
+            />
+
+            <ConfirmModal
+                isOpen={!!confirmAction}
+                title={confirmAction?.title}
+                message={confirmAction?.message}
+                confirmText={confirmAction?.confirmText}
+                confirmVariant={confirmAction?.confirmVariant}
+                loading={confirmAction?.loading}
+                onConfirm={confirmAction?.onConfirm}
+                onClose={() => setConfirmAction(null)}
             />
         </div>
     );

@@ -14,6 +14,7 @@ import {
     X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 const BLOOM_LEVELS = [
     { value: 'remember', label: 'C1 - Nhớ (Remember)', color: '#64748b' },
@@ -35,6 +36,8 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
     const [modalOpen, setModalOpen] = useState(false);
     const [editingClo, setEditingClo] = useState(null);
     const [reordering, setReordering] = useState(false);
+    const [deleteTargetClo, setDeleteTargetClo] = useState(null);
+    const [deletingClo, setDeletingClo] = useState(false);
 
     // Keep localClos in sync when parent clos prop updates
     useEffect(() => {
@@ -51,19 +54,26 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
         setModalOpen(true);
     };
 
-    const handleDelete = async (clo) => {
-        if (!window.confirm(`Bạn có chắc muốn xóa chuẩn đầu ra [${clo.code}]?`)) return;
+    const handleDelete = (clo) => {
+        setDeleteTargetClo(clo);
+    };
 
+    const handleConfirmDeleteClo = async () => {
+        if (!deleteTargetClo) return;
+        setDeletingClo(true);
         try {
-            const res = await api.deleteClo(clo.id);
+            const res = await api.deleteClo(deleteTargetClo.id);
             if (res.action === 'deactivated' || res.deactivated) {
-                toast.info(`CLO ${clo.code} đã được liên kết với câu hỏi/bài thi nên được chuyển sang trạng thái "Ngừng dùng".`);
+                toast.info(`CLO ${deleteTargetClo.code} đã liên kết với câu hỏi/bài thi nên được chuyển sang trạng thái "Ngừng dùng".`);
             } else {
-                toast.success(`Đã xóa CLO ${clo.code}!`);
+                toast.success(`Đã xóa CLO ${deleteTargetClo.code}!`);
             }
+            setDeleteTargetClo(null);
             onRefresh();
         } catch (err) {
             toast.error(err.message || 'Lỗi khi xóa CLO.');
+        } finally {
+            setDeletingClo(false);
         }
     };
 
@@ -128,37 +138,168 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                     </button>
                 </div>
             ) : (
-                <div className="clo-table-container">
-                    <table className="clo-clos-table" aria-label="Danh sách chuẩn đầu ra">
-                        <thead>
-                            <tr>
-                                <th style={{ width: '65px', textAlign: 'center' }}>Thứ tự</th>
-                                <th style={{ width: '130px', textAlign: 'left' }}>Mã CLO</th>
-                                <th style={{ textAlign: 'left' }}>Mô tả chuẩn đầu ra</th>
-                                <th style={{ width: '125px', textAlign: 'center' }}>Miền năng lực</th>
-                                <th style={{ width: '150px', textAlign: 'center' }}>Thang đo Bloom</th>
-                                <th style={{ width: '115px', textAlign: 'center' }}>Ngưỡng SV θ</th>
-                                <th style={{ width: '105px', textAlign: 'center' }}>Trạng thái</th>
-                                <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {localClos.map((clo, idx) => {
-                                const bloomInfo = BLOOM_LEVELS.find((b) => b.value === clo.bloom_level);
-                                const domainInfo = DOMAINS.find((d) => d.value === clo.domain);
+                <>
+                    {/* Desktop Table View (ẩn trên mobile <= 768px) */}
+                    <div className="clo-table-container clo-desktop-only">
+                        <table className="clo-clos-table" aria-label="Danh sách chuẩn đầu ra">
+                            <thead>
+                                <tr>
+                                    <th style={{ width: '65px', textAlign: 'center' }}>Thứ tự</th>
+                                    <th style={{ width: '130px', textAlign: 'left' }}>Mã CLO</th>
+                                    <th style={{ textAlign: 'left' }}>Mô tả chuẩn đầu ra</th>
+                                    <th style={{ width: '125px', textAlign: 'center' }}>Miền năng lực</th>
+                                    <th style={{ width: '150px', textAlign: 'center' }}>Thang đo Bloom</th>
+                                    <th style={{ width: '115px', textAlign: 'center' }}>Ngưỡng SV θ</th>
+                                    <th style={{ width: '105px', textAlign: 'center' }}>Trạng thái</th>
+                                    <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {localClos.map((clo, idx) => {
+                                    const bloomInfo = BLOOM_LEVELS.find((b) => b.value === clo.bloom_level);
+                                    const domainInfo = DOMAINS.find((d) => d.value === clo.domain);
 
-                                return (
-                                    <tr key={clo.id} style={{ opacity: clo.is_active ? 1 : 0.6 }}>
-                                        {/* Reorder Up/Down Arrows */}
-                                        <td style={{ textAlign: 'center' }}>
+                                    return (
+                                        <tr key={clo.id} style={{ opacity: clo.is_active ? 1 : 0.6 }}>
+                                            {/* Reorder Up/Down Arrows */}
+                                            <td style={{ textAlign: 'center' }}>
+                                                <div className="clo-order-controls">
+                                                    <button
+                                                        type="button"
+                                                        className="clo-order-btn"
+                                                        disabled={idx === 0 || reordering}
+                                                        onClick={() => handleMove(idx, -1)}
+                                                        title={idx === 0 ? 'Đã ở vị trí đầu' : 'Chuyển lên trên'}
+                                                        aria-label={`Chuyển ${clo.code} lên trên`}
+                                                    >
+                                                        <ArrowUp size={13} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="clo-order-btn"
+                                                        disabled={idx === localClos.length - 1 || reordering}
+                                                        onClick={() => handleMove(idx, 1)}
+                                                        title={idx === localClos.length - 1 ? 'Đã ở vị trí cuối' : 'Chuyển xuống dưới'}
+                                                        aria-label={`Chuyển ${clo.code} xuống dưới`}
+                                                    >
+                                                        <ArrowDown size={13} />
+                                                    </button>
+                                                </div>
+                                            </td>
+
+                                            {/* Mã CLO & Core badge */}
+                                            <td>
+                                                <div className="clo-code-wrapper">
+                                                    <span className="clo-code-pill">{clo.code}</span>
+                                                    {clo.is_core && (
+                                                        <span className="clo-core-badge" title="Chuẩn đầu ra cốt lõi (Core CLO)">
+                                                            Cốt lõi
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            {/* Mô tả */}
+                                            <td style={{ textAlign: 'left' }}>
+                                                <div className="clo-desc-text">
+                                                    {clo.description}
+                                                </div>
+                                            </td>
+
+                                            {/* Miền năng lực */}
+                                            <td style={{ textAlign: 'center' }}>
+                                                <span className="clo-domain-tag">
+                                                    {domainInfo?.shortLabel || domainInfo?.label || 'Nhận thức'}
+                                                </span>
+                                            </td>
+
+                                            {/* Thang đo Bloom */}
+                                            <td style={{ textAlign: 'center' }}>
+                                                {bloomInfo ? (
+                                                    <span
+                                                        className="clo-bloom-tag"
+                                                        style={{
+                                                            '--clo-bloom-color': bloomInfo.color,
+                                                        }}
+                                                    >
+                                                        {clo.level_text || bloomInfo.label}
+                                                    </span>
+                                                ) : (
+                                                    <span className="clo-bloom-tag clo-bloom-tag--default">
+                                                        {clo.level_text || 'Chưa gán'}
+                                                    </span>
+                                                )}
+                                            </td>
+
+                                            {/* Ngưỡng SV θ */}
+                                            <td style={{ textAlign: 'center' }}>
+                                                <span className="clo-threshold-badge">
+                                                    ≥ {clo.threshold !== null && clo.threshold !== undefined ? clo.threshold : (course.student_threshold || 50)}%
+                                                </span>
+                                            </td>
+
+                                            {/* Trạng thái */}
+                                            <td style={{ textAlign: 'center' }}>
+                                                <span className={`clo-status-tag ${clo.is_active ? 'is-active' : 'is-archived'}`}>
+                                                    {clo.is_active ? 'Áp dụng' : 'Tạm ngưng'}
+                                                </span>
+                                            </td>
+
+                                            {/* Thao tác */}
+                                            <td style={{ textAlign: 'center' }}>
+                                                <div className="clo-actions-centered">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleEdit(clo)}
+                                                        title="Chỉnh sửa CLO"
+                                                        aria-label={`Sửa ${clo.code}`}
+                                                    >
+                                                        <Edit3 size={14} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="is-danger"
+                                                        onClick={() => handleDelete(clo)}
+                                                        title="Xóa CLO"
+                                                        aria-label={`Xóa ${clo.code}`}
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Mobile Cards View (hiển thị trên mobile <= 768px giống ComponentsTab) */}
+                    <div className="clo-mobile-card-list clo-mobile-only">
+                        {localClos.map((clo, idx) => {
+                            const bloomInfo = BLOOM_LEVELS.find((b) => b.value === clo.bloom_level);
+                            const domainInfo = DOMAINS.find((d) => d.value === clo.domain);
+
+                            return (
+                                <div key={clo.id} className="clo-mobile-item-card" style={{ opacity: clo.is_active ? 1 : 0.65 }}>
+                                    <div className="clo-mobile-item-card__head">
+                                        <div className="clo-code-wrapper">
+                                            <span className="clo-code-pill clo-code-pill--lg">{clo.code}</span>
+                                            {clo.is_core && <span className="clo-core-badge">Cốt lõi</span>}
+                                            <span className={`clo-status-tag ${clo.is_active ? 'is-active' : 'is-archived'}`}>
+                                                {clo.is_active ? 'Áp dụng' : 'Tạm ngưng'}
+                                            </span>
+                                        </div>
+
+                                        <div className="clo-mobile-item-card__actions">
                                             <div className="clo-order-controls">
                                                 <button
                                                     type="button"
                                                     className="clo-order-btn"
                                                     disabled={idx === 0 || reordering}
                                                     onClick={() => handleMove(idx, -1)}
-                                                    title={idx === 0 ? 'Đã ở vị trí đầu' : 'Chuyển lên trên'}
-                                                    aria-label={`Chuyển ${clo.code} lên trên`}
+                                                    title="Chuyển lên"
+                                                    aria-label={`Chuyển ${clo.code} lên`}
                                                 >
                                                     <ArrowUp size={13} />
                                                 </button>
@@ -167,100 +308,62 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                                     className="clo-order-btn"
                                                     disabled={idx === localClos.length - 1 || reordering}
                                                     onClick={() => handleMove(idx, 1)}
-                                                    title={idx === localClos.length - 1 ? 'Đã ở vị trí cuối' : 'Chuyển xuống dưới'}
-                                                    aria-label={`Chuyển ${clo.code} xuống dưới`}
+                                                    title="Chuyển xuống"
+                                                    aria-label={`Chuyển ${clo.code} xuống`}
                                                 >
                                                     <ArrowDown size={13} />
                                                 </button>
                                             </div>
-                                        </td>
+                                            <button
+                                                type="button"
+                                                className="clo-btn-icon-action"
+                                                onClick={() => handleEdit(clo)}
+                                                title="Chỉnh sửa CLO"
+                                                aria-label={`Sửa ${clo.code}`}
+                                            >
+                                                <Edit3 size={15} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="clo-btn-icon-action is-danger"
+                                                onClick={() => handleDelete(clo)}
+                                                title="Xóa CLO"
+                                                aria-label={`Xóa ${clo.code}`}
+                                            >
+                                                <Trash2 size={15} />
+                                            </button>
+                                        </div>
+                                    </div>
 
-                                        {/* Mã CLO & Core badge */}
-                                        <td>
-                                            <div className="clo-code-wrapper">
-                                                <span className="clo-code-pill">{clo.code}</span>
-                                                {clo.is_core && (
-                                                    <span className="clo-core-badge" title="Chuẩn đầu ra cốt lõi (Core CLO)">
-                                                        Cốt lõi
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </td>
+                                    <p className="clo-mobile-item-card__desc">
+                                        {clo.description}
+                                    </p>
 
-                                        {/* Mô tả */}
-                                        <td style={{ textAlign: 'left' }}>
-                                            <div className="clo-desc-text">
-                                                {clo.description}
-                                            </div>
-                                        </td>
-
-                                        {/* Miền năng lực */}
-                                        <td style={{ textAlign: 'center' }}>
-                                            <span className="clo-domain-tag">
-                                                {domainInfo?.shortLabel || domainInfo?.label || 'Nhận thức'}
+                                    <div className="clo-mobile-item-card__meta">
+                                        <span className="clo-domain-tag">
+                                            {domainInfo?.shortLabel || domainInfo?.label || 'Nhận thức'}
+                                        </span>
+                                        {bloomInfo ? (
+                                            <span
+                                                className="clo-bloom-tag"
+                                                style={{ '--clo-bloom-color': bloomInfo.color }}
+                                            >
+                                                {clo.level_text || bloomInfo.label}
                                             </span>
-                                        </td>
-
-                                        {/* Thang đo Bloom */}
-                                        <td style={{ textAlign: 'center' }}>
-                                            {bloomInfo ? (
-                                                <span
-                                                    className="clo-bloom-tag"
-                                                    style={{
-                                                        '--clo-bloom-color': bloomInfo.color,
-                                                    }}
-                                                >
-                                                    {clo.level_text || bloomInfo.label}
-                                                </span>
-                                            ) : (
-                                                <span className="clo-bloom-tag clo-bloom-tag--default">
-                                                    {clo.level_text || 'Chưa gán'}
-                                                </span>
-                                            )}
-                                        </td>
-
-                                        {/* Ngưỡng SV θ */}
-                                        <td style={{ textAlign: 'center' }}>
-                                            <span className="clo-threshold-badge">
-                                                ≥ {clo.threshold !== null && clo.threshold !== undefined ? clo.threshold : (course.student_threshold || 50)}%
+                                        ) : (
+                                            <span className="clo-bloom-tag clo-bloom-tag--default">
+                                                {clo.level_text || 'Chưa gán'}
                                             </span>
-                                        </td>
-
-                                        {/* Trạng thái */}
-                                        <td style={{ textAlign: 'center' }}>
-                                            <span className={`clo-status-tag ${clo.is_active ? 'is-active' : 'is-archived'}`}>
-                                                {clo.is_active ? 'Áp dụng' : 'Tạm ngưng'}
-                                            </span>
-                                        </td>
-
-                                        {/* Thao tác */}
-                                        <td style={{ textAlign: 'center' }}>
-                                            <div className="clo-actions-centered">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleEdit(clo)}
-                                                    title="Chỉnh sửa CLO"
-                                                    aria-label={`Sửa ${clo.code}`}
-                                                >
-                                                    <Edit3 size={14} />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="is-danger"
-                                                    onClick={() => handleDelete(clo)}
-                                                    title="Xóa CLO"
-                                                    aria-label={`Xóa ${clo.code}`}
-                                                >
-                                                    <Trash2 size={14} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                                        )}
+                                        <span className="clo-threshold-badge">
+                                            θ ≥ {clo.threshold !== null && clo.threshold !== undefined ? clo.threshold : (course.student_threshold || 50)}%
+                                        </span>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </>
             )}
 
 
@@ -276,6 +379,29 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                     }}
                 />
             )}
+
+            <ConfirmModal
+                isOpen={Boolean(deleteTargetClo)}
+                title="Xác nhận xóa Chuẩn đầu ra"
+                message={
+                    deleteTargetClo && (
+                        <div>
+                            <p style={{ margin: 0, color: '#334155' }}>
+                                Bạn có chắc chắn muốn xóa chuẩn đầu ra <strong style={{ color: '#4338ca' }}>[{deleteTargetClo.code}]</strong>?
+                            </p>
+                            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                                Nếu CLO đã được liên kết với đề thi hoặc câu hỏi, hệ thống sẽ tự động chuyển sang trạng thái <em>"Ngừng dùng"</em> để bảo đảm toàn vẹn dữ liệu điểm.
+                            </p>
+                        </div>
+                    )
+                }
+                confirmText="Xóa CLO"
+                cancelText="Hủy bỏ"
+                variant="danger"
+                loading={deletingClo}
+                onConfirm={handleConfirmDeleteClo}
+                onClose={() => setDeleteTargetClo(null)}
+            />
         </div>
     );
 }

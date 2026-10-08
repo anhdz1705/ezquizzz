@@ -1748,7 +1748,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
 
                         {step === 2 && (
                             <div className="twizard-settings-grid">
-                                {/* Cột 1 (Trái): Quy chế & Chấm điểm */}
+                                {/* Cột 1 (Trái): Quy chế làm bài & Lịch thi */}
                                 <div className="twizard-settings-col">
                                     <div className="twizard-settings-card">
                                         <div className="twizard-settings-card__head">
@@ -1787,29 +1787,37 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         </label>
                                     </div>
 
-                                    <div className="twizard-settings-card feat-scoring-settings">
+                                    <div className="twizard-settings-card">
                                         <div className="twizard-settings-card__head">
-                                            <Target size={16} />
-                                            <h3>Chính sách tính điểm</h3>
+                                            <Clock3 size={16} />
+                                            <h3>Lịch thi & Giới hạn lượt làm</h3>
                                         </div>
                                         <div className="twizard-two-cols">
                                             <div className="twizard-field">
-                                                <label>Cách tính điểm bài thi</label>
-                                                <select name="scoring_policy" value={settings.scoring_policy} onChange={updateSetting}>
-                                                    <option value="equal_weight_percent">Mỗi câu bằng nhau</option>
-                                                    <option value="weighted_percent">Theo trọng số câu hỏi</option>
-                                                </select>
+                                                <label>Mở bài lúc</label>
+                                                <input type="datetime-local" name="open_at" value={settings.open_at} onChange={updateSetting} />
                                             </div>
                                             <div className="twizard-field">
-                                                <label>Tỷ lệ điểm âm câu sai</label>
-                                                <input type="number" name="negative_marking_rate" min="0" max="1" step="0.05" value={settings.negative_marking_rate} onChange={updateSetting} />
-                                                <small className="twizard-field-note">0 = không trừ, 0.25 = trừ 25%</small>
+                                                <label>Đóng bài lúc</label>
+                                                <input type="datetime-local" name="close_at" value={settings.close_at} onChange={updateSetting} />
+                                            </div>
+                                        </div>
+                                        <div className="twizard-two-cols" style={{ alignItems: 'end' }}>
+                                            <div className="twizard-field">
+                                                <label>Số lượt làm bài tối đa</label>
+                                                <input type="number" name="max_attempts" min="0" value={settings.max_attempts} onChange={updateSetting} placeholder="0" />
+                                            </div>
+                                            <div className="twizard-field">
+                                                <div className="twizard-field-hint-card">
+                                                    <span className="twizard-field-hint-badge">Lưu ý</span>
+                                                    <span><strong>0</strong> = Không giới hạn lượt thi</span>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Cột 2 (Phải): Giám sát & Lịch thi */}
+                                {/* Cột 2 (Phải): Giám sát & Chính sách tính điểm */}
                                 <div className="twizard-settings-col">
                                     <div className="twizard-settings-card">
                                         <div className="twizard-settings-card__head">
@@ -1853,25 +1861,31 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         </div>
                                     </div>
 
-                                    <div className="twizard-settings-card">
+                                    <div className="twizard-settings-card feat-scoring-settings">
                                         <div className="twizard-settings-card__head">
-                                            <Clock3 size={16} />
-                                            <h3>Lịch thi & Giới hạn lượt làm</h3>
+                                            <Target size={16} />
+                                            <h3>Chính sách tính điểm</h3>
                                         </div>
                                         <div className="twizard-two-cols">
                                             <div className="twizard-field">
-                                                <label>Mở bài lúc</label>
-                                                <input type="datetime-local" name="open_at" value={settings.open_at} onChange={updateSetting} />
+                                                <label>Cách tính điểm bài thi</label>
+                                                <select name="scoring_policy" value={settings.scoring_policy} onChange={updateSetting}>
+                                                    <option value="equal_weight_percent">Mỗi câu bằng nhau</option>
+                                                    <option value="weighted_percent">Theo trọng số câu hỏi</option>
+                                                </select>
                                             </div>
                                             <div className="twizard-field">
-                                                <label>Đóng bài lúc</label>
-                                                <input type="datetime-local" name="close_at" value={settings.close_at} onChange={updateSetting} />
+                                                <label>Tỷ lệ điểm âm câu sai</label>
+                                                <input type="number" name="negative_marking_rate" min="0" max="1" step="0.05" value={settings.negative_marking_rate} onChange={updateSetting} />
                                             </div>
                                         </div>
-                                        <div className="twizard-field">
-                                            <label>Số lượt làm bài tối đa</label>
-                                            <input type="number" name="max_attempts" min="0" value={settings.max_attempts} onChange={updateSetting} />
-                                            <small className="twizard-field-note">Đặt 0 nếu không giới hạn số lần làm bài.</small>
+                                        <div className="twizard-field-hint-card">
+                                            <span className="twizard-field-hint-badge">Công thức</span>
+                                            <span>
+                                                {Number(settings.negative_marking_rate) > 0
+                                                    ? `Trừ ${Math.round(Number(settings.negative_marking_rate) * 100)}% điểm khi làm sai.`
+                                                    : 'Không trừ điểm khi làm sai.'}
+                                            </span>
                                         </div>
                                     </div>
                                 </div>

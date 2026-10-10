@@ -50,6 +50,8 @@ router.post('/quizzes/:quizId/join-code', validate(schemas.joinCodeOptions), qui
 router.put('/quizzes/:quizId/join-code/disable', validate(schemas.empty), quizzesTeacherController.disableQuizJoinCode);
 router.put('/quizzes/:quizId/submit-contribution', validate(schemas.contribution), communityTeacherController.submitContribution);
 router.put('/quizzes/:quizId/withdraw-contribution', validate(schemas.empty), communityTeacherController.withdrawContribution);
+router.post('/quizzes/blueprint/availability', validate(schemas.blueprintAvailability), quizzesTeacherController.checkBlueprintAvailability);
+router.post('/quizzes/blueprint/sample-preview', validate(schemas.blueprintSamplePreview), quizzesTeacherController.generateSamplePreview);
 router.get('/quizzes/:id', quizzesTeacherController.getQuiz);
 router.get('/quizzes/:id/clo-matrix', quizzesTeacherController.getQuizCloMatrix);
 router.post('/quizzes', validate(schemas.createQuiz), quizzesTeacherController.createQuiz);

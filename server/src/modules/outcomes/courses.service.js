@@ -21,7 +21,9 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
 
 async function listTeacherCourses(teacherId, filters = {}) {
     let sql = `SELECT c.*,
+                (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id) AS clos_count,
                 (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id AND is_active = TRUE) AS active_clo_count,
+                (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS components_count,
                 (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS component_count,
                 (SELECT COUNT(*) FROM quizzes WHERE course_id = c.id) AS quiz_count,
                 (SELECT COUNT(*) FROM questions WHERE course_id = c.id AND status = 'active') AS question_count
@@ -44,7 +46,9 @@ async function listTeacherCourses(teacherId, filters = {}) {
         student_threshold: Number(row.student_threshold || 50),
         class_target: Number(row.class_target || 70),
         show_clo_to_students: Boolean(row.show_clo_to_students),
+        clos_count: Number(row.clos_count ?? row.active_clo_count ?? 0),
         active_clo_count: Number(row.active_clo_count || 0),
+        components_count: Number(row.components_count ?? row.component_count ?? 0),
         component_count: Number(row.component_count || 0),
         quiz_count: Number(row.quiz_count || 0),
         question_count: Number(row.question_count || 0),

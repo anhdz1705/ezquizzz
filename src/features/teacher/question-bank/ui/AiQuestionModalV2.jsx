@@ -203,7 +203,10 @@ export default function AiQuestionModalV2({
             return `Chỉ cho phép sinh tối đa ${allowedMaxPerRequest} câu mỗi lần.`;
         }
         if (requestedCount > remainingCredits) {
-            return 'Bạn không đủ AI Credits để sinh số câu hỏi này. Vui lòng nâng cấp gói.';
+            const isHighest = (subscription?.planCode || subscription?.code) === 'organization';
+            return isHighest
+                ? 'Bạn không đủ AI Credits trong chu kỳ này. Vui lòng chờ kỳ làm mới tiếp theo.'
+                : 'Bạn không đủ AI Credits để sinh số câu hỏi này. Vui lòng nâng cấp gói.';
         }
         return '';
     }, [allowedMaxPerRequest, remainingCredits, requestedCount, subscription, subscriptionError, subscriptionLoading]);

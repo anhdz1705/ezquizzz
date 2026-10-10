@@ -27,6 +27,8 @@ export {
     submitCommunityContribution,
     withdrawCommunityContribution,
     getQuizCloMatrix,
+    checkBlueprintAvailability,
+    generateBlueprintSamplePreview,
 } from './quiz-management/api/quizzesApi';
 export { getTeacherDashboard } from './overview/api/overviewApi';
 export {

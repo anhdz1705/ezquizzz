@@ -40,8 +40,8 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
     // Summary statistics
     const stats = useMemo(() => {
         const total = courses.length;
-        const totalClos = courses.reduce((sum, c) => sum + Number(c.clos_count || 0), 0);
-        const totalComponents = courses.reduce((sum, c) => sum + Number(c.components_count || 0), 0);
+        const totalClos = courses.reduce((sum, c) => sum + Number(c.clos_count ?? c.active_clo_count ?? 0), 0);
+        const totalComponents = courses.reduce((sum, c) => sum + Number(c.components_count ?? c.component_count ?? 0), 0);
         const activeCount = courses.filter((c) => c.status === 'active').length;
         const activePercent = total > 0 ? Math.round((activeCount / total) * 100) : 0;
 
@@ -283,12 +283,12 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                         </td>
                                         <td style={{ textAlign: 'center' }}>
                                             <span className="clo-count-badge clo-count-badge--clos">
-                                                {c.clos_count || 0} CLOs
+                                                {c.clos_count ?? c.active_clo_count ?? 0} CLOs
                                             </span>
                                         </td>
                                         <td style={{ textAlign: 'center' }}>
                                             <span className="clo-count-badge clo-count-badge--comps">
-                                                {c.components_count || 0} mục
+                                                {c.components_count ?? c.component_count ?? 0} mục
                                             </span>
                                         </td>
                                         <td style={{ textAlign: 'center' }}>
@@ -372,10 +372,10 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                             </span>
                                         )}
                                         <span className="clo-meta-tag clo-meta-tag--clo">
-                                            <Target size={13} /> {course.clos_count || 0} CLOs
+                                            <Target size={13} /> {course.clos_count ?? course.active_clo_count ?? 0} CLOs
                                         </span>
                                         <span className="clo-meta-tag clo-meta-tag--comp">
-                                            <Layers size={13} /> {course.components_count || 0} Đánh giá
+                                            <Layers size={13} /> {course.components_count ?? course.component_count ?? 0} Đánh giá
                                         </span>
                                     </div>
                                 </div>

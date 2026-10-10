@@ -117,6 +117,8 @@ module.exports = Object.freeze([
     'POST /api/teacher/questions/import-csv',
     'POST /api/teacher/quizzes',
     'POST /api/teacher/quizzes/:quizId/join-code',
+    'POST /api/teacher/quizzes/blueprint/availability',
+    'POST /api/teacher/quizzes/blueprint/sample-preview',
     'POST /api/teacher/reports/:quizId/attempts/:attemptId/invalidate',
     'POST /api/teacher/subscription/payments/zalopay/create',
     'PUT /api/admin/community-contributions/:quizId/approve',

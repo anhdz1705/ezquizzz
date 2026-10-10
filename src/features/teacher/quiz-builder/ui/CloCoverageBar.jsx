@@ -14,6 +14,7 @@ export default function CloCoverageBar({
     selectedQuestions = [],
     blueprintRules = [],
     useBlueprint = false,
+    matrixData = null,
     onOpenMatrix,
 }) {
     if (!component) return null;
@@ -46,8 +47,9 @@ export default function CloCoverageBar({
     const isFullyCovered = coveredCount === totalAllocated;
 
     const missingAllocations = allocations.filter((a) => !coveredCloIds.has(Number(a.clo_id)));
+    const weightWarnings = (matrixData?.summary?.warnings || []).filter((w) => w.type === 'QZ-03');
 
-    const [expanded, setExpanded] = React.useState(!isFullyCovered);
+    const [expanded, setExpanded] = React.useState(!isFullyCovered || weightWarnings.length > 0);
 
     return (
         <div className="clo-coverage-card" style={{ marginBottom: '12px', padding: '10px 14px' }}>
@@ -63,6 +65,15 @@ export default function CloCoverageBar({
                     <span className={`clo-coverage-badge ${isFullyCovered ? 'is-complete' : 'is-incomplete'}`}>
                         {coveredCount}/{totalAllocated} CLO ({coveragePercent}%)
                     </span>
+                    {weightWarnings.length > 0 && (
+                        <span
+                            className="clo-coverage-badge"
+                            style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}
+                            title={weightWarnings.map((w) => w.message).join('\n')}
+                        >
+                            ⚠️ Lệch điểm ({weightWarnings.length})
+                        </span>
+                    )}
                     <button
                         type="button"
                         className="clo-coverage-matrix-btn"
@@ -110,18 +121,29 @@ export default function CloCoverageBar({
                     <div className="clo-coverage-chips" style={{ marginTop: '8px' }}>
                         {allocations.map((alloc) => {
                             const isCovered = coveredCloIds.has(Number(alloc.clo_id));
+                            const rowData = (matrixData?.matrix || []).find((r) => r.cloId === Number(alloc.clo_id));
+                            const hasDelta = rowData && Math.abs(rowData.weightDelta || 0) > 5;
+
                             return (
                                 <div
                                     key={alloc.clo_id}
-                                    className={`clo-coverage-chip ${isCovered ? 'is-covered' : 'is-missing'}`}
-                                    title={`${alloc.clo_code}: ${alloc.clo_description || ''} (${alloc.percent}% phân bổ)`}
+                                    className={`clo-coverage-chip ${isCovered ? (hasDelta ? 'is-warn-delta' : 'is-covered') : 'is-missing'}`}
+                                    title={`${alloc.clo_code}: ${alloc.clo_description || ''} (Mục tiêu: ${alloc.percent}%${rowData ? `, Thực tế: ${rowData.weightPercent}%` : ''})`}
                                 >
                                     <span className="clo-coverage-chip__icon">
-                                        {isCovered ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                                        {isCovered ? (hasDelta ? <AlertTriangle size={13} style={{ color: '#d97706' }} /> : <CheckCircle2 size={13} />) : <AlertTriangle size={13} />}
                                     </span>
                                     <span className="clo-coverage-chip__code">{alloc.clo_code}</span>
-                                    <span className="clo-coverage-chip__pct">{alloc.percent}%</span>
+                                    <span className="clo-coverage-chip__pct">
+                                        {rowData?.weightPercent !== undefined ? `${rowData.weightPercent}%` : `${alloc.percent}%`}
+                                        <small style={{ opacity: 0.7, marginLeft: '3px' }}>({alloc.percent}%)</small>
+                                    </span>
                                     {!isCovered && <span className="clo-coverage-chip__missing-tag">Chưa có câu</span>}
+                                    {isCovered && hasDelta && (
+                                        <span className="clo-coverage-chip__missing-tag" style={{ background: '#fef3c7', color: '#b45309' }}>
+                                            {rowData.weightDelta > 0 ? `+${rowData.weightDelta}%` : `${rowData.weightDelta}%`}
+                                        </span>
+                                    )}
                                 </div>
                             );
                         })}
@@ -141,3 +163,4 @@ export default function CloCoverageBar({
         </div>
     );
 }
+

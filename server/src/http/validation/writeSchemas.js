@@ -229,11 +229,11 @@ const schemas = Object.freeze({
         }).unknown(false)).unique('id').max(500),
         blueprintRules: Joi.array().items(Joi.object({
             topic: shortText.allow('', null),
-            difficulty: Joi.string().valid('easy', 'medium', 'hard').required(),
+            difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('medium'),
             questionCount: Joi.number().integer().min(1).max(500).required(),
             points: Joi.number().positive().max(1000).default(1),
             clo_id: id.allow(null),
-            bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow('', null),
+            bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null),
         }).unknown(false)).max(30).default([]),
     }).or('questionIds', 'questions', 'blueprintRules').unknown(false),
     contribution: Joi.object({
@@ -418,6 +418,25 @@ const schemas = Object.freeze({
             percent: Joi.number().min(0.01).max(100).required(),
         }).unknown(false)).optional(),
     }).min(1).unknown(false),
+    blueprintAvailability: Joi.object({
+        course_id: id.allow(null).optional(),
+        rules: Joi.array().items(Joi.object({
+            clo_id: id.allow(null).optional(),
+            difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('all'),
+            count: Joi.number().integer().min(1).required(),
+            target_score: Joi.number().min(0).optional(),
+        }).unknown(true)).min(1).required(),
+    }).unknown(true),
+    blueprintSamplePreview: Joi.object({
+        course_id: id.allow(null).optional(),
+        rules: Joi.array().items(Joi.object({
+            clo_id: id.allow(null).optional(),
+            difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('all'),
+            count: Joi.number().integer().min(1).required(),
+            target_score: Joi.number().min(0).optional(),
+        }).unknown(true)).min(1).required(),
+        total_questions: Joi.number().integer().min(1).optional(),
+    }).unknown(true),
 });
 
 module.exports = {

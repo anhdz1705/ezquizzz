@@ -535,7 +535,7 @@
 
 .twizard-blueprint-header {
     display: grid;
-    grid-template-columns: minmax(110px, 1.3fr) minmax(110px, 1.2fr) minmax(80px, 0.8fr) 68px 68px 32px;
+    grid-template-columns: minmax(110px, 1.3fr) minmax(110px, 1.2fr) minmax(80px, 0.8fr) 92px 68px 32px;
     gap: 8px;
     padding: 0 10px 4px;
     font-size: 0.74rem;
@@ -543,19 +543,19 @@
     color: #64748b;
     text-transform: uppercase;
     letter-spacing: 0.02em;
-    min-width: 490px;
+    min-width: 510px;
 }
 
 .twizard-blueprint-list {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    min-width: 490px;
+    min-width: 510px;
 }
 
 .twizard-blueprint-row {
     display: grid;
-    grid-template-columns: minmax(110px, 1.3fr) minmax(110px, 1.2fr) minmax(80px, 0.8fr) 68px 68px 32px;
+    grid-template-columns: minmax(110px, 1.3fr) minmax(110px, 1.2fr) minmax(80px, 0.8fr) 92px 68px 32px;
     gap: 8px;
     align-items: center;
     background: #ffffff;
@@ -564,6 +564,74 @@
     border: 1px solid #e2e8f0;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
     transition: all 0.15s ease;
+}
+
+.twizard-count-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+}
+
+.twizard-avail-pill {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.twizard-avail-pill.is-ok {
+    background: #ecfdf5;
+    color: #059669;
+    border: 1px solid #a7f3d0;
+}
+
+.twizard-avail-pill.is-short {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+
+.twizard-avail-pill.is-loading {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+.twizard-sim-blueprint-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+    border: 1px solid #c7d2fe;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+}
+
+.twizard-sim-blueprint-banner__left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #3730a3;
+}
+
+.twizard-sim-blueprint-banner__left strong {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #312e81;
+}
+
+.twizard-sim-blueprint-banner__left p {
+    margin: 2px 0 0;
+    font-size: 0.74rem;
+    color: #4338ca;
 }
 
 .twizard-blueprint-row:hover {

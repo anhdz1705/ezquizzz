@@ -725,11 +725,20 @@ async function validateQuizCloCoverage(quizId, assessmentComponentId, connection
     const coveredCloIds = new Set();
     const cloPointsMap = new Map();
     let totalQuizPoints = 0;
+    const seenQuestionPoints = new Map();
+    const assignedQuestionIds = new Set();
+    const allQuestionIds = new Set();
 
     for (const q of quizQuestions) {
+        const qId = Number(q.question_id);
         const score = Number(q.score || 1);
-        totalQuizPoints += score;
+        allQuestionIds.add(qId);
+        if (!seenQuestionPoints.has(qId)) {
+            seenQuestionPoints.set(qId, score);
+            totalQuizPoints += score;
+        }
         if (q.clo_id) {
+            assignedQuestionIds.add(qId);
             coveredCloIds.add(Number(q.clo_id));
             const cloWeightFactor = Number(q.clo_weight || 100) / 100;
             const pts = score * cloWeightFactor;
@@ -768,8 +777,8 @@ async function validateQuizCloCoverage(quizId, assessmentComponentId, connection
         throw error;
     }
 
-    // QZ-02 Check: Unassigned questions
-    const unassignedQuestionCount = quizQuestions.filter((q) => !q.clo_id).length;
+    // QZ-02 Check: Unassigned questions (distinct questions without CLO)
+    const unassignedQuestionCount = [...allQuestionIds].filter((id) => !assignedQuestionIds.has(id)).length;
     if (unassignedQuestionCount > 0 && !blueprintRules.length) {
         warnings.push({
             type: 'QZ-02',
@@ -858,6 +867,7 @@ async function getQuizCloMatrix(teacherId, quizId) {
 
     let totalQuizPoints = 0;
     const cloMap = new Map();
+    const seenQuestionPoints = new Map();
 
     for (const alloc of allocations) {
         cloMap.set(Number(alloc.clo_id), {
@@ -874,8 +884,12 @@ async function getQuizCloMatrix(teacherId, quizId) {
     }
 
     for (const q of quizQuestions) {
+        const qId = Number(q.question_id);
         const score = Number(q.score || 1);
-        totalQuizPoints += score;
+        if (!seenQuestionPoints.has(qId)) {
+            seenQuestionPoints.set(qId, score);
+            totalQuizPoints += score;
+        }
         if (q.clo_id) {
             const cloId = Number(q.clo_id);
             if (!cloMap.has(cloId)) {
@@ -981,7 +995,7 @@ async function getQuizCloMatrix(teacherId, quizId) {
             componentName: quizMeta.component_name,
             componentGroup: quizMeta.component_group,
             totalQuizPoints: Math.round(totalQuizPoints * 100) / 100,
-            totalQuestions: quizQuestions.length || blueprintRules.reduce((s, r) => s + Number(r.question_count || 0), 0),
+            totalQuestions: seenQuestionPoints.size || blueprintRules.reduce((s, r) => s + Number(r.question_count || 0), 0),
         },
         matrix,
         summary: {
@@ -992,6 +1006,161 @@ async function getQuizCloMatrix(teacherId, quizId) {
             warnings,
         },
     };
+}
+
+async function checkBlueprintAvailability(teacherId, { courseId = null, categoryId = null, rules = [] }) {
+    const results = [];
+    for (let index = 0; index < rules.length; index += 1) {
+        const rule = rules[index];
+        const reqCount = Number(rule.questionCount || 1);
+
+        const cloJoin = rule.clo_id ? 'JOIN question_clos qc ON qc.question_id = q.id AND qc.clo_id = ?' : '';
+        const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
+        const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
+        const difficultyCondition = rule.difficulty && rule.difficulty !== 'all' ? 'AND q.difficulty = ?' : '';
+        const scopeCondition = courseId
+            ? 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))'
+            : 'AND q.category_id = ?';
+
+        const parameters = [
+            ...(rule.clo_id ? [rule.clo_id] : []),
+            teacherId,
+            ...(courseId ? [Number(courseId), Number(categoryId)] : [Number(categoryId)]),
+            ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
+            ...(rule.topic ? [rule.topic] : []),
+            ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),
+        ];
+
+        const [rows] = await db.query(
+            `SELECT COUNT(DISTINCT q.id) AS total
+             FROM questions q
+             ${cloJoin}
+             WHERE q.created_by = ?
+               ${scopeCondition}
+               ${difficultyCondition}
+               AND q.status = 'active'
+               ${topicCondition}
+               ${bloomCondition}`,
+            parameters
+        );
+
+        const availableCount = Number(rows[0]?.total || 0);
+        results.push({
+            index,
+            requiredCount: reqCount,
+            availableCount,
+            isSufficient: availableCount >= reqCount,
+            shortage: Math.max(reqCount - availableCount, 0),
+        });
+    }
+    return results;
+}
+
+async function generateBlueprintSamplePreview(teacherId, { courseId = null, categoryId = null, rules = [] }) {
+    const selectedRows = [];
+    const selectedIds = [];
+
+    for (const rule of rules) {
+        const exclusions = selectedIds.length ? 'AND q.id NOT IN (?)' : '';
+        const cloJoin = rule.clo_id ? 'JOIN question_clos qc ON qc.question_id = q.id AND qc.clo_id = ?' : '';
+        const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
+        const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
+        const difficultyCondition = rule.difficulty && rule.difficulty !== 'all' ? 'AND q.difficulty = ?' : '';
+        const scopeCondition = courseId
+            ? 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))'
+            : 'AND q.category_id = ?';
+
+        const count = Number(rule.questionCount || 1);
+        const parameters = [
+            Number(rule.points || 1),
+            ...(rule.clo_id ? [rule.clo_id] : []),
+            teacherId,
+            ...(courseId ? [Number(courseId), Number(categoryId)] : [Number(categoryId)]),
+            ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
+            ...(rule.topic ? [rule.topic] : []),
+            ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),
+            ...(selectedIds.length ? [selectedIds] : []),
+            count,
+        ];
+
+        const [rows] = await db.query(
+            `SELECT q.id, q.content, q.question_type, q.difficulty, q.explanation,
+                    q.bloom_level, ? AS score
+             FROM questions q
+             ${cloJoin}
+             WHERE q.created_by = ?
+               ${scopeCondition}
+               ${difficultyCondition}
+               AND q.status = 'active'
+               ${topicCondition}
+               ${bloomCondition}
+               ${exclusions}
+             ORDER BY RANDOM()
+             LIMIT ?`,
+            parameters
+        );
+
+        rows.forEach((row) => {
+            selectedIds.push(Number(row.id));
+            selectedRows.push({
+                ...row,
+                ruleCloId: rule.clo_id || null,
+                ruleBloom: rule.bloom_level || null,
+            });
+        });
+    }
+
+    if (!selectedRows.length) {
+        return [];
+    }
+
+    const qIds = selectedRows.map((r) => r.id);
+    const [optRows] = await db.query(
+        `SELECT id, question_id, option_text, is_correct, sort_order
+         FROM question_options
+         WHERE question_id IN (?)
+         ORDER BY sort_order ASC, id ASC`,
+        [qIds]
+    );
+
+    const [cloRows] = await db.query(
+        `SELECT qc.question_id, qc.clo_id, qc.weight, c.code, c.description, c.bloom_level
+         FROM question_clos qc
+         JOIN course_clos c ON c.id = qc.clo_id
+         WHERE qc.question_id IN (?)`,
+        [qIds]
+    );
+
+    const optionsByQ = new Map();
+    optRows.forEach((o) => {
+        if (!optionsByQ.has(o.question_id)) optionsByQ.set(o.question_id, []);
+        optionsByQ.get(o.question_id).push({
+            id: o.id,
+            text: o.option_text,
+            option_text: o.option_text,
+            correct: !!o.is_correct,
+            is_correct: !!o.is_correct,
+        });
+    });
+
+    const closByQ = new Map();
+    cloRows.forEach((c) => {
+        if (!closByQ.has(c.question_id)) closByQ.set(c.question_id, []);
+        closByQ.get(c.question_id).push(c);
+    });
+
+    return selectedRows.map((q, idx) => ({
+        id: q.id,
+        content: q.content,
+        question_type: q.question_type,
+        difficulty: q.difficulty,
+        bloom_level: q.bloom_level,
+        explanation: q.explanation,
+        score: q.score,
+        order_number: idx + 1,
+        options: optionsByQ.get(q.id) || [],
+        clos: closByQ.get(q.id) || [],
+    }));
 }
 
 module.exports = {
@@ -1013,4 +1182,6 @@ module.exports = {
     setQuizQuestions,
     validateQuizCloCoverage,
     getQuizCloMatrix,
+    checkBlueprintAvailability,
+    generateBlueprintSamplePreview,
 };

@@ -250,3 +250,34 @@ exports.updateQuizQuestions = async (req, res, next) => {
         next(error);
     }
 };
+
+exports.checkBlueprintAvailability = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const { courseId, categoryId, blueprintRules = [] } = req.body;
+        const results = await quizzesService.checkBlueprintAvailability(teacherId, {
+            courseId,
+            categoryId,
+            rules: blueprintRules,
+        });
+        res.json({ success: true, data: results });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.generateSamplePreview = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const { courseId, categoryId, blueprintRules = [] } = req.body;
+        const questions = await quizzesService.generateBlueprintSamplePreview(teacherId, {
+            courseId,
+            categoryId,
+            rules: blueprintRules,
+        });
+        res.json({ success: true, data: { questions } });
+    } catch (error) {
+        next(error);
+    }
+};
+

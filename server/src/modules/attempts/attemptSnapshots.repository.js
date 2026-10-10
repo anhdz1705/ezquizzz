@@ -117,9 +117,11 @@ async function loadSourceQuestionRows(connection, quizId) {
     const [blueprintRules] = await connection.query(
         `SELECT b.topic, b.difficulty, b.question_count, b.points,
                 b.clo_id, b.bloom_level,
+                c.code AS clo_code,
                 q.category_id, q.created_by, q.course_id
          FROM quiz_blueprint_rules b
          JOIN quizzes q ON q.id = b.quiz_id
+         LEFT JOIN course_clos c ON c.id = b.clo_id
          WHERE b.quiz_id = ?
          ORDER BY b.sort_order ASC, b.id ASC`,
         [quizId]
@@ -145,19 +147,25 @@ async function loadSourceQuestionRows(connection, quizId) {
     for (const rule of blueprintRules) {
         const exclusions = selectedIds.length ? 'AND q.id NOT IN (?)' : '';
         const cloJoin = rule.clo_id ? 'JOIN question_clos qc ON qc.question_id = q.id AND qc.clo_id = ?' : '';
-        const bloomCondition = rule.bloom_level ? 'AND q.bloom_level = ?' : '';
+        const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
+        const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
+        const difficultyCondition = rule.difficulty && rule.difficulty !== 'all' ? 'AND q.difficulty = ?' : '';
+        const scopeCondition = rule.course_id
+            ? 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))'
+            : 'AND q.category_id = ?';
+
         const parameters = [
             Number(rule.points || 1),
             ...(rule.clo_id ? [rule.clo_id] : []),
             rule.created_by,
-            rule.category_id,
-            rule.difficulty,
-            rule.topic,
-            rule.topic,
-            ...(rule.bloom_level ? [rule.bloom_level] : []),
+            ...(rule.course_id ? [rule.course_id, rule.category_id] : [rule.category_id]),
+            ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
+            ...(rule.topic ? [rule.topic] : []),
+            ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),
             ...(selectedIds.length ? [selectedIds] : []),
             Number(rule.question_count),
         ];
+
         const [rows] = await connection.query(
             `SELECT q.id AS originalQuestionId, q.content AS questionText,
                     q.question_type AS questionType, q.difficulty, q.explanation,
@@ -166,24 +174,29 @@ async function loadSourceQuestionRows(connection, quizId) {
              FROM questions q
              ${cloJoin}
              WHERE q.created_by = ?
-               AND q.category_id = ?
-               AND q.difficulty = ?
+               ${scopeCondition}
+               ${difficultyCondition}
                AND q.status = 'active'
-               AND (? IS NULL OR q.topic = ?)
+               ${topicCondition}
                ${bloomCondition}
                ${exclusions}
              ORDER BY RANDOM()
              LIMIT ?`,
             parameters
         );
+
         if (rows.length !== Number(rule.question_count)) {
+            const diffText = rule.difficulty && rule.difficulty !== 'all' ? ` mức độ "${rule.difficulty}"` : '';
+            const bloomText = rule.bloom_level && rule.bloom_level !== 'all' ? ` thang Bloom "${rule.bloom_level}"` : '';
+            const cloText = rule.clo_code ? ` thuộc CLO "${rule.clo_code}"` : rule.clo_id ? ` thuộc CLO #${rule.clo_id}` : '';
             const error = new Error(
-                `Ma trận đề không đủ câu ${rule.difficulty}${rule.topic ? ` thuộc chủ đề "${rule.topic}"` : ''}${rule.bloom_level ? ` thang Bloom "${rule.bloom_level}"` : ''}.`
+                `Ma trận đề không đủ câu${cloText}${bloomText}${diffText}. Yêu cầu ${rule.question_count} câu nhưng ngân hàng hiện chỉ có ${rows.length} câu khả dụng.`
             );
             error.statusCode = 409;
             error.code = 'QUIZ_BLUEPRINT_INSUFFICIENT_QUESTIONS';
             throw error;
         }
+
         rows.forEach((row) => {
             selectedIds.push(Number(row.originalQuestionId));
             selectedRows.push({

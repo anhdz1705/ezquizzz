@@ -892,9 +892,9 @@ INSERT INTO subscription_plans
      max_quizzes, max_questions, max_public_practice_quizzes,
      can_export_reports, can_use_advanced_anticheat, can_manage_organization, is_active)
 VALUES
-    ('free', 'Free', 'Gói mặc định miễn phí cho giảng viên mới bắt đầu với AI credits cơ bản.', 0, 10, 5, 10, 100, 3, FALSE, FALSE, FALSE, TRUE),
-    ('teacher_pro', 'Teacher Pro', 'Gói nâng cao cho giảng viên cần sinh nhiều câu hỏi AI hơn mỗi tháng.', 120000, 300, 20, 100, 1000, 20, TRUE, FALSE, FALSE, TRUE),
-    ('organization', 'Organization', 'Gói dành cho tổ chức, trung tâm và nhóm giảng viên quy mô lớn.', 400000, 2000, 50, NULL, NULL, NULL, TRUE, TRUE, TRUE, TRUE);
+    ('free', 'Free', 'Dành cho giảng viên trải nghiệm', 0, 10, 5, 10, 100, 3, FALSE, FALSE, FALSE, TRUE),
+    ('teacher_pro', 'Teacher Pro', 'Dành cho giảng viên cá nhân', 120000, 300, 20, 100, 1000, 20, TRUE, FALSE, FALSE, TRUE),
+    ('organization', 'Organization', 'Dành cho bộ môn & nhà trường', 400000, 2000, 40, NULL, NULL, NULL, TRUE, TRUE, TRUE, TRUE);
 
 -- 5. User Subscriptions & Credits
 INSERT INTO user_subscriptions (user_id, plan_id, status, started_at, expires_at)

@@ -55,6 +55,7 @@ const steps = [
 ];
 
 const difficultyLabels = {
+    all: 'Bất kỳ',
     easy: 'Dễ',
     medium: 'Trung bình',
     hard: 'Khó',
@@ -181,6 +182,40 @@ function getPrimarySaveLabel(status) {
 
 function StudentPreview({ form, settings, selectedQuestions, categories, course, component, useBlueprint, blueprintRules }) {
     const [simulatedAnswers, setSimulatedAnswers] = useState({});
+    const [sampleQuestions, setSampleQuestions] = useState([]);
+    const [loadingSample, setLoadingSample] = useState(false);
+    const [sampleError, setSampleError] = useState('');
+
+    const handleLoadSample = useCallback(async () => {
+        if (!useBlueprint || !blueprintRules?.length) return;
+        setLoadingSample(true);
+        setSampleError('');
+        try {
+            const res = await api.generateBlueprintSamplePreview({
+                courseId: form.course_id || null,
+                categoryId: form.category_id || null,
+                blueprintRules,
+            });
+            const list = res.data?.questions || [];
+            setSampleQuestions(list);
+            setSimulatedAnswers({});
+            if (!list.length) {
+                setSampleError('Ngân hàng câu hỏi hiện chưa có câu nào thỏa mãn các quy tắc ma trận.');
+            }
+        } catch (err) {
+            setSampleError(err.message || 'Không thể sinh đề mẫu từ ngân hàng.');
+        } finally {
+            setLoadingSample(false);
+        }
+    }, [blueprintRules, form.category_id, form.course_id, useBlueprint]);
+
+    useEffect(() => {
+        if (useBlueprint && blueprintRules?.length && !sampleQuestions.length && !loadingSample && !sampleError) {
+            handleLoadSample();
+        }
+    }, [useBlueprint, blueprintRules, sampleQuestions.length, loadingSample, sampleError, handleLoadSample]);
+
+    const activeQuestions = useBlueprint ? sampleQuestions : selectedQuestions;
 
     return (
         <div className="twizard-preview-container">
@@ -209,7 +244,7 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                 {/* Exam policies strip */}
                 <div className="twizard-sim-policies">
                     <span className="twizard-sim-policy-pill">
-                        <ListFilter size={12} /> {useBlueprint ? (blueprintRules || []).reduce((s, r) => s + Number(r.questionCount || 0), 0) : selectedQuestions.length} câu hỏi
+                        <ListFilter size={12} /> {activeQuestions.length} câu hỏi
                     </span>
                     {settings.shuffle_questions && (
                         <span className="twizard-sim-policy-pill">
@@ -237,25 +272,59 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                 </div>
             </div>
 
-            {useBlueprint ? (
-                <div className="twizard-empty" style={{ margin: '20px 0' }}>
-                    <Shuffle size={32} style={{ color: '#4f46e5' }} />
-                    <strong>Đề thi sinh ngẫu nhiên theo ma trận CLO × Bloom</strong>
-                    <span>
-                        Mỗi học viên khi bắt đầu làm bài sẽ nhận một bộ đề thi ngẫu nhiên độc lập tuân thủ {(blueprintRules || []).length} quy tắc ma trận đã cấu hình.
-                    </span>
+            {loadingSample ? (
+                <div className="twizard-empty" style={{ margin: '30px 0' }}>
+                    <Loader2 size={32} className="teacher-spin" style={{ color: '#4f46e5' }} />
+                    <strong>Đang rút ngẫu nhiên bộ câu hỏi mẫu từ ngân hàng...</strong>
+                    <span>Hệ thống đang đối chiếu ma trận CLO × Bloom với kho câu hỏi khả dụng.</span>
                 </div>
-            ) : selectedQuestions.length === 0 ? (
+            ) : sampleError ? (
+                <div className="twizard-empty" style={{ margin: '30px 0', borderColor: '#fca5a5', background: '#fff5f5' }}>
+                    <AlertTriangle size={32} style={{ color: '#dc2626' }} />
+                    <strong style={{ color: '#991b1b' }}>Chưa thể sinh đề mẫu</strong>
+                    <span style={{ color: '#b91c1c' }}>{sampleError}</span>
+                    <button
+                        type="button"
+                        className="twizard-btn twizard-btn--primary twizard-btn--sm"
+                        style={{ marginTop: '12px' }}
+                        onClick={handleLoadSample}
+                    >
+                        <Shuffle size={13} /> Thử rút lại
+                    </button>
+                </div>
+            ) : activeQuestions.length === 0 ? (
                 <div className="twizard-empty" style={{ margin: '20px 0' }}>
                     <HelpCircle size={32} />
                     <strong>Chưa có câu hỏi trong đề thi</strong>
-                    <span>Hãy quay lại Bước 2 (Câu hỏi) để thêm câu hỏi vào đề thi trước khi xem trước.</span>
+                    <span>Hãy quay lại Bước 2 (Câu hỏi) để thêm câu hỏi hoặc kiểm tra ma trận sinh đề.</span>
                 </div>
             ) : (
                 <div className="twizard-sim-body">
                     {/* Questions List */}
                     <div className="twizard-sim-questions-list">
-                        {selectedQuestions.map((question, index) => {
+                        {useBlueprint && (
+                            <div className="twizard-sim-blueprint-banner">
+                                <div className="twizard-sim-blueprint-banner__left">
+                                    <Sparkles size={16} />
+                                    <div>
+                                        <strong>Đang xem đề mẫu sinh theo ma trận ({activeQuestions.length} câu)</strong>
+                                        <p>Mỗi học viên khi làm bài sẽ nhận một bộ đề ngẫu nhiên độc lập tuân thủ {blueprintRules.length} quy tắc.</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="twizard-btn twizard-btn--outline twizard-btn--sm"
+                                    onClick={handleLoadSample}
+                                    disabled={loadingSample}
+                                    title="Rút lại một bộ đề ngẫu nhiên khác để kiểm tra"
+                                >
+                                    <Shuffle size={13} />
+                                    <span>Rút đề mẫu khác</span>
+                                </button>
+                            </div>
+                        )}
+
+                        {activeQuestions.map((question, index) => {
                             const qOptions = question.options?.length
                                 ? question.options
                                 : [
@@ -267,7 +336,7 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                             const selectedOptionId = simulatedAnswers[question.id];
 
                             return (
-                                <div className="twizard-sim-qcard" key={question.id} id={`sim-q-${index + 1}`}>
+                                <div className="twizard-sim-qcard" key={question.id || index} id={`sim-q-${index + 1}`}>
                                     <div className="twizard-sim-qcard__head">
                                         <div className="twizard-sim-qcard__num">
                                             <span>Câu {index + 1}</span>
@@ -336,18 +405,18 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                     <div className="twizard-sim-palette">
                         <div className="twizard-sim-palette__head">
                             <CheckCircle2 size={15} style={{ color: '#2563eb' }} />
-                            <span>Bảng câu hỏi ({selectedQuestions.length})</span>
+                            <span>Bảng câu hỏi ({activeQuestions.length})</span>
                         </div>
                         <p className="twizard-sim-palette__hint">
                             Bấm để chuyển nhanh tới câu hỏi. Màu xanh biểu thị câu đã thử trả lời.
                         </p>
                         <div className="twizard-sim-palette__grid">
-                            {selectedQuestions.map((q, idx) => {
+                            {activeQuestions.map((q, idx) => {
                                 const isAnswered = simulatedAnswers[q.id] !== undefined;
                                 return (
                                     <button
                                         type="button"
-                                        key={q.id}
+                                        key={q.id || idx}
                                         className={`twizard-sim-palette__btn ${isAnswered ? 'is-answered' : ''}`}
                                         onClick={() => {
                                             const el = document.getElementById(`sim-q-${idx + 1}`);
@@ -410,6 +479,8 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [courseClos, setCourseClos] = useState([]);
     const [showCloMatrixModal, setShowCloMatrixModal] = useState(false);
     const [confirmAction, setConfirmAction] = useState(null);
+    const [blueprintAvailability, setBlueprintAvailability] = useState({});
+    const [checkingAvailability, setCheckingAvailability] = useState(false);
 
     const [form, setForm] = useState({
         title: editData?.title || '',
@@ -503,9 +574,13 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 }
             });
         } else {
+            const seenQuestionIds = new Set();
             selectedQuestions.forEach((q, index) => {
                 const score = Number(questionScores[q.id] || 1);
-                totalPoints += score;
+                if (!seenQuestionIds.has(q.id)) {
+                    seenQuestionIds.add(q.id);
+                    totalPoints += score;
+                }
                 const clos = Array.isArray(q.clos) && q.clos.length ? q.clos : q.clo ? [q.clo] : [];
                 clos.forEach((c) => {
                     const cloId = Number(c.clo_id || c.id);
@@ -788,6 +863,38 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         };
     }, [poolFilters, form.course_id, poolPage, poolLimit]);
 
+    // Pre-flight check availability for blueprint rules
+    useEffect(() => {
+        if (!useBlueprint || !blueprintRules?.length) return;
+        let ignore = false;
+        const timer = setTimeout(async () => {
+            setCheckingAvailability(true);
+            try {
+                const res = await api.checkBlueprintAvailability({
+                    courseId: form.course_id || null,
+                    categoryId: form.category_id || null,
+                    blueprintRules,
+                });
+                if (!ignore) {
+                    const map = {};
+                    (res.data || []).forEach((item) => {
+                        map[item.index] = item;
+                    });
+                    setBlueprintAvailability(map);
+                }
+            } catch (err) {
+                console.warn('Lỗi kiểm tra số câu khả dụng ma trận:', err);
+            } finally {
+                if (!ignore) setCheckingAvailability(false);
+            }
+        }, 300);
+
+        return () => {
+            ignore = true;
+            clearTimeout(timer);
+        };
+    }, [blueprintRules, form.category_id, form.course_id, useBlueprint]);
+
     const handleFilterChange = (key, val) => {
         setPoolFilters((cur) => ({ ...cur, [key]: val }));
         setPoolPage(1);
@@ -1048,6 +1155,20 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
             toast.error('Ma trận đề có dòng chưa hợp lệ.');
             setStep(1);
             return;
+        }
+
+        if (useBlueprint && finalStatus === 'published') {
+            const insufficient = blueprintRules
+                .map((rule, idx) => ({ rule, idx, avail: blueprintAvailability[idx] }))
+                .find(({ avail }) => avail && !avail.isSufficient);
+
+            if (insufficient) {
+                toast.error(
+                    `Không thể xuất bản: Quy tắc dòng ${insufficient.idx + 1} yêu cầu ${insufficient.rule.questionCount} câu nhưng ngân hàng hiện chỉ có ${insufficient.avail.availableCount} câu phù hợp. Vui lòng giảm số câu hoặc bổ sung câu hỏi vào ngân hàng.`
+                );
+                setStep(1);
+                return;
+            }
         }
 
         const openAt = toApiDateTime(settings.open_at);
@@ -1342,6 +1463,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             selectedQuestions={selectedQuestions}
                                             blueprintRules={blueprintRules}
                                             useBlueprint={useBlueprint}
+                                            matrixData={activeCpiMatrixData}
                                             onOpenMatrix={() => setShowCloMatrixModal(true)}
                                         />
                                     )}
@@ -1383,23 +1505,41 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                             <option value="create">Sáng tạo (Create)</option>
                                                         </select>
                                                         <select
-                                                            value={rule.difficulty}
+                                                            value={rule.difficulty || 'medium'}
                                                             onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, difficulty: event.target.value } : item))}
                                                             title="Chọn độ khó"
                                                         >
+                                                            <option value="all">Bất kỳ độ khó</option>
                                                             <option value="easy">Dễ</option>
                                                             <option value="medium">Trung bình</option>
                                                             <option value="hard">Khó</option>
                                                         </select>
-                                                        <input
-                                                            type="number"
-                                                            min="1"
-                                                            max="500"
-                                                            value={rule.questionCount}
-                                                            onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, questionCount: event.target.value } : item))}
-                                                            title="Số câu"
-                                                            style={{ textAlign: 'center' }}
-                                                        />
+                                                        <div className="twizard-count-cell">
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                max="500"
+                                                                value={rule.questionCount}
+                                                                onChange={(event) => setBlueprintRules((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, questionCount: event.target.value } : item))}
+                                                                title="Số câu"
+                                                                style={{ textAlign: 'center' }}
+                                                            />
+                                                            {checkingAvailability && !blueprintAvailability[index] && (
+                                                                <span className="twizard-avail-pill is-loading">Kiểm tra...</span>
+                                                            )}
+                                                            {blueprintAvailability[index] && (
+                                                                <span
+                                                                    className={`twizard-avail-pill ${blueprintAvailability[index].isSufficient ? 'is-ok' : 'is-short'}`}
+                                                                    title={blueprintAvailability[index].isSufficient
+                                                                        ? `Kho có đủ ${blueprintAvailability[index].availableCount} câu phù hợp`
+                                                                        : `Kho chỉ có ${blueprintAvailability[index].availableCount} câu (thiếu ${blueprintAvailability[index].shortage} câu)`}
+                                                                >
+                                                                    {blueprintAvailability[index].isSufficient
+                                                                        ? `Kho: ${blueprintAvailability[index].availableCount}`
+                                                                        : `Thiếu ${blueprintAvailability[index].shortage}`}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <input
                                                             type="number"
                                                             min="0.1"

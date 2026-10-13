@@ -63,3 +63,29 @@ export const getCourseAlignment = (courseId) => req(`${API}/courses/${courseId}/
 export const getCourseAttainment = (courseId) => req(`${API}/courses/${courseId}/attainment`);
 export const getQuizCloAttainment = (quizId) => req(`${API}/quizzes/${quizId}/clo-report`);
 export const exportCourseAttainment = (courseId) => req(`${API}/courses/${courseId}/attainment/export`);
+
+export const downloadCourseAttainmentExcel = async (courseId, courseCode = 'CLO') => {
+    const { getToken } = await import('@/shared/api/client');
+    const token = getToken();
+    const url = `${API}/courses/${courseId}/attainment/export?format=xlsx`;
+    const response = await fetch(url, {
+        headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+    });
+
+    if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Không thể tải file báo cáo kiểm định.');
+    }
+
+    const blob = await response.blob();
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `Bao_cao_kiem_dinh_${courseCode}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+};

@@ -3,6 +3,7 @@ const closService = require('./clos.service');
 const componentsService = require('./components.service');
 const alignmentService = require('./alignment.service');
 const attainmentService = require('./attainment.service');
+const attainmentExcelService = require('./attainmentExcel.service');
 
 // Courses
 exports.getCourses = async (req, res, next) => {
@@ -164,7 +165,25 @@ exports.getQuizCloAttainment = async (req, res, next) => {
 
 exports.exportCourseAttainment = async (req, res, next) => {
     try {
-        const exportData = await attainmentService.generateCourseAccreditationExport(req.params.courseId, req.user.id);
+        const courseId = Number(req.params.courseId);
+        const format = (req.query.format || '').toLowerCase();
+
+        if (format === 'xlsx') {
+            const data = await attainmentService.calculateCourseCloAttainment(courseId, req.user.id);
+            const workbook = await attainmentExcelService.generateCourseAttainmentExcel(data);
+
+            const courseCode = data.course?.code || 'CLO';
+            const filename = `Bao_cao_kiem_dinh_${courseCode}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+            res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+            await workbook.xlsx.write(res);
+            res.end();
+            return;
+        }
+
+        const exportData = await attainmentService.generateCourseAccreditationExport(courseId, req.user.id);
         res.json({ success: true, exportData, data: exportData });
     } catch (err) {
         next(err);

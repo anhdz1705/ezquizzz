@@ -220,6 +220,7 @@ export default function QuizCloReportSection({ quizId }) {
                             <XAxis dataKey="code" tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }} />
                             <YAxis domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 11 }} unit="%" />
                             <Tooltip
+                                cursor={false}
                                 formatter={(val) => [`${val}%`, 'Tỷ lệ đạt']}
                                 labelFormatter={(lbl) => `Chuẩn đầu ra ${lbl}`}
                                 contentStyle={{ borderRadius: '8px', fontSize: '0.8rem' }}

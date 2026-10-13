@@ -597,6 +597,12 @@ test('Phase 5: Attainment Calculation Engine accurately computes empirical bench
     assert.ok(Array.isArray(expPayload.studentsMatrixTable));
     assert.equal(expPayload.cloSummaryTable.length, 3);
 
+    // Kiểm tra API xuất file Excel định dạng .xlsx chuẩn kiểm định:
+    const exportXlsxRes = await request(`/api/teacher/courses/${courseId}/attainment/export?format=xlsx`);
+    assert.equal(exportXlsxRes.status, 200);
+    assert.ok(exportXlsxRes.headers.get('content-type').includes('spreadsheetml'));
+    assert.ok(exportXlsxRes.headers.get('content-disposition').includes('.xlsx'));
+
     // 5. Kiểm tra API Báo cáo bài thi: GET /api/teacher/quizzes/:id/clo-report
     const quizCloRes = await request(`/api/teacher/quizzes/${gkQuizId}/clo-report`);
     assert.equal(quizCloRes.status, 200);

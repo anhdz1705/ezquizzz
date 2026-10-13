@@ -75,4 +75,5 @@ export {
     getCourseAttainment,
     getQuizCloAttainment,
     exportCourseAttainment,
+    downloadCourseAttainmentExcel,
 } from './course-outcomes/api/outcomesApi';

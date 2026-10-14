@@ -191,10 +191,23 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
         setLoadingSample(true);
         setSampleError('');
         try {
+            const normalizedRules = (blueprintRules || []).map((rule) => ({
+                topic: rule.topic || null,
+                difficulty: rule.difficulty || 'all',
+                questionCount: Number(rule.questionCount || rule.count || 1),
+                count: Number(rule.questionCount || rule.count || 1),
+                points: Number(rule.points || 1),
+                clo_id: rule.clo_id ? Number(rule.clo_id) : null,
+                bloom_level: rule.bloom_level && rule.bloom_level !== 'all' ? rule.bloom_level : null,
+            }));
+
             const res = await api.generateBlueprintSamplePreview({
-                courseId: form.course_id || null,
-                categoryId: form.category_id || null,
-                blueprintRules,
+                courseId: form.course_id ? Number(form.course_id) : null,
+                course_id: form.course_id ? Number(form.course_id) : null,
+                categoryId: form.category_id ? Number(form.category_id) : null,
+                category_id: form.category_id ? Number(form.category_id) : null,
+                blueprintRules: normalizedRules,
+                rules: normalizedRules,
             });
             const list = res.data?.questions || [];
             setSampleQuestions(list);
@@ -870,10 +883,23 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         const timer = setTimeout(async () => {
             setCheckingAvailability(true);
             try {
+                const normalizedRules = (blueprintRules || []).map((rule) => ({
+                    topic: rule.topic || null,
+                    difficulty: rule.difficulty || 'all',
+                    questionCount: Number(rule.questionCount || rule.count || 1),
+                    count: Number(rule.questionCount || rule.count || 1),
+                    points: Number(rule.points || 1),
+                    clo_id: rule.clo_id ? Number(rule.clo_id) : null,
+                    bloom_level: rule.bloom_level && rule.bloom_level !== 'all' ? rule.bloom_level : null,
+                }));
+
                 const res = await api.checkBlueprintAvailability({
-                    courseId: form.course_id || null,
-                    categoryId: form.category_id || null,
-                    blueprintRules,
+                    courseId: form.course_id ? Number(form.course_id) : null,
+                    course_id: form.course_id ? Number(form.course_id) : null,
+                    categoryId: form.category_id ? Number(form.category_id) : null,
+                    category_id: form.category_id ? Number(form.category_id) : null,
+                    blueprintRules: normalizedRules,
+                    rules: normalizedRules,
                 });
                 if (!ignore) {
                     const map = {};

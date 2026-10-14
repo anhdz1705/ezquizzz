@@ -1012,20 +1012,30 @@ async function checkBlueprintAvailability(teacherId, { courseId = null, category
     const results = [];
     for (let index = 0; index < rules.length; index += 1) {
         const rule = rules[index];
-        const reqCount = Number(rule.questionCount || 1);
+        const reqCount = Number(rule.questionCount || rule.count || 1);
 
         const cloJoin = rule.clo_id ? 'JOIN question_clos qc ON qc.question_id = q.id AND qc.clo_id = ?' : '';
         const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
         const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
         const difficultyCondition = rule.difficulty && rule.difficulty !== 'all' ? 'AND q.difficulty = ?' : '';
-        const scopeCondition = courseId
-            ? 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))'
-            : 'AND q.category_id = ?';
+
+        let scopeCondition = '';
+        const scopeParams = [];
+        if (courseId && categoryId) {
+            scopeCondition = 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))';
+            scopeParams.push(Number(courseId), Number(categoryId));
+        } else if (courseId) {
+            scopeCondition = 'AND q.course_id = ?';
+            scopeParams.push(Number(courseId));
+        } else if (categoryId) {
+            scopeCondition = 'AND q.category_id = ?';
+            scopeParams.push(Number(categoryId));
+        }
 
         const parameters = [
-            ...(rule.clo_id ? [rule.clo_id] : []),
+            ...(rule.clo_id ? [Number(rule.clo_id)] : []),
             teacherId,
-            ...(courseId ? [Number(courseId), Number(categoryId)] : [Number(categoryId)]),
+            ...scopeParams,
             ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
             ...(rule.topic ? [rule.topic] : []),
             ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),
@@ -1066,16 +1076,26 @@ async function generateBlueprintSamplePreview(teacherId, { courseId = null, cate
         const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
         const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
         const difficultyCondition = rule.difficulty && rule.difficulty !== 'all' ? 'AND q.difficulty = ?' : '';
-        const scopeCondition = courseId
-            ? 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))'
-            : 'AND q.category_id = ?';
 
-        const count = Number(rule.questionCount || 1);
+        let scopeCondition = '';
+        const scopeParams = [];
+        if (courseId && categoryId) {
+            scopeCondition = 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))';
+            scopeParams.push(Number(courseId), Number(categoryId));
+        } else if (courseId) {
+            scopeCondition = 'AND q.course_id = ?';
+            scopeParams.push(Number(courseId));
+        } else if (categoryId) {
+            scopeCondition = 'AND q.category_id = ?';
+            scopeParams.push(Number(categoryId));
+        }
+
+        const count = Number(rule.questionCount || rule.count || 1);
         const parameters = [
-            Number(rule.points || 1),
-            ...(rule.clo_id ? [rule.clo_id] : []),
+            Number(rule.points || rule.target_score || 1),
+            ...(rule.clo_id ? [Number(rule.clo_id)] : []),
             teacherId,
-            ...(courseId ? [Number(courseId), Number(categoryId)] : [Number(categoryId)]),
+            ...scopeParams,
             ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
             ...(rule.topic ? [rule.topic] : []),
             ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),

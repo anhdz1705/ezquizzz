@@ -254,11 +254,22 @@ exports.updateQuizQuestions = async (req, res, next) => {
 exports.checkBlueprintAvailability = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const { courseId, categoryId, blueprintRules = [] } = req.body;
+        const courseId = req.body.courseId || req.body.course_id || null;
+        const categoryId = req.body.categoryId || req.body.category_id || null;
+        const rawRules = req.body.blueprintRules || req.body.rules || [];
+        const normalizedRules = rawRules.map((r) => ({
+            ...r,
+            questionCount: Number(r.questionCount || r.count || 1),
+            count: Number(r.count || r.questionCount || 1),
+            clo_id: r.clo_id ? Number(r.clo_id) : (r.cloId ? Number(r.cloId) : null),
+            bloom_level: r.bloom_level || r.bloomLevel || null,
+            difficulty: r.difficulty || 'all',
+            points: Number(r.points || r.target_score || 1),
+        }));
         const results = await quizzesService.checkBlueprintAvailability(teacherId, {
             courseId,
             categoryId,
-            rules: blueprintRules,
+            rules: normalizedRules,
         });
         res.json({ success: true, data: results });
     } catch (error) {
@@ -269,11 +280,22 @@ exports.checkBlueprintAvailability = async (req, res, next) => {
 exports.generateSamplePreview = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const { courseId, categoryId, blueprintRules = [] } = req.body;
+        const courseId = req.body.courseId || req.body.course_id || null;
+        const categoryId = req.body.categoryId || req.body.category_id || null;
+        const rawRules = req.body.blueprintRules || req.body.rules || [];
+        const normalizedRules = rawRules.map((r) => ({
+            ...r,
+            questionCount: Number(r.questionCount || r.count || 1),
+            count: Number(r.count || r.questionCount || 1),
+            clo_id: r.clo_id ? Number(r.clo_id) : (r.cloId ? Number(r.cloId) : null),
+            bloom_level: r.bloom_level || r.bloomLevel || null,
+            difficulty: r.difficulty || 'all',
+            points: Number(r.points || r.target_score || 1),
+        }));
         const questions = await quizzesService.generateBlueprintSamplePreview(teacherId, {
             courseId,
             categoryId,
-            rules: blueprintRules,
+            rules: normalizedRules,
         });
         res.json({ success: true, data: { questions } });
     } catch (error) {

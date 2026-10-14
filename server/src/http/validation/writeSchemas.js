@@ -112,6 +112,19 @@ const categoryFields = {
     is_active: Joi.boolean(),
 };
 
+const blueprintRuleItem = Joi.object({
+    topic: shortText.allow('', null).optional(),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('all'),
+    count: Joi.number().integer().min(1).optional(),
+    questionCount: Joi.number().integer().min(1).optional(),
+    points: Joi.number().positive().max(1000).default(1).optional(),
+    target_score: Joi.number().min(0).optional(),
+    clo_id: id.allow('', null).optional(),
+    cloId: id.allow('', null).optional(),
+    bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null).optional(),
+    bloomLevel: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null).optional(),
+}).or('count', 'questionCount').unknown(true);
+
 const schemas = Object.freeze({
     empty,
     authLogin: Joi.object({
@@ -419,24 +432,22 @@ const schemas = Object.freeze({
         }).unknown(false)).optional(),
     }).min(1).unknown(false),
     blueprintAvailability: Joi.object({
-        course_id: id.allow(null).optional(),
-        rules: Joi.array().items(Joi.object({
-            clo_id: id.allow(null).optional(),
-            difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('all'),
-            count: Joi.number().integer().min(1).required(),
-            target_score: Joi.number().min(0).optional(),
-        }).unknown(true)).min(1).required(),
-    }).unknown(true),
+        course_id: id.allow('', null).optional(),
+        courseId: id.allow('', null).optional(),
+        category_id: id.allow('', null).optional(),
+        categoryId: id.allow('', null).optional(),
+        rules: Joi.array().items(blueprintRuleItem).min(1).optional(),
+        blueprintRules: Joi.array().items(blueprintRuleItem).min(1).optional(),
+    }).or('rules', 'blueprintRules').unknown(true),
     blueprintSamplePreview: Joi.object({
-        course_id: id.allow(null).optional(),
-        rules: Joi.array().items(Joi.object({
-            clo_id: id.allow(null).optional(),
-            difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('all'),
-            count: Joi.number().integer().min(1).required(),
-            target_score: Joi.number().min(0).optional(),
-        }).unknown(true)).min(1).required(),
+        course_id: id.allow('', null).optional(),
+        courseId: id.allow('', null).optional(),
+        category_id: id.allow('', null).optional(),
+        categoryId: id.allow('', null).optional(),
+        rules: Joi.array().items(blueprintRuleItem).min(1).optional(),
+        blueprintRules: Joi.array().items(blueprintRuleItem).min(1).optional(),
         total_questions: Joi.number().integer().min(1).optional(),
-    }).unknown(true),
+    }).or('rules', 'blueprintRules').unknown(true),
 });
 
 module.exports = {

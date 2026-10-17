@@ -29,7 +29,7 @@ export function useTeacherCredits(user) {
             setTeacherCredits(null);
             setTeacherSubscription(null);
         }
-    }, [user?.id, user?.role]);
+    }, [user?.role]);
 
     useEffect(() => {
         loadTeacherCredits();

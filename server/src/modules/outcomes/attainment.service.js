@@ -628,8 +628,6 @@ async function calculateCourseCloAttainment(courseId, teacherId) {
     const effectiveWeights = new Map(); // key: `${cloId}_${compId}` => weight
     const cloComponentWeights = new Map(); // cloId => Map(compId => w_{c,k})
 
-    const componentsMap = new Map(components.map((c) => [c.id, c]));
-
     for (const clo of clos) {
         cloComponentWeights.set(clo.id, new Map());
 

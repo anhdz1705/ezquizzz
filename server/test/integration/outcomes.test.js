@@ -533,7 +533,6 @@ test('Phase 5: Attainment Calculation Engine accurately computes empirical bench
     // Kiểm tra công thức trọng số hiệu dụng gộp GK (W=30%, CLO2 chiếm 40%, SV đạt 60%) và CK (W=50%, CLO2 chiếm 50%, SV đạt 80%)
     // w_GK = 30 * 0.4 = 12, w_CK = 50 * 0.5 = 25
     // A_s,c = (12 * 60 + 25 * 80) / (12 + 25) = 2720 / 37 = 73.51% -> roundOne = 73.5%
-    const attainmentService = require('../../src/modules/outcomes/attainment.service');
 
     // Giả lập đề thi GK & CK cho sinh viên và kiểm tra hàm calculateCourseCloAttainment
     // Tạo 2 đề thi tương ứng
@@ -542,13 +541,12 @@ test('Phase 5: Attainment Calculation Engine accurately computes empirical bench
          VALUES ('Đề thi Giữa kỳ DBS', ?, ?, ?, 50, ?, 45, 1, 'medium', 'published') RETURNING id`,
         [fixture.categoryId, courseId, comp4.body.component.id, fixture.teacherId]
     );
-    const [ckQuiz] = await pool.query(
+    await pool.query(
         `INSERT INTO quizzes (title, category_id, course_id, assessment_component_id, passing_score, created_by, duration, question_count, difficulty, status)
          VALUES ('Đề thi Cuối kỳ DBS', ?, ?, ?, 50, ?, 60, 1, 'hard', 'published') RETURNING id`,
         [fixture.categoryId, courseId, comp5.body.component.id, fixture.teacherId]
     );
     const gkQuizId = gkQuiz[0].id;
-    const ckQuizId = ckQuiz[0].id;
 
     // Tạo lượt thi cho SV (fixture.studentId)
     // GK: SV nộp bài, đạt 60%

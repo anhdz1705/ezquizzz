@@ -32,7 +32,7 @@ export default defineConfig([
         caughtErrorsIgnorePattern: '^_',
         varsIgnorePattern: '^[A-Z_]',
       }],
-      'react-refresh/only-export-components': 'warn',
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true, allowExportNames: ['useAuth'] }],
       'react-hooks/set-state-in-effect': 'off',
     },
   },

@@ -15,7 +15,7 @@ export default function StudentCloAttainmentCard({ cloAttainment }) {
         return null;
     }
 
-    const { courseCode, courseName, threshold = 50, canShowClassComparison, classStudentCount, clos = [] } = cloAttainment;
+    const { courseCode, courseName, threshold = 50, canShowClassComparison, clos = [] } = cloAttainment;
 
     const totalPassed = clos.filter((c) => c.isPassed).length;
 

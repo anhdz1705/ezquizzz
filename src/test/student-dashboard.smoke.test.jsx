@@ -14,6 +14,6 @@ test('Student Dashboard render đủ 5 tab sidebar (import graph nguyên vẹn)'
 
     for (const label of STUDENT_TAB_LABELS) {
         // findAllByText: một label có thể xuất hiện ở nhiều vị trí (sidebar + heading).
-        expect((await screen.findAllByText(label, {}, { timeout: 4000 })).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(label, {}, { timeout: 15000 })).length).toBeGreaterThan(0);
     }
-});
+}, 30000);

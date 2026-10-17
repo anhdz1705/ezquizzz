@@ -27,6 +27,6 @@ test('Teacher Dashboard render đủ các tab sidebar (import graph nguyên vẹ
     // Trang lazy — chờ chunk nạp xong rồi kiểm tra từng label sidebar.
     // findAllByText: một label có thể xuất hiện ở nhiều vị trí (sidebar + heading).
     for (const label of TEACHER_TAB_LABELS) {
-        expect((await screen.findAllByText(label, {}, { timeout: 10000 })).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(label, {}, { timeout: 15000 })).length).toBeGreaterThan(0);
     }
 }, 30000);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
     AlertCircle,
     AlertTriangle,
@@ -34,7 +34,7 @@ export default function QuizCloReportSection({ quizId }) {
     const [error, setError] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
 
-    const loadData = async () => {
+    const loadData = useCallback(async () => {
         setLoading(true);
         setError('');
         try {
@@ -46,13 +46,13 @@ export default function QuizCloReportSection({ quizId }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, [quizId]);
 
     useEffect(() => {
         if (quizId) {
             loadData();
         }
-    }, [quizId]);
+    }, [quizId, loadData]);
 
     if (loading) {
         return (

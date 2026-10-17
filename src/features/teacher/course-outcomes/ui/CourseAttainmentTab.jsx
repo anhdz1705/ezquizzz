@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     AlertCircle,
     AlertTriangle,
@@ -53,7 +53,7 @@ export default function CourseAttainmentTab({ course, courseId }) {
     const [exporting, setExporting] = useState(false);
     const [mobileStudentView, setMobileStudentView] = useState('cards'); // 'cards' | 'table'
 
-    const loadAttainmentData = async () => {
+    const loadAttainmentData = useCallback(async () => {
         setLoading(true);
         setError('');
         try {
@@ -65,13 +65,13 @@ export default function CourseAttainmentTab({ course, courseId }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, [courseId]);
 
     useEffect(() => {
         if (courseId) {
             loadAttainmentData();
         }
-    }, [courseId]);
+    }, [courseId, loadAttainmentData]);
 
     // Lọc danh sách sinh viên
     const filteredStudents = useMemo(() => {

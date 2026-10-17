@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 import AutoQuizFlow from '@/shared/ui/AutoQuizFlow';
 import PublicFooter from '@/shared/ui/PublicFooter';

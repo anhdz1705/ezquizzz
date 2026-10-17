@@ -247,7 +247,7 @@ export default function FeaturesPage() {
 
 
 
-    const features = [
+    const _features = [
 
         {
 

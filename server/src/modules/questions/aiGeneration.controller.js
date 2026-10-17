@@ -62,7 +62,7 @@ function sendAiCreditError(res, error) {
     });
 }
 
-exports.generateQuestionsWithAI = async (req, res, next) => {
+exports.generateQuestionsWithAI = async (req, res, _next) => {
     let reservation = null;
     let teacherId = null;
     try {

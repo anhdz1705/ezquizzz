@@ -67,7 +67,7 @@ const statusLabels = {
     archived: 'Đã đóng',
 };
 
-const bloomLabels = {
+const _bloomLabels = {
     remember: 'Nhớ (Remember)',
     understand: 'Hiểu (Understand)',
     apply: 'Vận dụng (Apply)',

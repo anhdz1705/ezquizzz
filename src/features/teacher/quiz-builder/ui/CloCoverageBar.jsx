@@ -3,53 +3,52 @@ import {
     AlertTriangle,
     CheckCircle2,
     FileSpreadsheet,
-    HelpCircle,
-    Info,
     Sparkles,
 } from 'lucide-react';
 
 export default function CloCoverageBar({
     component,
-    courseClos = [],
     selectedQuestions = [],
     blueprintRules = [],
     useBlueprint = false,
     matrixData = null,
     onOpenMatrix,
 }) {
-    if (!component) return null;
-
-    const allocations = component.allocations || [];
-    if (allocations.length === 0) return null;
+    const allocations = component?.allocations || [];
+    const hasAllocations = Boolean(component && allocations.length > 0);
 
     // Tính toán real-time CLO nào đã được phủ
     const coveredCloIds = new Set();
 
-    if (useBlueprint) {
-        blueprintRules.forEach((rule) => {
-            if (rule.clo_id && Number(rule.questionCount || 0) > 0) {
-                coveredCloIds.add(Number(rule.clo_id));
-            }
-        });
-    } else {
-        selectedQuestions.forEach((q) => {
-            if (Array.isArray(q.clos) && q.clos.length > 0) {
-                q.clos.forEach((c) => coveredCloIds.add(Number(c.clo_id || c.id)));
-            } else if (q.clo_id) {
-                coveredCloIds.add(Number(q.clo_id));
-            }
-        });
+    if (hasAllocations) {
+        if (useBlueprint) {
+            blueprintRules.forEach((rule) => {
+                if (rule.clo_id && Number(rule.questionCount || 0) > 0) {
+                    coveredCloIds.add(Number(rule.clo_id));
+                }
+            });
+        } else {
+            selectedQuestions.forEach((q) => {
+                if (Array.isArray(q.clos) && q.clos.length > 0) {
+                    q.clos.forEach((c) => coveredCloIds.add(Number(c.clo_id || c.id)));
+                } else if (q.clo_id) {
+                    coveredCloIds.add(Number(q.clo_id));
+                }
+            });
+        }
     }
 
     const totalAllocated = allocations.length;
     const coveredCount = allocations.filter((a) => coveredCloIds.has(Number(a.clo_id))).length;
-    const coveragePercent = Math.round((coveredCount / totalAllocated) * 100);
-    const isFullyCovered = coveredCount === totalAllocated;
+    const coveragePercent = totalAllocated > 0 ? Math.round((coveredCount / totalAllocated) * 100) : 0;
+    const isFullyCovered = totalAllocated > 0 && coveredCount === totalAllocated;
 
     const missingAllocations = allocations.filter((a) => !coveredCloIds.has(Number(a.clo_id)));
     const weightWarnings = (matrixData?.summary?.warnings || []).filter((w) => w.type === 'QZ-03');
 
     const [expanded, setExpanded] = React.useState(!isFullyCovered || weightWarnings.length > 0);
+
+    if (!hasAllocations) return null;
 
     return (
         <div className="clo-coverage-card" style={{ marginBottom: '12px', padding: '10px 14px' }}>

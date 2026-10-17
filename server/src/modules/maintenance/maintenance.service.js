@@ -1,6 +1,7 @@
 const db = require('../../infrastructure/database/pool');
 const { withTransaction } = require('../../infrastructure/database/withTransaction');
 const { closeExpiredAttempts } = require('../attempts/attemptMaintenance.service');
+const { syncExpiredQuizzes } = require('../quizzes/quizzes.service');
 
 const DEFAULT_RETENTION = Object.freeze({
     authSessionDays: 30,
@@ -113,6 +114,7 @@ async function runOperationalMaintenance(options = {}) {
         batchSize: config.batchSize,
         connection: options.connection || db,
     });
+    await syncExpiredQuizzes(options.connection || db);
     const cleanup = await cleanupOperationalData(config, options.connection || db);
     return { attempts, cleanup };
 }

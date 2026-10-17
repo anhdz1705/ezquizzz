@@ -17,7 +17,7 @@ function shuffleRows(rows = []) {
 // hỏi thường nêu thẳng đáp án đúng ("Đáp án đúng là B vì..."), nên nạp nó vào
 // payload lúc thí sinh đang làm bài là lộ đáp án qua tab Network. Chỉ luồng xem
 // lại bài (sau khi đã nộp và được phép xem) mới truyền includeExplanation.
-async function loadSnapshotQuestions(connection, attemptId, { includeExplanation = false } = {}) {
+async function loadSnapshotQuestions(connection, attemptId, { includeExplanation = false, includeCloSnapshot = false } = {}) {
     const [rows] = await connection.query(
         `SELECT aqs.id,
                 aqs.original_question_id AS originalQuestionId,
@@ -25,6 +25,7 @@ async function loadSnapshotQuestions(connection, attemptId, { includeExplanation
                 aqs.question_type AS questionType,
                 aqs.difficulty,
                 ${includeExplanation ? 'aqs.explanation,' : ''}
+                ${includeCloSnapshot ? 'aqs.bloom_level AS bloomLevel, aqs.clo_snapshot AS cloSnapshot,' : ''}
                 aqs.points,
                 aqs.display_order AS questionOrder
          FROM attempt_question_snapshots aqs
@@ -69,8 +70,8 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             negative_marking_rate,
             anti_cheat_enabled, max_tab_switches, fullscreen_mode,
             violation_action,
-            owner_user_id, snapshot_source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured_at_start')`,
+            owner_user_id, course_id, assessment_component_id, snapshot_source
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured_at_start')`,
         [
             attemptId,
             quiz.title,
@@ -93,6 +94,8 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             quiz.fullscreen_mode ? 1 : 0,
             quiz.violation_action || 'warn',
             quiz.created_by || null,
+            quiz.course_id || null,
+            quiz.assessment_component_id || null,
         ]
     );
 }
@@ -113,9 +116,12 @@ function parseJsonIds(value, fallback) {
 async function loadSourceQuestionRows(connection, quizId) {
     const [blueprintRules] = await connection.query(
         `SELECT b.topic, b.difficulty, b.question_count, b.points,
-                q.category_id, q.created_by
+                b.clo_id, b.bloom_level,
+                c.code AS clo_code,
+                q.category_id, q.created_by, q.course_id
          FROM quiz_blueprint_rules b
          JOIN quizzes q ON q.id = b.quiz_id
+         LEFT JOIN course_clos c ON c.id = b.clo_id
          WHERE b.quiz_id = ?
          ORDER BY b.sort_order ASC, b.id ASC`,
         [quizId]
@@ -124,6 +130,7 @@ async function loadSourceQuestionRows(connection, quizId) {
         const [sourceRows] = await connection.query(
             `SELECT q.id AS originalQuestionId, q.content AS questionText,
                     q.question_type AS questionType, q.difficulty, q.explanation,
+                    q.bloom_level AS bloomLevel,
                     qq.score AS points, qq.order_number AS sourceOrder
              FROM quiz_questions qq
              JOIN questions q ON q.id = qq.question_id
@@ -139,38 +146,57 @@ async function loadSourceQuestionRows(connection, quizId) {
     const selectedIds = [];
     for (const rule of blueprintRules) {
         const exclusions = selectedIds.length ? 'AND q.id NOT IN (?)' : '';
+        const cloJoin = rule.clo_id ? 'JOIN question_clos qc ON qc.question_id = q.id AND qc.clo_id = ?' : '';
+        const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
+        const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
+        const difficultyCondition = rule.difficulty && rule.difficulty !== 'all' ? 'AND q.difficulty = ?' : '';
+        const scopeCondition = rule.course_id
+            ? 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))'
+            : 'AND q.category_id = ?';
+
         const parameters = [
+            Number(rule.points || 1),
+            ...(rule.clo_id ? [rule.clo_id] : []),
             rule.created_by,
-            rule.category_id,
-            rule.difficulty,
-            rule.topic,
-            rule.topic,
+            ...(rule.course_id ? [rule.course_id, rule.category_id] : [rule.category_id]),
+            ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
+            ...(rule.topic ? [rule.topic] : []),
+            ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),
             ...(selectedIds.length ? [selectedIds] : []),
             Number(rule.question_count),
         ];
+
         const [rows] = await connection.query(
             `SELECT q.id AS originalQuestionId, q.content AS questionText,
                     q.question_type AS questionType, q.difficulty, q.explanation,
+                    q.bloom_level AS bloomLevel,
                     ? AS points
              FROM questions q
+             ${cloJoin}
              WHERE q.created_by = ?
-               AND q.category_id = ?
-               AND q.difficulty = ?
+               ${scopeCondition}
+               ${difficultyCondition}
                AND q.status = 'active'
-               AND (? IS NULL OR q.topic = ?)
+               ${topicCondition}
+               ${bloomCondition}
                ${exclusions}
              ORDER BY RANDOM()
              LIMIT ?`,
-            [Number(rule.points || 1), ...parameters]
+            parameters
         );
+
         if (rows.length !== Number(rule.question_count)) {
+            const diffText = rule.difficulty && rule.difficulty !== 'all' ? ` mức độ "${rule.difficulty}"` : '';
+            const bloomText = rule.bloom_level && rule.bloom_level !== 'all' ? ` thang Bloom "${rule.bloom_level}"` : '';
+            const cloText = rule.clo_code ? ` thuộc CLO "${rule.clo_code}"` : rule.clo_id ? ` thuộc CLO #${rule.clo_id}` : '';
             const error = new Error(
-                `Ma trận đề không đủ câu ${rule.difficulty}${rule.topic ? ` thuộc chủ đề "${rule.topic}"` : ''}.`
+                `Ma trận đề không đủ câu${cloText}${bloomText}${diffText}. Yêu cầu ${rule.question_count} câu nhưng ngân hàng hiện chỉ có ${rows.length} câu khả dụng.`
             );
             error.statusCode = 409;
             error.code = 'QUIZ_BLUEPRINT_INSUFFICIENT_QUESTIONS';
             throw error;
         }
+
         rows.forEach((row) => {
             selectedIds.push(Number(row.originalQuestionId));
             selectedRows.push({
@@ -193,25 +219,52 @@ async function createAttemptQuestionSnapshot(connection, attemptId, quizId, opti
 
     if (!orderedRows.length) return [];
 
+    const originalIds = orderedRows.map((r) => r.originalQuestionId);
+    const [cloRows] = originalIds.length ? await connection.query(
+        `SELECT qc.question_id, qc.clo_id, qc.weight, c.code, c.description, c.bloom_level
+         FROM question_clos qc
+         JOIN course_clos c ON c.id = qc.clo_id
+         WHERE qc.question_id IN (?)`,
+        [originalIds]
+    ) : [[]];
+
+    const closByQuestion = new Map();
+    for (const row of cloRows) {
+        const qId = Number(row.question_id);
+        if (!closByQuestion.has(qId)) closByQuestion.set(qId, []);
+        closByQuestion.get(qId).push({
+            cloId: Number(row.clo_id),
+            code: row.code,
+            description: row.description,
+            weight: Number(row.weight),
+            bloomLevel: row.bloom_level,
+        });
+    }
+
     await connection.query(
         `INSERT INTO attempt_question_snapshots
             (attempt_id, question_id, original_question_id, question_text,
              question_type, difficulty, explanation, points,
-             question_order, display_order)
+             question_order, display_order, bloom_level, clo_snapshot)
          VALUES ?
          ON CONFLICT DO NOTHING`,
-        [orderedRows.map((row) => [
-            attemptId,
-            row.originalQuestionId,
-            row.originalQuestionId,
-            row.questionText,
-            row.questionType || 'single_choice',
-            row.difficulty || 'medium',
-            row.explanation || null,
-            Number(row.points || 1),
-            row.questionOrder,
-            row.questionOrder,
-        ])]
+        [orderedRows.map((row) => {
+            const clos = closByQuestion.get(Number(row.originalQuestionId)) || [];
+            return [
+                attemptId,
+                row.originalQuestionId,
+                row.originalQuestionId,
+                row.questionText,
+                row.questionType || 'single_choice',
+                row.difficulty || 'medium',
+                row.explanation || null,
+                Number(row.points || 1),
+                row.questionOrder,
+                row.questionOrder,
+                row.bloomLevel || null,
+                clos.length ? JSON.stringify(clos) : null,
+            ];
+        })]
     );
 
     const persistedQuestions = await loadSnapshotQuestions(connection, attemptId);

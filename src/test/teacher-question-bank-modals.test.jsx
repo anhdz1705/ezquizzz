@@ -231,7 +231,7 @@ test('AI modal hiển thị nhãn trùng lặp, cảnh báo tương tự và t�
     expect(screen.getByText('Mới')).toBeInTheDocument();
 });
 
-test('AI modal giới hạn trần 10 câu/lần ngay cả khi gói đăng ký cho phép nhiều hơn (gói Organization 50 câu/lần)', async () => {
+test('AI modal tôn trọng giới hạn trần theo cấu hình gói đăng ký (gói Organization tối đa 50 câu/lần)', async () => {
     seedAuth('teacher');
     const user = userEvent.setup();
     renderWithProviders(
@@ -254,15 +254,15 @@ test('AI modal giới hạn trần 10 câu/lần ngay cả khi gói đăng ký c
         />
     );
 
-    // Chân trang và input số câu phải hiển thị tối đa 10 câu/lần thay vì 50
-    expect(screen.getByText(/tối đa 10 câu\/lần/)).toBeInTheDocument();
+    // Chân trang và input số câu phải hiển thị tối đa 50 câu/lần
+    expect(screen.getByText(/tối đa 50 câu\/lần/)).toBeInTheDocument();
     const countInput = screen.getByLabelText('Số câu *');
-    expect(countInput).toHaveAttribute('max', '10');
+    expect(countInput).toHaveAttribute('max', '50');
 
-    // Thử nhập 25 câu -> tự động chặn/clamp về 10
+    // Thử nhập 60 câu -> tự động chặn/clamp về 50
     await user.clear(countInput);
-    await user.type(countInput, '25');
-    expect(countInput).toHaveValue(10);
+    await user.type(countInput, '60');
+    expect(countInput).toHaveValue(50);
 });
 
 test('Giai đoạn 4: flow hoàn chỉnh upload file tài liệu → sinh AI → phân loại similarity → tự động bỏ chọn duplicate → lưu câu đã chọn vào ngân hàng', async () => {

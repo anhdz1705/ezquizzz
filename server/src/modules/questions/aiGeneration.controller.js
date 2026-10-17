@@ -1,4 +1,5 @@
 const Joi = require('joi');
+const db = require('../../infrastructure/database/pool');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
 const duplicateDetector = require('../../infrastructure/ai/duplicateDetector');
 const subscriptionService = require('../subscriptions/subscriptions.service');
@@ -14,6 +15,7 @@ const aiGenerateRequestSchema = Joi.object({
         'number.base': 'Vui lòng chọn danh mục.',
         'any.required': 'Vui lòng chọn danh mục.',
     }),
+    courseId: Joi.number().integer().positive().allow(null).optional(),
     topic: Joi.string().trim().max(255).allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed').default('medium'),
     distribution: Joi.object({
@@ -39,6 +41,7 @@ const aiGenerateRequestSchema = Joi.object({
 function normalizeAIQuestionPayload(body = {}) {
     return {
         categoryId: body.categoryId ?? body.category_id,
+        courseId: body.courseId ?? body.course_id ?? null,
         topic: body.topic || '',
         difficulty: body.difficulty || 'medium',
         distribution: body.distribution || null,
@@ -59,7 +62,7 @@ function sendAiCreditError(res, error) {
     });
 }
 
-exports.generateQuestionsWithAI = async (req, res, next) => {
+exports.generateQuestionsWithAI = async (req, res, _next) => {
     let reservation = null;
     let teacherId = null;
     try {
@@ -74,6 +77,18 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
 
+        let courseClos = [];
+        if (value.courseId) {
+            const [closRows] = await db.query(
+                `SELECT id, code, description, bloom_level
+                 FROM course_clos
+                 WHERE course_id = ? AND is_active = TRUE
+                 ORDER BY sort_order ASC, id ASC`,
+                [value.courseId]
+            );
+            courseClos = closRows;
+        }
+
         const creditAvailability = await subscriptionService.checkAiCreditAvailability(teacherId, value.questionCount);
         reservation = await creditReservations.reserveAiCredits(teacherId, value.questionCount, {
             referenceType: 'ai_question_generation',
@@ -84,6 +99,7 @@ exports.generateQuestionsWithAI = async (req, res, next) => {
         });
         const result = await aiQuestionService.generateQuestionsWithAI({
             ...value,
+            clos: courseClos,
             teacherId,
         });
         const generationLogId = await logAIQuestionGeneration({

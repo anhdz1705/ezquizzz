@@ -5,7 +5,7 @@ import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatNumber, formatVnd } from '@/features/teacher/shared/lib/format';
 import { getPlanTone } from '@/features/teacher/shared/lib/subscription';
-import { FALLBACK_SUBSCRIPTION_PLANS } from '../model/plans';
+import { FALLBACK_SUBSCRIPTION_PLANS, PLAN_FEATURE_DETAILS } from '../model/plans';
 import { BILLING_TABS, formatBillingDate } from '../lib/billingMeta';
 import { BillingStatusBadge, CreditTypeBadge } from './badges';
 
@@ -21,6 +21,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
     const [checkingOrderId, setCheckingOrderId] = useState('');
     const displayPlans = plans?.length ? plans : FALLBACK_SUBSCRIPTION_PLANS;
     const currentCode = overview?.currentPlan?.code || currentSubscription?.planCode || 'free';
+    const isHighestPlan = currentCode === 'organization';
 
     const loadBillingData = useCallback(async () => {
         setBillingLoading(true);
@@ -196,6 +197,11 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                                 <Zap size={14} />
                                                 Nâng cấp gói ngay
                                             </button>
+                                        ) : isHighestPlan ? (
+                                            <button type="button" className="billing-btn-primary" onClick={() => onUpgrade('organization')}>
+                                                <RefreshCw size={14} />
+                                                Gia hạn gói Organization
+                                            </button>
                                         ) : (
                                             <>
                                                 <button type="button" className="billing-btn-primary" onClick={() => setActiveBillingTab('plans')}>
@@ -216,10 +222,12 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                             <span>AI Credits còn lại</span>
                                             <div className="billing-credit-card__head-actions">
                                                 <strong>{formatNumber(remaining)} credits</strong>
-                                                <button type="button" className="billing-btn-outline billing-btn-sm" onClick={() => setActiveBillingTab('plans')}>
-                                                    <Sparkles size={13} />
-                                                    Mua thêm
-                                                </button>
+                                                {!isHighestPlan && (
+                                                    <button type="button" className="billing-btn-outline billing-btn-sm" onClick={() => setActiveBillingTab('plans')}>
+                                                        <Sparkles size={13} />
+                                                        Mua thêm
+                                                    </button>
+                                                )}
                                             </div>
                                             <small>{formatNumber(quota)} theo gói{bonusCredits > 0 ? ` · ${formatNumber(bonusCredits)} thưởng còn lại` : ''}</small>
                                         </div>
@@ -242,6 +250,7 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                 const isPopular = plan.popular || plan.code === 'teacher_pro';
                                 const upgrading = upgradingPlan === plan.code;
                                 const isFree = plan.code === 'free';
+                                const isLower = isHighestPlan && plan.code === 'teacher_pro';
                                 return (
                                     <article
                                         key={plan.code}
@@ -263,20 +272,26 @@ export default function BillingPanel({ plans, currentSubscription, loading, upgr
                                         </div>
 
                                         <ul>
-                                            <li><Check size={16} /> {formatNumber(plan.aiCreditsPerMonth)} AI Credits/tháng</li>
-                                            <li><Check size={16} /> Tối đa {formatNumber(plan.maxAiQuestionsPerRequest)} câu/lần sinh</li>
-                                            <li><Check size={16} /> AI Credits được cộng vào tài khoản giảng viên</li>
+                                            {(plan.features || PLAN_FEATURE_DETAILS[plan.code] || [
+                                                `${formatNumber(plan.aiCreditsPerMonth)} AI Credits / tháng`,
+                                                `Tối đa ${formatNumber(plan.maxAiQuestionsPerRequest)} câu / lần sinh`,
+                                                'AI Credits được cộng vào tài khoản giảng viên',
+                                            ]).map((feat, idx) => (
+                                                <li key={idx}>
+                                                    <Check size={16} /> {feat}
+                                                </li>
+                                            ))}
                                         </ul>
 
                                         <button
                                             type="button"
                                             className={`billing-plan-btn billing-plan-btn--${getPlanTone(plan.code)}${isCurrent ? ' billing-plan-btn--active' : ''}`}
-                                            disabled={isCurrent || isFree || Boolean(upgradingPlan)}
+                                            disabled={isCurrent || isFree || isLower || Boolean(upgradingPlan)}
                                             onClick={() => onUpgrade(plan.code)}
                                         >
                                             {upgrading ? <Loader2 size={16} className="teacher-spin" /> : isCurrent ? <Check size={16} /> : isFree ? <Zap size={16} /> : plan.code === 'organization' ? <Building2 size={16} /> : <CreditCard size={16} />}
-                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói cơ bản' : upgrading ? 'Đang tạo thanh toán...' : 'Nâng cấp ngay'}
-                                            {!isCurrent && !isFree && !upgrading && <ArrowRight size={15} className="billing-btn-arrow" />}
+                                            {isCurrent ? 'Gói hiện tại' : isFree ? 'Gói cơ bản' : isLower ? 'Gói thấp hơn' : upgrading ? 'Đang tạo thanh toán...' : 'Nâng cấp ngay'}
+                                            {!isCurrent && !isFree && !isLower && !upgrading && <ArrowRight size={15} className="billing-btn-arrow" />}
                                         </button>
                                     </article>
                                 );

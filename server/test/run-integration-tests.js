@@ -35,6 +35,7 @@ const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'integration', 'opsObservability.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'opsMaintenance.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'opsCoverage.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'outcomes.test.js'),
     // Chạy CUỐI: file này cố ý làm cạn hạn mức joinLookup, nên phải đứng sau
     // mọi test khác để không ảnh hưởng chúng.
     path.join(SERVER_ROOT, 'test', 'integration', 'rateLimit.test.js'),

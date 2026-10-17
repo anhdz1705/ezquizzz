@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { Check, CheckCircle, Copy, Download, Link2, Loader2, Power, RefreshCw, Share2, X } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 export default function ShareQuizModal({ quiz, onClose, onChanged }) {
     const [data, setData] = useState(null);
@@ -12,6 +13,7 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
     const [copied, setCopied] = useState('');
     const [expiresAt, setExpiresAt] = useState('');
     const [maxUses, setMaxUses] = useState(0);
+    const [confirmAction, setConfirmAction] = useState(null);
     const copyTimerRef = useRef(null);
 
     const loadJoinCode = useCallback(() => {
@@ -67,8 +69,7 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
         link.click();
     };
 
-    const enableCode = async ({ rotate = false } = {}) => {
-        if (rotate && !window.confirm('Xoay mã tham gia? Mã và link cũ sẽ ngừng hoạt động ngay.')) return;
+    const executeEnableCode = async (rotate) => {
         setSaving(true);
         try {
             const normalizedExpiry = expiresAt ? new Date(expiresAt).toISOString() : null;
@@ -87,19 +88,44 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
         }
     };
 
-    const disableCode = async () => {
-        if (!window.confirm('Tắt mã tham gia? Học viên mới sẽ không thể join bằng mã/link này.')) return;
-        setSaving(true);
-        try {
-            const res = await api.disableQuizJoinCode(quiz.id);
-            setData(res.data);
-            onChanged?.();
-            toast.success(res.message || 'Đã tắt mã tham gia.');
-        } catch (error) {
-            toast.error(error.message);
-        } finally {
-            setSaving(false);
+    const enableCode = async ({ rotate = false } = {}) => {
+        if (rotate) {
+            setConfirmAction({
+                title: 'Xoay mã tham gia bài thi',
+                message: 'Bạn có chắc chắn muốn tạo mã tham gia mới? Mã và liên kết cũ sẽ ngừng hoạt động ngay lập tức đối với người mới.',
+                confirmText: 'Xoay mã mới',
+                confirmVariant: 'warning',
+                onConfirm: async () => {
+                    setConfirmAction(null);
+                    await executeEnableCode(true);
+                },
+            });
+            return;
         }
+        await executeEnableCode(false);
+    };
+
+    const disableCode = () => {
+        setConfirmAction({
+            title: 'Tắt mã tham gia bài thi',
+            message: 'Học viên sẽ không thể sử dụng mã hoặc liên kết này để vào thi nữa. Bạn có thể bật lại mã bất kỳ lúc nào.',
+            confirmText: 'Tắt mã tham gia',
+            confirmVariant: 'danger',
+            onConfirm: async () => {
+                setConfirmAction(null);
+                setSaving(true);
+                try {
+                    const res = await api.disableQuizJoinCode(quiz.id);
+                    setData(res.data);
+                    onChanged?.();
+                    toast.success(res.message || 'Đã tắt mã tham gia.');
+                } catch (error) {
+                    toast.error(error.message);
+                } finally {
+                    setSaving(false);
+                }
+            },
+        });
     };
 
     const hasCode = !!data?.joinCode;
@@ -268,6 +294,17 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
                     )}
                 </div>
             </div>
+
+            <ConfirmModal
+                isOpen={!!confirmAction}
+                title={confirmAction?.title}
+                message={confirmAction?.message}
+                confirmText={confirmAction?.confirmText}
+                confirmVariant={confirmAction?.confirmVariant}
+                loading={confirmAction?.loading}
+                onConfirm={confirmAction?.onConfirm}
+                onClose={() => setConfirmAction(null)}
+            />
         </div>
     );
 }

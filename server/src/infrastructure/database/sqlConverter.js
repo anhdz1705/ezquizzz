@@ -14,6 +14,8 @@ const NO_ID_TABLES = new Set([
     'attempt_config_snapshots',
     'admin_two_factor',
     'schema_migrations',
+    'component_clo_allocations',
+    'question_clos',
 ]);
 
 function convertSqlPlaceholders(sql, params = []) {

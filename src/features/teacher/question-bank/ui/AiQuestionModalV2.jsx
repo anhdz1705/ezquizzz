@@ -27,7 +27,7 @@ import * as api from '@/features/teacher/api';
 import MathRenderer from '@/shared/ui/MathRenderer';
 import SvgRenderer from '@/shared/ui/SvgRenderer';
 import { hasMath, hasRichContent } from '@/shared/lib/mathParser';
-import { getCategoryLabel } from '@/features/teacher/shared/lib/labels';
+import { getCategoryLabel, BLOOM_LEVELS, getBloomInfo } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 import { getPlanTone, mergeSubscription } from '@/features/teacher/shared/lib/subscription';
 import {
@@ -61,10 +61,12 @@ export default function AiQuestionModalV2({
             return {
                 ...initialSaved.form,
                 category_id: initialSaved.form.category_id || categories[0]?.id || '',
+                course_id: initialSaved.form.course_id || '',
             };
         }
         return {
             category_id: categories[0]?.id || '',
+            course_id: '',
             topic: '',
             difficulty: 'medium',
             questionType: 'auto',
@@ -74,6 +76,16 @@ export default function AiQuestionModalV2({
             sourceText: '',
         };
     });
+
+    const [courses, setCourses] = useState([]);
+
+    useEffect(() => {
+        let mounted = true;
+        api.getCourses({ status: 'active' })
+            .then((res) => { if (mounted) setCourses(res?.courses || res?.data || (Array.isArray(res) ? res : [])); })
+            .catch((err) => console.error('Lỗi tải học phần trong AI modal:', err));
+        return () => { mounted = false; };
+    }, []);
 
     const [drafts, setDrafts] = useState(() => initialSaved?.drafts || []);
     const [providerInfo, setProviderInfo] = useState(() => initialSaved?.providerInfo || null);
@@ -191,7 +203,10 @@ export default function AiQuestionModalV2({
             return `Chỉ cho phép sinh tối đa ${allowedMaxPerRequest} câu mỗi lần.`;
         }
         if (requestedCount > remainingCredits) {
-            return 'Bạn không đủ AI Credits để sinh số câu hỏi này. Vui lòng nâng cấp gói.';
+            const isHighest = (subscription?.planCode || subscription?.code) === 'organization';
+            return isHighest
+                ? 'Bạn không đủ AI Credits trong chu kỳ này. Vui lòng chờ kỳ làm mới tiếp theo.'
+                : 'Bạn không đủ AI Credits để sinh số câu hỏi này. Vui lòng nâng cấp gói.';
         }
         return '';
     }, [allowedMaxPerRequest, remainingCredits, requestedCount, subscription, subscriptionError, subscriptionLoading]);
@@ -468,6 +483,7 @@ export default function AiQuestionModalV2({
         try {
             const result = await api.generateQuestionsWithAI({
                 categoryId: Number(form.category_id),
+                courseId: form.course_id ? Number(form.course_id) : undefined,
                 topic: form.topic.trim(),
                 difficulty: form.difficulty,
                 distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
@@ -536,6 +552,7 @@ export default function AiQuestionModalV2({
         try {
             const result = await api.bulkCreateQuestions({
                 categoryId: Number(form.category_id),
+                courseId: form.course_id ? Number(form.course_id) : undefined,
                 topic: form.topic.trim(),
                 questions: selectedDrafts.map((draft) => {
                     let questionText = draft.questionText.trim();
@@ -556,6 +573,9 @@ export default function AiQuestionModalV2({
                         visualHint: draft.visualHint || null,
                         svgDiagram: draft.svgDiagram || null,
                         imageUrl: draft.imageUrl || null,
+                        courseId: draft.courseId || (form.course_id ? Number(form.course_id) : undefined),
+                        cloId: draft.cloId || undefined,
+                        bloomLevel: draft.bloomLevel || undefined,
                         options: draft.options.map((option) => ({
                             optionText: option.optionText.trim(),
                             isCorrect: !!option.isCorrect,
@@ -620,48 +640,62 @@ export default function AiQuestionModalV2({
                         )}
 
                         <div className="aiq-form-grid aiq-form-grid--v3">
-                            <div className="qform-field">
-                                <label htmlFor="aiq-category">Danh mục câu hỏi *</label>
-                                <select id="aiq-category" value={form.category_id} onChange={(event) => update('category_id', event.target.value)}>
-                                    {categories.map((category) => (
-                                        <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
-                                    ))}
-                                </select>
+                            <div className="aiq-form-row aiq-form-row--top">
+                                <div className="qform-field">
+                                    <label htmlFor="aiq-course">Học phần (Tùy chọn)</label>
+                                    <select id="aiq-course" value={form.course_id} onChange={(event) => update('course_id', event.target.value)}>
+                                        <option value="">-- Không gán học phần --</option>
+                                        {courses.map((course) => (
+                                            <option key={course.id} value={course.id}>[{course.code}] {course.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="aiq-category">Danh mục câu hỏi *</label>
+                                    <select id="aiq-category" value={form.category_id} onChange={(event) => update('category_id', event.target.value)}>
+                                        {categories.map((category) => (
+                                            <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="aiq-topic">Chủ đề / tiêu đề bài học</label>
+                                    <input id="aiq-topic" value={form.topic} onChange={(event) => update('topic', event.target.value)} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." />
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="aiq-question-type">Loại câu hỏi *</label>
+                                    <select id="aiq-question-type" value={form.questionType || 'auto'} onChange={(event) => update('questionType', event.target.value)}>
+                                        <option value="auto">Tự động (Đa dạng)</option>
+                                        <option value="single_choice">Một đáp án</option>
+                                        <option value="multiple_choice">Nhiều đáp án</option>
+                                        <option value="true_false">Đúng / Sai</option>
+                                        <option value="fill_blank">Điền từ khuyết</option>
+                                    </select>
+                                </div>
                             </div>
-                            <div className="qform-field">
-                                <label htmlFor="aiq-question-type">Loại câu hỏi *</label>
-                                <select id="aiq-question-type" value={form.questionType || 'auto'} onChange={(event) => update('questionType', event.target.value)}>
-                                    <option value="auto">Tự động (Đa dạng)</option>
-                                    <option value="single_choice">Một đáp án</option>
-                                    <option value="multiple_choice">Nhiều đáp án</option>
-                                    <option value="true_false">Đúng / Sai</option>
-                                    <option value="fill_blank">Điền từ khuyết</option>
-                                </select>
-                            </div>
-                            <div className="qform-field">
-                                <label htmlFor="aiq-language">Ngôn ngữ</label>
-                                <select id="aiq-language" value={form.language || 'auto'} onChange={(event) => update('language', event.target.value)}>
-                                    <option value="auto">Tự động nhận diện</option>
-                                    <option value="vi">Tiếng Việt</option>
-                                    <option value="en">Tiếng Anh (English)</option>
-                                </select>
-                            </div>
-                            <div className="qform-field">
-                                <label htmlFor="aiq-count">Số câu *</label>
-                                <input id="aiq-count" type="number" min="1" max={allowedMaxPerRequest} value={form.count} onChange={(event) => update('count', event.target.value)} />
-                            </div>
-                            <div className="qform-field">
-                                <label htmlFor="aiq-difficulty">Độ khó *</label>
-                                <select id="aiq-difficulty" value={form.difficulty} onChange={(event) => update('difficulty', event.target.value)}>
-                                    <option value="easy">Dễ (100% câu dễ)</option>
-                                    <option value="medium">Trung bình (100% câu vừa)</option>
-                                    <option value="hard">Khó (100% câu nâng cao)</option>
-                                    <option value="mixed">Phân bổ ma trận (Dễ / Vừa / Khó)</option>
-                                </select>
-                            </div>
-                            <div className="qform-field">
-                                <label htmlFor="aiq-topic">Chủ đề / tiêu đề bài học</label>
-                                <input id="aiq-topic" value={form.topic} onChange={(event) => update('topic', event.target.value)} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." />
+
+                            <div className="aiq-form-row aiq-form-row--bottom">
+                                <div className="qform-field">
+                                    <label htmlFor="aiq-difficulty">Độ khó *</label>
+                                    <select id="aiq-difficulty" value={form.difficulty} onChange={(event) => update('difficulty', event.target.value)}>
+                                        <option value="easy">Dễ (100% câu dễ)</option>
+                                        <option value="medium">Trung bình (100% câu vừa)</option>
+                                        <option value="hard">Khó (100% câu nâng cao)</option>
+                                        <option value="mixed">Phân bổ ma trận (Dễ / Vừa / Khó)</option>
+                                    </select>
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="aiq-language">Ngôn ngữ</label>
+                                    <select id="aiq-language" value={form.language || 'auto'} onChange={(event) => update('language', event.target.value)}>
+                                        <option value="auto">Tự động nhận diện</option>
+                                        <option value="vi">Tiếng Việt</option>
+                                        <option value="en">Tiếng Anh (English)</option>
+                                    </select>
+                                </div>
+                                <div className="qform-field">
+                                    <label htmlFor="aiq-count">Số câu *</label>
+                                    <input id="aiq-count" type="number" min="1" max={allowedMaxPerRequest} value={form.count} onChange={(event) => update('count', event.target.value)} />
+                                </div>
                             </div>
                         </div>
 
@@ -925,8 +959,38 @@ export default function AiQuestionModalV2({
                                                     <Sparkles size={11} strokeWidth={2.5} /> Mới
                                                 </span>
                                             )}
+                                            {draft.cloCode && (
+                                                <span className="aiq-summary-pill" style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', fontWeight: 650 }}>
+                                                    {draft.cloCode}
+                                                </span>
+                                            )}
+                                            {draft.bloomLevel && (
+                                                <span
+                                                    className="aiq-summary-pill"
+                                                    style={{
+                                                        background: '#f8fafc',
+                                                        color: getBloomInfo(draft.bloomLevel)?.color || '#475569',
+                                                        border: `1px solid ${getBloomInfo(draft.bloomLevel)?.color || '#cbd5e1'}40`,
+                                                        fontWeight: 650,
+                                                    }}
+                                                >
+                                                    {getBloomInfo(draft.bloomLevel)?.shortLabel || draft.bloomLevel}
+                                                </span>
+                                            )}
                                         </div>
-                                        <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            <select
+                                                aria-label={`Mức Bloom câu ${index + 1}`}
+                                                value={draft.bloomLevel || ''}
+                                                onChange={(event) => updateDraft(draft.tempId, { bloomLevel: event.target.value })}
+                                                title="Thang đo Bloom"
+                                                style={{ fontSize: '12px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                            >
+                                                <option value="">Bloom</option>
+                                                {BLOOM_LEVELS.map((b) => (
+                                                    <option key={b.value} value={b.value}>{b.shortLabel || b.label}</option>
+                                                ))}
+                                            </select>
                                             <select aria-label={`Độ khó câu ${index + 1}`} value={draft.difficulty} onChange={(event) => updateDraft(draft.tempId, { difficulty: event.target.value })}>
                                                 <option value="easy">Dễ</option>
                                                 <option value="medium">Trung bình</option>

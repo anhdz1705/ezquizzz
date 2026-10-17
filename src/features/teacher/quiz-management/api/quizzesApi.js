@@ -34,3 +34,12 @@ export const submitCommunityContribution = (id, submissionNote = '') => req(`${A
     body: JSON.stringify({ submissionNote }),
 });
 export const withdrawCommunityContribution = (id) => req(`${API}/quizzes/${id}/withdraw-contribution`, { method: 'PUT' });
+export const getQuizCloMatrix = (id) => req(`${API}/quizzes/${id}/clo-matrix`);
+export const checkBlueprintAvailability = (data) => req(`${API}/quizzes/blueprint/availability`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+});
+export const generateBlueprintSamplePreview = (data) => req(`${API}/quizzes/blueprint/sample-preview`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+});

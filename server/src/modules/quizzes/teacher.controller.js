@@ -159,6 +159,30 @@ exports.updateQuiz = async (req, res, next) => {
 
         res.json({ success: true, message: 'Cập nhật bài thi thành công.' });
     } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+                details: error.details,
+            });
+        }
+        next(error);
+    }
+};
+
+exports.getQuizCloMatrix = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const data = await quizzesService.getQuizCloMatrix(teacherId, quizId);
+        res.json({ success: true, data });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         next(error);
     }
 };
@@ -226,3 +250,56 @@ exports.updateQuizQuestions = async (req, res, next) => {
         next(error);
     }
 };
+
+exports.checkBlueprintAvailability = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const courseId = req.body.courseId || req.body.course_id || null;
+        const categoryId = req.body.categoryId || req.body.category_id || null;
+        const rawRules = req.body.blueprintRules || req.body.rules || [];
+        const normalizedRules = rawRules.map((r) => ({
+            ...r,
+            questionCount: Number(r.questionCount || r.count || 1),
+            count: Number(r.count || r.questionCount || 1),
+            clo_id: r.clo_id ? Number(r.clo_id) : (r.cloId ? Number(r.cloId) : null),
+            bloom_level: r.bloom_level || r.bloomLevel || null,
+            difficulty: r.difficulty || 'all',
+            points: Number(r.points || r.target_score || 1),
+        }));
+        const results = await quizzesService.checkBlueprintAvailability(teacherId, {
+            courseId,
+            categoryId,
+            rules: normalizedRules,
+        });
+        res.json({ success: true, data: results });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.generateSamplePreview = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const courseId = req.body.courseId || req.body.course_id || null;
+        const categoryId = req.body.categoryId || req.body.category_id || null;
+        const rawRules = req.body.blueprintRules || req.body.rules || [];
+        const normalizedRules = rawRules.map((r) => ({
+            ...r,
+            questionCount: Number(r.questionCount || r.count || 1),
+            count: Number(r.count || r.questionCount || 1),
+            clo_id: r.clo_id ? Number(r.clo_id) : (r.cloId ? Number(r.cloId) : null),
+            bloom_level: r.bloom_level || r.bloomLevel || null,
+            difficulty: r.difficulty || 'all',
+            points: Number(r.points || r.target_score || 1),
+        }));
+        const questions = await quizzesService.generateBlueprintSamplePreview(teacherId, {
+            courseId,
+            categoryId,
+            rules: normalizedRules,
+        });
+        res.json({ success: true, data: { questions } });
+    } catch (error) {
+        next(error);
+    }
+};
+

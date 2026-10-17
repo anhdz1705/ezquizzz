@@ -56,7 +56,8 @@ export function mockApi(routes = []) {
             return jsonResponse(200, { success: true });
         }
 
-        for (const route of routes) {
+        const mergedRoutes = [...routes, ...DEFAULT_API_ROUTES];
+        for (const route of mergedRoutes) {
             const matchesUrl = typeof route.url === 'string' ? url.includes(route.url) : route.url.test(url);
             const matchesMethod = !route.method || route.method.toUpperCase() === method;
             if (matchesUrl && matchesMethod) {
@@ -77,6 +78,7 @@ export const DEFAULT_API_ROUTES = [
     { url: '/api/notifications', body: { data: [], unreadCount: 0 } },
     { url: '/api/teacher/subscription/me', body: { success: true, subscription: null } },
     { url: '/api/teacher/subscription/plans', body: { success: true, plans: [], data: [] } },
+    { url: '/api/teacher/courses', body: { success: true, courses: [] } },
     { url: '/api/student-dashboard/my-quizzes', body: { data: [], stats: {} } },
     { url: '/api/student-dashboard/practice-quizzes', body: { data: [], categories: [], pagination: null } },
 ];

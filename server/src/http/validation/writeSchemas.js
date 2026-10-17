@@ -36,6 +36,18 @@ const generatedQuestion = Joi.object({
     svgDiagram: Joi.string().trim().max(50000).allow('', null).optional(),
     imageUrl: Joi.string().trim().max(500000).allow('', null).optional(),
     options: Joi.array().items(generatedOption).min(1).max(10).required(),
+    course_id: id.allow(null).optional(),
+    courseId: id.allow(null).optional(),
+    bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+    bloomLevel: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+    clo_id: id.allow(null).optional(),
+    cloId: id.allow(null).optional(),
+    clo_code: Joi.string().trim().max(50).allow('', null).optional(),
+    cloCode: Joi.string().trim().max(50).allow('', null).optional(),
+    clos: Joi.array().items(Joi.object({
+        clo_id: id.required(),
+        weight: Joi.number().min(0.01).max(100).required(),
+    }).unknown(false)).optional(),
 }).unknown(false);
 
 const question = Joi.object({
@@ -51,6 +63,13 @@ const question = Joi.object({
     ).default('single_choice'),
     explanation: Joi.string().trim().max(10000).allow('', null),
     options: Joi.array().items(option).min(1).max(10).required(),
+    course_id: id.allow(null).optional(),
+    bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+    clo_id: id.allow(null).optional(),
+    clos: Joi.array().items(Joi.object({
+        clo_id: id.required(),
+        weight: Joi.number().min(0.01).max(100).required(),
+    }).unknown(false)).optional(),
 }).unknown(false);
 
 const quizSettings = Joi.object({
@@ -78,6 +97,8 @@ const quizFields = {
     passing_score: Joi.number().min(0).max(100),
     status: Joi.string().valid('draft', 'published', 'archived'),
     settings: quizSettings,
+    course_id: id.allow(null),
+    assessment_component_id: id.allow(null),
 };
 
 const categoryFields = {
@@ -90,6 +111,19 @@ const categoryFields = {
     sort_order: Joi.number().integer().min(0).max(100000),
     is_active: Joi.boolean(),
 };
+
+const blueprintRuleItem = Joi.object({
+    topic: shortText.allow('', null).optional(),
+    difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('all'),
+    count: Joi.number().integer().min(1).optional(),
+    questionCount: Joi.number().integer().min(1).optional(),
+    points: Joi.number().positive().max(1000).default(1).optional(),
+    target_score: Joi.number().min(0).optional(),
+    clo_id: id.allow('', null).optional(),
+    cloId: id.allow('', null).optional(),
+    bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null).optional(),
+    bloomLevel: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null).optional(),
+}).or('count', 'questionCount').unknown(true);
 
 const schemas = Object.freeze({
     empty,
@@ -148,6 +182,8 @@ const schemas = Object.freeze({
     aiGenerate: Joi.object({
         categoryId: id.optional(),
         category_id: id.optional(),
+        courseId: id.allow(null).optional(),
+        course_id: id.allow(null).optional(),
         topic: shortText.allow('', null),
         difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed'),
         distribution: Joi.object({
@@ -170,9 +206,22 @@ const schemas = Object.freeze({
         planCode: Joi.string().trim().min(1).max(50).required(),
     }).unknown(false),
     question,
+    bulkAssignClo: Joi.object({
+        question_ids: Joi.array().items(id).min(1).required(),
+        course_id: id.required(),
+        clo_id: id.allow(null).optional(),
+        bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+        weight: Joi.number().min(0.01).max(100).default(100),
+        clos: Joi.array().items(Joi.object({
+            clo_id: id.required(),
+            weight: Joi.number().min(0.01).max(100).required(),
+        }).unknown(false)).optional(),
+    }).unknown(false),
     bulkQuestions: Joi.object({
         categoryId: id.optional(),
         category_id: id.optional(),
+        courseId: id.allow(null).optional(),
+        course_id: id.allow(null).optional(),
         topic: shortText.allow('', null),
         questions: Joi.array().items(generatedQuestion).min(1).max(50).required(),
     }).or('categoryId', 'category_id').unknown(false),
@@ -193,9 +242,11 @@ const schemas = Object.freeze({
         }).unknown(false)).unique('id').max(500),
         blueprintRules: Joi.array().items(Joi.object({
             topic: shortText.allow('', null),
-            difficulty: Joi.string().valid('easy', 'medium', 'hard').required(),
+            difficulty: Joi.string().valid('easy', 'medium', 'hard', 'all').default('medium'),
             questionCount: Joi.number().integer().min(1).max(500).required(),
             points: Joi.number().positive().max(1000).default(1),
+            clo_id: id.allow(null),
+            bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null),
         }).unknown(false)).max(30).default([]),
     }).or('questionIds', 'questions', 'blueprintRules').unknown(false),
     contribution: Joi.object({
@@ -307,6 +358,96 @@ const schemas = Object.freeze({
         message: Joi.string().trim().max(10000).allow(''),
     }).unknown(false),
     paymentCallback: Joi.object().unknown(true),
+    createCourse: Joi.object({
+        code: Joi.string().trim().max(50).required(),
+        name: Joi.string().trim().max(255).required(),
+        name_en: Joi.string().trim().max(255).allow('', null).optional(),
+        credits: Joi.number().integer().min(1).max(20).default(3),
+        academic_term: Joi.string().trim().max(50).allow('', null).optional(),
+        description: Joi.string().trim().max(5000).allow('', null).optional(),
+        student_threshold: Joi.number().min(0).max(100).default(50),
+        class_target: Joi.number().min(0).max(100).default(70),
+        aggregation_method: Joi.string().valid('effective_weight', 'equal_components').default('effective_weight'),
+        attempt_policy: Joi.string().valid('latest', 'best').default('latest'),
+        show_clo_to_students: Joi.boolean().default(false),
+        status: Joi.string().valid('active', 'archived').default('active'),
+    }).unknown(false),
+    updateCourse: Joi.object({
+        code: Joi.string().trim().max(50).optional(),
+        name: Joi.string().trim().max(255).optional(),
+        name_en: Joi.string().trim().max(255).allow('', null).optional(),
+        credits: Joi.number().integer().min(1).max(20).optional(),
+        academic_term: Joi.string().trim().max(50).allow('', null).optional(),
+        description: Joi.string().trim().max(5000).allow('', null).optional(),
+        student_threshold: Joi.number().min(0).max(100).optional(),
+        class_target: Joi.number().min(0).max(100).optional(),
+        aggregation_method: Joi.string().valid('effective_weight', 'equal_components').optional(),
+        attempt_policy: Joi.string().valid('latest', 'best').optional(),
+        show_clo_to_students: Joi.boolean().optional(),
+        status: Joi.string().valid('active', 'archived').optional(),
+    }).min(1).unknown(false),
+    createClo: Joi.object({
+        code: Joi.string().trim().max(50).required(),
+        description: Joi.string().trim().max(5000).required(),
+        domain: Joi.string().valid('cognitive', 'skill', 'attitude').default('cognitive'),
+        bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+        level_text: Joi.string().trim().max(100).allow('', null).optional(),
+        is_core: Joi.boolean().default(false),
+        threshold: Joi.number().min(0).max(100).allow(null).optional(),
+        target: Joi.number().min(0).max(100).allow(null).optional(),
+        sort_order: Joi.number().integer().min(0).optional(),
+        is_active: Joi.boolean().optional(),
+    }).unknown(false),
+    updateClo: Joi.object({
+        code: Joi.string().trim().max(50).optional(),
+        description: Joi.string().trim().max(5000).optional(),
+        domain: Joi.string().valid('cognitive', 'skill', 'attitude').optional(),
+        bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+        level_text: Joi.string().trim().max(100).allow('', null).optional(),
+        is_core: Joi.boolean().optional(),
+        threshold: Joi.number().min(0).max(100).allow(null).optional(),
+        target: Joi.number().min(0).max(100).allow(null).optional(),
+        sort_order: Joi.number().integer().min(0).optional(),
+        is_active: Joi.boolean().optional(),
+    }).min(1).unknown(false),
+    reorderClos: Joi.object({
+        orderedIds: Joi.array().items(id).min(1).required(),
+    }).unknown(false),
+    createAssessmentComponent: Joi.object({
+        name: Joi.string().trim().max(255).required(),
+        group_type: Joi.string().valid('regular', 'midterm', 'final').default('regular'),
+        weight: Joi.number().min(0.01).max(100).required(),
+        allocations: Joi.array().items(Joi.object({
+            clo_id: id.required(),
+            percent: Joi.number().min(0.01).max(100).required(),
+        }).unknown(false)).optional(),
+    }).unknown(false),
+    updateAssessmentComponent: Joi.object({
+        name: Joi.string().trim().max(255).optional(),
+        group_type: Joi.string().valid('regular', 'midterm', 'final').optional(),
+        weight: Joi.number().min(0.01).max(100).optional(),
+        allocations: Joi.array().items(Joi.object({
+            clo_id: id.required(),
+            percent: Joi.number().min(0.01).max(100).required(),
+        }).unknown(false)).optional(),
+    }).min(1).unknown(false),
+    blueprintAvailability: Joi.object({
+        course_id: id.allow('', null).optional(),
+        courseId: id.allow('', null).optional(),
+        category_id: id.allow('', null).optional(),
+        categoryId: id.allow('', null).optional(),
+        rules: Joi.array().items(blueprintRuleItem).min(1).optional(),
+        blueprintRules: Joi.array().items(blueprintRuleItem).min(1).optional(),
+    }).or('rules', 'blueprintRules').unknown(true),
+    blueprintSamplePreview: Joi.object({
+        course_id: id.allow('', null).optional(),
+        courseId: id.allow('', null).optional(),
+        category_id: id.allow('', null).optional(),
+        categoryId: id.allow('', null).optional(),
+        rules: Joi.array().items(blueprintRuleItem).min(1).optional(),
+        blueprintRules: Joi.array().items(blueprintRuleItem).min(1).optional(),
+        total_questions: Joi.number().integer().min(1).optional(),
+    }).or('rules', 'blueprintRules').unknown(true),
 });
 
 module.exports = {

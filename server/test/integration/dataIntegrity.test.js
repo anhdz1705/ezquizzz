@@ -67,6 +67,17 @@ test('quiz attempts prevent hard delete and preserve the archive path', async ()
     assert.equal(quiz.status, 'archived');
 });
 
+test('teacher can fetch full quiz detail including outcome metadata', async () => {
+    const detail = await call(
+        `/api/teacher/quizzes/${fixture.quizId}`,
+        fixture.teacherToken
+    );
+    assert.equal(detail.response.status, 200);
+    assert.equal(detail.body.success, true);
+    assert.equal(detail.body.data.id, fixture.quizId);
+    assert.ok(Array.isArray(detail.body.data.questions));
+});
+
 test('new attempt snapshots omit inactive questions', async () => {
     await pool.query(
         "UPDATE questions SET status = 'inactive' WHERE id = ?",

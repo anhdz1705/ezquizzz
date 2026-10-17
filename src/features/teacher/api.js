@@ -7,6 +7,7 @@ export {
     getQuestion,
     createQuestion,
     bulkCreateQuestions,
+    bulkAssignClo,
     importQuestionsCsv,
     updateQuestion,
     deleteQuestion,
@@ -25,6 +26,9 @@ export {
     releaseQuizResults,
     submitCommunityContribution,
     withdrawCommunityContribution,
+    getQuizCloMatrix,
+    checkBlueprintAvailability,
+    generateBlueprintSamplePreview,
 } from './quiz-management/api/quizzesApi';
 export { getTeacherDashboard } from './overview/api/overviewApi';
 export {
@@ -52,3 +56,24 @@ export {
     updateTeacherProfile,
     uploadTeacherAvatar,
 } from './profile/api/profileApi';
+export {
+    getCourses,
+    getCourse,
+    createCourse,
+    updateCourse,
+    deleteCourse,
+    getCourseClos,
+    createClo,
+    updateClo,
+    deleteClo,
+    reorderClos,
+    getComponents,
+    createComponent,
+    updateComponent,
+    deleteComponent,
+    getCourseAlignment,
+    getCourseAttainment,
+    getQuizCloAttainment,
+    exportCourseAttainment,
+    downloadCourseAttainmentExcel,
+} from './course-outcomes/api/outcomesApi';

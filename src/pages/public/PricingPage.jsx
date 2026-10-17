@@ -13,39 +13,50 @@ const durations = [
 const plans = [
     {
         name: 'Free',
-        description: 'Gói mặc định cho giảng viên mới bắt đầu với AI credits cơ bản.',
+        description: 'Dành cho giảng viên trải nghiệm',
         monthlyPrice: 0,
-        limit: '10 AI Credits/tháng',
-        maxPerRequest: 'Tối đa 5 câu/lần sinh AI',
+        features: [
+            '10 AI Credits / tháng',
+            'Tối đa 5 câu AI / lần',
+            '10 đề thi & 100 câu hỏi',
+            'Chia sẻ đề qua Link, PIN, QR',
+            'Học viên làm bài miễn phí',
+            'Hỗ trợ cơ bản',
+        ],
         gift: '',
     },
     {
         name: 'Teacher Pro',
-        description: 'Dành cho giảng viên tạo đề thường xuyên và cần quota AI rộng hơn.',
+        description: 'Dành cho giảng viên cá nhân',
         monthlyPrice: 120000,
-        limit: '300 AI Credits/tháng',
-        maxPerRequest: 'Tối đa 20 câu/lần sinh AI',
-        gift: 'Thanh toán an toàn qua ZaloPay và kích hoạt gói sau khi giao dịch thành công',
+        features: [
+            '300 AI Credits / tháng',
+            'Tối đa 20 câu AI / lần',
+            '100 đề thi & 1.000 câu hỏi',
+            'Chuẩn đầu ra (CLO) & ma trận đề',
+            'Xuất báo cáo Excel & chống gian lận',
+            'Ưu tiên hỗ trợ kỹ thuật',
+        ],
+        gift: 'Kích hoạt ngay qua ZaloPay',
         popular: true,
     },
     {
         name: 'Organization',
-        description: 'Dành cho trung tâm, tổ chức và nhóm giảng viên có nhu cầu sinh AI lớn.',
+        description: 'Dành cho bộ môn & nhà trường',
         monthlyPrice: 400000,
-        limit: '2.000 AI Credits/tháng',
-        maxPerRequest: 'Tối đa 50 câu/lần sinh AI',
-        gift: 'Phù hợp cho đội ngũ giảng viên cần quota AI lớn và quản trị tập trung',
+        features: [
+            '2.000 AI Credits / tháng',
+            'Tối đa 40 câu AI / lần',
+            'Không giới hạn đề & câu hỏi',
+            'Đầy đủ tính năng CLO & báo cáo',
+            'Quản trị tổ chức & chia sẻ ngân hàng',
+            'Hỗ trợ kỹ thuật ưu tiên 24/7',
+        ],
+        gift: 'Tối ưu cho khoa & bộ môn',
     },
 ];
 
 const defaultSelectedPlanName = plans.find((plan) => plan.popular)?.name || plans[0].name;
-
-const sharedFeatures = [
-    'Student miễn phí để làm bài, join code/link/QR',
-    'Public Practice Library miễn phí cho học viên',
-    'Tạo quiz, quản lý câu hỏi và xem báo cáo cơ bản',
-    'Thanh toán gói giảng viên qua ZaloPay',
-];
 
 function formatVnd(value) {
     return `${value.toLocaleString('vi-VN')} đ`;
@@ -98,8 +109,8 @@ function PricingCard({ plan, selectedDuration, selected, onSelect }) {
             </div>
 
             <ul className="pricing-card__features">
-                {[plan.limit, plan.maxPerRequest, ...sharedFeatures].map((feature) => (
-                    <li key={feature}>
+                {plan.features.map((feature, idx) => (
+                    <li key={idx}>
                         <CheckCircle2 size={16} />
                         <span>{feature}</span>
                     </li>

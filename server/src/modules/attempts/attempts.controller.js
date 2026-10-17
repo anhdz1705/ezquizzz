@@ -2,6 +2,7 @@ const db = require('../../infrastructure/database/pool');
 const attemptStateService = require('./attemptState');
 const { canStartQuizByAccess } = require('../quizzes/joinCode.service');
 const communityReviewService = require('../community/reviews.service');
+const attainmentService = require('../outcomes/attainment.service');
 const { formatDuration, buildFeedbackGate } = require('../dashboards/studentDashboards.service');
 const {
     SECURITY_EVENT_TYPES,
@@ -201,6 +202,7 @@ exports.startQuiz = async (req, res, next) => {
                     q.question_count, q.join_code,
                     q.join_enabled, q.access_type, q.quiz_type, q.community_status,
                     q.community_version, q.content_version, q.created_by,
+                    q.course_id, q.assessment_component_id,
                     qs.open_at, qs.close_at, qs.max_attempts,
                     qs.shuffle_questions, qs.shuffle_options,
                     qs.scoring_policy, qs.negative_marking_rate,
@@ -1058,6 +1060,13 @@ exports.reviewAttempt = async (req, res, next) => {
             );
         }
 
+        let cloAttainment = null;
+        try {
+            cloAttainment = await attainmentService.calculateAttemptCloAttainment(attempt.id, studentId);
+        } catch (err) {
+            console.error('Lỗi tính toán CLO cho sinh viên:', err);
+        }
+
         res.json({
             success: true,
             canReviewAnswers: true,
@@ -1067,6 +1076,7 @@ exports.reviewAttempt = async (req, res, next) => {
             attempt: buildStudentAttemptPayload(attempt, feedbackGate, true),
             questions,
             communityFeedback,
+            cloAttainment,
             leaderboard: leaderboard.map(l => ({
                 ...l,
                 isMe: l.user_id === studentId,

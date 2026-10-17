@@ -892,9 +892,9 @@ INSERT INTO subscription_plans
      max_quizzes, max_questions, max_public_practice_quizzes,
      can_export_reports, can_use_advanced_anticheat, can_manage_organization, is_active)
 VALUES
-    ('free', 'Free', 'Gói mặc định miễn phí cho giảng viên mới bắt đầu với AI credits cơ bản.', 0, 10, 5, 10, 100, 3, FALSE, FALSE, FALSE, TRUE),
-    ('teacher_pro', 'Teacher Pro', 'Gói nâng cao cho giảng viên cần sinh nhiều câu hỏi AI hơn mỗi tháng.', 120000, 300, 20, 100, 1000, 20, TRUE, FALSE, FALSE, TRUE),
-    ('organization', 'Organization', 'Gói dành cho tổ chức, trung tâm và nhóm giảng viên quy mô lớn.', 400000, 2000, 50, NULL, NULL, NULL, TRUE, TRUE, TRUE, TRUE);
+    ('free', 'Free', 'Dành cho giảng viên trải nghiệm', 0, 10, 5, 10, 100, 3, FALSE, FALSE, FALSE, TRUE),
+    ('teacher_pro', 'Teacher Pro', 'Dành cho giảng viên cá nhân', 120000, 300, 20, 100, 1000, 20, TRUE, FALSE, FALSE, TRUE),
+    ('organization', 'Organization', 'Dành cho bộ môn & nhà trường', 400000, 2000, 40, NULL, NULL, NULL, TRUE, TRUE, TRUE, TRUE);
 
 -- 5. User Subscriptions & Credits
 INSERT INTO user_subscriptions (user_id, plan_id, status, started_at, expires_at)
@@ -1110,5 +1110,104 @@ INSERT INTO schema_migrations (name, checksum, status, execution_ms) VALUES
 ('migrate_exam_anticheat_enforcement.sql', 'migration', 'applied', 10),
 ('migrate_data_lifecycle_integrity.sql', 'migration', 'applied', 10),
 ('migrate_ops_maintenance_indexes.sql', 'migration', 'applied', 10),
-('migrate_feat_platform_capabilities.sql', 'migration', 'applied', 10)
+('migrate_feat_platform_capabilities.sql', 'migration', 'applied', 10),
+('migrate_clo_outcomes.sql', 'migration', 'applied', 10)
 ON CONFLICT (name) DO NOTHING;
+
+-- ============================================================================
+-- 11. CLO & OUTCOMES MODULE TABLES
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS courses (
+    id                   SERIAL PRIMARY KEY,
+    code                 VARCHAR(50)  NOT NULL,
+    name                 VARCHAR(255) NOT NULL,
+    name_en              VARCHAR(255) DEFAULT NULL,
+    credits              SMALLINT     NOT NULL DEFAULT 3 CHECK (credits BETWEEN 1 AND 20),
+    academic_term        VARCHAR(50)  DEFAULT NULL,
+    description          TEXT         DEFAULT NULL,
+    student_threshold    DECIMAL(5,2) NOT NULL DEFAULT 50.00 CHECK (student_threshold BETWEEN 0 AND 100),
+    class_target         DECIMAL(5,2) NOT NULL DEFAULT 70.00 CHECK (class_target BETWEEN 0 AND 100),
+    aggregation_method   VARCHAR(30)  NOT NULL DEFAULT 'effective_weight'
+                         CHECK (aggregation_method IN ('effective_weight','equal_components')),
+    attempt_policy       VARCHAR(20)  NOT NULL DEFAULT 'latest' CHECK (attempt_policy IN ('latest','best')),
+    show_clo_to_students BOOLEAN      NOT NULL DEFAULT FALSE,
+    status               VARCHAR(20)  NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+    created_by           INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at           TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at           TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_course_owner_code_term UNIQUE (created_by, code, academic_term)
+);
+CREATE INDEX IF NOT EXISTS idx_courses_owner ON courses (created_by);
+CREATE INDEX IF NOT EXISTS idx_courses_code ON courses (code);
+CREATE INDEX IF NOT EXISTS idx_courses_status ON courses (status);
+
+CREATE TABLE IF NOT EXISTS course_clos (
+    id            SERIAL PRIMARY KEY,
+    course_id     INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    code          VARCHAR(50) NOT NULL,
+    description   TEXT NOT NULL,
+    domain        VARCHAR(20) NOT NULL DEFAULT 'cognitive'
+                  CHECK (domain IN ('cognitive','skill','attitude')),
+    bloom_level   VARCHAR(20) DEFAULT NULL
+                  CHECK (bloom_level IN ('remember','understand','apply','analyze','evaluate','create')),
+    level_text    VARCHAR(100) DEFAULT NULL,
+    is_core       BOOLEAN NOT NULL DEFAULT FALSE,
+    threshold     DECIMAL(5,2) DEFAULT NULL CHECK (threshold IS NULL OR (threshold BETWEEN 0 AND 100)),
+    target        DECIMAL(5,2) DEFAULT NULL CHECK (target IS NULL OR (target BETWEEN 0 AND 100)),
+    sort_order    SMALLINT NOT NULL DEFAULT 0,
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_course_clo_code UNIQUE (course_id, code)
+);
+CREATE INDEX IF NOT EXISTS idx_course_clos_course ON course_clos (course_id);
+CREATE INDEX IF NOT EXISTS idx_course_clos_active ON course_clos (is_active);
+
+CREATE TABLE IF NOT EXISTS assessment_components (
+    id          SERIAL PRIMARY KEY,
+    course_id   INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    group_type  VARCHAR(20) NOT NULL CHECK (group_type IN ('regular','midterm','final')),
+    name        VARCHAR(255) NOT NULL,
+    weight      DECIMAL(5,2) NOT NULL CHECK (weight > 0 AND weight <= 100),
+    sort_order  SMALLINT NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_assessment_components_course ON assessment_components (course_id);
+
+CREATE TABLE IF NOT EXISTS component_clo_allocations (
+    component_id INT NOT NULL REFERENCES assessment_components(id) ON DELETE CASCADE,
+    clo_id       INT NOT NULL REFERENCES course_clos(id) ON DELETE CASCADE,
+    percent      DECIMAL(5,2) NOT NULL CHECK (percent > 0 AND percent <= 100),
+    PRIMARY KEY (component_id, clo_id)
+);
+CREATE INDEX IF NOT EXISTS idx_component_clo_alloc_clo ON component_clo_allocations (clo_id);
+
+CREATE TABLE IF NOT EXISTS question_clos (
+    question_id INT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    clo_id      INT NOT NULL REFERENCES course_clos(id) ON DELETE CASCADE,
+    weight      DECIMAL(5,2) NOT NULL DEFAULT 100.00 CHECK (weight > 0 AND weight <= 100),
+    PRIMARY KEY (question_id, clo_id)
+);
+CREATE INDEX IF NOT EXISTS idx_question_clos_clo ON question_clos (clo_id);
+
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE SET NULL;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS bloom_level VARCHAR(20) DEFAULT NULL CHECK (bloom_level IS NULL OR bloom_level IN ('remember','understand','apply','analyze','evaluate','create'));
+
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE SET NULL;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS assessment_component_id INT DEFAULT NULL REFERENCES assessment_components(id) ON DELETE SET NULL;
+
+ALTER TABLE quiz_blueprint_rules ADD COLUMN IF NOT EXISTS clo_id INT DEFAULT NULL REFERENCES course_clos(id) ON DELETE SET NULL;
+ALTER TABLE quiz_blueprint_rules ADD COLUMN IF NOT EXISTS bloom_level VARCHAR(20) DEFAULT NULL CHECK (bloom_level IS NULL OR bloom_level IN ('remember','understand','apply','analyze','evaluate','create'));
+
+ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL;
+ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS assessment_component_id INT DEFAULT NULL;
+
+ALTER TABLE attempt_question_snapshots ADD COLUMN IF NOT EXISTS bloom_level VARCHAR(20) DEFAULT NULL;
+ALTER TABLE attempt_question_snapshots ADD COLUMN IF NOT EXISTS clo_snapshot JSONB DEFAULT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_questions_course ON questions (course_id);
+CREATE INDEX IF NOT EXISTS idx_quizzes_course ON quizzes (course_id);
+CREATE INDEX IF NOT EXISTS idx_quizzes_assessment_component ON quizzes (assessment_component_id);
+

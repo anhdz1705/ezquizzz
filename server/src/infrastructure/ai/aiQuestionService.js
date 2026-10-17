@@ -61,6 +61,8 @@ function normalizeInput(input = {}) {
         language,
         questionCount,
         content: compactText(input.content || input.sourceText || ''),
+        courseId: input.courseId ? Number(input.courseId) : null,
+        clos: Array.isArray(input.clos) ? input.clos : [],
     };
 }
 
@@ -291,6 +293,28 @@ function formatEnglishAcademicPromptRules() {
   + SOURCE CITATION (citation): Extract 1-2 short sentences directly from the material as evidence directly validating the question and answer.`;
 }
 
+function formatEnglishCloInstructions(clos = []) {
+    if (!clos || !clos.length) return '';
+    const cloLines = clos.map((c) => `- Code "${c.code}": ${c.description} (Suggested Bloom: ${c.bloom_level || 'apply'})`).join('\n');
+    return `- COURSE LEARNING OUTCOMES (CLO) & BLOOM TAXONOMY:
+  This course has the following learning outcomes:
+${cloLines}
+  * For each question, analyze and assign:
+    - "cloCode": the most relevant CLO code from the list above (e.g., "${clos[0].code}").
+    - "bloomLevel": the corresponding Bloom level ("remember", "understand", "apply", "analyze", "evaluate", "create").`;
+}
+
+function formatCloInstructions(clos = []) {
+    if (!clos || !clos.length) return '';
+    const cloLines = clos.map((c) => `- Mã "${c.code}": ${c.description} (Thang Bloom tham chiếu: ${c.bloom_level || 'apply'})`).join('\n');
+    return `- YÊU CẦU GÁN CHUẨN ĐẦU RA (CLO) & MỨC BLOOM:
+  Học phần có danh sách Chuẩn đầu ra (CLO) sau:
+${cloLines}
+  * Với mỗi câu hỏi, hãy phân tích và gán:
+    - "cloCode": 1 mã CLO phù hợp nhất trong danh sách trên (ví dụ: "${clos[0].code}").
+    - "bloomLevel": mức nhận thức Bloom tương ứng ("remember", "understand", "apply", "analyze", "evaluate", "create").`;
+}
+
 function buildEnglishContextualPrompt(input = {}) {
     const normalized = normalizeInput(input);
     const topic = normalized.topic || 'Provided lesson material';
@@ -311,6 +335,7 @@ Technical Specifications & Question Types:
 ${formatEnglishQuestionTypeInstructions(normalized)}
 ${formatEnglishLatexInstructions()}
 ${formatEnglishVisualAndSvgInstructions()}
+${formatEnglishCloInstructions(normalized.clos)}
 - Do not use "All of the above" or "Both A and B" as options.
 - Avoid vague, misleading, or trivial trick questions.
 ${formatEnglishDifficultyInstructions(normalized)}
@@ -325,6 +350,8 @@ Mandatory JSON Schema:
       "questionText": "string",
       "questionType": "single_choice|multiple_choice|true_false|fill_blank",
       "difficulty": "easy|medium|hard",
+      "cloCode": "string (optional matching CLO code)",
+      "bloomLevel": "remember|understand|apply|analyze|evaluate|create",
       "explanation": "string",
       "citation": "string (1-2 short sentences directly quoted as evidence)",
       "visualHint": {
@@ -480,6 +507,7 @@ Yêu cầu kỹ thuật & Loại câu hỏi:
 ${formatQuestionTypeInstructions(normalized)}
 ${formatLatexInstructions()}
 ${formatVisualAndSvgInstructions()}
+${formatCloInstructions(normalized.clos)}
 - Không dùng đáp án "Tất cả các đáp án trên" hoặc "Cả A và B".
 - Không tạo câu hỏi quá mơ hồ hoặc câu hỏi mẹo đánh đố vô nghĩa.
 ${formatDifficultyInstructions(normalized)}
@@ -494,6 +522,8 @@ Schema JSON bắt buộc:
       "questionText": "string",
       "questionType": "single_choice|multiple_choice|true_false|fill_blank",
       "difficulty": "easy|medium|hard",
+      "cloCode": "string (mã CLO phù hợp nhất nếu có trong danh sách)",
+      "bloomLevel": "remember|understand|apply|analyze|evaluate|create",
       "explanation": "string",
       "citation": "string (đoạn trích 1-2 câu ngắn từ tài liệu làm căn cứ)",
       "visualHint": {
@@ -832,7 +862,43 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
             : buildContextualPrompt({ ...normalized, context: contextText, language: 'vi' });
         const callFn = options.callGeminiFn || callGemini;
         const response = await callFn(prompt);
-        const questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
+        let questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
+        if (normalized.clos && normalized.clos.length > 0) {
+            questions = questions.map((q) => {
+                let cloId = q.cloId;
+                let cloCode = q.cloCode;
+                let bloomLevel = q.bloomLevel;
+                if (cloCode && !cloId) {
+                    const matched = normalized.clos.find(
+                        (c) => c.code.toLowerCase() === String(cloCode).toLowerCase().trim()
+                    );
+                    if (matched) {
+                        cloId = matched.id;
+                        cloCode = matched.code;
+                        if (!bloomLevel && matched.bloom_level) {
+                            bloomLevel = matched.bloom_level;
+                        }
+                    }
+                } else if (!cloCode && !cloId && normalized.clos.length > 0) {
+                    cloId = normalized.clos[0].id;
+                    cloCode = normalized.clos[0].code;
+                    if (!bloomLevel && normalized.clos[0].bloom_level) {
+                        bloomLevel = normalized.clos[0].bloom_level;
+                    }
+                }
+                return {
+                    ...q,
+                    cloId,
+                    clo_id: cloId,
+                    cloCode,
+                    clo_code: cloCode,
+                    bloomLevel,
+                    bloom_level: bloomLevel,
+                    courseId: normalized.courseId,
+                    course_id: normalized.courseId,
+                };
+            });
+        }
         return {
             provider: 'gemini',
             model: response?.modelUsed || model,

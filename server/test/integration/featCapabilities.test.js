@@ -148,6 +148,69 @@ test('quiz blueprint selects an isolated random set with configured points', asy
         'UPDATE questions SET topic = ? WHERE id IN (?)',
         ['matrix-topic', fixture.questions.map((question) => question.questionId)]
     );
+
+    const availNew = await call(
+        '/api/teacher/quizzes/blueprint/availability',
+        fixture.teacherToken,
+        {
+            method: 'POST',
+            body: JSON.stringify({
+                categoryId: fixture.categoryId,
+                blueprintRules: [{
+                    topic: 'matrix-topic',
+                    difficulty: 'easy',
+                    questionCount: 1,
+                    points: 2.5,
+                }],
+            }),
+        }
+    );
+    assert.equal(availNew.response.status, 200, JSON.stringify(availNew.body));
+    assert.equal(availNew.body.success, true);
+    assert.ok(Array.isArray(availNew.body.data));
+    assert.equal(availNew.body.data[0].isSufficient, true);
+
+    const sampleNew = await call(
+        '/api/teacher/quizzes/blueprint/sample-preview',
+        fixture.teacherToken,
+        {
+            method: 'POST',
+            body: JSON.stringify({
+                categoryId: fixture.categoryId,
+                blueprintRules: [{
+                    topic: 'matrix-topic',
+                    difficulty: 'easy',
+                    questionCount: 1,
+                    points: 2.5,
+                }],
+            }),
+        }
+    );
+    assert.equal(sampleNew.response.status, 200, JSON.stringify(sampleNew.body));
+    assert.equal(sampleNew.body.success, true);
+    assert.ok(Array.isArray(sampleNew.body.data.questions));
+    assert.equal(sampleNew.body.data.questions.length, 1);
+
+    const sampleLegacy = await call(
+        '/api/teacher/quizzes/blueprint/sample-preview',
+        fixture.teacherToken,
+        {
+            method: 'POST',
+            body: JSON.stringify({
+                category_id: fixture.categoryId,
+                rules: [{
+                    topic: 'matrix-topic',
+                    difficulty: 'easy',
+                    count: 1,
+                    target_score: 2.5,
+                }],
+            }),
+        }
+    );
+    assert.equal(sampleLegacy.response.status, 200, JSON.stringify(sampleLegacy.body));
+    assert.equal(sampleLegacy.body.success, true);
+    assert.equal(sampleLegacy.body.data.questions.length, 1);
+
     const configured = await call(
         `/api/teacher/quizzes/${fixture.quizId}/questions`,
         fixture.teacherToken,

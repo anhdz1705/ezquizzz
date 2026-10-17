@@ -1,5 +1,5 @@
 export const AI_CONTENT_LIMIT = 250000;
-export const AI_QUESTION_MAX = 10;
+export const AI_QUESTION_MAX = 50;
 
 export const VALID_QUESTION_TYPES = ['single_choice', 'multiple_choice', 'true_false', 'fill_blank'];
 
@@ -150,6 +150,10 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
         explanation: question.explanation || '',
         similarity,
         options: normalizedOptions,
+        courseId: question.courseId || question.course_id || null,
+        cloCode: question.cloCode || question.clo_code || null,
+        cloId: question.cloId || question.clo_id || null,
+        bloomLevel: question.bloomLevel || question.bloom_level || null,
     };
 }
 

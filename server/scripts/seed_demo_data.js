@@ -800,13 +800,6 @@ const demoAttempts = [
     },
 ];
 
-function requireEnv(name) {
-    const value = process.env[name];
-    if (value === undefined || value === null || value === '') {
-        throw new Error(`Missing required environment variable: ${name}`);
-    }
-    return value;
-}
 
 async function createConnection() {
     return pool.getConnection();

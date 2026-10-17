@@ -115,6 +115,8 @@ http/portals/*.routes.js → modules/<domain>/*.controller.js → *.service.js �
 - Hai portal: `server/src/modules/categories/` (teacher.controller + admin.controller chung categories.service).
 - Có transaction + gọi chéo trong transaction: `server/src/modules/questions/questions.service.js`
   (`updateQuestion` gọi `approval.service.invalidateQuestionApprovals(questionId, teacherId, connection)`).
+- Chuẩn đầu ra & Động cơ đo lường OBE: `server/src/modules/outcomes/`
+  (`teacher.controller.js` + `courses.service.js`, `alignment.service.js`, `attainment.service.js` tính toán ma trận thực chứng và xuất kiểm định AUN-QA).
 
 ---
 

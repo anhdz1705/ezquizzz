@@ -54,6 +54,7 @@ test('Ngân hàng câu hỏi hiển thị workspace cô đọng, trạng thái c
             route: '/teacher/dashboard?tab=questions',
             routes: [
                 { url: '/api/teacher/categories', body: { data: [{ id: 1, name: 'Công nghệ' }, { id: 2, name: 'Tiếng Anh' }] } },
+                { url: '/api/teacher/courses', body: { data: [] } },
                 {
                     url: '/api/teacher/questions?',
                     body: {

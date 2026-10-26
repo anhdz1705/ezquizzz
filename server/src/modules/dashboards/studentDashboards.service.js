@@ -150,6 +150,15 @@ function mapQuiz(row) {
         completedAt: row.completedAt || null,
         startedAt: row.startedAt || null,
         isNew,
+        classId: row.class_id || null,
+        classCode: row.classCode || null,
+        className: row.className || null,
+        semesterCode: row.semesterCode || null,
+        semesterName: row.semesterName || null,
+        examType: row.exam_type || 'quiz',
+        openTime: row.open_time || null,
+        closeTime: row.close_time || null,
+        isStrictRoster: row.is_strict_roster !== false,
     };
 }
 
@@ -225,18 +234,18 @@ function buildPracticePayload(row) {
 
 function getQuizStatusSelect() {
     return `
-        (SELECT qa.id FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS inProgressAttemptId,
-        (SELECT qa.started_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS startedAt,
-        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS submittedAttempts,
-        (SELECT MAX(qa.score) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS bestScore,
-        (SELECT qa.score FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS latestScore,
-        (SELECT qa.submitted_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS completedAt,
+        (SELECT qa.id FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.content_version AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS inProgressAttemptId,
+        (SELECT qa.started_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.content_version AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS startedAt,
+        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS submittedAttempts,
+        (SELECT MAX(qa.score) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS bestScore,
+        (SELECT qa.score FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.content_version AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS latestScore,
+        (SELECT qa.submitted_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.content_version AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS completedAt,
         (SELECT COUNT(DISTINCT aa.question_id)
            FROM attempt_answers aa
            JOIN quiz_attempts qa ON qa.id = aa.attempt_id
            WHERE qa.quiz_id = q.id
              AND qa.user_id = ?
-             AND qa.quiz_version = q.community_version
+             AND qa.quiz_version = q.content_version
              AND qa.status = 'in_progress'
             AND aa.selected_option_id IS NOT NULL) AS savedAnswerCount,
         CASE WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END AS isNew

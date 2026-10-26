@@ -174,12 +174,7 @@ export default function AiQuestionModalV2({
 
     const requestedCount = Math.max(1, Number(form.count) || 1);
     const maxPerRequest = Number(subscription?.maxAiQuestionsPerRequest || 0);
-    const allowedMaxPerRequest = Math.min(
-        maxPerRequest > 0 ? maxPerRequest : AI_QUESTION_MAX,
-        AI_QUESTION_MAX
-    );
-    const remainingCredits = Number(subscription?.remainingCredits || 0);
-    const totalCredits = Number(subscription?.aiCreditsPerMonth || 0);
+    const allowedMaxPerRequest = maxPerRequest > 0 ? maxPerRequest : (AI_QUESTION_MAX || 20);
 
     useEffect(() => {
         if (allowedMaxPerRequest > 0 && form.count > allowedMaxPerRequest) {
@@ -195,25 +190,9 @@ export default function AiQuestionModalV2({
         }
     }, [allowedMaxPerRequest, form.count]);
 
-    const quotaWarning = useMemo(() => {
-        if (subscriptionLoading) return 'Đang kiểm tra gói và AI Credits của bạn...';
-        if (subscriptionError) return 'Không tải được thông tin gói. Vui lòng thử lại trước khi sinh câu hỏi.';
-        if (!subscription) return 'Chưa có thông tin gói. Vui lòng tải lại subscription trước khi sinh câu hỏi.';
-        if (requestedCount > allowedMaxPerRequest) {
-            return `Chỉ cho phép sinh tối đa ${allowedMaxPerRequest} câu mỗi lần.`;
-        }
-        if (requestedCount > remainingCredits) {
-            const isHighest = (subscription?.planCode || subscription?.code) === 'organization';
-            return isHighest
-                ? 'Bạn không đủ AI Credits trong chu kỳ này. Vui lòng chờ kỳ làm mới tiếp theo.'
-                : 'Bạn không đủ AI Credits để sinh số câu hỏi này. Vui lòng nâng cấp gói.';
-        }
-        return '';
-    }, [allowedMaxPerRequest, remainingCredits, requestedCount, subscription, subscriptionError, subscriptionLoading]);
+    const quotaWarning = '';
     const canGenerate = Boolean(
-        form.category_id
-        && form.sourceText.trim().length >= 80
-        && !quotaWarning
+        form.sourceText.trim().length >= 50
         && !extracting
         && !generating
     );
@@ -509,26 +488,16 @@ export default function AiQuestionModalV2({
             setProviderInfo(newProvider);
             setRestoredFromCache(false);
             saveAiDraftsToStorage(newDrafts, form, newProvider);
-            if (result.subscription) {
-                onSubscriptionChange?.((current) => mergeSubscription(current, result.subscription));
-                window.dispatchEvent(new Event('teacher-subscription-updated'));
-            }
             if (result.warning) {
                 toast.warning(result.warning);
             } else {
-                const usedCredits = Number(result.creditUsage?.used || generated.length || 0);
-                const remaining = Number(result.creditUsage?.remaining ?? result.subscription?.remainingCredits ?? 0);
                 const duplicatesFound = generated.filter((q) => q.similarity?.status === 'duplicate').length;
                 if (duplicatesFound > 0) {
-                    toast.info(`Phát hiện ${duplicatesFound} câu trùng lặp với ngân hàng, hệ thống đã tự động bỏ chọn trước.`);
+                    toast.info(`Phát hiện ${duplicatesFound} câu có độ tương đồng cao với ngân hàng, bạn có thể kiểm tra kỹ trước khi lưu.`);
                 }
-                toast.success(result.message || `Đã sinh ${generated.length} câu hỏi AI thành công. Đã dùng ${usedCredits} credits, còn ${remaining}.`);
+                toast.success(result.message || `Đã sinh ${generated.length} câu hỏi AI thành công từ tài liệu.`);
             }
         } catch (error) {
-            if (error.subscription) {
-                onSubscriptionChange?.((current) => mergeSubscription(current, error.subscription));
-                window.dispatchEvent(new Event('teacher-subscription-updated'));
-            }
             toast.error(error.message || 'Không thể sinh câu hỏi bằng AI lúc này. Vui lòng thử lại sau.');
         } finally {
             setGenerating(false);
@@ -603,16 +572,31 @@ export default function AiQuestionModalV2({
                     <div className="aiq-head__copy">
                         <div className="aiq-title-row">
                             <h2 id="aiq-modal-title">AI sinh câu hỏi</h2>
-                            <button type="button" className={`aiq-credit-badge ${quotaWarning ? 'has-warning' : ''}`} onClick={onOpenBilling} title="Xem gói và lịch sử AI Credits">
-                                <Sparkles size={13} />
-                                <strong>{formatNumber(remainingCredits)}</strong>
-                                <span>/ {formatNumber(totalCredits)} credits</span>
-                            </button>
-                            <span className={`aiq-plan-badge aiq-plan-badge--${getPlanTone(subscription?.planCode)}`}>
-                                {subscription?.planName || 'Đang tải gói'}
-                            </span>
+                            {subscription?.remainingCredits != null ? (
+                                <span className="aiq-credit-badge" title="AI Credits">
+                                    <Sparkles size={13} />
+                                    <strong>{formatNumber(subscription.remainingCredits)}</strong>
+                                    <span>/ {formatNumber(subscription.aiCreditsPerMonth || 0)} credits</span>
+                                </span>
+                            ) : (
+                                <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    padding: '3px 10px',
+                                    borderRadius: '999px',
+                                    background: '#f5f3ff',
+                                    color: '#6d28d9',
+                                    fontSize: '12px',
+                                    fontWeight: 700,
+                                    border: '1px solid #ddd6fe',
+                                }}>
+                                    <Sparkles size={12} style={{ color: '#7c3aed' }} />
+                                    <span>Trợ lý học thuật</span>
+                                </span>
+                            )}
                         </div>
-                        <p>{reviewStep ? 'Kiểm tra, chỉnh sửa và chọn những câu muốn lưu.' : 'Tạo câu hỏi từ văn bản hoặc tài liệu của bạn.'}</p>
+                        <p>{reviewStep ? 'Kiểm tra, chỉnh sửa và chọn những câu muốn lưu vào ngân hàng.' : 'Tự động trích xuất và tạo câu hỏi trắc nghiệm từ văn bản hoặc tài liệu của bạn.'}</p>
                     </div>
                     <div className="aiq-head__right">
                         <ol className="aiq-steps" aria-label="Tiến trình tạo câu hỏi">
@@ -627,18 +611,6 @@ export default function AiQuestionModalV2({
 
                 {!reviewStep ? (
                     <form id="aiq-generate-form" className="qform-modal__body aiq-body aiq-body--generate" onSubmit={handleGenerate}>
-                        {quotaWarning && (
-                            <div className="aiq-quota-warning">
-                                <AlertTriangle size={16} />
-                                <span>{quotaWarning}</span>
-                                {subscriptionError ? (
-                                    <button type="button" onClick={onRefreshSubscription}>Thử lại</button>
-                                ) : (
-                                    <button type="button" onClick={onOpenBilling}><CreditCard size={14} /> Xem gói</button>
-                                )}
-                            </div>
-                        )}
-
                         <div className="aiq-form-grid aiq-form-grid--v3">
                             <div className="aiq-form-row aiq-form-row--top">
                                 <div className="qform-field">
@@ -651,15 +623,7 @@ export default function AiQuestionModalV2({
                                     </select>
                                 </div>
                                 <div className="qform-field">
-                                    <label htmlFor="aiq-category">Danh mục câu hỏi *</label>
-                                    <select id="aiq-category" value={form.category_id} onChange={(event) => update('category_id', event.target.value)}>
-                                        {categories.map((category) => (
-                                            <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className="qform-field">
-                                    <label htmlFor="aiq-topic">Chủ đề / tiêu đề bài học</label>
+                                    <label htmlFor="aiq-topic">Chủ đề / Tiêu đề bài học</label>
                                     <input id="aiq-topic" value={form.topic} onChange={(event) => update('topic', event.target.value)} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." />
                                 </div>
                                 <div className="qform-field">
@@ -881,11 +845,6 @@ export default function AiQuestionModalV2({
                                 {providerInfo?.detectedLanguage === 'en' && (
                                     <span className="aiq-summary-pill" style={{ background: '#e0e7ff', color: '#3730a3', border: '1px solid #c7d2fe' }}>
                                         🇬🇧 Tiếng Anh
-                                    </span>
-                                )}
-                                {providerInfo?.creditUsage && (
-                                    <span className="aiq-credit-usage">
-                                        −{formatNumber(providerInfo.creditUsage.used)} credits
                                     </span>
                                 )}
                                 <label className="aiq-select-all">
@@ -1443,10 +1402,10 @@ export default function AiQuestionModalV2({
 
                 {!reviewStep ? (
                     <div className="qform-actions aiq-footer aiq-footer--generate">
-                        <span>Cần tối thiểu 80 ký tự · tối đa {formatNumber(allowedMaxPerRequest)} câu/lần</span>
-                        <button type="submit" form="aiq-generate-form" className="qform-btn qform-btn--save" disabled={!canGenerate}>
+                        <span style={{ fontSize: '13px', color: '#64748b' }}>Tối thiểu 50 ký tự · tối đa {formatNumber(allowedMaxPerRequest)} câu/lần</span>
+                        <button type="submit" form="aiq-generate-form" className="qform-btn qform-btn--save" disabled={!canGenerate} style={{ minWidth: '160px' }}>
                             {generating ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
-                            {generating ? 'Đang tạo câu hỏi...' : 'Tạo câu hỏi'}
+                            {generating ? 'AI đang soạn câu hỏi...' : 'Tạo câu hỏi'}
                         </button>
                     </div>
                 ) : (
@@ -1489,7 +1448,7 @@ export default function AiQuestionModalV2({
                             Bạn có {drafts.length} câu hỏi AI chưa lưu!
                         </h3>
                         <p className="aiq-confirm-card__desc">
-                            Các câu hỏi này đã sử dụng AI credits. Bạn có muốn lưu bản nháp để quay lại xem và lưu vào ngân hàng sau không?
+                            Bạn có muốn lưu tạm các câu hỏi nháp này để quay lại xem và lưu vào ngân hàng câu hỏi sau không?
                         </p>
                         <div className="aiq-confirm-card__actions">
                             <button

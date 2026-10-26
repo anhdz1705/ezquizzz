@@ -9,3 +9,4 @@
 @import './css/dashboard-page/08-workspaces-ui-005.css';
 @import './css/dashboard-page/09-practice-detail-modal.css';
 @import './css/dashboard-page/10-smart-review.css';
+@import '../../features/student/gradebook/ui/Gradebook.css';

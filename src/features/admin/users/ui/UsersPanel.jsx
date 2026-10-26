@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { EllipsisVertical, GraduationCap, Lock, Search, SlidersHorizontal, Unlock, UserCheck, Users } from 'lucide-react';
+import { EllipsisVertical, GraduationCap, KeyRound, Lock, Search, SlidersHorizontal, Unlock, UserCheck, UserPlus, Users } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { StatusBadge, RoleBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
+import CreateUserModal from './CreateUserModal';
+import ResetPasswordModal from './ResetPasswordModal';
 
 export default function UsersPanel({ onChanged }) {
     const [filters, setFilters] = useState({ search: '', role: 'all', status: 'all', page: 1 });
@@ -15,6 +17,8 @@ export default function UsersPanel({ onChanged }) {
     const [error, setError] = useState('');
     const [actionId, setActionId] = useState(null);
     const [openActionId, setOpenActionId] = useState(null);
+    const [showCreateModal, setShowCreateModal] = useState(false);
+    const [resetTargetUser, setResetTargetUser] = useState(null);
 
     const loadUsers = useCallback(async () => {
         setLoading(true);
@@ -109,6 +113,25 @@ export default function UsersPanel({ onChanged }) {
                             <strong>Danh sách người dùng</strong>
                             <span>{formatNumber(pagination.total)} kết quả</span>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowCreateModal(true)}
+                            className="admin-btn admin-btn--primary"
+                            style={{
+                                marginLeft: 16,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '8px 14px',
+                                fontSize: 13,
+                                fontWeight: 600,
+                                borderRadius: 8,
+                                cursor: 'pointer',
+                            }}
+                        >
+                            <UserPlus size={15} />
+                            <span>Thêm tài khoản</span>
+                        </button>
                     </div>
                     <div className="admin-users-toolbar__controls">
                         <label className="admin-users-filter admin-users-filter--search">
@@ -175,8 +198,28 @@ export default function UsersPanel({ onChanged }) {
                                                         {avatarUrl ? <img src={avatarUrl} alt={user.name} /> : getInitial(user.name)}
                                                     </div>
                                                     <div>
-                                                        <strong>{user.name}</strong>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                            <strong>{user.name}</strong>
+                                                            {user.must_change_password && (
+                                                                <span style={{
+                                                                    fontSize: 10.5,
+                                                                    padding: '1px 6px',
+                                                                    borderRadius: 4,
+                                                                    backgroundColor: '#fef3c7',
+                                                                    color: '#92400e',
+                                                                    fontWeight: 600,
+                                                                    border: '1px solid #fde68a',
+                                                                }}>
+                                                                    Mật khẩu tạm
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <span>{user.email}</span>
+                                                        {user.student_code && (
+                                                            <span style={{ color: '#4338ca', fontWeight: 600, fontSize: 12 }}>
+                                                                MSSV: {user.student_code}{user.cohort_class ? ` · Lớp: ${user.cohort_class}` : ''}
+                                                            </span>
+                                                        )}
                                                         {user.school && <span>{user.school}</span>}
                                                     </div>
                                                 </div>
@@ -206,6 +249,21 @@ export default function UsersPanel({ onChanged }) {
                                                             </button>
                                                             {openActionId === user.id && (
                                                                 <div className="admin-user-actions__menu" role="menu">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setOpenActionId(null);
+                                                                            setResetTargetUser(user);
+                                                                        }}
+                                                                        role="menuitem"
+                                                                        style={{ borderBottom: '1px solid #f1f5f9' }}
+                                                                    >
+                                                                        <KeyRound size={15} style={{ color: '#d97706' }} />
+                                                                        <span>
+                                                                            <strong>Đặt lại mật khẩu</strong>
+                                                                            <small>Cấp mật khẩu tạm mới</small>
+                                                                        </span>
+                                                                    </button>
                                                                     <button
                                                                         type="button"
                                                                         className={nextStatus === 'locked' ? 'is-destructive' : 'is-restorative'}
@@ -254,6 +312,25 @@ export default function UsersPanel({ onChanged }) {
                     <EmptyBlock icon={Users} title="Không có người dùng phù hợp" description="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
                 )}
             </section>
+
+            <CreateUserModal
+                isOpen={showCreateModal}
+                onClose={() => setShowCreateModal(false)}
+                onCreated={() => {
+                    loadUsers();
+                    if (onChanged) onChanged();
+                }}
+            />
+
+            <ResetPasswordModal
+                user={resetTargetUser}
+                isOpen={Boolean(resetTargetUser)}
+                onClose={() => setResetTargetUser(null)}
+                onResetCompleted={() => {
+                    loadUsers();
+                    if (onChanged) onChanged();
+                }}
+            />
         </section>
     );
 }

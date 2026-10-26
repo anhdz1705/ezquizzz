@@ -208,7 +208,7 @@ async function runDatabaseMigration(filename, config = getTestDatabaseConfig()) 
                     snapshot_source, created_at
                 )
                 SELECT
-                    a.id, q.title, COALESCE(q.quiz_type, 'exam'), COALESCE(q.access_type, 'private'), COALESCE(q.community_status, 'none'),
+                    a.id, q.title, COALESCE(q.quiz_type, 'exam'), COALESCE(q.access_type, 'private'), 'none',
                     COALESCE(q.duration, 0), COALESCE(q.passing_score, 60),
                     COALESCE(qs.show_result_after, 'immediately'),
                     COALESCE(qs.show_explanation, TRUE),

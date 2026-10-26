@@ -1,7 +1,7 @@
 // Facade tạm thời — toàn bộ API admin đã chuyển sang feature API (ARCH-011).
 // Barrel giữ nguyên bề mặt module cho consumer chưa repoint; xóa ở PR cleanup cuối.
 export { getAdminDashboard } from './overview/api/overviewApi';
-export { getAdminUsers, updateAdminUserStatus } from './users/api/usersApi';
+export { getAdminUsers, updateAdminUserStatus, createAdminUser, resetAdminUserPassword } from './users/api/usersApi';
 export {
     getAdminCategories,
     createAdminCategory,

@@ -11,6 +11,8 @@ export {
     importQuestionsCsv,
     updateQuestion,
     deleteQuestion,
+    approveQuestion,
+    rejectQuestion,
     generateQuestionsWithAI,
 } from './question-bank/api/questionsApi';
 export {
@@ -20,6 +22,7 @@ export {
     updateQuiz,
     deleteQuiz,
     updateQuizQuestions,
+    scheduleCommonQuiz,
     getQuizJoinCode,
     enableQuizJoinCode,
     disableQuizJoinCode,
@@ -73,7 +76,22 @@ export {
     deleteComponent,
     getCourseAlignment,
     getCourseAttainment,
+    getCourseClassesComparison,
     getQuizCloAttainment,
     exportCourseAttainment,
     downloadCourseAttainmentExcel,
 } from './course-outcomes/api/outcomesApi';
+export {
+    getActiveSemesters,
+    getTeacherClasses,
+    getClassById,
+    createClass,
+    updateClass,
+    deleteClass,
+    getClassStudents,
+    getClassAttainment,
+    downloadClassGradebookExcel,
+    formatSemesterLabel,
+} from './classes/api/classesApi';
+
+

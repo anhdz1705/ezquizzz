@@ -44,15 +44,23 @@ async function createQuizAttemptFixture(pool, options = {}) {
         );
         const categoryId = categoryResult.insertId;
 
+        const [courseResult] = await connection.query(
+            `INSERT INTO courses (code, name, created_by)
+             VALUES (?, ?, ?)`,
+            [`CRS-${suffix}`, `Course ${suffix}`, teacherId]
+        );
+        const courseId = courseResult.insertId;
+
         const [quizResult] = await connection.query(
             `INSERT INTO quizzes
-                (title, description, category_id, question_count, duration, passing_score,
-                 status, access_type, quiz_type, community_status, created_by)
-             VALUES (?, ?, ?, ?, ?, 60, 'published', 'private', 'exam', 'none', ?)`,
+                (title, description, category_id, course_id, question_count, duration, passing_score,
+                 status, access_type, quiz_type, scope, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, 60, 'published', 'private', 'exam', 'class', ?)`,
             [
                 `Integration Quiz ${suffix}`,
                 'Quiz attempt integration fixture',
                 categoryId,
+                courseId,
                 questionCount,
                 duration,
                 teacherId,
@@ -77,9 +85,9 @@ async function createQuizAttemptFixture(pool, options = {}) {
         for (let index = 1; index <= questionCount; index += 1) {
             const [questionResult] = await connection.query(
                 `INSERT INTO questions
-                    (content, category_id, difficulty, explanation, status, created_by)
-                 VALUES (?, ?, 'easy', ?, 'active', ?)`,
-                [`Integration question ${index} ${suffix}`, categoryId, `Explanation ${index}`, teacherId]
+                    (content, category_id, course_id, difficulty, explanation, status, created_by)
+                 VALUES (?, ?, ?, 'easy', ?, 'active', ?)`,
+                [`Integration question ${index} ${suffix}`, categoryId, courseId, `Explanation ${index}`, teacherId]
             );
             const questionId = questionResult.insertId;
 
@@ -159,6 +167,7 @@ async function createQuizAttemptFixture(pool, options = {}) {
             teacherId,
             studentId,
             categoryId,
+            courseId,
             quizId,
             questions,
             token,

@@ -15,8 +15,8 @@ async function listUsers({ search, role, status, limit, offset }) {
 
     if (search.trim()) {
         const keyword = `%${search.trim()}%`;
-        conditions.push('(u.name LIKE ? OR u.email LIKE ? OR sp.school LIKE ?)');
-        values.push(keyword, keyword, keyword);
+        conditions.push('(u.name LIKE ? OR u.email LIKE ? OR sp.school LIKE ? OR u.student_code LIKE ? OR u.cohort_class LIKE ?)');
+        values.push(keyword, keyword, keyword, keyword, keyword);
     }
 
     if (role !== 'all' && USER_ROLES.includes(role)) {
@@ -40,6 +40,7 @@ async function listUsers({ search, role, status, limit, offset }) {
         `, values),
         db.query(`
             SELECT u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
+                   u.student_code, u.cohort_class, u.must_change_password,
                    u.created_at, u.last_login_at,
                    COALESCE(tp.phone, sp.phone) AS phone,
                    sp.school, sp.major,

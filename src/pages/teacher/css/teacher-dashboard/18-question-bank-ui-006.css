@@ -189,17 +189,17 @@
 .qbank-toolbar {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 13px 16px;
-    border-bottom: 1px solid #e5eaf0;
-    background: #fbfcfe;
+    gap: 14px;
+    padding: 15px 18px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #ffffff;
 }
 
 .qbank-toolbar__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 16px;
     flex-wrap: nowrap;
 }
 
@@ -214,8 +214,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     border: 1px solid #dbeafe;
     border-radius: 8px;
     color: #2563eb;
@@ -230,8 +230,8 @@
 }
 
 .qbank-toolbar__title-wrap strong {
-    color: #1e293b;
-    font-size: 13.5px;
+    color: #0f172a;
+    font-size: 14px;
     font-weight: 700;
     line-height: 1.2;
     white-space: nowrap;
@@ -240,12 +240,12 @@
 .qbank-count-pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
+    padding: 2.5px 9px;
     border: 1px solid #e2e8f0;
     border-radius: 999px;
     background: #f1f5f9;
     color: #475569;
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
@@ -263,7 +263,7 @@
 .qbank-toolbar__actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     flex-wrap: nowrap;
     margin-left: auto;
     flex-shrink: 0;
@@ -281,7 +281,7 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    width: 260px;
+    width: 280px;
     min-width: 200px;
 }
 
@@ -289,47 +289,60 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    width: 270px;
-    min-width: 180px;
+    width: 360px;
+    max-width: 440px;
+    flex-grow: 0;
     flex-shrink: 1;
     margin-left: 0;
 }
 
 .qbank-search input {
     width: 100%;
-    min-height: 34px;
-    padding: 6px 11px 6px 32px;
-    border: 1px solid #d7e0eb;
-    border-radius: 7px;
-    color: #334155;
+    min-height: 38px;
+    padding: 7px 12px 7px 36px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #0f172a;
     background-color: #fff;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 500;
+    transition: all 140ms ease;
+}
+
+.qbank-search input::placeholder {
+    color: #94a3b8;
+    font-weight: 450;
 }
 
 .qbank-search svg {
     position: absolute;
-    left: 9px;
-    width: 15px;
-    height: 15px;
-    color: #7b8ba1;
+    left: 11px;
+    width: 16px;
+    height: 16px;
+    color: #64748b;
     pointer-events: none;
+    transition: color 140ms ease;
+}
+
+.qbank-search input:focus+svg,
+.qbank-search:focus-within svg {
+    color: #2563eb;
 }
 
 .qbank-clear-filters {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    min-height: 34px;
-    height: 34px;
-    padding: 0 11px;
+    gap: 6px;
+    min-height: 38px;
+    height: 38px;
+    padding: 0 13px;
     border: 1px solid #fecaca;
-    border-radius: 7px;
+    border-radius: 8px;
     color: #dc2626;
     background: #fef2f2;
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
     white-space: nowrap;
     flex-shrink: 0;
@@ -341,12 +354,14 @@
     border-color: #f87171;
     color: #b91c1c;
     background: #fee2e2;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(220, 38, 38, 0.08);
 }
 
 .qbank-toolbar__filters {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 9px;
+    grid-template-columns: 1.35fr 1.65fr 1fr 1fr;
+    gap: 12px;
     width: 100%;
 }
 
@@ -354,37 +369,45 @@
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
 }
 
 .qbank-filter-field>span:first-child {
     color: #475569;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 650;
-    line-height: 1;
+    line-height: 1.2;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
 }
 
 .qbank-select {
     width: 100%;
     min-width: 0;
-    min-height: 34px;
-    padding: 6px 28px 6px 9px;
-    border: 1px solid #d7e0eb;
-    border-radius: 7px;
-    color: #334155;
+    min-height: 38px;
+    height: 38px;
+    padding: 7px 28px 7px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #1e293b;
     background-color: #fff;
-    font-size: 12px;
-    font-weight: 520;
-    background-position: right 8px center;
+    font-size: 12.5px;
+    font-weight: 500;
+    background-position: right 9px center;
     background-size: 13px;
-    transition: border-color 120ms ease, box-shadow 120ms ease;
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+    cursor: pointer;
+}
+
+.qbank-select:hover {
+    border-color: #94a3b8;
 }
 
 .qbank-search input:focus,
 .qbank-select:focus {
-    border-color: #3b82f6;
+    border-color: #2563eb;
     outline: none;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .qbank-table-container--questions {
@@ -392,57 +415,64 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
+    background: #ffffff;
 }
 
 .qbank-table--questions {
-    min-width: 850px;
+    min-width: 900px;
+    width: 100%;
     table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .qbank-table--questions th {
-    padding: 10px 15px;
-    color: #66778f;
-    background: #fff;
-    font-size: 10.5px;
-    font-weight: 720;
-    letter-spacing: 0.045em;
+    padding: 12px 16px;
+    color: #475569;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
 }
 
 .qbank-table--questions td {
-    padding: 11px 15px;
-    color: #3d4c63;
-    font-size: 12.5px;
-    font-weight: 520;
-    line-height: 1.35;
+    padding: 13px 16px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
     vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
 }
 
 .qbank-table--questions .qbank-col-checkbox {
-    width: 38px;
+    width: 44px;
     text-align: center;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
 }
 
 .qbank-table--questions .qbank-col-question {
-    width: 34%;
+    width: 48%;
+    min-width: 320px;
 }
 
 .qbank-table--questions .qbank-col-outcome {
-    width: 22%;
-}
-
-.qbank-table--questions .qbank-col-category {
-    width: 14%;
+    width: 24%;
+    min-width: 180px;
 }
 
 .qbank-table--questions .qbank-col-difficulty {
     width: 16%;
+    min-width: 140px;
 }
 
 .qbank-table--questions .qbank-actions-col,
 .qbank-table--questions td:last-child {
-    width: 105px;
+    width: 12%;
+    min-width: 110px;
     text-align: right;
 }
 
@@ -789,7 +819,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 3px;
+    gap: 5px;
     width: 100%;
 }
 
@@ -797,36 +827,41 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    color: #718096;
-    background: transparent;
-    opacity: 0.66;
-    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    color: #64748b;
+    background: #f8fafc;
+    opacity: 0.85;
+    transition: all 140ms ease;
+    cursor: pointer;
 }
 
 .qbank-question-row:hover .qbank-actions--questions button,
 .qbank-actions--questions button:focus-visible {
     opacity: 1;
+    background: #ffffff;
 }
 
 .qbank-actions--questions button:hover {
-    border-color: #dbeafe;
+    border-color: #bfdbfe;
     color: #1d4ed8;
     background: #eff6ff;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.1);
 }
 
 .qbank-actions--questions button.is-danger:hover {
-    border-color: #fee2e2;
-    color: #b42318;
+    border-color: #fecaca;
+    color: #dc2626;
     background: #fef2f2;
+    box-shadow: 0 2px 4px rgba(220, 38, 38, 0.1);
 }
 
 .qbank-actions--questions button:focus-visible {
-    outline: 3px solid rgba(37, 99, 235, 0.16);
+    outline: 3px solid rgba(37, 99, 235, 0.2);
     outline-offset: 1px;
 }
 
@@ -901,7 +936,7 @@
     }
 
     .qbank-toolbar__filters {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 

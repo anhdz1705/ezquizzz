@@ -22,12 +22,15 @@ import {
     UserX,
     Users,
     X,
+    GitCompare,
+    Building2,
 } from 'lucide-react';
 import {
     Bar,
     BarChart,
     CartesianGrid,
     Cell,
+    Legend,
     PolarAngleAxis,
     PolarGrid,
     PolarRadiusAxis,
@@ -43,6 +46,8 @@ import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
 import './CourseOutcomes.css';
 
+const CLASS_PALETTE = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#14b8a6', '#6366f1'];
+
 export default function CourseAttainmentTab({ course, courseId }) {
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState(null);
@@ -53,11 +58,19 @@ export default function CourseAttainmentTab({ course, courseId }) {
     const [exporting, setExporting] = useState(false);
     const [mobileStudentView, setMobileStudentView] = useState('cards'); // 'cards' | 'table'
 
+    // Phase 3: Classes & Comparison View
+    const [classes, setClasses] = useState([]);
+    const [selectedClassId, setSelectedClassId] = useState('');
+    const [activeSubView, setActiveSubView] = useState('attainment'); // 'attainment' | 'comparison'
+    const [comparisonData, setComparisonData] = useState(null);
+    const [comparisonLoading, setComparisonLoading] = useState(false);
+
     const loadAttainmentData = useCallback(async () => {
         setLoading(true);
         setError('');
         try {
-            const res = await api.getCourseAttainment(courseId);
+            const params = selectedClassId ? { classId: selectedClassId } : {};
+            const res = await api.getCourseAttainment(courseId, params);
             setData(res.attainment || res.data || null);
         } catch (err) {
             console.error('Lỗi tải dữ liệu đo lường CLO:', err);
@@ -65,13 +78,39 @@ export default function CourseAttainmentTab({ course, courseId }) {
         } finally {
             setLoading(false);
         }
+    }, [courseId, selectedClassId]);
+
+    const loadComparisonData = useCallback(async () => {
+        setComparisonLoading(true);
+        try {
+            const res = await api.getCourseClassesComparison(courseId);
+            setComparisonData(res.comparison || res.data || null);
+        } catch (err) {
+            console.error('Lỗi tải đối sánh lớp học phần:', err);
+            toast.error(err.message || 'Không thể tải báo cáo đối sánh các lớp.');
+        } finally {
+            setComparisonLoading(false);
+        }
     }, [courseId]);
 
     useEffect(() => {
         if (courseId) {
             loadAttainmentData();
+            api.getTeacherClasses({ course_id: courseId })
+                .then((res) => {
+                    setClasses(res.classes || res.data || []);
+                })
+                .catch((err) => {
+                    console.warn('Không thể tải danh sách lớp học phần:', err.message);
+                });
         }
     }, [courseId, loadAttainmentData]);
+
+    useEffect(() => {
+        if (courseId && activeSubView === 'comparison' && !comparisonData) {
+            loadComparisonData();
+        }
+    }, [courseId, activeSubView, comparisonData, loadComparisonData]);
 
     // Lọc danh sách sinh viên
     const filteredStudents = useMemo(() => {
@@ -116,6 +155,60 @@ export default function CourseAttainmentTab({ course, courseId }) {
             totalStudents: data.totalStudents || 0,
         };
     }, [data]);
+
+    // Phase 3: Dữ liệu biểu đồ đối sánh giữa các lớp
+    const comparisonChartData = useMemo(() => {
+        if (!comparisonData || !comparisonData.classes || comparisonData.classes.length === 0) return [];
+
+        const cloMap = new Map();
+        for (const cls of comparisonData.classes) {
+            for (const clo of cls.clos || []) {
+                if (!cloMap.has(clo.code)) {
+                    cloMap.set(clo.code, { cloCode: clo.code, target: clo.target });
+                }
+            }
+        }
+
+        return Array.from(cloMap.values()).map((item) => {
+            const point = { cloCode: item.cloCode, target: item.target };
+            for (const cls of comparisonData.classes) {
+                const foundClo = (cls.clos || []).find((c) => c.code === item.cloCode);
+                point[cls.classCode] = foundClo ? foundClo.passRate : 0;
+            }
+            return point;
+        });
+    }, [comparisonData]);
+
+    const comparisonSummary = useMemo(() => {
+        if (!comparisonData || !comparisonData.classes || comparisonData.classes.length === 0) {
+            return {
+                totalClasses: 0,
+                totalEnrolled: 0,
+                totalAssessed: 0,
+                avgScore: 0,
+                avgPassRate: 0,
+                maxScoreClass: null,
+                minScoreClass: null,
+            };
+        }
+        const clsList = comparisonData.classes;
+        const totalEnrolled = clsList.reduce((acc, c) => acc + (c.totalEnrolled || 0), 0);
+        const totalAssessed = clsList.reduce((acc, c) => acc + (c.totalAssessed || 0), 0);
+        const totalScore = clsList.reduce((acc, c) => acc + (c.averageScore10 || 0), 0);
+        const totalPassRate = clsList.reduce((acc, c) => acc + (c.coursePassRate || 0), 0);
+
+        const sortedByScore = [...clsList].sort((a, b) => (b.averageScore10 || 0) - (a.averageScore10 || 0));
+
+        return {
+            totalClasses: clsList.length,
+            totalEnrolled,
+            totalAssessed,
+            avgScore: Math.round((totalScore / clsList.length) * 10) / 10,
+            avgPassRate: Math.round((totalPassRate / clsList.length) * 10) / 10,
+            maxScoreClass: sortedByScore[0],
+            minScoreClass: sortedByScore[sortedByScore.length - 1],
+        };
+    }, [comparisonData]);
 
     // Xuất báo cáo kiểm định chất lượng AUN-QA (.xlsx)
     const handleExport = async () => {
@@ -204,40 +297,363 @@ export default function CourseAttainmentTab({ course, courseId }) {
     return (
         <div className="clo-attainment-container">
             {/* Top Toolbar & Summary Highlights */}
-            <div className="clo-attainment-toolbar">
-                <div>
+            <div className="clo-attainment-toolbar" style={{ flexWrap: 'wrap', gap: '12px' }}>
+                <div style={{ minWidth: '240px' }}>
                     <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1e293b' }}>
-                        Đo lường Mức đạt Chuẩn đầu ra (CLO Attainment Engine)
+                        {activeSubView === 'attainment' ? 'Đo lường Mức đạt Chuẩn đầu ra (CLO Attainment Engine)' : 'Đối sánh CLO giữa các Lớp Học Phần'}
                     </h3>
                     <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                        Theo chuẩn đánh giá năng lực Outcome-Based Education (OBE) & Tiêu chuẩn kiểm định AUN-QA/MOET.
+                        {activeSubView === 'attainment'
+                            ? 'Theo chuẩn đánh giá năng lực Outcome-Based Education (OBE) & Tiêu chuẩn kiểm định AUN-QA/MOET.'
+                            : 'Phân tích so sánh tỷ lệ đạt chuẩn, phổ điểm và hiệu quả giảng dạy giữa các lớp thuộc học phần.'}
                     </p>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <button
-                        type="button"
-                        className="clo-btn-compact-secondary"
-                        onClick={loadAttainmentData}
-                        title="Tải lại số liệu"
-                    >
-                        <RefreshCw size={13} />
-                        Làm mới
-                    </button>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {/* Subview Switcher */}
+                    <div className="clo-subview-tabs">
+                        <button
+                            type="button"
+                            className={`clo-subview-btn ${activeSubView === 'attainment' ? 'clo-subview-btn--active' : ''}`}
+                            onClick={() => setActiveSubView('attainment')}
+                        >
+                            <BarChart3 size={13} /> Báo cáo CLO
+                        </button>
+                        <button
+                            type="button"
+                            className={`clo-subview-btn ${activeSubView === 'comparison' ? 'clo-subview-btn--active' : ''}`}
+                            onClick={() => {
+                                setActiveSubView('comparison');
+                                if (!comparisonData) loadComparisonData();
+                            }}
+                        >
+                            <GitCompare size={13} /> Đối sánh lớp ({classes.length})
+                        </button>
+                    </div>
 
-                    <button
-                        type="button"
-                        className="clo-btn-compact-primary"
-                        onClick={handleExport}
-                        disabled={exporting || students.length === 0}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                    >
-                        {exporting ? <Loader2 size={14} className="teacher-spin" /> : <FileSpreadsheet size={14} />}
-                        Xuất Báo cáo Kiểm định (.XLSX)
-                    </button>
+                    {/* Class Scope Selector when in Attainment mode */}
+                    {activeSubView === 'attainment' && classes.length > 0 && (
+                        <div className="clo-scope-selector" title="Chọn phạm vi lớp học phần để xem mức đạt">
+                            <Building2 size={14} className="clo-scope-icon" />
+                            <select
+                                value={selectedClassId}
+                                onChange={(e) => setSelectedClassId(e.target.value)}
+                                className="clo-scope-select"
+                            >
+                                <option value="">Toàn bộ học phần (Tất cả lớp)</option>
+                                {classes.map((cls) => (
+                                    <option key={cls.id} value={cls.id}>
+                                        {cls.class_code || cls.code} ({cls.name || cls.class_name})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {activeSubView === 'attainment' ? (
+                        <>
+                            <button
+                                type="button"
+                                className="clo-btn-compact-secondary"
+                                onClick={loadAttainmentData}
+                                title="Tải lại số liệu"
+                            >
+                                <RefreshCw size={13} />
+                                Làm mới
+                            </button>
+
+                            <button
+                                type="button"
+                                className="clo-btn-compact-primary"
+                                onClick={handleExport}
+                                disabled={exporting || students.length === 0}
+                                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                            >
+                                {exporting ? <Loader2 size={14} className="teacher-spin" /> : <FileSpreadsheet size={14} />}
+                                Xuất Báo cáo Kiểm định (.XLSX)
+                            </button>
+                        </>
+                    ) : (
+                        <button
+                            type="button"
+                            className="clo-btn-compact-secondary"
+                            onClick={loadComparisonData}
+                            disabled={comparisonLoading}
+                            title="Tải lại số liệu đối sánh"
+                        >
+                            <RefreshCw size={13} className={comparisonLoading ? 'teacher-spin' : ''} />
+                            Làm mới đối sánh
+                        </button>
+                    )}
                 </div>
             </div>
 
+            {activeSubView === 'comparison' ? (
+                /* ─── Phân tích Đối sánh giữa các Lớp Học Phần ─── */
+                comparisonLoading ? (
+                    <div className="portal-empty-state clo-empty-state" style={{ minHeight: '340px' }}>
+                        <Loader2 size={32} className="teacher-spin clo-empty-icon" />
+                        <h4>Đang tính toán đối sánh dữ liệu các lớp học phần...</h4>
+                        <p>Hệ thống đang đối chiếu tỷ lệ đạt CLO, phổ điểm và số liệu khảo thí của các lớp.</p>
+                    </div>
+                ) : !comparisonData || !comparisonData.classes || comparisonData.classes.length === 0 ? (
+                    <div className="portal-empty-state clo-empty-state" style={{ minHeight: '340px' }}>
+                        <GitCompare size={36} className="clo-empty-icon" style={{ color: '#94a3b8' }} />
+                        <h4>Chưa có dữ liệu lớp học phần nào để đối sánh</h4>
+                        <p>Hãy tạo lớp học phần và tổ chức thi để xem phân tích đối sánh chuẩn đầu ra giữa các lớp.</p>
+                    </div>
+                ) : (
+                    <div className="clo-comparison-container">
+                        {/* KPI Metrics Cards Đối sánh */}
+                        <div className="clo-kpi-grid">
+                            <div className="clo-kpi-card">
+                                <div className="clo-kpi-card__icon" style={{ background: '#eff6ff', color: '#2563eb' }}>
+                                    <Building2 size={20} />
+                                </div>
+                                <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
+                                    <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                        Số lớp học phần
+                                    </span>
+                                    <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
+                                        {comparisonSummary.totalClasses} lớp
+                                    </strong>
+                                    <span className="clo-kpi-card__sub" style={{ display: 'block', fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        Thuộc học phần {course.code}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="clo-kpi-card">
+                                <div className="clo-kpi-card__icon" style={{ background: '#f0fdf4', color: '#16a34a' }}>
+                                    <Users size={20} />
+                                </div>
+                                <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
+                                    <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                        Sinh viên khảo thí
+                                    </span>
+                                    <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
+                                        {comparisonSummary.totalAssessed} / {comparisonSummary.totalEnrolled}
+                                    </strong>
+                                    <span className="clo-kpi-card__sub" style={{ display: 'block', fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        Tỷ lệ tham gia: {comparisonSummary.totalEnrolled > 0 ? Math.round((comparisonSummary.totalAssessed / comparisonSummary.totalEnrolled) * 100) : 0}%
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="clo-kpi-card">
+                                <div className="clo-kpi-card__icon" style={{ background: '#fef3c7', color: '#d97706' }}>
+                                    <Award size={20} />
+                                </div>
+                                <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
+                                    <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                        Điểm TB toàn học phần
+                                    </span>
+                                    <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
+                                        {comparisonSummary.avgScore} / 10
+                                    </strong>
+                                    <span className="clo-kpi-card__sub" style={{ display: 'block', fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        Cao nhất: {comparisonSummary.maxScoreClass?.classCode || '—'} ({comparisonSummary.maxScoreClass?.averageScore10 || 0})
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="clo-kpi-card">
+                                <div className="clo-kpi-card__icon" style={{ background: '#f5f3ff', color: '#7c3aed' }}>
+                                    <Target size={20} />
+                                </div>
+                                <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
+                                    <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                                        Tỷ lệ qua môn trung bình
+                                    </span>
+                                    <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
+                                        {comparisonSummary.avgPassRate}%
+                                    </strong>
+                                    <span className="clo-kpi-card__sub" style={{ display: 'block', fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        Chỉ tiêu τ: {course.class_target ?? 70}%
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Side-by-side Comparative BarChart */}
+                        <div className="clo-comparison-card">
+                            <div className="clo-comparison-card__header">
+                                <div>
+                                    <h4 className="clo-comparison-card__title">
+                                        Biểu đồ Đối sánh Tỷ lệ Đạt Chuẩn đầu ra (CLO Pass Rate) giữa các Lớp
+                                    </h4>
+                                    <p className="clo-comparison-card__subtitle">
+                                        So sánh tỷ lệ sinh viên đạt chuẩn (R) của từng lớp với chỉ tiêu chung τ = {course.class_target ?? 70}%.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div style={{ width: '100%', height: 320 }}>
+                                <ResponsiveContainer>
+                                    <BarChart data={comparisonChartData} margin={{ top: 20, right: 20, left: -10, bottom: 10 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                                        <XAxis dataKey="cloCode" tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }} />
+                                        <YAxis domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 11 }} unit="%" />
+                                        <Tooltip
+                                            cursor={false}
+                                            formatter={(value, name) => [`${value}%`, `Lớp ${name}`]}
+                                            labelFormatter={(label) => `Chuẩn đầu ra ${label}`}
+                                            contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', fontSize: '0.8rem' }}
+                                        />
+                                        <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                                        <ReferenceLine
+                                            y={Number(course.class_target ?? 70)}
+                                            stroke="#ef4444"
+                                            strokeDasharray="4 4"
+                                            strokeWidth={1.5}
+                                            label={{ value: `Chỉ tiêu τ (${course.class_target ?? 70}%)`, fill: '#ef4444', position: 'top', fontSize: 10, fontWeight: 700 }}
+                                        />
+                                        {comparisonData.classes.map((cls, idx) => (
+                                            <Bar
+                                                key={cls.classId}
+                                                dataKey={cls.classCode}
+                                                name={cls.classCode}
+                                                fill={CLASS_PALETTE[idx % CLASS_PALETTE.length]}
+                                                radius={[3, 3, 0, 0]}
+                                                maxBarSize={40}
+                                            />
+                                        ))}
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+
+                        {/* Master Comparison Table */}
+                        <div className="clo-card">
+                            <div className="clo-card-header" style={{ padding: '12px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                                <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#1e293b' }}>
+                                    Bảng Ma trận Đối sánh Chất lượng Khảo thí & Mức đạt Chuẩn đầu ra Cấp Lớp
+                                </h4>
+                            </div>
+
+                            <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
+                                <table className="clo-table" style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
+                                    <thead>
+                                        <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #cbd5e1' }}>
+                                            <th style={{ padding: '10px 12px', width: '40px' }}>STT</th>
+                                            <th style={{ padding: '10px 12px' }}>Mã lớp</th>
+                                            <th style={{ padding: '10px 12px' }}>Tên lớp học phần</th>
+                                            <th style={{ padding: '10px 12px' }}>Giảng viên</th>
+                                            <th style={{ padding: '10px 12px', textAlign: 'center' }}>Sĩ số</th>
+                                            <th style={{ padding: '10px 12px', textAlign: 'center' }}>Đã thi</th>
+                                            <th style={{ padding: '10px 12px', textAlign: 'center' }}>Điểm TB (10)</th>
+                                            <th style={{ padding: '10px 12px', textAlign: 'center' }}>Qua môn</th>
+                                            <th style={{ padding: '10px 12px', textAlign: 'center' }}>CLO đạt / Tổng</th>
+                                            {(comparisonChartData || []).map((c) => (
+                                                <th key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center', background: '#f8fafc' }}>
+                                                    {c.cloCode}
+                                                </th>
+                                            ))}
+                                            <th style={{ padding: '10px 12px', textAlign: 'center' }}>Phổ điểm (A/B/C/D/F)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {comparisonData.classes.map((cls, idx) => (
+                                            <tr key={cls.classId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                                <td style={{ padding: '10px 12px', color: '#94a3b8' }}>{idx + 1}</td>
+                                                <td style={{ padding: '10px 12px', fontWeight: 700, color: '#1d4ed8' }}>
+                                                    {cls.classCode}
+                                                </td>
+                                                <td style={{ padding: '10px 12px', fontWeight: 600, color: '#1e293b' }}>
+                                                    {cls.className}
+                                                </td>
+                                                <td style={{ padding: '10px 12px', color: '#475569' }}>
+                                                    {cls.teacherName || '—'}
+                                                </td>
+                                                <td style={{ padding: '10px 12px', textAlign: 'center', color: '#334155' }}>
+                                                    {cls.totalEnrolled}
+                                                </td>
+                                                <td style={{ padding: '10px 12px', textAlign: 'center', color: '#334155' }}>
+                                                    {cls.totalAssessed}
+                                                </td>
+                                                <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: cls.averageScore10 >= 7 ? '#15803d' : cls.averageScore10 >= 5 ? '#b45309' : '#b91c1c' }}>
+                                                    {cls.averageScore10}
+                                                </td>
+                                                <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: cls.coursePassRate >= 70 ? '#15803d' : '#b91c1c' }}>
+                                                    {cls.coursePassRate}%
+                                                </td>
+                                                <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700 }}>
+                                                    <span style={{ color: cls.metClosCount === cls.totalClosCount && cls.totalClosCount > 0 ? '#15803d' : '#d97706' }}>
+                                                        {cls.metClosCount} / {cls.totalClosCount}
+                                                    </span>
+                                                </td>
+                                                {(comparisonChartData || []).map((c) => {
+                                                    const cloItem = (cls.clos || []).find((x) => x.code === c.cloCode);
+                                                    if (!cloItem) {
+                                                        return (
+                                                            <td key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center', color: '#cbd5e1' }}>
+                                                                —
+                                                            </td>
+                                                        );
+                                                    }
+                                                    return (
+                                                        <td key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center' }}>
+                                                            <span
+                                                                style={{
+                                                                    display: 'inline-block',
+                                                                    padding: '2px 7px',
+                                                                    borderRadius: '10px',
+                                                                    fontWeight: 700,
+                                                                    fontSize: '0.74rem',
+                                                                    background: cloItem.isMet ? '#dcfce7' : cloItem.passRate >= 50 ? '#fef3c7' : '#fee2e2',
+                                                                    color: cloItem.isMet ? '#15803d' : cloItem.passRate >= 50 ? '#b45309' : '#b91c1c',
+                                                                }}
+                                                            >
+                                                                {cloItem.passRate}%
+                                                            </span>
+                                                        </td>
+                                                    );
+                                                })}
+                                                <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                                                    <div className="clo-grade-dist-mini" style={{ justifyContent: 'center' }}>
+                                                        <span className="clo-grade-chip clo-grade-chip--A" title="Điểm A">A:{cls.gradeDistribution?.A ?? 0}</span>
+                                                        <span className="clo-grade-chip clo-grade-chip--B" title="Điểm B">B:{cls.gradeDistribution?.B ?? 0}</span>
+                                                        <span className="clo-grade-chip clo-grade-chip--C" title="Điểm C">C:{cls.gradeDistribution?.C ?? 0}</span>
+                                                        <span className="clo-grade-chip clo-grade-chip--D" title="Điểm D">D:{cls.gradeDistribution?.D ?? 0}</span>
+                                                        <span className="clo-grade-chip clo-grade-chip--F" title="Điểm F">F:{cls.gradeDistribution?.F ?? 0}</span>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* Continuous Quality Improvement (CQI) Insights */}
+                        <div
+                            style={{
+                                padding: '12px 16px',
+                                background: '#eff6ff',
+                                border: '1px solid #bfdbfe',
+                                borderRadius: '8px',
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: '10px',
+                                fontSize: '0.8rem',
+                                color: '#1e40af',
+                                lineHeight: 1.5,
+                            }}
+                        >
+                            <Info size={18} style={{ color: '#2563eb', flexShrink: 0, marginTop: '2px' }} />
+                            <div>
+                                <strong style={{ color: '#1e3a8a' }}>Khuyến nghị Cải tiến Chất lượng Đào tạo Liên tục (CQI):</strong>
+                                <div style={{ marginTop: '4px' }}>
+                                    Số liệu đối sánh giúp bộ môn rà soát tính đồng đều trong công tác giảng dạy, độ khó đề kiểm tra và chuẩn đầu ra giữa các lớp học phần.
+                                    Nếu có lớp chênh lệch tỷ lệ đạt CLO &gt; 15% so với mặt bằng chung, đề nghị giảng viên phụ trách trao đổi phương pháp giảng dạy và phụ đạo bổ trợ cho sinh viên.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )
+            ) : (
+                /* ─── Đo lường Mức đạt CLO Học phần (Mặc định) ─── */
+                <>
             {/* KPI Metrics Cards */}
             <div className="clo-kpi-grid">
                 <div className="clo-kpi-card">
@@ -442,8 +858,9 @@ export default function CourseAttainmentTab({ course, courseId }) {
                                     strokeWidth={1.5}
                                 />
                                 <Tooltip
+                                    cursor={false}
                                     formatter={(value) => [`${value}%`]}
-                                    contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '0.8rem' }}
+                                    contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', fontSize: '0.8rem' }}
                                 />
                             </RadarChart>
                         </ResponsiveContainer>
@@ -787,6 +1204,8 @@ export default function CourseAttainmentTab({ course, courseId }) {
                     </table>
                 </div>
             </div>
+            </>
+            )}
 
             {/* Modal Drawer: Student Component & Quiz Breakdown for a specific CLO */}
             {selectedStudentCloDetail && (

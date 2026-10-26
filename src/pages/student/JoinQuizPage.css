@@ -2,42 +2,50 @@
     display: grid;
     min-height: calc(100vh - 72px);
     place-items: center;
-    padding: 28px 16px;
+    padding: 24px 16px;
     background: #f8fafc;
     color: #0f172a;
 }
 
 .join-card {
-    width: min(590px, 100%);
+    width: min(560px, 100%);
     display: grid;
-    gap: 18px;
-    padding: 22px;
+    gap: 14px;
+    padding: 20px 22px;
     border: 1px solid #e2e8f0;
-    border-radius: 18px;
+    border-radius: 16px;
     background: #ffffff;
-    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.08);
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.07);
 }
 
 .join-card--state {
     justify-items: center;
     text-align: center;
+    padding: 32px 24px;
+    gap: 16px;
 }
 
-.join-card--state h1,
+.join-card--state h1 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 20px;
+    line-height: 1.3;
+}
+
 .join-head h1 {
     margin: 0;
     color: #0f172a;
-    font-size: 24px;
-    line-height: 1.22;
-    letter-spacing: 0;
+    font-size: 21px;
+    line-height: 1.28;
+    letter-spacing: -0.01em;
 }
 
 .join-card--state p,
 .join-head p {
     margin: 0;
     color: #64748b;
-    font-size: 14px;
-    line-height: 1.6;
+    font-size: 13px;
+    line-height: 1.5;
 }
 
 .join-back,
@@ -45,94 +53,199 @@
 .join-card--state a {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     width: max-content;
     color: #2563eb;
-    font-size: 13px;
-    font-weight: 800;
+    font-size: 12.5px;
+    font-weight: 700;
     text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.join-back:hover,
+.join-actions a:hover,
+.join-card--state a:hover {
+    color: #1d4ed8;
+    text-decoration: underline;
 }
 
 .join-head {
     display: grid;
-    gap: 8px;
+    gap: 6px;
 }
 
 .join-badges {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 6px;
 }
 
 .join-badges span {
     width: max-content;
-    padding: 6px 10px;
+    padding: 4px 10px;
     border-radius: 999px;
-    background: #eff6ff;
-    color: #1d4ed8;
-    font-size: 12px;
-    font-weight: 850;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
 }
 
-.join-badges span:first-child {
-    background: #ecfdf5;
-    color: #047857;
+.join-badge-code {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    font-family: monospace;
+    font-size: 12px !important;
+    border: 1px solid #bfdbfe;
 }
 
-.join-facts {
+.join-badge-class {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    background: #e0f2fe !important;
+    color: #0369a1 !important;
+    border: 1px solid #bae6fd;
+}
+
+.join-badge-exam {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    border: 1px solid #a7f3d0;
+}
+
+/* ── Metrics Strip (Symmetrical 2-card ribbon) ── */
+.join-metrics-strip {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, 1fr);
     gap: 10px;
+    margin: 2px 0;
 }
 
-.join-facts > div {
-    display: grid;
-    gap: 5px;
-    min-height: 82px;
-    padding: 13px;
-    border: 1px solid #eef2f7;
-    border-radius: 14px;
+.join-metric-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 12px 14px;
+    border-radius: 12px;
     background: #f8fafc;
+    border: 1px solid #eef2f7;
+    transition: all 0.15s ease;
 }
 
-.join-facts svg {
-    color: #2563eb;
+.join-metric-card:hover {
+    border-color: #cbd5e1;
+    background: #ffffff;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
 
-.join-facts span {
-    color: #64748b;
-    font-size: 12px;
+.join-metric-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #0f172a;
+    font-size: 15px;
     font-weight: 750;
 }
 
-.join-facts strong {
+.join-metric-head svg {
+    color: #2563eb;
+    flex-shrink: 0;
+}
+
+.join-metric-label {
+    color: #64748b;
+    font-size: 11.5px;
+    font-weight: 600;
+    margin-top: 3px;
+}
+
+/* ── Identity & Class Metadata (Compact) ── */
+.join-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 8px 16px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.join-meta-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    min-width: 0;
+}
+
+.join-meta-item svg {
+    color: #2563eb;
+    flex-shrink: 0;
+}
+
+.join-meta-label {
+    color: #64748b;
+    font-weight: 500;
+    flex-shrink: 0;
+}
+
+.join-meta-value {
     color: #0f172a;
-    font-size: 14px;
-    line-height: 1.35;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── Schedule Banner ── */
+.join-schedule-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 12px;
+}
+
+.join-schedule-box svg {
+    color: #d97706;
+    flex-shrink: 0;
+}
+
+.join-schedule-text {
+    line-height: 1.4;
 }
 
 .join-alert {
     display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    padding: 12px 13px;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
     border: 1px solid #fecaca;
-    border-radius: 14px;
+    border-radius: 10px;
     background: #fef2f2;
     color: #991b1b;
-    font-size: 13px;
-    font-weight: 750;
-    line-height: 1.45;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.join-alert svg {
+    color: #dc2626;
+    flex-shrink: 0;
 }
 
 .join-actions {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    padding-top: 2px;
+    flex-direction: column;
+    padding-top: 4px;
 }
 
 .join-actions button {
@@ -140,8 +253,9 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
+    width: 100%;
     min-height: 42px;
-    padding: 0 16px;
+    padding: 0 20px;
     border: 0;
     border-radius: 12px;
     background: #2563eb;
@@ -149,12 +263,23 @@
     cursor: pointer;
     font: inherit;
     font-size: 14px;
-    font-weight: 850;
+    font-weight: 750;
+    letter-spacing: 0.01em;
+    transition: all 0.15s ease;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+}
+
+.join-actions button:hover:not(:disabled) {
+    background: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
 }
 
 .join-actions button:disabled {
     cursor: not-allowed;
     opacity: 0.55;
+    transform: none;
+    box-shadow: none;
 }
 
 .join-spin {
@@ -169,10 +294,15 @@
 
 @media (max-width: 560px) {
     .join-card {
-        padding: 18px;
+        padding: 16px;
+        gap: 12px;
     }
 
-    .join-facts {
+    .join-metrics-strip {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .join-meta-grid {
         grid-template-columns: 1fr;
     }
 

@@ -239,51 +239,59 @@
 .aiq-form-grid--v3 {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 10px;
+    margin-bottom: 2px;
 }
 
-.aiq-form-grid--v3 .aiq-form-row--top {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 7px;
-}
-
+.aiq-form-grid--v3 .aiq-form-row--top,
 .aiq-form-grid--v3 .aiq-form-row--bottom {
     display: grid;
-    grid-template-columns: 1.5fr 1.3fr 110px;
-    gap: 7px;
+    grid-template-columns: 1.35fr 1.45fr 1fr;
+    gap: 12px;
 }
 
 .aiq-form-grid--v3 .qform-field,
 .qquestion-settings-grid .qform-field {
     display: flex;
     flex-direction: column;
-    gap: 2.5px;
+    gap: 4px;
     min-width: 0;
 }
 
 .aiq-form-grid--v3 .qform-field label,
 .qquestion-settings-grid .qform-field label {
-    font-size: 10px;
-    font-weight: 680;
+    font-size: 11px;
+    font-weight: 650;
     color: #475569;
-    line-height: 1.1;
+    line-height: 1.2;
     margin-bottom: 0;
+    letter-spacing: 0.01em;
 }
 
 .aiq-form-grid--v3 .qform-field input,
 .aiq-form-grid--v3 .qform-field select,
 .qquestion-settings-grid .qform-field input,
 .qquestion-settings-grid .qform-field select {
-    min-height: 32px;
-    height: 32px;
-    padding: 4px 8px;
-    border-radius: 6px;
-    font-size: 12px;
-    border: 1px solid #d7e0eb;
+    min-height: 36px;
+    height: 36px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    border: 1px solid #cbd5e1;
     background-color: #fff;
-    color: #334155;
+    color: #1e293b;
     width: 100%;
+    transition: all 140ms ease;
+}
+
+.aiq-form-grid--v3 .qform-field input:focus,
+.aiq-form-grid--v3 .qform-field select:focus,
+.qquestion-settings-grid .qform-field input:focus,
+.qquestion-settings-grid .qform-field select:focus {
+    border-color: #2563eb;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .aiq-source-layout {

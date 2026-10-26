@@ -1,3 +1,4 @@
+const db = require('../../infrastructure/database/pool');
 const {
     normalizeJoinCode,
     buildJoinLookupPayload,
@@ -52,10 +53,26 @@ exports.lookupJoinCode = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy mã tham gia.' });
         }
 
+        let isEnrolled = true;
+        if (quiz.classId && quiz.isStrictRoster !== false) {
+            const userEmail = (req.user?.email || '').trim().toLowerCase();
+            const [enrollmentRows] = await db.query(
+                `SELECT 1 FROM class_enrollments
+                 WHERE class_id = ?
+                   AND (student_id = ? OR LOWER(email) = LOWER(?))
+                   AND status = 'enrolled'
+                 LIMIT 1`,
+                [quiz.classId, studentId, userEmail]
+            );
+            if (!enrollmentRows.length) {
+                isEnrolled = false;
+            }
+        }
+
         const participant = await getParticipant(quiz.id, studentId);
         res.json({
             success: true,
-            data: buildJoinLookupPayload(quiz, participant),
+            data: buildJoinLookupPayload(quiz, participant, isEnrolled),
         });
     } catch (error) {
         next(error);
@@ -71,7 +88,8 @@ exports.joinByCode = async (req, res, next) => {
         }
 
         const joinedBy = req.body?.joinedBy === 'link' ? 'link' : 'code';
-        const { quiz, participant } = await joinQuizByCode(code, studentId, joinedBy);
+        const userEmail = req.user?.email || '';
+        const { quiz, participant } = await joinQuizByCode(code, studentId, joinedBy, userEmail);
         res.status(201).json({
             success: true,
             message: 'Đã tham gia bài kiểm tra.',
@@ -83,7 +101,10 @@ exports.joinByCode = async (req, res, next) => {
         });
     } catch (error) {
         if (error.statusCode) {
-            return res.status(error.statusCode).json({ message: error.message });
+            return res.status(error.statusCode).json({
+                message: error.message,
+                ...(error.code ? { code: error.code } : {}),
+            });
         }
         next(error);
     }

@@ -36,7 +36,7 @@ exports.getDashboard = async (req, res, next) => {
                     (SELECT COUNT(*) FROM quizzes WHERE status = 'published') AS publishedQuizzes,
                     (SELECT COUNT(*) FROM questions WHERE status = 'active') AS activeQuestions,
                     (SELECT COUNT(*) FROM quiz_categories WHERE is_active = TRUE) AS activeCategories,
-                    (SELECT COUNT(*) FROM quizzes WHERE community_status = 'pending') AS pendingCommunityContributions,
+                    0 AS pendingCommunityContributions,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE status = 'submitted') AS submittedAttempts,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = CURDATE()) AS attemptsToday,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)) AS attemptsYesterday,
@@ -124,23 +124,7 @@ exports.getDashboard = async (req, res, next) => {
                 ORDER BY createdAt DESC
                 LIMIT 10
             `),
-            db.query(`
-                WITH RECURSIVE dates AS (
-                    SELECT (CURRENT_DATE - INTERVAL '29 day')::date AS date
-                    UNION ALL
-                    SELECT (date + INTERVAL '1 day')::date
-                    FROM dates
-                    WHERE date < CURRENT_DATE
-                )
-                SELECT DATE_FORMAT(d.date, '%Y-%m-%d') AS date,
-                       COALESCE(SUM(pt.amount), 0) AS totalRevenue
-                FROM dates d
-                LEFT JOIN payment_transactions pt
-                    ON DATE(COALESCE(pt.paid_at, pt.created_at)) = d.date
-                    AND pt.status = 'success'
-                GROUP BY d.date
-                ORDER BY d.date ASC
-            `),
+            Promise.resolve([[]]),
         ]);
 
         const userStats = userRows[0] || {};

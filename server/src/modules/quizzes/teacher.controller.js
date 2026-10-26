@@ -38,8 +38,15 @@ exports.getQuizzes = async (req, res, next) => {
         const page = Math.max(Number(req.query.page) || 1, 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
         const offset = (page - 1) * limit;
+        const { scope = 'all', course_id = 'all', class_id = 'all' } = req.query;
 
-        const { rows, total } = await quizzesService.listQuizzes(teacherId, { limit, offset });
+        const { rows, total } = await quizzesService.listQuizzes(teacherId, {
+            limit,
+            offset,
+            scope,
+            course_id,
+            class_id,
+        });
         res.json({ success: true, data: rows, pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) } });
     } catch (error) { next(error); }
 };
@@ -74,9 +81,6 @@ exports.enableQuizJoinCode = async (req, res, next) => {
         const quizId = req.params.quizId;
         const quiz = await quizzesService.ensureTeacherOwnsQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
-        if (['pending', 'approved'].includes(quiz.community_status)) {
-            return res.status(409).json({ message: 'Hãy rút quiz khỏi luồng đóng góp cộng đồng trước khi bật mã tham gia.' });
-        }
 
         const rotate = req.body?.rotate === true;
         const joinCode = !rotate && quiz.join_code
@@ -299,6 +303,20 @@ exports.generateSamplePreview = async (req, res, next) => {
         });
         res.json({ success: true, data: { questions } });
     } catch (error) {
+        next(error);
+    }
+};
+
+exports.scheduleCommonQuizForClass = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const quizId = req.params.id;
+        const result = await quizzesService.scheduleCommonQuizForClass(teacherId, quizId, req.body);
+        res.status(201).json(result);
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
         next(error);
     }
 };

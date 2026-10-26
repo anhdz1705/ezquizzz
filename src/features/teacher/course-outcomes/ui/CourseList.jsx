@@ -95,15 +95,17 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
             {/* Header: Teacher Portal Standard */}
             <div className="teacher-heading teacher-heading--question-bank">
                 <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>Học phần & Chuẩn đầu ra (CLO)</h2>
-                    <p>Quản lý danh mục học phần, chuẩn đầu ra (CLO) và ma trận thành phần đánh giá theo chuẩn giáo dục.</p>
+                    <h2>{onAddCourse ? 'Danh mục Học phần chuẩn & Chuẩn đầu ra (CLO)' : 'Học phần được phân công phụ trách'}</h2>
+                    <p>{onAddCourse ? 'Quản lý danh mục học phần chuẩn của trường, chuẩn đầu ra (CLO) và ma trận thành phần đánh giá.' : 'Danh mục các học phần chuẩn do Ban đào tạo / Trưởng bộ môn ban hành và phân công cho bạn phụ trách.'}</p>
                 </div>
-                <div className="teacher-question-actions">
-                    <button type="button" className="teacher-btn-primary" onClick={onAddCourse}>
-                        <Plus size={17} />
-                        Thêm học phần
-                    </button>
-                </div>
+                {onAddCourse && (
+                    <div className="teacher-question-actions">
+                        <button type="button" className="teacher-btn-primary" onClick={onAddCourse}>
+                            <Plus size={17} />
+                            Thêm học phần
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* KPI Summary Bar (Matches Ngân hàng câu hỏi) */}
@@ -230,12 +232,12 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                             <button type="button" className="teacher-btn-secondary" onClick={clearFilters}>
                                 Xóa bộ lọc
                             </button>
-                        ) : (
+                        ) : onAddCourse ? (
                             <button type="button" className="teacher-btn-primary" onClick={onAddCourse}>
                                 <Plus size={16} />
                                 Thêm học phần đầu tiên
                             </button>
-                        )}
+                        ) : null}
                     </div>
                 ) : viewMode === 'table' ? (
                     /* Table View: Maximum information density matching Question Bank table */
@@ -246,12 +248,12 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                     <th style={{ width: '110px', textAlign: 'left' }}>Mã HP</th>
                                     <th style={{ textAlign: 'left' }}>Tên học phần</th>
                                     <th style={{ width: '90px', textAlign: 'center' }}>Số TC</th>
-                                    <th style={{ width: '130px', textAlign: 'left' }}>Học kỳ</th>
+                                    <th style={{ width: '130px', textAlign: 'center' }}>Học kỳ</th>
                                     <th style={{ width: '100px', textAlign: 'center' }}>Chuẩn CLO</th>
                                     <th style={{ width: '110px', textAlign: 'center' }}>Thành phần</th>
                                     <th style={{ width: '130px', textAlign: 'center' }}>Ngưỡng θ / τ</th>
                                     <th style={{ width: '110px', textAlign: 'center' }}>Trạng thái</th>
-                                    <th className="qbank-actions-col" style={{ width: '160px', textAlign: 'right' }}>Thao tác</th>
+                                    <th style={{ width: '130px', textAlign: 'center' }}>Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -278,8 +280,10 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                         <td style={{ textAlign: 'center' }}>
                                             <span className="clo-tc-pill">{c.credits} TC</span>
                                         </td>
-                                        <td style={{ textAlign: 'left' }}>
-                                            <span className="clo-term-pill">{c.academic_term || '—'}</span>
+                                        <td style={{ textAlign: 'center' }}>
+                                            <span className="clo-term-pill" title={c.academic_term_name || c.academic_term}>
+                                                {c.academic_term || '—'}
+                                            </span>
                                         </td>
                                         <td style={{ textAlign: 'center' }}>
                                             <span className="clo-count-badge clo-count-badge--clos">
@@ -303,35 +307,40 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                                 {c.status === 'active' ? 'Hoạt động' : 'Lưu trữ'}
                                             </span>
                                         </td>
-                                        <td style={{ textAlign: 'right' }}>
-                                            <div className="qbank-actions clo-table-actions">
+                                        <td style={{ textAlign: 'center' }}>
+                                            <div className="clo-table-actions">
                                                 <button
                                                     type="button"
                                                     className="clo-btn-detail"
                                                     onClick={() => onSelectCourse(c.id)}
                                                     title="Xem chi tiết & CLO"
                                                 >
-                                                    Chi tiết
+                                                    <span>Chi tiết</span>
                                                     <ArrowRight size={13} />
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onEditCourse(c)}
-                                                    title="Chỉnh sửa học phần"
-                                                    aria-label={`Sửa ${c.code}`}
-                                                >
-                                                    <Edit3 size={15} />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="is-danger"
-                                                    onClick={() => handleDelete(c)}
-                                                    disabled={deletingId === c.id}
-                                                    title="Xóa học phần"
-                                                    aria-label={`Xóa ${c.code}`}
-                                                >
-                                                    <Trash2 size={15} />
-                                                </button>
+                                                {onEditCourse && (
+                                                    <button
+                                                        type="button"
+                                                        className="clo-btn-icon"
+                                                        onClick={() => onEditCourse(c)}
+                                                        title="Chỉnh sửa học phần"
+                                                        aria-label={`Sửa ${c.code}`}
+                                                    >
+                                                        <Edit3 size={15} />
+                                                    </button>
+                                                )}
+                                                {onDeleted && (
+                                                    <button
+                                                        type="button"
+                                                        className="clo-btn-icon is-danger"
+                                                        onClick={() => handleDelete(c)}
+                                                        disabled={deletingId === c.id}
+                                                        title="Xóa học phần"
+                                                        aria-label={`Xóa ${c.code}`}
+                                                    >
+                                                        <Trash2 size={15} />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -382,22 +391,26 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
 
                                 <div className="clo-card-compact__footer">
                                     <div className="qbank-actions">
-                                        <button
-                                            type="button"
-                                            onClick={() => onEditCourse(course)}
-                                            title="Sửa học phần"
-                                        >
-                                            <Edit3 size={15} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="is-danger"
-                                            disabled={deletingId === course.id}
-                                            onClick={() => handleDelete(course)}
-                                            title="Xóa học phần"
-                                        >
-                                            <Trash2 size={15} />
-                                        </button>
+                                        {onEditCourse && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onEditCourse(course)}
+                                                title="Sửa học phần"
+                                            >
+                                                <Edit3 size={15} />
+                                            </button>
+                                        )}
+                                        {onDeleted && (
+                                            <button
+                                                type="button"
+                                                className="is-danger"
+                                                disabled={deletingId === course.id}
+                                                onClick={() => handleDelete(course)}
+                                                title="Xóa học phần"
+                                            >
+                                                <Trash2 size={15} />
+                                            </button>
+                                        )}
                                     </div>
 
                                     <button

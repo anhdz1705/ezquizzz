@@ -87,6 +87,7 @@ export default function CourseOutcomesPanel() {
             {selectedCourseId ? (
                 <CourseDetailView
                     courseId={selectedCourseId}
+                    breadcrumbParent="Danh sách học phần"
                     onBack={() => {
                         setSelectedCourseId(null);
                         loadCourses();
@@ -96,9 +97,9 @@ export default function CourseOutcomesPanel() {
                 <CourseList
                     courses={courses}
                     onSelectCourse={(id) => setSelectedCourseId(id)}
-                    onAddCourse={handleAddCourse}
-                    onEditCourse={handleEditCourse}
-                    onDeleted={handleCourseDeleted}
+                    onAddCourse={null}
+                    onEditCourse={null}
+                    onDeleted={null}
                 />
             )}
 

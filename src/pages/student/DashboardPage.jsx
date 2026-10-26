@@ -27,6 +27,7 @@ import PracticeDetailModal from '@/features/student/practice-quizzes/ui/Practice
 import HistoryPanel from '@/features/student/history/ui/HistoryPanel';
 import ProfilePanel from '@/features/student/profile/ui/ProfilePanel';
 import SmartReviewPanel from '@/features/student/smart-review/ui/SmartReviewPanel';
+import GradebookPanel from '@/features/student/gradebook/ui/GradebookPanel';
 // Giao ước chuyển tiếp: stylesheet hợp nhất của Student Dashboard vẫn nạp tại page
 // (mọi feature student phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './DashboardPage.css';
@@ -202,6 +203,8 @@ export default function DashboardPage() {
                         onStartQuiz={requestStartQuiz}
                     />
                 );
+            case 'gradebook':
+                return <GradebookPanel />;
             case 'practice':
                 return (
                     <PracticePanel

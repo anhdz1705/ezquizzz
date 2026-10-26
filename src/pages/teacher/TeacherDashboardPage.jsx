@@ -7,6 +7,7 @@ import * as api from '@/features/teacher/api';
 import TeacherDashboardShell from '@/widgets/teacher-dashboard-shell';
 import OverviewPanel from '@/features/teacher/overview/ui/OverviewPanel';
 import CourseOutcomesPanel from '@/features/teacher/course-outcomes/ui/CourseOutcomesPanel';
+import ClassManagementPanel from '@/features/teacher/classes/ui/ClassManagementPanel';
 import QuestionBankPanel from '@/features/teacher/question-bank/ui/QuestionBankPanel';
 import QuizPanel from '@/features/teacher/quiz-management/ui/QuizPanel';
 import CommunityContributionPanel from '@/features/teacher/community-contributions/ui/CommunityContributionPanel';
@@ -298,6 +299,7 @@ export default function TeacherDashboardPage() {
                             />
                         )}
                         {activeTab === 'courses' && <CourseOutcomesPanel />}
+                        {activeTab === 'classes' && <ClassManagementPanel />}
                         {activeTab === 'questions' && (
                             <QuestionBankPanel
                                 subscription={subscription}

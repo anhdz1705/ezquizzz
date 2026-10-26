@@ -16,7 +16,6 @@ const ROUTE_MOUNTS = [
     '/api/join',
     '/api/student-dashboard',
     '/api/teacher',
-    '/api/payments',
 ];
 
 let databasePool;
@@ -94,7 +93,7 @@ test('importing the compatibility entrypoint does not bind a network port', asyn
     assert.equal(typeof entrypoint.startServer, 'function');
 });
 
-test('createApp preserves environment anchoring, middleware order, and all 116 API routes', () => {
+test('createApp preserves environment anchoring, middleware order, and all API routes', () => {
     const {
         ENV_FILE,
         SERVER_ROOT,
@@ -123,11 +122,10 @@ test('createApp preserves environment anchoring, middleware order, and all 116 A
         ['router', null, [], '^\\/api\\/auth\\/?(?=\\/|$)', false, 0, 18],
         ['router', null, [], '^\\/api\\/contact\\/?(?=\\/|$)', false, 0, 1],
         ['router', null, [], '^\\/api\\/notifications\\/?(?=\\/|$)', false, 1, 5],
-        ['router', null, [], '^\\/api\\/admin\\/?(?=\\/|$)', false, 2, 15],
+        ['router', null, [], '^\\/api\\/admin\\/?(?=\\/|$)', false, 2, 23],
         ['router', null, [], '^\\/api\\/join\\/?(?=\\/|$)', false, 0, 1],
         ['router', null, [], '^\\/api\\/student-dashboard\\/?(?=\\/|$)', false, 2, 23],
-        ['router', null, [], '^\\/api\\/teacher\\/?(?=\\/|$)', false, 2, 67],
-        ['router', null, [], '^\\/api\\/payments\\/?(?=\\/|$)', false, 0, 1],
+        ['router', null, [], '^\\/api\\/teacher\\/?(?=\\/|$)', false, 2, 76],
         ['errorHandler', null, [], '^\\/?(?=\\/|$)', true, 0, 0],
     ]);
     assert.deepEqual(getApiRouteManifest(app), EXPECTED_API_ROUTES);

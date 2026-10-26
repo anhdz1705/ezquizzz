@@ -1,0 +1,188 @@
+const db = require('../../infrastructure/database/pool');
+
+/**
+ * Quét các ca thi sắp diễn ra và tự động tạo thông báo gửi tới chuông thông báo của sinh viên
+ */
+async function scanAndSendExamReminders() {
+    try {
+        // Tìm các bài thi có lịch mở trong vòng 24 giờ tới (hoặc đang mở thi trong 1 giờ qua)
+        const [quizzes] = await db.query(
+            `SELECT q.id, q.title, q.course_id, q.class_id, q.open_time, q.close_time, q.duration,
+                    c.code AS course_code, c.name AS course_name,
+                    cc.class_code, cc.class_name,
+                    u.name AS teacher_name
+             FROM quizzes q
+             LEFT JOIN courses c ON c.id = q.course_id
+             LEFT JOIN course_classes cc ON cc.id = q.class_id
+             LEFT JOIN users u ON u.id = q.created_by
+             WHERE q.open_time IS NOT NULL
+               AND q.open_time > NOW() - INTERVAL '2 hours'
+               AND q.open_time <= NOW() + INTERVAL '24 hours'
+               AND q.status != 'archived'`
+        );
+
+        if (!quizzes.length) {
+            return { sentCount: 0, remindersProcessed: 0 };
+        }
+
+        let sentCount = 0;
+        const now = new Date();
+
+        for (const quiz of quizzes) {
+            const openTime = new Date(quiz.open_time);
+            const diffMs = openTime.getTime() - now.getTime();
+            const diffHours = diffMs / (1000 * 60 * 60);
+
+            // Xác định loại nhắc thi
+            let reminderType = null;
+            let title = '';
+            let message = '';
+
+            const formattedTime = openTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' ngày ' + openTime.toLocaleDateString('vi-VN');
+            const courseLabel = quiz.course_code ? `[${quiz.course_code}]` : '';
+
+            if (diffHours <= 1 && diffHours >= -0.5) {
+                // Nhắc khẩn trước 1 giờ
+                reminderType = 'exam_reminder_1h';
+                title = `[Sắp thi] Ca thi "${quiz.title}" sắp bắt đầu!`;
+                message = `Ca thi ${courseLabel} ${quiz.title} sẽ bắt đầu lúc ${formattedTime} (${Math.max(1, Math.round(diffHours * 60))} phút nữa). Hãy kiểm tra thiết bị và sẵn sàng vào phòng thi!`;
+            } else if (diffHours <= 24 && diffHours > 1) {
+                // Nhắc trước 24 giờ
+                reminderType = 'exam_reminder_24h';
+                title = `[Nhắc lịch thi] Ca thi "${quiz.title}" trong 24 giờ tới`;
+                message = `Bạn có lịch thi môn ${courseLabel} ${quiz.course_name || ''} vào lúc ${formattedTime}. Thời lượng: ${quiz.duration || 45} phút. Chúc bạn ôn tập tốt!`;
+            }
+
+            if (!reminderType) continue;
+
+            // Lấy danh sách học viên của lớp hoặc đã tham gia bài thi
+            const [students] = await db.query(
+                `SELECT DISTINCT u.id AS student_id
+                 FROM users u
+                 WHERE u.role = 'student' AND (
+                     u.id IN (SELECT ce.student_id FROM class_enrollments ce WHERE ce.class_id = ? AND ce.status = 'enrolled')
+                     OR u.id IN (SELECT qp.student_id FROM quiz_participants qp WHERE qp.quiz_id = ?)
+                 )`,
+                [quiz.class_id || 0, quiz.id]
+            );
+
+            const link = `/quiz/${quiz.id}/play`;
+
+            for (const s of students) {
+                // Kiểm tra xem đã gửi thông báo loại này cho sinh viên và bài thi này chưa
+                const [existing] = await db.query(
+                    `SELECT id FROM notifications
+                     WHERE user_id = ? AND type = ? AND link = ?
+                     LIMIT 1`,
+                    [s.student_id, reminderType, link]
+                );
+
+                if (!existing.length) {
+                    await db.query(
+                        `INSERT INTO notifications (user_id, title, message, type, link, is_read, created_at)
+                         VALUES (?, ?, ?, ?, ?, FALSE, CURRENT_TIMESTAMP)`,
+                        [s.student_id, title, message, reminderType, link]
+                    );
+                    sentCount++;
+                }
+            }
+        }
+
+        return { sentCount, remindersProcessed: quizzes.length };
+    } catch (err) {
+        console.error('Lỗi khi gửi thông báo nhắc lịch thi tự động:', err);
+        return { sentCount: 0, error: err.message };
+    }
+}
+
+/**
+ * Lấy danh sách timeline các ca thi sắp diễn ra dành cho sinh viên
+ */
+async function getUpcomingExamsTimeline(studentId) {
+    const [quizzes] = await db.query(
+        `SELECT q.id, q.title, q.description, q.question_count, q.duration,
+                q.difficulty, q.open_time, q.close_time, q.exam_type, q.quiz_type,
+                c.id AS course_id, c.code AS course_code, c.name AS course_name,
+                cc.id AS class_id, cc.class_code, cc.class_name,
+                ac.name AS component_name,
+                u.name AS teacher_name,
+                qa.id AS attempt_id, qa.status AS attempt_status, qa.score AS attempt_score,
+                qa.submitted_at
+         FROM quizzes q
+         LEFT JOIN courses c ON c.id = q.course_id
+         LEFT JOIN course_classes cc ON cc.id = q.class_id
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+         LEFT JOIN users u ON u.id = q.created_by
+         LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.user_id = ?
+         WHERE (
+             q.class_id IN (SELECT ce.class_id FROM class_enrollments ce WHERE ce.student_id = ? AND ce.status = 'enrolled')
+             OR q.id IN (SELECT qp.quiz_id FROM quiz_participants qp WHERE qp.student_id = ?)
+             OR qa.id IS NOT NULL
+         )
+         AND q.status != 'archived'
+         ORDER BY 
+            CASE 
+                WHEN q.open_time IS NOT NULL AND NOW() BETWEEN q.open_time AND COALESCE(q.close_time, NOW() + INTERVAL '1 day') THEN 0
+                WHEN q.open_time IS NOT NULL AND q.open_time > NOW() THEN 1
+                ELSE 2
+            END,
+            COALESCE(q.open_time, q.created_at) ASC`,
+        [studentId, studentId, studentId]
+    );
+
+    const now = new Date();
+
+    const timeline = quizzes.map((q) => {
+        const openTime = q.open_time ? new Date(q.open_time) : null;
+        const closeTime = q.close_time ? new Date(q.close_time) : null;
+
+        let examStatus = 'open'; // Mặc định mở nếu không cài thời gian
+        let countdownSeconds = 0;
+
+        if (openTime && now < openTime) {
+            examStatus = 'upcoming'; // Sắp diễn ra
+            countdownSeconds = Math.max(0, Math.round((openTime.getTime() - now.getTime()) / 1000));
+        } else if (closeTime && now > closeTime) {
+            examStatus = 'closed'; // Đã kết thúc
+            countdownSeconds = 0;
+        } else if (openTime && now >= openTime) {
+            examStatus = 'open'; // Đang mở
+            if (closeTime) {
+                countdownSeconds = Math.max(0, Math.round((closeTime.getTime() - now.getTime()) / 1000));
+            }
+        }
+
+        return {
+            id: q.id,
+            title: q.title,
+            description: q.description,
+            questionCount: Number(q.question_count || 0),
+            duration: Number(q.duration || 45),
+            difficulty: q.difficulty || 'medium',
+            openTime: q.open_time,
+            closeTime: q.close_time,
+            examType: q.exam_type || 'quiz',
+            componentName: q.component_name || 'Thường kỳ',
+            courseId: q.course_id,
+            courseCode: q.course_code || 'HP',
+            courseName: q.course_name || 'Học phần',
+            classCode: q.class_code || 'Lớp HP',
+            className: q.class_name,
+            teacherName: q.teacher_name || 'Giảng viên',
+            examStatus, // 'upcoming' | 'open' | 'closed'
+            countdownSeconds,
+            isLive: examStatus === 'open',
+            attemptId: q.attempt_id,
+            attemptStatus: q.attempt_status,
+            attemptScore: q.attempt_score,
+            submittedAt: q.submitted_at,
+        };
+    });
+
+    return timeline;
+}
+
+module.exports = {
+    scanAndSendExamReminders,
+    getUpcomingExamsTimeline,
+};

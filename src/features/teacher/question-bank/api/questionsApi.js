@@ -28,4 +28,9 @@ export const importQuestionsCsv = (file, options = {}) => {
 };
 export const updateQuestion = (id, data) => req(`${API}/questions/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
 export const deleteQuestion = (id) => req(`${API}/questions/${id}`, { method: 'DELETE' });
+export const approveQuestion = (id) => req(`${API}/questions/${id}/approve`, { method: 'POST' });
+export const rejectQuestion = (id, reason = '') => req(`${API}/questions/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+});
 export const generateQuestionsWithAI = (data) => req(`${API}/ai/generate-questions`, { method: 'POST', body: JSON.stringify(data) });

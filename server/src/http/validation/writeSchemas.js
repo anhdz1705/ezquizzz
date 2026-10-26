@@ -65,6 +65,7 @@ const question = Joi.object({
     options: Joi.array().items(option).min(1).max(10).required(),
     course_id: id.allow(null).optional(),
     bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
+    status: Joi.string().valid('draft', 'active', 'inactive').optional(),
     clo_id: id.allow(null).optional(),
     clos: Joi.array().items(Joi.object({
         clo_id: id.required(),
@@ -99,6 +100,14 @@ const quizFields = {
     settings: quizSettings,
     course_id: id.allow(null),
     assessment_component_id: id.allow(null),
+    class_id: id.allow(null),
+    semester_id: id.allow(null),
+    exam_type: Joi.string().valid('quiz', 'midterm', 'final', 'practice').default('quiz'),
+    open_time: Joi.date().iso().allow('', null),
+    close_time: Joi.date().iso().allow('', null),
+    is_strict_roster: Joi.boolean(),
+    scope: Joi.string().valid('common', 'class').default('class'),
+    parent_quiz_id: id.allow(null),
 };
 
 const categoryFields = {
@@ -128,9 +137,14 @@ const blueprintRuleItem = Joi.object({
 const schemas = Object.freeze({
     empty,
     authLogin: Joi.object({
-        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
+        email: Joi.string().trim().max(255).optional(),
+        identifier: Joi.string().trim().max(255).optional(),
         password: Joi.string().max(256).required(),
         role: Joi.string().valid('student', 'teacher', 'admin').default('student'),
+    }).or('email', 'identifier').unknown(false),
+    changePassword: Joi.object({
+        currentPassword: Joi.string().max(256).required(),
+        newPassword: passwordSchema.required(),
     }).unknown(false),
     twoFactorLogin: Joi.object({
         challengeToken: Joi.string().trim().min(1).max(2048).required(),
@@ -138,9 +152,6 @@ const schemas = Object.freeze({
     }).unknown(false),
     totpCode: Joi.object({
         code: Joi.string().trim().pattern(/^\d{6}$/).required(),
-    }).unknown(false),
-    googleLogin: Joi.object({
-        credential: Joi.string().trim().min(1).max(8192).required(),
     }).unknown(false),
     registerStudent: Joi.object({
         name: Joi.string().trim().min(1).max(100).required(),
@@ -168,6 +179,20 @@ const schemas = Object.freeze({
     }).unknown(false),
     adminUserStatus: Joi.object({
         status: Joi.string().valid('active', 'locked', 'inactive').required(),
+    }).unknown(false),
+    createAdminUser: Joi.object({
+        role: Joi.string().valid('teacher', 'student').required(),
+        name: Joi.string().trim().min(2).max(100).required(),
+        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
+        student_code: Joi.string().trim().max(50).allow('', null).optional(),
+        studentCode: Joi.string().trim().max(50).allow('', null).optional(),
+        cohort_class: Joi.string().trim().max(50).allow('', null).optional(),
+        cohortClass: Joi.string().trim().max(50).allow('', null).optional(),
+        department: Joi.string().trim().max(100).allow('', null).optional(),
+        password: Joi.string().min(6).max(256).allow('', null).optional(),
+    }).unknown(false),
+    adminResetPassword: Joi.object({
+        password: Joi.string().min(6).max(256).allow('', null).optional(),
     }).unknown(false),
     createCategory: Joi.object(categoryFields)
         .fork(['name'], field => field.required())
@@ -448,6 +473,77 @@ const schemas = Object.freeze({
         blueprintRules: Joi.array().items(blueprintRuleItem).min(1).optional(),
         total_questions: Joi.number().integer().min(1).optional(),
     }).or('rules', 'blueprintRules').unknown(true),
+    createSemester: Joi.object({
+        code: Joi.string().trim().max(50).required(),
+        name: Joi.string().trim().max(100).required(),
+        academic_year: Joi.string().trim().max(20).required(),
+        start_date: Joi.date().iso().allow('', null).optional(),
+        end_date: Joi.date().iso().allow('', null).optional(),
+        is_active: Joi.boolean().optional(),
+    }).unknown(false),
+    updateSemester: Joi.object({
+        code: Joi.string().trim().max(50).optional(),
+        name: Joi.string().trim().max(100).optional(),
+        academic_year: Joi.string().trim().max(20).optional(),
+        start_date: Joi.date().iso().allow('', null).optional(),
+        end_date: Joi.date().iso().allow('', null).optional(),
+        is_active: Joi.boolean().optional(),
+    }).min(1).unknown(false),
+    assignTeacherCourse: Joi.object({
+        course_id: id.optional(),
+        teacher_id: id.required(),
+        semester_id: id.required(),
+        role: Joi.string().valid('course_lead', 'instructor', 'primary_instructor', 'lecturer', 'teaching_assistant').default('instructor'),
+    }).unknown(false),
+    reassignClassTeacher: Joi.object({
+        teacher_id: id.required(),
+    }).unknown(false),
+
+    createClass: Joi.object({
+        course_id: id.required(),
+        semester_id: id.required(),
+        class_code: Joi.string().trim().max(50).required(),
+        class_name: Joi.string().trim().max(150).required(),
+        room: Joi.string().trim().max(100).allow('', null).optional(),
+        schedule_desc: Joi.string().trim().max(255).allow('', null).optional(),
+        teacher_id: id.optional(),
+    }).unknown(false),
+    updateClass: Joi.object({
+        class_code: Joi.string().trim().max(50).optional(),
+        class_name: Joi.string().trim().max(150).optional(),
+        room: Joi.string().trim().max(100).allow('', null).optional(),
+        schedule_desc: Joi.string().trim().max(255).allow('', null).optional(),
+        status: Joi.string().valid('active', 'completed', 'archived').optional(),
+        teacher_id: id.optional(),
+    }).min(1).unknown(false),
+    classEnrollment: Joi.object({
+        student_code: Joi.string().trim().max(50).required(),
+        full_name: Joi.string().trim().max(150).required(),
+        email: Joi.string().email({ tlds: { allow: false } }).trim().max(150).required(),
+        dob: Joi.date().iso().allow('', null).optional(),
+        gender: Joi.string().valid('male', 'female', 'other', 'Nam', 'Nữ', 'Nu', 'Khác', 'Khac', 'nam', 'nữ', 'nu', 'khác', 'khac').allow('', null).optional(),
+        cohort_class: Joi.string().trim().max(50).allow('', null).optional(),
+        status: Joi.string().valid('enrolled', 'dropped', 'exempted').default('enrolled'),
+    }).unknown(false),
+    updateClassEnrollment: Joi.object({
+        full_name: Joi.string().trim().max(150).optional(),
+        email: Joi.string().email({ tlds: { allow: false } }).trim().max(150).optional(),
+        dob: Joi.date().iso().allow('', null).optional(),
+        gender: Joi.string().valid('male', 'female', 'other', 'Nam', 'Nữ', 'Nu', 'Khác', 'Khac', 'nam', 'nữ', 'nu', 'khác', 'khac').allow('', null).optional(),
+        cohort_class: Joi.string().trim().max(50).allow('', null).optional(),
+        status: Joi.string().valid('enrolled', 'dropped', 'exempted').optional(),
+    }).min(1).unknown(false),
+    scheduleCommonQuiz: Joi.object({
+        class_id: id.required(),
+        open_time: Joi.date().iso().allow('', null),
+        close_time: Joi.date().iso().allow('', null),
+        duration: Joi.number().integer().min(1).max(1440).optional(),
+        exam_type: Joi.string().valid('quiz', 'midterm', 'final', 'practice').optional(),
+        is_strict_roster: Joi.boolean().optional(),
+    }).unknown(false),
+    rejectQuestion: Joi.object({
+        reason: Joi.string().trim().max(1000).allow('', null).optional(),
+    }).unknown(false),
 });
 
 module.exports = {

@@ -1,33 +1,92 @@
 const db = require('../../infrastructure/database/pool');
-const subscriptionPolicy = require('../subscriptions/policy');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
 const { validateGeneratedQuestions } = require('../../infrastructure/ai/aiQuestionValidator');
-const { invalidateQuestionApprovals } = require('../community/approval.service');
 const {
     getQuestionQuizIds,
     incrementQuizContentVersions,
 } = require('../quizzes/versioning.service');
 
 /**
- * Questions module service — business rule + SQL chuyển nguyên văn từ
- * teacherController (ARCH-014). Transaction giữ nguyên hand-rolled như bản gốc
- * (bề mặt question CRUD chưa có integration test — theo quy tắc adopt
- * withTransaction của ADR-0001, chỉ chuyển sang helper khi có test phủ).
+ * Questions module service — Phase 4: Course-level Question Bank & Roles.
  */
+const { safeCreateNotifications } = require('../notifications/notifications.service');
 
 function compactText(value = '') {
     return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+async function getTeacherCourseRole(teacherId, courseId, connection = db) {
+    if (!courseId) return null;
+    const [rows] = await connection.query(
+        `SELECT c.id, c.created_by,
+                u.role AS user_system_role,
+                (SELECT cta.role FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                 LIMIT 1) AS assignment_role
+         FROM courses c
+         LEFT JOIN users u ON u.id = ?
+         WHERE c.id = ?
+         LIMIT 1`,
+        [teacherId, teacherId, courseId]
+    );
+    if (!rows.length) return null;
+    const row = rows[0];
+    if (row.user_system_role === 'admin') {
+        return 'course_lead';
+    }
+    // Ưu tiên tuyệt đối phân công chính thức của Admin trong học kỳ:
+    if (row.assignment_role === 'course_lead') {
+        return 'course_lead';
+    }
+    if (row.assignment_role === 'instructor') {
+        return 'instructor';
+    }
+    // Fallback: chỉ khi học phần chưa được Admin phân công, người tạo môn mới giữ vai trò course_lead
+    const [hasAssignments] = await connection.query(
+        `SELECT 1 FROM course_teacher_assignments WHERE course_id = ? LIMIT 1`,
+        [courseId]
+    );
+    if (!hasAssignments.length && row.created_by === teacherId) {
+        return 'course_lead';
+    }
+    return null;
+}
+
+async function logQuestionAccess(teacherId, courseId, action, ip = null, userAgent = null, connection = db) {
+    if (!courseId) return;
+    try {
+        await connection.query(
+            `INSERT INTO question_access_logs (teacher_id, course_id, action, ip_address, user_agent)
+             VALUES (?, ?, ?, ?, ?)`,
+            [teacherId, courseId, action, ip || null, userAgent ? String(userAgent).slice(0, 500) : null]
+        );
+    } catch (err) {
+        console.warn('logQuestionAccess warning:', err.message);
+    }
 }
 
 async function ensureTeacherQuestions(teacherId, questionIds = [], connection = db) {
     if (!questionIds.length) return true;
     const [rows] = await connection.query(
         `SELECT COUNT(*) AS total
-         FROM questions
-         WHERE created_by = ?
-           AND status = 'active'
-           AND id IN (?)`,
-        [teacherId, questionIds]
+         FROM questions q
+         WHERE q.id IN (?)
+           AND q.status = 'active'
+           AND (
+               q.created_by = ?
+               OR EXISTS (
+                   SELECT 1 FROM course_teacher_assignments cta
+                   WHERE cta.course_id = q.course_id AND cta.teacher_id = ?
+               )
+               OR EXISTS (
+                   SELECT 1 FROM courses c
+                   WHERE c.id = q.course_id AND (
+                       c.created_by = ?
+                       OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+                   )
+               )
+           )`,
+        [questionIds, teacherId, teacherId, teacherId, teacherId]
     );
 
     return Number(rows[0]?.total || 0) === questionIds.length;
@@ -36,11 +95,21 @@ async function ensureTeacherQuestions(teacherId, questionIds = [], connection = 
 async function validateQuestionCloIntegrity(teacherId, courseId, cloList, connection = db) {
     if (courseId) {
         const [courseRows] = await connection.query(
-            `SELECT id FROM courses WHERE id = ? AND created_by = ?`,
-            [courseId, teacherId]
+            `SELECT c.id FROM courses c
+             LEFT JOIN users u ON u.id = ?
+             WHERE c.id = ? AND (
+                 c.created_by = ?
+                 OR u.role = 'admin'
+                 OR EXISTS (
+                     SELECT 1 FROM course_teacher_assignments cta
+                     WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                 )
+             )
+             LIMIT 1`,
+            [teacherId, courseId, teacherId, teacherId]
         );
         if (!courseRows.length) {
-            const err = new Error('Không tìm thấy học phần hoặc bạn không có quyền sở hữu học phần này.');
+            const err = new Error('Không tìm thấy học phần hoặc bạn không có quyền truy cập học phần này.');
             err.statusCode = 404;
             throw err;
         }
@@ -87,23 +156,78 @@ function normalizeClosPayload(payload = {}) {
 async function listQuestions(
     teacherId,
     { search = '', category = 'all', difficulty = 'all', status = 'active', course_id = 'all', clo_id = 'all', bloom_level = 'all' },
-    { limit, offset }
+    { limit, offset },
+    reqContext = {}
 ) {
-    const conds = ['q.created_by = ?'];
-    const vals = [teacherId];
+    const conds = ["q.status != 'inactive'"];
+    const vals = [];
 
-    if (status && status !== 'all') { conds.push('q.status = ?'); vals.push(status); }
+    let isCourseLevel = false;
+    let courseRole = null;
+
+    if (course_id && course_id !== 'all' && course_id !== 'unassigned') {
+        const courseIdNum = Number(course_id);
+        courseRole = await getTeacherCourseRole(teacherId, courseIdNum);
+        if (!courseRole) {
+            const err = new Error('Bạn không được phân công giảng dạy học phần này.');
+            err.statusCode = 403;
+            throw err;
+        }
+
+        isCourseLevel = true;
+        conds.push('q.course_id = ?');
+        vals.push(courseIdNum);
+
+        if (courseRole === 'instructor') {
+            await logQuestionAccess(teacherId, courseIdNum, 'view_course_bank', reqContext.ip, reqContext.userAgent);
+            if (status === 'draft') {
+                conds.push('q.status = ? AND q.created_by = ?');
+                vals.push('draft', teacherId);
+            } else if (status === 'active') {
+                conds.push('q.status = ?');
+                vals.push('active');
+            } else if (status === 'all') {
+                conds.push('(q.status = ? OR (q.status = ? AND q.created_by = ?))');
+                vals.push('active', 'draft', teacherId);
+            } else {
+                conds.push('q.status = ?');
+                vals.push(status);
+            }
+        } else {
+            // course_lead sees active and draft questions of the course
+            if (status && status !== 'all') {
+                conds.push('q.status = ?');
+                vals.push(status);
+            }
+        }
+    } else if (course_id === 'unassigned') {
+        conds.push('q.created_by = ? AND q.course_id IS NULL');
+        vals.push(teacherId);
+        if (status && status !== 'all') {
+            conds.push('q.status = ?');
+            vals.push(status);
+        }
+    } else {
+        // course_id === 'all'
+        conds.push(`(
+            q.created_by = ?
+            OR (q.status = 'active' AND q.course_id IN (
+                SELECT cta.course_id FROM course_teacher_assignments cta WHERE cta.teacher_id = ?
+            ))
+            OR (q.course_id IN (SELECT c.id FROM courses c WHERE c.created_by = ?))
+            OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+        )`);
+        vals.push(teacherId, teacherId, teacherId, teacherId);
+
+        if (status && status !== 'all') {
+            conds.push('q.status = ?');
+            vals.push(status);
+        }
+    }
+
     if (search.trim()) { const kw = `%${search.trim()}%`; conds.push('q.content LIKE ?'); vals.push(kw); }
     if (category && category !== 'all') { conds.push('q.category_id = ?'); vals.push(category); }
     if (difficulty && difficulty !== 'all') { conds.push('q.difficulty = ?'); vals.push(difficulty); }
-    if (course_id && course_id !== 'all') {
-        if (course_id === 'unassigned') {
-            conds.push('q.course_id IS NULL');
-        } else {
-            conds.push('q.course_id = ?');
-            vals.push(Number(course_id));
-        }
-    }
     if (clo_id && clo_id !== 'all') {
         if (clo_id === 'unassigned') {
             conds.push('NOT EXISTS (SELECT 1 FROM question_clos qc WHERE qc.question_id = q.id)');
@@ -123,6 +247,8 @@ async function listQuestions(
         db.query(
             `SELECT
                 COUNT(DISTINCT q.category_id) AS categoryCount,
+                COUNT(CASE WHEN q.status = 'draft' THEN 1 END) AS draftCount,
+                COUNT(CASE WHEN q.status = 'draft' AND q.created_by = ? THEN 1 END) AS myDraftCount,
                 COALESCE(SUM(CASE
                     WHEN (
                         q.question_type = 'fill_blank'
@@ -149,17 +275,18 @@ async function listQuestions(
                 SELECT
                     question_id,
                     COUNT(*) AS optionCount,
-                    SUM(CASE WHEN is_correct = TRUE THEN 1 ELSE 0 END) AS correctCount
+                    SUM(CASE WHEN is_correct = TRUE THEN 1 END) AS correctCount
                 FROM question_options
                 GROUP BY question_id
              ) optionStats ON optionStats.question_id = q.id
              WHERE ${where}`,
-            vals
+            [teacherId, ...vals]
         ),
         db.query(`SELECT q.id, q.content, q.category_id, c.name AS categoryName,
                          c.color AS categoryColor, q.topic, q.difficulty, q.question_type, q.explanation,
-                         q.status, q.created_at, q.course_id, q.bloom_level,
+                         q.status, q.created_at, q.course_id, q.bloom_level, q.created_by,
                          cr.code AS "courseCode", cr.name AS "courseName",
+                         u.name AS "creatorName",
                          (SELECT COUNT(*) FROM question_options WHERE question_id = q.id) AS optionCount,
                          (SELECT COUNT(*) FROM question_options WHERE question_id = q.id AND is_correct = TRUE) AS correctCount,
                          (SELECT COUNT(*)
@@ -170,6 +297,7 @@ async function listQuestions(
                   FROM questions q
                   JOIN quiz_categories c ON c.id = q.category_id
                   LEFT JOIN courses cr ON cr.id = q.course_id
+                  LEFT JOIN users u ON u.id = q.created_by
                   WHERE ${where}
                   ORDER BY q.created_at DESC
                   LIMIT ? OFFSET ?`, [...vals, limit, offset]),
@@ -202,6 +330,8 @@ async function listQuestions(
         rows.forEach((r) => {
             r.clos = cloMap.get(r.id) || [];
             r.clo = r.clos[0] || null;
+            r.is_own = r.created_by === teacherId;
+            r.can_edit = courseRole === 'course_lead' || (r.created_by === teacherId && (r.status === 'draft' || !r.course_id));
         });
     }
 
@@ -211,20 +341,53 @@ async function listQuestions(
         stats: {
             categoryCount: Number(statsRow.categoryCount || 0),
             needsCompletion: Number(statsRow.needsCompletion || 0),
+            draftCount: Number(statsRow.draftCount || 0),
+            myDraftCount: Number(statsRow.myDraftCount || 0),
+            courseRole: courseRole || (isCourseLevel ? 'instructor' : null),
         },
     };
 }
 
-async function getQuestionWithOptions(teacherId, questionId) {
+async function getQuestionWithOptions(teacherId, questionId, reqContext = {}) {
     const [qRows] = await db.query(
-        `SELECT q.*, c.name AS categoryName, cr.code AS "courseCode", cr.name AS "courseName"
+        `SELECT q.*, c.name AS categoryName, cr.code AS "courseCode", cr.name AS "courseName",
+                u.name AS "creatorName"
          FROM questions q
          JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN courses cr ON cr.id = q.course_id
-         WHERE q.id = ? AND q.created_by = ?`,
-        [questionId, teacherId]
+         LEFT JOIN users u ON u.id = q.created_by
+         WHERE q.id = ?`,
+        [questionId]
     );
     if (!qRows.length) return null;
+    const q = qRows[0];
+
+    // Authorization check
+    let authorized = false;
+    let isInstructor = false;
+    if (q.created_by === teacherId) {
+        authorized = true;
+    } else if (q.course_id) {
+        const role = await getTeacherCourseRole(teacherId, q.course_id);
+        if (role === 'course_lead') {
+            authorized = true;
+        } else if (role === 'instructor') {
+            if (q.status === 'active' || (q.status === 'draft' && q.created_by === teacherId)) {
+                authorized = true;
+                isInstructor = true;
+            }
+        }
+    } else {
+        const [uRows] = await db.query(`SELECT role FROM users WHERE id = ?`, [teacherId]);
+        if (uRows[0]?.role === 'admin') authorized = true;
+    }
+
+    if (!authorized) return null;
+
+    if (isInstructor && q.course_id) {
+        await logQuestionAccess(teacherId, q.course_id, 'view_question_detail', reqContext.ip, reqContext.userAgent);
+    }
+
     const [options] = await db.query(
         `SELECT id, option_text, is_correct, sort_order
          FROM question_options
@@ -242,7 +405,7 @@ async function getQuestionWithOptions(teacherId, questionId) {
     );
 
     return {
-        ...qRows[0],
+        ...q,
         options,
         clos: cloRows.map((r) => ({
             clo_id: r.clo_id,
@@ -252,6 +415,7 @@ async function getQuestionWithOptions(teacherId, questionId) {
             bloom_level: r.bloom_level,
         })),
         clo_id: cloRows[0]?.clo_id || null,
+        is_own: q.created_by === teacherId,
     };
 }
 
@@ -262,21 +426,39 @@ async function createQuestion(teacherId, {
     const connection = await db.getConnection();
     try {
         await connection.beginTransaction();
-        await subscriptionPolicy.assertCanCreateQuestion(teacherId, 1, { connection });
 
         const normalizedCourseId = course_id ? Number(course_id) : null;
         const normalizedBloomLevel = bloom_level || null;
         const cloList = normalizeClosPayload({ clo_id, clos, weight });
 
+        let initialStatus = 'active';
+        if (normalizedCourseId) {
+            const role = await getTeacherCourseRole(teacherId, normalizedCourseId, connection);
+            if (!role) {
+                const err = new Error('Bạn không được phân công giảng dạy học phần này.');
+                err.statusCode = 403;
+                throw err;
+            }
+            if (role === 'instructor') {
+                initialStatus = 'draft'; // Instructors submit questions as drafts for review
+            }
+        }
+
         await validateQuestionCloIntegrity(teacherId, normalizedCourseId, cloList, connection);
+
+        let finalCategoryId = category_id ? Number(category_id) : null;
+        if (!finalCategoryId) {
+            const [defaultCats] = await connection.query('SELECT id FROM quiz_categories ORDER BY id ASC LIMIT 1');
+            if (defaultCats.length > 0) finalCategoryId = defaultCats[0].id;
+        }
 
         const [result] = await connection.query(
             `INSERT INTO questions
-                (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 content.trim(),
-                category_id,
+                finalCategoryId,
                 topic?.trim() || null,
                 difficulty || 'medium',
                 question_type || 'single_choice',
@@ -284,6 +466,7 @@ async function createQuestion(teacherId, {
                 teacherId,
                 normalizedCourseId,
                 normalizedBloomLevel,
+                initialStatus,
             ]
         );
         const questionId = result.insertId;
@@ -329,19 +512,26 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
-        await subscriptionPolicy.assertCanCreateQuestion(teacherId, questions.length, { connection });
 
         const normalizedCourseId = courseId ? Number(courseId) : null;
+        let initialStatus = 'active';
+
         if (normalizedCourseId) {
-            const [courseRows] = await connection.query(
-                `SELECT id FROM courses WHERE id = ? AND created_by = ?`,
-                [normalizedCourseId, teacherId]
-            );
-            if (!courseRows.length) {
-                const err = new Error('Không tìm thấy học phần hoặc bạn không có quyền sử dụng học phần này.');
-                err.statusCode = 404;
+            const role = await getTeacherCourseRole(teacherId, normalizedCourseId, connection);
+            if (!role) {
+                const err = new Error('Không tìm thấy học phần hoặc bạn không được phân công giảng dạy học phần này.');
+                err.statusCode = 403;
                 throw err;
             }
+            if (role === 'instructor') {
+                initialStatus = 'draft';
+            }
+        }
+
+        let finalCatId = categoryId ? Number(categoryId) : null;
+        if (!finalCatId) {
+            const [defaultCats] = await connection.query('SELECT id FROM quiz_categories ORDER BY id ASC LIMIT 1');
+            if (defaultCats.length > 0) finalCatId = defaultCats[0].id;
         }
 
         const questionIds = [];
@@ -359,11 +549,11 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
             const bloomLevel = question.bloomLevel || question.bloom_level || null;
 
             const [result] = await connection.query(
-                `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     finalContent,
-                    categoryId,
+                    finalCatId,
                     compactText(topic || question.topic || ''),
                     question.difficulty || 'medium',
                     questionType,
@@ -371,6 +561,7 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
                     teacherId,
                     qCourseId,
                     bloomLevel,
+                    initialStatus,
                 ]
             );
 
@@ -411,9 +602,44 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
     }
 }
 
+async function canTeacherEditQuestion(teacherId, questionId, connection = db) {
+    const [rows] = await connection.query(
+        `SELECT q.id, q.created_by, q.course_id, q.status
+         FROM questions q
+         WHERE q.id = ?`,
+        [questionId]
+    );
+    if (!rows.length) return { allowed: false, statusCode: 404, message: 'Không tìm thấy câu hỏi.' };
+    const q = rows[0];
+
+    const [uRows] = await connection.query(`SELECT role FROM users WHERE id = ?`, [teacherId]);
+    if (uRows[0]?.role === 'admin') return { allowed: true, question: q };
+
+    if (q.course_id) {
+        const role = await getTeacherCourseRole(teacherId, q.course_id, connection);
+        if (role === 'course_lead') {
+            return { allowed: true, question: q };
+        }
+        if (role === 'instructor') {
+            if (q.created_by === teacherId && q.status === 'draft') {
+                return { allowed: true, question: q };
+            }
+            return {
+                allowed: false,
+                statusCode: 403,
+                message: 'Chỉ Giảng viên soạn đề (Chủ nhiệm môn) mới có quyền chỉnh sửa hoặc xóa câu hỏi chính thức của học phần.',
+            };
+        }
+        return { allowed: false, statusCode: 403, message: 'Bạn không được phân công giảng dạy học phần này.' };
+    }
+
+    if (q.created_by === teacherId) return { allowed: true, question: q };
+    return { allowed: false, statusCode: 403, message: 'Bạn không có quyền thao tác trên câu hỏi này.' };
+}
+
 async function findOwnQuestion(teacherId, questionId, connection = db) {
-    const [existing] = await connection.query(`SELECT id FROM questions WHERE id = ? AND created_by = ?`, [questionId, teacherId]);
-    return existing.length > 0;
+    const access = await canTeacherEditQuestion(teacherId, questionId, connection);
+    return access.allowed;
 }
 
 async function updateQuestion(teacherId, questionId, {
@@ -424,6 +650,14 @@ async function updateQuestion(teacherId, questionId, {
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
+
+        const access = await canTeacherEditQuestion(teacherId, questionId, connection);
+        if (!access.allowed) {
+            const err = new Error(access.message);
+            err.statusCode = access.statusCode || 403;
+            throw err;
+        }
+
         const affectedQuizIds = await getQuestionQuizIds(
             questionId,
             teacherId,
@@ -489,7 +723,6 @@ async function updateQuestion(teacherId, questionId, {
             }
         }
         await incrementQuizContentVersions(affectedQuizIds, connection);
-        await invalidateQuestionApprovals(questionId, teacherId, connection);
         await connection.commit();
     } catch (error) {
         if (connection) await connection.rollback();
@@ -526,15 +759,15 @@ async function bulkAssignClo(teacherId, { question_ids = [], course_id, clo_id, 
             await connection.query(
                 `UPDATE questions
                  SET course_id = ?, bloom_level = ?
-                 WHERE id IN (?) AND created_by = ?`,
-                [normalizedCourseId, bloom_level, question_ids, teacherId]
+                 WHERE id IN (?)`,
+                [normalizedCourseId, bloom_level, question_ids]
             );
         } else {
             await connection.query(
                 `UPDATE questions
                  SET course_id = ?
-                 WHERE id IN (?) AND created_by = ?`,
-                [normalizedCourseId, question_ids, teacherId]
+                 WHERE id IN (?)`,
+                [normalizedCourseId, question_ids]
             );
         }
 
@@ -558,7 +791,6 @@ async function bulkAssignClo(teacherId, { question_ids = [], course_id, clo_id, 
         for (const qId of question_ids) {
             const affectedQuizIds = await getQuestionQuizIds(qId, teacherId, connection, { lock: true });
             await incrementQuizContentVersions(affectedQuizIds, connection);
-            await invalidateQuestionApprovals(qId, teacherId, connection);
         }
 
         await connection.commit();
@@ -576,6 +808,14 @@ async function deleteQuestion(teacherId, questionId) {
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
+
+        const access = await canTeacherEditQuestion(teacherId, questionId, connection);
+        if (!access.allowed) {
+            const err = new Error(access.message);
+            err.statusCode = access.statusCode || 403;
+            throw err;
+        }
+
         const affectedQuizIds = await getQuestionQuizIds(
             questionId,
             teacherId,
@@ -584,7 +824,6 @@ async function deleteQuestion(teacherId, questionId) {
         );
         await connection.query(`UPDATE questions SET status = 'inactive' WHERE id = ?`, [questionId]);
         await incrementQuizContentVersions(affectedQuizIds, connection);
-        await invalidateQuestionApprovals(questionId, teacherId, connection);
         await connection.commit();
     } catch (error) {
         if (connection) await connection.rollback();
@@ -592,6 +831,88 @@ async function deleteQuestion(teacherId, questionId) {
     } finally {
         if (connection) connection.release();
     }
+}
+
+async function approveQuestion(teacherId, questionId) {
+    const [rows] = await db.query(
+        `SELECT q.*, co.name AS course_name
+         FROM questions q
+         LEFT JOIN courses co ON co.id = q.course_id
+         WHERE q.id = ?`,
+        [questionId]
+    );
+    if (!rows.length) {
+        const error = new Error('Không tìm thấy câu hỏi.');
+        error.statusCode = 404;
+        throw error;
+    }
+    const question = rows[0];
+    if (!question.course_id) {
+        const error = new Error('Câu hỏi này không thuộc học phần nào.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const role = await getTeacherCourseRole(teacherId, question.course_id);
+    if (role !== 'course_lead') {
+        const error = new Error('Chỉ Giảng viên soạn đề (Chủ nhiệm môn) mới có quyền duyệt câu hỏi.');
+        error.statusCode = 403;
+        throw error;
+    }
+
+    await db.query(`UPDATE questions SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [questionId]);
+
+    if (question.created_by && question.created_by !== teacherId) {
+        await safeCreateNotifications([question.created_by], {
+            title: 'Câu hỏi đề xuất đã được duyệt',
+            message: `Câu hỏi của bạn trong môn "${question.course_name || 'Học phần'}" đã được duyệt vào ngân hàng câu hỏi chính thức.`,
+            type: 'system',
+            link: '/teacher/dashboard?tab=questions',
+        });
+    }
+
+    return { success: true, message: 'Đã duyệt câu hỏi vào ngân hàng chính thức.' };
+}
+
+async function rejectQuestion(teacherId, questionId, reason = '') {
+    const [rows] = await db.query(
+        `SELECT q.*, co.name AS course_name
+         FROM questions q
+         LEFT JOIN courses co ON co.id = q.course_id
+         WHERE q.id = ?`,
+        [questionId]
+    );
+    if (!rows.length) {
+        const error = new Error('Không tìm thấy câu hỏi.');
+        error.statusCode = 404;
+        throw error;
+    }
+    const question = rows[0];
+    if (!question.course_id) {
+        const error = new Error('Câu hỏi này không thuộc học phần nào.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const role = await getTeacherCourseRole(teacherId, question.course_id);
+    if (role !== 'course_lead') {
+        const error = new Error('Chỉ Giảng viên soạn đề (Chủ nhiệm môn) mới có quyền từ chối câu hỏi.');
+        error.statusCode = 403;
+        throw error;
+    }
+
+    await db.query(`UPDATE questions SET status = 'inactive', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [questionId]);
+
+    if (question.created_by && question.created_by !== teacherId) {
+        await safeCreateNotifications([question.created_by], {
+            title: 'Câu hỏi đề xuất chưa được duyệt',
+            message: `Câu hỏi đề xuất của bạn trong môn "${question.course_name || 'Học phần'}" đã bị từ chối${reason ? `: ${reason}` : '.'}`,
+            type: 'system',
+            link: '/teacher/dashboard?tab=questions',
+        });
+    }
+
+    return { success: true, message: 'Đã từ chối câu hỏi đề xuất.' };
 }
 
 module.exports = {
@@ -604,6 +925,11 @@ module.exports = {
     validateQuestionCloIntegrity,
     normalizeClosPayload,
     findOwnQuestion,
+    canTeacherEditQuestion,
     updateQuestion,
     deleteQuestion,
+    approveQuestion,
+    rejectQuestion,
+    getTeacherCourseRole,
+    logQuestionAccess,
 };

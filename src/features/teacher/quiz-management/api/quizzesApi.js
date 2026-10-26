@@ -22,6 +22,10 @@ export const updateQuizQuestions = (id, data) => req(`${API}/quizzes/${id}/quest
     method: 'PUT',
     body: JSON.stringify(Array.isArray(data) ? { questionIds: data } : data),
 });
+export const scheduleCommonQuiz = (id, data) => req(`${API}/quizzes/${id}/schedule-class`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+});
 export const getQuizJoinCode = (id) => req(`${API}/quizzes/${id}/join-code`);
 export const enableQuizJoinCode = (id, data = {}) => req(`${API}/quizzes/${id}/join-code`, {
     method: 'POST',

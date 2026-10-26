@@ -40,7 +40,7 @@ function isExpired(value) {
     return Number.isNaN(date.getTime()) ? false : date.getTime() < Date.now();
 }
 
-function buildJoinLookupPayload(row, participant = null) {
+function buildJoinLookupPayload(row, participant = null, isEnrolled = true) {
     const expired = isExpired(row.joinExpiresAt);
     const joinEnabled = !!row.joinEnabled;
     const published = row.status === 'published';
@@ -48,7 +48,15 @@ function buildJoinLookupPayload(row, participant = null) {
     const maxUses = Number(row.joinMaxUses || 0);
     const useCount = Number(row.joinUseCount || 0);
     const capacityAvailable = maxUses === 0 || useCount < maxUses || !!participant;
-    const valid = Boolean(joinEnabled && published && codeAccess && !expired && capacityAvailable);
+    const isBeforeOpen = row.openTime && Date.now() < new Date(row.openTime).getTime();
+    const isAfterClose = row.closeTime && Date.now() > new Date(row.closeTime).getTime();
+    const rosterAllowed = !row.classId || !row.isStrictRoster || isEnrolled;
+
+    const valid = Boolean(
+        joinEnabled && published && codeAccess && !expired && capacityAvailable &&
+        !isBeforeOpen && !isAfterClose && rosterAllowed
+    );
+
     const reason = !row
         ? 'Không tìm thấy mã tham gia.'
         : !published
@@ -59,6 +67,12 @@ function buildJoinLookupPayload(row, participant = null) {
                     ? 'Mã tham gia đã hết hạn.'
                     : !capacityAvailable
                         ? 'Mã tham gia đã đủ số lượt sử dụng.'
+                    : isBeforeOpen
+                        ? 'Ca thi chưa đến thời gian mở.'
+                    : isAfterClose
+                        ? 'Ca thi đã kết thúc thời gian làm bài.'
+                    : !rosterAllowed
+                        ? 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên phụ trách.'
                     : null;
 
     return {
@@ -81,6 +95,14 @@ function buildJoinLookupPayload(row, participant = null) {
         joinMaxUses: maxUses,
         joinUseCount: useCount,
         joinRemainingUses: maxUses > 0 ? Math.max(maxUses - useCount, 0) : null,
+        classId: row.classId || null,
+        classCode: row.classCode || null,
+        className: row.className || null,
+        assessmentComponentName: row.assessmentComponentName || null,
+        examType: row.examType || 'quiz',
+        openTime: row.openTime || null,
+        closeTime: row.closeTime || null,
+        isStrictRoster: row.isStrictRoster !== false,
         canJoin: valid,
         joinStatus: {
             valid,
@@ -103,6 +125,10 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
                 q.join_expires_at AS joinExpiresAt, q.access_type AS accessType,
                 q.join_max_uses AS joinMaxUses,
                 q.quiz_type AS quizType, qs.max_attempts AS attemptLimit,
+                q.class_id AS classId, q.semester_id AS semesterId, q.exam_type AS examType,
+                q.open_time AS openTime, q.close_time AS closeTime, q.is_strict_roster AS isStrictRoster,
+                cc.class_code AS classCode, cc.class_name AS className,
+                ac.name AS assessmentComponentName,
                 u.name AS teacherName,
                 (SELECT COUNT(*) FROM quiz_participants usage_rows
                  WHERE usage_rows.quiz_id = q.id
@@ -111,6 +137,8 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
          JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN users u ON u.id = q.created_by
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+         LEFT JOIN course_classes cc ON cc.id = q.class_id
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          WHERE q.join_code = ?
          LIMIT 1
          ${forUpdate ? 'FOR UPDATE OF q' : ''}`,
@@ -142,7 +170,7 @@ async function upsertParticipant(quizId, studentId, joinedBy, connection = db) {
     );
 }
 
-async function joinQuizByCode(code, studentId, joinedBy) {
+async function joinQuizByCode(code, studentId, joinedBy, userEmail = '') {
     return withTransaction(async (connection) => {
         const quiz = await getQuizByJoinCode(code, connection, { forUpdate: true });
         if (!quiz) {
@@ -151,11 +179,28 @@ async function joinQuizByCode(code, studentId, joinedBy) {
             throw error;
         }
 
+        let isEnrolled = true;
+        if (quiz.classId && quiz.isStrictRoster !== false) {
+            const normalizedEmail = (userEmail || '').trim().toLowerCase();
+            const [enrollmentRows] = await connection.query(
+                `SELECT 1 FROM class_enrollments
+                 WHERE class_id = ?
+                   AND (student_id = ? OR LOWER(email) = LOWER(?))
+                   AND status = 'enrolled'
+                 LIMIT 1`,
+                [quiz.classId, studentId, normalizedEmail]
+            );
+            if (!enrollmentRows.length) {
+                isEnrolled = false;
+            }
+        }
+
         const participant = await getParticipant(quiz.id, studentId, connection);
-        const lookup = buildJoinLookupPayload(quiz, participant);
+        const lookup = buildJoinLookupPayload(quiz, participant, isEnrolled);
         if (!lookup.canJoin) {
             const error = new Error(lookup.joinStatus.reason || 'Mã tham gia không khả dụng.');
             error.statusCode = 403;
+            if (!isEnrolled) error.code = 'ROSTER_NOT_ENROLLED';
             throw error;
         }
 
@@ -169,8 +214,7 @@ async function joinQuizByCode(code, studentId, joinedBy) {
 
 function canStartQuizByAccess(quiz, participant) {
     const isPublicPractice = quiz.quiz_type === 'practice'
-        && quiz.access_type === 'public'
-        && quiz.community_status === 'approved';
+        && quiz.access_type === 'public';
     const hasParticipant = !!participant;
     const isLegacyExam = !quiz.quiz_type || quiz.quiz_type === 'exam';
     const legacyPublishedQuiz = isLegacyExam

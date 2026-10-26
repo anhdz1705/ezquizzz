@@ -1,0 +1,606 @@
+const bcrypt = require('bcryptjs');
+const db = require('../../infrastructure/database/pool');
+
+/**
+ * Kiểm tra quyền hạn của người dùng đối với Lớp học phần.
+ */
+async function ensureClassAccess(classId, userId, userRole, connection = db) {
+    const [rows] = await connection.query(
+        `SELECT cc.*,
+                c.name AS course_name,
+                c.code AS course_code,
+                c.credits,
+                s.name AS semester_name,
+                s.code AS semester_code,
+                u.name AS teacher_name,
+                u.email AS teacher_email
+         FROM course_classes cc
+         JOIN courses c ON c.id = cc.course_id
+         JOIN academic_semesters s ON s.id = cc.semester_id
+         JOIN users u ON u.id = cc.teacher_id
+         WHERE cc.id = ?`,
+        [classId]
+    );
+
+    if (!rows.length) {
+        const error = new Error('Lớp học phần không tồn tại.');
+        error.statusCode = 404;
+        error.code = 'CLASS_NOT_FOUND';
+        throw error;
+    }
+
+    const classRecord = rows[0];
+
+    // Admin có toàn quyền; Giảng viên phải là người phụ trách lớp
+    if (userRole !== 'admin' && Number(classRecord.teacher_id) !== Number(userId)) {
+        const error = new Error('Bạn không có quyền quản lý lớp học phần này.');
+        error.statusCode = 403;
+        error.code = 'FORBIDDEN_CLASS_ACCESS';
+        throw error;
+    }
+
+    return classRecord;
+}
+
+/**
+ * Lấy danh sách lớp học phần (theo Giảng viên hoặc Admin).
+ */
+async function listClasses({ teacherId = null, userRole = 'teacher', semester_id = null, course_id = null, status = null, search = '' } = {}) {
+    let sql = `
+        SELECT cc.*,
+               c.code AS course_code,
+               c.name AS course_name,
+               c.credits,
+               s.code AS semester_code,
+               s.name AS semester_name,
+               s.academic_year,
+               u.name AS teacher_name,
+               u.email AS teacher_email,
+               (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = cc.id AND ce.status = 'enrolled') AS student_count,
+               (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = cc.id AND ce.student_id IS NOT NULL AND ce.status = 'enrolled') AS linked_students_count
+        FROM course_classes cc
+        JOIN courses c ON c.id = cc.course_id
+        JOIN academic_semesters s ON s.id = cc.semester_id
+        JOIN users u ON u.id = cc.teacher_id
+        WHERE 1=1
+    `;
+    const params = [];
+
+    // Nếu là giảng viên thông thường, bắt buộc lọc theo teacherId
+    if (userRole !== 'admin' || teacherId) {
+        sql += ' AND cc.teacher_id = ?';
+        params.push(teacherId);
+    }
+
+    if (semester_id) {
+        sql += ' AND cc.semester_id = ?';
+        params.push(semester_id);
+    }
+
+    if (course_id) {
+        sql += ' AND cc.course_id = ?';
+        params.push(course_id);
+    }
+
+    if (status) {
+        sql += ' AND cc.status = ?';
+        params.push(status);
+    }
+
+    if (search && search.trim()) {
+        const term = `%${search.trim().toLowerCase()}%`;
+        sql += ' AND (LOWER(cc.class_code) LIKE ? OR LOWER(cc.class_name) LIKE ? OR LOWER(c.code) LIKE ? OR LOWER(c.name) LIKE ?)';
+        params.push(term, term, term, term);
+    }
+
+    sql += ' ORDER BY s.academic_year DESC, s.code ASC, cc.class_code ASC';
+
+    const [rows] = await db.query(sql, params);
+    return rows.map((r) => ({
+        ...r,
+        credits: Number(r.credits || 3),
+        student_count: Number(r.student_count || 0),
+        linked_students_count: Number(r.linked_students_count || 0),
+    }));
+}
+
+/**
+ * Lấy chi tiết một lớp học phần.
+ */
+async function getClassById(classId, userId, userRole) {
+    const classRecord = await ensureClassAccess(classId, userId, userRole);
+
+    // Thống kê sinh viên
+    const [counts] = await db.query(
+        `SELECT COUNT(*) AS total,
+                COUNT(CASE WHEN status = 'enrolled' THEN 1 END) AS enrolled_count,
+                COUNT(CASE WHEN student_id IS NOT NULL THEN 1 END) AS linked_count
+         FROM class_enrollments
+         WHERE class_id = ?`,
+        [classId]
+    );
+
+    return {
+        ...classRecord,
+        credits: Number(classRecord.credits || 3),
+        student_count: Number(counts[0]?.enrolled_count || 0),
+        linked_students_count: Number(counts[0]?.linked_count || 0),
+        total_records: Number(counts[0]?.total || 0),
+    };
+}
+
+/**
+ * Tạo lớp học phần mới.
+ */
+async function createClass(userId, userRole, data) {
+    const {
+        course_id,
+        semester_id,
+        class_code,
+        class_name,
+        room = null,
+        schedule_desc = null,
+        teacher_id = null,
+    } = data;
+
+    // Giảng viên được phân công: nếu là Admin có thể chỉ định teacher_id; giảng viên thì tự gán cho mình
+    const assignedTeacherId = (userRole === 'admin' && teacher_id) ? teacher_id : userId;
+
+    // 1. Kiểm tra quyền truy cập học phần
+    const [courses] = await db.query('SELECT * FROM courses WHERE id = ?', [course_id]);
+    if (!courses.length) {
+        const error = new Error('Học phần không tồn tại.');
+        error.statusCode = 404;
+        throw error;
+    }
+    const course = courses[0];
+
+    // Giảng viên phải là người tạo course hoặc được phân công dạy course này trong semester
+    if (userRole !== 'admin' && Number(course.created_by) !== Number(userId)) {
+        const [assignment] = await db.query(
+            `SELECT 1 FROM course_teacher_assignments
+             WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
+            [course_id, userId, semester_id]
+        );
+        if (!assignment.length) {
+            const error = new Error('Bạn chưa được phân công phụ trách học phần này trong học kỳ đã chọn.');
+            error.statusCode = 403;
+            error.code = 'NOT_ASSIGNED_TO_COURSE';
+            throw error;
+        }
+    }
+
+    // 2. Kiểm tra trùng mã lớp
+    const [existing] = await db.query(
+        'SELECT id FROM course_classes WHERE LOWER(class_code) = LOWER(?) LIMIT 1',
+        [class_code]
+    );
+    if (existing.length > 0) {
+        const error = new Error(`Mã lớp học phần "${class_code}" đã tồn tại trên hệ thống.`);
+        error.statusCode = 409;
+        error.code = 'CLASS_CODE_EXISTS';
+        throw error;
+    }
+
+    // 3. Insert lớp mới
+    const [result] = await db.query(
+        `INSERT INTO course_classes
+            (course_id, semester_id, teacher_id, class_code, class_name, room, schedule_desc, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
+         RETURNING *`,
+        [course_id, semester_id, assignedTeacherId, class_code.trim(), class_name.trim(), room || null, schedule_desc || null]
+    );
+
+    const created = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };
+    return getClassById(created.id, userId, userRole);
+}
+
+/**
+ * Cập nhật lớp học phần.
+ */
+async function updateClass(classId, userId, userRole, data) {
+    await ensureClassAccess(classId, userId, userRole);
+
+    const updates = [];
+    const params = [];
+
+    if (data.class_code !== undefined) {
+        const [dup] = await db.query(
+            'SELECT id FROM course_classes WHERE LOWER(class_code) = LOWER(?) AND id <> ? LIMIT 1',
+            [data.class_code, classId]
+        );
+        if (dup.length > 0) {
+            const error = new Error(`Mã lớp "${data.class_code}" đã được sử dụng.`);
+            error.statusCode = 409;
+            error.code = 'CLASS_CODE_EXISTS';
+            throw error;
+        }
+        updates.push('class_code = ?');
+        params.push(data.class_code.trim());
+    }
+
+    if (data.class_name !== undefined) {
+        updates.push('class_name = ?');
+        params.push(data.class_name.trim());
+    }
+
+    if (data.room !== undefined) {
+        updates.push('room = ?');
+        params.push(data.room || null);
+    }
+
+    if (data.schedule_desc !== undefined) {
+        updates.push('schedule_desc = ?');
+        params.push(data.schedule_desc || null);
+    }
+
+    if (data.status !== undefined) {
+        updates.push('status = ?');
+        params.push(data.status);
+    }
+
+    if (userRole === 'admin' && data.teacher_id !== undefined) {
+        updates.push('teacher_id = ?');
+        params.push(data.teacher_id);
+    }
+
+    if (updates.length === 0) {
+        return getClassById(classId, userId, userRole);
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+    params.push(classId);
+
+    await db.query(`UPDATE course_classes SET ${updates.join(', ')} WHERE id = ?`, params);
+    return getClassById(classId, userId, userRole);
+}
+
+/**
+ * Xóa lớp học phần.
+ */
+async function deleteClass(classId, userId, userRole) {
+    const classRecord = await ensureClassAccess(classId, userId, userRole);
+
+    await db.query('DELETE FROM course_classes WHERE id = ?', [classId]);
+    return { success: true, message: `Đã xóa lớp học phần ${classRecord.class_code}.` };
+}
+
+/**
+ * Lấy danh sách sinh viên ghi danh trong lớp.
+ */
+async function getEnrolledStudents(classId, userId, userRole, { search = '', status = null } = {}) {
+    await ensureClassAccess(classId, userId, userRole);
+
+    let sql = `
+        SELECT ce.*,
+               u.id AS linked_user_id,
+               u.avatar AS user_avatar,
+               u.email_verified_at,
+               u.status AS user_status,
+               u.must_change_password
+        FROM class_enrollments ce
+        LEFT JOIN users u ON u.id = ce.student_id
+        WHERE ce.class_id = ?
+    `;
+    const params = [classId];
+
+    if (status) {
+        sql += ' AND ce.status = ?';
+        params.push(status);
+    }
+
+    if (search && search.trim()) {
+        const term = `%${search.trim().toLowerCase()}%`;
+        sql += ' AND (LOWER(ce.student_code) LIKE ? OR LOWER(ce.full_name) LIKE ? OR LOWER(ce.email) LIKE ? OR LOWER(ce.cohort_class) LIKE ?)';
+        params.push(term, term, term, term);
+    }
+
+    sql += ' ORDER BY ce.student_code ASC';
+
+    const [rows] = await db.query(sql, params);
+    return rows.map((r) => ({
+        ...r,
+        is_linked: Boolean(r.linked_user_id),
+    }));
+}
+
+function normalizeGender(val) {
+    if (!val || typeof val !== 'string') return null;
+    const lower = val.trim().toLowerCase();
+    if (['nam', 'male', 'm'].includes(lower)) return 'male';
+    if (['nữ', 'nu', 'female', 'f'].includes(lower)) return 'female';
+    if (['khác', 'khac', 'other'].includes(lower)) return 'other';
+    return lower.slice(0, 10);
+}
+
+/**
+ * Thêm một sinh viên vào danh sách lớp thủ công.
+ * Nếu sinh viên chưa có tài khoản, tự động tạo tài khoản với mật khẩu tạm ngẫu nhiên.
+ */
+async function addStudentToClass(classId, userId, userRole, studentData) {
+    await ensureClassAccess(classId, userId, userRole);
+
+    const {
+        student_code,
+        full_name,
+        email,
+        dob = null,
+        gender = null,
+        cohort_class = null,
+        status = 'enrolled',
+    } = studentData;
+
+    // 1. Kiểm tra trùng mã sinh viên trong lớp
+    const [existing] = await db.query(
+        'SELECT id FROM class_enrollments WHERE class_id = ? AND LOWER(student_code) = LOWER(?) LIMIT 1',
+        [classId, student_code]
+    );
+    if (existing.length > 0) {
+        const error = new Error(`Mã sinh viên "${student_code}" đã có trong danh sách lớp này.`);
+        error.statusCode = 409;
+        error.code = 'STUDENT_ALREADY_ENROLLED';
+        throw error;
+    }
+
+    // 2. Tìm xem sinh viên đã có tài khoản trên ezquizzz chưa bằng Email hoặc student_code
+    let studentId = null;
+    let initialPassword = null;
+    const [matchedUser] = await db.query(
+        'SELECT id, student_code, must_change_password FROM users WHERE LOWER(email) = LOWER(?) OR student_code = ? LIMIT 1',
+        [email.trim(), student_code.trim()]
+    );
+    if (matchedUser.length > 0) {
+        studentId = matchedUser[0].id;
+    } else {
+        // Tự động tạo tài khoản sinh viên
+        const tempPassword = `Sv@${Math.floor(100000 + Math.random() * 900000)}`;
+        const hashedPassword = await bcrypt.hash(tempPassword, 10);
+        const [userResult] = await db.query(
+            `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
+             VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, ?, CURRENT_TIMESTAMP)
+             RETURNING id`,
+            [full_name.trim(), email.trim(), hashedPassword, student_code.trim(), cohort_class ? cohort_class.trim() : null, userId]
+        );
+        const createdUser = Array.isArray(userResult) && userResult[0] ? userResult[0] : { id: userResult.insertId };
+        studentId = createdUser.id;
+        initialPassword = tempPassword;
+    }
+
+    // 3. Insert sinh viên vào class_enrollments
+    const [result] = await db.query(
+        `INSERT INTO class_enrollments
+            (class_id, student_id, student_code, full_name, email, dob, gender, cohort_class, status, initial_password)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING *`,
+        [classId, studentId, student_code.trim(), full_name.trim(), email.trim(), dob || null, normalizeGender(gender), cohort_class || null, status, initialPassword]
+    );
+
+    const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };
+    return {
+        ...inserted,
+        is_linked: Boolean(studentId),
+        initial_password: initialPassword,
+    };
+}
+
+
+/**
+ * Cập nhật thông tin sinh viên trong lớp.
+ */
+async function updateStudentEnrollment(classId, enrollmentId, userId, userRole, data) {
+    await ensureClassAccess(classId, userId, userRole);
+
+    const [rows] = await db.query(
+        'SELECT * FROM class_enrollments WHERE id = ? AND class_id = ?',
+        [enrollmentId, classId]
+    );
+    if (!rows.length) {
+        const error = new Error('Học viên không có trong danh sách lớp.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const updates = [];
+    const params = [];
+
+    if (data.full_name !== undefined) {
+        updates.push('full_name = ?');
+        params.push(data.full_name.trim());
+    }
+
+    if (data.email !== undefined) {
+        updates.push('email = ?');
+        params.push(data.email.trim());
+
+        // Cập nhật lại liên kết tài khoản nếu email thay đổi
+        const [matchedUser] = await db.query(
+            'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+            [data.email.trim()]
+        );
+        updates.push('student_id = ?');
+        params.push(matchedUser.length > 0 ? matchedUser[0].id : null);
+    }
+
+    if (data.dob !== undefined) {
+        updates.push('dob = ?');
+        params.push(data.dob || null);
+    }
+
+    if (data.gender !== undefined) {
+        updates.push('gender = ?');
+        params.push(normalizeGender(data.gender));
+    }
+
+    if (data.cohort_class !== undefined) {
+        updates.push('cohort_class = ?');
+        params.push(data.cohort_class || null);
+    }
+
+    if (data.status !== undefined) {
+        updates.push('status = ?');
+        params.push(data.status);
+    }
+
+    if (updates.length > 0) {
+        updates.push('updated_at = CURRENT_TIMESTAMP');
+        params.push(enrollmentId);
+        await db.query(`UPDATE class_enrollments SET ${updates.join(', ')} WHERE id = ?`, params);
+    }
+
+    const [updated] = await db.query('SELECT * FROM class_enrollments WHERE id = ?', [enrollmentId]);
+    return {
+        ...updated[0],
+        is_linked: Boolean(updated[0].student_id),
+    };
+}
+
+/**
+ * Xóa sinh viên khỏi lớp học phần.
+ */
+async function removeStudentFromClass(classId, enrollmentId, userId, userRole) {
+    await ensureClassAccess(classId, userId, userRole);
+
+    const [rows] = await db.query(
+        'SELECT * FROM class_enrollments WHERE id = ? AND class_id = ?',
+        [enrollmentId, classId]
+    );
+    if (!rows.length) {
+        const error = new Error('Học viên không tồn tại trong lớp này.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    await db.query('DELETE FROM class_enrollments WHERE id = ?', [enrollmentId]);
+    return { success: true, message: `Đã xóa học viên ${rows[0].full_name} (${rows[0].student_code}) khỏi lớp.` };
+}
+
+/**
+ * Giảng viên phụ trách đặt lại mật khẩu tạm thời cho sinh viên trong lớp học phần.
+ */
+async function resetStudentPassword(classId, enrollmentId, userId, userRole) {
+    await ensureClassAccess(classId, userId, userRole);
+
+    const [rows] = await db.query(
+        `SELECT ce.*, u.id AS user_id, u.email AS user_email, u.name AS user_name
+         FROM class_enrollments ce
+         LEFT JOIN users u ON u.id = ce.student_id
+         WHERE ce.id = ? AND ce.class_id = ?`,
+        [enrollmentId, classId]
+    );
+
+    if (!rows.length) {
+        const error = new Error('Sinh viên không tồn tại trong lớp học phần này.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const enrollment = rows[0];
+    const newTempPassword = `Sv@${Math.floor(100000 + Math.random() * 900000)}`;
+    const hashedPassword = await bcrypt.hash(newTempPassword, 10);
+
+    let targetUserId = enrollment.student_id;
+
+    if (targetUserId) {
+        // Cập nhật mật khẩu cho tài khoản sinh viên đã liên kết
+        await db.query(
+            `UPDATE users
+             SET password = ?,
+                 must_change_password = TRUE,
+                 status = 'active',
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?`,
+            [hashedPassword, targetUserId]
+        );
+    } else {
+        // Nếu trước đó chưa có tài khoản liên kết thì tạo tài khoản mới
+        const [created] = await db.query(
+            `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
+             VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, ?, CURRENT_TIMESTAMP)
+             RETURNING id`,
+            [enrollment.full_name, enrollment.email, hashedPassword, enrollment.student_code, enrollment.cohort_class, userId]
+        );
+        targetUserId = Array.isArray(created) && created[0] ? created[0].id : created.insertId;
+        await db.query(
+            `UPDATE class_enrollments SET student_id = ? WHERE id = ?`,
+            [targetUserId, enrollmentId]
+        );
+    }
+
+    // Cập nhật initial_password trong class_enrollments
+    await db.query(
+        `UPDATE class_enrollments
+         SET initial_password = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [newTempPassword, enrollmentId]
+    );
+
+    return {
+        success: true,
+        message: `Đã đặt lại mật khẩu tạm thời cho sinh viên ${enrollment.full_name} (${enrollment.student_code}).`,
+        student: {
+            id: enrollmentId,
+            student_code: enrollment.student_code,
+            full_name: enrollment.full_name,
+            email: enrollment.email,
+            new_temporary_password: newTempPassword,
+        },
+    };
+}
+
+/**
+ * Admin điều chuyển giảng viên phụ trách lớp học phần.
+ */
+async function reassignClassTeacher(classId, newTeacherId) {
+    // 1. Kiểm tra lớp học phần
+    const [classes] = await db.query('SELECT * FROM course_classes WHERE id = ?', [classId]);
+    if (!classes.length) {
+        const error = new Error('Lớp học phần không tồn tại.');
+        error.statusCode = 404;
+        throw error;
+    }
+    const classRecord = classes[0];
+
+    // 2. Kiểm tra giảng viên mới
+    const [teachers] = await db.query(
+        `SELECT id, name, email FROM users WHERE id = ? AND role = 'teacher' AND status = 'active'`,
+        [newTeacherId]
+    );
+    if (!teachers.length) {
+        const error = new Error('Giảng viên mới không tồn tại hoặc tài khoản không hoạt động.');
+        error.statusCode = 400;
+        throw error;
+    }
+    const newTeacher = teachers[0];
+
+    // 3. Cập nhật teacher_id của lớp
+    await db.query(
+        `UPDATE course_classes SET teacher_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [newTeacherId, classId]
+    );
+
+    // 4. Đảm bảo giảng viên mới có phân công trong học kỳ này cho môn học (vai trò instructor)
+    await db.query(
+        `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
+         VALUES (?, ?, ?, 'instructor')
+         ON CONFLICT (course_id, teacher_id, semester_id) DO NOTHING`,
+        [classRecord.course_id, newTeacherId, classRecord.semester_id]
+    );
+
+    return getClassById(classId, null, 'admin');
+}
+
+module.exports = {
+    ensureClassAccess,
+    listClasses,
+    getClassById,
+    createClass,
+    updateClass,
+    deleteClass,
+    getEnrolledStudents,
+    addStudentToClass,
+    updateStudentEnrollment,
+    removeStudentFromClass,
+    resetStudentPassword,
+    reassignClassTeacher,
+};
+

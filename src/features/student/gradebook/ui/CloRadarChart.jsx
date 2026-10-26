@@ -1,0 +1,229 @@
+import {
+    PolarAngleAxis,
+    PolarGrid,
+    PolarRadiusAxis,
+    Radar,
+    RadarChart,
+    ResponsiveContainer,
+    Tooltip,
+} from 'recharts';
+import { AlertCircle, Award, CheckCircle2, Info, Sparkles, TrendingUp } from 'lucide-react';
+
+/**
+ * Custom Tooltip cho Radar Chart — Đảm bảo KHÔNG có bóng mờ xám/xanh bao quanh khi hover.
+ */
+function CustomRadarTooltip({ active, payload }) {
+    if (!active || !payload || !payload.length) return null;
+
+    const data = payload[0]?.payload;
+    if (!data) return null;
+
+    const score = Number(data.studentScore || 0);
+    const target = Number(data.target || 70);
+    const threshold = Number(data.threshold || 50);
+
+    const isExceeded = score >= target;
+    const isMet = score >= threshold;
+
+    return (
+        <div className="clo-radar-custom-tooltip">
+            <div className="clo-radar-tooltip__head">
+                <span className="clo-radar-tooltip__code">{data.code}</span>
+                <span className="clo-radar-tooltip__bloom">{data.bloomLevel || 'Nhận thức'}</span>
+            </div>
+            <p className="clo-radar-tooltip__desc">{data.fullDescription}</p>
+            <div className="clo-radar-tooltip__scores">
+                <div className="clo-radar-tooltip__row">
+                    <span>Điểm năng lực của bạn:</span>
+                    <strong style={{ color: isExceeded ? '#15803d' : isMet ? '#2563eb' : '#dc2626' }}>
+                        {score}%
+                    </strong>
+                </div>
+                <div className="clo-radar-tooltip__row">
+                    <span>Mục tiêu lớp (τ):</span>
+                    <strong>{target}%</strong>
+                </div>
+                <div className="clo-radar-tooltip__row">
+                    <span>Ngưỡng đạt cá nhân (θ):</span>
+                    <strong>{threshold}%</strong>
+                </div>
+            </div>
+            <div className={`clo-radar-tooltip__status is-${data.status || 'met'}`}>
+                {isExceeded ? (
+                    <>
+                        <Sparkles size={12} /> Vượt chỉ tiêu kỳ vọng
+                    </>
+                ) : isMet ? (
+                    <>
+                        <CheckCircle2 size={12} /> Đã đạt chuẩn yêu cầu
+                    </>
+                ) : (
+                    <>
+                        <AlertCircle size={12} /> Cần củng cố thêm
+                    </>
+                )}
+            </div>
+        </div>
+    );
+}
+
+export default function CloRadarChart({ course, radarData = [], summary = {} }) {
+    if (!radarData || radarData.length === 0) {
+        return (
+            <div className="clo-radar-empty">
+                <Info size={28} />
+                <p>Chưa có dữ liệu khảo thí chuẩn đầu ra cho học phần này.</p>
+            </div>
+        );
+    }
+
+    const targetVal = Number(course?.classTarget || 70);
+    const thresholdVal = Number(course?.studentThreshold || 50);
+
+    // Format data cho Radar Chart
+    const chartData = radarData.map((item) => ({
+        ...item,
+        subject: item.code,
+        studentScore: Number(item.studentScore || 0),
+        targetScore: targetVal,
+        thresholdScore: thresholdVal,
+    }));
+
+    return (
+        <div className="clo-radar-wrapper">
+            <div className="clo-radar-header">
+                <div className="clo-radar-header__titles">
+                    <h4>
+                        <TrendingUp size={18} className="clo-radar-icon" />
+                        Đa giác Năng lực Chuẩn đầu ra (CLO Radar)
+                    </h4>
+                    <p>
+                        Trực quan hóa mức độ hấp thu kiến thức & kỹ năng của bạn đối với từng Chuẩn đầu ra của môn <strong>[{course?.code}] {course?.name}</strong>.
+                    </p>
+                </div>
+                {summary && (
+                    <div className="clo-radar-metric-pill">
+                        <span>Mức đạt CLO:</span>
+                        <strong>{summary.metCount || 0}/{summary.totalClos || radarData.length} CLO</strong>
+                        <span className="clo-radar-metric-pct">({summary.attainmentRate || 0}%)</span>
+                    </div>
+                )}
+            </div>
+
+            {/* Radar Chart Container */}
+            <div className="clo-radar-chart-container" style={{ width: '100%', height: 320 }}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={320}>
+                    <RadarChart cx="50%" cy="50%" outerRadius="75%" data={chartData}>
+                        <PolarGrid stroke="#e2e8f0" strokeDasharray="3 3" />
+                        <PolarAngleAxis
+                            dataKey="subject"
+                            tick={{ fill: '#1e293b', fontSize: 11.5, fontWeight: 700 }}
+                        />
+                        <PolarRadiusAxis
+                            angle={30}
+                            domain={[0, 100]}
+                            tick={{ fill: '#94a3b8', fontSize: 9.5 }}
+                            stroke="#cbd5e1"
+                        />
+                        {/* Radar Target (Class expectation) */}
+                        <Radar
+                            name="Mục tiêu lớp (τ)"
+                            dataKey="targetScore"
+                            stroke="#10b981"
+                            strokeWidth={1.5}
+                            strokeDasharray="4 4"
+                            fill="#10b981"
+                            fillOpacity={0.08}
+                        />
+                        {/* Radar Student Attainment */}
+                        <Radar
+                            name="Điểm năng lực của bạn"
+                            dataKey="studentScore"
+                            stroke="#2563eb"
+                            strokeWidth={2.5}
+                            fill="#3b82f6"
+                            fillOpacity={0.35}
+                        />
+                        <Tooltip
+                            cursor={false}
+                            content={<CustomRadarTooltip />}
+                        />
+                    </RadarChart>
+                </ResponsiveContainer>
+            </div>
+
+            {/* Legend chú thích sạch sẽ */}
+            <div className="clo-radar-legend">
+                <div className="clo-radar-legend__item">
+                    <span className="clo-radar-legend__badge" style={{ background: '#2563eb' }} />
+                    <span>Năng lực thực tế của bạn</span>
+                </div>
+                <div className="clo-radar-legend__item">
+                    <span className="clo-radar-legend__badge is-dashed" style={{ borderColor: '#10b981' }} />
+                    <span>Mục tiêu kỳ vọng lớp (τ: {targetVal}%)</span>
+                </div>
+                <div className="clo-radar-legend__item">
+                    <span className="clo-radar-legend__badge" style={{ background: '#f59e0b' }} />
+                    <span>Ngưỡng đạt cá nhân tối thiểu (θ: {thresholdVal}%)</span>
+                </div>
+            </div>
+
+            {/* Bảng phân tích chi tiết từng CLO bên dưới biểu đồ */}
+            <div className="clo-breakdown-list">
+                <h5 className="clo-breakdown-title">
+                    <Award size={15} />
+                    Chi tiết & Hướng dẫn Củng cố Năng lực
+                </h5>
+                <div className="clo-breakdown-grid">
+                    {radarData.map((clo) => {
+                        const score = Number(clo.studentScore || 0);
+                        const isExceeded = score >= targetVal;
+                        const isMet = score >= thresholdVal;
+
+                        return (
+                            <div key={clo.code} className={`clo-breakdown-card is-${clo.status || 'met'}`}>
+                                <div className="clo-breakdown-card__top">
+                                    <span className="clo-breakdown-pill">{clo.code}</span>
+                                    <span className="clo-breakdown-bloom">{clo.bloomLevel}</span>
+                                    <span className={`clo-breakdown-status is-${clo.status || 'met'}`}>
+                                        {isExceeded ? 'Vượt chỉ tiêu' : isMet ? 'Đạt chuẩn' : 'Cần cải thiện'}
+                                    </span>
+                                </div>
+
+                                <p className="clo-breakdown-desc">{clo.fullDescription}</p>
+
+                                <div className="clo-breakdown-progress-wrap">
+                                    <div className="clo-breakdown-progress-labels">
+                                        <span>Đạt: <strong>{score}%</strong></span>
+                                        <small>Ngưỡng θ: {thresholdVal}% | Chỉ tiêu τ: {targetVal}%</small>
+                                    </div>
+                                    <div className="clo-breakdown-progress-track">
+                                        <div
+                                            className={`clo-breakdown-progress-bar is-${clo.status || 'met'}`}
+                                            style={{ width: `${Math.min(100, Math.max(8, score))}%` }}
+                                        />
+                                        <span
+                                            className="clo-threshold-marker"
+                                            style={{ left: `${thresholdVal}%` }}
+                                            title={`Ngưỡng đạt ${thresholdVal}%`}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="clo-breakdown-advice">
+                                    {isExceeded ? (
+                                        <span>✨ Bạn nắm rất vững kiến thức này. Tiếp tục phát huy trong đồ án và bài thi cuối kỳ!</span>
+                                    ) : isMet ? (
+                                        <span>👍 Năng lực đạt chuẩn yêu cầu. Nên luyện thêm các bài toán thực hành ở mức Bloom cao hơn.</span>
+                                    ) : (
+                                        <span>⚠️ Chuẩn này bạn còn gặp khó khăn. Hãy xem lại phần ôn tập thông minh và làm thêm bài luyện tập!</span>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        </div>
+    );
+}

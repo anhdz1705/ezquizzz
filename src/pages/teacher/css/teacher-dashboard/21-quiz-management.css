@@ -465,6 +465,43 @@
     color: #6d28d9;
 }
 
+.teacher-quiz-chip.is-course {
+    background: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: 600;
+}
+
+.teacher-quiz-chip.is-academic {
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: 600;
+}
+
+.teacher-quiz-chip.is-exam-type {
+    background: #fdf4ff;
+    color: #a21caf;
+    border: 1px solid #f5d0fe;
+    font-weight: 600;
+}
+
+.teacher-quiz-chip.is-strict {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: 700;
+}
+
 /* ── Responsive: Toolbar stacks on narrower screens ── */
 @media (max-width: 900px) {
     .qm-toolbar {

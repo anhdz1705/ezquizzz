@@ -1,9 +1,8 @@
 const db = require('../../infrastructure/database/pool');
-const subscriptionPolicy = require('../subscriptions/policy');
-const { invalidateQuizApproval } = require('../community/approval.service');
 const { incrementQuizContentVersions } = require('./versioning.service');
 const {
     safeNotifyStudents,
+    safeNotifyClassStudents,
     safeCreateNotifications,
 } = require('../notifications/notifications.service');
 const { normalizeViolationAction } = require('../../shared/antiCheatUtils');
@@ -57,8 +56,8 @@ async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
     const [rows] = await connection.query(
         `SELECT q.id, q.title, q.status, q.join_code, q.join_enabled,
                 q.join_expires_at, q.join_max_uses, q.access_type, q.quiz_type,
-                q.community_status, q.content_version,
-                q.course_id, q.assessment_component_id,
+                q.content_version,
+                q.course_id, q.assessment_component_id, q.scope, q.class_id,
                 (SELECT COUNT(*) FROM quiz_attempts qa
                  WHERE qa.quiz_id = q.id) AS attempt_count,
                 (SELECT COUNT(*) FROM quiz_attempts qa
@@ -68,9 +67,17 @@ async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
                  WHERE qp.quiz_id = q.id
                    AND qp.joined_by IN ('code', 'link')) AS join_use_count
          FROM quizzes q
-         WHERE q.id = ? AND q.created_by = ?
+         WHERE q.id = ? AND (
+             q.created_by = ?
+             OR (q.scope = 'common' AND (
+                 EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                 OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+             ))
+             OR (q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?))
+         )
          LIMIT 1`,
-        [quizId, teacherId]
+        [quizId, teacherId, teacherId, teacherId, teacherId, teacherId]
     );
 
     return rows[0] || null;
@@ -92,32 +99,66 @@ async function syncExpiredQuizzes(connection = db) {
     }
 }
 
-async function listQuizzes(teacherId, { limit, offset }) {
+async function listQuizzes(teacherId, { limit, offset, scope = 'all', course_id = 'all', class_id = 'all' }) {
     await syncExpiredQuizzes();
+
+    const conds = [`(
+        q.created_by = ?
+        OR (q.scope = 'common' AND (
+            EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+            OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+            OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+        ))
+        OR (q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?))
+    )`];
+    const vals = [teacherId, teacherId, teacherId, teacherId, teacherId];
+
+    if (scope && scope !== 'all') {
+        conds.push('q.scope = ?');
+        vals.push(scope);
+    }
+    if (course_id && course_id !== 'all') {
+        conds.push('q.course_id = ?');
+        vals.push(Number(course_id));
+    }
+    if (class_id && class_id !== 'all') {
+        conds.push('q.class_id = ?');
+        vals.push(Number(class_id));
+    }
+
+    const where = conds.join(' AND ');
+
     const [[countRow], [rows]] = await Promise.all([
-        db.query(`SELECT COUNT(*) AS total FROM quizzes WHERE created_by = ?`, [teacherId]),
+        db.query(`SELECT COUNT(*) AS total FROM quizzes q WHERE ${where}`, vals),
         db.query(`
             SELECT q.id, q.title, q.category_id, c.name AS categoryName, q.difficulty,
                    q.question_count, q.duration, q.passing_score, q.status, q.created_at,
-                    q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
-                    q.community_status, q.community_submission_note, q.community_admin_note,
-                    q.community_submitted_at, q.community_reviewed_at, q.content_version,
-                    q.course_id, q.assessment_component_id,
-                    co.code AS courseCode, co.name AS courseName,
-                    ac.name AS assessmentComponentName,
-                    qs.open_at, qs.close_at,
+                   q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
+                   q.content_version, q.scope, q.parent_quiz_id,
+                   q.course_id, q.assessment_component_id,
+                   q.class_id, q.semester_id, q.exam_type, q.open_time, q.close_time, q.is_strict_roster,
+                   co.code AS courseCode, co.name AS courseName,
+                   ac.name AS assessmentComponentName,
+                   cc.class_code AS classCode, cc.class_name AS className,
+                   sem.code AS semesterCode, sem.name AS semesterName,
+                   qs.open_at, qs.close_at,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attemptCount,
-                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS inProgressAttempts
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS inProgressAttempts,
+                   (SELECT COUNT(*) FROM quizzes sub WHERE sub.parent_quiz_id = q.id) AS scheduled_classes_count,
+                   (SELECT cta.role FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ? LIMIT 1) AS teacher_course_role,
+                   CASE WHEN q.created_by = ? THEN 1 ELSE 0 END AS is_creator
             FROM quizzes q
             JOIN quiz_categories c ON c.id = q.category_id
             LEFT JOIN courses co ON co.id = q.course_id
             LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+            LEFT JOIN course_classes cc ON cc.id = q.class_id
+            LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
-            WHERE q.created_by = ?
+            WHERE ${where}
             ORDER BY q.created_at DESC
             LIMIT ? OFFSET ?
-        `, [teacherId, limit, offset]),
+        `, [teacherId, teacherId, ...vals, limit, offset]),
     ]);
     const total = Number(countRow[0]?.total || 0);
     return { rows, total };
@@ -129,6 +170,8 @@ async function getQuizDetail(teacherId, quizId) {
         `SELECT q.*, c.name AS categoryName,
                 co.code AS courseCode, co.name AS courseName,
                 ac.name AS assessmentComponentName, ac.group_type AS assessmentComponentGroup,
+                cc.class_code AS classCode, cc.class_name AS className,
+                sem.code AS semesterCode, sem.name AS semesterName,
                 qs.open_at, qs.close_at,
                 (SELECT COUNT(*)
                  FROM quiz_attempts qa
@@ -138,9 +181,19 @@ async function getQuizDetail(teacherId, quizId) {
          JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN courses co ON co.id = q.course_id
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+         LEFT JOIN course_classes cc ON cc.id = q.class_id
+         LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
-         WHERE q.id = ? AND q.created_by = ?`,
-        [quizId, teacherId]
+         WHERE q.id = ? AND (
+             q.created_by = ?
+             OR (q.scope = 'common' AND (
+                 EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                 OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+             ))
+             OR (q.class_id IN (SELECT cc2.id FROM course_classes cc2 WHERE cc2.teacher_id = ?))
+         )`,
+        [quizId, teacherId, teacherId, teacherId, teacherId, teacherId]
     );
     if (!qRows.length) return null;
 
@@ -243,20 +296,29 @@ async function createQuiz(teacherId, {
     settings,
     course_id,
     assessment_component_id,
+    class_id,
+    semester_id,
+    exam_type,
+    open_time,
+    close_time,
+    is_strict_roster,
+    scope,
+    parent_quiz_id,
 }) {
-    const requestedSettings = settings || {};
-    await subscriptionPolicy.assertCanCreateQuiz(teacherId);
-    if (requestedSettings.anti_cheat_enabled) {
-        await subscriptionPolicy.assertCanUseAdvancedAntiCheat(teacherId);
-    }
+    const openTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
+    const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
+    validateSchedule(openTime, closeTime);
 
     const [result] = await db.query(`
         INSERT INTO quizzes (
             title, description, category_id, difficulty,
             duration, passing_score, status, created_by,
-            course_id, assessment_component_id
+            course_id, assessment_component_id,
+            class_id, semester_id, exam_type,
+            open_time, close_time, is_strict_roster,
+            scope, parent_quiz_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
         title.trim(),
         description?.trim() || null,
@@ -268,6 +330,14 @@ async function createQuiz(teacherId, {
         teacherId,
         course_id || null,
         assessment_component_id || null,
+        class_id || null,
+        semester_id || null,
+        exam_type || 'quiz',
+        openTime,
+        closeTime,
+        is_strict_roster !== undefined ? !!is_strict_roster : true,
+        scope || 'class',
+        parent_quiz_id || null,
     ]);
 
     const quizId = result.insertId;
@@ -288,8 +358,8 @@ async function createQuiz(teacherId, {
         fullscreen_mode = false,
         violation_action = 'warn',
     } = settings || {};
-    const openAt = normalizeOptionalDate(open_at, 'Thời gian mở bài') || null;
-    const closeAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài') || null;
+    const openAt = normalizeOptionalDate(open_at, 'Thời gian mở bài') || openTime || null;
+    const closeAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài') || closeTime || null;
     validateSchedule(openAt, closeAt);
     const resultVisibility = normalizeResultVisibility(show_result_after, show_explanation);
     await db.query(`
@@ -318,12 +388,22 @@ async function createQuiz(teacherId, {
     ]);
 
     if ((status || 'draft') === 'published') {
-        await safeNotifyStudents({
-            title: 'Bài thi mới đã được mở',
-            message: `Bài thi "${title.trim()}" đã sẵn sàng để làm.`,
-            type: 'quiz',
-            link: `/quiz/${quizId}`,
-        });
+        const resolvedClassId = class_id || null;
+        if (resolvedClassId) {
+            await safeNotifyClassStudents(resolvedClassId, {
+                title: 'Bài kiểm tra mới cho lớp học phần',
+                message: `Bài kiểm tra "${title.trim()}" đã được mở cho lớp của bạn.`,
+                type: 'quiz',
+                link: `/quiz/${quizId}`,
+            });
+        } else if (exam_type !== 'practice') {
+            await safeNotifyStudents({
+                title: 'Bài thi mới đã được mở',
+                message: `Bài thi "${title.trim()}" đã sẵn sàng để làm.`,
+                type: 'quiz',
+                link: `/quiz/${quizId}`,
+            });
+        }
     }
 
     return quizId;
@@ -331,7 +411,9 @@ async function createQuiz(teacherId, {
 
 async function findOwnQuiz(teacherId, quizId, connection = db) {
     const [existing] = await connection.query(
-        `SELECT id, title, status, community_status, course_id, assessment_component_id FROM quizzes WHERE id = ? AND created_by = ?`,
+        `SELECT id, title, status, scope, parent_quiz_id, course_id, assessment_component_id,
+                class_id, semester_id, exam_type, open_time, close_time, is_strict_roster
+         FROM quizzes WHERE id = ? AND created_by = ?`,
         [quizId, teacherId]
     );
     return existing[0] || null;
@@ -348,9 +430,24 @@ async function updateQuiz(teacherId, quizId, {
     settings,
     course_id,
     assessment_component_id,
+    class_id,
+    semester_id,
+    exam_type,
+    open_time,
+    close_time,
+    is_strict_roster,
 }, previousQuiz) {
-    if (settings?.anti_cheat_enabled) {
-        await subscriptionPolicy.assertCanUseAdvancedAntiCheat(teacherId);
+    if (open_time !== undefined || close_time !== undefined) {
+        const resolvedOpen = open_time !== undefined
+            ? (normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null)
+            : previousQuiz.open_time;
+        const resolvedClose = close_time !== undefined
+            ? (normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null)
+            : previousQuiz.close_time;
+        validateSchedule(
+            resolvedOpen ? new Date(resolvedOpen) : null,
+            resolvedClose ? new Date(resolvedClose) : null
+        );
     }
 
     let connection;
@@ -388,6 +485,32 @@ async function updateQuiz(teacherId, quizId, {
         if (assessment_component_id !== undefined) {
             updateFields.push('assessment_component_id = ?');
             updateParams.push(assessment_component_id || null);
+        }
+        if (class_id !== undefined) {
+            updateFields.push('class_id = ?');
+            updateParams.push(class_id || null);
+        }
+        if (semester_id !== undefined) {
+            updateFields.push('semester_id = ?');
+            updateParams.push(semester_id || null);
+        }
+        if (exam_type !== undefined) {
+            updateFields.push('exam_type = ?');
+            updateParams.push(exam_type || 'quiz');
+        }
+        if (open_time !== undefined) {
+            const parsedOpenTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
+            updateFields.push('open_time = ?');
+            updateParams.push(parsedOpenTime);
+        }
+        if (close_time !== undefined) {
+            const parsedCloseTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
+            updateFields.push('close_time = ?');
+            updateParams.push(parsedCloseTime);
+        }
+        if (is_strict_roster !== undefined) {
+            updateFields.push('is_strict_roster = ?');
+            updateParams.push(Boolean(is_strict_roster));
         }
 
         updateParams.push(quizId);
@@ -476,7 +599,6 @@ async function updateQuiz(teacherId, quizId, {
             ]);
         }
 
-        await invalidateQuizApproval(quizId, connection);
         await connection.commit();
     } catch (error) {
         if (connection) await connection.rollback();
@@ -488,14 +610,23 @@ async function updateQuiz(teacherId, quizId, {
     if (
         status === 'published'
         && previousQuiz.status !== 'published'
-        && !['pending', 'approved', 'rejected'].includes(previousQuiz.community_status)
     ) {
-        await safeNotifyStudents({
-            title: 'Bài thi mới đã được mở',
-            message: `Bài thi "${title?.trim() || previousQuiz.title}" đã được xuất bản.`,
-            type: 'quiz',
-            link: `/quiz/${quizId}`,
-        });
+        const resolvedClassId = class_id !== undefined ? (class_id || null) : (previousQuiz.class_id || null);
+        if (resolvedClassId) {
+            await safeNotifyClassStudents(resolvedClassId, {
+                title: 'Bài kiểm tra mới cho lớp học phần',
+                message: `Bài kiểm tra "${title?.trim() || previousQuiz.title}" đã được xuất bản cho lớp của bạn.`,
+                type: 'quiz',
+                link: `/quiz/${quizId}`,
+            });
+        } else if (previousQuiz.access_type === 'public' || previousQuiz.quiz_type === 'practice') {
+            await safeNotifyStudents({
+                title: 'Bài thi mới đã được mở',
+                message: `Bài thi "${title?.trim() || previousQuiz.title}" đã được xuất bản.`,
+                type: 'quiz',
+                link: `/quiz/${quizId}`,
+            });
+        }
     }
 }
 
@@ -663,7 +794,6 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
             : questionIds.length;
         await connection.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionCount, quizId]);
         await incrementQuizContentVersions([quizId], connection);
-        await invalidateQuizApproval(quizId, connection);
         await connection.commit();
         return { changed: true };
     } catch (error) {
@@ -1183,6 +1313,174 @@ async function generateBlueprintSamplePreview(teacherId, { courseId = null, cate
     }));
 }
 
+async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
+    class_id,
+    open_time,
+    close_time,
+    duration,
+    exam_type,
+    is_strict_roster,
+}) {
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+
+        const [quizRows] = await connection.query(
+            `SELECT q.*, qs.shuffle_questions, qs.shuffle_options, qs.scoring_policy,
+                    qs.negative_marking_rate, qs.max_attempts, qs.show_result_after,
+                    qs.show_explanation, qs.anti_cheat_enabled, qs.max_tab_switches,
+                    qs.fullscreen_mode, qs.violation_action
+             FROM quizzes q
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE q.id = ? AND q.scope = 'common'`,
+            [commonQuizId]
+        );
+        if (!quizRows.length) {
+            const err = new Error('Không tìm thấy đề thi chung.');
+            err.statusCode = 404;
+            throw err;
+        }
+        const commonQuiz = quizRows[0];
+
+        const [classRows] = await connection.query(
+            `SELECT cc.*, co.id AS course_id, co.name AS course_name, co.code AS course_code,
+                    sem.id AS semester_id, sem.name AS semester_name
+             FROM course_classes cc
+             JOIN courses co ON co.id = cc.course_id
+             JOIN academic_semesters sem ON sem.id = cc.semester_id
+             WHERE cc.id = ? AND cc.course_id = ?
+               AND (
+                   cc.teacher_id = ?
+                   OR co.created_by = ?
+                   OR EXISTS (
+                       SELECT 1 FROM course_teacher_assignments cta
+                       WHERE cta.course_id = cc.course_id AND cta.teacher_id = ? AND cta.role = 'course_lead'
+                   )
+                   OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+               )
+             LIMIT 1`,
+            [class_id, commonQuiz.course_id, teacherId, teacherId, teacherId, teacherId]
+        );
+        if (!classRows.length) {
+            const err = new Error('Lớp học phần không hợp lệ hoặc bạn không được phân công giảng dạy lớp này.');
+            err.statusCode = 403;
+            throw err;
+        }
+        const classInfo = classRows[0];
+
+        const openTime = normalizeOptionalDate(open_time, 'Thời gian mở bài') || null;
+        const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng bài') || null;
+        validateSchedule(openTime, closeTime);
+
+        const { generateUniqueJoinCode } = require('./joinCode.service');
+        const joinCode = await generateUniqueJoinCode(connection);
+
+        const quizDuration = duration ? Number(duration) : (commonQuiz.duration || 45);
+        const resolvedExamType = exam_type || commonQuiz.exam_type || 'quiz';
+        const strictRoster = is_strict_roster !== undefined ? Boolean(is_strict_roster) : true;
+
+        const [insertResult] = await connection.query(
+            `INSERT INTO quizzes (
+                title, description, category_id, difficulty,
+                duration, passing_score, status, created_by,
+                course_id, assessment_component_id,
+                class_id, semester_id, exam_type,
+                open_time, close_time, is_strict_roster,
+                scope, parent_quiz_id, join_code, join_enabled
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'class', ?, ?, TRUE)`,
+            [
+                `${commonQuiz.title} - ${classInfo.class_code}`,
+                commonQuiz.description || null,
+                commonQuiz.category_id,
+                commonQuiz.difficulty || 'medium',
+                quizDuration,
+                commonQuiz.passing_score || 50,
+                teacherId,
+                commonQuiz.course_id,
+                commonQuiz.assessment_component_id || null,
+                class_id,
+                classInfo.semester_id,
+                resolvedExamType,
+                openTime,
+                closeTime,
+                strictRoster,
+                commonQuiz.id,
+                joinCode,
+            ]
+        );
+
+        const newQuizId = insertResult.insertId;
+
+        // Copy settings
+        await connection.query(
+            `INSERT INTO quiz_settings (
+                quiz_id, open_at, close_at, shuffle_questions, shuffle_options,
+                scoring_policy, negative_marking_rate, max_attempts,
+                show_result_after, show_explanation, anti_cheat_enabled,
+                max_tab_switches, fullscreen_mode, violation_action
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                newQuizId,
+                openTime,
+                closeTime,
+                commonQuiz.shuffle_questions ? 1 : 0,
+                commonQuiz.shuffle_options ? 1 : 0,
+                commonQuiz.scoring_policy || 'equal_weight_percent',
+                Number(commonQuiz.negative_marking_rate || 0),
+                commonQuiz.max_attempts || 1,
+                commonQuiz.show_result_after || 'immediately',
+                commonQuiz.show_explanation !== false ? 1 : 0,
+                commonQuiz.anti_cheat_enabled ? 1 : 0,
+                Number(commonQuiz.max_tab_switches) || 5,
+                commonQuiz.fullscreen_mode ? 1 : 0,
+                commonQuiz.violation_action || 'warn',
+            ]
+        );
+
+        // Copy questions from common quiz
+        await connection.query(
+            `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
+             SELECT ?, question_id, order_number, score
+             FROM quiz_questions
+             WHERE quiz_id = ?
+             ORDER BY order_number ASC`,
+            [newQuizId, commonQuiz.id]
+        );
+
+        // Update question count in new quiz
+        await connection.query(
+            `UPDATE quizzes
+             SET question_count = (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?)
+             WHERE id = ?`,
+            [newQuizId, newQuizId]
+        );
+
+        await connection.commit();
+
+        // Notify students in class
+        await safeNotifyClassStudents(class_id, {
+            title: `Ca thi mới: ${commonQuiz.title}`,
+            message: `Giảng viên đã lên lịch ca thi môn ${classInfo.course_name} (${classInfo.class_code}) từ đề chung.`,
+            type: 'quiz',
+            link: `/quiz/${newQuizId}`,
+        });
+
+        return {
+            success: true,
+            message: 'Đã lên lịch ca thi cho lớp học phần thành công.',
+            quizId: newQuizId,
+            joinCode,
+        };
+    } catch (error) {
+        if (connection) await connection.rollback();
+        throw error;
+    } finally {
+        if (connection) connection.release();
+    }
+}
+
 module.exports = {
     normalizeResultVisibility,
     normalizeOptionalDate,
@@ -1204,4 +1502,5 @@ module.exports = {
     getQuizCloMatrix,
     checkBlueprintAvailability,
     generateBlueprintSamplePreview,
+    scheduleCommonQuizForClass,
 };

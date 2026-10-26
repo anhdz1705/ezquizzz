@@ -35,10 +35,12 @@ exports.getQuestions = async (req, res, next) => {
         const page = Math.max(Number(req.query.page) || 1, 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
         const offset = (page - 1) * limit;
+        const reqContext = { ip: req.ip, userAgent: req.get('user-agent') };
         const { rows, total, stats } = await questionsService.listQuestions(
             teacherId,
             { search, category, difficulty, status, course_id, clo_id, bloom_level },
-            { page, limit, offset }
+            { page, limit, offset },
+            reqContext
         );
         res.json({
             success: true,
@@ -58,8 +60,9 @@ exports.getQuestions = async (req, res, next) => {
 
 exports.getQuestion = async (req, res, next) => {
     try {
-        const question = await questionsService.getQuestionWithOptions(req.user.id, req.params.id);
-        if (!question) return res.status(404).json({ message: 'Không tìm thấy câu hỏi.' });
+        const reqContext = { ip: req.ip, userAgent: req.get('user-agent') };
+        const question = await questionsService.getQuestionWithOptions(req.user.id, req.params.id, reqContext);
+        if (!question) return res.status(404).json({ message: 'Không tìm thấy câu hỏi hoặc bạn không có quyền truy cập.' });
         return res.json({ success: true, data: question });
     } catch (error) {
         return next(error);
@@ -174,8 +177,9 @@ exports.bulkAssignClo = async (req, res, next) => {
 exports.updateQuestion = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        if (!await questionsService.findOwnQuestion(teacherId, req.params.id)) {
-            return res.status(404).json({ message: 'Không tìm thấy câu hỏi.' });
+        const access = await questionsService.canTeacherEditQuestion(teacherId, req.params.id);
+        if (!access.allowed) {
+            return res.status(access.statusCode || 403).json({ message: access.message });
         }
         if (
             req.body.category_id
@@ -199,12 +203,34 @@ exports.updateQuestion = async (req, res, next) => {
 exports.deleteQuestion = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        if (!await questionsService.findOwnQuestion(teacherId, req.params.id)) {
-            return res.status(404).json({ message: 'Không tìm thấy câu hỏi.' });
+        const access = await questionsService.canTeacherEditQuestion(teacherId, req.params.id);
+        if (!access.allowed) {
+            return res.status(access.statusCode || 403).json({ message: access.message });
         }
         await questionsService.deleteQuestion(teacherId, req.params.id);
         return res.json({ success: true, message: 'Đã xóa câu hỏi.' });
     } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.approveQuestion = async (req, res, next) => {
+    try {
+        const result = await questionsService.approveQuestion(req.user.id, req.params.id);
+        return res.json(result);
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.rejectQuestion = async (req, res, next) => {
+    try {
+        const result = await questionsService.rejectQuestion(req.user.id, req.params.id, req.body?.reason);
+        return res.json(result);
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
         return next(error);
     }
 };

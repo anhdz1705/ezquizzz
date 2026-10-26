@@ -70,8 +70,9 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             negative_marking_rate,
             anti_cheat_enabled, max_tab_switches, fullscreen_mode,
             violation_action,
-            owner_user_id, course_id, assessment_component_id, snapshot_source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured_at_start')`,
+            owner_user_id, course_id, assessment_component_id,
+            class_id, semester_id, exam_type, snapshot_source
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured_at_start')`,
         [
             attemptId,
             quiz.title,
@@ -84,7 +85,7 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             quiz.show_explanation === undefined || quiz.show_explanation === null
                 ? 1
                 : (quiz.show_explanation ? 1 : 0),
-            quiz.close_at || null,
+            quiz.close_at || quiz.close_time || null,
             quiz.shuffle_questions ? 1 : 0,
             quiz.shuffle_options ? 1 : 0,
             quiz.scoring_policy || 'equal_weight_percent',
@@ -96,6 +97,9 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             quiz.created_by || null,
             quiz.course_id || null,
             quiz.assessment_component_id || null,
+            quiz.class_id || null,
+            quiz.semester_id || null,
+            quiz.exam_type || null,
         ]
     );
 }

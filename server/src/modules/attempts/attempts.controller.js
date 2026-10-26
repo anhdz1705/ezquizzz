@@ -53,11 +53,16 @@ exports.getQuizInfo = async (req, res, next) => {
             `SELECT q.id, q.title, q.description, q.category_id, c.name AS categoryName,
                     c.slug AS categorySlug, c.icon AS categoryIcon,
                     q.question_count, q.duration, q.difficulty, q.passing_score, q.accent, q.created_at,
-                    q.quiz_type, q.community_status,
+                    q.quiz_type,
+                    q.class_id, q.semester_id, q.exam_type, q.open_time, q.close_time, q.is_strict_roster,
+                    cc.class_code AS classCode, cc.class_name AS className,
+                    sem.code AS semesterCode, sem.name AS semesterName,
                     (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                     COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
              FROM quizzes q
              JOIN quiz_categories c ON c.id = q.category_id
+             LEFT JOIN course_classes cc ON cc.id = q.class_id
+             LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
              WHERE q.id = ? AND q.status = 'published'
              LIMIT 1`,
             [quizId]
@@ -68,8 +73,25 @@ exports.getQuizInfo = async (req, res, next) => {
         }
 
         const quiz = quizRows[0];
-        if (quiz.quiz_type === 'practice' && quiz.community_status !== 'approved') {
-            return res.status(404).json({ message: 'Quiz cộng đồng này chưa được Admin phê duyệt.' });
+
+        if (quiz.class_id && quiz.is_strict_roster !== false && req.user?.role === 'student') {
+            const userEmail = (req.user?.email || '').trim().toLowerCase();
+            const [enrollmentRows] = await db.query(
+                `SELECT id, status FROM class_enrollments
+                 WHERE class_id = ?
+                   AND (student_id = ? OR LOWER(email) = LOWER(?))
+                   AND status = 'enrolled'
+                 LIMIT 1`,
+                [quiz.class_id, studentId, userEmail]
+            );
+            if (!enrollmentRows.length) {
+                return res.status(403).json({
+                    code: 'ROSTER_NOT_ENROLLED',
+                    message: 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên phụ trách.',
+                    classCode: quiz.classCode,
+                    className: quiz.className,
+                });
+            }
         }
 
         // Get quiz settings
@@ -141,11 +163,25 @@ exports.getQuizInfo = async (req, res, next) => {
             statusLabel: attempt.result === 'passed' ? 'Đạt' : 'Chưa đạt',
         }));
         const latestSubmittedAttempt = attemptHistory[0] || null;
+        const effectiveOpen = quiz.open_time || settings.open_at || null;
+        const effectiveClose = quiz.close_time || settings.close_at || null;
+        const isBeforeOpen = effectiveOpen ? new Date() < new Date(effectiveOpen) : false;
+        const isAfterClose = effectiveClose ? new Date() > new Date(effectiveClose) : false;
 
         res.json({
             success: true,
             data: {
                 ...quiz,
+                classId: quiz.class_id,
+                classCode: quiz.classCode,
+                className: quiz.className,
+                semesterCode: quiz.semesterCode,
+                semesterName: quiz.semesterName,
+                examType: quiz.exam_type || 'quiz',
+                openTime: effectiveOpen,
+                closeTime: effectiveClose,
+                isBeforeOpen,
+                isAfterClose,
                 participants: Number(quiz.participants),
                 rating: Number(quiz.rating),
                 isNew,
@@ -200,17 +236,18 @@ exports.startQuiz = async (req, res, next) => {
         const [quizRows] = await connection.query(
             `SELECT q.id, q.title, q.status, q.duration, q.passing_score,
                     q.question_count, q.join_code,
-                    q.join_enabled, q.access_type, q.quiz_type, q.community_status,
-                    q.community_version, q.content_version, q.created_by,
+                    q.join_enabled, q.access_type, q.quiz_type,
+                    q.content_version, q.created_by,
                     q.course_id, q.assessment_component_id,
+                    q.class_id, q.semester_id, q.exam_type, q.open_time, q.close_time, q.is_strict_roster,
                     qs.open_at, qs.close_at, qs.max_attempts,
                     qs.shuffle_questions, qs.shuffle_options,
                     qs.scoring_policy, qs.negative_marking_rate,
                     qs.show_result_after, qs.show_explanation,
                     qs.anti_cheat_enabled, qs.max_tab_switches, qs.fullscreen_mode,
                     qs.violation_action,
-                    CASE WHEN qs.open_at IS NOT NULL AND NOW() < qs.open_at THEN 1 ELSE 0 END AS before_open,
-                    CASE WHEN qs.close_at IS NOT NULL AND NOW() > qs.close_at THEN 1 ELSE 0 END AS after_close
+                    CASE WHEN COALESCE(q.open_time, qs.open_at) IS NOT NULL AND NOW() < COALESCE(q.open_time, qs.open_at) THEN 1 ELSE 0 END AS before_open,
+                    CASE WHEN COALESCE(q.close_time, qs.close_at) IS NOT NULL AND NOW() > COALESCE(q.close_time, qs.close_at) THEN 1 ELSE 0 END AS after_close
              FROM quizzes q
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              WHERE q.id = ?
@@ -263,20 +300,7 @@ exports.startQuiz = async (req, res, next) => {
         }
 
         const quiz = quizRows[0];
-        let antiCheatEnabled = !!quiz.anti_cheat_enabled;
-        if (antiCheatEnabled && quiz.created_by) {
-            const [entitlementRows] = await connection.query(
-                `SELECT COALESCE(MAX(p.can_use_advanced_anticheat), 0) AS can_use_advanced_anticheat
-                 FROM user_subscriptions us
-                 JOIN subscription_plans p ON p.id = us.plan_id
-                 WHERE us.user_id = ?
-                   AND us.status = 'active'
-                   AND p.is_active = TRUE
-                   AND (us.expires_at IS NULL OR us.expires_at > NOW())`,
-                [quiz.created_by]
-            );
-            antiCheatEnabled = Number(entitlementRows[0]?.can_use_advanced_anticheat || 0) === 1;
-        }
+        const antiCheatEnabled = !!quiz.anti_cheat_enabled;
         const [participantRows] = await connection.query(
             `SELECT status, joined_at, updated_at
              FROM quiz_participants
@@ -286,15 +310,38 @@ exports.startQuiz = async (req, res, next) => {
             [quizId, studentId]
         );
         const participant = participantRows[0] || null;
+        let isEnrolledInClass = false;
+        if (quiz.class_id) {
+            const userEmail = (req.user?.email || '').trim().toLowerCase();
+            const [enrollmentRows] = await connection.query(
+                `SELECT 1 FROM class_enrollments
+                 WHERE class_id = ?
+                   AND (student_id = ? OR LOWER(email) = LOWER(?))
+                   AND status = 'enrolled'
+                 LIMIT 1`,
+                [quiz.class_id, studentId, userEmail]
+            );
+            isEnrolledInClass = Boolean(enrollmentRows.length);
+        }
 
-        if (!canStartQuizByAccess(quiz, participant)) {
+        if (quiz.class_id && quiz.is_strict_roster !== false && req.user?.role === 'student' && !isEnrolledInClass) {
+            if (finalizedExistingAttempt) await connection.commit();
+            else await connection.rollback();
+            transactionOpen = false;
+            return res.status(403).json({
+                code: 'ROSTER_NOT_ENROLLED',
+                message: 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên nếu có sự nhầm lẫn.',
+            });
+        }
+
+        if (!canStartQuizByAccess(quiz, participant) && !isEnrolledInClass) {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
             return res.status(403).json({ message: 'Ban can tham gia bai kiem tra bang ma/link truoc khi bat dau.' });
         }
 
-        const quizVersion = Number(quiz.content_version || quiz.community_version || 1);
+        const quizVersion = Number(quiz.content_version || 1);
         existingAttempt = await loadInProgressAttemptSnapshot(connection, studentId, quizId);
         if (
             existingAttempt
@@ -343,14 +390,22 @@ exports.startQuiz = async (req, res, next) => {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
-            return res.status(403).json({ message: 'Bài thi chưa đến thời gian mở.' });
+            return res.status(403).json({
+                code: 'EXAM_NOT_STARTED',
+                message: 'Ca thi chưa đến thời gian mở.',
+                openTime: quiz.open_time || quiz.open_at || null,
+            });
         }
 
         if (Number(quiz.after_close || 0) === 1) {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
-            return res.status(403).json({ message: 'Bài thi đã đóng.' });
+            return res.status(403).json({
+                code: 'EXAM_CLOSED',
+                message: 'Ca thi đã kết thúc thời gian làm bài.',
+                closeTime: quiz.close_time || quiz.close_at || null,
+            });
         }
 
         const maxAttempts = Number(quiz.max_attempts || 0);
@@ -966,19 +1021,6 @@ exports.reviewAttempt = async (req, res, next) => {
             });
         }
 
-        const [currentQuizRows] = await db.query(
-            `SELECT community_status, community_version
-             FROM quizzes
-             WHERE id = ?
-             LIMIT 1`,
-            [attempt.quiz_id]
-        );
-        const currentQuiz = currentQuizRows[0] || null;
-        const isHistoricalCommunityVersion = attempt.quiz_type === 'practice'
-            && (
-                !currentQuiz
-                || Number(attempt.quiz_version || 1) !== Number(currentQuiz.community_version || 1)
-            );
         // Lời giải chỉ đi kèm khi bài đã nộp, đã được phép xem đáp án, và giảng
         // viên bật show_explanation cho lượt thi này (giá trị lấy từ snapshot).
         let questions = await loadSnapshotQuestions(db, attempt.id, {
@@ -1048,17 +1090,6 @@ exports.reviewAttempt = async (req, res, next) => {
         );
 
         let communityFeedback = null;
-        if (
-            attempt.quiz_type === 'practice'
-            && currentQuiz?.community_status === 'approved'
-            && !isHistoricalCommunityVersion
-        ) {
-            communityFeedback = await communityReviewService.getReviewOverview(
-                Number(attempt.quiz_id),
-                Number(studentId),
-                { limit: 5 }
-            );
-        }
 
         let cloAttainment = null;
         try {
@@ -1072,7 +1103,7 @@ exports.reviewAttempt = async (req, res, next) => {
             canReviewAnswers: true,
             feedbackStatus: feedbackGate.feedbackStatus,
             message: feedbackGate.feedbackMessage,
-            historicalVersion: isHistoricalCommunityVersion,
+            historicalVersion: false,
             attempt: buildStudentAttemptPayload(attempt, feedbackGate, true),
             questions,
             communityFeedback,

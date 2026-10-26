@@ -6,6 +6,7 @@ import {
     ArrowRight,
     ArrowUp,
     BookOpen,
+    Calendar,
     Check,
     CheckCircle2,
     CheckSquare,
@@ -25,15 +26,18 @@ import {
     Loader2,
     Plus,
     Save,
+    School,
     Search,
     Settings2,
     ShieldAlert,
+    ShieldCheck,
     Shuffle,
     Sparkles,
     Square,
     Target,
     Timer,
     Trash2,
+    Users,
     X,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -180,7 +184,7 @@ function getPrimarySaveLabel(status) {
     return 'Lưu bài thi';
 }
 
-function StudentPreview({ form, settings, selectedQuestions, categories, course, component, useBlueprint, blueprintRules }) {
+function StudentPreview({ form, settings, selectedQuestions, categories, course, component, targetClass, useBlueprint, blueprintRules }) {
     const [simulatedAnswers, setSimulatedAnswers] = useState({});
     const [sampleQuestions, setSampleQuestions] = useState([]);
     const [loadingSample, setLoadingSample] = useState(false);
@@ -242,8 +246,25 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                         <span className="twizard-sim-category">
                             {course ? `${course.code} - ${course.name}` : getCategoryName(categories, form.category_id)}
                             {component ? ` • ${component.name}` : ''}
+                            {targetClass ? ` • Lớp: ${targetClass.class_code}` : ''}
                         </span>
-                        <h2 className="twizard-sim-title">{form.title || 'Đề thi mới (Chưa đặt tên)'}</h2>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <h2 className="twizard-sim-title">{form.title || 'Đề thi mới (Chưa đặt tên)'}</h2>
+                            {component?.name ? (
+                                <span className="twizard-course-pill" style={{ background: '#e0f2fe', borderColor: '#bae6fd', color: '#0369a1' }}>
+                                    {component.name}
+                                </span>
+                            ) : form.quiz_type === 'practice' ? (
+                                <span className="twizard-course-pill" style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d' }}>
+                                    Ôn tập tự do
+                                </span>
+                            ) : null}
+                            {form.is_strict_roster && form.class_id && (
+                                <span className="twizard-course-pill" style={{ background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>
+                                    <ShieldCheck size={11} /> Strict Roster
+                                </span>
+                            )}
+                        </div>
                         {form.description && <p className="twizard-sim-desc">{form.description}</p>}
                     </div>
                     <div className="twizard-sim-timer-box">
@@ -490,6 +511,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [courses, setCourses] = useState([]);
     const [courseComponents, setCourseComponents] = useState([]);
     const [courseClos, setCourseClos] = useState([]);
+    const [classes, setClasses] = useState([]);
+    const [semesters, setSemesters] = useState([]);
+    const [loadingClasses, setLoadingClasses] = useState(false);
     const [showCloMatrixModal, setShowCloMatrixModal] = useState(false);
     const [confirmAction, setConfirmAction] = useState(null);
     const [blueprintAvailability, setBlueprintAvailability] = useState({});
@@ -504,7 +528,16 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         passing_score: editData?.passing_score || 60,
         status: editData?.status || 'draft',
         course_id: editData?.course_id || editData?.courseId || '',
+        scope: editData?.scope || 'class',
         assessment_component_id: editData?.assessment_component_id || editData?.assessmentComponentId || '',
+        class_id: editData?.class_id || editData?.classId || '',
+        semester_id: editData?.semester_id || editData?.semesterId || '',
+        exam_type: editData?.exam_type || editData?.examType || 'quiz',
+        open_time: toDateTimeLocal(editData?.open_time || editData?.openTime || editData?.settings?.open_at),
+        close_time: toDateTimeLocal(editData?.close_time || editData?.closeTime || editData?.settings?.close_at),
+        is_strict_roster: editData?.is_strict_roster !== undefined
+            ? !!editData.is_strict_roster
+            : (editData?.isStrictRoster !== undefined ? !!editData.isStrictRoster : true),
     });
     const [settings, setSettings] = useState(buildInitialSettings(editData?.settings || {}));
     const [baselineSnapshot, setBaselineSnapshot] = useState(null);
@@ -525,6 +558,16 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         () => courseComponents.find((c) => String(c.id) === String(form.assessment_component_id)) || null,
         [courseComponents, form.assessment_component_id]
     );
+
+    const selectedClass = useMemo(
+        () => classes.find((c) => String(c.id) === String(form.class_id)) || null,
+        [classes, form.class_id]
+    );
+
+    const filteredClasses = useMemo(() => {
+        if (!form.course_id) return classes;
+        return classes.filter((c) => String(c.course_id) === String(form.course_id));
+    }, [classes, form.course_id]);
 
     // Real-time Dynamic US056 CLO Matrix calculation for modal and QZ-01 guard
     const activeCpiMatrixData = useMemo(() => {
@@ -745,6 +788,32 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         return () => { ignore = true; };
     }, []);
 
+    // Load academic classes & semesters (Phase 2)
+    useEffect(() => {
+        let ignore = false;
+        async function loadAcademicMeta() {
+            setLoadingClasses(true);
+            try {
+                const [semRes, classRes] = await Promise.all([
+                    api.getActiveSemesters().catch(() => ({ data: [] })),
+                    api.getTeacherClasses().catch(() => ({ data: [] })),
+                ]);
+                if (!ignore) {
+                    const sList = semRes?.semesters || semRes?.data || (Array.isArray(semRes) ? semRes : []);
+                    const cList = classRes?.classes || classRes?.data || (Array.isArray(classRes) ? classRes : []);
+                    setSemesters(sList);
+                    setClasses(cList);
+                }
+            } catch (err) {
+                console.error('Không thể tải dữ liệu lớp hoặc học kỳ:', err);
+            } finally {
+                if (!ignore) setLoadingClasses(false);
+            }
+        }
+        loadAcademicMeta();
+        return () => { ignore = true; };
+    }, []);
+
     // Load components and CLOs when course_id changes
     useEffect(() => {
         if (!form.course_id) {
@@ -813,8 +882,20 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                     status: quiz.status || 'draft',
                     course_id: quiz.course_id || '',
                     assessment_component_id: quiz.assessment_component_id || '',
+                    class_id: quiz.class_id || '',
+                    semester_id: quiz.semester_id || '',
+                    exam_type: quiz.exam_type || 'quiz',
+                    open_time: toDateTimeLocal(quiz.open_time || quiz.open_at || quiz.settings?.open_at),
+                    close_time: toDateTimeLocal(quiz.close_time || quiz.close_at || quiz.settings?.close_at),
+                    is_strict_roster: quiz.is_strict_roster !== undefined
+                        ? !!quiz.is_strict_roster
+                        : (quiz.isStrictRoster !== undefined ? !!quiz.isStrictRoster : true),
                 });
-                setSettings(buildInitialSettings(quiz.settings || {}));
+                setSettings(buildInitialSettings({
+                    ...(quiz.settings || {}),
+                    open_at: quiz.open_time || quiz.open_at || quiz.settings?.open_at,
+                    close_at: quiz.close_time || quiz.close_at || quiz.settings?.close_at,
+                }));
                 setSelectedOrder(questionIds);
                 setQuestionScores(Object.fromEntries(
                     (quiz.questions || []).map((question) => [question.id, Number(question.score || 1)])
@@ -945,17 +1026,44 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     }, [questionDetails, selectedOrder, step]);
 
     const updateForm = (event) => {
-        const { name, value } = event.target;
-        setForm((current) => ({ ...current, [name]: value }));
+        const { name, value, type, checked } = event.target;
+        const finalVal = type === 'checkbox' ? checked : value;
+        setForm((current) => ({ ...current, [name]: finalVal }));
+        if (name === 'open_time') {
+            setSettings((prev) => ({ ...prev, open_at: finalVal }));
+        } else if (name === 'close_time') {
+            setSettings((prev) => ({ ...prev, close_at: finalVal }));
+        }
+    };
+
+    const handleClassChange = (event) => {
+        const classId = event.target.value;
+        if (!classId) {
+            setForm((prev) => ({ ...prev, class_id: '' }));
+            return;
+        }
+        const foundClass = classes.find((c) => String(c.id) === String(classId));
+        setForm((prev) => ({
+            ...prev,
+            class_id: classId,
+            semester_id: foundClass?.semester_id ? String(foundClass.semester_id) : prev.semester_id,
+            course_id: prev.course_id || (foundClass?.course_id ? String(foundClass.course_id) : ''),
+        }));
     };
 
     const handleCourseChange = (event) => {
         const val = event.target.value;
-        setForm((current) => ({
-            ...current,
-            course_id: val,
-            assessment_component_id: '',
-        }));
+        setForm((current) => {
+            const nextClassId = current.class_id && classes.find((c) => String(c.id) === String(current.class_id))?.course_id !== (val ? Number(val) : null)
+                ? ''
+                : current.class_id;
+            return {
+                ...current,
+                course_id: val,
+                assessment_component_id: '',
+                class_id: nextClassId,
+            };
+        });
     };
 
     const updateSetting = (event) => {
@@ -970,6 +1078,16 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         }
         if (name === 'show_result_after') {
             setSettings((current) => ({ ...current, show_result_after: normalizeResultVisibility(value, current.show_explanation) }));
+            return;
+        }
+        if (name === 'open_at') {
+            setSettings((current) => ({ ...current, open_at: value }));
+            setForm((current) => ({ ...current, open_time: value }));
+            return;
+        }
+        if (name === 'close_at') {
+            setSettings((current) => ({ ...current, close_at: value }));
+            setForm((current) => ({ ...current, close_time: value }));
             return;
         }
         setSettings((current) => ({
@@ -1072,8 +1190,10 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
             setStep(0);
             return false;
         }
-        if (!form.category_id) {
-            toast.error('Vui lòng chọn danh mục.');
+        const openAt = toApiDateTime(form.open_time || settings.open_at);
+        const closeAt = toApiDateTime(form.close_time || settings.close_at);
+        if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
+            toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
             setStep(0);
             return false;
         }
@@ -1081,17 +1201,32 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     };
 
     const executeSaveQuiz = async (finalStatus) => {
-        const openAt = toApiDateTime(settings.open_at);
-        const closeAt = toApiDateTime(settings.close_at);
+        const openTimeIso = toApiDateTime(form.open_time || settings.open_at);
+        const closeTimeIso = toApiDateTime(form.close_time || settings.close_at);
         const mode = finalStatus === 'published' ? 'publish' : finalStatus === 'archived' ? 'archive' : 'draft';
         setSavingMode(mode);
         try {
+            const fallbackCategoryId = categoryOptions[0]?.id || (categories || [])[0]?.id || 1;
+            const resolvedCategoryId = form.category_id || fallbackCategoryId;
             const payload = {
                 ...form,
                 status: finalStatus,
-                category_id: Number(form.category_id),
+                category_id: Number(resolvedCategoryId),
                 course_id: form.course_id ? Number(form.course_id) : null,
+                scope: form.scope || (form.class_id ? 'class' : (selectedCourse ? 'common' : 'class')),
                 assessment_component_id: form.assessment_component_id ? Number(form.assessment_component_id) : null,
+                class_id: form.class_id ? Number(form.class_id) : null,
+                semester_id: form.semester_id ? Number(form.semester_id) : null,
+                exam_type: form.exam_type || (component
+                    ? (component.name?.toLowerCase().includes('giữa kỳ') || component.name?.toLowerCase().includes('midterm')
+                        ? 'midterm'
+                        : component.name?.toLowerCase().includes('cuối kỳ') || component.name?.toLowerCase().includes('final')
+                            ? 'final'
+                            : 'quiz')
+                    : (form.quiz_type === 'practice' ? 'practice' : 'quiz')),
+                open_time: openTimeIso,
+                close_time: closeTimeIso,
+                is_strict_roster: form.is_strict_roster !== undefined ? !!form.is_strict_roster : true,
                 duration: Number(form.duration) || 20,
                 passing_score: Number(form.passing_score) || 60,
                 settings: {
@@ -1099,8 +1234,8 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                     show_result_after: normalizeResultVisibility(settings.show_result_after, settings.show_explanation),
                     max_attempts: Number(settings.max_attempts) || 0,
                     max_tab_switches: Number(settings.max_tab_switches) || 5,
-                    open_at: openAt,
-                    close_at: closeAt,
+                    open_at: openTimeIso,
+                    close_at: closeTimeIso,
                 },
             };
 
@@ -1197,17 +1332,17 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
             }
         }
 
-        const openAt = toApiDateTime(settings.open_at);
-        const closeAt = toApiDateTime(settings.close_at);
+        const openAt = toApiDateTime(form.open_time || settings.open_at);
+        const closeAt = toApiDateTime(form.close_time || settings.close_at);
         if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
             toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
-            setStep(2);
+            setStep(0);
             return;
         }
 
         if (finalStatus === 'published' && closeAt && new Date(closeAt).getTime() <= Date.now()) {
             toast.error('Thời gian đóng bài phải ở tương lai đối với bài thi đang mở. Nếu bài đã kết thúc, bạn có thể lưu ở trạng thái "Đã đóng".');
-            setStep(2);
+            setStep(0);
             return;
         }
 
@@ -1229,7 +1364,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     };
 
     const canGoNext = () => {
-        if (step === 0) return !!form.title.trim() && !!form.category_id;
+        if (step === 0) return !!form.title.trim();
         return true;
     };
 
@@ -1284,33 +1419,36 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
 
                         {step === 0 && (
                             <div className="twizard-grid twizard-info-grid">
-                                <div className="twizard-section twizard-info-main-section">
-                                    <div className="twizard-section__head">
-                                        <Sparkles size={18} />
-                                        <div>
-                                            <h3>Thông tin chính</h3>
-                                            <p>Thiết lập nền tảng cho trải nghiệm làm bài của học viên.</p>
+                                {/* Cột trái: Thông tin bài thi & Học phần CLO */}
+                                <div className="twizard-info-col">
+                                    <div className="twizard-section twizard-info-main-section">
+                                        <div className="twizard-section__head">
+                                            <Sparkles size={18} />
+                                            <div>
+                                                <h3>Thông tin bài thi</h3>
+                                                <p>Thiết lập tiêu đề và mục tiêu đánh giá cho bài thi.</p>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div className="twizard-field">
-                                        <label>Tên bài thi *</label>
-                                        <input name="title" value={form.title} onChange={updateForm} placeholder="VD: Kiểm tra 15 phút - Hệ quản trị CSDL" />
-                                    </div>
-                                    <div className="twizard-field">
-                                        <label>Mô tả</label>
-                                        <textarea name="description" value={form.description} onChange={updateForm} rows="3" placeholder="Mục tiêu, phạm vi kiến thức hoặc lưu ý cho học viên..." />
+                                        <div className="twizard-field">
+                                            <label>Tên bài thi *</label>
+                                            <input name="title" value={form.title} onChange={updateForm} placeholder="VD: Kiểm tra 15 phút - Hệ quản trị CSDL" />
+                                        </div>
+                                        <div className="twizard-field">
+                                            <label>Mô tả bài thi</label>
+                                            <textarea name="description" value={form.description} onChange={updateForm} rows="3" placeholder="Mục tiêu, phạm vi kiến thức hoặc lưu ý cho học viên..." />
+                                        </div>
                                     </div>
 
                                     {/* Liên kết Học phần & Chuẩn đầu ra (CLO) */}
-                                    <div className="twizard-section twizard-info-outcomes-section" style={{ marginTop: '16px', padding: '16px', border: '1px solid #e0e7ff', background: '#f8fafc', borderRadius: '10px' }}>
-                                        <div className="twizard-section__head" style={{ marginBottom: '12px' }}>
+                                    <div className="twizard-section twizard-info-outcomes-section">
+                                        <div className="twizard-section__head">
                                             <GraduationCap size={18} style={{ color: '#4f46e5' }} />
                                             <div>
                                                 <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#1e293b' }}>
                                                     Học phần & Chuẩn đầu ra (CLO)
                                                 </h4>
                                                 <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-                                                    Liên kết học phần để tự động kiểm soát ma trận và chụp ảnh đóng băng khi thi.
+                                                    Liên kết học phần để tự động kiểm soát ma trận và đo lường chuẩn đầu ra OBE.
                                                 </p>
                                             </div>
                                         </div>
@@ -1349,7 +1487,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                     </select>
                                                     {courseComponents.length === 0 && (
                                                         <small className="twizard-field-note" style={{ color: '#d97706' }}>
-                                                            Học phần này chưa thiết lập thành phần đánh giá. Hãy vào mục "Chuẩn đầu ra" để cấu hình đề cương.
+                                                            Học phần này chưa thiết lập thành phần đánh giá. Hãy vào mục &quot;Chuẩn đầu ra&quot; để cấu hình đề cương.
                                                         </small>
                                                     )}
                                                 </div>
@@ -1377,52 +1515,252 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     </div>
                                 </div>
 
-                                <div className="twizard-section twizard-info-meta-section">
-                                    <div className="twizard-section__head">
-                                        <Target size={18} />
-                                        <div>
-                                            <h3>Phân loại & Quy chế</h3>
-                                            <p>Thiết lập danh mục, độ khó và thời lượng thi.</p>
+                                {/* Cột phải: Thời lượng, Quy chế & Tổ chức phòng thi */}
+                                <div className="twizard-info-col">
+                                    {/* Thời lượng & Quy chế thi */}
+                                    <div className="twizard-section twizard-info-meta-section">
+                                        <div className="twizard-section__head">
+                                            <Timer size={18} style={{ color: '#0d9488' }} />
+                                            <div>
+                                                <h3>Thời lượng & Quy chế thi</h3>
+                                                <p>Thiết lập thời gian làm bài, độ khó và chế độ phát hành.</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="twizard-two-cols">
+                                            <div className="twizard-field">
+                                                <label>Thời gian làm bài (phút) *</label>
+                                                <input
+                                                    type="number"
+                                                    name="duration"
+                                                    min="1"
+                                                    max="180"
+                                                    value={form.duration}
+                                                    onChange={updateForm}
+                                                />
+                                            </div>
+                                            <div className="twizard-field">
+                                                <label>Điểm đạt chuẩn (%)</label>
+                                                <input
+                                                    type="number"
+                                                    name="passing_score"
+                                                    min="0"
+                                                    max="100"
+                                                    value={form.passing_score}
+                                                    onChange={updateForm}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="twizard-two-cols">
+                                            <div className="twizard-field">
+                                                <label>Độ khó đề thi</label>
+                                                <select name="difficulty" value={form.difficulty} onChange={updateForm}>
+                                                    <option value="easy">Dễ</option>
+                                                    <option value="medium">Trung bình</option>
+                                                    <option value="hard">Khó</option>
+                                                </select>
+                                            </div>
+                                            <div className="twizard-field">
+                                                <label>Trạng thái đề thi</label>
+                                                <select name="status" value={form.status} onChange={updateForm}>
+                                                    <option value="draft">Bản nháp</option>
+                                                    <option value="published">Đang mở</option>
+                                                    <option value="archived">Đã đóng</option>
+                                                </select>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="twizard-field">
-                                        <label>Danh mục *</label>
-                                        <select name="category_id" value={form.category_id} onChange={updateForm}>
-                                            {categoryOptions.map((category) => (
-                                                <option key={category.id} value={category.id}>{getCategoryOptionLabel(category)}</option>
-                                            ))}
-                                        </select>
-                                        <div className="twizard-inline-create">
-                                            <input
-                                                value={newCategoryName}
-                                                onChange={(event) => setNewCategoryName(event.target.value)}
-                                                onKeyDown={(event) => {
-                                                    if (event.key === 'Enter') {
-                                                        event.preventDefault();
-                                                        handleCreateCategory();
-                                                    }
-                                                }}
-                                                placeholder="VD: Hệ cơ sở dữ liệu"
-                                            />
-                                            <button type="button" onClick={handleCreateCategory} disabled={creatingCategory || !newCategoryName.trim()}>
-                                                {creatingCategory ? <Loader2 size={15} className="teacher-spin" /> : <Plus size={15} />}
-                                                Tạo danh mục cá nhân
-                                            </button>
+
+                                    {/* Tổ chức thi theo Lớp & Kiểm soát quyền thi */}
+                                    <div className="twizard-section twizard-academic-targeting-section">
+                                        <div className="twizard-section__head">
+                                            <School size={18} style={{ color: '#0284c7' }} />
+                                            <div>
+                                                <h4>Tổ chức thi theo Lớp & Ca thi</h4>
+                                                <p>
+                                                    Chỉ định lớp học phần dự thi, học kỳ và kiểm soát danh sách sinh viên nghiêm ngặt.
+                                                </p>
+                                            </div>
                                         </div>
-                                        <small className="twizard-field-note">Danh mục hệ thống do admin tạo; danh mục cá nhân chỉ hiện với tài khoản giảng viên của bạn.</small>
-                                    </div>
-                                    <div className="twizard-two-cols">
-                                        <div className="twizard-field">
-                                            <label>Trạng thái đề thi</label>
-                                            <select name="status" value={form.status} onChange={updateForm}>
-                                                <option value="draft">Bản nháp</option>
-                                                <option value="published">Đang mở</option>
-                                                <option value="archived">Đã đóng</option>
-                                            </select>
+
+                                        {selectedCourse && (selectedCourse.assignment_role === 'course_lead' || (!selectedCourse.assignment_role && selectedCourse.is_owner)) && (
+                                            <div style={{ marginBottom: '16px', padding: '14px 16px', background: '#faf5ff', border: '1px solid #ddd6fe', borderRadius: '10px' }}>
+                                                <div style={{ color: '#5b21b6', fontWeight: 700, fontSize: '13.5px', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                    <span>Phạm vi áp dụng của đề thi</span>
+                                                </div>
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+                                                    <div
+                                                        onClick={() => setForm((prev) => ({ ...prev, scope: 'common', class_id: '' }))}
+                                                        style={{
+                                                            display: 'flex',
+                                                            alignItems: 'flex-start',
+                                                            gap: '8px',
+                                                            padding: '10px 12px',
+                                                            background: form.scope === 'common' ? '#ede9fe' : '#ffffff',
+                                                            border: form.scope === 'common' ? '2px solid #7c3aed' : '1px solid #cbd5e1',
+                                                            borderRadius: '8px',
+                                                            cursor: 'pointer',
+                                                            transition: 'all 0.15s ease',
+                                                            boxShadow: form.scope === 'common' ? '0 2px 8px rgba(124, 58, 237, 0.12)' : 'none',
+                                                        }}
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name="quiz_scope"
+                                                            value="common"
+                                                            checked={form.scope === 'common'}
+                                                            onChange={() => setForm((prev) => ({ ...prev, scope: 'common', class_id: '' }))}
+                                                            style={{ marginTop: '2px', width: '15px', height: '15px', cursor: 'pointer', accentColor: '#7c3aed', flexShrink: 0 }}
+                                                        />
+                                                        <div>
+                                                            <div style={{ fontSize: '13px', fontWeight: 700, color: form.scope === 'common' ? '#5b21b6' : '#1e293b' }}>
+                                                                ⭐ Đề thi chung của môn
+                                                            </div>
+                                                            <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px', lineHeight: 1.35 }}>
+                                                                GV Soạn đề tạo cho tất cả lớp học phần
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div
+                                                        onClick={() => setForm((prev) => ({ ...prev, scope: 'class' }))}
+                                                        style={{
+                                                            display: 'flex',
+                                                            alignItems: 'flex-start',
+                                                            gap: '8px',
+                                                            padding: '10px 12px',
+                                                            background: form.scope !== 'common' ? '#ede9fe' : '#ffffff',
+                                                            border: form.scope !== 'common' ? '2px solid #7c3aed' : '1px solid #cbd5e1',
+                                                            borderRadius: '8px',
+                                                            cursor: 'pointer',
+                                                            transition: 'all 0.15s ease',
+                                                            boxShadow: form.scope !== 'common' ? '0 2px 8px rgba(124, 58, 237, 0.12)' : 'none',
+                                                        }}
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name="quiz_scope"
+                                                            value="class"
+                                                            checked={form.scope !== 'common'}
+                                                            onChange={() => setForm((prev) => ({ ...prev, scope: 'class' }))}
+                                                            style={{ marginTop: '2px', width: '15px', height: '15px', cursor: 'pointer', accentColor: '#7c3aed', flexShrink: 0 }}
+                                                        />
+                                                        <div>
+                                                            <div style={{ fontSize: '13px', fontWeight: 700, color: form.scope !== 'common' ? '#5b21b6' : '#1e293b' }}>
+                                                                Đề thi cho lớp cụ thể
+                                                            </div>
+                                                            <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px', lineHeight: 1.35 }}>
+                                                                Chỉ áp dụng cho một lớp bạn phụ trách
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="twizard-two-cols">
+                                            <div className="twizard-field">
+                                                <label>
+                                                    Lớp học phần dự thi
+                                                    {loadingClasses && <Loader2 size={12} className="teacher-spin" style={{ marginLeft: 6 }} />}
+                                                </label>
+                                                {form.scope === 'common' ? (
+                                                    <div style={{ padding: '9px 12px', background: '#e2e8f0', borderRadius: '6px', fontSize: '12.5px', color: '#475569' }}>
+                                                        Đề chung toàn bộ môn (GV từng lớp sẽ mở ca thi riêng)
+                                                    </div>
+                                                ) : (
+                                                    <select name="class_id" value={form.class_id} onChange={handleClassChange}>
+                                                        <option value="">-- Mở tự do / Không gán lớp --</option>
+                                                        {filteredClasses.map((cls) => (
+                                                            <option key={cls.id} value={cls.id}>
+                                                                {cls.class_code} - {cls.class_name} ({cls.student_count || 0} SV)
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                )}
+                                                {form.scope !== 'common' && form.course_id && filteredClasses.length === 0 && (
+                                                    <small className="twizard-field-note" style={{ color: '#d97706' }}>
+                                                        Chưa có lớp nào thuộc học phần đã chọn. Hãy vào mục &quot;Lớp học phần&quot; để mở lớp mới.
+                                                    </small>
+                                                )}
+                                            </div>
+
+                                            <div className="twizard-field">
+                                                <label>Học kỳ đào tạo</label>
+                                                <select name="semester_id" value={form.semester_id} onChange={updateForm}>
+                                                    <option value="">-- Tự động nhận diện / Không chọn --</option>
+                                                    {semesters.map((sem) => (
+                                                        <option key={sem.id} value={sem.id}>
+                                                            {sem.code} - {sem.name} {sem.is_active ? '★ (Hiện tại)' : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
                                         </div>
-                                        <div className="twizard-field">
-                                            <label>Thời gian làm bài (phút)</label>
-                                            <input type="number" name="duration" min="1" max="180" value={form.duration} onChange={updateForm} />
+
+                                        <div className="twizard-field" style={{ marginTop: '12px' }}>
+                                            <label>Khung giờ ca thi (Thời gian mở - đóng ca)</label>
+                                            <div className="twizard-schedule-dual">
+                                                <input
+                                                    type="datetime-local"
+                                                    name="open_time"
+                                                    value={form.open_time}
+                                                    onChange={updateForm}
+                                                    title="Giờ mở ca thi"
+                                                />
+                                                <span className="twizard-schedule-dual__sep">đến</span>
+                                                <input
+                                                    type="datetime-local"
+                                                    name="close_time"
+                                                    value={form.close_time}
+                                                    onChange={updateForm}
+                                                    title="Giờ đóng ca thi"
+                                                />
+                                            </div>
+                                            <small style={{ color: 'var(--text-secondary, #64748b)', fontSize: '0.76rem', marginTop: '5px', display: 'block' }}>
+                                                Thí sinh chỉ được vào phòng thi trong khung giờ này. Sau giờ đóng ca thi, hệ thống sẽ tự động khóa truy cập.
+                                            </small>
+                                        </div>
+
+                                        {selectedClass && (
+                                            <div className="twizard-class-badge-box">
+                                                <div className="twizard-class-badge-title">
+                                                    <Users size={14} /> Thông tin lớp học phần:
+                                                </div>
+                                                <div className="twizard-course-pills">
+                                                    <span className="twizard-course-pill">Mã lớp: <strong>{selectedClass.class_code}</strong></span>
+                                                    <span className="twizard-course-pill">Tên lớp: <strong>{selectedClass.class_name}</strong></span>
+                                                    <span className="twizard-course-pill">Sĩ số: <strong>{selectedClass.student_count || 0} SV</strong></span>
+                                                    {selectedClass.semester_code && (
+                                                        <span className="twizard-course-pill">Học kỳ: <strong>{selectedClass.semester_code}</strong></span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="twizard-roster-control-card">
+                                            <label className={`twizard-toggle-row ${form.is_strict_roster ? 'is-active' : ''}`}>
+                                                <div className="twizard-toggle-text">
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                        <strong>Kiểm soát danh sách lớp (Strict Roster)</strong>
+                                                        <span className="twizard-strict-shield-pill">
+                                                            <ShieldCheck size={12} /> Nghiêm ngặt
+                                                        </span>
+                                                    </div>
+                                                    <small>
+                                                        Chỉ sinh viên trong danh sách lớp mới được dự thi. Sinh viên ngoài danh sách sẽ bị từ chối truy cập.
+                                                    </small>
+                                                </div>
+                                                <span className="twizard-switch">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="is_strict_roster"
+                                                        checked={form.is_strict_roster}
+                                                        onChange={updateForm}
+                                                    />
+                                                    <span className="twizard-switch-slider"></span>
+                                                </span>
+                                            </label>
                                         </div>
                                     </div>
                                 </div>
@@ -1979,17 +2317,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     <div className="twizard-settings-card">
                                         <div className="twizard-settings-card__head">
                                             <Clock3 size={16} />
-                                            <h3>Lịch thi & Giới hạn lượt làm</h3>
-                                        </div>
-                                        <div className="twizard-two-cols">
-                                            <div className="twizard-field">
-                                                <label>Mở bài lúc</label>
-                                                <input type="datetime-local" name="open_at" value={settings.open_at} onChange={updateSetting} />
-                                            </div>
-                                            <div className="twizard-field">
-                                                <label>Đóng bài lúc</label>
-                                                <input type="datetime-local" name="close_at" value={settings.close_at} onChange={updateSetting} />
-                                            </div>
+                                            <h3>Giới hạn lượt làm bài</h3>
                                         </div>
                                         <div className="twizard-two-cols" style={{ alignItems: 'end' }}>
                                             <div className="twizard-field">
@@ -2089,6 +2417,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                 categories={categoryOptions}
                                 course={selectedCourse}
                                 component={selectedComponent}
+                                targetClass={selectedClass}
                                 useBlueprint={useBlueprint}
                                 blueprintRules={blueprintRules}
                             />

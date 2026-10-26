@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
-    AlertTriangle, Archive, ClipboardList, Clock3, Copy,
-    Edit3, Link2, Loader2, Plus, Search, Share2, Trash2, SlidersHorizontal
+    AlertTriangle, Archive, CalendarPlus, ClipboardList, Clock3, Copy,
+    Edit3, GraduationCap, Link2, Loader2, Plus, School, Search, Share2, ShieldCheck, Trash2, SlidersHorizontal
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWizard';
 import ShareQuizModal from './ShareQuizModal';
+import ScheduleCommonQuizModal from './ScheduleCommonQuizModal';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 /* ════════════════ helpers ════════════════ */
@@ -62,12 +63,14 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
     const [searchTerm, setSearchTerm] = useState('');
     const [filterStatus, setFilterStatus] = useState('');
     const [filterCategory, setFilterCategory] = useState('');
+    const [filterScope, setFilterScope] = useState('all');
 
     /* ── Modals state ── */
     const [showForm, setShowForm] = useState(false);
     const [editData, setEditData] = useState(null);
     const [wizardStep, setWizardStep] = useState(0);
     const [shareQuiz, setShareQuiz] = useState(null);
+    const [scheduleTargetQuiz, setScheduleTargetQuiz] = useState(null);
     const [deleteTargetQuiz, setDeleteTargetQuiz] = useState(null);
     const [deletingQuiz, setDeletingQuiz] = useState(false);
     const handledInitialActionRef = useRef('');
@@ -162,8 +165,13 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
         if (filterCategory) {
             list = list.filter((quiz) => String(quiz.category_id) === filterCategory);
         }
+        if (filterScope === 'common') {
+            list = list.filter((quiz) => quiz.scope === 'common');
+        } else if (filterScope === 'class') {
+            list = list.filter((quiz) => quiz.scope !== 'common');
+        }
         return list;
-    }, [quizzes, searchTerm, filterStatus, filterCategory]);
+    }, [quizzes, searchTerm, filterStatus, filterCategory, filterScope]);
 
     /* ════════════════ RENDER ════════════════ */
     return (
@@ -222,6 +230,20 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                             {STATUS_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>{opt.label}</option>
                             ))}
+                        </select>
+                    </label>
+
+                    <label className="qbank-filter-field" style={{ minWidth: '170px' }}>
+                        <select
+                            className="qbank-select"
+                            value={filterScope}
+                            onChange={(e) => setFilterScope(e.target.value)}
+                            id="quiz-filter-scope"
+                            aria-label="Phạm vi bài thi"
+                        >
+                            <option value="all">Tất cả phạm vi</option>
+                            <option value="common">⭐ Đề thi chung của môn</option>
+                            <option value="class">Đề thi lớp học phần</option>
                         </select>
                     </label>
 
@@ -287,6 +309,47 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                 <span className="qm-cell-name__category-tag">
                                                     {q.categoryName || 'Chưa phân loại'}
                                                 </span>
+                                                {q.scope === 'common' && (
+                                                    <span className="teacher-quiz-chip" style={{ background: '#ede9fe', color: '#6d28d9', borderColor: '#ddd6fe', fontWeight: 650 }}>
+                                                        ⭐ Đề chung của môn
+                                                    </span>
+                                                )}
+                                                {q.parent_quiz_id && (
+                                                    <span className="teacher-quiz-chip" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }}>
+                                                        Lớp thi từ đề chung
+                                                    </span>
+                                                )}
+                                                {q.scope === 'common' && (
+                                                    <span className="teacher-quiz-chip" style={{ background: '#f8fafc', color: '#475569', borderColor: '#e2e8f0', fontSize: '11px' }}>
+                                                        {Number(q.scheduled_classes_count || 0) > 0
+                                                            ? `${q.scheduled_classes_count} lớp đã xếp lịch`
+                                                            : 'Chưa xếp lịch'}
+                                                    </span>
+                                                )}
+                                                {q.courseCode && (
+                                                    <span className="teacher-quiz-chip is-course" title={`Học phần: ${q.courseName || q.courseCode}`}>
+                                                        <GraduationCap size={10} /> {q.courseCode}
+                                                    </span>
+                                                )}
+                                                {q.classCode && (
+                                                    <span className="teacher-quiz-chip is-academic" title={`Lớp: ${q.className || q.classCode}`}>
+                                                        <School size={10} /> {q.classCode}
+                                                    </span>
+                                                )}
+                                                {q.assessmentComponentName ? (
+                                                    <span className="teacher-quiz-chip is-exam-type" title={`Thành phần đánh giá: ${q.assessmentComponentName}`}>
+                                                        {q.assessmentComponentName}
+                                                    </span>
+                                                ) : q.exam_type && q.exam_type !== 'quiz' ? (
+                                                    <span className="teacher-quiz-chip is-exam-type">
+                                                        {q.exam_type === 'midterm' ? 'Giữa kỳ' : q.exam_type === 'final' ? 'Cuối kỳ' : 'Ôn tập'}
+                                                    </span>
+                                                ) : null}
+                                                {q.is_strict_roster && q.class_id && (
+                                                    <span className="teacher-quiz-chip is-strict" title="Kiểm soát danh sách lớp nghiêm ngặt">
+                                                        <ShieldCheck size={10} /> Roster
+                                                    </span>
+                                                )}
                                                 {communityStatus === 'pending' ? (
                                                     <span className="teacher-quiz-chip is-pending">Đang chờ duyệt</span>
                                                 ) : communityStatus === 'rejected' ? (
@@ -342,6 +405,16 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                         {/* ── Thao tác (Icon Buttons) ── */}
                                         <td className="qm-col-actions">
                                             <div className="qm-actions">
+                                                {q.scope === 'common' && (
+                                                    <button
+                                                        className="qm-icon-btn"
+                                                        style={{ color: '#6d28d9', background: '#f5f3ff', borderColor: '#ddd6fe' }}
+                                                        onClick={() => setScheduleTargetQuiz(q)}
+                                                        title="Lên lịch thi cho Lớp học phần"
+                                                    >
+                                                        <CalendarPlus size={14} />
+                                                    </button>
+                                                )}
                                                 <button
                                                     className="qm-icon-btn qm-icon-btn--link"
                                                     onClick={() => setShareQuiz(q)}
@@ -400,6 +473,14 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                     quiz={shareQuiz}
                     onClose={() => setShareQuiz(null)}
                     onChanged={() => loadData(pagination.page)}
+                />
+            )}
+
+            {scheduleTargetQuiz && (
+                <ScheduleCommonQuizModal
+                    quiz={scheduleTargetQuiz}
+                    onClose={() => setScheduleTargetQuiz(null)}
+                    onScheduled={() => loadData(pagination.page)}
                 />
             )}
 

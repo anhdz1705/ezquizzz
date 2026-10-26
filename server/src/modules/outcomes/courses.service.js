@@ -7,8 +7,38 @@ function normalizeTerm(term) {
 
 async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
     const [rows] = await connection.query(
-        'SELECT * FROM courses WHERE id = ? AND created_by = ? LIMIT 1',
-        [courseId, teacherId]
+        `SELECT c.*,
+                CASE WHEN c.created_by = ? OR u.role = 'admin' THEN 1 ELSE 0 END AS is_owner,
+                COALESCE(
+                    (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.code FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.code FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+                ) AS academic_term,
+                COALESCE(
+                    (SELECT s.name FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.name FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.name FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.name FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+                ) AS academic_term_name,
+                COALESCE(
+                    (SELECT s.id FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.id FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.id FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.id FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+                ) AS semester_id
+         FROM courses c
+         LEFT JOIN users u ON u.id = ?
+         WHERE c.id = ? AND (
+             c.created_by = ?
+             OR u.role = 'admin'
+             OR EXISTS (
+                 SELECT 1 FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?
+             )
+         )
+         LIMIT 1`,
+        [teacherId, teacherId, teacherId, teacherId, teacherId, courseId, teacherId, teacherId]
     );
     if (!rows.length) {
         const error = new Error('Học phần không tồn tại hoặc bạn không có quyền truy cập.');
@@ -21,6 +51,26 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
 
 async function listTeacherCourses(teacherId, filters = {}) {
     let sql = `SELECT c.*,
+                CASE WHEN c.created_by = ? OR u.role = 'admin' THEN 1 ELSE 0 END AS is_owner,
+                (SELECT cta.role FROM course_teacher_assignments cta WHERE cta.course_id = c.id AND cta.teacher_id = ? LIMIT 1) AS assignment_role,
+                COALESCE(
+                    (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.code FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.code FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+                ) AS academic_term,
+                COALESCE(
+                    (SELECT s.name FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.name FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.name FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.name FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+                ) AS academic_term_name,
+                COALESCE(
+                    (SELECT s.id FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.id FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.id FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                    (SELECT s.id FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+                ) AS semester_id,
                 (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id) AS clos_count,
                 (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id AND is_active = TRUE) AS active_clo_count,
                 (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS components_count,
@@ -28,8 +78,16 @@ async function listTeacherCourses(teacherId, filters = {}) {
                 (SELECT COUNT(*) FROM quizzes WHERE course_id = c.id) AS quiz_count,
                 (SELECT COUNT(*) FROM questions WHERE course_id = c.id AND status = 'active') AS question_count
          FROM courses c
-         WHERE c.created_by = ?`;
-    const params = [teacherId];
+         LEFT JOIN users u ON u.id = ?
+         WHERE (
+             c.created_by = ?
+             OR u.role = 'admin'
+             OR EXISTS (
+                 SELECT 1 FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?
+             )
+         )`;
+    const params = [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId];
 
     if (filters && filters.status) {
         sql += ` AND c.status = ?`;
@@ -140,7 +198,6 @@ async function createCourse(teacherId, data) {
         throw error;
     }
 
-    const academicTerm = normalizeTerm(data.academic_term);
     const credits = Math.max(1, Math.min(20, Number(data.credits || 3)));
     const studentThreshold = data.student_threshold != null ? Math.max(0, Math.min(100, Number(data.student_threshold))) : 50;
     const classTarget = data.class_target != null ? Math.max(0, Math.min(100, Number(data.class_target))) : 70;
@@ -148,13 +205,13 @@ async function createCourse(teacherId, data) {
     const attemptPolicy = ['latest', 'best'].includes(data.attempt_policy) ? data.attempt_policy : 'latest';
     const showCloToStudents = Boolean(data.show_clo_to_students);
 
-    // Check duplicate code in same term for teacher
+    // Check duplicate code across institution
     const [existing] = await db.query(
-        'SELECT id FROM courses WHERE created_by = ? AND code = ? AND (academic_term = ? OR (academic_term IS NULL AND ? IS NULL)) LIMIT 1',
-        [teacherId, code, academicTerm, academicTerm]
+        'SELECT id FROM courses WHERE code = ? LIMIT 1',
+        [code]
     );
     if (existing.length) {
-        const error = new Error(`Mã học phần "${code}" đã tồn tại trong kỳ học này.`);
+        const error = new Error(`Mã học phần "${code}" đã tồn tại trong hệ thống.`);
         error.statusCode = 409;
         error.code = 'COURSE_CODE_DUPLICATE';
         throw error;
@@ -162,22 +219,21 @@ async function createCourse(teacherId, data) {
 
     const [result] = await db.query(
         `INSERT INTO courses (
-            code, name, name_en, credits, academic_term, description,
+            code, name, name_en, credits, description,
             student_threshold, class_target, aggregation_method, attempt_policy,
             show_clo_to_students, status, created_by
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
         [
             code,
             name,
             String(data.name_en || '').trim() || null,
             credits,
-            academicTerm,
             String(data.description || '').trim() || null,
             studentThreshold,
             classTarget,
             aggregationMethod,
             attemptPolicy,
-            showCloToStudents,
+            showCloToStudents ? 1 : 0,
             teacherId,
         ]
     );
@@ -222,11 +278,6 @@ async function updateCourse(teacherId, courseId, data) {
         const credits = Math.max(1, Math.min(20, Number(data.credits || 3)));
         updates.push('credits = ?');
         values.push(credits);
-    }
-
-    if (data.academic_term !== undefined) {
-        updates.push('academic_term = ?');
-        values.push(normalizeTerm(data.academic_term));
     }
 
     if (data.description !== undefined) {

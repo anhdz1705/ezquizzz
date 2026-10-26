@@ -97,7 +97,7 @@ export default function MobileMenu({
                             <Link key={link.href} to={link.href} onClick={onClose} style={{ display: 'block', padding: '12px 0', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none', borderBottom: '1px solid #f1f5f9' }}>{link.label}</Link>
                         );
                     })}
-                    <Link to="/register" onClick={onClose} style={{ display: 'block', marginTop: 12, textAlign: 'center', padding: '12px 0', fontSize: 14, fontWeight: 700, color: '#fff', borderRadius: 10, textDecoration: 'none', background: 'linear-gradient(90deg,#3E65FE,#D23CFF)' }}>Đăng nhập / Đăng ký</Link>
+                    <Link to="/login" onClick={onClose} style={{ display: 'block', marginTop: 12, textAlign: 'center', padding: '12px 0', fontSize: 14, fontWeight: 700, color: '#fff', borderRadius: 10, textDecoration: 'none', background: 'linear-gradient(90deg, #3E65FE, #6366F1)' }}>Đăng nhập hệ thống</Link>
                 </>
             )}
         </div>

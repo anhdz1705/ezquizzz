@@ -343,7 +343,10 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
  * Tính mức độ đạt chuẩn đầu ra gộp toàn học phần (Course Level Attainment).
  * Áp dụng công thức trọng số hiệu dụng (effective weights) giữa các thành phần đánh giá.
  */
-async function calculateCourseCloAttainment(courseId, teacherId) {
+async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
+    if (options && options.classId) {
+        return calculateClassCloAttainment(options.classId, teacherId);
+    }
     const course = await ensureTeacherOwnsCourse(teacherId, courseId);
     const threshold = Number(course.student_threshold || 50);
     const target = Number(course.class_target || 70);
@@ -1012,9 +1015,790 @@ async function generateCourseAccreditationExport(courseId, teacherId) {
     };
 }
 
+function splitVietnameseName(fullName) {
+    if (!fullName || typeof fullName !== 'string') {
+        return { lastName: '', firstName: '' };
+    }
+    const parts = fullName.trim().split(/\s+/);
+    if (parts.length === 1) {
+        return { lastName: '', firstName: parts[0] };
+    }
+    const firstName = parts.pop();
+    const lastName = parts.join(' ');
+    return { lastName, firstName };
+}
+
+function getLetterGrade(score10) {
+    if (score10 === null || score10 === undefined || isNaN(score10)) return '—';
+    const num = Number(score10);
+    if (num >= 8.5) return 'A';
+    if (num >= 7.0) return 'B';
+    if (num >= 5.5) return 'C';
+    if (num >= 4.0) return 'D';
+    return 'F';
+}
+
+function buildEmptyClassAttainmentResult({
+    classRecord,
+    threshold,
+    target,
+    attemptPolicy,
+    enrollments = [],
+    clos = [],
+    components = [],
+    quizzes = [],
+}) {
+    const studentsGradebook = enrollments.map((en, idx) => {
+        const names = (en.first_name && en.last_name)
+            ? { lastName: en.last_name, firstName: en.first_name }
+            : splitVietnameseName(en.full_name);
+
+        const compScores = {};
+        for (const comp of components) {
+            compScores[comp.id] = {
+                componentId: comp.id,
+                componentName: comp.name,
+                weight: Number(comp.weight),
+                score10: null,
+                percent: null,
+                isAssessed: false,
+            };
+        }
+
+        const closMap = {};
+        for (const c of clos) {
+            closMap[c.code] = {
+                cloId: c.id,
+                code: c.code,
+                percent: 0,
+                isPassed: false,
+                threshold: Number(c.threshold || threshold),
+                assessed: false,
+            };
+        }
+
+        return {
+            stt: idx + 1,
+            enrollmentId: en.id || en.enrollment_id,
+            studentCode: en.student_code,
+            fullName: en.full_name,
+            lastName: names.lastName,
+            firstName: names.firstName,
+            cohortClass: en.cohort_class || '—',
+            email: en.email,
+            isLinked: Boolean(en.student_id || en.linked_user_id),
+            userId: en.student_id || en.linked_user_id || null,
+            isAssessed: false,
+            componentScores: compScores,
+            finalGrade10: null,
+            letterGrade: '—',
+            averageCloAttainment: 0,
+            clos: closMap,
+            status: 'unassessed',
+            failedClosCount: 0,
+        };
+    });
+
+    return {
+        class: {
+            id: classRecord.id,
+            classCode: classRecord.class_code,
+            className: classRecord.class_name,
+            courseId: classRecord.course_id,
+            courseCode: classRecord.course_code,
+            courseName: classRecord.course_name,
+            credits: Number(classRecord.credits || 3),
+            semesterId: classRecord.semester_id,
+            semesterName: classRecord.semester_name,
+            academicYear: classRecord.academic_year,
+            teacherId: classRecord.teacher_id,
+            teacherName: classRecord.teacher_name,
+            teacherEmail: classRecord.teacher_email,
+            studentThreshold: threshold,
+            classTarget: target,
+            attemptPolicy,
+        },
+        summary: {
+            totalEnrolled: enrollments.length,
+            totalAssessed: 0,
+            unassessedCount: enrollments.length,
+            averageScore10: 0,
+            coursePassRate: 0,
+            gradeDistribution: { A: 0, B: 0, C: 0, D: 0, F: 0 },
+            totalClos: clos.length,
+            metClosCount: 0,
+            overallAttainmentRate: 0,
+        },
+        components: components.map((c) => ({
+            id: c.id,
+            name: c.name,
+            groupType: c.group_type,
+            weight: Number(c.weight),
+            quizCount: quizzes.filter((q) => q.assessment_component_id === c.id).length,
+        })),
+        clos: clos.map((c) => ({
+            id: c.id,
+            code: c.code,
+            description: c.description,
+            bloomLevel: c.bloom_level,
+            domain: c.domain,
+            isCore: c.is_core,
+            threshold: Number(c.threshold || threshold),
+            target: Number(c.target || target),
+            totalStudents: 0,
+            passCount: 0,
+            passRate: 0,
+            averageAttainment: 0,
+            isMet: false,
+            status: 'unassessed',
+        })),
+        students: studentsGradebook,
+        atRiskStudents: [],
+        warnings: enrollments.length === 0
+            ? ['Lớp học phần chưa có sinh viên nào trong danh sách.']
+            : ['Chưa có sinh viên nào trong lớp nộp bài thi.'],
+    };
+}
+
+/**
+ * Tính mức độ đạt chuẩn đầu ra (CLO) theo Lớp Học Phần (Class Level OBE Attainment).
+ * Bao gồm bảng điểm thành phần, điểm tổng kết (hệ 10 & chữ), tỷ lệ đạt từng CLO của mỗi SV,
+ * và thống kê chuẩn đầu ra toàn lớp (R_c vs \tau).
+ */
+async function calculateClassCloAttainment(classId, teacherId) {
+    // 1. Kiểm tra quyền truy cập và lấy thông tin lớp
+    const [rows] = await db.query(
+        `SELECT cc.*,
+                c.name AS course_name, c.code AS course_code, c.credits,
+                c.student_threshold, c.class_target, c.attempt_policy, c.created_by AS course_owner_id,
+                s.name AS semester_name, s.code AS semester_code, s.academic_year,
+                u.name AS teacher_name, u.email AS teacher_email
+         FROM course_classes cc
+         JOIN courses c ON c.id = cc.course_id
+         JOIN academic_semesters s ON s.id = cc.semester_id
+         JOIN users u ON u.id = cc.teacher_id
+         WHERE cc.id = ?`,
+        [classId]
+    );
+
+    if (!rows.length) {
+        const error = new Error('Lớp học phần không tồn tại.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const classRecord = rows[0];
+    if (teacherId && teacherId !== 'admin') {
+        const isClassTeacher = Number(classRecord.teacher_id) === Number(teacherId);
+        const isCourseOwner = Number(classRecord.course_owner_id) === Number(teacherId);
+        if (!isClassTeacher && !isCourseOwner) {
+            const [assignment] = await db.query(
+                `SELECT 1 FROM course_teacher_assignments
+                 WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
+                [classRecord.course_id, teacherId, classRecord.semester_id]
+            );
+            if (!assignment.length) {
+                const error = new Error('Bạn không có quyền xem báo cáo của lớp học phần này.');
+                error.statusCode = 403;
+                throw error;
+            }
+        }
+    }
+
+    const courseId = classRecord.course_id;
+    const threshold = Number(classRecord.student_threshold || 50);
+    const target = Number(classRecord.class_target || 70);
+    const attemptPolicy = classRecord.attempt_policy || 'latest';
+
+    // 2. Lấy danh sách sinh viên ghi danh trong lớp
+    const [enrollmentRows] = await db.query(
+        `SELECT ce.id AS enrollment_id, ce.class_id, ce.student_id, ce.student_code,
+                ce.full_name, ce.dob, ce.gender,
+                ce.cohort_class, ce.email, ce.status,
+                u.id AS linked_user_id, u.avatar AS user_avatar
+         FROM class_enrollments ce
+         LEFT JOIN users u ON (u.id = ce.student_id OR LOWER(u.email) = LOWER(ce.email))
+         WHERE ce.class_id = ? AND ce.status = 'enrolled'
+         ORDER BY ce.student_code ASC`,
+        [classId]
+    );
+
+    // 3. Lấy danh sách CLO của học phần
+    const [clos] = await db.query(
+        `SELECT id, code, description, domain, bloom_level, threshold, target, is_core, sort_order
+         FROM course_clos
+         WHERE course_id = ? AND is_active = TRUE
+         ORDER BY sort_order ASC, code ASC`,
+        [courseId]
+    );
+
+    // 4. Lấy danh sách thành phần đánh giá
+    const [components] = await db.query(
+        `SELECT ac.id, ac.name, ac.group_type, ac.weight, ac.sort_order
+         FROM assessment_components ac
+         WHERE ac.course_id = ?
+         ORDER BY ac.sort_order ASC, ac.id ASC`,
+        [courseId]
+    );
+
+    // 5. Lấy phân bổ CLO theo thành phần (nếu có khai báo)
+    const [allocations] = await db.query(
+        `SELECT cca.component_id, cca.clo_id, cca.percent
+         FROM component_clo_allocations cca
+         JOIN assessment_components ac ON ac.id = cca.component_id
+         WHERE ac.course_id = ?`,
+        [courseId]
+    );
+    const allocationsByComponent = new Map();
+    for (const alloc of allocations) {
+        const cId = Number(alloc.component_id);
+        if (!allocationsByComponent.has(cId)) allocationsByComponent.set(cId, new Map());
+        allocationsByComponent.get(cId).set(Number(alloc.clo_id), Number(alloc.percent || 0));
+    }
+
+    // 6. Lấy các bài thi của lớp học phần này
+    const [quizzes] = await db.query(
+        `SELECT q.id, q.title, q.assessment_component_id, q.class_id, q.status,
+                ac.name AS component_name, ac.weight AS component_weight
+         FROM quizzes q
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+         WHERE q.course_id = ? AND (q.class_id = ? OR q.class_id IS NULL)`,
+        [courseId, classId]
+    );
+
+    const quizIds = quizzes.map((q) => q.id);
+
+    // Thu thập danh sách userId hợp lệ của sinh viên lớp
+    const userToEnrollmentMap = new Map();
+    for (const en of enrollmentRows) {
+        const effectiveUserId = en.student_id || en.linked_user_id;
+        if (effectiveUserId) {
+            userToEnrollmentMap.set(Number(effectiveUserId), en);
+        }
+    }
+    const studentUserIds = Array.from(userToEnrollmentMap.keys());
+
+    // Nếu không có sinh viên nào hoặc chưa có bài thi nào
+    if (enrollmentRows.length === 0 || quizIds.length === 0 || studentUserIds.length === 0) {
+        return buildEmptyClassAttainmentResult({
+            classRecord,
+            threshold,
+            target,
+            attemptPolicy,
+            enrollments: enrollmentRows,
+            clos,
+            components,
+            quizzes,
+        });
+    }
+
+    // 7. Lấy bài làm đã nộp của các sinh viên trong lớp
+    const [allAttempts] = await db.query(
+        `SELECT a.id, a.quiz_id, a.user_id, a.score, a.total_questions, a.correct_answers, a.submitted_at,
+                q.assessment_component_id
+         FROM quiz_attempts a
+         JOIN quizzes q ON q.id = a.quiz_id
+         WHERE a.quiz_id IN (?) AND a.user_id IN (?) AND a.status = 'submitted'
+         ORDER BY a.user_id ASC, a.quiz_id ASC,
+                  ${attemptPolicy === 'best' ? 'a.score DESC, a.submitted_at DESC' : 'a.submitted_at DESC'}`,
+        [quizIds, studentUserIds]
+    );
+
+    // Lọc: mỗi sinh viên 1 lượt hợp lệ cho mỗi quiz
+    const validAttemptsMap = new Map();
+    const assessedUserIds = new Set();
+    for (const att of allAttempts) {
+        const key = `${att.user_id}_${att.quiz_id}`;
+        if (!validAttemptsMap.has(key)) {
+            validAttemptsMap.set(key, att);
+        }
+        assessedUserIds.add(Number(att.user_id));
+    }
+    const validAttempts = Array.from(validAttemptsMap.values());
+    const validAttemptIds = validAttempts.map((a) => a.id);
+
+    if (validAttemptIds.length === 0) {
+        return buildEmptyClassAttainmentResult({
+            classRecord,
+            threshold,
+            target,
+            attemptPolicy,
+            enrollments: enrollmentRows,
+            clos,
+            components,
+            quizzes,
+        });
+    }
+
+    // 8. Lấy snapshot câu hỏi & câu trả lời
+    const [questionRows] = await db.query(
+        `SELECT aqs.id AS snapshot_id, aqs.attempt_id, aqs.original_question_id,
+                aqs.points, aqs.clo_snapshot, aqs.bloom_level,
+                aa.is_correct
+         FROM attempt_question_snapshots aqs
+         LEFT JOIN attempt_answers aa
+                ON aa.attempt_question_snapshot_id = aqs.id
+               AND aa.attempt_id = aqs.attempt_id
+         WHERE aqs.attempt_id IN (?)`,
+        [validAttemptIds]
+    );
+
+    // Fallback clo nếu câu hỏi chưa snapshot
+    const missingQuestionIds = new Set();
+    for (const q of questionRows) {
+        if (!q.clo_snapshot || (Array.isArray(q.clo_snapshot) && q.clo_snapshot.length === 0)) {
+            missingQuestionIds.add(q.original_question_id);
+        }
+    }
+    const fallbackClosByQuestion = new Map();
+    if (missingQuestionIds.size > 0) {
+        const [fallbackRows] = await db.query(
+            `SELECT qc.question_id, qc.clo_id, qc.weight,
+                    cc.code, cc.description, cc.bloom_level
+             FROM question_clos qc
+             JOIN course_clos cc ON cc.id = qc.clo_id
+             WHERE qc.question_id IN (?) AND cc.course_id = ?`,
+            [Array.from(missingQuestionIds), courseId]
+        );
+        for (const row of fallbackRows) {
+            const qId = Number(row.question_id);
+            if (!fallbackClosByQuestion.has(qId)) fallbackClosByQuestion.set(qId, []);
+            fallbackClosByQuestion.get(qId).push({
+                cloId: Number(row.clo_id),
+                code: row.code,
+                description: row.description,
+                weight: Number(row.weight || 100),
+                bloomLevel: row.bloom_level,
+            });
+        }
+    }
+
+    // 9. Tính điểm theo Thành phần đánh giá & CLO
+    const studentComponentCloScores = new Map();
+    const componentCloMaxPoints = new Map();
+    const componentTotalPoints = new Map();
+    const attemptLookup = new Map(validAttempts.map((a) => [a.id, a]));
+
+    for (const row of questionRows) {
+        const att = attemptLookup.get(row.attempt_id);
+        if (!att || !att.assessment_component_id) continue;
+
+        const compId = Number(att.assessment_component_id);
+        const questionPoints = Number(row.points || 1);
+        const isCorrect = row.is_correct === 1 || row.is_correct === true;
+
+        if (!componentTotalPoints.has(compId)) componentTotalPoints.set(compId, 0);
+        componentTotalPoints.set(compId, componentTotalPoints.get(compId) + questionPoints);
+
+        let cloList = row.clo_snapshot;
+        if (typeof cloList === 'string') {
+            try { cloList = JSON.parse(cloList); } catch { cloList = []; }
+        }
+        if (!cloList || !Array.isArray(cloList) || cloList.length === 0) {
+            cloList = fallbackClosByQuestion.get(Number(row.original_question_id)) || [];
+        }
+
+        for (const item of cloList) {
+            const cloId = Number(item.cloId || item.clo_id || item.id);
+            if (!cloId) continue;
+
+            const weightFraction = Number(item.weight || 100) / 100;
+            const cloMaxPoints = questionPoints * weightFraction;
+            const cloEarnedPoints = isCorrect ? cloMaxPoints : 0;
+
+            if (!componentCloMaxPoints.has(compId)) componentCloMaxPoints.set(compId, new Map());
+            const compCloMap = componentCloMaxPoints.get(compId);
+            compCloMap.set(cloId, (compCloMap.get(cloId) || 0) + cloMaxPoints);
+
+            const userId = Number(att.user_id);
+            if (!studentComponentCloScores.has(userId)) {
+                studentComponentCloScores.set(userId, new Map());
+            }
+            const sCompMap = studentComponentCloScores.get(userId);
+            if (!sCompMap.has(compId)) sCompMap.set(compId, new Map());
+            const sCloMap = sCompMap.get(compId);
+
+            if (!sCloMap.has(cloId)) sCloMap.set(cloId, { earned: 0, max: 0 });
+            const sScore = sCloMap.get(cloId);
+            sScore.earned += cloEarnedPoints;
+            sScore.max += cloMaxPoints;
+        }
+    }
+
+    // 10. Tính trọng số hiệu dụng w_{c,k} cho từng (CLO c, Thành phần k)
+    const cloComponentWeights = new Map();
+    for (const clo of clos) {
+        cloComponentWeights.set(clo.id, new Map());
+        for (const comp of components) {
+            const W_k = Number(comp.weight || 0);
+            const compId = comp.id;
+            const M_ck = componentCloMaxPoints.get(compId)?.get(clo.id) || 0;
+            const T_k = componentTotalPoints.get(compId) || 0;
+
+            let w_ck = 0;
+            if (T_k > 0 && M_ck > 0) {
+                w_ck = W_k * (M_ck / T_k);
+            } else {
+                const declaredPercent = allocationsByComponent.get(compId)?.get(clo.id) || 0;
+                if (declaredPercent > 0) {
+                    w_ck = (W_k * declaredPercent) / 100;
+                }
+            }
+            cloComponentWeights.get(clo.id).set(compId, w_ck);
+        }
+    }
+
+    // 11. Tính điểm các thành phần kiểm tra cho từng sinh viên
+    const userComponentScores = new Map();
+    for (const att of validAttempts) {
+        const userId = Number(att.user_id);
+        const compId = Number(att.assessment_component_id);
+        if (!compId) continue;
+
+        if (!userComponentScores.has(userId)) userComponentScores.set(userId, new Map());
+        const compMap = userComponentScores.get(userId);
+        if (!compMap.has(compId)) compMap.set(compId, { scores: [] });
+        compMap.get(compId).scores.push(Number(att.score || 0));
+    }
+
+    // 12. Tổng hợp bảng điểm và mức đạt CLO cho từng sinh viên trong danh sách lớp
+    const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+    let sumClassScore10 = 0;
+    let assessedCountForScore = 0;
+    let passedCourseCount = 0;
+
+    const studentsGradebook = enrollmentRows.map((enrollment, idx) => {
+        const effectiveUserId = enrollment.student_id || enrollment.linked_user_id;
+        const userId = effectiveUserId ? Number(effectiveUserId) : null;
+        const isAssessed = userId ? assessedUserIds.has(userId) : false;
+
+        // Điểm từng thành phần
+        const componentScores = {};
+        let weightedScore10Sum = 0;
+        let totalCompWeight = 0;
+
+        for (const comp of components) {
+            const compId = comp.id;
+            const userScores = userId ? userComponentScores.get(userId)?.get(compId)?.scores : null;
+            if (userScores && userScores.length > 0) {
+                const avgPercent = userScores.reduce((a, b) => a + b, 0) / userScores.length;
+                const score10 = roundOne(avgPercent / 10);
+                componentScores[compId] = {
+                    componentId: compId,
+                    componentName: comp.name,
+                    weight: Number(comp.weight),
+                    score10,
+                    percent: roundOne(avgPercent),
+                    isAssessed: true,
+                };
+                weightedScore10Sum += (score10 * Number(comp.weight));
+                totalCompWeight += Number(comp.weight);
+            } else {
+                componentScores[compId] = {
+                    componentId: compId,
+                    componentName: comp.name,
+                    weight: Number(comp.weight),
+                    score10: null,
+                    percent: null,
+                    isAssessed: false,
+                };
+            }
+        }
+
+        // Điểm tổng kết hệ 10 & Điểm chữ
+        let finalGrade10 = null;
+        let letterGrade = '—';
+        if (isAssessed && totalCompWeight > 0) {
+            finalGrade10 = roundOne(weightedScore10Sum / totalCompWeight);
+            letterGrade = getLetterGrade(finalGrade10);
+            gradeDistribution[letterGrade] = (gradeDistribution[letterGrade] || 0) + 1;
+            sumClassScore10 += finalGrade10;
+            assessedCountForScore += 1;
+            if (finalGrade10 >= 4.0) {
+                passedCourseCount += 1;
+            }
+        }
+
+        // Tính CLO cho sinh viên này
+        const closAttainment = {};
+        let failedClosCount = 0;
+        let totalStudentCloAttainment = 0;
+        let assessedCloCount = 0;
+
+        const sCompMap = userId ? studentComponentCloScores.get(userId) : null;
+
+        for (const clo of clos) {
+            const cloThreshold = Number(clo.threshold || threshold);
+            let sumNumerator = 0;
+            let sumDenominator = 0;
+
+            if (sCompMap) {
+                for (const comp of components) {
+                    const compId = comp.id;
+                    const w_ck = cloComponentWeights.get(clo.id)?.get(compId) || 0;
+                    const sScore = sCompMap.get(compId)?.get(clo.id);
+
+                    if (sScore && sScore.max > 0 && w_ck > 0) {
+                        const A_sck = (sScore.earned / sScore.max) * 100;
+                        sumNumerator += w_ck * A_sck;
+                        sumDenominator += w_ck;
+                    }
+                }
+            }
+
+            const hasAssessment = sumDenominator > 0;
+            const attainmentPercent = hasAssessment ? roundOne(sumNumerator / sumDenominator) : 0;
+            const isPassed = hasAssessment && attainmentPercent >= cloThreshold;
+
+            if (hasAssessment) {
+                assessedCloCount += 1;
+                totalStudentCloAttainment += attainmentPercent;
+                if (!isPassed) {
+                    failedClosCount += 1;
+                }
+            }
+
+            closAttainment[clo.code] = {
+                cloId: clo.id,
+                code: clo.code,
+                percent: attainmentPercent,
+                isPassed,
+                threshold: cloThreshold,
+                assessed: hasAssessment,
+            };
+        }
+
+        const avgCloPercent = assessedCloCount > 0 ? roundOne(totalStudentCloAttainment / assessedCloCount) : 0;
+
+        // Trạng thái đạt chuẩn của sinh viên
+        let status = 'unassessed';
+        if (isAssessed) {
+            status = failedClosCount === 0 ? 'passed' : 'needs_remediation';
+        }
+
+        const names = (enrollment.first_name && enrollment.last_name)
+            ? { lastName: enrollment.last_name, firstName: enrollment.first_name }
+            : splitVietnameseName(enrollment.full_name);
+
+        return {
+            stt: idx + 1,
+            enrollmentId: enrollment.enrollment_id,
+            studentCode: enrollment.student_code,
+            fullName: enrollment.full_name,
+            lastName: names.lastName,
+            firstName: names.firstName,
+            cohortClass: enrollment.cohort_class || '—',
+            email: enrollment.email,
+            isLinked: Boolean(enrollment.linked_user_id),
+            userId,
+            isAssessed,
+            componentScores,
+            finalGrade10,
+            letterGrade,
+            averageCloAttainment: avgCloPercent,
+            clos: closAttainment,
+            status,
+            failedClosCount,
+        };
+    });
+
+    // 13. Thống kê CLO cấp lớp (R_c vs \tau)
+    const closSummary = clos.map((clo) => {
+        const cloThreshold = Number(clo.threshold || threshold);
+        const cloTarget = Number(clo.target || target);
+
+        let passCount = 0;
+        let assessedStudentsCount = 0;
+        let sumAttainment = 0;
+
+        for (const s of studentsGradebook) {
+            const data = s.clos[clo.code];
+            if (data && data.assessed) {
+                assessedStudentsCount += 1;
+                sumAttainment += data.percent;
+                if (data.isPassed) {
+                    passCount += 1;
+                }
+            }
+        }
+
+        const averageAttainment = assessedStudentsCount > 0
+            ? roundOne(sumAttainment / assessedStudentsCount)
+            : 0;
+        const passRate = assessedStudentsCount > 0
+            ? roundOne((passCount / assessedStudentsCount) * 100)
+            : 0;
+        const isMet = assessedStudentsCount > 0 && passRate >= cloTarget;
+
+        let status = 'met';
+        if (assessedStudentsCount === 0) status = 'unassessed';
+        else if (!isMet) status = 'not_met';
+
+        return {
+            id: clo.id,
+            code: clo.code,
+            description: clo.description,
+            bloomLevel: clo.bloom_level,
+            domain: clo.domain,
+            isCore: clo.is_core,
+            threshold: cloThreshold,
+            target: cloTarget,
+            totalStudents: assessedStudentsCount,
+            passCount,
+            passRate,
+            averageAttainment,
+            isMet,
+            status,
+        };
+    });
+
+    // 14. Danh sách sinh viên cần can thiệp / hỗ trợ (At-risk students)
+    const atRiskStudents = studentsGradebook.filter(
+        (s) => s.status === 'needs_remediation' || (s.isAssessed && s.finalGrade10 !== null && s.finalGrade10 < 4.0)
+    ).map((s) => ({
+        studentCode: s.studentCode,
+        fullName: s.fullName,
+        cohortClass: s.cohortClass,
+        email: s.email,
+        finalGrade10: s.finalGrade10,
+        letterGrade: s.letterGrade,
+        failedClos: clos.filter((c) => s.clos[c.code]?.assessed && !s.clos[c.code]?.isPassed).map((c) => c.code),
+    }));
+
+    // Cảnh báo sư phạm & chất lượng
+    const warnings = [];
+    if (enrollmentRows.length < 30) {
+        warnings.push(`Sĩ số lớp (${enrollmentRows.length} SV) nhỏ hơn 30. Kết luận kiểm định mức đạt mang tính định hướng nội bộ.`);
+    }
+    const unassessedCount = enrollmentRows.length - assessedCountForScore;
+    if (unassessedCount > 0) {
+        warnings.push(`Có ${unassessedCount} sinh viên trong danh sách lớp chưa tham gia làm bài đánh giá.`);
+    }
+    const unmetClos = closSummary.filter((c) => c.status === 'not_met');
+    if (unmetClos.length > 0) {
+        warnings.push(`Có ${unmetClos.length} CLO chưa đạt chỉ tiêu lớp: ${unmetClos.map((c) => `${c.code} (${c.passRate}% / Mục tiêu ${c.target}%)`).join(', ')}.`);
+    }
+
+    const avgScore10 = assessedCountForScore > 0 ? roundOne(sumClassScore10 / assessedCountForScore) : 0;
+    const coursePassRate = assessedCountForScore > 0 ? roundOne((passedCourseCount / assessedCountForScore) * 100) : 0;
+
+    return {
+        class: {
+            id: classRecord.id,
+            classCode: classRecord.class_code,
+            className: classRecord.class_name,
+            courseId: classRecord.course_id,
+            courseCode: classRecord.course_code,
+            courseName: classRecord.course_name,
+            credits: Number(classRecord.credits || 3),
+            semesterId: classRecord.semester_id,
+            semesterName: classRecord.semester_name,
+            academicYear: classRecord.academic_year,
+            teacherId: classRecord.teacher_id,
+            teacherName: classRecord.teacher_name,
+            teacherEmail: classRecord.teacher_email,
+            studentThreshold: threshold,
+            classTarget: target,
+            attemptPolicy,
+        },
+        summary: {
+            totalEnrolled: enrollmentRows.length,
+            totalAssessed: assessedCountForScore,
+            unassessedCount,
+            averageScore10: avgScore10,
+            coursePassRate,
+            gradeDistribution,
+            totalClos: clos.length,
+            metClosCount: closSummary.filter((c) => c.isMet).length,
+            overallAttainmentRate: clos.length > 0 ? roundOne((closSummary.filter((c) => c.isMet).length / clos.length) * 100) : 0,
+        },
+        components: components.map((c) => ({
+            id: c.id,
+            name: c.name,
+            groupType: c.group_type,
+            weight: Number(c.weight),
+            quizCount: quizzes.filter((q) => q.assessment_component_id === c.id).length,
+        })),
+        clos: closSummary,
+        students: studentsGradebook,
+        atRiskStudents,
+        warnings,
+    };
+}
+
+/**
+ * So sánh mức độ đạt chuẩn đầu ra giữa các lớp học phần cùng môn học.
+ * Phục vụ báo cáo đối sánh chất lượng giảng dạy.
+ */
+async function compareCourseClassesAttainment(courseId, teacherId, semesterId = null) {
+    await ensureTeacherOwnsCourse(teacherId, courseId);
+
+    let sql = `
+        SELECT cc.id, cc.class_code, cc.class_name, cc.semester_id,
+               s.code AS semester_code, s.name AS semester_name, s.academic_year,
+               u.name AS teacher_name
+        FROM course_classes cc
+        JOIN academic_semesters s ON s.id = cc.semester_id
+        JOIN users u ON u.id = cc.teacher_id
+        WHERE cc.course_id = ?
+    `;
+    const params = [courseId];
+    if (semesterId) {
+        sql += ' AND cc.semester_id = ?';
+        params.push(semesterId);
+    }
+    sql += ' ORDER BY s.academic_year DESC, s.code ASC, cc.class_code ASC';
+
+    const [classRows] = await db.query(sql, params);
+
+    const classResults = [];
+    for (const c of classRows) {
+        try {
+            const report = await calculateClassCloAttainment(c.id, teacherId);
+            classResults.push({
+                classId: c.id,
+                classCode: c.class_code,
+                className: c.class_name,
+                semesterName: c.semester_name,
+                academicYear: c.academic_year,
+                teacherName: c.teacher_name,
+                totalEnrolled: report.summary.totalEnrolled,
+                totalAssessed: report.summary.totalAssessed,
+                averageScore10: report.summary.averageScore10,
+                coursePassRate: report.summary.coursePassRate,
+                gradeDistribution: report.summary.gradeDistribution,
+                metClosCount: report.summary.metClosCount,
+                totalClosCount: report.clos.length,
+                overallAttainmentRate: report.summary.overallAttainmentRate,
+                clos: report.clos.map((clo) => ({
+                    code: clo.code,
+                    target: clo.target,
+                    passRate: clo.passRate,
+                    averageAttainment: clo.averageAttainment,
+                    isMet: clo.isMet,
+                })),
+            });
+        } catch (err) {
+            console.error(`Lỗi đối sánh lớp ${c.class_code}:`, err.message);
+        }
+    }
+
+    return {
+        courseId,
+        semesterId,
+        totalClasses: classResults.length,
+        classes: classResults,
+    };
+}
+
 module.exports = {
     calculateQuizCloAttainment,
     calculateCourseCloAttainment,
     calculateAttemptCloAttainment,
     generateCourseAccreditationExport,
+    calculateClassCloAttainment,
+    compareCourseClassesAttainment,
+    splitVietnameseName,
+    getLetterGrade,
 };
+

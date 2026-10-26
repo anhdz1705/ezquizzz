@@ -1,0 +1,1036 @@
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+    X,
+    Users,
+    Search,
+    Download,
+    UploadCloud,
+    UserPlus,
+    CheckCircle2,
+    Clock,
+    Trash2,
+    Edit2,
+    Calendar,
+    Building2,
+    GraduationCap,
+    Loader2,
+    FileSpreadsheet,
+    Award,
+    TrendingUp,
+    AlertTriangle,
+    RefreshCw,
+    UserX,
+    Info,
+    Check,
+    KeyRound,
+} from 'lucide-react';
+import { toast } from 'react-toastify';
+import {
+    getClassById,
+    getClassStudents,
+    removeClassStudent,
+    downloadRosterTemplateExcel,
+    getClassAttainment,
+    downloadClassGradebookExcel,
+    downloadRosterCredentialsExcel,
+} from '../api/classesApi';
+import RosterImportModal from './RosterImportModal';
+import ManualStudentModal from './ManualStudentModal';
+import ResetStudentPasswordModal from './ResetStudentPasswordModal';
+
+export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpdated }) {
+    const [activeTab, setActiveTab] = useState('students'); // 'students' | 'gradebook'
+    const [classData, setClassData] = useState(null);
+    const [students, setStudents] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [manualStudentModal, setManualStudentModal] = useState({ isOpen: false, student: null });
+    const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+    const [downloadingCredentials, setDownloadingCredentials] = useState(false);
+    const [resetPasswordModal, setResetPasswordModal] = useState({ isOpen: false, student: null });
+
+    // Gradebook & OBE State
+    const [gradebookData, setGradebookData] = useState(null);
+    const [gradebookLoading, setGradebookLoading] = useState(false);
+    const [gradebookSearch, setGradebookSearch] = useState('');
+    const [gradebookFilter, setGradebookFilter] = useState('all'); // 'all', 'passed', 'at_risk', 'unassessed'
+    const [downloadingGradebook, setDownloadingGradebook] = useState(false);
+    const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+
+    const loadClassDetail = useCallback(async () => {
+        if (!classId) return;
+        setLoading(true);
+        try {
+            const [classRes, studentsRes] = await Promise.all([
+                getClassById(classId),
+                getClassStudents(classId, { search, status: statusFilter || undefined }),
+            ]);
+            setClassData(classRes.class || classRes);
+            setStudents(studentsRes.students || studentsRes || []);
+        } catch (err) {
+            toast.error(err.message || 'Không thể tải chi tiết lớp học phần.');
+        } finally {
+            setLoading(false);
+        }
+    }, [classId, search, statusFilter]);
+
+    const loadGradebookData = useCallback(async () => {
+        if (!classId) return;
+        setGradebookLoading(true);
+        try {
+            const res = await getClassAttainment(classId);
+            setGradebookData(res.report || res.data || res);
+        } catch (err) {
+            toast.error(err.message || 'Không thể tải báo cáo bảng điểm & chuẩn đầu ra.');
+        } finally {
+            setGradebookLoading(false);
+        }
+    }, [classId]);
+
+    useEffect(() => {
+        if (isOpen && classId) {
+            loadClassDetail();
+            if (activeTab === 'gradebook') {
+                loadGradebookData();
+            }
+        }
+    }, [isOpen, classId, activeTab, loadClassDetail, loadGradebookData]);
+
+    // Lọc danh sách bảng điểm
+    const filteredGradebookStudents = useMemo(() => {
+        if (!gradebookData || !gradebookData.students) return [];
+        let list = gradebookData.students;
+
+        if (gradebookSearch.trim()) {
+            const q = gradebookSearch.trim().toLowerCase();
+            list = list.filter((s) =>
+                (s.studentCode && s.studentCode.toLowerCase().includes(q)) ||
+                (s.fullName && s.fullName.toLowerCase().includes(q)) ||
+                (s.email && s.email.toLowerCase().includes(q)) ||
+                (s.cohortClass && s.cohortClass.toLowerCase().includes(q))
+            );
+        }
+
+        if (gradebookFilter === 'passed') {
+            list = list.filter((s) => s.isAssessed && s.status === 'passed');
+        } else if (gradebookFilter === 'at_risk') {
+            list = list.filter((s) => s.status === 'needs_remediation' || (s.isAssessed && s.finalGrade10 !== null && s.finalGrade10 < 4.0));
+        } else if (gradebookFilter === 'unassessed') {
+            list = list.filter((s) => !s.isAssessed);
+        }
+
+        return list;
+    }, [gradebookData, gradebookSearch, gradebookFilter]);
+
+    if (!isOpen) return null;
+
+    const handleDeleteStudent = async (student) => {
+        if (!window.confirm(`Bạn có chắc chắn muốn xóa sinh viên ${student.full_name} (${student.student_code}) khỏi lớp?`)) {
+            return;
+        }
+
+        try {
+            await removeClassStudent(classId, student.id);
+            toast.success(`Đã xóa sinh viên ${student.full_name} khỏi lớp.`);
+            loadClassDetail();
+            if (activeTab === 'gradebook') loadGradebookData();
+            if (onClassUpdated) onClassUpdated();
+        } catch (err) {
+            toast.error(err.message || 'Không thể xóa sinh viên lúc này.');
+        }
+    };
+
+    const handleDownloadTemplate = async () => {
+        setDownloadingTemplate(true);
+        try {
+            await downloadRosterTemplateExcel();
+            toast.success('Đã tải file mẫu danh sách sinh viên.');
+        } catch (err) {
+            toast.error(err.message || 'Không thể tải file mẫu.');
+        } finally {
+            setDownloadingTemplate(false);
+        }
+    };
+
+    const handleDownloadCredentials = async () => {
+        setDownloadingCredentials(true);
+        try {
+            const code = classData?.class_code || 'Lop';
+            await downloadRosterCredentialsExcel(classId, code);
+            toast.success('Xuất phiếu bàn giao tài khoản & mật khẩu sinh viên (.XLSX) thành công!');
+        } catch (err) {
+            toast.error(err.message || 'Không thể xuất phiếu bàn giao tài khoản.');
+        } finally {
+            setDownloadingCredentials(false);
+        }
+    };
+
+
+    const handleDownloadGradebook = async () => {
+        setDownloadingGradebook(true);
+        try {
+            const code = classData?.class_code || 'Lop';
+            await downloadClassGradebookExcel(classId, code);
+            toast.success('Xuất Bảng Điểm Khảo Thí & Chuẩn Đầu Ra (.XLSX) thành công!');
+        } catch (err) {
+            toast.error(err.message || 'Không thể tải bảng điểm khảo thí.');
+        } finally {
+            setDownloadingGradebook(false);
+        }
+    };
+
+    const totalStudents = classData?.student_count || students.length;
+    const linkedStudents = classData?.linked_students_count || students.filter((s) => s.is_linked).length;
+    const linkRate = totalStudents > 0 ? Math.round((linkedStudents / totalStudents) * 100) : 0;
+
+    const gradeSummary = gradebookData?.summary || {};
+    const gradeComponents = gradebookData?.components || [];
+    const gradeClos = gradebookData?.clos || [];
+    const dist = gradeSummary.gradeDistribution || { A: 0, B: 0, C: 0, D: 0, F: 0 };
+
+    return (
+        <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+            <div
+                className="class-modal class-modal--detail"
+                role="dialog"
+                aria-modal="true"
+            >
+                {/* Modal Head */}
+                <div className="class-modal-head">
+                    <div className="class-modal-head__info">
+                        <div className="class-modal-head__icon">
+                            <GraduationCap size={18} />
+                        </div>
+                        <div>
+                            <h3>
+                                {classData ? (
+                                    <>
+                                        <span className="class-code-pill" style={{ marginRight: 6 }}>{classData.class_code}</span>
+                                        <span>{classData.class_name}</span>
+                                    </>
+                                ) : (
+                                    'Chi tiết lớp học phần'
+                                )}
+                            </h3>
+                            {classData && (
+                                <p style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+                                    <span>Học phần: <strong>{classData.course_name}</strong> ({classData.course_code})</span>
+                                    <span><Calendar size={12} style={{ display: 'inline', verticalAlign: -1, marginRight: 2 }} /> {classData.semester_name}</span>
+                                    {classData.room && <span><Building2 size={12} style={{ display: 'inline', verticalAlign: -1, marginRight: 2 }} /> Phòng {classData.room}</span>}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                    <button type="button" className="class-modal-close-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={17} />
+                    </button>
+                </div>
+
+                {/* Tab Navigation */}
+                <div className="class-modal-tabs">
+                    <button
+                        type="button"
+                        className={`class-modal-tab-btn ${activeTab === 'students' ? 'class-modal-tab-btn--active' : ''}`}
+                        onClick={() => setActiveTab('students')}
+                    >
+                        <Users size={15} />
+                        <span>Danh sách sinh viên</span>
+                        <span className="class-modal-tab-badge">{totalStudents}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        className={`class-modal-tab-btn ${activeTab === 'gradebook' ? 'class-modal-tab-btn--active' : ''}`}
+                        onClick={() => {
+                            setActiveTab('gradebook');
+                            if (!gradebookData) loadGradebookData();
+                        }}
+                    >
+                        <Award size={15} />
+                        <span>Bảng điểm & Đạt chuẩn CLO</span>
+                        {gradeSummary.overallAttainmentRate !== undefined && (
+                            <span
+                                className="class-modal-tab-badge"
+                                style={{
+                                    color: gradeSummary.overallAttainmentRate >= 70 ? '#059669' : '#d97706',
+                                    background: gradeSummary.overallAttainmentRate >= 70 ? '#ecfdf5' : '#fffbeb',
+                                }}
+                            >
+                                {gradeSummary.overallAttainmentRate}% CLO
+                            </span>
+                        )}
+                    </button>
+                </div>
+
+                {/* Modal Body */}
+                <div className="class-modal-body">
+                    {/* TAB 1: DANH SÁCH SINH VIÊN */}
+                    {activeTab === 'students' && (
+                        <>
+                            {/* Metrics Strip */}
+                            <div className="class-detail-metrics">
+                                <div className="class-detail-metric-card">
+                                    <span>Tổng sĩ số lớp</span>
+                                    <strong>{totalStudents} <small style={{ fontSize: 13, fontWeight: 500, color: '#64748b' }}>SV</small></strong>
+                                </div>
+
+                                <div className="class-detail-metric-card" style={{ background: '#ecfdf5', borderColor: '#a7f3d0' }}>
+                                    <span style={{ color: '#047857' }}>Đã liên kết tài khoản thi</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                                        <strong style={{ color: '#059669', margin: 0 }}>{linkedStudents}</strong>
+                                        <span className="class-count-badge class-count-badge--linked" style={{ fontSize: 11 }}>
+                                            {linkRate}%
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="class-detail-metric-card" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+                                    <span style={{ color: '#92400e' }}>Chưa đăng ký tài khoản</span>
+                                    <strong style={{ color: '#d97706' }}>
+                                        {Math.max(0, totalStudents - linkedStudents)} <small style={{ fontSize: 13, fontWeight: 500, color: '#b45309' }}>SV</small>
+                                    </strong>
+                                </div>
+                            </div>
+
+                            {/* Toolbar Controls */}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 240 }}>
+                                    <label className="qbank-search" style={{ minWidth: 180, maxWidth: 300 }}>
+                                        <span className="sr-only">Tìm kiếm</span>
+                                        <Search size={14} />
+                                        <input
+                                            type="search"
+                                            placeholder="Tìm MSSV, họ tên, email, lớp..."
+                                            value={search}
+                                            onChange={(e) => setSearch(e.target.value)}
+                                        />
+                                    </label>
+
+                                    <select
+                                        className="class-select"
+                                        style={{ width: 'auto', minWidth: 140, height: 34, minHeight: 34, fontSize: 12.5 }}
+                                        value={statusFilter}
+                                        onChange={(e) => setStatusFilter(e.target.value)}
+                                    >
+                                        <option value="">Tất cả trạng thái</option>
+                                        <option value="enrolled">Đang học</option>
+                                        <option value="dropped">Rút học phần</option>
+                                        <option value="exempted">Miễn học</option>
+                                    </select>
+                                </div>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--cancel"
+                                        style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                                        onClick={handleDownloadTemplate}
+                                        disabled={downloadingTemplate}
+                                    >
+                                        <Download size={13} />
+                                        <span>{downloadingTemplate ? 'Đang tải...' : 'File mẫu Excel'}</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--cancel"
+                                        style={{ height: 32, padding: '0 10px', fontSize: 12, color: '#1d4ed8', borderColor: '#bfdbfe', background: '#eff6ff' }}
+                                        onClick={handleDownloadCredentials}
+                                        disabled={downloadingCredentials || students.length === 0}
+                                        title="Xuất phiếu bàn giao tài khoản & mật khẩu ban đầu của sinh viên ra file Excel để in hoặc bàn giao"
+                                    >
+                                        <FileSpreadsheet size={13} />
+                                        <span>{downloadingCredentials ? 'Đang xuất...' : 'Phiếu bàn giao tài khoản'}</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--cancel"
+                                        style={{ height: 32, padding: '0 10px', fontSize: 12, color: '#059669', borderColor: '#a7f3d0', background: '#ecfdf5' }}
+                                        onClick={() => setIsImportModalOpen(true)}
+                                    >
+                                        <UploadCloud size={13} />
+                                        <span>Nạp từ Excel</span>
+                                    </button>
+
+
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--primary"
+                                        style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                                        onClick={() => setManualStudentModal({ isOpen: true, student: null })}
+                                    >
+                                        <UserPlus size={13} />
+                                        <span>Thêm sinh viên</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Table */}
+                            <div className="qbank-table-container" style={{ border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                                <table className="class-table" aria-label="Danh sách sinh viên lớp học phần">
+                                    <thead>
+                                        <tr>
+                                            <th style={{ width: '45px', textAlign: 'center' }}>STT</th>
+                                            <th style={{ width: '110px', textAlign: 'left' }}>Mã SV</th>
+                                            <th style={{ minWidth: '150px', textAlign: 'left' }}>Họ và tên</th>
+                                            <th style={{ width: '180px', textAlign: 'left' }}>Email liên hệ</th>
+                                            <th style={{ width: '90px', textAlign: 'left' }}>Lớp NC</th>
+                                            <th style={{ width: '100px', textAlign: 'center' }}>Trạng thái</th>
+                                            <th style={{ width: '120px', textAlign: 'center' }}>Tài khoản thi</th>
+                                            <th style={{ width: '80px', textAlign: 'center' }}>Thao tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {loading ? (
+                                            <tr>
+                                                <td colSpan={8} style={{ textAlign: 'center', padding: '28px 0', color: '#64748b' }}>
+                                                    <Loader2 size={20} className="spinning" style={{ display: 'inline', marginRight: 6, verticalAlign: -3 }} />
+                                                    Đang tải danh sách sinh viên...
+                                                </td>
+                                            </tr>
+                                        ) : students.length === 0 ? (
+                                            <tr>
+                                                <td colSpan={8} style={{ textAlign: 'center', padding: '28px 0', color: '#64748b', fontSize: 12.5 }}>
+                                                    Chưa có sinh viên nào trong danh sách lớp. Bấm &quot;Nạp từ Excel&quot; hoặc &quot;Thêm sinh viên&quot; để bổ sung.
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            students.map((st, idx) => (
+                                                <tr key={st.id}>
+                                                    <td style={{ textAlign: 'center', color: '#64748b', fontSize: 11.5 }}>{idx + 1}</td>
+                                                    <td style={{ textAlign: 'left' }}>
+                                                        <strong style={{ color: '#2563eb' }}>{st.student_code}</strong>
+                                                    </td>
+                                                    <td style={{ textAlign: 'left' }}>
+                                                        <span style={{ fontWeight: 600, color: '#0f172a' }}>{st.full_name}</span>
+                                                        {(st.gender || st.dob) ? (
+                                                            <span className="class-subtitle" style={{ fontSize: '11px', color: '#64748b', marginTop: 1 }}>
+                                                                {[
+                                                                    st.gender ? (['male', 'nam', 'm'].includes(String(st.gender).toLowerCase()) ? 'Nam' : ['female', 'nữ', 'nu', 'f'].includes(String(st.gender).toLowerCase()) ? 'Nữ' : 'Khác') : null,
+                                                                    st.dob ? String(st.dob).slice(0, 10).split('-').reverse().join('/') : null,
+                                                                ].filter(Boolean).join(' • ')}
+                                                            </span>
+                                                        ) : null}
+                                                    </td>
+                                                    <td style={{ textAlign: 'left', color: '#475569', fontSize: 12 }}>{st.email}</td>
+                                                    <td style={{ textAlign: 'left' }}>{st.cohort_class || '—'}</td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <span className={`class-status-badge ${st.status === 'enrolled' ? 'class-status-badge--active' : 'class-status-badge--completed'}`}>
+                                                            {st.status === 'enrolled' ? 'Đang học' : (st.status === 'dropped' ? 'Rút HP' : 'Miễn')}
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        {st.is_linked ? (
+                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#059669', fontSize: 11.5, fontWeight: 650 }}>
+                                                                <CheckCircle2 size={13} /> Đã liên kết
+                                                            </span>
+                                                        ) : (
+                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#d97706', fontSize: 11.5 }}>
+                                                                <Clock size={13} /> Chờ đăng ký
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center', justifyContent: 'center' }}>
+                                                            <button
+                                                                type="button"
+                                                                className="class-btn-icon"
+                                                                style={{ width: 26, height: 26, color: '#d97706' }}
+                                                                title="Đặt lại mật khẩu cho sinh viên"
+                                                                onClick={() => setResetPasswordModal({ isOpen: true, student: st })}
+                                                            >
+                                                                <KeyRound size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="class-btn-icon"
+                                                                style={{ width: 26, height: 26 }}
+                                                                title="Sửa thông tin"
+                                                                onClick={() => setManualStudentModal({ isOpen: true, student: st })}
+                                                            >
+                                                                <Edit2 size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="class-btn-icon class-btn-icon--danger"
+                                                                style={{ width: 26, height: 26 }}
+                                                                title="Xóa sinh viên"
+                                                                onClick={() => handleDeleteStudent(st)}
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
+                    )}
+
+                    {/* TAB 2: BẢNG ĐIỂM & ĐẠT CHUẨN CLO (OBE) */}
+                    {activeTab === 'gradebook' && (
+                        <>
+                            {/* Gradebook Header Actions Bar */}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
+                                <div>
+                                    <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 750, color: '#0f172a' }}>
+                                        Bảng Điểm Khảo Thí & Chuẩn Đầu Ra (OBE)
+                                    </h4>
+                                    <p style={{ margin: '1px 0 0', fontSize: 11.5, color: '#64748b' }}>
+                                        Đo lường năng lực và mức độ đạt chuẩn đầu ra thực tế từ các bài kiểm tra trực tuyến đã nộp.
+                                    </p>
+                                </div>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--cancel"
+                                        style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                                        onClick={loadGradebookData}
+                                        disabled={gradebookLoading}
+                                        title="Làm mới dữ liệu"
+                                    >
+                                        <RefreshCw size={13} className={gradebookLoading ? 'spinning' : ''} />
+                                        <span>Làm mới</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="btn-export-excel"
+                                        onClick={handleDownloadGradebook}
+                                        disabled={downloadingGradebook || !gradebookData}
+                                        title="Tải về file Excel bảng điểm khảo thí theo mẫu chuẩn đại học"
+                                    >
+                                        {downloadingGradebook ? (
+                                            <Loader2 size={14} className="spinning" />
+                                        ) : (
+                                            <FileSpreadsheet size={14} />
+                                        )}
+                                        <span>{downloadingGradebook ? 'Đang xuất Excel...' : 'Xuất Bảng Điểm (.XLSX)'}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {gradebookLoading && !gradebookData ? (
+                                <div style={{ textAlign: 'center', padding: '48px 0', color: '#64748b' }}>
+                                    <Loader2 size={24} className="spinning" style={{ display: 'inline', marginRight: 8, verticalAlign: -4 }} />
+                                    Đang phân tích bảng điểm và tính toán mức độ đạt chuẩn CLO...
+                                </div>
+                            ) : !gradebookData ? (
+                                <div style={{ textAlign: 'center', padding: '40px 0', color: '#64748b', fontSize: 13 }}>
+                                    Chưa có dữ liệu bảng điểm cho lớp này.
+                                </div>
+                            ) : (
+                                <>
+                                    {/* 4 KPI Summary Cards */}
+                                    <div className="gradebook-summary-grid">
+                                        <div className="gradebook-stat-card">
+                                            <div className="gradebook-stat-card__title">
+                                                <span>Sĩ số & Dự thi</span>
+                                                <Users size={14} />
+                                            </div>
+                                            <div className="gradebook-stat-card__value">
+                                                {gradeSummary.totalAssessed || 0} / {gradeSummary.totalEnrolled || 0}
+                                            </div>
+                                            <div className="gradebook-stat-card__subtitle">
+                                                {gradeSummary.totalEnrolled > 0
+                                                    ? `${Math.round(((gradeSummary.totalAssessed || 0) / gradeSummary.totalEnrolled) * 100)}% sinh viên đã nộp bài`
+                                                    : 'Chưa có sinh viên'}
+                                            </div>
+                                        </div>
+
+                                        <div className="gradebook-stat-card">
+                                            <div className="gradebook-stat-card__title">
+                                                <span>Điểm TB Toàn Lớp</span>
+                                                <TrendingUp size={14} />
+                                            </div>
+                                            <div className="gradebook-stat-card__value" style={{ color: '#2563eb' }}>
+                                                {Number(gradeSummary.averageScore10 || 0).toFixed(1)} <small style={{ fontSize: 13, color: '#64748b' }}>/ 10</small>
+                                            </div>
+                                            <div className="gradebook-stat-card__subtitle">
+                                                Tỷ lệ đạt môn (≥ 4.0): <strong style={{ color: '#059669' }}>{gradeSummary.coursePassRate || 0}%</strong>
+                                            </div>
+                                        </div>
+
+                                        <div className="gradebook-stat-card">
+                                            <div className="gradebook-stat-card__title">
+                                                <span>Tỷ lệ Đạt Chuẩn CLO</span>
+                                                <Award size={14} />
+                                            </div>
+                                            <div
+                                                className="gradebook-stat-card__value"
+                                                style={{ color: (gradeSummary.overallAttainmentRate || 0) >= 70 ? '#059669' : '#d97706' }}
+                                            >
+                                                {gradeSummary.metClosCount || 0} / {gradeSummary.totalClos || gradeClos.length} <small style={{ fontSize: 12 }}>CLO</small>
+                                            </div>
+                                            <div className="gradebook-stat-card__subtitle">
+                                                {(gradeSummary.overallAttainmentRate || 0)}% CLO đạt chỉ tiêu lớp (τ)
+                                            </div>
+                                        </div>
+
+                                        <div className="gradebook-stat-card">
+                                            <div className="gradebook-stat-card__title">
+                                                <span>Phổ Điểm Học Phần</span>
+                                                <Info size={14} />
+                                            </div>
+                                            <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+                                                <span className="grade-badge grade-badge--A" title="Điểm A (Giỏi - Xuất sắc)">A: {dist.A || 0}</span>
+                                                <span className="grade-badge grade-badge--B" title="Điểm B (Khá)">B: {dist.B || 0}</span>
+                                                <span className="grade-badge grade-badge--C" title="Điểm C (Trung bình)">C: {dist.C || 0}</span>
+                                                <span className="grade-badge grade-badge--D" title="Điểm D (Trung bình yếu)">D: {dist.D || 0}</span>
+                                                <span className="grade-badge grade-badge--F" title="Điểm F (Không đạt)">F: {dist.F || 0}</span>
+                                            </div>
+                                            <div className="gradebook-stat-card__subtitle" style={{ marginTop: 4 }}>
+                                                Thang điểm chữ chuẩn Bộ GD&ĐT
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* CLO Attainment Cards Grid */}
+                                    {gradeClos.length > 0 && (
+                                        <div>
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                                                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                    Mức độ đạt từng Chuẩn đầu ra (CLO)
+                                                </span>
+                                                <span style={{ fontSize: 11, color: '#64748b' }}>
+                                                    Vạch đen biểu thị chỉ tiêu cần đạt (τ)
+                                                </span>
+                                            </div>
+
+                                            <div className="gradebook-clos-grid">
+                                                {gradeClos.map((clo) => {
+                                                    const passRate = Number(clo.passRate || 0);
+                                                    const target = Number(clo.target || 70);
+                                                    const isMet = Boolean(clo.isMet);
+
+                                                    return (
+                                                        <div key={clo.id} className="gradebook-clo-card">
+                                                            <div className="gradebook-clo-card__header">
+                                                                <span className="gradebook-clo-code">{clo.code}</span>
+                                                                <span className="gradebook-clo-bloom">{clo.bloomLevel || 'Bloom'}</span>
+                                                                <span className={`gradebook-clo-badge ${isMet ? 'gradebook-clo-badge--met' : 'gradebook-clo-badge--unmet'}`}>
+                                                                    {isMet ? '✓ ĐẠT' : '✗ CHƯA ĐẠT'}
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="gradebook-clo-desc" title={clo.description}>
+                                                                {clo.description || 'Chưa có mô tả chuẩn đầu ra.'}
+                                                            </div>
+
+                                                            <div className="gradebook-clo-progress" title={`Đạt: ${passRate}% / Chỉ tiêu: ${target}%`}>
+                                                                <div
+                                                                    className="gradebook-clo-progress__bar"
+                                                                    style={{
+                                                                        width: `${Math.min(100, passRate)}%`,
+                                                                        background: isMet ? '#10b981' : '#ef4444',
+                                                                    }}
+                                                                />
+                                                                <div
+                                                                    className="gradebook-clo-target-mark"
+                                                                    style={{ left: `${Math.min(99, target)}%` }}
+                                                                    title={`Chỉ tiêu τ = ${target}%`}
+                                                                />
+                                                            </div>
+
+                                                            <div className="gradebook-clo-footer">
+                                                                <span>Đạt: <strong style={{ color: isMet ? '#166534' : '#991b1b' }}>{passRate}%</strong> / τ {target}%</span>
+                                                                <span>Điểm TB: <strong>{Number(clo.averageAttainment || 0).toFixed(1)}%</strong></span>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* At-risk Remediation Alert */}
+                                    {gradebookData.atRiskStudents && gradebookData.atRiskStudents.length > 0 && (
+                                        <div
+                                            style={{
+                                                padding: '6px 12px',
+                                                borderRadius: 8,
+                                                background: '#fffbeb',
+                                                border: '1px solid #fde68a',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: 10,
+                                                marginBottom: 8,
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                <AlertTriangle size={16} style={{ color: '#d97706', flexShrink: 0 }} />
+                                                <span style={{ fontSize: 12, color: '#92400e', lineHeight: 1.35 }}>
+                                                    <strong>Cảnh báo học vụ:</strong> Có <strong>{gradebookData.atRiskStudents.length} sinh viên</strong> chưa đạt một hoặc nhiều Chuẩn đầu ra hoặc điểm học phần &lt; 4.0 cần hỗ trợ ôn tập, phụ đạo.
+                                                </span>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                className="class-btn"
+                                                style={{ height: 26, padding: '0 8px', fontSize: 11, background: '#fef3c7', borderColor: '#fcd34d', color: '#b45309' }}
+                                                onClick={() => setGradebookFilter('at_risk')}
+                                            >
+                                                Lọc sinh viên yếu
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {/* Filter & Search Bar */}
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 260 }}>
+                                            <label className="qbank-search" style={{ minWidth: 200, maxWidth: 320 }}>
+                                                <span className="sr-only">Tìm kiếm bảng điểm</span>
+                                                <Search size={14} />
+                                                <input
+                                                    type="search"
+                                                    placeholder="Tìm MSSV, họ tên, email..."
+                                                    value={gradebookSearch}
+                                                    onChange={(e) => setGradebookSearch(e.target.value)}
+                                                />
+                                            </label>
+
+                                            <select
+                                                className="class-select"
+                                                style={{ width: 'auto', minWidth: 160, height: 34, minHeight: 34, fontSize: 12.5 }}
+                                                value={gradebookFilter}
+                                                onChange={(e) => setGradebookFilter(e.target.value)}
+                                            >
+                                                <option value="all">Tất cả sinh viên</option>
+                                                <option value="passed">Đạt chuẩn toàn bộ</option>
+                                                <option value="at_risk">Cần hỗ trợ (Chưa đạt CLO)</option>
+                                                <option value="unassessed">Chưa làm bài thi</option>
+                                            </select>
+                                        </div>
+
+                                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                                            Hiển thị <strong>{filteredGradebookStudents.length}</strong> / {gradeSummary.totalEnrolled || 0} SV
+                                        </div>
+                                    </div>
+
+                                    {/* Master Gradebook Table */}
+                                    <div className="gradebook-table-wrapper">
+                                        <table className="gradebook-table" aria-label="Bảng điểm khảo thí và chuẩn đầu ra">
+                                            <thead>
+                                                <tr>
+                                                    <th style={{ width: 40 }}>STT</th>
+                                                    <th style={{ width: 95, textAlign: 'left' }}>MSSV</th>
+                                                    <th style={{ minWidth: 140, textAlign: 'left' }}>Họ và tên</th>
+                                                    <th style={{ width: 75 }}>Lớp NC</th>
+                                                    {gradeComponents.map((comp) => (
+                                                        <th key={comp.id} style={{ minWidth: 70 }} title={`Thành phần ${comp.name} - Trọng số ${comp.weight}%`}>
+                                                            {comp.name}
+                                                            <div style={{ fontSize: 9.5, fontWeight: 500, color: '#64748b' }}>({comp.weight}%)</div>
+                                                        </th>
+                                                    ))}
+                                                    <th style={{ width: 70, color: '#1e40af' }}>Điểm HP<br /><small>(Hệ 10)</small></th>
+                                                    <th style={{ width: 50 }}>Điểm chữ</th>
+                                                    {gradeClos.map((c) => (
+                                                        <th key={c.id} style={{ minWidth: 65 }} title={`${c.code}: ${c.description}`}>
+                                                            {c.code}
+                                                            <div style={{ fontSize: 9.5, fontWeight: 500, color: '#64748b' }}>% Đạt</div>
+                                                        </th>
+                                                    ))}
+                                                    <th style={{ width: 95 }}>Đánh giá CLO</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {filteredGradebookStudents.length === 0 ? (
+                                                    <tr>
+                                                        <td
+                                                            colSpan={7 + gradeComponents.length + gradeClos.length}
+                                                            style={{ textAlign: 'center', padding: '24px 0', color: '#64748b' }}
+                                                        >
+                                                            Không có sinh viên nào phù hợp với bộ lọc hiện tại.
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    filteredGradebookStudents.map((st) => {
+                                                        const isAtRisk = st.status === 'needs_remediation' || (st.isAssessed && st.finalGrade10 !== null && st.finalGrade10 < 4.0);
+
+                                                        return (
+                                                            <tr
+                                                                key={st.enrollmentId || st.studentCode}
+                                                                className={isAtRisk ? 'gradebook-row--at-risk' : ''}
+                                                                onClick={() => setSelectedStudentDetail(st)}
+                                                                style={{ cursor: 'pointer' }}
+                                                                title="Nhấp để xem chi tiết mức đạt CLO của sinh viên"
+                                                            >
+                                                                <td style={{ textAlign: 'center', color: '#64748b', fontSize: 11.5 }}>
+                                                                    {st.stt}
+                                                                </td>
+                                                                <td style={{ textAlign: 'left' }}>
+                                                                    <strong style={{ color: '#2563eb' }}>{st.studentCode}</strong>
+                                                                </td>
+                                                                <td style={{ textAlign: 'left' }}>
+                                                                    <span style={{ fontWeight: 600, color: '#0f172a' }}>{st.fullName}</span>
+                                                                    <div style={{ fontSize: 11, color: '#64748b' }}>{st.email}</div>
+                                                                </td>
+                                                                <td style={{ textAlign: 'center', color: '#475569', fontSize: 11.5 }}>
+                                                                    {st.cohortClass || '—'}
+                                                                </td>
+
+                                                                {/* Component Scores */}
+                                                                {gradeComponents.map((comp) => {
+                                                                    const compScore = st.componentScores?.[comp.id];
+                                                                    const hasScore = st.isAssessed && compScore && compScore.isAssessed && compScore.score10 !== null;
+
+                                                                    return (
+                                                                        <td key={comp.id} style={{ textAlign: 'center', fontWeight: hasScore ? 600 : 400 }}>
+                                                                            {hasScore ? Number(compScore.score10).toFixed(1) : <span style={{ color: '#94a3b8' }}>—</span>}
+                                                                        </td>
+                                                                    );
+                                                                })}
+
+                                                                {/* Final Grade 10 */}
+                                                                <td style={{ textAlign: 'center' }}>
+                                                                    {st.isAssessed && st.finalGrade10 !== null ? (
+                                                                        <strong style={{ color: st.finalGrade10 >= 4.0 ? '#0f172a' : '#ef4444', fontSize: 13 }}>
+                                                                            {Number(st.finalGrade10).toFixed(1)}
+                                                                        </strong>
+                                                                    ) : (
+                                                                        <span style={{ color: '#94a3b8' }}>—</span>
+                                                                    )}
+                                                                </td>
+
+                                                                {/* Letter Grade */}
+                                                                <td style={{ textAlign: 'center' }}>
+                                                                    {st.letterGrade && st.letterGrade !== '—' ? (
+                                                                        <span className={`grade-badge grade-badge--${st.letterGrade}`}>
+                                                                            {st.letterGrade}
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span style={{ color: '#94a3b8' }}>—</span>
+                                                                    )}
+                                                                </td>
+
+                                                                {/* Per-CLO Attainment */}
+                                                                {gradeClos.map((c) => {
+                                                                    const cloData = st.clos?.[c.code];
+                                                                    const assessed = cloData && cloData.assessed;
+                                                                    const isPassed = Boolean(cloData?.isPassed);
+
+                                                                    return (
+                                                                        <td
+                                                                            key={c.id}
+                                                                            style={{
+                                                                                textAlign: 'center',
+                                                                                fontWeight: assessed ? 600 : 400,
+                                                                                color: assessed ? (isPassed ? '#166534' : '#b91c1c') : '#94a3b8',
+                                                                            }}
+                                                                        >
+                                                                            {assessed ? (
+                                                                                <span>{Number(cloData.percent || 0).toFixed(0)}%</span>
+                                                                            ) : (
+                                                                                '—'
+                                                                            )}
+                                                                        </td>
+                                                                    );
+                                                                })}
+
+                                                                {/* Status */}
+                                                                <td style={{ textAlign: 'center' }}>
+                                                                    {!st.isAssessed ? (
+                                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#64748b', fontSize: 11 }}>
+                                                                            <Clock size={12} /> Chưa thi
+                                                                        </span>
+                                                                    ) : st.status === 'passed' ? (
+                                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#059669', fontSize: 11, fontWeight: 700 }}>
+                                                                            <CheckCircle2 size={12} /> Đạt chuẩn
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#dc2626', fontSize: 11, fontWeight: 700 }}>
+                                                                            <AlertTriangle size={12} /> Cần cải thiện
+                                                                        </span>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </>
+                            )}
+                        </>
+                    )}
+                </div>
+
+                {/* Modal Footer */}
+                <div className="class-modal-footer">
+                    <button type="button" className="class-btn class-btn--primary" onClick={onClose}>
+                        Đóng cửa sổ
+                    </button>
+                </div>
+            </div>
+
+            {/* Child Modal: Import Excel */}
+            <RosterImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                classData={classData}
+                onSuccess={() => {
+                    loadClassDetail();
+                    if (activeTab === 'gradebook') loadGradebookData();
+                    if (onClassUpdated) onClassUpdated();
+                }}
+            />
+
+            {/* Child Modal: Manual Student Edit / Add */}
+            <ManualStudentModal
+                isOpen={manualStudentModal.isOpen}
+                student={manualStudentModal.student}
+                classId={classId}
+                onClose={() => setManualStudentModal({ isOpen: false, student: null })}
+                onSuccess={() => {
+                    loadClassDetail();
+                    if (activeTab === 'gradebook') loadGradebookData();
+                    if (onClassUpdated) onClassUpdated();
+                }}
+            />
+
+            {/* Child Modal: Reset Student Password */}
+            <ResetStudentPasswordModal
+                isOpen={resetPasswordModal.isOpen}
+                student={resetPasswordModal.student}
+                classId={classId}
+                onClose={() => setResetPasswordModal({ isOpen: false, student: null })}
+                onSuccess={() => {
+                    loadClassDetail();
+                    if (onClassUpdated) onClassUpdated();
+                }}
+            />
+
+            {/* Student Detail Modal Popup */}
+            {selectedStudentDetail && (
+                <div
+                    className="qform-overlay"
+                    style={{ zIndex: 1200 }}
+                    onClick={(e) => e.target === e.currentTarget && setSelectedStudentDetail(null)}
+                >
+                    <div className="class-modal" style={{ width: 560, maxWidth: 'calc(100vw - 32px)' }} role="dialog" aria-modal="true">
+                        <div className="class-modal-head">
+                            <div className="class-modal-head__info">
+                                <div className="class-modal-head__icon">
+                                    <Award size={18} />
+                                </div>
+                                <div>
+                                    <h3 style={{ fontSize: 15 }}>
+                                        {selectedStudentDetail.fullName}
+                                    </h3>
+                                    <p>
+                                        MSSV: <strong>{selectedStudentDetail.studentCode}</strong> • Lớp NC: {selectedStudentDetail.cohortClass}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="class-modal-close-btn"
+                                onClick={() => setSelectedStudentDetail(null)}
+                            >
+                                <X size={17} />
+                            </button>
+                        </div>
+
+                        <div className="class-modal-body" style={{ padding: '16px 20px', gap: 14 }}>
+                            {/* Summary Bar */}
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                                <div style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Điểm tổng kết</span>
+                                    <div style={{ fontSize: 18, fontWeight: 750, color: '#2563eb', marginTop: 2 }}>
+                                        {selectedStudentDetail.finalGrade10 !== null ? Number(selectedStudentDetail.finalGrade10).toFixed(1) : '—'}
+                                    </div>
+                                </div>
+
+                                <div style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Xếp loại chữ</span>
+                                    <div style={{ fontSize: 18, fontWeight: 750, marginTop: 2 }}>
+                                        <span className={`grade-badge grade-badge--${selectedStudentDetail.letterGrade}`}>
+                                            {selectedStudentDetail.letterGrade || '—'}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Đạt chuẩn CLO</span>
+                                    <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4 }}>
+                                        {selectedStudentDetail.status === 'passed' ? (
+                                            <span style={{ color: '#059669' }}>✓ ĐẠT CHUẨN</span>
+                                        ) : selectedStudentDetail.status === 'needs_remediation' ? (
+                                            <span style={{ color: '#dc2626' }}>⚠ CẦN CẢI THIỆN</span>
+                                        ) : (
+                                            <span style={{ color: '#64748b' }}>Chưa thi</span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Per-CLO Table */}
+                            <div>
+                                <h5 style={{ margin: '0 0 8px', fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                                    Chi tiết chuẩn đầu ra cá nhân (CLO)
+                                </h5>
+                                <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+                                    <table className="class-table">
+                                        <thead>
+                                            <tr>
+                                                <th style={{ width: 80, textAlign: 'left' }}>Mã CLO</th>
+                                                <th style={{ textAlign: 'left' }}>Mô tả</th>
+                                                <th style={{ width: 80, textAlign: 'center' }}>% Đạt</th>
+                                                <th style={{ width: 100, textAlign: 'center' }}>Kết luận</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {gradeClos.map((c) => {
+                                                const sClo = selectedStudentDetail.clos?.[c.code];
+                                                const isPassed = Boolean(sClo?.isPassed);
+                                                const assessed = Boolean(sClo?.assessed);
+
+                                                return (
+                                                    <tr key={c.id}>
+                                                        <td><strong style={{ color: '#2563eb' }}>{c.code}</strong></td>
+                                                        <td style={{ fontSize: 11.5, color: '#475569' }}>{c.description}</td>
+                                                        <td style={{ textAlign: 'center', fontWeight: 700, color: assessed ? (isPassed ? '#166534' : '#b91c1c') : '#94a3b8' }}>
+                                                            {assessed ? `${Number(sClo.percent || 0).toFixed(0)}%` : '—'}
+                                                        </td>
+                                                        <td style={{ textAlign: 'center' }}>
+                                                            {assessed ? (
+                                                                <span className={`gradebook-clo-badge ${isPassed ? 'gradebook-clo-badge--met' : 'gradebook-clo-badge--unmet'}`}>
+                                                                    {isPassed ? 'Đạt' : 'Chưa đạt'}
+                                                                </span>
+                                                            ) : (
+                                                                <span style={{ color: '#94a3b8', fontSize: 11 }}>Chưa thi</span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="class-modal-footer">
+                            <button
+                                type="button"
+                                className="class-btn class-btn--cancel"
+                                onClick={() => setSelectedStudentDetail(null)}
+                            >
+                                Đóng
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -1,5 +1,4 @@
 const db = require('../../infrastructure/database/pool');
-const subscriptionPolicy = require('../subscriptions/policy');
 const attemptStateService = require('../attempts/attemptState');
 const {
     buildSecuritySummary,
@@ -166,8 +165,6 @@ exports.exportQuizReport = async (req, res, next) => {
         if (!quizRows.length) {
             return res.status(404).json({ message: 'Khong tim thay bai thi.' });
         }
-
-        await subscriptionPolicy.assertCanExportReport(teacherId);
 
         const [attemptRows] = await db.query(
             `SELECT a.id AS attempt_id, u.name AS student_name, u.email AS student_email,

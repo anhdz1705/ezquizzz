@@ -512,6 +512,676 @@ async function generateCourseAttainmentExcel(data) {
     return workbook;
 }
 
+function getColLetter(colIdx) {
+    let temp = colIdx;
+    let letter = '';
+    while (temp > 0) {
+        const mod = (temp - 1) % 26;
+        letter = String.fromCharCode(65 + mod) + letter;
+        temp = Math.floor((temp - mod) / 26);
+    }
+    return letter;
+}
+
+/**
+ * Xuất Bảng Điểm Khảo Thí & Đánh Giá Chuẩn Đầu Ra (CLO) Lớp Học Phần Chuẩn Đại Học.
+ * Định dạng chuẩn hành chính, border, font, màu sắc phù hợp lưu trữ khảo thí và kiểm định.
+ */
+async function generateClassGradebookExcel(data) {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'EZQuizzz Examination & Accreditation Platform';
+    workbook.created = new Date();
+    workbook.modified = new Date();
+
+    const classData = data.class || {};
+    const summary = data.summary || {};
+    const components = data.components || [];
+    const clos = data.clos || [];
+    const students = data.students || [];
+    const warnings = data.warnings || [];
+
+    const thinBorder = {
+        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    };
+
+    const headerBorder = {
+        top: { style: 'medium', color: { argb: 'FF1E3A8A' } },
+        left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+        bottom: { style: 'medium', color: { argb: 'FF1E3A8A' } },
+        right: { style: 'thin', color: { argb: 'FF94A3B8' } },
+    };
+
+    const infoBg = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+    const labelFont = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF334155' } };
+    const valFont = { name: 'Segoe UI', size: 10, color: { argb: 'FF0F172A' } };
+    const valBoldFont = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // SHEET 1: BẢNG ĐIỂM & ĐÁNH GIÁ CHUẨN ĐẦU RA (CLO)
+    // ══════════════════════════════════════════════════════════════════════════
+    const ws1 = workbook.addWorksheet('Bảng Điểm & Chuẩn Đầu Ra', {
+        views: [{ showGridLines: true }],
+        pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+
+    // Cấu hình các cột động:
+    // 1: STT, 2: MSSV, 3: Họ và tên đệm, 4: Tên, 5: Lớp NC,
+    // [Components...], Điểm tổng kết (10), Điểm chữ, [CLOs...], Đánh giá CLO
+    const cols = [
+        { key: 'stt', width: 6 },
+        { key: 'student_code', width: 14 },
+        { key: 'last_name', width: 22 },
+        { key: 'first_name', width: 12 },
+        { key: 'cohort_class', width: 14 },
+    ];
+
+    components.forEach((comp) => {
+        cols.push({ key: `comp_${comp.id}`, width: 15 });
+    });
+
+    cols.push({ key: 'final_grade_10', width: 15 });
+    cols.push({ key: 'letter_grade', width: 11 });
+
+    clos.forEach((c) => {
+        cols.push({ key: `clo_${c.code}`, width: 13 });
+    });
+
+    cols.push({ key: 'clo_status', width: 18 });
+    ws1.columns = cols;
+
+    const totalCols = cols.length;
+    const lastColLetter = getColLetter(totalCols);
+
+    // Dòng 2: Quốc hiệu / Tiêu ngữ & Đơn vị đào tạo
+    const midColLetter1 = getColLetter(Math.min(5, Math.floor(totalCols / 2)));
+    const midColLetter2 = getColLetter(Math.min(6, Math.floor(totalCols / 2) + 1));
+
+    ws1.mergeCells(`A2:${midColLetter1}2`);
+    const uniCell = ws1.getCell('A2');
+    uniCell.value = 'TRƯỜNG ĐẠI HỌC • PHÒNG ĐÀO TẠO & KHẢO THÍ\nBỘ MÔN / KHOA CHUYÊN MÔN';
+    uniCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF334155' } };
+    uniCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+    ws1.mergeCells(`${midColLetter2}2:${lastColLetter}2`);
+    const countryCell = ws1.getCell(`${midColLetter2}2`);
+    countryCell.value = 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nĐộc lập - Tự do - Hạnh phúc';
+    countryCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E293B' } };
+    countryCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    ws1.getRow(2).height = 30;
+
+    // Dòng 3: Khoảng cách
+    ws1.getRow(3).height = 6;
+
+    // Dòng 4: Tiêu đề Bảng Điểm
+    ws1.mergeCells(`A4:${lastColLetter}4`);
+    const titleCell = ws1.getCell('A4');
+    titleCell.value = 'BẢNG ĐIỂM HỌC PHẦN & ĐÁNH GIÁ CHUẨN ĐẦU RA (CLO)';
+    titleCell.font = { name: 'Segoe UI', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+    ws1.getRow(4).height = 32;
+
+    // Dòng 5: Tiêu đề phụ
+    ws1.mergeCells(`A5:${lastColLetter}5`);
+    const subtitleCell = ws1.getCell('A5');
+    subtitleCell.value = 'Khung Đào tạo Định hướng Chuẩn đầu ra (Outcome-Based Education - OBE) • Lưu trữ Khảo thí & Kiểm định AUN-QA / MOET';
+    subtitleCell.font = { name: 'Segoe UI', size: 9.5, italic: true, color: { argb: 'FFE2E8F0' } };
+    subtitleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    subtitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+    ws1.getRow(5).height = 20;
+
+    ws1.getRow(6).height = 8;
+
+    // Hộp Thông tin Lớp học phần & Học kỳ (Rows 7 - 10)
+    const setMetaBoxRow = (rowNum, label1, val1, label2, val2, highlight2 = false) => {
+        const row = ws1.getRow(rowNum);
+        row.height = 22;
+
+        const splitIdx1 = Math.min(2, Math.floor(totalCols / 4));
+        const splitIdx2 = Math.min(Math.floor(totalCols / 2), splitIdx1 + 3);
+        const splitIdx3 = Math.min(splitIdx2 + 2, totalCols - 2);
+
+        ws1.mergeCells(`A${rowNum}:${getColLetter(splitIdx1)}${rowNum}`);
+        const cA = ws1.getCell(`A${rowNum}`);
+        cA.value = label1;
+        cA.font = labelFont;
+        cA.alignment = { vertical: 'middle' };
+        cA.fill = infoBg;
+        cA.border = thinBorder;
+
+        ws1.mergeCells(`${getColLetter(splitIdx1 + 1)}${rowNum}:${getColLetter(splitIdx2)}${rowNum}`);
+        const cB = ws1.getCell(`${getColLetter(splitIdx1 + 1)}${rowNum}`);
+        cB.value = val1;
+        cB.font = valBoldFont;
+        cB.alignment = { vertical: 'middle' };
+        cB.fill = infoBg;
+        cB.border = thinBorder;
+
+        ws1.mergeCells(`${getColLetter(splitIdx2 + 1)}${rowNum}:${getColLetter(splitIdx3)}${rowNum}`);
+        const cC = ws1.getCell(`${getColLetter(splitIdx2 + 1)}${rowNum}`);
+        cC.value = label2;
+        cC.font = labelFont;
+        cC.alignment = { vertical: 'middle' };
+        cC.fill = infoBg;
+        cC.border = thinBorder;
+
+        ws1.mergeCells(`${getColLetter(splitIdx3 + 1)}${rowNum}:${lastColLetter}${rowNum}`);
+        const cD = ws1.getCell(`${getColLetter(splitIdx3 + 1)}${rowNum}`);
+        cD.value = val2;
+        cD.font = highlight2
+            ? { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF166534' } }
+            : valBoldFont;
+        cD.alignment = { vertical: 'middle' };
+        cD.fill = highlight2
+            ? { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } }
+            : infoBg;
+        cD.border = thinBorder;
+    };
+
+    setMetaBoxRow(7, 'Học phần:', `${classData.courseCode || ''} - ${classData.courseName || ''}`, 'Số tín chỉ:', `${classData.credits || 3} tín chỉ`);
+    setMetaBoxRow(8, 'Lớp học phần:', `${classData.classCode || ''} - ${classData.className || ''}`, 'Học kỳ / Năm học:', `${classData.semesterName || ''} (${classData.academicYear || ''})`);
+    setMetaBoxRow(9, 'Giảng viên phụ trách:', `${classData.teacherName || ''} (${classData.teacherEmail || ''})`, 'Ngày trích xuất:', new Date().toLocaleDateString('vi-VN'));
+    setMetaBoxRow(10, 'Sĩ số lớp:', `${summary.totalEnrolled || 0} SV (Đã làm bài: ${summary.totalAssessed || 0} SV)`, 'Mức đạt CLO chung:', `${summary.metClosCount || 0} / ${summary.totalClos || clos.length} CLO (${summary.overallAttainmentRate || 0}%)`, true);
+
+    ws1.getRow(11).height = 10;
+
+    // Header Bảng điểm (Row 12)
+    const headerRow = ws1.getRow(12);
+    headerRow.height = 32;
+
+    const headers = [
+        'STT',
+        'Mã SV',
+        'Họ và tên đệm',
+        'Tên',
+        'Lớp sinh hoạt',
+    ];
+
+    components.forEach((comp) => {
+        headers.push(`${comp.name}\n(${comp.weight}%)`);
+    });
+
+    headers.push('Tổng kết\n(Hệ 10)');
+    headers.push('Điểm\nchữ');
+
+    clos.forEach((c) => {
+        headers.push(`${c.code}\n(%)`);
+    });
+
+    headers.push('Đánh giá CLO');
+
+    headers.forEach((h, idx) => {
+        const cell = headerRow.getCell(idx + 1);
+        cell.value = h;
+        cell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+        cell.border = headerBorder;
+    });
+
+    // Dòng dữ liệu sinh viên
+    let currentRow = 13;
+    students.forEach((s, idx) => {
+        const row = ws1.getRow(currentRow);
+        row.height = 22;
+        const isZebra = idx % 2 === 1;
+        const rowBg = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: isZebra ? 'FFF8FAFC' : 'FFFFFFFF' },
+        };
+
+        let colIdx = 1;
+        // 1: STT
+        const c1 = row.getCell(colIdx++);
+        c1.value = idx + 1;
+        c1.alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // 2: Mã SV
+        const c2 = row.getCell(colIdx++);
+        c2.value = s.studentCode;
+        c2.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E40AF' } };
+        c2.alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // 3: Họ và tên đệm
+        const c3 = row.getCell(colIdx++);
+        c3.value = s.lastName || '';
+        c3.alignment = { horizontal: 'left', vertical: 'middle' };
+
+        // 4: Tên
+        const c4 = row.getCell(colIdx++);
+        c4.value = s.firstName || s.fullName;
+        c4.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        c4.alignment = { horizontal: 'left', vertical: 'middle' };
+
+        // 5: Lớp sinh hoạt
+        const c5 = row.getCell(colIdx++);
+        c5.value = s.cohortClass || '—';
+        c5.alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // Components
+        components.forEach((comp) => {
+            const compScore = s.componentScores?.[comp.id];
+            const cComp = row.getCell(colIdx++);
+            if (s.isAssessed && compScore && compScore.isAssessed && compScore.score10 !== null) {
+                cComp.value = Number(compScore.score10.toFixed(1));
+            } else {
+                cComp.value = '—';
+            }
+            cComp.alignment = { horizontal: 'center', vertical: 'middle' };
+        });
+
+        // Điểm tổng kết hệ 10
+        const cFinal = row.getCell(colIdx++);
+        if (s.isAssessed && s.finalGrade10 !== null) {
+            cFinal.value = Number(s.finalGrade10.toFixed(1));
+            cFinal.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        } else {
+            cFinal.value = '—';
+        }
+        cFinal.alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // Điểm chữ
+        const cLetter = row.getCell(colIdx++);
+        cLetter.value = s.letterGrade || '—';
+        cLetter.alignment = { horizontal: 'center', vertical: 'middle' };
+        if (s.letterGrade === 'A') {
+            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+            cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        } else if (s.letterGrade === 'F') {
+            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
+            cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        } else if (s.letterGrade === 'D') {
+            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FFB45309' } };
+            cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+        } else {
+            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E40AF' } };
+        }
+
+        // CLOs
+        clos.forEach((c) => {
+            const cloData = s.clos?.[c.code];
+            const cClo = row.getCell(colIdx++);
+            if (cloData && cloData.assessed) {
+                cClo.value = `${Number(cloData.percent || 0).toFixed(1)}%`;
+                cClo.font = {
+                    name: 'Segoe UI',
+                    size: 9.5,
+                    bold: !cloData.isPassed,
+                    color: { argb: cloData.isPassed ? 'FF0F172A' : 'FF991B1B' },
+                };
+            } else {
+                cClo.value = '—';
+            }
+            cClo.alignment = { horizontal: 'center', vertical: 'middle' };
+        });
+
+        // Đánh giá CLO
+        const cStatus = row.getCell(colIdx++);
+        if (!s.isAssessed) {
+            cStatus.value = 'Chưa thi';
+            cStatus.font = { name: 'Segoe UI', size: 9, italic: true, color: { argb: 'FF64748B' } };
+        } else if (s.status === 'passed') {
+            cStatus.value = '✓ ĐẠT CHUẨN';
+            cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+            cStatus.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        } else {
+            cStatus.value = '⚠ CẦN CẢI THIỆN';
+            cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
+            cStatus.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        }
+        cStatus.alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // Apply borders and fonts to unfilled cells
+        for (let col = 1; col <= totalCols; col++) {
+            const cell = row.getCell(col);
+            if (!cell.fill) {
+                cell.fill = rowBg;
+            }
+            if (!cell.font) {
+                cell.font = valFont;
+            }
+            cell.border = thinBorder;
+        }
+
+        currentRow++;
+    });
+
+    // Dòng TỔNG HỢP / ĐIỂM TRUNG BÌNH CẢ LỚP
+    const avgRow = ws1.getRow(currentRow);
+    avgRow.height = 24;
+    ws1.mergeCells(`A${currentRow}:E${currentRow}`);
+    const avgLabelCell = ws1.getCell(`A${currentRow}`);
+    avgLabelCell.value = 'ĐIỂM TRUNG BÌNH & TỶ LỆ ĐẠT CẢ LỚP';
+    avgLabelCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+    avgLabelCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    let summaryColIdx = 6;
+    components.forEach((comp) => {
+        const cell = avgRow.getCell(summaryColIdx++);
+        // Calculate average component score across assessed students
+        const assessedForComp = students.filter((st) => st.isAssessed && st.componentScores?.[comp.id]?.score10 !== null);
+        if (assessedForComp.length > 0) {
+            const avg = assessedForComp.reduce((acc, st) => acc + Number(st.componentScores[comp.id].score10), 0) / assessedForComp.length;
+            cell.value = Number(avg.toFixed(1));
+        } else {
+            cell.value = '—';
+        }
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.font = valBoldFont;
+    });
+
+    // Điểm TB hệ 10
+    const finalAvgCell = avgRow.getCell(summaryColIdx++);
+    finalAvgCell.value = Number((summary.averageScore10 || 0).toFixed(1));
+    finalAvgCell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF1E40AF' } };
+    finalAvgCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    // Điểm chữ chung
+    const letterAvgCell = avgRow.getCell(summaryColIdx++);
+    letterAvgCell.value = `${summary.coursePassRate || 0}% Đạt`;
+    letterAvgCell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: 'FF166534' } };
+    letterAvgCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    // Tỷ lệ đạt từng CLO
+    clos.forEach((c) => {
+        const cell = avgRow.getCell(summaryColIdx++);
+        cell.value = `${Number(c.passRate || 0).toFixed(1)}%`;
+        cell.font = {
+            name: 'Segoe UI',
+            size: 9.5,
+            bold: true,
+            color: { argb: c.isMet ? 'FF166534' : 'FF991B1B' },
+        };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: c.isMet ? 'FFDCFCE7' : 'FFFEE2E2' },
+        };
+    });
+
+    // Kết luận CLO chung
+    const statCell = avgRow.getCell(summaryColIdx++);
+    statCell.value = `${summary.metClosCount || 0}/${summary.totalClos || clos.length} CLO`;
+    statCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E3A8A' } };
+    statCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    for (let c = 1; c <= totalCols; c++) {
+        const cell = avgRow.getCell(c);
+        if (!cell.fill) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        }
+        cell.border = thinBorder;
+    }
+
+    currentRow += 2;
+
+    // PHẦN THỐNG KÊ PHỔ ĐIỂM (Grade Distribution)
+    const distRowTitle = ws1.getRow(currentRow);
+    distRowTitle.height = 24;
+    ws1.mergeCells(`A${currentRow}:G${currentRow}`);
+    const distTitle = ws1.getCell(`A${currentRow}`);
+    distTitle.value = 'THỐNG KÊ PHÂN BỐ PHỔ ĐIỂM HỌC PHẦN (GRADE DISTRIBUTION)';
+    distTitle.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    distTitle.alignment = { vertical: 'middle', indent: 1 };
+    distTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+    currentRow++;
+
+    // Row header phổ điểm
+    const distHeaderRow = ws1.getRow(currentRow);
+    distHeaderRow.height = 22;
+    const distCols = ['Thang điểm', 'Điểm A (8.5 - 10)', 'Điểm B (7.0 - 8.4)', 'Điểm C (5.5 - 6.9)', 'Điểm D (4.0 - 5.4)', 'Điểm F (< 4.0)', 'Tổng số SV'];
+    distCols.forEach((dh, idx) => {
+        const cell = distHeaderRow.getCell(idx + 1);
+        cell.value = dh;
+        cell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E293B' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.border = thinBorder;
+    });
+    currentRow++;
+
+    // Row dữ liệu phổ điểm (Số lượng)
+    const dist = summary.gradeDistribution || { A: 0, B: 0, C: 0, D: 0, F: 0 };
+    const totalAssessed = summary.totalAssessed || 1;
+    const distCountRow = ws1.getRow(currentRow);
+    distCountRow.height = 20;
+
+    const countVals = [
+        'Số sinh viên (SV)',
+        dist.A || 0,
+        dist.B || 0,
+        dist.C || 0,
+        dist.D || 0,
+        dist.F || 0,
+        summary.totalAssessed || 0,
+    ];
+    countVals.forEach((val, idx) => {
+        const cell = distCountRow.getCell(idx + 1);
+        cell.value = val;
+        cell.font = valBoldFont;
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = infoBg;
+        cell.border = thinBorder;
+    });
+    currentRow++;
+
+    // Row tỷ lệ %
+    const distRateRow = ws1.getRow(currentRow);
+    distRateRow.height = 20;
+    const rateVals = [
+        'Tỷ lệ phần trăm (%)',
+        `${Math.round(((dist.A || 0) / totalAssessed) * 100)}%`,
+        `${Math.round(((dist.B || 0) / totalAssessed) * 100)}%`,
+        `${Math.round(((dist.C || 0) / totalAssessed) * 100)}%`,
+        `${Math.round(((dist.D || 0) / totalAssessed) * 100)}%`,
+        `${Math.round(((dist.F || 0) / totalAssessed) * 100)}%`,
+        '100%',
+    ];
+    rateVals.forEach((val, idx) => {
+        const cell = distRateRow.getCell(idx + 1);
+        cell.value = val;
+        cell.font = valFont;
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = infoBg;
+        cell.border = thinBorder;
+    });
+    currentRow += 2;
+
+    // PHẦN CHỮ KÝ XÁC NHẬN (Sign-off Section)
+    const sigTitleRow = ws1.getRow(currentRow);
+    sigTitleRow.height = 22;
+
+    const colW1 = Math.min(3, Math.floor(totalCols / 3));
+    const colW2 = Math.min(6, colW1 + 3);
+
+    ws1.mergeCells(`A${currentRow}:${getColLetter(colW1)}${currentRow}`);
+    const sig1 = ws1.getCell(`A${currentRow}`);
+    sig1.value = 'NGƯỜI LẬP BẢNG\n(Ký và ghi rõ họ tên)';
+    sig1.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E293B' } };
+    sig1.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+    ws1.mergeCells(`${getColLetter(colW1 + 1)}${currentRow}:${getColLetter(colW2)}${currentRow}`);
+    const sig2 = ws1.getCell(`${getColLetter(colW1 + 1)}${currentRow}`);
+    sig2.value = 'GIẢNG VIÊN PHỤ TRÁCH\n(Ký và ghi rõ họ tên)';
+    sig2.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E293B' } };
+    sig2.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+    ws1.mergeCells(`${getColLetter(colW2 + 1)}${currentRow}:${lastColLetter}${currentRow}`);
+    const sig3 = ws1.getCell(`${getColLetter(colW2 + 1)}${currentRow}`);
+    sig3.value = 'TRƯỞNG KHOA / TRƯỞNG BỘ MÔN\n(Ký và ghi rõ họ tên)';
+    sig3.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E293B' } };
+    sig3.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+    currentRow += 4; // Khoảng trống ký tên
+
+    const nameRow = ws1.getRow(currentRow);
+    nameRow.height = 22;
+    ws1.mergeCells(`${getColLetter(colW1 + 1)}${currentRow}:${getColLetter(colW2)}${currentRow}`);
+    const teacherNameCell = ws1.getCell(`${getColLetter(colW1 + 1)}${currentRow}`);
+    teacherNameCell.value = classData.teacherName || '';
+    teacherNameCell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF1E293B' } };
+    teacherNameCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // SHEET 2: THỐNG KÊ ĐẠT CHUẨN ĐẦU RA (CLO ATTAINMENT)
+    // ══════════════════════════════════════════════════════════════════════════
+    const ws2 = workbook.addWorksheet('Thống Kê Đạt CLO (OBE)', {
+        views: [{ showGridLines: true }],
+        pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+
+    ws2.columns = [
+        { key: 'colA', width: 8 },   // STT
+        { key: 'colB', width: 14 },  // Mã CLO
+        { key: 'colC', width: 44 },  // Mô tả
+        { key: 'colD', width: 24 },  // Miền năng lực
+        { key: 'colE', width: 24 },  // Bậc Bloom
+        { key: 'colF', width: 16 },  // Chỉ tiêu lớp (tau)
+        { key: 'colG', width: 18 },  // Tỷ lệ đạt lớp (R)
+        { key: 'colH', width: 16 },  // Điểm TB (A)
+        { key: 'colI', width: 22 },  // Kết luận
+    ];
+
+    ws2.mergeCells('A2:I2');
+    const s2Title = ws2.getCell('A2');
+    s2Title.value = `THỐNG KÊ MỨC ĐỘ ĐẠT CHUẨN ĐẦU RA LỚP ${classData.classCode || ''} (CLO ATTAINMENT)`;
+    s2Title.font = { name: 'Segoe UI', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    s2Title.alignment = { horizontal: 'center', vertical: 'middle' };
+    s2Title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+    ws2.getRow(2).height = 32;
+
+    ws2.mergeCells('A3:I3');
+    const s2Subtitle = ws2.getCell('A3');
+    s2Subtitle.value = `Học phần: ${classData.courseCode || ''} - ${classData.courseName || ''} • Học kỳ: ${classData.semesterName || ''}`;
+    s2Subtitle.font = { name: 'Segoe UI', size: 10, italic: true, color: { argb: 'FFE2E8F0' } };
+    s2Subtitle.alignment = { horizontal: 'center', vertical: 'middle' };
+    s2Subtitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+    ws2.getRow(3).height = 20;
+
+    ws2.getRow(4).height = 10;
+
+    // Table Header Sheet 2
+    const s2HRow = ws2.getRow(5);
+    s2HRow.height = 28;
+    const s2Headers = [
+        'STT',
+        'Mã CLO',
+        'Nội dung Chuẩn đầu ra',
+        'Miền năng lực',
+        'Bậc nhận thức (Bloom)',
+        'Chỉ tiêu (τ)',
+        'Tỷ lệ đạt lớp (R_c)',
+        'Điểm TB CLO (A_c)',
+        'Kết luận kiểm định',
+    ];
+    s2Headers.forEach((h, idx) => {
+        const cell = s2HRow.getCell(idx + 1);
+        cell.value = h;
+        cell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+        cell.border = headerBorder;
+    });
+
+    let s2Row = 6;
+    clos.forEach((c, idx) => {
+        const row = ws2.getRow(s2Row);
+        row.height = 24;
+        const isZebra = idx % 2 === 1;
+        const bg = { type: 'pattern', pattern: 'solid', fgColor: { argb: isZebra ? 'FFF8FAFC' : 'FFFFFFFF' } };
+
+        row.getCell(1).value = idx + 1;
+        row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        row.getCell(2).value = c.code;
+        row.getCell(2).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF1E40AF' } };
+        row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        row.getCell(3).value = c.description;
+        row.getCell(3).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+
+        row.getCell(4).value = DOMAIN_LABELS[c.domain] || c.domain || 'Nhận thức';
+        row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        row.getCell(5).value = BLOOM_LABELS[c.bloomLevel] || c.bloomLevel || 'Bậc 2';
+        row.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        row.getCell(6).value = `${Number(c.target || classData.classTarget || 70).toFixed(1)}%`;
+        row.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        row.getCell(7).value = `${Number(c.passRate || 0).toFixed(1)}%`;
+        row.getCell(7).font = { name: 'Segoe UI', size: 10, bold: true };
+        row.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        row.getCell(8).value = `${Number(c.averageAttainment || 0).toFixed(1)}%`;
+        row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        const cStatus = row.getCell(9);
+        cStatus.value = c.isMet ? '✓ ĐẠT CHỈ TIÊU' : '✗ CHƯA ĐẠT';
+        cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: c.isMet ? 'FF166534' : 'FF991B1B' } };
+        cStatus.alignment = { horizontal: 'center', vertical: 'middle' };
+        cStatus.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.isMet ? 'FFDCFCE7' : 'FFFEE2E2' } };
+
+        for (let col = 1; col <= 9; col++) {
+            const cell = row.getCell(col);
+            if (col !== 9) {
+                cell.fill = bg;
+                if (col !== 2 && col !== 7) cell.font = valFont;
+            }
+            cell.border = thinBorder;
+        }
+
+        s2Row++;
+    });
+
+    s2Row += 2;
+
+    // CQI Section on Sheet 2
+    ws2.mergeCells(`A${s2Row}:I${s2Row}`);
+    const cqiTitle = ws2.getCell(`A${s2Row}`);
+    cqiTitle.value = 'KẾ HOẠCH CẢI TIẾN CHẤT LƯỢNG GIẢNG DẠY (CQI)';
+    cqiTitle.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cqiTitle.alignment = { vertical: 'middle', indent: 1 };
+    cqiTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+    ws2.getRow(s2Row).height = 24;
+    s2Row++;
+
+    const cqiLines = [];
+    if (summary.metClosCount === (summary.totalClos || clos.length) && clos.length > 0) {
+        cqiLines.push(`• Lớp học phần ${classData.classCode} đạt 100% các Chuẩn đầu ra theo chỉ tiêu yêu cầu.`);
+    } else {
+        const failedClos = clos.filter((c) => !c.isMet).map((c) => c.code).join(', ');
+        cqiLines.push(`• Các Chuẩn đầu ra cần cải tiến cho lớp: ${failedClos || 'Không có'}.`);
+        cqiLines.push('• Khuyến nghị: Bổ sung bài tập bổ trợ, tổ chức chữa bài thi và phụ đạo sinh viên yếu trước kỳ thi tiếp theo.');
+    }
+
+    if (warnings && warnings.length > 0) {
+        warnings.forEach((w) => cqiLines.push(`• Ghi chú: ${w}`));
+    }
+
+    cqiLines.forEach((line) => {
+        const r = ws2.getRow(s2Row);
+        r.height = 20;
+        ws2.mergeCells(`A${s2Row}:I${s2Row}`);
+        const c = ws2.getCell(`A${s2Row}`);
+        c.value = line;
+        c.font = { name: 'Segoe UI', size: 9.5, italic: true, color: { argb: 'FF334155' } };
+        c.alignment = { vertical: 'middle', indent: 1 };
+        c.fill = infoBg;
+        c.border = thinBorder;
+        s2Row++;
+    });
+
+    return workbook;
+}
+
 module.exports = {
     generateCourseAttainmentExcel,
+    generateClassGradebookExcel,
 };
+

@@ -189,6 +189,10 @@ CREATE TABLE users (
     provider                      VARCHAR(20) NOT NULL DEFAULT 'local' CHECK (provider IN ('local','google')),
     google_id                     VARCHAR(100) DEFAULT NULL UNIQUE,
     token_version                 INT NOT NULL DEFAULT 0,
+    student_code                  VARCHAR(30) DEFAULT NULL UNIQUE,
+    cohort_class                  VARCHAR(50) DEFAULT NULL,
+    must_change_password          BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by                    INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
     reset_token                   VARCHAR(255) DEFAULT NULL,
     reset_token_hash              VARCHAR(64) DEFAULT NULL UNIQUE,
     reset_token_expiry            TIMESTAMPTZ DEFAULT NULL,
@@ -200,6 +204,9 @@ CREATE TABLE users (
     updated_at                    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_users_email ON users (email);
+CREATE INDEX idx_users_student_code ON users (student_code);
+CREATE INDEX idx_users_cohort_class ON users (cohort_class);
+CREATE INDEX idx_users_created_by ON users (created_by);
 CREATE INDEX idx_users_role ON users (role);
 CREATE INDEX idx_users_status ON users (status);
 
@@ -291,7 +298,7 @@ CREATE TABLE questions (
     difficulty    VARCHAR(20) NOT NULL DEFAULT 'medium' CHECK (difficulty IN ('easy','medium','hard')),
     question_type VARCHAR(30) NOT NULL DEFAULT 'single_choice' CHECK (question_type IN ('single_choice','multiple_choice','true_false','fill_blank')),
     explanation   TEXT DEFAULT NULL,
-    status        VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive','reported')),
+    status        VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('draft','active','inactive','reported')),
     created_by    INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
     created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
@@ -329,17 +336,9 @@ CREATE TABLE quizzes (
     join_max_uses                INT NOT NULL DEFAULT 0,
     access_type                  VARCHAR(20) NOT NULL DEFAULT 'private',
     quiz_type                    VARCHAR(20) NOT NULL DEFAULT 'exam',
-    community_status             VARCHAR(20) NOT NULL DEFAULT 'none' CHECK (community_status IN ('none','pending','approved','rejected','withdrawn')),
-    community_submission_note    TEXT DEFAULT NULL,
-    community_admin_note         TEXT DEFAULT NULL,
-    community_submitted_at       TIMESTAMPTZ DEFAULT NULL,
-    community_reviewed_at        TIMESTAMPTZ DEFAULT NULL,
-    community_reviewed_by        INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
-    community_reward_credits     INT NOT NULL DEFAULT 0,
-    community_reward_granted_at  TIMESTAMPTZ DEFAULT NULL,
-    community_version            INT NOT NULL DEFAULT 1,
+    scope                        VARCHAR(20) NOT NULL DEFAULT 'class' CHECK (scope IN ('common', 'class')),
+    parent_quiz_id               INT DEFAULT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
     content_version              INT NOT NULL DEFAULT 1,
-    community_submission_version INT DEFAULT NULL,
     created_by                   INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
     created_at                   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at                   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
@@ -347,7 +346,8 @@ CREATE TABLE quizzes (
 CREATE INDEX idx_quiz_category ON quizzes (category_id);
 CREATE INDEX idx_quiz_status ON quizzes (status);
 CREATE INDEX idx_quiz_access ON quizzes (quiz_type, access_type, status);
-CREATE INDEX idx_quiz_community_status ON quizzes (community_status, community_submitted_at);
+CREATE INDEX idx_quiz_scope ON quizzes (scope);
+CREATE INDEX idx_quiz_parent_quiz ON quizzes (parent_quiz_id);
 CREATE INDEX idx_quiz_created_by ON quizzes (created_by);
 
 -- 10. QUIZ_QUESTIONS
@@ -516,23 +516,6 @@ CREATE INDEX idx_attempt_option_snapshot_order ON attempt_option_snapshots (atte
 CREATE INDEX idx_attempt_option_snapshot_display_order ON attempt_option_snapshots (attempt_question_snapshot_id, display_order);
 CREATE INDEX idx_attempt_option_snapshot_option ON attempt_option_snapshots (option_id);
 
--- 18. COMMUNITY_QUIZ_REVIEWS
-CREATE TABLE community_quiz_reviews (
-    id                  SERIAL PRIMARY KEY,
-    quiz_id             INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
-    student_id          INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    quiz_version        INT NOT NULL,
-    verified_attempt_id INT DEFAULT NULL REFERENCES quiz_attempts(id) ON DELETE SET NULL,
-    rating              SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
-    comment             VARCHAR(1000) DEFAULT NULL,
-    status              VARCHAR(20) NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','hidden')),
-    created_at          TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at          TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_community_review_student_version UNIQUE (quiz_id, student_id, quiz_version)
-);
-CREATE INDEX idx_community_reviews_quiz_version ON community_quiz_reviews (quiz_id, quiz_version, status, updated_at);
-CREATE INDEX idx_community_reviews_student ON community_quiz_reviews (student_id, updated_at);
-
 -- 19. QUIZ_VERSIONS (JSONB SNAPSHOTS)
 CREATE TABLE quiz_versions (
     id                       SERIAL PRIMARY KEY,
@@ -695,133 +678,6 @@ CREATE TABLE ai_feedbacks (
 CREATE INDEX idx_ai_user ON ai_feedbacks (user_id);
 CREATE INDEX idx_ai_attempt ON ai_feedbacks (attempt_id);
 
--- 29. SUBSCRIPTION_PLANS
-CREATE TABLE subscription_plans (
-    id                          SERIAL PRIMARY KEY,
-    code                        VARCHAR(50) NOT NULL UNIQUE,
-    name                        VARCHAR(100) NOT NULL,
-    description                 TEXT NULL,
-    price_monthly               DECIMAL(12,2) NOT NULL DEFAULT 0,
-    ai_credits_per_month        INT NOT NULL,
-    max_ai_questions_per_request INT NOT NULL,
-    max_quizzes                 INT NULL,
-    max_questions               INT NULL,
-    max_public_practice_quizzes INT NULL,
-    can_export_reports          BOOLEAN NOT NULL DEFAULT FALSE,
-    can_use_advanced_anticheat  BOOLEAN NOT NULL DEFAULT FALSE,
-    can_manage_organization     BOOLEAN NOT NULL DEFAULT FALSE,
-    is_active                   BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at                  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at                  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_subscription_plans_active ON subscription_plans (is_active);
-CREATE INDEX idx_subscription_plans_code ON subscription_plans (code);
-
--- 30. USER_SUBSCRIPTIONS
-CREATE TABLE user_subscriptions (
-    id         SERIAL PRIMARY KEY,
-    user_id    INT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    plan_id    INT NOT NULL REFERENCES subscription_plans(id),
-    status     VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','expired','cancelled')),
-    started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    expires_at TIMESTAMPTZ NULL,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_user_subscriptions_plan ON user_subscriptions (plan_id);
-CREATE INDEX idx_user_subscriptions_status ON user_subscriptions (status);
-
--- 31. AI_CREDIT_BALANCES
-CREATE TABLE ai_credit_balances (
-    id                       SERIAL PRIMARY KEY,
-    user_id                  INT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    monthly_quota            INT NOT NULL,
-    monthly_remaining_credits INT NOT NULL DEFAULT 0,
-    bonus_credits            INT NOT NULL DEFAULT 0,
-    remaining_credits        INT NOT NULL,
-    used_credits             INT NOT NULL DEFAULT 0,
-    period_start             TIMESTAMPTZ NOT NULL,
-    period_end               TIMESTAMPTZ NOT NULL,
-    last_reset_at            TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_at               TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at               TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_ai_credit_remaining_nonnegative CHECK (remaining_credits >= 0),
-    CONSTRAINT chk_ai_credit_bonus_nonnegative CHECK (bonus_credits >= 0),
-    CONSTRAINT chk_ai_credit_monthly_remaining_nonnegative CHECK (monthly_remaining_credits >= 0)
-);
-CREATE INDEX idx_ai_credit_period ON ai_credit_balances (period_start, period_end);
-
--- 32. AI_CREDIT_TRANSACTIONS
-CREATE TABLE ai_credit_transactions (
-    id             SERIAL PRIMARY KEY,
-    user_id        INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    type           VARCHAR(20) NOT NULL CHECK (type IN ('grant','consume','refund','adjustment')),
-    amount         INT NOT NULL,
-    balance_after  INT NOT NULL,
-    reason         VARCHAR(255) NULL,
-    reference_type VARCHAR(100) NULL,
-    reference_id   INT NULL,
-    metadata       JSONB NULL,
-    created_at     TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_ai_credit_tx_user ON ai_credit_transactions (user_id);
-CREATE INDEX idx_ai_credit_tx_type ON ai_credit_transactions (type);
-CREATE INDEX idx_ai_credit_tx_reference ON ai_credit_transactions (reference_type, reference_id);
-CREATE INDEX idx_ai_credit_tx_created ON ai_credit_transactions (created_at);
-
--- 33. AI_CREDIT_RESERVATIONS
-CREATE TABLE ai_credit_reservations (
-    id                BIGSERIAL PRIMARY KEY,
-    reservation_token CHAR(36) NOT NULL UNIQUE,
-    user_id           INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    amount            INT NOT NULL,
-    monthly_reserved  INT NOT NULL DEFAULT 0,
-    bonus_reserved    INT NOT NULL DEFAULT 0,
-    status            VARCHAR(20) NOT NULL DEFAULT 'reserved' CHECK (status IN ('reserved','settled','refunded')),
-    reference_type    VARCHAR(100) DEFAULT NULL,
-    reference_id      INT DEFAULT NULL,
-    metadata          JSONB DEFAULT NULL,
-    expires_at        TIMESTAMPTZ NOT NULL,
-    settled_at        TIMESTAMPTZ DEFAULT NULL,
-    created_at        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_ai_credit_reservation_amount CHECK (
-        amount > 0
-        AND monthly_reserved >= 0
-        AND bonus_reserved >= 0
-        AND monthly_reserved + bonus_reserved = amount
-    )
-);
-CREATE INDEX idx_ai_credit_reservation_user_status ON ai_credit_reservations (user_id, status, expires_at);
-
--- 34. PAYMENT_TRANSACTIONS (ZaloPay)
-CREATE TABLE payment_transactions (
-    id                      SERIAL PRIMARY KEY,
-    user_id                 INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    plan_id                 INT NOT NULL REFERENCES subscription_plans(id),
-    provider                VARCHAR(50) NOT NULL DEFAULT 'zalopay',
-    amount                  DECIMAL(12,2) NOT NULL,
-    currency                VARCHAR(10) NOT NULL DEFAULT 'VND',
-    status                  VARCHAR(30) NOT NULL DEFAULT 'pending',
-    order_id                VARCHAR(100) NOT NULL UNIQUE,
-    request_id              VARCHAR(100) NULL,
-    provider_transaction_id VARCHAR(100) NULL,
-    payment_url             TEXT NULL,
-    redirect_url            TEXT NULL,
-    callback_url            TEXT NULL,
-    raw_request             TEXT NULL,
-    raw_response            TEXT NULL,
-    raw_callback            TEXT NULL,
-    paid_at                 TIMESTAMPTZ NULL,
-    created_at              TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at              TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_payment_transactions_user ON payment_transactions (user_id);
-CREATE INDEX idx_payment_transactions_plan ON payment_transactions (plan_id);
-CREATE INDEX idx_payment_transactions_status ON payment_transactions (status);
-CREATE INDEX idx_payment_transactions_order ON payment_transactions (order_id);
-CREATE INDEX idx_payment_transactions_provider_tx ON payment_transactions (provider_transaction_id);
-CREATE INDEX idx_payment_status_created ON payment_transactions (status, created_at);
 
 -- 35. ADMIN_TWO_FACTOR
 CREATE TABLE admin_two_factor (
@@ -886,26 +742,6 @@ INSERT INTO quiz_categories (slug, name, color, icon, sort_order) VALUES
 ('science', 'Khoa học',   '#7c3aed', '🔬', 4),
 ('history', 'Lịch sử',    '#dc2626', '📜', 5);
 
--- 4. Subscription Plans
-INSERT INTO subscription_plans
-    (code, name, description, price_monthly, ai_credits_per_month, max_ai_questions_per_request,
-     max_quizzes, max_questions, max_public_practice_quizzes,
-     can_export_reports, can_use_advanced_anticheat, can_manage_organization, is_active)
-VALUES
-    ('free', 'Free', 'Dành cho giảng viên trải nghiệm', 0, 10, 5, 10, 100, 3, FALSE, FALSE, FALSE, TRUE),
-    ('teacher_pro', 'Teacher Pro', 'Dành cho giảng viên cá nhân', 120000, 300, 20, 100, 1000, 20, TRUE, FALSE, FALSE, TRUE),
-    ('organization', 'Organization', 'Dành cho bộ môn & nhà trường', 400000, 2000, 40, NULL, NULL, NULL, TRUE, TRUE, TRUE, TRUE);
-
--- 5. User Subscriptions & Credits
-INSERT INTO user_subscriptions (user_id, plan_id, status, started_at, expires_at)
-SELECT u.id, p.id, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 month'
-FROM users u, subscription_plans p
-WHERE u.email = 'minh@university.edu.vn' AND p.code = 'free';
-
-INSERT INTO ai_credit_balances (user_id, monthly_quota, monthly_remaining_credits, bonus_credits, remaining_credits, used_credits, period_start, period_end)
-SELECT u.id, 10, 10, 0, 10, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 month'
-FROM users u
-WHERE u.email = 'minh@university.edu.vn';
 
 -- 6. Quizzes
 INSERT INTO quizzes (title, description, category_id, difficulty, question_count, duration, passing_score, status, accent, created_by)
@@ -1111,7 +947,10 @@ INSERT INTO schema_migrations (name, checksum, status, execution_ms) VALUES
 ('migrate_data_lifecycle_integrity.sql', 'migration', 'applied', 10),
 ('migrate_ops_maintenance_indexes.sql', 'migration', 'applied', 10),
 ('migrate_feat_platform_capabilities.sql', 'migration', 'applied', 10),
-('migrate_clo_outcomes.sql', 'migration', 'applied', 10)
+('migrate_clo_outcomes.sql', 'migration', 'applied', 10),
+('migrate_academic_classes.sql', 'migration', 'applied', 10),
+('migrate_quiz_academic_targeting.sql', 'migration', 'applied', 10),
+('migrate_remove_saas_and_academic_schema_v2.sql', 'migration', 'applied', 10)
 ON CONFLICT (name) DO NOTHING;
 
 -- ============================================================================
@@ -1124,7 +963,6 @@ CREATE TABLE IF NOT EXISTS courses (
     name                 VARCHAR(255) NOT NULL,
     name_en              VARCHAR(255) DEFAULT NULL,
     credits              SMALLINT     NOT NULL DEFAULT 3 CHECK (credits BETWEEN 1 AND 20),
-    academic_term        VARCHAR(50)  DEFAULT NULL,
     description          TEXT         DEFAULT NULL,
     student_threshold    DECIMAL(5,2) NOT NULL DEFAULT 50.00 CHECK (student_threshold BETWEEN 0 AND 100),
     class_target         DECIMAL(5,2) NOT NULL DEFAULT 70.00 CHECK (class_target BETWEEN 0 AND 100),
@@ -1136,7 +974,7 @@ CREATE TABLE IF NOT EXISTS courses (
     created_by           INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at           TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at           TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_course_owner_code_term UNIQUE (created_by, code, academic_term)
+    CONSTRAINT uq_courses_code UNIQUE (code)
 );
 CREATE INDEX IF NOT EXISTS idx_courses_owner ON courses (created_by);
 CREATE INDEX IF NOT EXISTS idx_courses_code ON courses (code);
@@ -1192,7 +1030,7 @@ CREATE TABLE IF NOT EXISTS question_clos (
 );
 CREATE INDEX IF NOT EXISTS idx_question_clos_clo ON question_clos (clo_id);
 
-ALTER TABLE questions ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE SET NULL;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE CASCADE;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS bloom_level VARCHAR(20) DEFAULT NULL CHECK (bloom_level IS NULL OR bloom_level IN ('remember','understand','apply','analyze','evaluate','create'));
 
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE SET NULL;
@@ -1210,4 +1048,113 @@ ALTER TABLE attempt_question_snapshots ADD COLUMN IF NOT EXISTS clo_snapshot JSO
 CREATE INDEX IF NOT EXISTS idx_questions_course ON questions (course_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_course ON quizzes (course_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_assessment_component ON quizzes (assessment_component_id);
+
+-- 36. ACADEMIC_SEMESTERS
+CREATE TABLE IF NOT EXISTS academic_semesters (
+    id            SERIAL PRIMARY KEY,
+    code          VARCHAR(50) NOT NULL UNIQUE,
+    name          VARCHAR(100) NOT NULL,
+    academic_year VARCHAR(20) NOT NULL,
+    start_date    DATE DEFAULT NULL,
+    end_date      DATE DEFAULT NULL,
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_academic_semesters_active ON academic_semesters (is_active);
+CREATE INDEX IF NOT EXISTS idx_academic_semesters_code ON academic_semesters (code);
+
+-- 37. COURSE_TEACHER_ASSIGNMENTS
+CREATE TABLE IF NOT EXISTS course_teacher_assignments (
+    id          SERIAL PRIMARY KEY,
+    course_id   INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    teacher_id  INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    semester_id INT NOT NULL REFERENCES academic_semesters(id) ON DELETE CASCADE,
+    role        VARCHAR(30) NOT NULL DEFAULT 'instructor'
+                CHECK (role IN ('course_lead', 'instructor', 'primary_instructor', 'teaching_assistant')),
+    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_course_teacher_semester UNIQUE (course_id, teacher_id, semester_id)
+);
+CREATE INDEX IF NOT EXISTS idx_course_assignments_teacher ON course_teacher_assignments (teacher_id);
+CREATE INDEX IF NOT EXISTS idx_course_assignments_course ON course_teacher_assignments (course_id);
+CREATE INDEX IF NOT EXISTS idx_course_assignments_semester ON course_teacher_assignments (semester_id);
+
+-- 38. COURSE_CLASSES
+CREATE TABLE IF NOT EXISTS course_classes (
+    id            SERIAL PRIMARY KEY,
+    course_id     INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    semester_id   INT NOT NULL REFERENCES academic_semesters(id) ON DELETE RESTRICT,
+    teacher_id    INT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    class_code    VARCHAR(50) NOT NULL,
+    class_name    VARCHAR(150) NOT NULL,
+    room          VARCHAR(50) DEFAULT NULL,
+    schedule_desc VARCHAR(255) DEFAULT NULL,
+    status        VARCHAR(20) NOT NULL DEFAULT 'active'
+                  CHECK (status IN ('active', 'completed', 'archived')),
+    created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_course_classes_course_semester_code UNIQUE (course_id, semester_id, class_code)
+);
+CREATE INDEX IF NOT EXISTS idx_course_classes_teacher ON course_classes (teacher_id);
+CREATE INDEX IF NOT EXISTS idx_course_classes_course ON course_classes (course_id);
+CREATE INDEX IF NOT EXISTS idx_course_classes_semester ON course_classes (semester_id);
+CREATE INDEX IF NOT EXISTS idx_course_classes_status ON course_classes (status);
+
+-- 39. CLASS_ENROLLMENTS
+CREATE TABLE IF NOT EXISTS class_enrollments (
+    id           SERIAL PRIMARY KEY,
+    class_id     INT NOT NULL REFERENCES course_classes(id) ON DELETE CASCADE,
+    student_id   INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+    student_code VARCHAR(30) NOT NULL,
+    full_name    VARCHAR(100) NOT NULL,
+    dob          DATE DEFAULT NULL,
+    gender       VARCHAR(10) DEFAULT NULL,
+    cohort_class VARCHAR(50) DEFAULT NULL,
+    email        VARCHAR(150) NOT NULL,
+    status       VARCHAR(20) NOT NULL DEFAULT 'enrolled'
+                 CHECK (status IN ('enrolled', 'withdrawn', 'exempt')),
+    initial_password VARCHAR(100) DEFAULT NULL,
+    created_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_class_student_code UNIQUE (class_id, student_code)
+);
+CREATE INDEX IF NOT EXISTS idx_class_enrollments_class ON class_enrollments (class_id);
+CREATE INDEX IF NOT EXISTS idx_class_enrollments_student ON class_enrollments (student_id);
+CREATE INDEX IF NOT EXISTS idx_class_enrollments_code ON class_enrollments (student_code);
+CREATE INDEX IF NOT EXISTS idx_class_enrollments_email ON class_enrollments (email);
+CREATE INDEX IF NOT EXISTS idx_class_enrollments_status ON class_enrollments (status);
+
+-- 40. ACADEMIC EXAM TARGETING & ACCESS CONTROL (PHASE 2)
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS class_id INT DEFAULT NULL REFERENCES course_classes(id) ON DELETE SET NULL;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS semester_id INT DEFAULT NULL REFERENCES academic_semesters(id) ON DELETE SET NULL;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_type VARCHAR(20) NOT NULL DEFAULT 'quiz'
+    CHECK (exam_type IN ('quiz', 'midterm', 'final', 'practice'));
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS open_time TIMESTAMPTZ DEFAULT NULL;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS close_time TIMESTAMPTZ DEFAULT NULL;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_strict_roster BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE INDEX IF NOT EXISTS idx_quizzes_class ON quizzes (class_id);
+CREATE INDEX IF NOT EXISTS idx_quizzes_semester ON quizzes (semester_id);
+CREATE INDEX IF NOT EXISTS idx_quizzes_exam_type ON quizzes (exam_type);
+CREATE INDEX IF NOT EXISTS idx_quizzes_open_time ON quizzes (open_time);
+CREATE INDEX IF NOT EXISTS idx_quizzes_close_time ON quizzes (close_time);
+
+ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS class_id INT DEFAULT NULL;
+ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS semester_id INT DEFAULT NULL;
+ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS exam_type VARCHAR(20) DEFAULT NULL;
+
+-- 41. QUESTION_ACCESS_LOGS
+CREATE TABLE IF NOT EXISTS question_access_logs (
+    id          SERIAL PRIMARY KEY,
+    teacher_id  INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id   INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    action      VARCHAR(50) NOT NULL,
+    ip_address  VARCHAR(45) DEFAULT NULL,
+    user_agent  VARCHAR(500) DEFAULT NULL,
+    accessed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_qal_teacher ON question_access_logs (teacher_id);
+CREATE INDEX IF NOT EXISTS idx_qal_course ON question_access_logs (course_id);
+CREATE INDEX IF NOT EXISTS idx_qal_accessed_at ON question_access_logs (accessed_at);
+
 

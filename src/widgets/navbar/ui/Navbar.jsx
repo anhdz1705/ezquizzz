@@ -187,18 +187,16 @@ export default function Navbar() {
                                 />
                             </>
                         ) : (
-                            <>
-                                <Link to="/login" className="nav-guest-link nav-login-link" style={{ padding: '8px 18px', fontSize: 14, fontWeight: 600, color: '#4a4a68', textDecoration: 'none' }}>Đăng nhập</Link>
-                                <Link to="/register" className="nav-register-link" style={{
-                                    padding: '10px 22px',
-                                    fontSize: 13,
-                                    fontWeight: 700,
-                                    color: '#fff',
-                                    textDecoration: 'none',
-                                    borderRadius: 50,
-                                    background: 'linear-gradient(90deg,#3E65FE,#D23CFF)',
-                                }}>Đăng ký miễn phí</Link>
-                            </>
+                            <Link to="/login" className="nav-guest-link nav-login-link" style={{
+                                padding: '10px 22px',
+                                fontSize: 14,
+                                fontWeight: 700,
+                                color: '#fff',
+                                textDecoration: 'none',
+                                borderRadius: 50,
+                                background: 'linear-gradient(90deg, #3E65FE, #6366F1)',
+                                boxShadow: '0 2px 8px rgba(62, 101, 254, 0.25)',
+                            }}>Đăng nhập hệ thống</Link>
                         )}
                     </div>
 

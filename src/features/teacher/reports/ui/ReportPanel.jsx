@@ -680,7 +680,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                 <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#8492a6', fontSize: 11 }} />
                                 <YAxis type="category" dataKey="fullName" width={190} axisLine={false} tickLine={false} tick={<QuizAxisTick />} interval={0} />
                                 <Tooltip
-                                    cursor={{ fill: 'rgba(37, 99, 235, 0.05)' }}
+                                    cursor={false}
                                     labelFormatter={(label, payload) => payload?.[0]?.payload?.fullName || label}
                                     formatter={(value) => [`${value} lượt`, 'Lượt nộp']}
                                     contentStyle={{ border: '1px solid #dbe3ee', borderRadius: 8, boxShadow: '0 12px 28px rgba(15, 23, 42, 0.1)', fontSize: 12 }}

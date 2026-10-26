@@ -77,12 +77,6 @@ export function AuthProvider({ children }) {
         return userData;
     };
 
-    const loginWithGoogle = async (credential) => {
-        const userData = await authService.loginWithGoogle(credential);
-        setUser(userData);
-        return userData;
-    };
-
     const register = async (name, email, password, role = 'student') => {
         if (role === 'teacher') {
             return authService.registerTeacher(name, email, password);
@@ -111,8 +105,14 @@ export function AuthProvider({ children }) {
         });
     };
 
+    const changePassword = async (currentPassword, newPassword) => {
+        const result = await authService.changePassword(currentPassword, newPassword);
+        updateUser({ must_change_password: false });
+        return result;
+    };
+
     return (
-        <AuthContext.Provider value={{ user, login, verifyAdminTwoFactor, loginWithGoogle, register, verifyEmail, logout, updateUser, loading }}>
+        <AuthContext.Provider value={{ user, login, verifyAdminTwoFactor, register, verifyEmail, logout, updateUser, changePassword, loading }}>
             {children}
         </AuthContext.Provider>
     );

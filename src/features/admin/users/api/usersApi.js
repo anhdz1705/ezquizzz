@@ -14,3 +14,13 @@ export const updateAdminUserStatus = (id, status) => req(`/users/${id}/status`, 
     method: 'PATCH',
     body: JSON.stringify({ status }),
 });
+
+export const createAdminUser = (userData) => req('/users', {
+    method: 'POST',
+    body: JSON.stringify(userData),
+});
+
+export const resetAdminUserPassword = (id, password = null) => req(`/users/${id}/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+});

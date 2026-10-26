@@ -1,5 +1,9 @@
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const db = require('../../infrastructure/database/pool');
 const usersService = require('./users.service');
 const { USER_STATUSES } = usersService;
+const authSessionService = require('../auth/session.service');
 const { logActivity } = require('../../shared/activityLog');
 const { safeCreateNotification } = require('../notifications/notifications.service');
 
@@ -93,6 +97,136 @@ exports.updateUserStatus = async (req, res, next) => {
             success: true,
             message: status === 'locked' ? 'Đã khóa tài khoản.' : 'Đã cập nhật trạng thái tài khoản.',
             data: { ...user, status },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.createUser = async (req, res, next) => {
+    try {
+        const {
+            role,
+            name,
+            email,
+            student_code,
+            studentCode,
+            cohort_class,
+            cohortClass,
+            department,
+            password: inputPassword,
+        } = req.body;
+
+        const effectiveStudentCode = (student_code || studentCode || '').trim().toUpperCase() || null;
+        const effectiveCohortClass = (cohort_class || cohortClass || '').trim().toUpperCase() || null;
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+
+        const [existingEmail] = await db.query('SELECT id FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
+        if (existingEmail.length > 0) {
+            return res.status(409).json({ message: 'Email đã được sử dụng bởi tài khoản khác.' });
+        }
+
+        if (effectiveStudentCode) {
+            const [existingCode] = await db.query('SELECT id FROM users WHERE UPPER(student_code) = ?', [effectiveStudentCode]);
+            if (existingCode.length > 0) {
+                return res.status(409).json({ message: 'Mã số sinh viên (MSSV) đã tồn tại.' });
+            }
+        }
+
+        const plainPassword = inputPassword && inputPassword.trim()
+            ? inputPassword.trim()
+            : `EzQuiz@${crypto.randomBytes(3).toString('hex')}`;
+
+        const hashedPassword = await bcrypt.hash(plainPassword, 10);
+        const adminId = req.user.id;
+
+        const [result] = await db.query(
+            `INSERT INTO users
+                (name, email, password, role, status, student_code, cohort_class, must_change_password, email_verified_at, created_by, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'active', ?, ?, TRUE, NOW(), ?, NOW(), NOW())
+             RETURNING id, name, email, role, status, student_code, cohort_class, must_change_password, created_at`,
+            [name.trim(), normalizedEmail, hashedPassword, role, effectiveStudentCode, effectiveCohortClass, adminId]
+        );
+
+        const newUserId = Array.isArray(result) && result[0] ? result[0].id : result.insertId;
+
+        if (role === 'teacher') {
+            await db.query(
+                `INSERT INTO teacher_profiles (user_id)
+                 VALUES (?)
+                 ON CONFLICT (user_id) DO NOTHING`,
+                [newUserId]
+            );
+        } else if (role === 'student') {
+            await db.query(
+                `INSERT INTO student_profiles (user_id)
+                 VALUES (?)
+                 ON CONFLICT (user_id) DO NOTHING`,
+                [newUserId]
+            );
+        }
+
+        await logActivity(req, 'admin_created_user', 'user', newUserId, {
+            role,
+            email: normalizedEmail,
+            student_code: effectiveStudentCode,
+        });
+
+        res.status(201).json({
+            success: true,
+            message: `Tạo tài khoản ${role === 'teacher' ? 'Giảng viên' : 'Sinh viên'} thành công.`,
+            user: {
+                id: newUserId,
+                name: name.trim(),
+                email: normalizedEmail,
+                role,
+                student_code: effectiveStudentCode,
+                cohort_class: effectiveCohortClass,
+                must_change_password: true,
+            },
+            temporaryPassword: plainPassword,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.resetUserPassword = async (req, res, next) => {
+    try {
+        const userId = Number(req.params.id);
+        const { password: inputPassword } = req.body || {};
+
+        const user = await usersService.getUserBasic(userId);
+        if (!user) {
+            return res.status(404).json({ message: 'Không tìm thấy người dùng.' });
+        }
+        if (user.role === 'admin') {
+            return res.status(400).json({ message: 'Không thể reset mật khẩu tài khoản quản trị viên tại đây.' });
+        }
+
+        const plainPassword = inputPassword && inputPassword.trim()
+            ? inputPassword.trim()
+            : `EzQuiz#${crypto.randomBytes(3).toString('hex')}`;
+
+        const hashedPassword = await bcrypt.hash(plainPassword, 10);
+
+        await db.query(
+            'UPDATE users SET password = ?, must_change_password = TRUE, token_version = token_version + 1, updated_at = NOW() WHERE id = ?',
+            [hashedPassword, userId]
+        );
+
+        await authSessionService.revokeUserSessions(userId);
+
+        await logActivity(req, 'admin_reset_user_password', 'user', userId, {
+            email: user.email,
+            role: user.role,
+        });
+
+        res.json({
+            success: true,
+            message: `Đặt lại mật khẩu cho tài khoản ${user.name} thành công.`,
+            temporaryPassword: plainPassword,
+            must_change_password: true,
         });
     } catch (error) {
         next(error);

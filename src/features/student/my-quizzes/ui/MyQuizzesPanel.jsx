@@ -3,6 +3,7 @@ import { safeNumber } from '@/features/student/shared/lib/utils';
 import EmptyState from '@/features/student/shared/ui/EmptyState';
 import { myQuizFilters } from '../lib/filters';
 import MyQuizRow from './MyQuizRow';
+import ExamTimelineSection from './ExamTimelineSection';
 
 export default function MyQuizzesPanel({ quizzes, stats, loading, filter, setFilter, navigate, onStartQuiz }) {
     const visibleQuizzes = filter === 'all' ? quizzes : quizzes.filter((quiz) => quiz.participantStatus === filter);
@@ -27,6 +28,9 @@ export default function MyQuizzesPanel({ quizzes, stats, loading, filter, setFil
                     <p>Các bài bạn đã tham gia bằng mã hoặc link từ giảng viên.</p>
                 </div>
             </header>
+
+            {/* Trục thời gian ca thi & Đếm ngược */}
+            <ExamTimelineSection onStartQuiz={onStartQuiz} />
             <div className="student-stat-strip">
                 {statItems.map((item) => {
                     const Icon = item.icon;

@@ -17,18 +17,18 @@ import * as api from '@/features/teacher/api';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 
 const BLOOM_LEVELS = [
-    { value: 'remember', label: 'C1 - Nhớ (Remember)', color: '#64748b' },
-    { value: 'understand', label: 'C2 - Hiểu (Understand)', color: '#0284c7' },
-    { value: 'apply', label: 'C3 - Vận dụng (Apply)', color: '#059669' },
-    { value: 'analyze', label: 'C4 - Phân tích (Analyze)', color: '#d97706' },
-    { value: 'evaluate', label: 'C5 - Đánh giá (Evaluate)', color: '#7c3aed' },
-    { value: 'create', label: 'C6 - Sáng tạo (Create)', color: '#db2777' },
+    { value: 'remember', shortCode: 'C1', label: 'C1 - Nhớ (Remember)', shortLabel: 'Nhớ', color: '#64748b' },
+    { value: 'understand', shortCode: 'C2', label: 'C2 - Hiểu (Understand)', shortLabel: 'Hiểu', color: '#0284c7' },
+    { value: 'apply', shortCode: 'C3', label: 'C3 - Vận dụng (Apply)', shortLabel: 'Vận dụng', color: '#059669' },
+    { value: 'analyze', shortCode: 'C4', label: 'C4 - Phân tích (Analyze)', shortLabel: 'Phân tích', color: '#d97706' },
+    { value: 'evaluate', shortCode: 'C5', label: 'C5 - Đánh giá (Evaluate)', shortLabel: 'Đánh giá', color: '#7c3aed' },
+    { value: 'create', shortCode: 'C6', label: 'C6 - Sáng tạo (Create)', shortLabel: 'Sáng tạo', color: '#db2777' },
 ];
 
 const DOMAINS = [
-    { value: 'cognitive', label: 'Nhận thức (Cognitive)', shortLabel: 'Nhận thức' },
-    { value: 'skill', label: 'Kỹ năng (Skill)', shortLabel: 'Kỹ năng' },
-    { value: 'attitude', label: 'Thái độ (Attitude)', shortLabel: 'Thái độ' },
+    { value: 'cognitive', label: 'Nhận thức (Cognitive)', shortLabel: 'Nhận thức', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
+    { value: 'skill', label: 'Kỹ năng (Skill)', shortLabel: 'Kỹ năng', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+    { value: 'attitude', label: 'Thái độ (Attitude)', shortLabel: 'Thái độ', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
 ];
 
 export default function CloManagementTab({ course, clos, onRefresh }) {
@@ -208,7 +208,14 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
 
                                             {/* Miền năng lực */}
                                             <td style={{ textAlign: 'center' }}>
-                                                <span className="clo-domain-tag">
+                                                <span
+                                                    className="clo-domain-tag"
+                                                    style={{
+                                                        color: domainInfo?.color || '#475569',
+                                                        backgroundColor: domainInfo?.bg || '#f8fafc',
+                                                        borderColor: domainInfo?.border || '#e2e8f0',
+                                                    }}
+                                                >
                                                     {domainInfo?.shortLabel || domainInfo?.label || 'Nhận thức'}
                                                 </span>
                                             </td>
@@ -221,8 +228,10 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                                         style={{
                                                             '--clo-bloom-color': bloomInfo.color,
                                                         }}
+                                                        title={bloomInfo.label}
                                                     >
-                                                        {clo.level_text || bloomInfo.label}
+                                                        <strong>{clo.level_text ? clo.level_text.split(' - ')[0] : bloomInfo.shortCode}</strong>
+                                                        <span style={{ opacity: 0.85, marginLeft: 4 }}>• {bloomInfo.shortLabel}</span>
                                                     </span>
                                                 ) : (
                                                     <span className="clo-bloom-tag clo-bloom-tag--default">
@@ -250,20 +259,21 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                                 <div className="clo-actions-centered">
                                                     <button
                                                         type="button"
+                                                        className="clo-action-btn"
                                                         onClick={() => handleEdit(clo)}
                                                         title="Chỉnh sửa CLO"
                                                         aria-label={`Sửa ${clo.code}`}
                                                     >
-                                                        <Edit3 size={14} />
+                                                        <Edit3 size={13} />
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        className="is-danger"
+                                                        className="clo-action-btn clo-action-btn--danger"
                                                         onClick={() => handleDelete(clo)}
                                                         title="Xóa CLO"
                                                         aria-label={`Xóa ${clo.code}`}
                                                     >
-                                                        <Trash2 size={14} />
+                                                        <Trash2 size={13} />
                                                     </button>
                                                 </div>
                                             </td>

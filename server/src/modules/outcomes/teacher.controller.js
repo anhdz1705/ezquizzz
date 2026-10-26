@@ -35,7 +35,7 @@ exports.createCourse = async (req, res, next) => {
 
 exports.updateCourse = async (req, res, next) => {
     try {
-        const course = await coursesService.updateCourse(req.user.id, req.params.id, req.body);
+        const course = await coursesService.updateCourse(req.user.id, req.params.id, req.body, req.user.role);
         res.json({ success: true, course, data: course });
     } catch (err) {
         next(err);
@@ -44,7 +44,7 @@ exports.updateCourse = async (req, res, next) => {
 
 exports.deleteCourse = async (req, res, next) => {
     try {
-        const result = await coursesService.deleteCourse(req.user.id, req.params.id);
+        const result = await coursesService.deleteCourse(req.user.id, req.params.id, req.user.role);
         res.json({ success: true, ...result });
     } catch (err) {
         next(err);
@@ -189,3 +189,44 @@ exports.exportCourseAttainment = async (req, res, next) => {
         next(err);
     }
 };
+
+exports.getClassAttainment = async (req, res, next) => {
+    try {
+        const classId = Number(req.params.id);
+        const report = await attainmentService.calculateClassCloAttainment(classId, req.user.id);
+        res.json({ success: true, report, data: report });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.exportClassGradebookExcel = async (req, res, next) => {
+    try {
+        const classId = Number(req.params.id);
+        const data = await attainmentService.calculateClassCloAttainment(classId, req.user.id);
+        const workbook = await attainmentExcelService.generateClassGradebookExcel(data);
+
+        const classCode = data.class?.classCode || 'Lop';
+        const filename = `Bang_diem_khao_thi_${classCode}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
+
+        await workbook.xlsx.write(res);
+        res.end();
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.getCourseClassesComparison = async (req, res, next) => {
+    try {
+        const courseId = Number(req.params.courseId);
+        const semesterId = req.query.semesterId ? Number(req.query.semesterId) : null;
+        const comparison = await attainmentService.compareCourseClassesAttainment(courseId, req.user.id, semesterId);
+        res.json({ success: true, comparison, data: comparison });
+    } catch (err) {
+        next(err);
+    }
+};
+

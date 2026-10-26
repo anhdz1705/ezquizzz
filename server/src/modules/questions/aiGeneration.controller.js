@@ -2,19 +2,12 @@ const Joi = require('joi');
 const db = require('../../infrastructure/database/pool');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
 const duplicateDetector = require('../../infrastructure/ai/duplicateDetector');
-const subscriptionService = require('../subscriptions/subscriptions.service');
-const creditReservations = require('../subscriptions/creditReservations.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
 const { logAIQuestionGeneration } = require('./aiGeneration.service');
 
-// Sinh câu hỏi bằng AI (Gemini + fallback cục bộ trong infrastructure/ai) —
-// move nguyên văn từ controllers/teacherController.js (ARCH-021).
-
+// Sinh câu hỏi bằng AI cho giảng viên
 const aiGenerateRequestSchema = Joi.object({
-    categoryId: Joi.number().integer().positive().required().messages({
-        'number.base': 'Vui lòng chọn danh mục.',
-        'any.required': 'Vui lòng chọn danh mục.',
-    }),
+    categoryId: Joi.number().integer().positive().optional().allow(null),
     courseId: Joi.number().integer().positive().allow(null).optional(),
     topic: Joi.string().trim().max(255).allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed').default('medium'),
@@ -30,9 +23,9 @@ const aiGenerateRequestSchema = Joi.object({
         'number.min': 'Số câu hỏi tối thiểu là 1.',
         'number.max': `Số câu hỏi tối đa là ${aiQuestionService.getMaxQuestionCount()}.`,
     }),
-    content: Joi.string().trim().min(80).max(aiQuestionService.getMaxContentLength()).required().messages({
+    content: Joi.string().trim().min(50).max(aiQuestionService.getMaxContentLength()).required().messages({
         'string.empty': 'Vui lòng nhập nội dung tài liệu.',
-        'string.min': 'Nội dung bài học quá ngắn. Vui lòng cung cấp thêm thông tin để AI tạo câu hỏi chất lượng hơn.',
+        'string.min': 'Nội dung bài học quá ngắn. Vui lòng cung cấp tối thiểu 50 ký tự để AI tạo câu hỏi chất lượng hơn.',
         'string.max': `Nội dung tài liệu không được vượt quá ${aiQuestionService.getMaxContentLength()} ký tự.`,
         'any.required': 'Vui lòng nhập nội dung tài liệu.',
     }),
@@ -40,7 +33,7 @@ const aiGenerateRequestSchema = Joi.object({
 
 function normalizeAIQuestionPayload(body = {}) {
     return {
-        categoryId: body.categoryId ?? body.category_id,
+        categoryId: body.categoryId ?? body.category_id ?? null,
         courseId: body.courseId ?? body.course_id ?? null,
         topic: body.topic || '',
         difficulty: body.difficulty || 'medium',
@@ -52,28 +45,24 @@ function normalizeAIQuestionPayload(body = {}) {
     };
 }
 
-function sendAiCreditError(res, error) {
-    return res.status(error.statusCode || 403).json({
-        success: false,
-        code: error.code || 'AI_CREDIT_LIMIT_EXCEEDED',
-        message: error.message,
-        subscription: error.subscription,
-        limitType: error.limitType,
-    });
-}
-
 exports.generateQuestionsWithAI = async (req, res, _next) => {
-    let reservation = null;
-    let teacherId = null;
     try {
-        teacherId = req.user.id;
+        const teacherId = req.user.id;
         const normalizedPayload = normalizeAIQuestionPayload(req.body || {});
+
+        if (!normalizedPayload.categoryId) {
+            const [defaultCats] = await db.query('SELECT id FROM quiz_categories ORDER BY id ASC LIMIT 1');
+            if (defaultCats.length > 0) {
+                normalizedPayload.categoryId = defaultCats[0].id;
+            }
+        }
+
         const { value, error } = aiGenerateRequestSchema.validate(normalizedPayload, { abortEarly: false, stripUnknown: true });
         if (error) {
             return res.status(400).json({ message: error.details[0].message });
         }
 
-        if (!await ensureTeacherCanUseCategory(teacherId, value.categoryId)) {
+        if (value.categoryId && !await ensureTeacherCanUseCategory(teacherId, value.categoryId)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
 
@@ -89,20 +78,13 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
             courseClos = closRows;
         }
 
-        const creditAvailability = await subscriptionService.checkAiCreditAvailability(teacherId, value.questionCount);
-        reservation = await creditReservations.reserveAiCredits(teacherId, value.questionCount, {
-            referenceType: 'ai_question_generation',
-            metadata: {
-                requestedCount: value.questionCount,
-                categoryId: value.categoryId,
-            },
-        });
         const result = await aiQuestionService.generateQuestionsWithAI({
             ...value,
             clos: courseClos,
             teacherId,
         });
-        const generationLogId = await logAIQuestionGeneration({
+
+        await logAIQuestionGeneration({
             teacherId,
             categoryId: value.categoryId,
             topic: value.topic,
@@ -115,6 +97,7 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
             status: result.status,
             errorMessage: result.internalError,
         });
+
         let drafts = result.questions || [];
         if (drafts.length > 0) {
             try {
@@ -136,58 +119,8 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
                 }));
             }
         }
-        let subscription = creditAvailability.subscription;
-        let creditUsage = {
-            used: 0,
-            remaining: subscription.remainingCredits,
-        };
 
-        if (drafts.length > 0) {
-            const consumed = await creditReservations.settleAiCreditReservation(
-                teacherId,
-                reservation.reservationToken,
-                drafts.length,
-                {
-                    reason: 'AI question generation',
-                    referenceType: 'ai_question_generation',
-                    referenceId: generationLogId,
-                    metadata: {
-                        requestedCount: value.questionCount,
-                        generatedCount: drafts.length,
-                        provider: result.provider,
-                        model: result.model,
-                        categoryId: value.categoryId,
-                    },
-                }
-            );
-            reservation = null;
-            subscription = await subscriptionService.getTeacherSubscription(teacherId);
-            creditUsage = {
-                used: consumed.used,
-                remaining: consumed.remaining,
-            };
-        } else {
-            await creditReservations.refundAiCreditReservation(
-                teacherId,
-                reservation.reservationToken,
-                {
-                    referenceType: 'ai_question_generation',
-                    referenceId: generationLogId,
-                    metadata: {
-                        requestedCount: value.questionCount,
-                        generatedCount: 0,
-                        provider: result.provider,
-                        model: result.model,
-                        reason: 'empty_ai_result',
-                    },
-                }
-            );
-            reservation = null;
-            subscription = await subscriptionService.getTeacherSubscription(teacherId);
-            creditUsage.remaining = subscription.remainingCredits;
-        }
-
-        res.json({
+        return res.json({
             success: true,
             message: result.warning || `Đã sinh ${drafts.length} câu hỏi AI thành công.`,
             provider: result.provider,
@@ -195,20 +128,8 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
             warning: result.warning,
             aiGenerated: true,
             detectedLanguage: result.detectedLanguage || value.language || 'vi',
-            creditCharged: drafts.length > 0,
             questions: drafts,
             data: drafts,
-            creditUsage,
-            subscription: {
-                planCode: subscription.planCode,
-                planName: subscription.planName,
-                remainingCredits: subscription.remainingCredits,
-                usedCredits: subscription.usedCredits,
-                aiCreditsPerMonth: subscription.aiCreditsPerMonth,
-                maxAiQuestionsPerRequest: subscription.maxAiQuestionsPerRequest,
-                periodStart: subscription.periodStart,
-                periodEnd: subscription.periodEnd,
-            },
             meta: {
                 requestedCount: value.questionCount,
                 generatedCount: drafts.length,
@@ -216,25 +137,9 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
                 similarCount: drafts.filter((d) => d.similarity?.status === 'similar').length,
                 model: result.model,
                 aiGenerated: true,
-                creditCharged: drafts.length > 0,
-                creditUsage,
             },
         });
     } catch (error) {
-        if (reservation?.reservationToken && teacherId) {
-            try {
-                await creditReservations.refundAiCreditReservation(
-                    teacherId,
-                    reservation.reservationToken,
-                    { metadata: { reason: 'generation_failed', error: error.message } }
-                );
-            } catch (refundError) {
-                error.creditRefundError = refundError.message;
-            }
-        }
-        if (error.code === 'AI_CREDIT_LIMIT_EXCEEDED') {
-            return sendAiCreditError(res, error);
-        }
         const statusCode = error.statusCode && error.statusCode >= 400 && error.statusCode < 600
             ? error.statusCode
             : 502;

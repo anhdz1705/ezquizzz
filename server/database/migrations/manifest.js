@@ -58,6 +58,9 @@ const MIGRATIONS = [
     { name: 'migrate_ops_maintenance_indexes.sql', inSchemaSnapshot: false },
     { name: 'migrate_feat_platform_capabilities.sql', inSchemaSnapshot: false },
     { name: 'migrate_clo_outcomes.sql', inSchemaSnapshot: false },
+    { name: 'migrate_academic_classes.sql', inSchemaSnapshot: false },
+    { name: 'migrate_quiz_academic_targeting.sql', inSchemaSnapshot: false },
+    { name: 'migrate_remove_saas_and_academic_schema_v2.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

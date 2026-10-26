@@ -3,40 +3,31 @@ const categoriesTeacherController = require('../../modules/categories/teacher.co
 const questionsController = require('../../modules/questions/questions.controller');
 const aiGenerationController = require('../../modules/questions/aiGeneration.controller');
 const quizzesTeacherController = require('../../modules/quizzes/teacher.controller');
-const communityTeacherController = require('../../modules/community/teacher.controller');
-const paymentsTeacherController = require('../../modules/payments/teacher.controller');
-const subscriptionsTeacherController = require('../../modules/subscriptions/teacher.controller');
-const billingController = require('../../modules/subscriptions/billing.controller');
 const usersTeacherController = require('../../modules/users/teacher.controller');
 const dashboardsTeacherController = require('../../modules/dashboards/teacher.controller');
 const reportsTeacherController = require('../../modules/reports/teacher.controller');
 const teacherOutcomesController = require('../../modules/outcomes/teacher.controller');
+const academicTeacherController = require('../../modules/academic/academic.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
-const { aiGenerationLimiter, paymentPollLimiter } = require('../middleware/rateLimiters');
+const { aiGenerationLimiter } = require('../middleware/rateLimiters');
 const { validate } = require('../middleware/validate');
 const { schemas } = require('../validation/writeSchemas');
 
 const router = express.Router();
 
 router.use(protect);
-router.use(restrictTo('teacher'));
+router.use(restrictTo('teacher', 'admin'));
 
 router.get('/dashboard', dashboardsTeacherController.getDashboardStats);
 router.get('/categories', categoriesTeacherController.getCategories);
 router.post('/categories', validate(schemas.teacherCategory), categoriesTeacherController.createCategory);
 router.post('/ai/generate-questions', aiGenerationLimiter, validate(schemas.aiGenerate), aiGenerationController.generateQuestionsWithAI);
-router.get('/subscription/me', subscriptionsTeacherController.getMySubscription);
-router.get('/subscription/plans', subscriptionsTeacherController.getSubscriptionPlans);
-router.post('/subscription/payments/zalopay/create', validate(schemas.createPayment), paymentsTeacherController.createZaloPaySubscriptionPayment);
-router.get('/subscription/payments/:orderId', paymentPollLimiter, paymentsTeacherController.getTeacherPaymentStatus);
-router.get('/subscription/payments', paymentsTeacherController.getTeacherPaymentHistory);
-router.get('/billing/overview', billingController.getBillingOverview);
-router.get('/billing/payments', billingController.getPaymentHistory);
-router.get('/billing/credits', billingController.getCreditHistory);
 
 router.get('/questions', questionsController.getQuestions);
 router.get('/questions/:id', questionsController.getQuestion);
 router.post('/questions', validate(schemas.question), questionsController.createQuestion);
+router.post('/questions/:id/approve', validate(schemas.empty), questionsController.approveQuestion);
+router.post('/questions/:id/reject', validate(schemas.rejectQuestion), questionsController.rejectQuestion);
 router.post('/questions/import-csv', validate(schemas.empty, { skipContentTypes: ['text/csv', 'application/csv'] }), questionsController.importQuestionsCsv);
 router.post('/questions/bulk-create', validate(schemas.bulkQuestions), questionsController.bulkCreateQuestions);
 router.post('/questions/bulk-assign-clo', validate(schemas.bulkAssignClo), questionsController.bulkAssignClo);
@@ -44,17 +35,15 @@ router.patch('/questions/:id', validate(schemas.question), questionsController.u
 router.delete('/questions/:id', validate(schemas.empty), questionsController.deleteQuestion);
 
 router.get('/quizzes', quizzesTeacherController.getQuizzes);
-router.get('/community-contributions', communityTeacherController.getTeacherContributions);
 router.get('/quizzes/:quizId/join-code', quizzesTeacherController.getQuizJoinCode);
 router.post('/quizzes/:quizId/join-code', validate(schemas.joinCodeOptions), quizzesTeacherController.enableQuizJoinCode);
 router.put('/quizzes/:quizId/join-code/disable', validate(schemas.empty), quizzesTeacherController.disableQuizJoinCode);
-router.put('/quizzes/:quizId/submit-contribution', validate(schemas.contribution), communityTeacherController.submitContribution);
-router.put('/quizzes/:quizId/withdraw-contribution', validate(schemas.empty), communityTeacherController.withdrawContribution);
 router.post('/quizzes/blueprint/availability', validate(schemas.blueprintAvailability), quizzesTeacherController.checkBlueprintAvailability);
 router.post('/quizzes/blueprint/sample-preview', validate(schemas.blueprintSamplePreview), quizzesTeacherController.generateSamplePreview);
 router.get('/quizzes/:id', quizzesTeacherController.getQuiz);
 router.get('/quizzes/:id/clo-matrix', quizzesTeacherController.getQuizCloMatrix);
 router.post('/quizzes', validate(schemas.createQuiz), quizzesTeacherController.createQuiz);
+router.post('/quizzes/:id/schedule-class', validate(schemas.scheduleCommonQuiz), quizzesTeacherController.scheduleCommonQuizForClass);
 router.patch('/quizzes/:id', validate(schemas.updateQuiz), quizzesTeacherController.updateQuiz);
 router.delete('/quizzes/:id', validate(schemas.empty), quizzesTeacherController.deleteQuiz);
 router.put('/quizzes/:id/questions', validate(schemas.quizQuestions), quizzesTeacherController.updateQuizQuestions);
@@ -98,6 +87,27 @@ router.delete('/components/:id', validate(schemas.empty), teacherOutcomesControl
 router.get('/courses/:courseId/alignment', teacherOutcomesController.getAlignment);
 router.get('/courses/:courseId/attainment', teacherOutcomesController.getCourseAttainment);
 router.get('/courses/:courseId/attainment/export', teacherOutcomesController.exportCourseAttainment);
+router.get('/courses/:courseId/classes-comparison', teacherOutcomesController.getCourseClassesComparison);
 router.get('/quizzes/:quizId/clo-report', teacherOutcomesController.getQuizCloAttainment);
 
+// Academic Classes & Rostering
+router.get('/semesters', academicTeacherController.getSemesters);
+router.get('/classes', academicTeacherController.getClasses);
+router.get('/classes/roster/template', academicTeacherController.downloadRosterTemplate);
+router.get('/classes/:id', academicTeacherController.getClass);
+router.get('/classes/:id/attainment', teacherOutcomesController.getClassAttainment);
+router.get('/classes/:id/gradebook/export', teacherOutcomesController.exportClassGradebookExcel);
+router.post('/classes', validate(schemas.createClass), academicTeacherController.createClass);
+router.patch('/classes/:id', validate(schemas.updateClass), academicTeacherController.updateClass);
+router.delete('/classes/:id', validate(schemas.empty), academicTeacherController.deleteClass);
+
+router.get('/classes/:id/students', academicTeacherController.getStudents);
+router.post('/classes/:id/students', validate(schemas.classEnrollment), academicTeacherController.addStudent);
+router.patch('/classes/:id/students/:enrollmentId', validate(schemas.updateClassEnrollment), academicTeacherController.updateStudent);
+router.delete('/classes/:id/students/:enrollmentId', validate(schemas.empty), academicTeacherController.removeStudent);
+router.get('/classes/:id/roster/credentials', academicTeacherController.exportRosterCredentials);
+router.post('/classes/:id/students/:enrollmentId/reset-password', validate(schemas.empty), academicTeacherController.resetStudentPassword);
+router.post('/classes/:id/roster/import', validate(schemas.empty, { skipContentTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream', 'multipart/form-data'] }), academicTeacherController.importRoster);
+
 module.exports = router;
+

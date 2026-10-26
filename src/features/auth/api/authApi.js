@@ -47,8 +47,8 @@ async function fetchAPI(endpoint, data) {
 
 /* ── Login ──────────────────────────────────────────── */
 
-export async function loginStudent(email, password) {
-    const data = await fetchAPI('/login', { email, password, role: 'student' });
+export async function loginStudent(identifier, password) {
+    const data = await fetchAPI('/login', { email: identifier, identifier, password, role: 'student' });
     return setSession(data.user, data.token);
 }
 
@@ -68,12 +68,6 @@ export async function verifyAdminTwoFactorLogin(challengeToken, code) {
     return setSession(data.user, data.token);
 }
 
-/* ── Google Login (Student only) ───────────────────── */
-
-export async function loginWithGoogle(credential) {
-    const data = await fetchAPI('/google-login', { credential });
-    return setSession(data.user, data.token);
-}
 
 /* ── Register (Student) ────────────────────────────── */
 
@@ -103,6 +97,27 @@ export async function forgotPassword(email) {
 
 export async function resetPassword(token, newPassword) {
     return await fetchAPI('/reset-password', { token, newPassword });
+}
+
+export async function changePassword(currentPassword, newPassword) {
+    const token = getAccessToken();
+    const response = await fetch(`${API_URL}/change-password`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ currentPassword, newPassword }),
+    });
+
+    const result = await response.json();
+    if (!response.ok) {
+        const error = new Error(result.message || 'Lỗi đổi mật khẩu.');
+        error.status = response.status;
+        throw error;
+    }
+    return result;
 }
 
 /* ── Logout ─────────────────────────────────────────── */

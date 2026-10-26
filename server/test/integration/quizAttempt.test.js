@@ -319,7 +319,7 @@ test('start attempt creates one in-progress attempt and immutable question snaps
 test('concurrent start requests resume one shared in-progress attempt', async () => {
     await pool.query(
         `UPDATE quizzes
-         SET quiz_type = 'practice', access_type = 'public', community_status = 'approved'
+         SET quiz_type = 'practice', access_type = 'public'
          WHERE id = ?`,
         [fixture.quizId]
     );

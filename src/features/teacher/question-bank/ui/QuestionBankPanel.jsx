@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
 import {
     AlertTriangle,
+    BookOpen,
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
@@ -17,7 +18,6 @@ import {
     Search,
     SlidersHorizontal,
     Sparkles,
-    Tags,
     Trash2,
     X,
 } from 'lucide-react';
@@ -63,9 +63,10 @@ export default function QuestionBankPanel({
     const [allClos, setAllClos] = useState([]);
     const [selectedIds, setSelectedIds] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
-    const [questionStats, setQuestionStats] = useState({ categoryCount: 0, needsCompletion: 0 });
+    const [questionStats, setQuestionStats] = useState({ categoryCount: 0, needsCompletion: 0, draftCount: 0, myDraftCount: 0, courseRole: null });
     const [filters, setFilters] = useState({
         search: '',
+        status: 'all',
         category: 'all',
         difficulty: 'all',
         course_id: 'all',
@@ -75,6 +76,10 @@ export default function QuestionBankPanel({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [cloningId, setCloningId] = useState(null);
+    const [approvingId, setApprovingId] = useState(null);
+    const [rejectTargetQuestion, setRejectTargetQuestion] = useState(null);
+    const [rejectReason, setRejectReason] = useState('');
+    const [rejecting, setRejecting] = useState(false);
     const [showForm, setShowForm] = useState(false);
     const [showAiForm, setShowAiForm] = useState(false);
     const [showImportForm, setShowImportForm] = useState(false);
@@ -84,6 +89,35 @@ export default function QuestionBankPanel({
     const [questionPreview, setQuestionPreview] = useState(null);
     const [deleteTargetQuestion, setDeleteTargetQuestion] = useState(null);
     const [deletingQuestion, setDeletingQuestion] = useState(false);
+
+    const handleApproveQuestion = async (q) => {
+        setApprovingId(q.id);
+        try {
+            await api.approveQuestion(q.id);
+            toast.success('Đã duyệt câu hỏi vào ngân hàng chính thức của học phần.');
+            loadQuestions(pagination.page);
+        } catch (e) {
+            toast.error(e.message || 'Không thể duyệt câu hỏi.');
+        } finally {
+            setApprovingId(null);
+        }
+    };
+
+    const handleConfirmReject = async () => {
+        if (!rejectTargetQuestion) return;
+        setRejecting(true);
+        try {
+            await api.rejectQuestion(rejectTargetQuestion.id, rejectReason.trim());
+            toast.success('Đã từ chối đề xuất câu hỏi.');
+            setRejectTargetQuestion(null);
+            setRejectReason('');
+            loadQuestions(pagination.page);
+        } catch (e) {
+            toast.error(e.message || 'Không thể từ chối đề xuất.');
+        } finally {
+            setRejecting(false);
+        }
+    };
 
     const loadCategories = useCallback(async () => {
         try {
@@ -138,6 +172,9 @@ export default function QuestionBankPanel({
             setQuestionStats({
                 categoryCount: Number(res.stats?.categoryCount || 0),
                 needsCompletion: Number(res.stats?.needsCompletion || 0),
+                draftCount: Number(res.stats?.draftCount || 0),
+                myDraftCount: Number(res.stats?.myDraftCount || 0),
+                courseRole: res.stats?.courseRole || null,
             });
         } catch (e) {
             setError(e.message);
@@ -355,6 +392,14 @@ export default function QuestionBankPanel({
         });
     };
 
+    const selectedCourse = courses.find((c) => String(c.id) === String(filters.course_id));
+    const isLead = selectedCourse
+        ? (selectedCourse.assignment_role === 'course_lead' || (!selectedCourse.assignment_role && selectedCourse.is_owner))
+        : false;
+    const isInstructor = selectedCourse
+        ? (selectedCourse.assignment_role === 'instructor')
+        : false;
+
     return (
         <section className="teacher-question-bank">
             <div className="teacher-heading teacher-heading--question-bank">
@@ -371,25 +416,15 @@ export default function QuestionBankPanel({
                         <button
                             type="button"
                             className="teacher-btn-secondary"
-                            onClick={() => {
-                                if (!categories.length) {
-                                    toast.error('Cần có danh mục trước khi import câu hỏi.');
-                                    return;
-                                }
-                                setShowImportForm(true);
-                            }}
+                            onClick={() => setShowImportForm(true)}
                         >
                             <FileSpreadsheet size={16} />
                             Import CSV
                         </button>
-                        <button type="button" className="teacher-btn-secondary" onClick={() => setShowCategoryForm(true)}>
-                            <Tags size={16} />
-                            Danh mục
-                        </button>
                     </div>
                     <button type="button" className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
                         <Plus size={17} />
-                        Thêm câu hỏi
+                        {isInstructor ? 'Đề xuất câu hỏi mới' : 'Thêm câu hỏi'}
                     </button>
                 </div>
             </div>
@@ -400,8 +435,8 @@ export default function QuestionBankPanel({
                     <div><span>Tổng câu hỏi</span><strong>{pagination.total}</strong></div>
                 </article>
                 <article className="qbank-summary__metric qbank-summary__metric--green">
-                    <span className="qbank-summary__icon" aria-hidden="true"><FolderTree size={18} /></span>
-                    <div><span>Danh mục đang dùng</span><strong>{questionStats.categoryCount}</strong></div>
+                    <span className="qbank-summary__icon" aria-hidden="true"><BookOpen size={18} /></span>
+                    <div><span>Học phần tham gia</span><strong>{courses.length}</strong></div>
                 </article>
                 <article className="qbank-summary__metric qbank-summary__metric--amber">
                     <span className="qbank-summary__icon" aria-hidden="true"><AlertTriangle size={18} /></span>
@@ -420,6 +455,157 @@ export default function QuestionBankPanel({
             </section>
 
             <section className="qbank-workspace" aria-label="Danh sách và bộ lọc câu hỏi">
+                {selectedCourse && (
+                    <div style={{
+                        margin: '0 0 16px 0',
+                        padding: '14px 18px',
+                        background: isLead ? 'linear-gradient(135deg, #fdf4ff 0%, #f5f3ff 100%)' : 'linear-gradient(135deg, #f0f9ff 0%, #eff6ff 100%)',
+                        border: `1px solid ${isLead ? '#ddd6fe' : '#bfdbfe'}`,
+                        borderRadius: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '14px',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: '1 1 320px' }}>
+                            <span style={{
+                                padding: '5px 12px',
+                                borderRadius: '8px',
+                                fontSize: '12.5px',
+                                fontWeight: 700,
+                                background: isLead ? 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)' : 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                                color: '#fff',
+                                boxShadow: isLead ? '0 2px 6px rgba(124, 58, 237, 0.25)' : '0 2px 6px rgba(37, 99, 235, 0.25)',
+                                whiteSpace: 'nowrap',
+                            }}>
+                                {isLead ? '⭐ Chủ nhiệm môn (GV Soạn đề)' : '👨‍🏫 GV Giảng dạy'}
+                            </span>
+                            <div style={{ fontSize: '13px', color: '#334155', lineHeight: 1.4 }}>
+                                <div style={{ fontWeight: 700, color: '#0f172a' }}>[{selectedCourse.code}] {selectedCourse.name}</div>
+                                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '1px' }}>
+                                    {isLead
+                                        ? 'Toàn quyền quản trị ngân hàng, duyệt đề xuất câu hỏi và cấu hình ma trận CLO.'
+                                        : 'Được xem toàn bộ ngân hàng câu hỏi & đáp án, gửi đề xuất câu hỏi mới cho Chủ nhiệm môn duyệt.'}
+                                </div>
+                            </div>
+                        </div>
+                        <div style={{
+                            display: 'inline-flex',
+                            padding: '4px',
+                            background: '#e2e8f0',
+                            borderRadius: '10px',
+                            gap: '3px',
+                        }}>
+                            <button
+                                type="button"
+                                onClick={() => setFilters((f) => ({ ...f, status: 'all' }))}
+                                style={{
+                                    padding: '6px 14px',
+                                    borderRadius: '7px',
+                                    fontSize: '12.5px',
+                                    fontWeight: filters.status === 'all' ? 700 : 500,
+                                    cursor: 'pointer',
+                                    border: 'none',
+                                    background: filters.status === 'all' ? '#fff' : 'transparent',
+                                    color: filters.status === 'all' ? '#0f172a' : '#64748b',
+                                    boxShadow: filters.status === 'all' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                    transition: 'all 0.15s ease',
+                                }}
+                            >
+                                Tất cả
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setFilters((f) => ({ ...f, status: 'active' }))}
+                                style={{
+                                    padding: '6px 14px',
+                                    borderRadius: '7px',
+                                    fontSize: '12.5px',
+                                    fontWeight: filters.status === 'active' ? 700 : 500,
+                                    cursor: 'pointer',
+                                    border: 'none',
+                                    background: filters.status === 'active' ? '#fff' : 'transparent',
+                                    color: filters.status === 'active' ? '#15803d' : '#64748b',
+                                    boxShadow: filters.status === 'active' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                    transition: 'all 0.15s ease',
+                                }}
+                            >
+                                Đã duyệt (Chính thức)
+                            </button>
+                            {isLead ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setFilters((f) => ({ ...f, status: 'draft' }))}
+                                    style={{
+                                        padding: '6px 14px',
+                                        borderRadius: '7px',
+                                        fontSize: '12.5px',
+                                        fontWeight: filters.status === 'draft' ? 700 : 500,
+                                        cursor: 'pointer',
+                                        border: 'none',
+                                        background: filters.status === 'draft' ? '#fff' : 'transparent',
+                                        color: filters.status === 'draft' ? '#c2410c' : '#64748b',
+                                        boxShadow: filters.status === 'draft' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                        transition: 'all 0.15s ease',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '6px',
+                                    }}
+                                >
+                                    Hàng đợi duyệt đề xuất
+                                    {Number(questionStats.draftCount || 0) > 0 && (
+                                        <span style={{
+                                            padding: '1px 7px',
+                                            borderRadius: '999px',
+                                            background: '#ea580c',
+                                            color: '#fff',
+                                            fontSize: '11px',
+                                            fontWeight: 700,
+                                        }}>
+                                            {questionStats.draftCount}
+                                        </span>
+                                    )}
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => setFilters((f) => ({ ...f, status: 'draft' }))}
+                                    style={{
+                                        padding: '6px 14px',
+                                        borderRadius: '7px',
+                                        fontSize: '12.5px',
+                                        fontWeight: filters.status === 'draft' ? 700 : 500,
+                                        cursor: 'pointer',
+                                        border: 'none',
+                                        background: filters.status === 'draft' ? '#fff' : 'transparent',
+                                        color: filters.status === 'draft' ? '#c2410c' : '#64748b',
+                                        boxShadow: filters.status === 'draft' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                                        transition: 'all 0.15s ease',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '6px',
+                                    }}
+                                >
+                                    Đề xuất của tôi
+                                    {Number(questionStats.myDraftCount || 0) > 0 && (
+                                        <span style={{
+                                            padding: '1px 7px',
+                                            borderRadius: '999px',
+                                            background: '#ea580c',
+                                            color: '#fff',
+                                            fontSize: '11px',
+                                            fontWeight: 700,
+                                        }}>
+                                            {questionStats.myDraftCount}
+                                        </span>
+                                    )}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
                 <header className="qbank-toolbar">
                     <div className="qbank-toolbar__top">
                         <div className="qbank-toolbar__intro">
@@ -513,13 +699,7 @@ export default function QuestionBankPanel({
                                 ))}
                             </select>
                         </label>
-                        <label className="qbank-filter-field">
-                            <span>Danh mục</span>
-                            <select className="qbank-select" value={filters.category} onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}>
-                                <option value="all">Tất cả danh mục</option>
-                                {categories.map((c) => <option key={c.id} value={c.id}>{getCategoryLabel(c)}</option>)}
-                            </select>
-                        </label>
+
                         <label className="qbank-filter-field">
                             <span>Độ khó</span>
                             <select className="qbank-select" value={filters.difficulty} onChange={(e) => setFilters((f) => ({ ...f, difficulty: e.target.value }))}>
@@ -572,18 +752,17 @@ export default function QuestionBankPanel({
                             </th>
                             <th className="qbank-col-question">Câu hỏi</th>
                             <th className="qbank-col-outcome">Học phần & CLO</th>
-                            <th className="qbank-col-category">Danh mục</th>
                             <th className="qbank-col-difficulty">Bloom & Độ khó</th>
                             <th className="qbank-actions-col">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         {loading ? (
-                            <tr><td colSpan="6"><TeacherState icon={Loader2} title="Đang tải câu hỏi..." spinning /></td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải câu hỏi..." spinning /></td></tr>
                         ) : error ? (
-                            <tr><td colSpan="6"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
                         ) : questions.length === 0 ? (
-                            <tr><td colSpan="6"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc import nhanh từ file CSV." /></td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc import nhanh từ file CSV." /></td></tr>
                         ) : (
                             questions.map((q) => {
                                 const needsCompletion = questionNeedsCompletion(q);
@@ -619,6 +798,12 @@ export default function QuestionBankPanel({
                                                 <span>{Number(q.optionCount || 0)} lựa chọn</span>
                                                 {Number(q.publishedQuizCount || 0) > 0 && <span>{q.publishedQuizCount} bài thi đang dùng</span>}
                                                 {needsCompletion && <span className="is-warning">Cần bổ sung</span>}
+                                                {q.status === 'draft' && (
+                                                    <span className="is-warning" style={{ background: '#fff7ed', color: '#c2410c', borderColor: '#fed7aa', fontWeight: 650 }}>
+                                                        Chờ duyệt đề xuất
+                                                    </span>
+                                                )}
+                                                {q.creatorName && <span>Bởi: {q.creatorName}</span>}
                                             </div>
                                         </div>
                                     </td>
@@ -652,11 +837,6 @@ export default function QuestionBankPanel({
                                             )}
                                         </div>
                                     </td>
-                                    <td className="qbank-col-category" data-label="Danh mục">
-                                        <span className="qbank-category" style={{ '--qbank-category-accent': q.categoryColor || '#2563eb' }}>
-                                            {q.categoryName || 'Chưa phân loại'}
-                                        </span>
-                                    </td>
                                     <td className="qbank-col-difficulty" data-label="Bloom & Độ khó">
                                         <div className="qbank-bloom-diff-cell">
                                             {q.bloom_level ? (
@@ -677,13 +857,52 @@ export default function QuestionBankPanel({
                                     </td>
                                     <td className="qbank-actions-col" data-label="Thao tác">
                                         <div className="qbank-actions qbank-actions--questions">
-                                            <button type="button" aria-label={`Sửa ${questionId}`} title="Sửa câu hỏi" onClick={() => handleEdit(q.id)}>
+                                            {q.status === 'draft' && isLead && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        className="is-approve"
+                                                        style={{ color: '#16a34a', background: '#f0fdf4', borderColor: '#bbf7d0' }}
+                                                        aria-label={`Duyệt ${questionId}`}
+                                                        title="Duyệt câu hỏi vào ngân hàng chính thức"
+                                                        onClick={() => handleApproveQuestion(q)}
+                                                        disabled={approvingId === q.id}
+                                                    >
+                                                        {approvingId === q.id ? <Loader2 size={15} className="teacher-spin" /> : <CheckCircle2 size={15} />}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="is-danger"
+                                                        aria-label={`Từ chối ${questionId}`}
+                                                        title="Từ chối đề xuất câu hỏi"
+                                                        onClick={() => { setRejectTargetQuestion(q); setRejectReason(''); }}
+                                                    >
+                                                        <X size={15} />
+                                                    </button>
+                                                </>
+                                            )}
+                                            <button
+                                                type="button"
+                                                aria-label={`Sửa ${questionId}`}
+                                                title={q.can_edit === false ? "Chỉ GV Chủ nhiệm môn mới có quyền sửa câu hỏi chính thức" : "Sửa câu hỏi"}
+                                                onClick={() => handleEdit(q.id)}
+                                                disabled={q.can_edit === false}
+                                                style={q.can_edit === false ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                            >
                                                 <Pencil size={15} />
                                             </button>
                                             <button type="button" aria-label={`Nhân bản ${questionId}`} title="Nhân bản câu hỏi" onClick={() => handleClone(q.id)} disabled={cloningId === q.id}>
                                                 {cloningId === q.id ? <Loader2 size={15} className="teacher-spin" /> : <Copy size={15} />}
                                             </button>
-                                            <button type="button" className="is-danger" aria-label={`Xóa ${questionId}`} title="Xóa câu hỏi" onClick={() => handleDelete(q)}>
+                                            <button
+                                                type="button"
+                                                className="is-danger"
+                                                aria-label={`Xóa ${questionId}`}
+                                                title={q.can_edit === false ? "Chỉ GV Chủ nhiệm môn mới có quyền xóa câu hỏi chính thức" : "Xóa câu hỏi"}
+                                                onClick={() => handleDelete(q)}
+                                                disabled={q.can_edit === false}
+                                                style={q.can_edit === false ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                                            >
                                                 <Trash2 size={15} />
                                             </button>
                                         </div>
@@ -721,6 +940,7 @@ export default function QuestionBankPanel({
                 <QuestionFormModal
                     editData={editData}
                     categories={categories}
+                    defaultCourseId={filters.course_id}
                     onClose={() => { setShowForm(false); setEditData(null); }}
                     onSaved={handleFormSaved}
                 />
@@ -791,6 +1011,56 @@ export default function QuestionBankPanel({
                 onConfirm={handleConfirmDeleteQuestion}
                 onClose={() => setDeleteTargetQuestion(null)}
             />
+
+            {rejectTargetQuestion && (
+                <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && setRejectTargetQuestion(null)}>
+                    <div className="twizard-modal" style={{ maxWidth: '480px' }}>
+                        <div className="twizard-head">
+                            <div className="twizard-head__info">
+                                <span className="twizard-head__badge" style={{ background: '#fef2f2', color: '#dc2626' }}>
+                                    <X size={13} />
+                                    Từ chối đề xuất
+                                </span>
+                                <h2>Từ chối câu hỏi #{rejectTargetQuestion.id}</h2>
+                            </div>
+                            <button type="button" className="twizard-head__close-btn" onClick={() => setRejectTargetQuestion(null)} aria-label="Đóng">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div style={{ padding: '20px 24px' }}>
+                            <p style={{ margin: '0 0 12px', fontSize: '13.5px', color: '#334155' }}>
+                                Bạn có chắc muốn từ chối câu hỏi đề xuất từ <strong>{rejectTargetQuestion.creatorName || 'Giảng viên'}</strong>? Vui lòng nhập lý do để phản hồi lại giảng viên.
+                            </p>
+                            <textarea
+                                rows={4}
+                                value={rejectReason}
+                                onChange={(e) => setRejectReason(e.target.value)}
+                                placeholder="VD: Câu hỏi chưa có phương án nhiễu phù hợp, đáp án chưa rõ ràng..."
+                                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                            />
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+                                <button
+                                    type="button"
+                                    className="teacher-btn-secondary"
+                                    onClick={() => setRejectTargetQuestion(null)}
+                                    disabled={rejecting}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="teacher-btn-danger"
+                                    style={{ background: '#dc2626', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
+                                    onClick={handleConfirmReject}
+                                    disabled={rejecting}
+                                >
+                                    {rejecting ? 'Đang xử lý...' : 'Xác nhận từ chối'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </section>
     );
 }

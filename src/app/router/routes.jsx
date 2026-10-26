@@ -111,8 +111,8 @@ export function AppRoutes() {
       <Route path="/login" element={<GuestRoute><LazyPage><LoginPage /></LazyPage></GuestRoute>} />
       <Route path="/teacher/login" element={<GuestRoute><LazyPage><TeacherLoginPage /></LazyPage></GuestRoute>} />
       <Route path="/admin/login" element={<GuestRoute><LazyPage><AdminLoginPage /></LazyPage></GuestRoute>} />
-      <Route path="/register" element={<GuestRoute><LazyPage><RegisterPage /></LazyPage></GuestRoute>} />
-      <Route path="/teacher/register" element={<GuestRoute><LazyPage><TeacherRegisterPage /></LazyPage></GuestRoute>} />
+      <Route path="/register" element={<Navigate to="/login" replace />} />
+      <Route path="/teacher/register" element={<Navigate to="/teacher/login" replace />} />
       <Route path="/verify-email" element={<GuestRoute><LazyPage><EmailVerificationPage /></LazyPage></GuestRoute>} />
       <Route path="/forgot-password" element={<LazyPage><ForgotPasswordPage /></LazyPage>} />
       <Route path="/reset-password" element={<LazyPage><ResetPasswordPage /></LazyPage>} />

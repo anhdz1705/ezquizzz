@@ -141,7 +141,7 @@ async function getCourseAlignment(teacherId, courseId) {
             code: course.code,
             name: course.name,
             credits: course.credits,
-            academic_term: course.academic_term,
+            academic_term: null,
             student_threshold: course.student_threshold,
             class_target: course.class_target,
         },

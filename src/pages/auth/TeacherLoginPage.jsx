@@ -202,22 +202,23 @@ export default function TeacherLoginPage() {
                         </button>
                     </form>
 
-                    {/* Direct teacher registration */}
-                    <div style={{ borderTop: '1px solid #f1f5f9', margin: '24px 0 18px' }} />
-                    <p style={{ textAlign: 'center', fontSize: 13, color: '#64748b', marginBottom: 14 }}>Chưa có tài khoản giảng viên?</p>
-                    <Link to="/teacher/register" style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', padding: '12px 0',
-                        background: '#fff', border: '1px solid #d1d5db', borderRadius: 10, textDecoration: 'none', transition: 'all 0.2s',
-                    }}
-                        onMouseEnter={e => { e.currentTarget.style.borderColor = '#059669'; e.currentTarget.style.background = '#f0fdf4'; }}
-                        onMouseLeave={e => { e.currentTarget.style.borderColor = '#d1d5db'; e.currentTarget.style.background = '#fff'; }}
-                    >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2"><path d="M22 2L11 13" /><path d="M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-                        <span style={{ fontSize: 14, fontWeight: 600, color: '#1a1a2e' }}>Tạo tài khoản Giảng viên</span>
-                    </Link>
+                    {/* Academic notice */}
+                    <div style={{ borderTop: '1px solid #f1f5f9', margin: '24px 0 16px' }} />
+                    <div style={{
+                        padding: '12px 14px',
+                        backgroundColor: '#f0fdf4',
+                        borderRadius: 10,
+                        border: '1px solid #bbf7d0',
+                        fontSize: 12.5,
+                        color: '#166534',
+                        lineHeight: 1.5,
+                        textAlign: 'center',
+                    }}>
+                        Tài khoản Giảng viên do Quản trị viên (Admin / Phòng Đào tạo) cấp trực tiếp.
+                    </div>
                     <p style={{ textAlign: 'center', fontSize: 13, color: '#94a3b8', marginTop: 14 }}>
                         Bạn là sinh viên?{' '}
-                        <Link to="/login" style={{ color: '#3E65FE', fontWeight: 600, textDecoration: 'none' }}>Đăng nhập tại đây</Link>
+                        <Link to="/login" style={{ color: '#059669', fontWeight: 600, textDecoration: 'none' }}>Đăng nhập tại đây</Link>
                     </p>
                 </div>
             </div>

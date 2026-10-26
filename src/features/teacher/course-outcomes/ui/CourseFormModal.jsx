@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { BookOpen, Check, Loader2, Sliders, X } from 'lucide-react';
 import * as api from '@/features/teacher/api';
+import { getActiveSemesters } from '@/features/teacher/classes/api/classesApi';
 
 export default function CourseFormModal({ course, onClose, onSaved }) {
     const isEdit = Boolean(course?.id);
     const [submitting, setSubmitting] = useState(false);
+    const [semesters, setSemesters] = useState([]);
 
     const [formData, setFormData] = useState({
         code: '',
@@ -20,6 +22,22 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
         attempt_policy: 'latest',
         status: 'active',
     });
+
+    useEffect(() => {
+        getActiveSemesters()
+            .then((res) => {
+                const list = res.semesters || res || [];
+                setSemesters(list);
+                if (!course && list.length > 0) {
+                    const active = list.find((s) => s.is_active) || list[0];
+                    setFormData((prev) => ({
+                        ...prev,
+                        academic_term: prev.academic_term || active?.code || '',
+                    }));
+                }
+            })
+            .catch(() => {});
+    }, [course]);
 
     useEffect(() => {
         if (course) {
@@ -150,15 +168,23 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                                 </div>
                                 <div className="qform-field clo-field">
                                     <label htmlFor="course-term">Học kỳ áp dụng</label>
-                                    <input
+                                    <select
                                         id="course-term"
-                                        type="text"
                                         name="academic_term"
-                                        placeholder="VD: 2026-2027_HK1"
                                         value={formData.academic_term}
                                         onChange={handleChange}
                                         className="clo-input-text"
-                                    />
+                                    >
+                                        <option value="">-- Chọn học kỳ áp dụng --</option>
+                                        {semesters.map((s) => (
+                                            <option key={s.id} value={s.code}>
+                                                {s.name} ({s.code})
+                                            </option>
+                                        ))}
+                                        {formData.academic_term && !semesters.some((s) => s.code === formData.academic_term) && (
+                                            <option value={formData.academic_term}>{formData.academic_term}</option>
+                                        )}
+                                    </select>
                                 </div>
                             </div>
 

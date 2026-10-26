@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 const authController = require('../../modules/auth/auth.controller');
 const {
     accountRecoveryLimiter,
@@ -15,13 +15,13 @@ const router = express.Router();
 // middleware layer mà serverBootstrap.test.js snapshot.
 router.post('/login', authLimiter, validate(schemas.authLogin), authController.login);
 router.post('/2fa/verify-login', authLimiter, validate(schemas.twoFactorLogin), authController.verifyAdminTwoFactorLogin);
-router.post('/google-login', authLimiter, validate(schemas.googleLogin), authController.googleLogin);
 router.post('/register', registerLimiter, validate(schemas.registerStudent), authController.register);
 router.post('/register/teacher', registerLimiter, validate(schemas.registerTeacher), authController.registerTeacher);
 router.post('/verify-email', validate(schemas.token), authController.verifyEmail);
 router.post('/resend-verification', accountRecoveryLimiter, validate(schemas.email), authController.resendEmailVerification);
 router.post('/forgot-password', accountRecoveryLimiter, validate(schemas.email), authController.forgotPassword);
 router.post('/reset-password', accountRecoveryLimiter, validate(schemas.resetPassword), authController.resetPassword);
+router.post('/change-password', protect, validate(schemas.changePassword), authController.changePassword);
 router.post('/refresh', validate(schemas.empty), authController.refresh);
 router.post('/logout', validate(schemas.empty), authController.logout);
 router.get('/sessions', protect, authController.getSessions);

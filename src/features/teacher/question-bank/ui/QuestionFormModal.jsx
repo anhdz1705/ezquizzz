@@ -14,7 +14,7 @@ const DEFAULT_OPTIONS = [
 
 const getDefaultOptions = () => DEFAULT_OPTIONS.map((option) => ({ ...option }));
 
-export default function QuestionFormModal({ editData, categories, onClose, onSaved }) {
+export default function QuestionFormModal({ editData, categories, defaultCourseId = '', onClose, onSaved }) {
     const isEdit = !!editData?.id;
     const [courses, setCourses] = useState([]);
     const [clos, setClos] = useState([]);
@@ -25,7 +25,9 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
         difficulty: editData?.difficulty || 'medium',
         question_type: editData?.question_type || 'single_choice',
         explanation: editData?.explanation || '',
-        course_id: editData?.course_id ? String(editData.course_id) : '',
+        course_id: editData?.course_id
+            ? String(editData.course_id)
+            : (defaultCourseId && defaultCourseId !== 'all' && defaultCourseId !== 'unassigned' ? String(defaultCourseId) : ''),
         clo_id: editData?.clos?.[0]?.clo_id
             ? String(editData.clos[0].clo_id)
             : (editData?.clo_id ? String(editData.clo_id) : ''),
@@ -175,6 +177,9 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
         }
 
         setSaving(true);
+        const selectedCourse = courses.find((c) => String(c.id) === String(form.course_id));
+        const isInstructorProposal = !isEdit && selectedCourse && selectedCourse.assignment_role === 'instructor';
+
         try {
             const payload = {
                 ...form,
@@ -185,7 +190,13 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
             };
             if (isEdit) await api.updateQuestion(editData.id, payload);
             else await api.createQuestion(payload);
-            toast.success(isEdit ? 'Cập nhật câu hỏi thành công.' : 'Thêm câu hỏi thành công.');
+            toast.success(
+                isInstructorProposal
+                    ? 'Đã gửi đề xuất câu hỏi mới vào hàng đợi duyệt của học phần.'
+                    : isEdit
+                        ? 'Cập nhật câu hỏi thành công.'
+                        : 'Thêm câu hỏi thành công.'
+            );
             onSaved();
         } catch (error) {
             toast.error(error.message);
@@ -194,6 +205,8 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
         }
     };
 
+    const selectedCourse = courses.find((c) => String(c.id) === String(form.course_id));
+    const isInstructorProposal = !isEdit && selectedCourse && selectedCourse.assignment_role === 'instructor';
     const fillBlank = form.question_type === 'fill_blank';
     const multipleChoice = form.question_type === 'multiple_choice';
     return (
@@ -201,8 +214,18 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
             <div className="qform-modal qquestion-modal" role="dialog" aria-modal="true" aria-labelledby="qquestion-title">
                 <div className="qform-modal__head qquestion-head">
                     <div>
-                        <h2 id="qquestion-title">{isEdit ? 'Chỉnh sửa câu hỏi' : 'Thêm câu hỏi mới'}</h2>
-                        <p>Soạn nội dung, cấu hình đáp án và chuẩn đầu ra trong một luồng.</p>
+                        <h2 id="qquestion-title">
+                            {isInstructorProposal
+                                ? 'Đề xuất câu hỏi mới cho học phần'
+                                : isEdit
+                                    ? 'Chỉnh sửa câu hỏi'
+                                    : 'Thêm câu hỏi mới'}
+                        </h2>
+                        <p>
+                            {isInstructorProposal
+                                ? 'Câu hỏi sẽ được chuyển đến Trưởng bộ môn duyệt trước khi đưa vào ngân hàng chính thức.'
+                                : 'Soạn nội dung, cấu hình đáp án và chuẩn đầu ra trong một luồng.'}
+                        </p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng"><X size={19} /></button>
                 </div>
@@ -308,7 +331,7 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
                         <div className="qquestion-metadata-panel">
                             <div className="qquestion-metadata-panel__title">
                                 <strong>Chuẩn đầu ra & Phân loại học phần</strong>
-                                <span>Gắn chuẩn CLO, thang đo Bloom, danh mục và chủ đề</span>
+                                <span>Gắn chuẩn CLO, thang đo Bloom và chủ đề bài học</span>
                             </div>
 
                             <div className="qform-row qquestion-settings-grid qquestion-settings-grid--outcomes">
@@ -362,20 +385,7 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
                                 </div>
                             </div>
 
-                            <div className="qform-row qquestion-settings-grid qquestion-settings-grid--taxo">
-                                <div className="qform-field">
-                                    <label htmlFor="qquestion-category">Danh mục *</label>
-                                    <select id="qquestion-category" name="category_id" value={form.category_id} onChange={handleChange}>
-                                        {categories.map((category) => (
-                                            <option key={category.id} value={category.id}>{getCategoryLabel(category)}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className="qform-field qform-field--flex2">
-                                    <label htmlFor="qquestion-topic">Chủ đề bài học</label>
-                                    <input id="qquestion-topic" name="topic" value={form.topic} onChange={handleChange} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." maxLength={255} />
-                                </div>
-                            </div>
+
                         </div>
                     </div>
 
@@ -383,7 +393,7 @@ export default function QuestionFormModal({ editData, categories, onClose, onSav
                         <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Hủy</button>
                         <button type="submit" className="qform-btn qform-btn--save" disabled={saving || !form.content.trim()}>
                             {saving ? <Loader2 size={16} className="teacher-spin" /> : <Check size={16} />}
-                            {saving ? 'Đang lưu...' : isEdit ? 'Cập nhật câu hỏi' : 'Lưu câu hỏi'}
+                            {saving ? 'Đang lưu...' : isInstructorProposal ? 'Gửi đề xuất câu hỏi' : isEdit ? 'Cập nhật câu hỏi' : 'Lưu câu hỏi'}
                         </button>
                     </div>
                 </form>

@@ -5,7 +5,6 @@ const { sendResetEmail, sendEmailVerificationEmail } = require('../../infrastruc
 const authSessionService = require('./session.service');
 const twoFactorService = require('./twoFactor.service');
 const { logActivity } = require('../../shared/activityLog');
-const { getGooglePayload, isVerifiedGoogleEmail } = require('./googleIdentity');
 const { validatePassword } = require('../../shared/passwordPolicy');
 
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
@@ -120,6 +119,9 @@ function formatAuthUser(user, extras = {}) {
         name: user.name,
         email: user.email,
         role: user.role,
+        student_code: user.student_code || null,
+        cohort_class: user.cohort_class || null,
+        must_change_password: Boolean(user.must_change_password),
         avatar: user.avatar || null,
         provider: user.provider || 'local',
         emailVerified: Boolean(user.email_verified_at),
@@ -140,7 +142,9 @@ async function respondWithSession(req, res, user, options = {}) {
 }
 
 exports.login = async (req, res, next) => {
-    const email = normalizeEmail(req.body?.email);
+    const rawIdentifier = String(req.body?.identifier || req.body?.email || '').trim();
+    const email = normalizeEmail(rawIdentifier);
+    const studentCode = rawIdentifier.toUpperCase();
     const requestedRole = normalizeRole(req.body?.role || 'student');
     const password = req.body?.password;
 
@@ -149,7 +153,10 @@ exports.login = async (req, res, next) => {
     }
 
     try {
-        const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
+        const [rows] = await db.query(
+            'SELECT * FROM users WHERE (LOWER(email) = ? OR UPPER(COALESCE(student_code, \'\')) = ?) LIMIT 1',
+            [email, studentCode]
+        );
         const user = rows[0];
 
         // SEC-001: bốn nhánh dưới đây đều là "không chứng minh được danh tính" —
@@ -303,78 +310,6 @@ exports.revokeOtherSessions = async (req, res, next) => {
         res.json({ success: true, revokedCount });
     } catch (error) {
         next(error);
-    }
-};
-
-exports.googleLogin = async (req, res) => {
-    const { credential } = req.body || {};
-    try {
-        const payload = await getGooglePayload(credential);
-        const email = normalizeEmail(payload?.email);
-        const googleId = String(payload?.sub || '').trim();
-
-        if (!email || !googleId || !isVerifiedGoogleEmail(payload)) {
-            return res.status(401).json({ message: 'Tai khoan Google chua duoc xac thuc email.' });
-        }
-
-        const [googleUsers] = await db.query('SELECT * FROM users WHERE google_id = ? LIMIT 1', [googleId]);
-        const [emailUsers] = await db.query('SELECT * FROM users WHERE email = ? LIMIT 1', [email]);
-
-        if (googleUsers.length > 0 && emailUsers.length > 0 && googleUsers[0].id !== emailUsers[0].id) {
-            return res.status(409).json({ message: 'Google account is linked to another user.' });
-        }
-
-        let user = googleUsers[0] || emailUsers[0];
-        if (user && user.google_id && user.google_id !== googleId) {
-            return res.status(409).json({ message: 'Email is linked to another Google account.' });
-        }
-
-        if (user && user.role !== 'student') {
-            return res.status(403).json({ message: 'Dang nhap Google hien chi danh cho tai khoan Hoc vien.' });
-        }
-
-        if (!user) {
-            const [result] = await db.query(
-                `INSERT INTO users
-                    (name, email, password, role, provider, google_id, email_verified_at)
-                 VALUES (?, ?, NULL, ?, ?, ?, NOW())`,
-                [payload.name || email.split('@')[0], email, 'student', 'google', googleId]
-            );
-            user = {
-                id: result.insertId,
-                name: payload.name || email.split('@')[0],
-                email,
-                password: null,
-                role: 'student',
-                provider: 'google',
-                google_id: googleId,
-                status: 'active',
-                avatar: null,
-                token_version: 0,
-                email_verified_at: new Date(),
-            };
-        } else if (user.provider === 'google' || !user.password) {
-            await db.query(
-                'UPDATE users SET google_id = ?, provider = ?, password = NULL WHERE id = ?',
-                [googleId, 'google', user.id]
-            );
-            user = { ...user, google_id: googleId, provider: 'google', password: null };
-        } else if (user.google_id !== googleId) {
-            await db.query('UPDATE users SET google_id = ? WHERE id = ?', [googleId, user.id]);
-            user = { ...user, google_id: googleId };
-        }
-
-        if (user.status === 'locked') {
-            return res.status(403).json({ message: 'Tai khoan da bi khoa.' });
-        }
-        if (user.status === 'inactive') {
-            return res.status(403).json({ message: 'Tai khoan chua duoc kich hoat.' });
-        }
-
-        await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
-        return respondWithSession(req, res, user);
-    } catch {
-        res.status(401).json({ message: 'Xac thuc Google that bai.' });
     }
 };
 
@@ -743,6 +678,47 @@ exports.logout = async (req, res, next) => {
         await authSessionService.revokeRefreshToken(refreshToken);
         clearRefreshCookie(res);
         res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.changePassword = async (req, res, next) => {
+    try {
+        const userId = req.user.id;
+        const { currentPassword, newPassword } = req.body;
+
+        const [rows] = await db.query('SELECT * FROM users WHERE id = ? LIMIT 1', [userId]);
+        const user = rows[0];
+        if (!user || !user.password) {
+            return res.status(404).json({ message: 'Người dùng không tồn tại.' });
+        }
+
+        const isMatch = await bcrypt.compare(currentPassword, user.password);
+        if (!isMatch) {
+            return res.status(400).json({ message: 'Mật khẩu hiện tại không chính xác.' });
+        }
+
+        const passwordPolicy = validatePassword(newPassword);
+        if (!passwordPolicy.valid) {
+            return res.status(400).json({ message: passwordPolicy.message });
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        await db.query(
+            'UPDATE users SET password = ?, must_change_password = FALSE, updated_at = NOW() WHERE id = ?',
+            [hashedPassword, userId]
+        );
+
+        await logActivity(req, 'password_changed', 'user', userId, {
+            reason: 'user_initiated_or_first_time',
+        });
+
+        res.json({
+            success: true,
+            message: 'Đổi mật khẩu thành công. Mật khẩu mới đã được kích hoạt.',
+            must_change_password: false,
+        });
     } catch (error) {
         next(error);
     }

@@ -1,5 +1,4 @@
 const db = require('../../infrastructure/database/pool');
-const subscriptionPolicy = require('../subscriptions/policy');
 
 const MAX_CSV_BYTES = 1024 * 1024;
 const MAX_CSV_ROWS = 500;
@@ -348,12 +347,19 @@ async function importCsv(teacherId, text, { courseId = null } = {}) {
             throw error;
         }
 
-        await subscriptionPolicy.assertCanCreateQuestion(teacherId, questions.length, { connection });
+        const { getTeacherCourseRole } = require('./questions.service');
+
         for (const question of questions) {
+            let status = 'active';
+            if (question.courseId) {
+                const role = await getTeacherCourseRole(teacherId, question.courseId, connection);
+                if (role === 'instructor') status = 'draft';
+            }
+
             const [result] = await connection.query(
                 `INSERT INTO questions
-                    (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     question.content,
                     question.categoryId,
@@ -364,6 +370,7 @@ async function importCsv(teacherId, text, { courseId = null } = {}) {
                     teacherId,
                     question.courseId || null,
                     question.bloomLevel || null,
+                    status,
                 ]
             );
 

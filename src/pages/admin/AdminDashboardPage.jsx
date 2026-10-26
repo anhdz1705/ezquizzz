@@ -11,6 +11,7 @@ import UsersPanel from '@/features/admin/users/ui/UsersPanel';
 import CategoriesPanel from '@/features/admin/categories/ui/CategoriesPanel';
 import CommunityContributionsPanel from '@/features/admin/community-moderation/ui/CommunityContributionsPanel';
 import PaymentsPanel from '@/features/admin/payments/ui/PaymentsPanel';
+import AdminAcademicPanel from '@/features/admin/academic/ui/AdminAcademicPanel';
 import AuditLogPanel from '@/features/admin/security/ui/AuditLogPanel';
 import SecurityPanel from '@/features/admin/security/ui/SecurityPanel';
 // Giao ước chuyển tiếp: stylesheet hợp nhất của Admin Portal vẫn nạp tại page
@@ -73,7 +74,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
             activeTab={activeTab}
             onTabChange={handleTabChange}
             pendingBadge={pendingCommunityContributions}
-            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'community' && activeTab !== 'users' && activeTab !== 'categories' && activeTab !== 'audit' && activeTab !== 'security' && (
+            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'community' && activeTab !== 'users' && activeTab !== 'categories' && activeTab !== 'audit' && activeTab !== 'security' && activeTab !== 'academic' && (
                         <div className="admin-topbar__actions">
                             <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
                                 <RefreshCw size={15} />
@@ -91,6 +92,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                         />
                     )}
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
+                    {activeTab === 'academic' && <AdminAcademicPanel />}
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
                     {activeTab === 'community' && <CommunityContributionsPanel onChanged={loadDashboard} />}
                     {activeTab === 'payments' && <PaymentsPanel />}

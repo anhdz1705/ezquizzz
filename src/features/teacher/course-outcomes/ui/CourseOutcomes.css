@@ -23,12 +23,132 @@
     }
 }
 
-/* ─── Top Navigation & Breadcrumbs ─────────────────────────────────────── */
-.clo-top-nav {
+/* ─── Unified Course Hero Workspace Card ───────────────────────────────── */
+.clo-unified-hero {
+    background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 16px 20px 0 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.clo-unified-hero__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+}
+
+.clo-hero-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: 1px solid #dbe3ee;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 130ms ease;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.clo-hero-back-btn:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.clo-unified-hero__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.clo-unified-hero__main {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.clo-unified-hero__title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.clo-unified-hero__title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 750;
+    color: #0f172a;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+}
+
+.clo-unified-hero__sub {
+    color: #64748b;
+    font-size: 13px;
+    font-style: italic;
+    font-weight: 500;
+}
+
+.clo-unified-hero__desc {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #475569;
+    max-width: 900px;
+}
+
+.clo-unified-hero__tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-top: 1px solid #e2e8f0;
+    margin-top: 4px;
+    padding: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+}
+
+.clo-unified-hero__tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.clo-unified-hero__tabs .clo-tab-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 11px 16px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 130ms ease;
+    margin-bottom: -1px;
+}
+
+.clo-unified-hero__tabs .clo-tab-item:hover {
+    color: #0f172a;
+    border-bottom-color: #cbd5e1;
+}
+
+.clo-unified-hero__tabs .clo-tab-item.is-active {
+    color: #2563eb;
+    border-bottom-color: #2563eb;
+    font-weight: 700;
 }
 
 .clo-back-link {
@@ -162,6 +282,78 @@
     padding-top: 2px;
 }
 
+.clo-stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #475569;
+    transition: all 120ms ease;
+}
+
+.clo-stat-chip__icon {
+    flex-shrink: 0;
+}
+
+.clo-stat-chip__label {
+    color: #64748b;
+    font-size: 11px;
+}
+
+.clo-stat-chip__value {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.clo-stat-chip--blue {
+    border-color: #bfdbfe;
+    background: #f0f7ff;
+    color: #1d4ed8;
+}
+.clo-stat-chip--blue .clo-stat-chip__icon { color: #2563eb; }
+.clo-stat-chip--blue .clo-stat-chip__label { color: #1e40af; }
+.clo-stat-chip--blue .clo-stat-chip__value { color: #1e3a8a; }
+
+.clo-stat-chip--cyan {
+    border-color: #bae6fd;
+    background: #f0f9ff;
+    color: #0369a1;
+}
+.clo-stat-chip--cyan .clo-stat-chip__icon { color: #0284c7; }
+.clo-stat-chip--cyan .clo-stat-chip__label { color: #0369a1; }
+.clo-stat-chip--cyan .clo-stat-chip__value { color: #0c4a6e; }
+
+.clo-stat-chip--emerald {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #15803d;
+}
+.clo-stat-chip--emerald .clo-stat-chip__icon { color: #16a34a; }
+.clo-stat-chip--emerald .clo-stat-chip__label { color: #166534; }
+.clo-stat-chip--emerald .clo-stat-chip__value { color: #14532d; }
+
+.clo-stat-chip--purple {
+    border-color: #ddd6fe;
+    background: #f5f3ff;
+    color: #7c3aed;
+}
+.clo-stat-chip--purple .clo-stat-chip__icon { color: #7c3aed; }
+.clo-stat-chip--purple .clo-stat-chip__label { color: #6d28d9; }
+.clo-stat-chip--purple .clo-stat-chip__value { color: #5b21b6; }
+
+.clo-stat-chip--slate {
+    border-color: #cbd5e1;
+    background: #f8fafc;
+    color: #475569;
+}
+.clo-stat-chip--slate .clo-stat-chip__label { color: #64748b; }
+.clo-stat-chip--slate .clo-stat-chip__value { color: #0f172a; }
+
 .clo-detail-chip {
     display: inline-flex;
     align-items: center;
@@ -238,19 +430,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
     border-radius: 9999px;
     background: #f1f5f9;
+    border: 1px solid #e2e8f0;
     color: #475569;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
 }
 
 .clo-tab-item.is-active .clo-tab-count {
     background: #eff6ff;
+    border-color: #bfdbfe;
     color: #2563eb;
 }
 
@@ -274,8 +468,9 @@
     gap: 10px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px 14px;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    padding: 12px 16px;
 }
 
 .clo-subtab-toolbar__intro {
@@ -363,13 +558,15 @@
 .clo-term-pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 6px;
-    border-radius: 4px;
+    padding: 3px 8px;
+    border-radius: 5px;
     background: #f1f5f9;
-    color: #475569;
-    font-size: 11px;
-    font-weight: 550;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 600;
     white-space: nowrap;
+    letter-spacing: 0.2px;
 }
 
 .clo-count-badge {
@@ -479,6 +676,45 @@
     white-space: nowrap;
 }
 
+.clo-actions-centered {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.clo-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #475569;
+    cursor: pointer;
+    transition: all 130ms ease;
+}
+
+.clo-action-btn:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+    border-color: #cbd5e1;
+}
+
+.clo-action-btn--danger {
+    color: #dc2626;
+    border-color: #fecaca;
+    background: #fef2f2;
+}
+
+.clo-action-btn--danger:hover {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
 .clo-threshold-cell {
     display: inline-flex;
     align-items: center;
@@ -552,29 +788,62 @@
 .clo-table-actions {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    justify-content: center;
+    gap: 6px;
 }
 
 .clo-btn-detail {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 9px;
-    border-radius: 5px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #1e293b;
-    font-size: 11.5px;
-    font-weight: 650;
+    justify-content: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 6px;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 600;
     cursor: pointer;
-    transition: all 130ms ease;
+    transition: all 140ms ease;
     white-space: nowrap;
+    text-decoration: none;
+    line-height: 1.2;
 }
 
 .clo-btn-detail:hover {
-    background: #eff6ff;
-    border-color: #93c5fd;
-    color: #1d4ed8;
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    transform: translateY(-1px);
+}
+
+.clo-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 140ms ease;
+}
+
+.clo-btn-icon:hover {
+    background: #f1f5f9;
+    color: #1e293b;
+    border-color: #cbd5e1;
+}
+
+.clo-btn-icon.is-danger:hover {
+    background: #fef2f2;
+    color: #dc2626;
+    border-color: #fca5a5;
 }
 
 .clo-code-wrapper {
@@ -1657,7 +1926,7 @@ select.clo-select:focus,
 .clo-table-container {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 10px;
+    border-radius: 0 0 10px 10px;
     overflow: hidden;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
@@ -2961,5 +3230,143 @@ div.clo-desktop-only {
         padding: 10px 12px;
     }
 }
+
+/* ─── Phase 3: Classes Comparison & Scope Selector ──────────────────────── */
+.clo-scope-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #ffffff;
+    border: 1px solid #dbe3ee;
+    border-radius: 6px;
+    padding: 0 10px;
+    height: 34px;
+}
+
+.clo-scope-select {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1e293b;
+    cursor: pointer;
+    max-width: 260px;
+}
+
+.clo-scope-icon {
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.clo-subview-tabs {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    padding: 3px;
+    border-radius: 8px;
+    gap: 2px;
+}
+
+.clo-subview-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 120ms ease;
+}
+
+.clo-subview-btn:hover {
+    color: #1e293b;
+}
+
+.clo-subview-btn--active {
+    background: #ffffff;
+    color: #2563eb;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.clo-comparison-container {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.clo-comparison-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 18px 20px;
+}
+
+.clo-comparison-card__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.clo-comparison-card__title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.clo-comparison-card__subtitle {
+    margin: 3px 0 0;
+    font-size: 0.78rem;
+    color: #64748b;
+}
+
+.clo-grade-dist-mini {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.clo-grade-chip {
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.clo-grade-chip--A { background: #dcfce7; color: #15803d; }
+.clo-grade-chip--B { background: #dbeafe; color: #1d4ed8; }
+.clo-grade-chip--C { background: #fef3c7; color: #b45309; }
+.clo-grade-chip--D { background: #ffedd5; color: #c2410c; }
+.clo-grade-chip--F { background: #fee2e2; color: #b91c1c; }
+
+@media (max-width: 768px) {
+    .clo-scope-selector {
+        width: 100%;
+    }
+
+    .clo-scope-select {
+        max-width: 100%;
+        width: 100%;
+    }
+
+    .clo-subview-tabs {
+        width: 100%;
+    }
+
+    .clo-subview-btn {
+        flex: 1;
+        justify-content: center;
+    }
+}
+
 
 

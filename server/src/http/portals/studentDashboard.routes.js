@@ -1,10 +1,10 @@
 const express = require('express');
 const attemptsController = require('../../modules/attempts/attempts.controller');
-const communityReviewController = require('../../modules/community/reviews.controller');
 const joinController = require('../../modules/quizzes/join.controller');
 const usersStudentController = require('../../modules/users/student.controller');
 const dashboardsStudentController = require('../../modules/dashboards/student.controller');
 const smartReviewController = require('../../modules/smart-review/smartReview.controller');
+const studentGradebookController = require('../../modules/outcomes/studentGradebook.controller');
 const { protect, restrictTo } = require('../middleware/authMiddleware');
 const { joinLookupLimiter } = require('../middleware/rateLimiters');
 const { validate } = require('../middleware/validate');
@@ -27,9 +27,9 @@ router.post('/join', validate(schemas.join), joinController.joinByCode);
 router.get('/my-quizzes', dashboardsStudentController.getMyQuizzes);
 router.get('/practice-quizzes', dashboardsStudentController.getPracticeQuizzes);
 router.get('/practice-quizzes/:id', dashboardsStudentController.getPracticeQuizDetail);
-router.get('/practice-quizzes/:quizId/reviews', communityReviewController.getReviews);
-router.put('/practice-quizzes/:quizId/review', validate(schemas.communityReview), communityReviewController.saveReview);
-router.delete('/practice-quizzes/:quizId/review', validate(schemas.empty), communityReviewController.deleteReview);
+router.get('/gradebook', studentGradebookController.getGradebook);
+router.get('/courses/:courseId/clo-radar', studentGradebookController.getCloRadar);
+router.get('/exam-timeline', studentGradebookController.getExamTimeline);
 
 // Profile
 router.patch('/profile', validate(schemas.studentProfile), usersStudentController.updateProfile);

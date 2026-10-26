@@ -73,7 +73,7 @@ test('Ngân hàng câu hỏi hiển thị workspace cô đọng, trạng thái c
     expect(screen.getByText('Nhiều đáp án')).toBeInTheDocument();
     expect(screen.getByText('2 bài thi đang dùng')).toBeInTheDocument();
     expect(screen.getByLabelText('Tìm kiếm')).toHaveAttribute('placeholder', 'Nhập nội dung câu hỏi...');
-    expect(screen.getByLabelText('Danh mục')).toBeInTheDocument();
+    expect(screen.getByLabelText('Học phần')).toBeInTheDocument();
     expect(screen.getByLabelText('Độ khó')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sửa Q-0007' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Nhân bản Q-0007' })).toBeInTheDocument();
@@ -84,7 +84,4 @@ test('Ngân hàng câu hỏi hiển thị workspace cô đọng, trạng thái c
     expect(screen.getByRole('tooltip')).toHaveTextContent(questions[0].content);
     fireEvent.mouseLeave(questionTitle);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-
-    const mobileCategoryCell = screen.getByText('Tiếng Anh').closest('td');
-    expect(mobileCategoryCell).toHaveAttribute('data-label', 'Danh mục');
 });

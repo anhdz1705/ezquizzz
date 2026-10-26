@@ -1,0 +1,179 @@
+const db = require('../../infrastructure/database/pool');
+
+/**
+ * Lấy danh sách giảng viên khả dụng để phân công.
+ */
+async function getAvailableTeachers() {
+    const [rows] = await db.query(
+        `SELECT id, name, email, avatar
+         FROM users
+         WHERE role = 'teacher' AND status = 'active'
+         ORDER BY name ASC`
+    );
+    return rows;
+}
+
+/**
+ * Lấy danh sách phân công giảng viên cho một học phần.
+ */
+async function listCourseAssignments(courseId, semesterId = null) {
+    let sql = `
+        SELECT cta.*,
+               u.name AS teacher_name,
+               u.email AS teacher_email,
+               u.avatar AS teacher_avatar,
+               s.code AS semester_code,
+               s.name AS semester_name,
+               s.academic_year,
+               (SELECT COUNT(*) FROM course_classes cc
+                WHERE cc.course_id = cta.course_id
+                  AND cc.teacher_id = cta.teacher_id
+                  AND cc.semester_id = cta.semester_id) AS classes_count
+        FROM course_teacher_assignments cta
+        JOIN users u ON u.id = cta.teacher_id
+        JOIN academic_semesters s ON s.id = cta.semester_id
+        WHERE cta.course_id = ?
+    `;
+    const params = [courseId];
+
+    if (semesterId) {
+        sql += ' AND cta.semester_id = ?';
+        params.push(semesterId);
+    }
+
+    sql += ' ORDER BY s.academic_year DESC, u.name ASC';
+
+    const [rows] = await db.query(sql, params);
+    return rows.map((r) => ({
+        ...r,
+        classes_count: Number(r.classes_count || 0),
+    }));
+}
+
+/**
+ * Lấy danh sách các học phần được phân công cho một giảng viên.
+ */
+async function listTeacherAssignments(teacherId, semesterId = null) {
+    let sql = `
+        SELECT cta.*,
+               c.code AS course_code,
+               c.name AS course_name,
+               c.credits,
+               s.code AS semester_code,
+               s.name AS semester_name,
+               s.academic_year
+        FROM course_teacher_assignments cta
+        JOIN courses c ON c.id = cta.course_id
+        JOIN academic_semesters s ON s.id = cta.semester_id
+        WHERE cta.teacher_id = ?
+    `;
+    const params = [teacherId];
+
+    if (semesterId) {
+        sql += ' AND cta.semester_id = ?';
+        params.push(semesterId);
+    }
+
+    sql += ' ORDER BY s.academic_year DESC, c.code ASC';
+
+    const [rows] = await db.query(sql, params);
+    return rows;
+}
+
+/**
+ * Phân công giảng viên cho học phần trong học kỳ.
+ */
+async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role = 'primary_instructor' }) {
+    // 1. Kiểm tra học phần
+    const [courses] = await db.query('SELECT id, name, code FROM courses WHERE id = ?', [course_id]);
+    if (!courses.length) {
+        const error = new Error('Học phần không tồn tại.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    // 2. Kiểm tra giảng viên
+    const [teachers] = await db.query('SELECT id, name, email FROM users WHERE id = ? AND role = \'teacher\'', [teacher_id]);
+    if (!teachers.length) {
+        const error = new Error('Tài khoản được chọn không phải là giảng viên hoặc không tồn tại.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    // 3. Kiểm tra học kỳ
+    const [semesters] = await db.query('SELECT id, name, is_active FROM academic_semesters WHERE id = ?', [semester_id]);
+    if (!semesters.length) {
+        const error = new Error('Học kỳ không tồn tại.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    // 4. Upsert phân công
+    const [result] = await db.query(
+        `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT (course_id, teacher_id, semester_id)
+         DO UPDATE SET role = EXCLUDED.role
+         RETURNING *`,
+        [course_id, teacher_id, semester_id, role]
+    );
+
+    const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };
+    return {
+        ...inserted,
+        teacher: teachers[0],
+        course: courses[0],
+        semester: semesters[0],
+    };
+}
+
+/**
+ * Hủy phân công giảng viên.
+ */
+async function removeTeacherAssignment(assignmentId) {
+    const [rows] = await db.query(
+        'SELECT * FROM course_teacher_assignments WHERE id = ?',
+        [assignmentId]
+    );
+    if (!rows.length) {
+        const error = new Error('Phân công không tồn tại.');
+        error.statusCode = 404;
+        throw error;
+    }
+    const assignment = rows[0];
+
+    // Kiểm tra xem giảng viên có lớp nào đang hoạt động trong học kỳ này của môn này không
+    const [classes] = await db.query(
+        `SELECT COUNT(*) as count FROM course_classes
+         WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
+        [assignment.course_id, assignment.teacher_id, assignment.semester_id]
+    );
+
+    if (Number(classes[0]?.count || 0) > 0) {
+        const error = new Error('Không thể hủy phân công vì giảng viên đang trực tiếp phụ trách các lớp học phần trong học kỳ này.');
+        error.statusCode = 400;
+        throw error;
+    }
+
+    await db.query('DELETE FROM course_teacher_assignments WHERE id = ?', [assignmentId]);
+    return { success: true, message: 'Đã hủy phân công giảng viên.' };
+}
+
+async function listAllCourses() {
+    const [rows] = await db.query(
+        `SELECT c.id, c.code, c.name, c.credits, c.status
+         FROM courses c
+         WHERE c.status = 'active'
+         ORDER BY c.code ASC`
+    );
+    return rows;
+}
+
+module.exports = {
+    listAllCourses,
+    getAvailableTeachers,
+    listCourseAssignments,
+    listTeacherAssignments,
+    assignTeacherToCourse,
+    removeTeacherAssignment,
+};

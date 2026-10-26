@@ -3,6 +3,7 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Navbar from '@/widgets/navbar';
 import FloatingSupportWidget from '@/shared/ui/FloatingSupportWidget';
+import { FirstTimePasswordModal } from '@/features/auth';
 import ScrollToHash from './app/router/ScrollToHash';
 import { AppRoutes } from './app/router/routes';
 
@@ -16,6 +17,7 @@ function App() {
       <div className="min-h-screen bg-surface-secondary">
         <Navbar />
         <AppRoutes />
+        <FirstTimePasswordModal />
         <FloatingSupportWidget />
       </div>
       <ToastContainer

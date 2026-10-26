@@ -39,9 +39,7 @@ const requiredSchema = Joi.object({
 // vẫn demo được khi chưa cấu hình đủ dịch vụ ngoài.
 const OPTIONAL_FEATURES = [
     { keys: ['GEMINI_API_KEY'], feature: 'sinh câu hỏi bằng AI (Gemini)' },
-    { keys: ['ZALOPAY_KEY1', 'ZALOPAY_KEY2'], feature: 'thanh toán ZaloPay' },
     { keys: ['EMAIL_USER', 'EMAIL_PASS'], feature: 'gửi email (xác minh, đặt lại mật khẩu)' },
-    { keys: ['GOOGLE_CLIENT_ID'], feature: 'đăng nhập bằng Google' },
 ];
 
 function isMissing(value) {

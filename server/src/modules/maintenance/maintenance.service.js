@@ -7,7 +7,6 @@ const DEFAULT_RETENTION = Object.freeze({
     authSessionDays: 30,
     activityLogDays: 180,
     notificationDays: 90,
-    pendingPaymentHours: 24,
     batchSize: 500,
 });
 
@@ -38,12 +37,6 @@ function getMaintenanceConfig(env = process.env) {
             7,
             3650
         ),
-        pendingPaymentHours: readBoundedInteger(
-            env.OPS_PENDING_PAYMENT_EXPIRY_HOURS,
-            DEFAULT_RETENTION.pendingPaymentHours,
-            1,
-            168
-        ),
         batchSize: readBoundedInteger(
             env.OPS_MAINTENANCE_BATCH_SIZE,
             DEFAULT_RETENTION.batchSize,
@@ -55,7 +48,7 @@ function getMaintenanceConfig(env = process.env) {
 
 async function cleanupOperationalData(config = getMaintenanceConfig(), connection = db) {
     return withTransaction(async transaction => {
-        const [sessions, activityLogs, notifications, payments] = await Promise.all([
+        const [sessions, activityLogs, notifications] = await Promise.all([
             transaction.query(
                 `DELETE FROM auth_sessions
                  WHERE id IN (
@@ -85,25 +78,12 @@ async function cleanupOperationalData(config = getMaintenanceConfig(), connectio
                  )`,
                 [config.notificationDays, config.batchSize]
             ),
-            transaction.query(
-                `UPDATE payment_transactions
-                 SET status = 'expired',
-                     updated_at = UTC_TIMESTAMP(3)
-                 WHERE id IN (
-                     SELECT id FROM payment_transactions
-                     WHERE status = 'pending'
-                       AND created_at < UTC_TIMESTAMP(3) - (? * INTERVAL '1 hour')
-                     LIMIT ?
-                 )`,
-                [config.pendingPaymentHours, config.batchSize]
-            ),
         ]);
 
         return {
             deletedAuthSessions: sessions[0].affectedRows,
             deletedActivityLogs: activityLogs[0].affectedRows,
             deletedNotifications: notifications[0].affectedRows,
-            expiredPayments: payments[0].affectedRows,
         };
     }, connection);
 }

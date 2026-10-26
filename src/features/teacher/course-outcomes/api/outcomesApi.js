@@ -60,7 +60,8 @@ export const deleteComponent = (id) => req(`${API}/components/${id}`, {
 export const getCourseAlignment = (courseId) => req(`${API}/courses/${courseId}/alignment`);
 
 // Attainment & Accreditation
-export const getCourseAttainment = (courseId) => req(`${API}/courses/${courseId}/attainment`);
+export const getCourseAttainment = (courseId, params = {}) => req(withQuery(`${API}/courses/${courseId}/attainment`, params));
+export const getCourseClassesComparison = (courseId, params = {}) => req(withQuery(`${API}/courses/${courseId}/classes-comparison`, params));
 export const getQuizCloAttainment = (quizId) => req(`${API}/quizzes/${quizId}/clo-report`);
 export const exportCourseAttainment = (courseId) => req(`${API}/courses/${courseId}/attainment/export`);
 

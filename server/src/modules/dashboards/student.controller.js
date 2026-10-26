@@ -40,6 +40,9 @@ exports.getMyQuizzes = async (req, res, next) => {
                     q.question_count AS questions, q.duration, q.difficulty,
                     q.passing_score AS passRate, q.accent, q.status AS quizStatus,
                     q.access_type AS accessType, q.quiz_type AS quizType,
+                    q.exam_type AS examType, q.open_time AS openTime, q.close_time AS closeTime,
+                    ac.name AS componentName,
+                    cc.class_code AS classCode, cc.class_name AS className,
                     u.name AS teacherName,
                     qs.show_result_after, qs.show_explanation, qs.close_at,
                     qs.anti_cheat_enabled, qs.fullscreen_mode,
@@ -83,6 +86,8 @@ exports.getMyQuizzes = async (req, res, next) => {
              JOIN quiz_categories c ON c.id = q.category_id
              LEFT JOIN users u ON u.id = q.created_by
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+             LEFT JOIN course_classes cc ON cc.id = q.class_id
              WHERE qp.student_id = ?
              ORDER BY qp.updated_at DESC, qp.joined_at DESC`,
             [studentId, studentId, studentId, studentId, studentId, studentId]
@@ -120,6 +125,12 @@ exports.getMyQuizzes = async (req, res, next) => {
                 quizStatus: row.quizStatus,
                 accessType: row.accessType,
                 quizType: row.quizType,
+                examType: row.examType || 'quiz',
+                openTime: row.openTime || null,
+                closeTime: row.closeTime || row.close_at || null,
+                componentName: row.componentName || null,
+                classCode: row.classCode || null,
+                className: row.className || null,
                 antiCheatEnabled: !!row.anti_cheat_enabled,
                 fullscreenMode: !!row.fullscreen_mode,
                 participantStatus: resolvedStatus,
@@ -175,7 +186,6 @@ exports.getPracticeQuizzes = async (req, res, next) => {
             "q.quiz_type = 'practice'",
             "q.access_type = 'public'",
             "q.status = 'published'",
-            "q.community_status = 'approved'",
         ];
         const values = [];
         const normalizedKeyword = normalizeText(keyword);
@@ -206,15 +216,15 @@ exports.getPracticeQuizzes = async (req, res, next) => {
                         q.duration, q.duration AS durationMinutes, q.difficulty,
                         q.passing_score AS passRate, q.passing_score AS passingScore,
                         q.accent, q.created_at AS createdAt,
-                        q.community_version AS quizVersion,
+                        q.content_version AS quizVersion,
                         q.status AS quizStatus, q.access_type AS accessType, q.quiz_type AS quizType,
                         u.name AS teacherName,
                         ${getQuizStatusSelect()},
-                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS participants,
-                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS attemptCount,
-                         (SELECT ROUND(AVG(qa.score), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS averageScore,
-                         COALESCE((SELECT ROUND(AVG(r.rating), 1) FROM community_quiz_reviews r WHERE r.quiz_id = q.id AND r.quiz_version = q.community_version AND r.status = 'visible'), 0) AS rating,
-                         (SELECT COUNT(*) FROM community_quiz_reviews r WHERE r.quiz_id = q.id AND r.quiz_version = q.community_version AND r.status = 'visible') AS reviewCount
+                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS participants,
+                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS attemptCount,
+                         (SELECT ROUND(AVG(qa.score), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS averageScore,
+                         0 AS rating,
+                         0 AS reviewCount
                  FROM quizzes q
                  JOIN quiz_categories c ON c.id = q.category_id
                  LEFT JOIN users u ON u.id = q.created_by
@@ -265,15 +275,15 @@ exports.getPracticeQuizDetail = async (req, res, next) => {
                     q.duration, q.duration AS durationMinutes, q.difficulty,
                     q.passing_score AS passRate, q.passing_score AS passingScore,
                     q.accent, q.created_at AS createdAt,
-                    q.community_version AS quizVersion,
+                    q.content_version AS quizVersion,
                     q.status AS quizStatus, q.access_type AS accessType, q.quiz_type AS quizType,
                     u.name AS teacherName,
                     ${getQuizStatusSelect()},
-                     (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS participants,
-                     (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS attemptCount,
-                     (SELECT ROUND(AVG(qa.score), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS averageScore,
-                     COALESCE((SELECT ROUND(AVG(r.rating), 1) FROM community_quiz_reviews r WHERE r.quiz_id = q.id AND r.quiz_version = q.community_version AND r.status = 'visible'), 0) AS rating,
-                     (SELECT COUNT(*) FROM community_quiz_reviews r WHERE r.quiz_id = q.id AND r.quiz_version = q.community_version AND r.status = 'visible') AS reviewCount
+                     (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS participants,
+                     (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS attemptCount,
+                     (SELECT ROUND(AVG(qa.score), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.quiz_version = q.content_version AND qa.status = 'submitted') AS averageScore,
+                     0 AS rating,
+                     0 AS reviewCount
              FROM quizzes q
              JOIN quiz_categories c ON c.id = q.category_id
              LEFT JOIN users u ON u.id = q.created_by
@@ -281,7 +291,6 @@ exports.getPracticeQuizDetail = async (req, res, next) => {
                AND q.quiz_type = 'practice'
                AND q.access_type = 'public'
                AND q.status = 'published'
-               AND q.community_status = 'approved'
              LIMIT 1`,
             [...getQuizStatusParams(studentId), quizId]
         );
@@ -542,6 +551,24 @@ exports.getQuizzes = async (req, res, next) => {
         const conditions = ["q.status = 'published'"];
         const values = [];
 
+        const userEmail = (req.user?.email || '').trim().toLowerCase();
+        // Strict Class Targeting: Students only see quizzes for classes they are enrolled in,
+        // or general quizzes without a class target, or quizzes they previously attempted.
+        conditions.push(`(
+            q.class_id IS NULL
+            OR EXISTS (
+                SELECT 1 FROM class_enrollments ce
+                WHERE ce.class_id = q.class_id
+                  AND (ce.student_id = ? OR LOWER(ce.email) = LOWER(?))
+                  AND ce.status = 'enrolled'
+            )
+            OR EXISTS (
+                SELECT 1 FROM quiz_attempts qa
+                WHERE qa.quiz_id = q.id AND qa.user_id = ?
+            )
+        )`);
+        values.push(studentId, userEmail, studentId);
+
         if (tuKhoa.trim()) {
             const keyword = `%${tuKhoa.trim()}%`;
             conditions.push('(q.title LIKE ? OR q.description LIKE ? OR c.name LIKE ?)');
@@ -594,11 +621,20 @@ exports.getQuizzes = async (req, res, next) => {
                         c.name AS categoryName, c.slug AS categorySlug,
                         q.question_count AS questions, q.duration, q.difficulty,
                         q.passing_score AS passRate, q.accent,
+                        q.class_id, q.semester_id, q.exam_type,
+                        COALESCE(q.open_time, qs.open_at) AS open_time,
+                        COALESCE(q.close_time, qs.close_at) AS close_time,
+                        q.is_strict_roster,
+                        cc.class_code AS classCode, cc.class_name AS className,
+                        sem.code AS semesterCode, sem.name AS semesterName,
                         ${getQuizStatusSelect()},
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                         COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
                  JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN course_classes cc ON cc.id = q.class_id
+                 LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
                  WHERE ${whereSql}
                  ORDER BY ${orderSql}
                  LIMIT ? OFFSET ?`,
@@ -608,6 +644,9 @@ exports.getQuizzes = async (req, res, next) => {
                 `SELECT COUNT(*) AS total
                  FROM quizzes q
                  JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN course_classes cc ON cc.id = q.class_id
+                 LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
                  WHERE ${whereSql}`,
                 values
             ),

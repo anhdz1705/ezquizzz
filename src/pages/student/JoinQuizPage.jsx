@@ -1,16 +1,36 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, Clock3, Loader2, UserRound } from 'lucide-react';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    Calendar,
+    CheckCircle2,
+    Clock3,
+    ListChecks,
+    Loader2,
+    School,
+    ShieldAlert,
+    UserRound,
+} from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/features/auth';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import { joinQuizByCode, lookupJoinCode, publicJoinLookup } from '@/features/student/dashboard-overview/api/summaryApi';
 import './JoinQuizPage.css';
 
-const difficultyLabel = {
-    easy: 'Dễ',
-    medium: 'Trung bình',
-    hard: 'Khó',
+function formatDateTime(isoString) {
+    if (!isoString) return '';
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' ' +
+           date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+}
+
+const examTypeLabels = {
+    quiz: 'Đánh giá thường kỳ',
+    midterm: 'Thi giữa kỳ',
+    final: 'Thi cuối kỳ',
+    practice: 'Ôn tập tự do',
 };
 
 function normalizeCode(value = '') {
@@ -18,14 +38,23 @@ function normalizeCode(value = '') {
 }
 
 function JoinState({ type = 'loading', title, message }) {
-    const Icon = type === 'loading' ? Loader2 : AlertTriangle;
+    const isRosterBlocked = message?.includes('danh sách sinh viên') || message?.includes('ROSTER_NOT_ENROLLED') || message?.includes('danh sách');
+    const Icon = type === 'loading' ? Loader2 : isRosterBlocked ? ShieldAlert : AlertTriangle;
     return (
         <main className="join-page">
-            <section className="join-card join-card--state">
-                <Icon className={type === 'loading' ? 'join-spin' : ''} size={30} />
-                <h1>{title}</h1>
+            <section className={`join-card join-card--state ${isRosterBlocked ? 'join-card--roster-denied' : ''}`}>
+                <Icon className={type === 'loading' ? 'join-spin' : ''} size={36} style={isRosterBlocked ? { color: '#dc2626' } : {}} />
+                <h1>{isRosterBlocked ? 'Từ chối quyền vào phòng thi' : title}</h1>
                 <p>{message}</p>
-                {type !== 'loading' && <Link to="/dashboard">Về trang học viên</Link>}
+                {isRosterBlocked && (
+                    <div style={{ marginTop: 12, padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: '0.85rem', color: '#991b1b', lineHeight: 1.5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 4 }}>
+                            <ShieldAlert size={14} /> Kiểm soát danh sách lớp nghiêm ngặt (Strict Roster)
+                        </div>
+                        Bài thi chỉ dành cho các sinh viên nằm trong danh sách lớp học phần do giảng viên nhập. Nếu bạn là sinh viên của lớp này, vui lòng liên hệ giảng viên phụ trách để cập nhật mã sinh viên hoặc email của bạn vào danh sách lớp.
+                    </div>
+                )}
+                {type !== 'loading' && <Link to="/dashboard" style={{ marginTop: 16 }}>Về trang học viên</Link>}
             </section>
         </main>
     );
@@ -100,13 +129,6 @@ export default function JoinQuizPage() {
         return <JoinState type="error" title="Tài khoản không phù hợp" message="Chỉ tài khoản học viên mới có thể tham gia bài kiểm tra bằng mã." />;
     }
 
-    const facts = [
-        { icon: UserRound, label: 'Giảng viên', value: quiz.teacherName || 'Giảng viên' },
-        { icon: BookOpen, label: 'Danh mục', value: quiz.categoryName || 'Chưa phân loại' },
-        { icon: Clock3, label: 'Thời gian', value: `${quiz.duration || 0} phút` },
-        { icon: CheckCircle2, label: 'Điểm đạt', value: `${quiz.passingScore || 0}%` },
-    ];
-
     return (
         <main className="join-page">
             <section className="join-card">
@@ -117,40 +139,71 @@ export default function JoinQuizPage() {
 
                 <div className="join-head">
                     <div className="join-badges">
-                        <span>Bài kiểm tra</span>
-                        <span>Mã {quiz.joinCode || code}</span>
+                        <span className="join-badge-code">Mã {quiz.joinCode || code}</span>
+                        {quiz.classCode && (
+                            <span className="join-badge-class">
+                                <School size={12} /> {quiz.classCode}
+                            </span>
+                        )}
+                        <span className="join-badge-exam">
+                            {quiz.assessmentComponentName || examTypeLabels[quiz.examType] || 'Bài kiểm tra'}
+                        </span>
                     </div>
                     <h1>{quiz.title}</h1>
-                    <p>{quiz.description || 'Bài kiểm tra do giảng viên cung cấp qua mã hoặc link tham gia.'}</p>
+                    {quiz.description && <p className="join-desc">{quiz.description}</p>}
                 </div>
 
-                <div className="join-facts">
-                    {facts.map((fact) => {
-                        const Icon = fact.icon;
-                        return (
-                            <div key={fact.label}>
-                                <Icon size={17} />
-                                <span>{fact.label}</span>
-                                <strong>{fact.value}</strong>
-                            </div>
-                        );
-                    })}
-                    <div>
-                        <BookOpen size={17} />
-                        <span>Số câu</span>
-                        <strong>{quiz.totalQuestions || 0} câu</strong>
+                {/* 2 Essential Metrics for Students: Duration & Questions */}
+                <div className="join-metrics-strip">
+                    <div className="join-metric-card">
+                        <div className="join-metric-head">
+                            <Clock3 size={16} />
+                            <span>{quiz.duration || 0} phút</span>
+                        </div>
+                        <span className="join-metric-label">Thời gian làm bài</span>
                     </div>
-                    <div>
-                        <AlertTriangle size={17} />
-                        <span>Độ khó</span>
-                        <strong>{difficultyLabel[quiz.difficulty] || quiz.difficulty || 'Trung bình'}</strong>
+                    <div className="join-metric-card">
+                        <div className="join-metric-head">
+                            <ListChecks size={16} />
+                            <span>{quiz.totalQuestions || 0} câu</span>
+                        </div>
+                        <span className="join-metric-label">Số lượng câu hỏi</span>
                     </div>
                 </div>
+
+                {/* Identity & Class Verification */}
+                <div className="join-meta-grid">
+                    <div className="join-meta-item">
+                        <UserRound size={15} />
+                        <span className="join-meta-label">Giảng viên:</span>
+                        <strong className="join-meta-value">{quiz.teacherName || 'Giảng viên'}</strong>
+                    </div>
+                    {quiz.classCode && (
+                        <div className="join-meta-item">
+                            <School size={15} />
+                            <span className="join-meta-label">Lớp học phần:</span>
+                            <strong className="join-meta-value">{quiz.classCode}{quiz.className ? ` - ${quiz.className}` : ''}</strong>
+                        </div>
+                    )}
+                </div>
+
+                {/* Ca thi schedule banner if set */}
+                {(quiz.openTime || quiz.closeTime) && (
+                    <div className="join-schedule-box">
+                        <Calendar size={14} />
+                        <span className="join-schedule-text">
+                            <strong>Khung giờ ca thi:</strong>{' '}
+                            {quiz.openTime ? formatDateTime(quiz.openTime) : 'Bắt đầu bất kỳ'}
+                            {' → '}
+                            {quiz.closeTime ? formatDateTime(quiz.closeTime) : 'Không giới hạn'}
+                        </span>
+                    </div>
+                )}
 
                 {!quiz.canJoin && (
                     <div className="join-alert">
                         <AlertTriangle size={17} />
-                        {quiz.joinStatus?.reason || 'Mã tham gia hiện không khả dụng.'}
+                        <span>{quiz.joinStatus?.reason || 'Mã tham gia hiện không khả dụng.'}</span>
                     </div>
                 )}
 
@@ -159,7 +212,6 @@ export default function JoinQuizPage() {
                         {joining ? <Loader2 className="join-spin" size={17} /> : <CheckCircle2 size={17} />}
                         {joining ? 'Đang tham gia...' : 'Tham gia bài kiểm tra'}
                     </button>
-                    <Link to="/dashboard">Về trang học viên</Link>
                 </div>
             </section>
         </main>

@@ -13,7 +13,6 @@ const adminRoutes = require('./portals/admin.routes');
 const joinRoutes = require('./portals/join.routes');
 const studentDashboardRoutes = require('./portals/studentDashboard.routes');
 const teacherRoutes = require('./portals/teacher.routes');
-const paymentRoutes = require('./portals/payments.routes');
 
 const API_ROUTE_MOUNTS = Object.freeze([
     Object.freeze({ prefix: '/api/auth', router: authRoutes }),
@@ -23,7 +22,6 @@ const API_ROUTE_MOUNTS = Object.freeze([
     Object.freeze({ prefix: '/api/join', router: joinRoutes }),
     Object.freeze({ prefix: '/api/student-dashboard', router: studentDashboardRoutes }),
     Object.freeze({ prefix: '/api/teacher', router: teacherRoutes }),
-    Object.freeze({ prefix: '/api/payments', router: paymentRoutes }),
 ]);
 
 module.exports = {

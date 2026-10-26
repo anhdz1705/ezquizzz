@@ -290,5 +290,36 @@ test('Academic Lifecycle: Semesters, Assignments, Classes and Student Roster Man
     assert.equal(reassignRes.status, 200);
     assert.equal(reassignRes.body.success, true);
     assert.equal(Number(reassignRes.body.class.teacher_id), Number(newTeacherId));
+
+    // 16. Admin deletes course with linked classes -> safely archived to protect integrity
+    const deleteCourseWithClassesRes = await request(`/api/teacher/courses/${course.id}`, {
+        method: 'DELETE',
+        token: fixture.adminToken,
+    });
+    assert.equal(deleteCourseWithClassesRes.status, 200);
+    assert.equal(deleteCourseWithClassesRes.body.success, true);
+    assert.equal(deleteCourseWithClassesRes.body.archived, true);
+    assert.ok(deleteCourseWithClassesRes.body.message.includes('lớp học phần'));
+
+    // 17. Admin creates an empty course and hard-deletes it
+    const createEmptyCourseRes = await request('/api/teacher/courses', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            code: 'TEST_EMPTY_01',
+            name: 'Học phần thử nghiệm xóa',
+            credits: 2,
+        },
+    });
+    assert.equal(createEmptyCourseRes.status, 201);
+    const emptyCourseId = createEmptyCourseRes.body.course.id;
+
+    const deleteEmptyCourseRes = await request(`/api/teacher/courses/${emptyCourseId}`, {
+        method: 'DELETE',
+        token: fixture.adminToken,
+    });
+    assert.equal(deleteEmptyCourseRes.status, 200);
+    assert.equal(deleteEmptyCourseRes.body.success, true);
+    assert.equal(deleteEmptyCourseRes.body.deleted, true);
 });
 

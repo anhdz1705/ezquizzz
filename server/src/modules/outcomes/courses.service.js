@@ -320,35 +320,78 @@ async function updateCourse(teacherId, courseId, data) {
     }
 
     updates.push('updated_at = CURRENT_TIMESTAMP');
-    values.push(courseId, teacherId);
-
-    await db.query(
-        `UPDATE courses SET ${updates.join(', ')} WHERE id = ? AND created_by = ?`,
-        values
-    );
+    const isAdmin = userRole === 'admin';
+    if (isAdmin) {
+        values.push(courseId);
+        await db.query(
+            `UPDATE courses SET ${updates.join(', ')} WHERE id = ?`,
+            values
+        );
+    } else {
+        values.push(courseId, teacherId);
+        await db.query(
+            `UPDATE courses SET ${updates.join(', ')} WHERE id = ? AND created_by = ?`,
+            values
+        );
+    }
 
     return getCourseById(teacherId, courseId);
 }
 
-async function deleteCourse(teacherId, courseId) {
-    await ensureTeacherOwnsCourse(teacherId, courseId);
+async function deleteCourse(userId, courseId, userRole = null) {
+    const isAdmin = userRole === 'admin';
+    const course = await ensureTeacherOwnsCourse(userId, courseId);
 
-    // Check if there are quiz attempts or published quizzes
+    if (!isAdmin && Number(course.created_by) !== Number(userId)) {
+        const error = new Error('Chỉ người tạo học phần hoặc Quản trị viên mới có quyền xóa học phần này.');
+        error.statusCode = 403;
+        error.code = 'COURSE_FORBIDDEN';
+        throw error;
+    }
+
+    // Check all linked entities: quizzes, questions, and course_classes
     const [quizRows] = await db.query(
         `SELECT COUNT(*) AS total FROM quizzes WHERE course_id = ?`,
         [courseId]
     );
-    if (Number(quizRows[0]?.total || 0) > 0) {
-        // Soft delete / archive if quizzes exist to protect integrity
-        await db.query(
-            `UPDATE courses SET status = 'archived', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND created_by = ?`,
-            [courseId, teacherId]
-        );
-        return { archived: true, message: 'Học phần đã có đề thi, đã chuyển sang trạng thái lưu trữ (archived).' };
+    const [questionRows] = await db.query(
+        `SELECT COUNT(*) AS total FROM questions WHERE course_id = ?`,
+        [courseId]
+    );
+    const [classRows] = await db.query(
+        `SELECT COUNT(*) AS total FROM course_classes WHERE course_id = ?`,
+        [courseId]
+    );
+
+    const hasQuizzes = Number(quizRows[0]?.total || 0) > 0;
+    const hasQuestions = Number(questionRows[0]?.total || 0) > 0;
+    const hasClasses = Number(classRows[0]?.total || 0) > 0;
+
+    if (hasQuizzes || hasQuestions || hasClasses) {
+        // Protect database integrity and historical exam/roster records: Soft delete / archive
+        const updateSql = isAdmin
+            ? `UPDATE courses SET status = 'archived', updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+            : `UPDATE courses SET status = 'archived', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND created_by = ?`;
+        const updateParams = isAdmin ? [courseId] : [courseId, userId];
+        await db.query(updateSql, updateParams);
+
+        const reasons = [];
+        if (hasClasses) reasons.push(`${classRows[0].total} lớp học phần`);
+        if (hasQuestions) reasons.push(`${questionRows[0].total} câu hỏi`);
+        if (hasQuizzes) reasons.push(`${quizRows[0].total} đề thi`);
+
+        return {
+            archived: true,
+            message: `Học phần đang liên kết với ${reasons.join(', ')}. Hệ thống đã chuyển sang trạng thái Lưu trữ (Archived) để bảo vệ toàn vẹn dữ liệu.`
+        };
     }
 
     // Otherwise cascade delete
-    await db.query('DELETE FROM courses WHERE id = ? AND created_by = ?', [courseId, teacherId]);
+    const deleteSql = isAdmin
+        ? 'DELETE FROM courses WHERE id = ?'
+        : 'DELETE FROM courses WHERE id = ? AND created_by = ?';
+    const deleteParams = isAdmin ? [courseId] : [courseId, userId];
+    await db.query(deleteSql, deleteParams);
     return { deleted: true, message: 'Đã xóa học phần thành công.' };
 }
 

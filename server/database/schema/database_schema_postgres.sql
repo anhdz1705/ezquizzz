@@ -1030,7 +1030,7 @@ CREATE TABLE IF NOT EXISTS question_clos (
 );
 CREATE INDEX IF NOT EXISTS idx_question_clos_clo ON question_clos (clo_id);
 
-ALTER TABLE questions ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE SET NULL;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE CASCADE;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS bloom_level VARCHAR(20) DEFAULT NULL CHECK (bloom_level IS NULL OR bloom_level IN ('remember','understand','apply','analyze','evaluate','create'));
 
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE SET NULL;

@@ -137,6 +137,8 @@ BEGIN
 END $$;
 
 ALTER TABLE questions ALTER COLUMN course_id SET NOT NULL;
+ALTER TABLE questions DROP CONSTRAINT IF EXISTS questions_course_id_fkey;
+ALTER TABLE questions ADD CONSTRAINT questions_course_id_fkey FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE;
 
 -- 9. QUESTION ACCESS AUDIT LOGS
 CREATE TABLE IF NOT EXISTS question_access_logs (

@@ -35,7 +35,7 @@ exports.createCourse = async (req, res, next) => {
 
 exports.updateCourse = async (req, res, next) => {
     try {
-        const course = await coursesService.updateCourse(req.user.id, req.params.id, req.body);
+        const course = await coursesService.updateCourse(req.user.id, req.params.id, req.body, req.user.role);
         res.json({ success: true, course, data: course });
     } catch (err) {
         next(err);
@@ -44,7 +44,7 @@ exports.updateCourse = async (req, res, next) => {
 
 exports.deleteCourse = async (req, res, next) => {
     try {
-        const result = await coursesService.deleteCourse(req.user.id, req.params.id);
+        const result = await coursesService.deleteCourse(req.user.id, req.params.id, req.user.role);
         res.json({ success: true, ...result });
     } catch (err) {
         next(err);

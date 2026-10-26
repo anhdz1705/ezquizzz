@@ -1217,10 +1217,10 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                 assessment_component_id: form.assessment_component_id ? Number(form.assessment_component_id) : null,
                 class_id: form.class_id ? Number(form.class_id) : null,
                 semester_id: form.semester_id ? Number(form.semester_id) : null,
-                exam_type: form.exam_type || (component
-                    ? (component.name?.toLowerCase().includes('giữa kỳ') || component.name?.toLowerCase().includes('midterm')
+                exam_type: form.exam_type || (selectedComponent
+                    ? (selectedComponent.name?.toLowerCase().includes('giữa kỳ') || selectedComponent.name?.toLowerCase().includes('midterm')
                         ? 'midterm'
-                        : component.name?.toLowerCase().includes('cuối kỳ') || component.name?.toLowerCase().includes('final')
+                        : selectedComponent.name?.toLowerCase().includes('cuối kỳ') || selectedComponent.name?.toLowerCase().includes('final')
                             ? 'final'
                             : 'quiz')
                     : (form.quiz_type === 'practice' ? 'practice' : 'quiz')),

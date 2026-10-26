@@ -241,7 +241,7 @@ async function createCourse(teacherId, data) {
     return getCourseById(teacherId, result.insertId);
 }
 
-async function updateCourse(teacherId, courseId, data) {
+async function updateCourse(teacherId, courseId, data, userRole = null) {
     await ensureTeacherOwnsCourse(teacherId, courseId);
 
     const updates = [];

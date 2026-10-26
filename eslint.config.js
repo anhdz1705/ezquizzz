@@ -6,10 +6,12 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
   globalIgnores([
-    'dist',
-    'node_modules',
-    '.edge-profile',
-    'server/uploads',
+    'dist/**',
+    'node_modules/**',
+    '**/node_modules/**',
+    'server/node_modules/**',
+    '.edge-profile/**',
+    'server/uploads/**',
     '*.out',
     '*.err',
   ]),

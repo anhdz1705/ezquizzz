@@ -42,14 +42,17 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
         is_strict_roster: true,
     });
 
+    const quizCourseId = quiz?.course_id;
+    const quizTitle = quiz?.title;
+
     const loadTeacherClasses = useCallback(async () => {
         setLoadingClasses(true);
         try {
             const res = await api.getTeacherClasses();
             const list = res?.classes || res?.data || (Array.isArray(res) ? res : []);
             // Lọc ra các lớp thuộc học phần của đề thi chung này
-            const courseClasses = quiz?.course_id
-                ? list.filter((cls) => String(cls.course_id) === String(quiz.course_id))
+            const courseClasses = quizCourseId
+                ? list.filter((cls) => String(cls.course_id) === String(quizCourseId))
                 : list;
             setClasses(courseClasses);
             if (courseClasses.length > 0) {
@@ -57,7 +60,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                 setForm((prev) => ({
                     ...prev,
                     class_id: String(firstCls.id),
-                    title: `${quiz?.title || 'Bài thi'} - ${firstCls.class_code}`,
+                    title: `${quizTitle || 'Bài thi'} - ${firstCls.class_code}`,
                 }));
             }
         } catch (err) {
@@ -65,7 +68,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
         } finally {
             setLoadingClasses(false);
         }
-    }, [quiz?.course_id, quiz?.title]);
+    }, [quizCourseId, quizTitle]);
 
     useEffect(() => {
         loadTeacherClasses();

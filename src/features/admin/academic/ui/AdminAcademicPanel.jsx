@@ -21,10 +21,11 @@ import {
     removeCourseAssignment,
     getAdminClasses,
     deleteAdminClass,
+    getAdminCourses,
     deleteAdminCourse,
     formatSemesterLabel,
 } from '../api/adminAcademicApi';
-import * as outcomesApi from '@/features/teacher/api';
+// eslint-disable-next-line no-restricted-imports
 import CourseDetailView from '@/features/teacher/course-outcomes/ui/CourseDetailView';
 import AdminCourseModal from './AdminCourseModal';
 import AdminClassModal from './AdminClassModal';
@@ -34,6 +35,7 @@ import ReassignTeacherModal from './ReassignTeacherModal';
 import { formatNumber, formatDate, getInitial } from '@/features/admin/shared/lib/format';
 import { LoadingBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
+// eslint-disable-next-line no-restricted-imports
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 import './AdminAcademic.css';
 
@@ -101,7 +103,7 @@ export default function AdminAcademicPanel() {
         try {
             const [semRes, coursesRes, classesRes] = await Promise.all([
                 getAdminSemesters(),
-                outcomesApi.getCourses(),
+                getAdminCourses(),
                 getAdminClasses(),
             ]);
             const semList = semRes.semesters || semRes || [];

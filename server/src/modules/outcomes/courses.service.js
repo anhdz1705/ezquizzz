@@ -338,7 +338,7 @@ async function updateCourse(teacherId, courseId, data, userRole = null) {
     return getCourseById(teacherId, courseId);
 }
 
-async function deleteCourse(userId, courseId, userRole = null) {
+async function deleteCourse(userId, courseId, userRole = null, force = false) {
     const isAdmin = userRole === 'admin';
     const course = await ensureTeacherOwnsCourse(userId, courseId);
 
@@ -366,9 +366,10 @@ async function deleteCourse(userId, courseId, userRole = null) {
     const hasQuizzes = Number(quizRows[0]?.total || 0) > 0;
     const hasQuestions = Number(questionRows[0]?.total || 0) > 0;
     const hasClasses = Number(classRows[0]?.total || 0) > 0;
+    const hasLinked = hasQuizzes || hasQuestions || hasClasses;
 
-    if (hasQuizzes || hasQuestions || hasClasses) {
-        // Protect database integrity and historical exam/roster records: Soft delete / archive
+    // Nếu không force và có dữ liệu liên kết: chuyển sang trạng thái archived (Đã khóa)
+    if (!force && hasLinked && course.status !== 'archived') {
         const updateSql = isAdmin
             ? `UPDATE courses SET status = 'archived', updated_at = CURRENT_TIMESTAMP WHERE id = ?`
             : `UPDATE courses SET status = 'archived', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND created_by = ?`;
@@ -382,17 +383,26 @@ async function deleteCourse(userId, courseId, userRole = null) {
 
         return {
             archived: true,
-            message: `Học phần đang liên kết với ${reasons.join(', ')}. Hệ thống đã chuyển sang trạng thái Lưu trữ (Archived) để bảo vệ toàn vẹn dữ liệu.`
+            deleted: false,
+            message: `Học phần đang liên kết với ${reasons.join(', ')}. Hệ thống đã chuyển sang trạng thái Đã khóa (Lưu trữ) để bảo vệ toàn vẹn dữ liệu.`
         };
     }
 
-    // Otherwise cascade delete
+    // Dọn dẹp liên kết an toàn trước khi xóa
+    await db.query(`UPDATE quizzes SET course_id = NULL WHERE course_id = ?`, [courseId]);
+    await db.query(`DELETE FROM course_classes WHERE course_id = ?`, [courseId]);
+
+    // Cascade delete course
     const deleteSql = isAdmin
         ? 'DELETE FROM courses WHERE id = ?'
         : 'DELETE FROM courses WHERE id = ? AND created_by = ?';
     const deleteParams = isAdmin ? [courseId] : [courseId, userId];
     await db.query(deleteSql, deleteParams);
-    return { deleted: true, message: 'Đã xóa học phần thành công.' };
+    return {
+        deleted: true,
+        archived: false,
+        message: 'Đã xóa vĩnh viễn học phần khỏi hệ thống thành công.'
+    };
 }
 
 module.exports = {

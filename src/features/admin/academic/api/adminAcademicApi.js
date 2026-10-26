@@ -64,9 +64,10 @@ export const updateAdminCourse = (id, data) => req(`${API_BASE_URL}/teacher/cour
     method: 'PATCH',
     body: JSON.stringify(data),
 });
-export const deleteAdminCourse = (id) => req(`${API_BASE_URL}/teacher/courses/${id}`, {
+export const deleteAdminCourse = (id, force = false) => req(withQuery(`${API_BASE_URL}/teacher/courses/${id}`, force ? { force: 'true' } : {}), {
     method: 'DELETE',
 });
+export const restoreAdminCourse = (id) => updateAdminCourse(id, { status: 'active' });
 
 /**
  * Format tên học kỳ tránh bị lặp năm học (vd: "Học kỳ 1 (2026-2027) (2026-2027)").

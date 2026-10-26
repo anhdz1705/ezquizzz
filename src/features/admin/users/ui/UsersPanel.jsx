@@ -170,7 +170,10 @@ export default function UsersPanel({ onChanged }) {
                 {error ? (
                     <ErrorBlock message={error} onRetry={loadUsers} />
                 ) : loading ? (
-                    <LoadingBlock label="Đang tải danh sách người dùng..." />
+                    <LoadingBlock
+                        label="Đang tải danh sách người dùng..."
+                        subLabel="Đang nạp thông tin tài khoản, vai trò và trạng thái hoạt động..."
+                    />
                 ) : users.length ? (
                     <>
                     <div className={`admin-table-wrap admin-users-table-wrap${openActionId !== null ? ' has-open-menu' : ''}`}>

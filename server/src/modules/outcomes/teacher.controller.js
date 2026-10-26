@@ -44,7 +44,8 @@ exports.updateCourse = async (req, res, next) => {
 
 exports.deleteCourse = async (req, res, next) => {
     try {
-        const result = await coursesService.deleteCourse(req.user.id, req.params.id, req.user.role);
+        const force = req.query.force === 'true' || req.query.force === true;
+        const result = await coursesService.deleteCourse(req.user.id, req.params.id, req.user.role, force);
         res.json({ success: true, ...result });
     } catch (err) {
         next(err);

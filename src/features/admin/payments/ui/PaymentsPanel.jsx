@@ -187,7 +187,10 @@ export default function PaymentsPanel() {
             {error ? (
                 <ErrorBlock message={error} onRetry={loadPayments} />
             ) : loading ? (
-                <LoadingBlock label="Đang tải danh sách giao dịch..." />
+                <LoadingBlock
+                    label="Đang tải danh sách giao dịch & thanh toán..."
+                    subLabel="Đang đồng bộ trạng thái thanh toán và cổng thanh toán..."
+                />
             ) : payments.length ? (
                 <>
                     <div className="admin-table-wrap">

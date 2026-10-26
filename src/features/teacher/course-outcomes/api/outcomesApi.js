@@ -20,7 +20,7 @@ export const updateCourse = (id, data) => req(`${API}/courses/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
 });
-export const deleteCourse = (id) => req(`${API}/courses/${id}`, {
+export const deleteCourse = (id, force = false) => req(withQuery(`${API}/courses/${id}`, force ? { force: 'true' } : {}), {
     method: 'DELETE',
 });
 

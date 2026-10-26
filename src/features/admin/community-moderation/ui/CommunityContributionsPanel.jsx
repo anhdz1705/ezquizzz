@@ -109,7 +109,10 @@ export default function CommunityContributionsPanel({ onChanged }) {
             {error ? (
                 <ErrorBlock message={error} onRetry={loadContributions} />
             ) : loading ? (
-                <LoadingBlock label="Đang tải quiz cộng đồng..." />
+                <LoadingBlock
+                    label="Đang tải danh sách quiz cộng đồng..."
+                    subLabel="Đang kiểm tra các đề thi chờ kiểm duyệt và đóng góp..."
+                />
             ) : items.length ? (
                 <>
                     <div className="admin-table-wrap">

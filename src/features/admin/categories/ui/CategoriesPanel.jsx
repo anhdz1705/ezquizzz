@@ -126,7 +126,10 @@ export default function CategoriesPanel({ onChanged }) {
             {error ? (
                 <ErrorBlock message={error} onRetry={loadCategories} />
             ) : loading ? (
-                <LoadingBlock label="Đang tải danh mục..." />
+                <LoadingBlock
+                    label="Đang tải danh mục bài thi..."
+                    subLabel="Đang kiểm tra số lượng đề thi và phân loại câu hỏi..."
+                />
             ) : categories.length ? (
                 <div className="admin-category-grid">
                     {categories.map((category) => (

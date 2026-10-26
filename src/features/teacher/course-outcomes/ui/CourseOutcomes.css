@@ -3368,5 +3368,441 @@ div.clo-desktop-only {
     }
 }
 
+/* ============================================================================
+   CLO & OUTCOMES MODULE - MODAL DIALOGS & FORM CONTROLS
+   Self-contained styling ensuring modals look pristine in both Admin & Teacher portals
+   ============================================================================ */
+
+.qform-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 16px;
+    animation: cloFadeIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.qform-modal.clo-modal-dialog {
+    background: #ffffff;
+    border-radius: 16px;
+    width: 100%;
+    max-width: 620px;
+    max-height: calc(100vh - 32px);
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 25px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    overflow: hidden;
+    animation: cloModalZoomIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.qform-modal.clo-modal-dialog--wide {
+    max-width: 740px;
+}
+
+@keyframes cloFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes cloModalZoomIn {
+    from {
+        opacity: 0;
+        transform: scale(0.96) translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+/* Modal Header */
+.qform-modal__head.clo-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 24px;
+    border-bottom: 1px solid #f1f5f9;
+    background: #ffffff;
+}
+
+.clo-modal-head__info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.clo-modal-head__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #dbeafe;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.clo-modal-head__info h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 750;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+}
+
+.clo-modal-head__info p {
+    margin: 2px 0 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+    line-height: 1.4;
+}
+
+.clo-modal-head button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 140ms ease;
+}
+
+.clo-modal-head button:hover {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #0f172a;
+}
+
+/* Modal Form Wrapper & Body */
+.clo-form-wrapper {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex: 1;
+}
+
+.qform-modal__body.clo-modal__body {
+    padding: 22px 24px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-height: calc(85vh - 130px);
+}
+
+.clo-form-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* Grids */
+.clo-form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+}
+
+.clo-form-grid-3 {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1.6fr;
+    gap: 12px;
+    width: 100%;
+}
+
+.clo-form-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+}
+
+.clo-form-grid-3-comp {
+    display: grid;
+    grid-template-columns: 2fr 1.2fr 1fr;
+    gap: 12px;
+    width: 100%;
+}
+
+.clo-form-section--accent {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.clo-form-section__header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.clo-form-section__title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e293b;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Fields & Inputs */
+.qform-field.clo-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+}
+
+.qform-field.clo-field label {
+    font-size: 12.5px;
+    font-weight: 650;
+    color: #334155;
+    letter-spacing: 0.01em;
+}
+
+.clo-input-text,
+.clo-select {
+    width: 100%;
+    height: 40px;
+    padding: 8px 12px;
+    font-size: 13.5px;
+    color: #0f172a;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    outline: none;
+    transition: all 140ms ease;
+    box-sizing: border-box;
+}
+
+.clo-input-text.uppercase {
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.clo-input-text:focus,
+.clo-select:focus,
+.clo-textarea:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+    background: #ffffff;
+}
+
+.clo-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    color: #0f172a;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    outline: none;
+    resize: vertical;
+    min-height: 76px;
+    font-family: inherit;
+    line-height: 1.45;
+    transition: all 140ms ease;
+    box-sizing: border-box;
+}
+
+.clo-input-suffix-wrapper {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+}
+
+.clo-input-suffix-wrapper input {
+    padding-right: 32px;
+}
+
+.clo-input-suffix {
+    position: absolute;
+    right: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #64748b;
+    pointer-events: none;
+}
+
+.clo-micro-help {
+    font-size: 11.5px;
+    color: #64748b;
+    line-height: 1.35;
+    margin-top: 2px;
+}
+
+/* Checkboxes */
+.clo-checkbox-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}
+
+.clo-checkbox-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 120ms ease;
+}
+
+.clo-checkbox-item:hover {
+    background: #f1f5f9;
+}
+
+.clo-checkbox-item input[type="checkbox"] {
+    margin-top: 2px;
+    width: 16px;
+    height: 16px;
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+.clo-checkbox-item strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 650;
+    color: #0f172a;
+}
+
+.clo-checkbox-item p {
+    margin: 2px 0 0 0;
+    font-size: 11.5px;
+    color: #64748b;
+    line-height: 1.35;
+}
+
+/* Modal Actions / Footer */
+.qform-actions.clo-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 16px 24px;
+    background: #fafbfc;
+    border-top: 1px solid #f1f5f9;
+}
+
+.qform-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 18px;
+    border-radius: 9px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 140ms ease;
+    border: 1px solid transparent;
+}
+
+.qform-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none !important;
+}
+
+.qform-btn--cancel {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.qform-btn--cancel:hover:not(:disabled) {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+.qform-btn--save {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+    box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+}
+
+.qform-btn--save:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+    transform: translateY(-1px);
+}
+
+/* Responsive modal rules */
+@media (max-width: 640px) {
+    .clo-form-grid-2,
+    .clo-form-grid-3-comp {
+        grid-template-columns: 1fr;
+    }
+
+    .qform-modal.clo-modal-dialog {
+        max-width: 100%;
+        margin: 8px;
+    }
+
+    .qform-modal__head.clo-modal-head,
+    .qform-modal__body.clo-modal__body,
+    .qform-actions.clo-modal-footer {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}
+
+.portal-empty-state.clo-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 340px;
+    padding: 36px 20px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.clo-empty-state .clo-empty-icon {
+    color: #2563eb;
+    margin-bottom: 12px;
+}
+
+.clo-empty-state h4 {
+    margin: 0 0 6px 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.clo-empty-state p {
+    margin: 0;
+    font-size: 13px;
+    color: #64748b;
+    max-width: 440px;
+    line-height: 1.45;
+}
+
 
 

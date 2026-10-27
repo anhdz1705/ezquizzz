@@ -53,7 +53,7 @@ const coursesService = require('../outcomes/courses.service');
 // Course Teacher Assignments
 exports.getCourses = async (req, res, next) => {
     try {
-        const courses = await assignmentsService.listAllCourses();
+        const courses = await assignmentsService.listAllCourses(req.query);
         res.json({ success: true, courses, data: courses });
     } catch (err) {
         next(err);

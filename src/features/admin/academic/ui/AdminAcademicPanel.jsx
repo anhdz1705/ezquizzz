@@ -270,7 +270,10 @@ export default function AdminAcademicPanel() {
                 c.name.toLowerCase().includes(searchCourse.toLowerCase()) ||
                 (c.name_en && c.name_en.toLowerCase().includes(searchCourse.toLowerCase()));
 
-            const matchTerm = !courseTermFilter || c.academic_term === courseTermFilter;
+            const matchTerm =
+                !courseTermFilter ||
+                c.academic_term === courseTermFilter ||
+                c.academic_term_name === courseTermFilter;
 
             const matchStatus =
                 courseStatusFilter === 'all' ||
@@ -285,7 +288,8 @@ export default function AdminAcademicPanel() {
     const availableTerms = useMemo(() => {
         const terms = new Set();
         courses.forEach((c) => {
-            if (c.academic_term) terms.add(c.academic_term);
+            const term = c.academic_term_name || c.academic_term;
+            if (term) terms.add(term);
         });
         return Array.from(terms);
     }, [courses]);
@@ -567,8 +571,21 @@ export default function AdminAcademicPanel() {
                                                         <strong>{c.credits || 3}</strong> tín chỉ
                                                     </span>
                                                 </td>
-                                                <td style={{ color: '#475569', fontSize: '12.5px' }}>
-                                                    {c.academic_term || <span style={{ color: '#94a3b8' }}>Chưa thiết lập</span>}
+                                                <td style={{ color: '#334155', fontSize: '12.5px' }}>
+                                                    {c.academic_term_name || c.academic_term ? (
+                                                        <div>
+                                                            <span style={{ fontWeight: 550, color: '#1e293b' }}>
+                                                                {c.academic_term_name || c.academic_term}
+                                                            </span>
+                                                            {c.academic_term && c.academic_term_name && c.academic_term !== c.academic_term_name && (
+                                                                <span style={{ display: 'block', fontSize: '11px', color: '#64748b' }}>
+                                                                    {c.academic_term}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span style={{ color: '#94a3b8' }}>Chưa thiết lập</span>
+                                                    )}
                                                 </td>
                                                 <td style={{ textAlign: 'center' }}>
                                                     <button

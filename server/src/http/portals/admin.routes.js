@@ -16,6 +16,10 @@ router.use(restrictTo('admin'));
 // Admin Portal
 router.get('/dashboard', dashboardsAdminController.getDashboard);
 router.get('/users', usersAdminController.getUsers);
+router.get('/users/students/template', usersAdminController.downloadStudentTemplate);
+router.post('/users/students/import-preview', usersAdminController.previewStudentImport);
+router.post('/users/students/import-execute', usersAdminController.executeStudentImport);
+router.post('/users/students/export-vouchers', usersAdminController.exportStudentVouchers);
 router.post('/users', validate(schemas.createAdminUser), usersAdminController.createUser);
 router.post('/users/:id/reset-password', validate(schemas.adminResetPassword), usersAdminController.resetUserPassword);
 router.get('/activity-logs', activityController.getActivityLogs);

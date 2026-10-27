@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { EllipsisVertical, GraduationCap, KeyRound, Lock, Search, ShieldCheck, SlidersHorizontal, Unlock, UserCheck, UserPlus, Users } from 'lucide-react';
+import { EllipsisVertical, FileSpreadsheet, GraduationCap, KeyRound, Lock, Search, ShieldCheck, SlidersHorizontal, Unlock, UserCheck, UserPlus, Users } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { StatusBadge, RoleBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import CreateUserModal from './CreateUserModal';
 import ResetPasswordModal from './ResetPasswordModal';
+import ImportStudentsModal from './ImportStudentsModal';
 
 export default function UsersPanel({ onChanged }) {
     const [filters, setFilters] = useState({ search: '', role: 'all', status: 'all', page: 1 });
@@ -18,6 +19,7 @@ export default function UsersPanel({ onChanged }) {
     const [actionId, setActionId] = useState(null);
     const [openActionId, setOpenActionId] = useState(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [showImportModal, setShowImportModal] = useState(false);
     const [resetTargetUser, setResetTargetUser] = useState(null);
 
     const loadUsers = useCallback(async () => {
@@ -106,33 +108,38 @@ export default function UsersPanel({ onChanged }) {
             </div>
 
             <section className="admin-users-workspace" aria-label="Danh sách và bộ lọc người dùng">
-                <header className="admin-users-toolbar">
-                    <div className="admin-users-toolbar__intro">
-                        <span className="admin-users-toolbar__icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
+                <header className="admin-users-panel-header">
+                    <div className="admin-users-panel-header__title">
+                        <span className="admin-users-panel-header__icon" aria-hidden="true">
+                            <SlidersHorizontal size={17} />
+                        </span>
                         <div>
                             <strong>Danh sách người dùng</strong>
-                            <span>{formatNumber(pagination.total)} kết quả</span>
+                            <span>Quản trị tài khoản, phân quyền vai trò và cấp phát học viên</span>
                         </div>
+                    </div>
+                    <div className="admin-users-panel-header__actions">
+                        <button
+                            type="button"
+                            onClick={() => setShowImportModal(true)}
+                            className="admin-btn admin-btn--excel"
+                            title="Nạp danh sách sinh viên hàng loạt từ file Excel và xuất phiếu cấp tài khoản"
+                        >
+                            <FileSpreadsheet size={15} />
+                            <span>Nạp sinh viên từ Excel</span>
+                        </button>
                         <button
                             type="button"
                             onClick={() => setShowCreateModal(true)}
                             className="admin-btn admin-btn--primary"
-                            style={{
-                                marginLeft: 16,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                padding: '8px 14px',
-                                fontSize: 13,
-                                fontWeight: 600,
-                                borderRadius: 8,
-                                cursor: 'pointer',
-                            }}
                         >
                             <UserPlus size={15} />
                             <span>Thêm tài khoản</span>
                         </button>
                     </div>
+                </header>
+
+                <div className="admin-users-toolbar">
                     <div className="admin-users-toolbar__controls">
                         <label className="admin-users-filter admin-users-filter--search">
                             <span>Tìm kiếm</span>
@@ -142,9 +149,20 @@ export default function UsersPanel({ onChanged }) {
                                     type="search"
                                     value={filters.search}
                                     onChange={(event) => updateFilter('search', event.target.value)}
-                                    placeholder="Tìm theo tên, email, trường..."
+                                    placeholder="Tìm tên, email, MSSV..."
                                 />
                             </span>
+                        </label>
+                        <label className="admin-users-filter">
+                            <span>Lớp SH</span>
+                            <input
+                                type="text"
+                                className="admin-input"
+                                value={filters.cohort_class || ''}
+                                onChange={(event) => updateFilter('cohort_class', event.target.value.toUpperCase())}
+                                placeholder="Tất cả lớp (vd: 22DTH1)"
+                                style={{ textTransform: 'uppercase' }}
+                            />
                         </label>
                         <label className="admin-users-filter">
                             <span>Vai trò</span>
@@ -165,7 +183,10 @@ export default function UsersPanel({ onChanged }) {
                             </select>
                         </label>
                     </div>
-                </header>
+                    <div className="admin-users-toolbar__meta">
+                        <span>{formatNumber(pagination.total)} kết quả</span>
+                    </div>
+                </div>
 
                 {error ? (
                     <ErrorBlock message={error} onRetry={loadUsers} />
@@ -333,6 +354,15 @@ export default function UsersPanel({ onChanged }) {
                 isOpen={Boolean(resetTargetUser)}
                 onClose={() => setResetTargetUser(null)}
                 onResetCompleted={() => {
+                    loadUsers();
+                    if (onChanged) onChanged();
+                }}
+            />
+
+            <ImportStudentsModal
+                isOpen={showImportModal}
+                onClose={() => setShowImportModal(false)}
+                onImportSuccess={() => {
                     loadUsers();
                     if (onChanged) onChanged();
                 }}

@@ -67,10 +67,25 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .admin-users-panel-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .admin-users-panel-header__actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
     .admin-users-toolbar {
-        grid-template-columns: 1fr;
+        flex-direction: column;
         align-items: stretch;
-        gap: 10px;
+        gap: 12px;
+    }
+
+    .admin-users-toolbar__controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .admin-community-options {
@@ -96,6 +111,16 @@
     .admin-toolbar__filters,
     .admin-search {
         width: 100%;
+    }
+
+    .admin-users-panel-header__actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .admin-users-panel-header__actions .admin-btn {
+        width: 100%;
+        justify-content: center;
     }
 
     .admin-users-toolbar__controls {

@@ -66,15 +66,12 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
     }, [getValidTab, searchParams, setSearchParams]);
 
 
-    const pendingCommunityContributions = dashboard.stats.pendingCommunityContributions || 0;
-
     return (
         <AdminDashboardShell
             user={user}
             activeTab={activeTab}
             onTabChange={handleTabChange}
-            pendingBadge={pendingCommunityContributions}
-            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'community' && activeTab !== 'users' && activeTab !== 'categories' && activeTab !== 'audit' && activeTab !== 'security' && activeTab !== 'academic' && (
+            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'users' && activeTab !== 'categories' && activeTab !== 'audit' && activeTab !== 'security' && activeTab !== 'academic' && (
                         <div className="admin-topbar__actions">
                             <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
                                 <RefreshCw size={15} />
@@ -95,7 +92,6 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
                     {activeTab === 'academic' && <AdminAcademicPanel />}
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
-                    {activeTab === 'community' && <CommunityContributionsPanel onChanged={loadDashboard} />}
                     {activeTab === 'payments' && <PaymentsPanel />}
                     {activeTab === 'audit' && (
                         <AuditLogPanel

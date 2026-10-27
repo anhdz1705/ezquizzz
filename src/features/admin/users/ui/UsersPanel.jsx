@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { EllipsisVertical, GraduationCap, KeyRound, Lock, Search, SlidersHorizontal, Unlock, UserCheck, UserPlus, Users } from 'lucide-react';
+import { EllipsisVertical, GraduationCap, KeyRound, Lock, Search, ShieldCheck, SlidersHorizontal, Unlock, UserCheck, UserPlus, Users } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
 import { formatNumber, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { StatusBadge, RoleBadge } from '@/features/admin/shared/ui/badges';
@@ -219,7 +219,7 @@ export default function UsersPanel({ onChanged }) {
                                                         </div>
                                                         <span>{user.email}</span>
                                                         {user.student_code && (
-                                                            <span style={{ color: '#4338ca', fontWeight: 600, fontSize: 12 }}>
+                                                            <span className="admin-user__meta-tag">
                                                                 MSSV: {user.student_code}{user.cohort_class ? ` · Lớp: ${user.cohort_class}` : ''}
                                                             </span>
                                                         )}
@@ -283,7 +283,10 @@ export default function UsersPanel({ onChanged }) {
                                                             )}
                                                         </>
                                                     ) : (
-                                                        <span className="admin-badge admin-badge--admin">Bảo vệ</span>
+                                                        <span className="admin-badge admin-badge--protected" title="Tài khoản quản trị viên được bảo vệ hệ thống">
+                                                            <ShieldCheck size={13} style={{ color: '#4f46e5' }} />
+                                                            <span>Hệ thống</span>
+                                                        </span>
                                                     )}
                                                 </div>
                                             </td>

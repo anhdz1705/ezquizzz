@@ -113,11 +113,13 @@ export default function OverviewPanel({
                 </div>
 
                 <div className="admin-overview__context-actions">
-                    <div className="admin-overview__semester-chip" title="Học kỳ đang được kích hoạt vận hành">
+                    <div className="admin-overview__semester-chip" title={currentSemester ? 'Học kỳ đang được kích hoạt vận hành (Live)' : 'Chưa kích hoạt học kỳ'}>
                         <Calendar size={14} />
                         <span>Học kỳ: <strong>{currentSemester ? currentSemester.name : 'Chưa kích hoạt'}</strong></span>
-                        {currentSemester?.academicYear && (
-                            <small>({currentSemester.academicYear})</small>
+                        {currentSemester && (
+                            <span className="admin-overview__live-indicator" aria-label="Đang diễn ra (Live)" title="Đang diễn ra (Live)">
+                                <span className="admin-overview__live-dot" />
+                            </span>
                         )}
                     </div>
 

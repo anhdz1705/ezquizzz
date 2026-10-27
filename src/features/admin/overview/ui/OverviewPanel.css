@@ -87,9 +87,52 @@
     font-weight: 600;
 }
 
-.admin-overview__semester-chip small {
-    color: #64748b;
-    font-size: 11px;
+/* Live pulsing green dot indicator (Heartbeat effect) */
+.admin-overview__live-indicator {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-left: 4px;
+    flex-shrink: 0;
+}
+
+.admin-overview__live-dot {
+    position: relative;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #10b981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
+}
+
+.admin-overview__live-dot::before {
+    position: absolute;
+    top: -3.5px;
+    left: -3.5px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background-color: #10b981;
+    content: '';
+    animation: admin-live-heartbeat 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes admin-live-heartbeat {
+    0% {
+        transform: scale(0.6);
+        opacity: 0.9;
+    }
+    50% {
+        transform: scale(1.6);
+        opacity: 0.35;
+    }
+    100% {
+        transform: scale(2.4);
+        opacity: 0;
+    }
 }
 
 .admin-overview__refresh-btn {

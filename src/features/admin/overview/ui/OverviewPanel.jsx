@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import {
     Activity,
     ArrowRight,
@@ -10,7 +10,6 @@ import {
     GraduationCap,
     RefreshCw,
     School,
-    Sparkles,
     Target,
     Users,
 } from 'lucide-react';
@@ -43,8 +42,8 @@ export default function OverviewPanel({
     if (loading) {
         return (
             <LoadingBlock
-                label="Đang tải dữ liệu tổng quan giáo dục & khảo thí..."
-                subLabel="Tổng hợp chỉ số học kỳ, học phần, chuẩn đầu ra CLO và nhịp độ thi cử."
+                label="Đang tải dữ liệu tổng quan..."
+                subLabel="Tổng hợp số liệu học kỳ, học phần, chuẩn đầu ra và tiến độ thi cử."
             />
         );
     }
@@ -55,18 +54,18 @@ export default function OverviewPanel({
             key: 'courses',
             label: 'Học phần & Chuẩn CLO',
             value: stats.totalCourses,
-            unit: 'học phần',
+            unit: 'môn',
             icon: GraduationCap,
             tone: 'tone-indigo',
-            detail: `${stats.activeCourses || 0} đang mở · ${stats.obeAlignmentRate || 0}% đạt chuẩn OBE`,
+            detail: `${stats.activeCourses || 0} đang mở · ${stats.obeAlignmentRate || 0}% có CLO`,
             progress: stats.obeAlignmentRate || 0,
             tabKey: 'academic',
         },
         {
             key: 'classes',
-            label: 'Lớp học phần & Giảng viên',
+            label: 'Lớp học phần',
             value: stats.totalClasses,
-            unit: 'lớp học',
+            unit: 'lớp',
             icon: School,
             tone: 'tone-emerald',
             detail: `${formatNumber(stats.totalEnrollments)} SV ghi danh · ${stats.classesWithTeacherRate || 0}% có GV`,
@@ -75,25 +74,25 @@ export default function OverviewPanel({
         },
         {
             key: 'quizzes',
-            label: 'Đề thi & Ngân hàng câu hỏi',
+            label: 'Đề thi học thuật',
             value: stats.totalQuizzes,
-            unit: 'đề thi',
+            unit: 'đề',
             icon: BookOpenCheck,
             tone: 'tone-amber',
-            detail: `${stats.publishedQuizzes || 0} đã công khai · ${formatNumber(stats.activeQuestions)} câu hỏi`,
+            detail: `${stats.publishedQuizzes || 0} công khai · ${formatNumber(stats.activeQuestions)} câu hỏi`,
             progress: stats.totalQuizzes > 0 ? Math.round(((stats.publishedQuizzes || 0) / stats.totalQuizzes) * 100) : 0,
             tabKey: 'community',
         },
         {
             key: 'attempts',
-            label: 'Lượt nộp bài & Đánh giá',
+            label: 'Lượt nộp bài thi',
             value: stats.submittedAttempts,
-            unit: 'bài nộp',
+            unit: 'lượt',
             icon: Target,
             tone: 'tone-violet',
             detail: stats.avgScore > 0
                 ? `Điểm TB: ${stats.avgScore}/10 · Hôm nay: ${attemptsDelta >= 0 ? '+' : ''}${formatNumber(attemptsDelta)}`
-                : (attemptsDelta === 0 ? 'Không đổi so với hôm qua' : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} hôm nay`),
+                : (attemptsDelta === 0 ? 'Chưa có lượt thi hôm nay' : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} hôm nay`),
             progress: stats.avgScore ? Math.min(100, Math.round(stats.avgScore * 10)) : 0,
             tabKey: 'academic',
         },
@@ -101,59 +100,36 @@ export default function OverviewPanel({
 
     return (
         <section className="admin-section admin-overview admin-overview--academic">
-            {/* Header: Thanh ngữ cảnh Học kỳ & Trung tâm điều hành */}
-            <header className="admin-overview__hero">
-                <div className="admin-overview__hero-content">
-                    <div className="admin-overview__hero-title">
-                        <span className="admin-overview__badge-tag">
-                            <Sparkles size={13} />
-                            OBE Academic Command Center
-                        </span>
-                        <h2>Trung tâm Điều hành Giáo dục & Khảo thí</h2>
-                        <p>Theo dõi nhịp độ đào tạo theo chuẩn đầu ra, vận hành lớp học phần và chất lượng đề thi học thuật.</p>
+            {/* Header: Thanh tiêu đề thanh lịch, thuần giáo dục */}
+            <header className="admin-overview__toolbar">
+                <div className="admin-overview__intro">
+                    <span className="admin-overview__intro-icon" aria-hidden="true">
+                        <GraduationCap size={16} />
+                    </span>
+                    <div>
+                        <h2>Tổng quan đào tạo & khảo thí</h2>
+                        <p>Theo dõi học kỳ hiện tại, tiến độ học phần, lớp học và nhịp độ thi cử</p>
+                    </div>
+                </div>
+
+                <div className="admin-overview__context-actions">
+                    <div className="admin-overview__semester-chip" title="Học kỳ đang được kích hoạt vận hành">
+                        <Calendar size={14} />
+                        <span>Học kỳ: <strong>{currentSemester ? currentSemester.name : 'Chưa kích hoạt'}</strong></span>
+                        {currentSemester?.academicYear && (
+                            <small>({currentSemester.academicYear})</small>
+                        )}
                     </div>
 
-                    <div className="admin-overview__hero-context">
-                        <div className="admin-overview__semester-card">
-                            <div className="admin-overview__semester-icon">
-                                <Calendar size={18} />
-                            </div>
-                            <div className="admin-overview__semester-info">
-                                <span className="admin-overview__semester-label">Học kỳ hiện tại</span>
-                                <strong className="admin-overview__semester-name">
-                                    {currentSemester ? currentSemester.name : 'Chưa kích hoạt học kỳ'}
-                                </strong>
-                                {currentSemester?.academicYear && (
-                                    <span className="admin-overview__semester-year">
-                                        Năm học {currentSemester.academicYear} · <em>Đang mở</em>
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="admin-overview__hero-actions">
-                            {onNavigateTab && (
-                                <button
-                                    type="button"
-                                    className="admin-overview__quick-btn admin-overview__quick-btn--primary"
-                                    onClick={() => onNavigateTab('academic')}
-                                >
-                                    <GraduationCap size={15} />
-                                    <span>Đào tạo & CLO</span>
-                                    <ArrowRight size={13} />
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                className="admin-overview__quick-btn admin-overview__quick-btn--secondary"
-                                onClick={onRefresh}
-                                title="Cập nhật lại số liệu hệ thống"
-                            >
-                                <RefreshCw size={14} />
-                                <span>Làm mới</span>
-                            </button>
-                        </div>
-                    </div>
+                    <button
+                        type="button"
+                        className="admin-overview__refresh-btn"
+                        onClick={onRefresh}
+                        title="Cập nhật lại số liệu"
+                    >
+                        <RefreshCw size={13} />
+                        <span>Làm mới</span>
+                    </button>
                 </div>
             </header>
 
@@ -168,7 +144,7 @@ export default function OverviewPanel({
                             onClick={() => onNavigateTab && card.tabKey && onNavigateTab(card.tabKey)}
                             role={onNavigateTab ? 'button' : undefined}
                             tabIndex={onNavigateTab ? 0 : undefined}
-                            title={onNavigateTab ? `Nhấp để chuyển tới quản lý ${card.label}` : undefined}
+                            title={onNavigateTab ? `Nhấp để mở ${card.label}` : undefined}
                         >
                             <div className="admin-overview__metric-main">
                                 <div>
@@ -179,14 +155,14 @@ export default function OverviewPanel({
                                     </strong>
                                 </div>
                                 <div className="admin-overview__metric-icon">
-                                    <Icon size={22} />
+                                    <Icon size={18} />
                                 </div>
                             </div>
 
                             <div className="admin-overview__metric-track">
                                 <div
                                     className="admin-overview__metric-bar"
-                                    style={{ width: `${Math.min(100, Math.max(5, card.progress))}%` }}
+                                    style={{ width: `${Math.min(100, Math.max(4, card.progress))}%` }}
                                 />
                             </div>
 
@@ -205,44 +181,48 @@ export default function OverviewPanel({
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
                         <div className="admin-overview__panel-heading">
-                            <h3><BarChart3 size={17} />Nhịp độ Khảo thí & Nộp bài (7 ngày)</h3>
+                            <h3><BarChart3 size={15} />Nhịp độ nộp bài thi (7 ngày)</h3>
                         </div>
-                        <strong className="admin-overview__panel-value">
+                        <span className="admin-overview__panel-value">
                             {formatNumber(attemptsThisWeek)} lượt thi
-                        </strong>
+                        </span>
                     </div>
-                    <div className="admin-panel__body">
-                        <div className="admin-chart-frame" style={{ width: '100%', height: 165 }} aria-label="Biểu đồ nhịp độ thi cử trong 7 ngày qua">
-                            <ResponsiveContainer>
-                                <AreaChart data={trend} margin={{ top: 12, right: 12, left: -20, bottom: 0 }}>
+                    <div className="admin-panel__body admin-overview__chart-body">
+                        <div className="admin-chart-frame admin-overview__chart-frame" aria-label="Biểu đồ nhịp độ nộp bài thi 7 ngày qua">
+                            <ResponsiveContainer width="100%" height={175}>
+                                <AreaChart data={trend} margin={{ top: 10, right: 6, left: -26, bottom: 0 }}>
                                     <defs>
                                         <linearGradient id="colorAttempts" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.45} />
+                                            <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.3} />
                                             <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
                                         </linearGradient>
                                     </defs>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                                     <XAxis
                                         dataKey="label"
                                         axisLine={false}
                                         tickLine={false}
-                                        tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }}
-                                        dy={10}
+                                        tick={{ fontSize: 11, fill: '#64748b' }}
+                                        dy={8}
+                                        padding={{ left: 10, right: 10 }}
                                     />
                                     <YAxis
                                         axisLine={false}
                                         tickLine={false}
-                                        tick={{ fontSize: 11, fill: '#64748b' }}
+                                        tick={{ fontSize: 11, fill: '#94a3b8' }}
                                         allowDecimals={false}
+                                        domain={[0, (dataMax) => Math.max(4, Math.ceil(dataMax * 1.2))]}
                                     />
                                     <Tooltip
                                         contentStyle={{
-                                            borderRadius: '8px',
+                                            borderRadius: '6px',
                                             border: '1px solid #e2e8f0',
-                                            boxShadow: '0 10px 25px rgba(15,23,42,0.08)',
+                                            boxShadow: '0 4px 14px rgba(15,23,42,0.06)',
                                             fontSize: '12px',
+                                            padding: '7px 11px',
                                         }}
-                                        itemStyle={{ color: '#0f172a', fontWeight: 700 }}
-                                        labelStyle={{ color: '#64748b', fontWeight: 600, marginBottom: '4px' }}
+                                        itemStyle={{ color: '#0f172a', fontWeight: 600 }}
+                                        labelStyle={{ color: '#64748b', fontWeight: 500, marginBottom: '2px' }}
                                         formatter={(val) => [`${formatNumber(val)} lượt thi`, 'Số bài nộp']}
                                     />
                                     <Area
@@ -250,10 +230,10 @@ export default function OverviewPanel({
                                         dataKey="total"
                                         name="Lượt thi"
                                         stroke="#4f46e5"
-                                        strokeWidth={2.5}
+                                        strokeWidth={2}
                                         fillOpacity={1}
                                         fill="url(#colorAttempts)"
-                                        activeDot={{ r: 5, strokeWidth: 0, fill: '#4338ca' }}
+                                        activeDot={{ r: 4, strokeWidth: 0, fill: '#4338ca' }}
                                     />
                                 </AreaChart>
                             </ResponsiveContainer>
@@ -265,13 +245,13 @@ export default function OverviewPanel({
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
                         <div className="admin-overview__panel-heading">
-                            <h3><Target size={17} />Phân bố Chuẩn đầu ra CLO (Thang đo Bloom)</h3>
+                            <h3><Target size={15} />Phân bố chuẩn đầu ra CLO (Thang đo Bloom)</h3>
                         </div>
-                        <strong className="admin-overview__panel-value">
-                            {formatNumber(totalCloCount)} chuẩn CLO
-                        </strong>
+                        <span className="admin-overview__panel-value">
+                            {formatNumber(totalCloCount)} CLO
+                        </span>
                     </div>
-                    <div className="admin-panel__body">
+                    <div className="admin-panel__body admin-overview__bloom-body">
                         {totalCloCount > 0 ? (
                             <div className="admin-overview__bloom-list">
                                 {bloomDistribution.map((level) => {
@@ -304,10 +284,10 @@ export default function OverviewPanel({
                             </div>
                         ) : (
                             <div className="admin-overview__bloom-empty">
-                                <Target size={30} className="admin-overview__bloom-empty-icon" />
+                                <Target size={26} className="admin-overview__bloom-empty-icon" />
                                 <div>
                                     <strong>Chưa có chuẩn đầu ra CLO</strong>
-                                    <p>Vào mục Học phần & Đào tạo để thiết lập mục tiêu năng lực và thang đo Bloom cho các môn học.</p>
+                                    <p>Vào tab Học phần & Đào tạo để thiết lập mục tiêu năng lực và thang đo Bloom cho từng môn học.</p>
                                 </div>
                             </div>
                         )}
@@ -321,7 +301,7 @@ export default function OverviewPanel({
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
                         <div className="admin-overview__panel-heading">
-                            <h3><School size={17} />Lớp học phần đang vận hành</h3>
+                            <h3><School size={15} />Lớp học phần đang vận hành</h3>
                         </div>
                         {onNavigateTab && (
                             <button
@@ -329,8 +309,8 @@ export default function OverviewPanel({
                                 className="admin-overview__view-all-btn"
                                 onClick={() => onNavigateTab('academic')}
                             >
-                                Xem tất cả lớp
-                                <ArrowRight size={13} />
+                                Xem tất cả
+                                <ArrowRight size={12} />
                             </button>
                         )}
                     </div>
@@ -373,7 +353,7 @@ export default function OverviewPanel({
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
                         <div className="admin-overview__panel-heading">
-                            <h3><Activity size={17} />Nhật ký Khảo thí & Vận hành</h3>
+                            <h3><Activity size={15} />Nhật ký vận hành gần đây</h3>
                         </div>
                         {onNavigateTab && (
                             <button
@@ -381,8 +361,8 @@ export default function OverviewPanel({
                                 className="admin-overview__view-all-btn"
                                 onClick={() => onNavigateTab('audit')}
                             >
-                                Xem nhật ký
-                                <ArrowRight size={13} />
+                                Xem tất cả
+                                <ArrowRight size={12} />
                             </button>
                         )}
                     </div>
@@ -394,7 +374,7 @@ export default function OverviewPanel({
                                     return (
                                         <div className="admin-activity" key={`${activity.action}-${activity.targetId}-${index}`}>
                                             <div className="admin-activity__icon">
-                                                <Icon size={16} />
+                                                <Icon size={15} />
                                             </div>
                                             <div className="admin-activity__details">
                                                 <strong>{getActivityTitle(activity)}</strong>

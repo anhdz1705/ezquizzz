@@ -89,6 +89,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                             loading={dashboardLoading}
                             error={dashboardError}
                             onRefresh={loadDashboard}
+                            onNavigateTab={handleTabChange}
                         />
                     )}
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}

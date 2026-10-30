@@ -91,7 +91,10 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
                 {error ? (
                     <ErrorBlock message={error} onRetry={load} />
                 ) : loading ? (
-                    <LoadingBlock label="Đang tải nhật ký..." />
+                    <LoadingBlock
+                        label="Đang tải nhật ký kiểm toán hệ thống..."
+                        subLabel="Đang truy xuất các hoạt động bảo mật, đăng nhập và phân quyền..."
+                    />
                 ) : logs.length ? (
                     <div className="admin-table-wrap admin-audit-table-wrap">
                         <table className="admin-table admin-audit-table">

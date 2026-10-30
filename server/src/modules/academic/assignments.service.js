@@ -159,14 +159,48 @@ async function removeTeacherAssignment(assignmentId) {
     return { success: true, message: 'Đã hủy phân công giảng viên.' };
 }
 
-async function listAllCourses() {
-    const [rows] = await db.query(
-        `SELECT c.id, c.code, c.name, c.credits, c.status
-         FROM courses c
-         WHERE c.status = 'active'
-         ORDER BY c.code ASC`
-    );
-    return rows;
+async function listAllCourses(filters = {}) {
+    let sql = `
+        SELECT c.*,
+            COALESCE(
+                (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                (SELECT s.code FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                (SELECT s.code FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+            ) AS academic_term,
+            COALESCE(
+                (SELECT s.name FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                (SELECT s.name FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                (SELECT s.name FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+            ) AS academic_term_name,
+            COALESCE(
+                (SELECT s.id FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                (SELECT s.id FROM academic_semesters s JOIN course_classes cc ON cc.semester_id = s.id WHERE cc.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
+                (SELECT s.id FROM academic_semesters s WHERE s.is_active = TRUE ORDER BY s.academic_year DESC LIMIT 1)
+            ) AS semester_id,
+            (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id) AS clos_count,
+            (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id AND is_active = TRUE) AS active_clo_count,
+            (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS components_count,
+            (SELECT COUNT(*) FROM course_classes WHERE course_id = c.id) AS classes_count,
+            (SELECT COUNT(DISTINCT teacher_id) FROM course_teacher_assignments WHERE course_id = c.id) AS teachers_count
+        FROM courses c
+    `;
+    const params = [];
+    if (filters && filters.status && filters.status !== 'all') {
+        sql += ' WHERE c.status = ?';
+        params.push(filters.status);
+    }
+    sql += ' ORDER BY c.status ASC, c.code ASC';
+
+    const [rows] = await db.query(sql, params);
+    return rows.map((r) => ({
+        ...r,
+        credits: Number(r.credits || 3),
+        clos_count: Number(r.clos_count ?? r.active_clo_count ?? 0),
+        active_clo_count: Number(r.active_clo_count || 0),
+        components_count: Number(r.components_count || 0),
+        classes_count: Number(r.classes_count || 0),
+        teachers_count: Number(r.teachers_count || 0),
+    }));
 }
 
 module.exports = {

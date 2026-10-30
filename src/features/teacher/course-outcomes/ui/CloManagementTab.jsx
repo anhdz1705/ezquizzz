@@ -517,15 +517,15 @@ function CloModal({ course, clo, onClose, onSaved }) {
 
                 <form className="clo-form-wrapper" onSubmit={handleSubmit}>
                     <div className="qform-modal__body clo-modal__body">
-                        {/* Section 1: Thông tin định danh CLO & Thang Bloom (4 cột trên 1 hàng) */}
+                        {/* Section 1: Thông tin định danh CLO & Thang Bloom */}
                         <div className="clo-form-section">
-                            <div className="clo-form-grid-4-clo">
+                            <div className="clo-form-grid-2" style={{ marginBottom: '14px' }}>
                                 <div className="qform-field clo-field">
-                                    <label htmlFor="clo-code">Mã CLO *</label>
+                                    <label htmlFor="clo-code">Mã CLO <span style={{ color: '#ef4444' }}>*</span></label>
                                     <input
                                         id="clo-code"
                                         type="text"
-                                        placeholder="VD: CLO1"
+                                        placeholder="VD: CLO1, CLO2..."
                                         value={form.code}
                                         onChange={(e) => setForm({ ...form, code: e.target.value })}
                                         required
@@ -533,6 +533,20 @@ function CloModal({ course, clo, onClose, onSaved }) {
                                         className="clo-input-text uppercase"
                                     />
                                 </div>
+                                <div className="qform-field clo-field">
+                                    <label htmlFor="clo-level-text">Ký hiệu mức độ (tùy chọn)</label>
+                                    <input
+                                        id="clo-level-text"
+                                        type="text"
+                                        placeholder="VD: C2, C3, P2..."
+                                        value={form.level_text}
+                                        onChange={(e) => setForm({ ...form, level_text: e.target.value })}
+                                        className="clo-input-text"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="clo-form-grid-2" style={{ marginBottom: '14px' }}>
                                 <div className="qform-field clo-field">
                                     <label htmlFor="clo-domain">Miền năng lực</label>
                                     <select
@@ -562,17 +576,6 @@ function CloModal({ course, clo, onClose, onSaved }) {
                                             </option>
                                         ))}
                                     </select>
-                                </div>
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-level-text">Ký hiệu</label>
-                                    <input
-                                        id="clo-level-text"
-                                        type="text"
-                                        placeholder="VD: C2"
-                                        value={form.level_text}
-                                        onChange={(e) => setForm({ ...form, level_text: e.target.value })}
-                                        className="clo-input-text"
-                                    />
                                 </div>
                             </div>
 

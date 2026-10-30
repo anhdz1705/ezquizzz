@@ -9,24 +9,29 @@ const authSessionService = require('../auth/session.service');
 const USER_STATUSES = ['active', 'locked', 'inactive'];
 const USER_ROLES = ['admin', 'teacher', 'student'];
 
-async function listUsers({ search, role, status, limit, offset }) {
+async function listUsers({ search, role, status, cohort_class, limit, offset }) {
     const conditions = [];
     const values = [];
 
-    if (search.trim()) {
+    if (search && search.trim()) {
         const keyword = `%${search.trim()}%`;
         conditions.push('(u.name LIKE ? OR u.email LIKE ? OR sp.school LIKE ? OR u.student_code LIKE ? OR u.cohort_class LIKE ?)');
         values.push(keyword, keyword, keyword, keyword, keyword);
     }
 
-    if (role !== 'all' && USER_ROLES.includes(role)) {
+    if (role && role !== 'all' && USER_ROLES.includes(role)) {
         conditions.push('u.role = ?');
         values.push(role);
     }
 
-    if (status !== 'all' && USER_STATUSES.includes(status)) {
+    if (status && status !== 'all' && USER_STATUSES.includes(status)) {
         conditions.push('u.status = ?');
         values.push(status);
+    }
+
+    if (cohort_class && cohort_class !== 'all') {
+        conditions.push('u.cohort_class = ?');
+        values.push(cohort_class.trim().toUpperCase());
     }
 
     const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';

@@ -1,4 +1,5 @@
 export const EMPTY_DASHBOARD = {
+    currentSemester: null,
     stats: {
         totalUsers: 0,
         totalStudents: 0,
@@ -7,8 +8,18 @@ export const EMPTY_DASHBOARD = {
         activeUsers: 0,
         lockedUsers: 0,
         newUsersToday: 0,
+        totalCourses: 0,
+        activeCourses: 0,
+        coursesWithClos: 0,
+        obeAlignmentRate: 0,
+        totalClasses: 0,
+        activeClasses: 0,
+        classesWithTeacher: 0,
+        classesWithTeacherRate: 0,
+        totalEnrollments: 0,
         totalQuizzes: 0,
         publishedQuizzes: 0,
+        courseLinkedQuizzes: 0,
         activeQuestions: 0,
         activeCategories: 0,
         pendingCommunityContributions: 0,
@@ -18,22 +29,30 @@ export const EMPTY_DASHBOARD = {
         attemptsTodayDelta: 0,
         avgScore: 0,
     },
+    bloomDistribution: [],
+    topClasses: [],
     roleDistribution: [],
     statusDistribution: [],
     categoryStats: [],
     attemptTrend: [],
     recentActivities: [],
+    revenueTrend: [],
 };
 
 export function normalizeDashboard(payload) {
     return {
         ...EMPTY_DASHBOARD,
         ...payload,
+        currentSemester: payload?.currentSemester || null,
         stats: { ...EMPTY_DASHBOARD.stats, ...(payload?.stats || {}) },
+        bloomDistribution: payload?.bloomDistribution || [],
+        topClasses: payload?.topClasses || [],
         roleDistribution: payload?.roleDistribution || [],
         statusDistribution: payload?.statusDistribution || [],
         categoryStats: payload?.categoryStats || [],
         attemptTrend: payload?.attemptTrend || [],
         recentActivities: payload?.recentActivities || [],
+        revenueTrend: payload?.revenueTrend || [],
     };
 }
+

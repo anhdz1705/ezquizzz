@@ -30,12 +30,18 @@ export default function AdminCourseModal({
 
     useEffect(() => {
         if (editingCourse) {
+            const rawTerm = editingCourse.academic_term_name || editingCourse.academic_term || '';
+            const matched = semesters.find(
+                (s) => s.code === rawTerm || s.name === rawTerm || formatSemesterLabel(s) === rawTerm || s.id === editingCourse.semester_id
+            );
+            const resolvedTerm = matched ? formatSemesterLabel(matched) : rawTerm;
+
             setFormData({
                 code: editingCourse.code || '',
                 name: editingCourse.name || '',
                 name_en: editingCourse.name_en || '',
                 credits: editingCourse.credits || 3,
-                academic_term: editingCourse.academic_term || '',
+                academic_term: resolvedTerm,
                 description: editingCourse.description || '',
                 student_threshold: editingCourse.student_threshold !== undefined ? Number(editingCourse.student_threshold) : 50,
                 class_target: editingCourse.class_target !== undefined ? Number(editingCourse.class_target) : 70,
@@ -176,6 +182,9 @@ export default function AdminCourseModal({
                                         </option>
                                     );
                                 })}
+                                {formData.academic_term && !semesters.some((s) => formatSemesterLabel(s) === formData.academic_term || s.code === formData.academic_term) && (
+                                    <option value={formData.academic_term}>{formData.academic_term}</option>
+                                )}
                             </select>
                         </div>
                     </div>

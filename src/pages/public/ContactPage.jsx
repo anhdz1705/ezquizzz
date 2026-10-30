@@ -45,37 +45,40 @@ export default function ContactPage() {
     return (
         <main className="contact-page page-fade-in">
             <section className="contact-heading">
-                <h1>Liên hệ với chúng tôi</h1>
-                <p>Việc liên lạc với EzQuizz chưa bao giờ dễ dàng hơn thế.</p>
+                <span className="contact-badge">
+                    <span className="contact-badge__dot"></span>
+                    Kênh Hỗ trợ Khảo thí & Tiếp nhận Ý kiến
+                </span>
+                <h1>Liên hệ & Hỗ trợ Khảo thí</h1>
             </section>
 
             <section className="contact-card">
                 <div className="contact-info">
                     <p className="contact-intro">
-                        Chúng tôi đang giúp cho 100000+ khách hàng và đối tác tổ chức các kỳ
-                        thi đánh giá năng lực, nâng cao chất lượng đào tạo nhân sự và học viên.
+                        Hệ thống luôn sẵn sàng đồng hành cùng Giảng viên, Sinh viên và Khoa / Bộ môn trong
+                        toàn bộ quy trình tổ chức thi trực tuyến, quản lý ngân hàng câu hỏi và thống kê chuẩn đầu ra CLO / OBE.
                     </p>
-                    <strong className="contact-highlight">Hãy để chúng tôi tư vấn giải pháp cho bạn</strong>
+                    <strong className="contact-highlight">Đảm bảo kỳ thi diễn ra minh bạch, thông suốt và chuẩn hóa kiểm định</strong>
 
                     <div className="contact-divider" />
 
                     <div className="contact-details">
                         <div>
-                            <span>Số điện thoại</span>
+                            <span>Hotline kỹ thuật</span>
                             <strong>0788 633 677</strong>
                         </div>
                         <div>
-                            <span>Email</span>
+                            <span>Email tiếp nhận</span>
                             <strong>contact@ezquizz.vn</strong>
                         </div>
                         <div className="contact-details__wide">
-                            <span>Văn phòng</span>
+                            <span>Địa chỉ làm việc</span>
                             <strong>566 Núi Thành, Phường Hòa Cường, Thành phố Đà Nẵng</strong>
                         </div>
                     </div>
 
                     <div className="contact-social">
-                        <span>Nghe cộng đồng nói về chúng tôi</span>
+                        <span>Cộng đồng Khảo thí & Đào tạo OBE</span>
                         <div>
                             <a href="https://facebook.com" aria-label="Facebook">f</a>
                             <a href="https://tiktok.com" aria-label="TikTok">♪</a>
@@ -96,7 +99,7 @@ export default function ContactPage() {
                     {submitted && (
                         <div className="contact-success" role="status">
                             <CheckCircle2 size={18} />
-                            <span>Thông tin đã được lưu, chúng tôi sẽ phản hồi sớm.</span>
+                            <span>Yêu cầu đã được lưu, ban quản trị sẽ liên hệ phản hồi sớm nhất.</span>
                         </div>
                     )}
 
@@ -106,20 +109,20 @@ export default function ContactPage() {
                             name="full_name"
                             value={form.full_name}
                             onChange={updateField}
-                            placeholder="Nhập tên của bạn"
+                            placeholder="Nhập họ và tên của bạn"
                             autoComplete="name"
                             required
                         />
                     </label>
 
                     <label>
-                        Email
+                        Email liên hệ
                         <input
                             type="email"
                             name="email"
                             value={form.email}
                             onChange={updateField}
-                            placeholder="Nhập email của bạn"
+                            placeholder="Nhập email (ưu tiên email trường / tổ chức)"
                             autoComplete="email"
                             required
                         />
@@ -137,12 +140,12 @@ export default function ContactPage() {
                     </label>
 
                     <label>
-                        Nhập mong muốn cần tư vấn
+                        Nội dung yêu cầu hỗ trợ / Góp ý
                         <textarea
                             name="message"
                             value={form.message}
                             onChange={updateField}
-                            placeholder="Nhập mong muốn cần tư vấn"
+                            placeholder="Mô tả chi tiết nội dung bạn cần hỗ trợ: phòng thi, tài khoản giảng viên, chuẩn đầu ra CLO, sự cố kỹ thuật..."
                             rows={6}
                             minLength={10}
                             required
@@ -150,7 +153,7 @@ export default function ContactPage() {
                     </label>
 
                     <button type="submit" disabled={submitting}>
-                        {submitting ? 'Đang gửi...' : 'Gửi liên hệ'}
+                        {submitting ? 'Đang gửi...' : 'Gửi yêu cầu hỗ trợ'}
                         <Send size={16} />
                     </button>
                 </form>

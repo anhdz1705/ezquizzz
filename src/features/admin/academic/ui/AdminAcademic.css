@@ -713,3 +713,15 @@
     gap: 14px;
     width: 100%;
 }
+
+.admin-academic-icon-btn--restore:hover {
+    border-color: #6ee7b7;
+    color: #059669;
+    background: #ecfdf5;
+}
+
+.admin-academic-icon-btn--permanent-danger:hover {
+    border-color: #f87171;
+    color: #991b1b;
+    background: #fee2e2;
+}

@@ -2,16 +2,17 @@ import { Link } from 'react-router-dom';
 import './PublicFooter.css';
 
 const productLinks = [
-    { to: '/features', label: 'Tính năng' },
-    { to: '/pricing', label: 'Bảng giá' },
-    { to: '/faq', label: 'FAQ' },
-    { to: '/register', label: 'Đăng ký' },
+    { to: '/features', label: 'Tính năng khảo thí' },
+    { to: '/faq', label: 'Hỏi đáp (FAQ)' },
+    { to: '/tools/random-wheel', label: 'Vòng quay lớp học' },
+    { to: '/contact', label: 'Hỗ trợ kỹ thuật' },
 ];
 
-const pageLinks = [
-    { to: '/#about', label: 'Giới thiệu' },
-    { to: '/#testimonials', label: 'Đánh giá' },
-    { to: '/contact', label: 'Liên hệ' },
+const portalLinks = [
+    { to: '/login', label: 'Cổng Sinh viên' },
+    { to: '/teacher/login', label: 'Cổng Giảng viên' },
+    { to: '/admin/login', label: 'Cổng Quản trị viên' },
+    { to: '/#about', label: 'Giới thiệu chuẩn CLO' },
 ];
 
 export default function PublicFooter({ className = '' }) {
@@ -24,8 +25,8 @@ export default function PublicFooter({ className = '' }) {
                         <strong>EZ<span>Quizz</span></strong>
                     </Link>
                     <p>
-                        Nền tảng tạo đề thi, giao bài tập và quản lý đánh giá trực tuyến cho giáo viên,
-                        trung tâm và trường học.
+                        Hệ thống tổ chức thi trắc nghiệm trực tuyến và đo lường chuẩn đầu ra môn học (CLO / OBE)
+                        dành cho Trường Đại học, Khoa và Bộ môn.
                     </p>
                     <div className="public-footer__socials" aria-label="Mạng xã hội">
                         <a href="https://facebook.com" target="_blank" rel="noreferrer" aria-label="Facebook">f</a>
@@ -34,33 +35,33 @@ export default function PublicFooter({ className = '' }) {
                     </div>
                 </div>
 
-                <nav className="public-footer__col" aria-label="Sản phẩm">
-                    <strong>Sản phẩm</strong>
+                <nav className="public-footer__col" aria-label="Khảo thí & Công cụ">
+                    <strong>Khảo thí & Tiện ích</strong>
                     {productLinks.map((link) => (
                         <Link key={link.to} to={link.to}>{link.label}</Link>
                     ))}
                 </nav>
 
-                <nav className="public-footer__col" aria-label="Trang">
-                    <strong>Trang</strong>
-                    {pageLinks.map((link) => (
+                <nav className="public-footer__col" aria-label="Cổng truy cập">
+                    <strong>Cổng đăng nhập</strong>
+                    {portalLinks.map((link) => (
                         <Link key={link.to} to={link.to}>{link.label}</Link>
                     ))}
                 </nav>
 
                 <div className="public-footer__col">
-                    <strong>Liên hệ</strong>
+                    <strong>Phòng Khảo thí</strong>
                     <a href="tel:0788633677">0788 633 677</a>
                     <a href="mailto:contact@ezquizz.vn">contact@ezquizz.vn</a>
-                    <span>TP. Đà Nẵng</span>
+                    <span>Đảm bảo chất lượng & Khảo thí</span>
                 </div>
             </div>
 
             <div className="public-footer__bottom">
-                <span>© 2026 EZQuizz. All rights reserved.</span>
+                <span>© 2026 EZQuizz - Hệ thống Khảo thí & Chuẩn đầu ra Đại học. All rights reserved.</span>
                 <div>
-                    <Link to="/#about">Điều khoản</Link>
-                    <Link to="/#about">Bảo mật</Link>
+                    <Link to="/#about">Quy chế thi</Link>
+                    <Link to="/#about">Bảo mật dữ liệu</Link>
                 </div>
             </div>
         </footer>

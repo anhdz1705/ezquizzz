@@ -544,6 +544,34 @@ const schemas = Object.freeze({
     rejectQuestion: Joi.object({
         reason: Joi.string().trim().max(1000).allow('', null).optional(),
     }).unknown(false),
+    batchStudentImportExecute: Joi.object({
+        rows: Joi.array().items(Joi.object({
+            student_code: Joi.string().trim().max(100).allow('', null).optional(),
+            studentCode: Joi.string().trim().max(100).allow('', null).optional(),
+            name: Joi.string().trim().max(255).allow('', null).optional(),
+            cohort_class: Joi.string().trim().max(100).allow('', null).optional(),
+            cohortClass: Joi.string().trim().max(100).allow('', null).optional(),
+            email: Joi.string().trim().max(255).allow('', null).optional(),
+            phone: Joi.string().trim().max(50).allow('', null).optional(),
+            note: Joi.string().trim().max(500).allow('', null).optional(),
+            status: Joi.string().trim().allow('', null).optional(),
+            message: Joi.string().trim().allow('', null).optional(),
+        }).unknown(true)).min(1).required(),
+        onConflict: Joi.string().valid('skip', 'update').default('skip'),
+        defaultCohortClass: Joi.string().trim().max(100).allow('', null).optional(),
+    }).unknown(false),
+    batchStudentExportVouchers: Joi.object({
+        credentials: Joi.array().items(Joi.object({
+            student_code: Joi.string().trim().max(100).allow('', null).optional(),
+            name: Joi.string().trim().max(255).allow('', null).optional(),
+            cohort_class: Joi.string().trim().max(100).allow('', null).optional(),
+            email: Joi.string().trim().max(255).allow('', null).optional(),
+            temporary_password: Joi.string().trim().max(255).allow('', null).optional(),
+            action: Joi.string().trim().max(50).allow('', null).optional(),
+        }).unknown(true)).min(1).required(),
+        title: Joi.string().trim().max(255).allow('', null).optional(),
+        cohortClass: Joi.string().trim().max(100).allow('', null).optional(),
+    }).unknown(false),
 });
 
 module.exports = {

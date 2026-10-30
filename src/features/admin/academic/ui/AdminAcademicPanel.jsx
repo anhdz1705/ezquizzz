@@ -12,6 +12,7 @@ import {
     UserCheck,
     X,
     Target,
+    RotateCcw,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import {
@@ -23,6 +24,7 @@ import {
     deleteAdminClass,
     getAdminCourses,
     deleteAdminCourse,
+    restoreAdminCourse,
     formatSemesterLabel,
 } from '../api/adminAcademicApi';
 // eslint-disable-next-line no-restricted-imports
@@ -40,7 +42,7 @@ import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 import './AdminAcademic.css';
 
 export default function AdminAcademicPanel() {
-    const [subTab, setSubTab] = useState('courses'); // 'courses' | 'semesters' | 'classes' | 'assignments'
+    const [subTab, setSubTab] = useState('semesters'); // 'semesters' | 'courses' | 'classes' | 'assignments'
     const [selectedCourseId, setSelectedCourseId] = useState(null);
     const [courseModalOpen, setCourseModalOpen] = useState(false);
     const [editingCourse, setEditingCourse] = useState(null);
@@ -81,6 +83,7 @@ export default function AdminAcademicPanel() {
 
     // Confirm Delete Modals
     const [deleteTargetCourse, setDeleteTargetCourse] = useState(null);
+    const [isForceCourseDelete, setIsForceCourseDelete] = useState(false);
     const [deleteTargetClass, setDeleteTargetClass] = useState(null);
     const [deleteTargetSemester, setDeleteTargetSemester] = useState(null);
     const [deleteTargetAssignment, setDeleteTargetAssignment] = useState(null);
@@ -173,14 +176,19 @@ export default function AdminAcademicPanel() {
         }
     }, [subTab, loadAssignments]);
 
-    // Confirmation delete course
+    // Confirmation delete course (handles soft-archive and permanent deletion)
     const handleConfirmDeleteCourse = async () => {
         if (!deleteTargetCourse) return;
         setDeleting(true);
         try {
-            await deleteAdminCourse(deleteTargetCourse.id);
-            toast.success(`Đã xóa học phần ${deleteTargetCourse.code} thành công.`);
+            const res = await deleteAdminCourse(deleteTargetCourse.id, isForceCourseDelete);
+            if (res?.archived) {
+                toast.info(res.message || `Học phần [${deleteTargetCourse.code}] đã được chuyển sang trạng thái Đã khóa (Lưu trữ) để bảo vệ lịch sử đào tạo.`);
+            } else {
+                toast.success(res?.message || `Đã xóa học phần [${deleteTargetCourse.code}] thành công.`);
+            }
             setDeleteTargetCourse(null);
+            setIsForceCourseDelete(false);
             if (selectedCourseId === deleteTargetCourse.id) {
                 setSelectedCourseId(null);
             }
@@ -189,6 +197,17 @@ export default function AdminAcademicPanel() {
             toast.error(err.message || 'Không thể xóa học phần này.');
         } finally {
             setDeleting(false);
+        }
+    };
+
+    // Restore (unlock) an archived course
+    const handleRestoreCourse = async (course) => {
+        try {
+            await restoreAdminCourse(course.id);
+            toast.success(`Đã mở khóa học phần [${course.code}] thành công!`);
+            loadCoreData();
+        } catch (err) {
+            toast.error(err.message || 'Không thể mở khóa học phần này.');
         }
     };
 
@@ -251,7 +270,10 @@ export default function AdminAcademicPanel() {
                 c.name.toLowerCase().includes(searchCourse.toLowerCase()) ||
                 (c.name_en && c.name_en.toLowerCase().includes(searchCourse.toLowerCase()));
 
-            const matchTerm = !courseTermFilter || c.academic_term === courseTermFilter;
+            const matchTerm =
+                !courseTermFilter ||
+                c.academic_term === courseTermFilter ||
+                c.academic_term_name === courseTermFilter;
 
             const matchStatus =
                 courseStatusFilter === 'all' ||
@@ -266,7 +288,8 @@ export default function AdminAcademicPanel() {
     const availableTerms = useMemo(() => {
         const terms = new Set();
         courses.forEach((c) => {
-            if (c.academic_term) terms.add(c.academic_term);
+            const term = c.academic_term_name || c.academic_term;
+            if (term) terms.add(term);
         });
         return Array.from(terms);
     }, [courses]);
@@ -365,6 +388,17 @@ export default function AdminAcademicPanel() {
                     <button
                         type="button"
                         role="tab"
+                        aria-selected={subTab === 'semesters'}
+                        className={`admin-academic-tab ${subTab === 'semesters' ? 'is-active' : ''}`}
+                        onClick={() => setSubTab('semesters')}
+                    >
+                        <Calendar size={14} />
+                        <span>Học kỳ & Năm học</span>
+                        <span className="admin-academic-tab__badge">{semesters.length}</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
                         aria-selected={subTab === 'courses'}
                         className={`admin-academic-tab ${subTab === 'courses' ? 'is-active' : ''}`}
                         onClick={() => {
@@ -377,17 +411,6 @@ export default function AdminAcademicPanel() {
                         <BookOpen size={14} />
                         <span>Học phần & Chuẩn đầu ra (CLO)</span>
                         <span className="admin-academic-tab__badge">{courses.length}</span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={subTab === 'semesters'}
-                        className={`admin-academic-tab ${subTab === 'semesters' ? 'is-active' : ''}`}
-                        onClick={() => setSubTab('semesters')}
-                    >
-                        <Calendar size={14} />
-                        <span>Học kỳ & Năm học</span>
-                        <span className="admin-academic-tab__badge">{semesters.length}</span>
                     </button>
                     <button
                         type="button"
@@ -505,7 +528,10 @@ export default function AdminAcademicPanel() {
                         </header>
 
                         {loading ? (
-                            <LoadingBlock label="Đang tải danh sách học phần..." />
+                            <LoadingBlock
+                                label="Đang tải danh mục học phần chuẩn..."
+                                subLabel="Đang kiểm tra số tín chỉ, chuẩn đầu ra CLO và học kỳ áp dụng..."
+                            />
                         ) : filteredCourses.length === 0 ? (
                             <EmptyBlock
                                 icon={BookOpen}
@@ -545,8 +571,21 @@ export default function AdminAcademicPanel() {
                                                         <strong>{c.credits || 3}</strong> tín chỉ
                                                     </span>
                                                 </td>
-                                                <td style={{ color: '#475569', fontSize: '12.5px' }}>
-                                                    {c.academic_term || <span style={{ color: '#94a3b8' }}>Chưa thiết lập</span>}
+                                                <td style={{ color: '#334155', fontSize: '12.5px' }}>
+                                                    {c.academic_term_name || c.academic_term ? (
+                                                        <div>
+                                                            <span style={{ fontWeight: 550, color: '#1e293b' }}>
+                                                                {c.academic_term_name || c.academic_term}
+                                                            </span>
+                                                            {c.academic_term && c.academic_term_name && c.academic_term !== c.academic_term_name && (
+                                                                <span style={{ display: 'block', fontSize: '11px', color: '#64748b' }}>
+                                                                    {c.academic_term}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span style={{ color: '#94a3b8' }}>Chưa thiết lập</span>
+                                                    )}
                                                 </td>
                                                 <td style={{ textAlign: 'center' }}>
                                                     <button
@@ -584,15 +623,44 @@ export default function AdminAcademicPanel() {
                                                         >
                                                             <Edit3 size={14} />
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            className="admin-academic-icon-btn admin-academic-icon-btn--danger"
-                                                            title="Xóa học phần"
-                                                            onClick={() => setDeleteTargetCourse(c)}
-                                                            aria-label={`Xóa học phần ${c.code}`}
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </button>
+                                                        {c.status === 'archived' ? (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    className="admin-academic-icon-btn admin-academic-icon-btn--restore"
+                                                                    title="Mở khóa học phần (Kích hoạt lại)"
+                                                                    onClick={() => handleRestoreCourse(c)}
+                                                                    aria-label={`Mở khóa ${c.code}`}
+                                                                >
+                                                                    <RotateCcw size={14} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="admin-academic-icon-btn admin-academic-icon-btn--permanent-danger"
+                                                                    title="Xóa vĩnh viễn khỏi hệ thống"
+                                                                    onClick={() => {
+                                                                        setIsForceCourseDelete(true);
+                                                                        setDeleteTargetCourse(c);
+                                                                    }}
+                                                                    aria-label={`Xóa vĩnh viễn ${c.code}`}
+                                                                >
+                                                                    <Trash2 size={14} />
+                                                                </button>
+                                                            </>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                className="admin-academic-icon-btn admin-academic-icon-btn--danger"
+                                                                title="Khóa hoặc xóa học phần"
+                                                                onClick={() => {
+                                                                    setIsForceCourseDelete(false);
+                                                                    setDeleteTargetCourse(c);
+                                                                }}
+                                                                aria-label={`Khóa hoặc xóa ${c.code}`}
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -669,7 +737,10 @@ export default function AdminAcademicPanel() {
                     </header>
 
                     {loading ? (
-                        <LoadingBlock label="Đang tải danh sách học kỳ..." />
+                        <LoadingBlock
+                            label="Đang tải danh sách học kỳ & năm học..."
+                            subLabel="Đang tổng hợp thông tin năm học và số lớp đào tạo..."
+                        />
                     ) : filteredSemesters.length === 0 ? (
                         <EmptyBlock
                             icon={Calendar}
@@ -844,7 +915,10 @@ export default function AdminAcademicPanel() {
                     </header>
 
                     {classesLoading ? (
-                        <LoadingBlock label="Đang tải danh sách lớp học phần..." />
+                        <LoadingBlock
+                            label="Đang tải danh sách lớp học phần..."
+                            subLabel="Đang tổng hợp sĩ số sinh viên và giảng viên phụ trách..."
+                        />
                     ) : masterClasses.length === 0 ? (
                         <EmptyBlock
                             icon={Layers}
@@ -1056,7 +1130,10 @@ export default function AdminAcademicPanel() {
                     </header>
 
                     {assignmentsLoading ? (
-                        <LoadingBlock label="Đang tải danh sách phân công..." />
+                        <LoadingBlock
+                            label="Đang tải danh sách phân công giảng viên..."
+                            subLabel="Đang tra cứu quyền trưởng môn và giảng viên phụ trách..."
+                        />
                     ) : filteredAssignments.length === 0 ? (
                         <EmptyBlock
                             icon={UserCheck}
@@ -1207,34 +1284,55 @@ export default function AdminAcademicPanel() {
             {/* Confirm Modal: Xóa học phần */}
             <ConfirmModal
                 isOpen={Boolean(deleteTargetCourse)}
-                title="Xác nhận xóa Học phần"
+                title={
+                    isForceCourseDelete
+                        ? "Xác nhận xóa vĩnh viễn Học phần"
+                        : "Xác nhận khóa / xóa Học phần"
+                }
                 message={
                     deleteTargetCourse && (
                         <div>
                             <p style={{ margin: 0, color: '#1e293b', fontSize: '13.5px', lineHeight: 1.5 }}>
-                                Bạn có chắc chắn muốn xóa học phần{' '}
+                                Bạn có chắc chắn muốn {isForceCourseDelete ? 'xóa vĩnh viễn' : 'khóa hoặc xóa'} học phần{' '}
                                 <strong style={{ color: '#0f172a', fontWeight: 700 }}>
                                     [{deleteTargetCourse.code}] {deleteTargetCourse.name}
                                 </strong>?
                             </p>
-                            <div
-                                style={{
-                                    marginTop: '12px',
-                                    padding: '10px 12px',
-                                    borderRadius: '6px',
-                                    background: '#fef2f2',
-                                    border: '1px solid #fecaca',
-                                    color: '#991b1b',
-                                    fontSize: '12px',
-                                    lineHeight: 1.45,
-                                }}
-                            >
-                                <strong>Cảnh báo:</strong> Việc xóa học phần sẽ xóa toàn bộ chuẩn đầu ra CLO và ma trận đánh giá liên quan. Thao tác này không thể hoàn tác.
-                            </div>
+                            {isForceCourseDelete ? (
+                                <div
+                                    style={{
+                                        marginTop: '12px',
+                                        padding: '10px 12px',
+                                        borderRadius: '6px',
+                                        background: '#fef2f2',
+                                        border: '1px solid #fecaca',
+                                        color: '#991b1b',
+                                        fontSize: '12px',
+                                        lineHeight: 1.45,
+                                    }}
+                                >
+                                    <strong>CẢNH BÁO NGUY HIỂM:</strong> Học phần này đang ở trạng thái Đã khóa. Thao tác xóa vĩnh viễn sẽ xóa hoàn toàn học phần này cùng toàn bộ lớp học phần và chuẩn đầu ra CLO liên quan. Thao tác này <strong>KHÔNG THỂ HOÀN TÁC</strong>.
+                                </div>
+                            ) : (
+                                <div
+                                    style={{
+                                        marginTop: '12px',
+                                        padding: '10px 12px',
+                                        borderRadius: '6px',
+                                        background: '#eff6ff',
+                                        border: '1px solid #bfdbfe',
+                                        color: '#1e40af',
+                                        fontSize: '12px',
+                                        lineHeight: 1.45,
+                                    }}
+                                >
+                                    <strong>Cơ chế bảo vệ dữ liệu:</strong> Nếu học phần đang có lớp học phần, câu hỏi ngân hàng hoặc bài thi, hệ thống sẽ tự động chuyển sang trạng thái <strong>Đã khóa (Lưu trữ)</strong> để bảo toàn lịch sử đào tạo. Bạn có thể mở khóa lại bất cứ lúc nào.
+                                </div>
+                            )}
                         </div>
                     )
                 }
-                confirmText="Xác nhận xóa học phần"
+                confirmText={isForceCourseDelete ? "Xóa vĩnh viễn" : "Xác nhận xử lý"}
                 cancelText="Hủy bỏ"
                 variant="danger"
                 loading={deleting}

@@ -79,8 +79,12 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
         if (!deleteTargetCourse) return;
         setDeletingId(deleteTargetCourse.id);
         try {
-            await api.deleteCourse(deleteTargetCourse.id);
-            toast.success(`Đã xóa học phần ${deleteTargetCourse.code}!`);
+            const res = await api.deleteCourse(deleteTargetCourse.id);
+            if (res?.archived) {
+                toast.info(res.message || `Học phần ${deleteTargetCourse.code} đã được chuyển sang trạng thái Đã khóa (Lưu trữ).`);
+            } else {
+                toast.success(res?.message || `Đã xóa học phần ${deleteTargetCourse.code}!`);
+            }
             onDeleted(deleteTargetCourse.id);
             setDeleteTargetCourse(null);
         } catch (err) {

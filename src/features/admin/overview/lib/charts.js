@@ -1,4 +1,4 @@
-import { Activity, BarChart3, BookOpenCheck, FolderTree, Users } from 'lucide-react';
+import { Activity, BarChart3, BookOpenCheck, FolderTree, GraduationCap, School, Target, Users } from 'lucide-react';
 
 export function formatLocalDateKey(date) {
     const year = date.getFullYear();
@@ -58,6 +58,9 @@ export function buildTrend30(rows = []) {
 }
 
 export function getActivityIcon(action = '') {
+    if (action.includes('course')) return GraduationCap;
+    if (action.includes('class')) return School;
+    if (action.includes('clo')) return Target;
     if (action.includes('user')) return Users;
     if (action.includes('quiz')) return BookOpenCheck;
     if (action.includes('attempt')) return BarChart3;
@@ -68,15 +71,17 @@ export function getActivityIcon(action = '') {
 export function getActivityTitle(activity) {
     const action = activity.action || '';
     if (action === 'user_created') return `Người dùng mới: ${activity.title}`;
-    if (action === 'quiz_created') return `Bài thi mới: ${activity.title}`;
-    if (action === 'attempt_submitted') return `Lượt thi: ${activity.title}`;
+    if (action === 'course_created') return `Học phần mới: ${activity.title}`;
+    if (action === 'course_updated') return `Cập nhật học phần: ${activity.title}`;
+    if (action === 'class_created') return `Lớp học phần mới: ${activity.title}`;
+    if (action === 'clo_created') return `Chuẩn đầu ra CLO: ${activity.title}`;
+    if (action === 'quiz_created') return `Bài thi học thuật: ${activity.title}`;
+    if (action === 'attempt_submitted') return `Nộp bài thi: ${activity.title}`;
     if (action === 'user_locked') return `Đã khóa tài khoản: ${activity.title}`;
-    if (action === 'category_created') return `Đã thêm danh mục: ${activity.title}`;
-    if (action === 'category_updated') return `Đã cập nhật danh mục: ${activity.title}`;
-    if (action === 'category_archived') return `Đã ẩn danh mục: ${activity.title}`;
-    if (action === 'category_deleted') return `Đã xóa danh mục: ${activity.title}`;
+    if (action === 'password_changed') return `Đổi mật khẩu: ${activity.title}`;
+    if (action === 'admin_created_user') return `Tạo tài khoản: ${activity.title}`;
     if (action === 'community_quiz_submitted') return `Quiz cộng đồng chờ duyệt: ${activity.title}`;
     if (action === 'community_quiz_approved') return `Đã duyệt quiz cộng đồng: ${activity.title}`;
-    if (action === 'community_quiz_rejected') return `Đã từ chối quiz cộng đồng: ${activity.title}`;
     return activity.title || 'Hoạt động hệ thống';
 }
+

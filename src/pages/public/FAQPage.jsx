@@ -5,62 +5,78 @@ import './FAQPage.css';
 
 const faqGroups = [
     {
-        title: 'Về tính năng',
+        title: 'Dành cho Sinh viên',
         items: [
             {
-                question: 'Làm thế nào để tạo bài tập và đề thi tự động bằng AI?',
-                answer: 'Bạn chỉ cần upload đề thi trắc nghiệm, tài liệu giảng dạy như PDF, Word, hình ảnh hoặc nhập prompt. AI của EzQuizz sẽ phân tích nội dung và tạo câu hỏi trắc nghiệm trong vài phút. Bạn vẫn có thể chỉnh độ khó, số lượng câu hỏi và dạng bài theo nhu cầu.',
+                question: 'Làm thế nào để tham gia phòng thi trực tuyến?',
+                answer: 'Bạn chỉ cần truy cập trang Đăng nhập / Vào thi, chọn mục "Vào phòng thi (Sinh viên)", nhập mã PIN phòng thi do Giảng viên cung cấp cùng với Mã số sinh viên (MSSV) và Họ tên. Sau khi xác nhận, hệ thống sẽ đưa bạn vào giao diện làm bài chính thức.',
             },
             {
-                question: 'Hệ thống hỗ trợ tối đa bao nhiêu học sinh trong một lớp?',
-                answer: 'EzQuizzz có thể dùng cho lớp nhỏ, trung tâm hoặc nhiều lớp cùng lúc. Giảng viên có thể quản lý danh sách bài thi, lượt làm bài và kết quả theo từng nhóm học viên.',
+                question: 'Đang làm bài nếu mất mạng hoặc tắt nhầm trình duyệt có bị mất bài không?',
+                answer: 'Không. Hệ thống tích hợp cơ chế Tự động lưu bài (Auto-save) liên tục theo thời gian thực về máy chủ. Nếu mạng bị ngắt quãng hoặc bạn vô tình tải lại trang, bạn chỉ cần mở lại đường dẫn phòng thi để tiếp tục. Đồng hồ đếm ngược thời gian làm bài vẫn được đồng bộ chính xác từ máy chủ.',
             },
             {
-                question: 'Tôi có thể theo dõi tiến độ học tập của học sinh không?',
-                answer: 'Có. Dashboard học viên và giảng viên hỗ trợ xem điểm số, lịch sử làm bài, kết quả từng lượt thi và các thông tin cần thiết để theo dõi tiến độ.',
+                question: 'Hệ thống ghi nhận và xử lý các hành vi vi phạm quy chế thi như thế nào?',
+                answer: 'Trong suốt thời gian làm bài, hệ thống kích hoạt chế độ Toàn màn hình (Full-screen) và tự động ghi nhận nhật ký vi phạm: thoát toàn màn hình, chuyển sang tab khác hoặc mở ứng dụng bên ngoài. Mọi sự kiện vi phạm được hiển thị tức thì trên màn hình giám sát của Giảng viên.',
+            },
+            {
+                question: 'Sau khi nộp bài tôi có thể xem điểm và đánh giá chuẩn đầu ra không?',
+                answer: 'Tùy thuộc vào cấu hình bài thi của Giảng viên (cho phép xem kết quả ngay hoặc sau khi đóng phòng thi), bạn có thể xem điểm số tức thì, giải thích chi tiết từng câu hỏi, và biểu đồ đánh giá mức độ đạt Chuẩn đầu ra môn học (CLO) của bản thân.',
             },
         ],
     },
     {
-        title: 'Về giá cả & gói dịch vụ',
+        title: 'Dành cho Giảng viên',
         items: [
             {
-                question: 'Có hỗ trợ thanh toán theo tháng không?',
-                answer: 'Có. Bạn có thể liên hệ đội ngũ EzQuizz để được tư vấn gói dùng theo tháng hoặc theo nhu cầu triển khai của lớp học, trung tâm và nhà trường.',
+                question: 'Hệ thống hỗ trợ những định dạng câu hỏi nào trong đề thi?',
+                answer: 'EzQuizzz hỗ trợ 4 định dạng khảo thí chuẩn mực: (1) Trắc nghiệm 1 đáp án đúng (Single Choice), (2) Trắc nghiệm nhiều đáp án đúng (Multiple Choice), (3) Câu hỏi Đúng / Sai (True / False), và (4) Điền vào chỗ trống (Fill-in-the-Blank). Hỗ trợ công thức toán học KaTeX, hình ảnh minh họa và giải thích chi tiết.',
             },
             {
-                question: 'Có chương trình dùng thử miễn phí không?',
-                answer: 'Có. Bạn có thể đăng ký tài khoản để trải nghiệm các chức năng chính trước khi quyết định triển khai lâu dài.',
+                question: 'Làm thế nào để tạo đề thi theo Chuẩn đầu ra (CLO / OBE) và Ma trận đề?',
+                answer: 'Giảng viên có thể khai báo danh mục CLO theo đề cương môn học, sau đó gắn CLO và mức độ nhận thức Bloom (Nhớ, Hiểu, Vận dụng, Phân tích) cho từng câu hỏi. Khi tạo đề thi, hệ thống cho phép cấu hình Ma trận đề để tự động trích xuất số lượng câu hỏi chính xác theo từng CLO.',
             },
             {
-                question: 'Có chương trình giảm giá cho trường học và tổ chức giáo dục không?',
-                answer: 'Có. Với trường học, trung tâm hoặc tổ chức giáo dục, EzQuizz có thể tư vấn gói phù hợp theo quy mô sử dụng.',
+                question: 'Tôi có thể nhập câu hỏi nhanh từ file Word (.docx) hoặc Excel không?',
+                answer: 'Có. Nền tảng cung cấp bộ parser thông minh hỗ trợ import đề thi hàng loạt từ file Word (.docx) và Excel (.xlsx) chuẩn cấu trúc. Ngoài ra, Giảng viên có thể sử dụng Trợ lý AI để tự động sinh câu hỏi trắc nghiệm từ tài liệu bài giảng hoặc giáo trình chuyên ngành.',
+            },
+            {
+                question: 'Giảng viên giám sát phòng thi trực tuyến theo thời gian thực như thế nào?',
+                answer: 'Dashboard giám sát trực tiếp (Live Proctoring Dashboard) cung cấp thông tin theo thời gian thực: số lượng thí sinh có mặt, tiến độ hoàn thành câu hỏi, trạng thái nộp bài và cảnh báo ngay khi phát hiện sinh viên chuyển tab hoặc thoát toàn màn hình.',
             },
         ],
     },
     {
-        title: 'Về bảo mật & dữ liệu',
+        title: 'Quy chế thi & Đánh giá CLO / OBE',
         items: [
             {
-                question: 'Dữ liệu học sinh có được bảo mật không?',
-                answer: 'Dữ liệu người dùng được lưu trong hệ thống và chỉ dùng cho các chức năng học tập, kiểm tra, quản lý kết quả. Các quyền truy cập được phân theo vai trò học viên, giảng viên và quản trị viên.',
+                question: 'Báo cáo đánh giá Chuẩn đầu ra (CLO) hỗ trợ kiểm định AUN-QA ra sao?',
+                answer: 'Sau khi kỳ thi kết thúc, hệ thống tự động tổng hợp dữ liệu khảo thí thành biểu đồ Radar Chuẩn đầu ra và bảng phân tích mức độ đạt CLO của từng sinh viên và toàn khóa học. Dữ liệu này đáp ứng trực tiếp tiêu chuẩn kiểm định chất lượng giáo dục đại học (AUN-QA, MOET, ABET).',
             },
             {
-                question: 'EzQuizzz có tuân thủ quy định về bảo vệ dữ liệu cá nhân không?',
-                answer: 'EzQuizzz được thiết kế theo hướng hạn chế thu thập dữ liệu không cần thiết, phân quyền rõ ràng và ghi nhận các thao tác quản trị quan trọng để hỗ trợ kiểm soát hệ thống.',
+                question: 'Giảng viên có thể cấu hình xáo trộn đề và thời gian thi như thế nào?',
+                answer: 'Hệ thống hỗ trợ đảo ngẫu nhiên thứ tự câu hỏi và thứ tự các đáp án cho từng sinh viên, thiết lập thời gian bắt đầu - kết thúc mở phòng thi, giới hạn thời lượng làm bài và tự động thu bài khi đồng hồ đếm ngược kết thúc.',
+            },
+            {
+                question: 'Quy định xử lý khi sinh viên gặp sự cố thiết bị nghiêm trọng?',
+                answer: 'Giám thị / Giảng viên phụ trách phòng thi có toàn quyền trên màn hình Quản lý thi để mở quyền truy cập lại cho sinh viên, gia hạn thêm thời gian làm bài, hoặc cấp lượt làm lại căn cứ theo quy chế khảo thí của Khoa và Nhà trường.',
             },
         ],
     },
     {
-        title: 'Về hỗ trợ',
+        title: 'Hệ thống & Hỗ trợ kỹ thuật',
         items: [
             {
-                question: 'Làm sao để liên hệ đội ngũ hỗ trợ kỹ thuật?',
-                answer: 'Bạn có thể gửi yêu cầu tại trang Liên hệ, hoặc gửi email tới contact@ezquizz.vn. Nội dung liên hệ sẽ được lưu lại để đội ngũ hỗ trợ theo dõi và phản hồi.',
+                question: 'Nền tảng EzQuizzz có yêu cầu cài đặt phần mềm phụ trợ không?',
+                answer: 'Không. EzQuizzz hoạt động 100% trên nền tảng web hiện đại, tương thích với Google Chrome, Microsoft Edge, Cốc Cốc, Safari trên máy tính, laptop, máy tính bảng và smartphone mà không cần cài đặt thêm bất kỳ extension hay phần mềm nào.',
             },
             {
-                question: 'Thời gian phản hồi hỗ trợ là bao lâu?',
-                answer: 'Thông thường đội ngũ EzQuizz sẽ phản hồi trong vòng 24 giờ làm việc. Các yêu cầu có đủ email, số điện thoại và mô tả cụ thể sẽ được xử lý nhanh hơn.',
+                question: 'Làm thế nào để xuất dữ liệu bảng điểm và báo cáo khảo thí?',
+                answer: 'Giảng viên và Quản trị viên có thể xuất bảng điểm toàn diện ra định dạng Excel (.xlsx) gồm: thông tin sinh viên, điểm số, điểm quy đổi hệ 10/4, thời gian làm bài, số lần vi phạm và tỷ lệ đạt từng chuẩn CLO.',
+            },
+            {
+                question: 'Khi gặp sự cố kỹ thuật trong phòng thi, liên hệ hỗ trợ bằng cách nào?',
+                answer: 'Sinh viên và Giảng viên có thể sử dụng nút Hỗ trợ trực tuyến (Widget) ở góc phải màn hình, gửi tin nhắn trực tiếp qua form Liên hệ, hoặc liên hệ đường dây nóng của Trung tâm Khảo thí để được can thiệp kỹ thuật tức thì.',
             },
         ],
     },
@@ -84,11 +100,11 @@ export default function FAQPage() {
     return (
         <main className="faq-page page-fade-in">
             <section className="faq-hero">
-                <h1>Câu hỏi thường gặp</h1>
-                <p>
-                    Tìm câu trả lời cho các thắc mắc về EzQuizz. Không tìm thấy câu trả lời
-                    bạn đang tìm? Vui lòng liên hệ với đội ngũ hỗ trợ của chúng tôi.
-                </p>
+                <span className="faq-badge">
+                    <span className="faq-badge__dot"></span>
+                    Trung tâm Giải đáp & Hướng dẫn Khảo thí
+                </span>
+                <h1>Câu hỏi thường gặp về Khảo thí & Chuẩn đầu ra</h1>
             </section>
 
             <section className="faq-grid">
@@ -114,10 +130,10 @@ export default function FAQPage() {
 
             <section className="faq-cta">
                 <div>
-                    <strong>Vẫn còn thắc mắc?</strong>
-                    <p>Gửi nội dung cần tư vấn, đội ngũ EzQuizz sẽ phản hồi và lưu lại yêu cầu hỗ trợ của bạn.</p>
+                    <strong>Bạn cần hỗ trợ thêm về quy chế hoặc kỹ thuật khảo thí?</strong>
+                    <p>Gửi yêu cầu hỗ trợ hoặc phản hồi, ban quản trị EzQuizzz sẽ kiểm tra và giải đáp nhanh chóng.</p>
                 </div>
-                <Link to="/contact">Liên hệ hỗ trợ</Link>
+                <Link to="/contact">Gửi yêu cầu hỗ trợ</Link>
             </section>
 
             <PublicFooter className="faq-page__footer" />
@@ -125,3 +141,4 @@ export default function FAQPage() {
         </main>
     );
 }
+

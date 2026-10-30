@@ -6,7 +6,7 @@ import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
 test('Navbar cho khách hiển thị đủ link công khai', async () => {
     renderWithProviders(<Navbar />, { route: '/', routes: DEFAULT_API_ROUTES });
 
-    for (const label of ['Tính năng', 'Bảng giá', 'Giới thiệu', 'FAQ', 'Liên hệ']) {
+    for (const label of ['Tính năng', 'Giới thiệu', 'Đánh giá', 'FAQ', 'Liên hệ']) {
         expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
     }
 });

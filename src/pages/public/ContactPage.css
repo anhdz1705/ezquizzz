@@ -13,6 +13,44 @@
     text-align: center;
 }
 
+.contact-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    margin-bottom: 16px;
+    border-radius: 999px;
+    background: rgba(62, 101, 254, 0.08);
+    border: 1px solid rgba(62, 101, 254, 0.2);
+    color: #3e65fe;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.contact-badge__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    animation: livePulseAnim 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes livePulseAnim {
+    0% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75);
+        transform: scale(0.96);
+    }
+    50% {
+        box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+        transform: scale(1.06);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+        transform: scale(0.96);
+    }
+}
+
 .contact-heading h1 {
     margin: 0;
     background: linear-gradient(90deg, #3e65fe 25%, #d23cff 75%);

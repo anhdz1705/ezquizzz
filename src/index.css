@@ -556,3 +556,27 @@ body {
     border-radius: 4px;
     border: 1px dashed #fca5a5;
 }
+
+/* Live pulse indicator for real-time status dots */
+.live-pulse-dot {
+    position: relative;
+    display: inline-block;
+    border-radius: 50%;
+    animation: livePulseAnim 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes livePulseAnim {
+    0% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75);
+        transform: scale(0.96);
+    }
+    50% {
+        box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+        transform: scale(1.08);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+        transform: scale(0.96);
+    }
+}
+

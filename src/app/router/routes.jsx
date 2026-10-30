@@ -14,7 +14,6 @@ import {
 // Mỗi page là một chunk độc lập. Initial bundle chỉ giữ router, provider và shell toàn cục.
 const HomePage = lazy(() => import('@/pages/public/HomePage'));
 const FeaturesPage = lazy(() => import('@/pages/public/FeaturesPage'));
-const PricingPage = lazy(() => import('@/pages/public/PricingPage'));
 const ContactPage = lazy(() => import('@/pages/public/ContactPage'));
 const FAQPage = lazy(() => import('@/pages/public/FAQPage'));
 const RandomWheelPage = lazy(() => import('@/pages/public/RandomWheelPage'));
@@ -98,7 +97,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<GuestRoute><LazyPage><HomePage /></LazyPage></GuestRoute>} />
       <Route path="/features" element={<LazyPage><FeaturesPage /></LazyPage>} />
-      <Route path="/pricing" element={<LazyPage><PricingPage /></LazyPage>} />
+      <Route path="/pricing" element={<Navigate to="/" replace />} />
       <Route path="/faq" element={<LazyPage><FAQPage /></LazyPage>} />
       <Route path="/contact" element={<LazyPage><ContactPage /></LazyPage>} />
       <Route path="/tools" element={<Navigate to="/tools/random-wheel" replace />} />

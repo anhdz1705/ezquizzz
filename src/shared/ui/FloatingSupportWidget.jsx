@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import './FloatingSupportWidget.css';
 
-const PUBLIC_SUPPORT_PATHS = ['/', '/features', '/pricing', '/faq', '/contact', '/tools/random-wheel'];
+const PUBLIC_SUPPORT_PATHS = ['/', '/features', '/faq', '/contact', '/tools/random-wheel'];
 
 export default function FloatingSupportWidget() {
     const { pathname } = useLocation();

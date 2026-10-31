@@ -3,13 +3,28 @@ export function safeNumber(value, fallback = 0) {
     return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+export function percentToScale10(scorePercent) {
+    const raw = safeNumber(scorePercent, 0);
+    return Math.round((raw / 10) * 10) / 10;
+}
+
+export function formatScore10(scorePercent) {
+    const val = percentToScale10(scorePercent);
+    if (val === 10) return '10';
+    return val.toFixed(1);
+}
+
+export function formatScore10WithMax(scorePercent) {
+    return `${formatScore10(scorePercent)}/10`;
+}
+
 export function normalizeCode(value = '') {
     return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
 }
 
-export function getInitials(name = 'HV') {
-    const parts = String(name || 'HV').trim().split(/\s+/).filter(Boolean);
-    return (parts.length ? parts.slice(-2).map((part) => part[0]).join('') : 'HV').toUpperCase();
+export function getInitials(name = 'SV') {
+    const parts = String(name || 'SV').trim().split(/\s+/).filter(Boolean);
+    return (parts.length ? parts.slice(-2).map((part) => part[0]).join('') : 'SV').toUpperCase();
 }
 
 export function getGreetingParams() {

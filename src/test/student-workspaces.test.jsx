@@ -1,126 +1,155 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import HistoryPanel from '@/features/student/history/ui/HistoryPanel';
+import MyQuizzesPanel from '@/features/student/my-quizzes/ui/MyQuizzesPanel';
 import MyQuizRow from '@/features/student/my-quizzes/ui/MyQuizRow';
-import PracticePanel from '@/features/student/practice-quizzes/ui/PracticePanel';
-import PracticeDetailModal from '@/features/student/practice-quizzes/ui/PracticeDetailModal';
+import ProfilePanel from '@/features/student/profile/ui/ProfilePanel';
 import SmartReviewPanel from '@/features/student/smart-review/ui/SmartReviewPanel';
 import { mockApi } from './testUtils';
 
-test('Bài của tôi hiển thị nhãn trạng thái và giữ hành động vào bài', () => {
+test('Bài thi lớp học phần hiển thị nhãn trạng thái, mã lớp và hành động vào phòng thi', () => {
     const onStartQuiz = vi.fn();
 
     render(
         <MyQuizRow
             quiz={{
                 id: 8,
-                title: 'Kiểm tra chương 1',
+                title: 'Kiểm tra giữa kỳ Nhập môn lập trình',
+                courseCode: 'IT001',
+                classCode: 'IT001.O11',
+                examType: 'midterm',
                 participantStatus: 'joined',
-                questions: 12,
-                duration: 20,
+                questions: 20,
+                duration: 45,
                 teacherName: 'Giảng viên Demo',
+                antiCheatEnabled: true,
             }}
             navigate={vi.fn()}
             onStartQuiz={onStartQuiz}
         />,
     );
 
+    expect(screen.getByText('IT001')).toBeInTheDocument();
+    expect(screen.getByText(/IT001\.O11/)).toBeInTheDocument();
+    expect(screen.getByText('Giám sát thi')).toBeInTheDocument();
     expect(screen.getByText('Chưa làm')).toHaveClass('student-status--joined');
-    fireEvent.click(screen.getByRole('button', { name: 'Vào bài' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vào phòng thi' }));
     expect(onStartQuiz).toHaveBeenCalledOnce();
 });
 
-test('Toolbar ôn tập có tên truy cập rõ ràng cho từng bộ lọc', () => {
+test('Bài tự luyện lớp đã nộp cho phép cả Xem kết quả lẫn Luyện lại và hiển thị điểm hệ 10', () => {
+    const onStartQuiz = vi.fn();
+    const navigate = vi.fn();
+
     render(
-        <PracticePanel
-            data={[]}
-            categories={[{ id: 'all', label: 'Tất cả' }]}
-            filters={{ keyword: '', categoryId: 'all', difficulty: 'all', sort: 'newest' }}
-            setFilters={vi.fn()}
-            loading={false}
-            onStartQuiz={vi.fn()}
-            onOpenDetail={vi.fn()}
-            pagination={{ total: 0 }}
-        />,
-    );
-
-    expect(screen.getByRole('textbox', { name: 'Tìm quiz ôn tập' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Danh mục quiz' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Độ khó' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Sắp xếp quiz' })).toBeInTheDocument();
-});
-
-test('Thẻ ôn tập dùng trạng thái cá nhân, accent và CTA theo ngữ cảnh', () => {
-    const onStartQuiz = vi.fn();
-    const { container } = render(
-        <PracticePanel
-            data={[{
-                id: 12,
-                title: 'Ôn tập Công nghệ',
-                categoryName: 'Công nghệ',
-                questions: 8,
-                duration: 20,
-                attemptCount: 12,
-                difficulty: 'medium',
-                learningStatus: 'completed',
-                accent: '#2563eb',
-                reviewCount: 0,
-            }]}
-            categories={[{ id: 'all', label: 'Tất cả' }]}
-            filters={{ keyword: '', categoryId: 'all', difficulty: 'all', sort: 'newest' }}
-            setFilters={vi.fn()}
-            loading={false}
-            onStartQuiz={onStartQuiz}
-            onOpenDetail={vi.fn()}
-            pagination={{ total: 1 }}
-        />,
-    );
-
-    expect(screen.getByText('Đã ôn tập')).toBeInTheDocument();
-    expect(screen.getByText('8 câu hỏi')).toBeInTheDocument();
-    expect(container.querySelector('.student-practice-card')).toHaveStyle({ '--practice-accent': '#2563eb' });
-    fireEvent.click(screen.getByRole('button', { name: 'Ôn lại' }));
-    expect(onStartQuiz).toHaveBeenCalledOnce();
-});
-
-test('Modal chi tiết quiz dùng metadata nhẹ, version cạnh tiêu đề và đủ 5 sao', () => {
-    const onClose = vi.fn();
-    const onStartQuiz = vi.fn();
-    const { container } = render(
-        <PracticeDetailModal
+        <MyQuizRow
             quiz={{
                 id: 12,
-                title: 'Kiểm tra giữa kỳ',
-                description: 'Ôn tập kiến thức trọng tâm.',
-                categoryName: 'Công nghệ',
-                questions: 3,
-                duration: 10,
-                difficulty: 'medium',
-                attemptCount: 17,
-                averageScore: 10,
-                teacherName: 'Nguyễn Văn An',
-                versionLabel: 'v3',
-                reviewCount: 0,
+                title: 'Bài tự luyện Chương 2',
+                courseCode: 'IT002',
+                classCode: 'IT002.O12',
+                examType: 'practice',
+                participantStatus: 'submitted',
+                questions: 10,
+                duration: 15,
+                latestAttempt: { id: 55, score: 85 },
             }}
-            loading={false}
-            onClose={onClose}
+            navigate={navigate}
             onStartQuiz={onStartQuiz}
         />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Kiểm tra giữa kỳ' })).toBeInTheDocument();
-    expect(screen.getByText('v3')).toBeInTheDocument();
-    expect(container.querySelector('.student-practice-modal__stats')).not.toBeInTheDocument();
-    expect(container.querySelectorAll('.student-practice-modal__meta-row')).toHaveLength(2);
-    expect(screen.getByText('10/100')).toBeInTheDocument();
-    expect(screen.getByLabelText('Chưa có đánh giá sao').querySelectorAll('svg')).toHaveLength(5);
-    expect(container.querySelector('.student-practice-modal__actions')).toBeInTheDocument();
+    expect(screen.getByText('Điểm gần nhất: 8.5/10')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem kết quả' }));
+    expect(navigate).toHaveBeenCalledWith('/quiz/12/result/55');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Làm quiz' }));
-    expect(onStartQuiz).toHaveBeenCalledWith(expect.objectContaining({ id: 12 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Luyện lại' }));
+    expect(onStartQuiz).toHaveBeenCalledOnce();
 });
 
-test('Ôn tập thông minh hiển thị từng câu và tự chấm ngay khi chọn một đáp án', async () => {
+test('Danh sách bài thi & tự luyện hỗ trợ lọc theo loại bài và tìm kiếm theo mã học phần', () => {
+    mockApi([{ url: '/api/student-dashboard/exam-timeline', body: { success: true, data: [] } }]);
+    const setFilter = vi.fn();
+
+    render(
+        <MyQuizzesPanel
+            quizzes={[
+                { id: 1, title: 'Thi giữa kỳ CSDL', courseCode: 'IT004', examType: 'midterm', participantStatus: 'joined', questions: 30, duration: 60 },
+                { id: 2, title: 'Tự luyện SQL', courseCode: 'IT004', examType: 'practice', participantStatus: 'submitted', questions: 15, duration: 20, latestAttempt: { id: 9, score: 90 } },
+            ]}
+            stats={{ total: 2, joined: 1, submitted: 1, bestScore: 90 }}
+            loading={false}
+            filter="all"
+            setFilter={setFilter}
+            navigate={vi.fn()}
+            onStartQuiz={vi.fn()}
+        />,
+    );
+
+    expect(screen.getByText('9.0/10')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tự luyện lớp' }));
+    expect(setFilter).toHaveBeenCalledWith('practice');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm bài thi hoặc lớp học phần' }), {
+        target: { value: 'SQL' },
+    });
+    expect(screen.getByText('Tự luyện SQL')).toBeInTheDocument();
+    expect(screen.queryByText('Thi giữa kỳ CSDL')).not.toBeInTheDocument();
+});
+
+test('Hồ sơ sinh viên khóa thông tin định danh học vụ và chỉ gửi cập nhật số điện thoại liên hệ', async () => {
+    const fetchMock = mockApi([
+        { url: '/api/auth/sessions', method: 'GET', body: { sessions: [] } },
+        {
+            url: '/api/student-dashboard/profile',
+            method: 'PATCH',
+            body: {
+                message: 'Cập nhật thông tin liên hệ thành công.',
+                profile: {
+                    id: 9101,
+                    name: 'Nguyễn Văn Sinh Viên',
+                    email: '22520001@gm.uit.edu.vn',
+                    studentCode: '22520001',
+                    cohortClass: 'KTPM2022',
+                    phone: '0901234567',
+                },
+            },
+        },
+    ]);
+    const onProfileUpdated = vi.fn();
+
+    render(
+        <ProfilePanel
+            user={{ id: 9101, name: 'Nguyễn Văn Sinh Viên', email: '22520001@gm.uit.edu.vn' }}
+            profile={{
+                id: 9101,
+                name: 'Nguyễn Văn Sinh Viên',
+                email: '22520001@gm.uit.edu.vn',
+                studentCode: '22520001',
+                cohortClass: 'KTPM2022',
+                phone: '',
+            }}
+            onProfileUpdated={onProfileUpdated}
+        />,
+    );
+
+    expect(screen.getByLabelText('Thông tin học vụ cố định')).toHaveTextContent('22520001');
+    expect(screen.getByLabelText('Thông tin học vụ cố định')).toHaveTextContent('KTPM2022');
+    expect(document.querySelector('input[name="name"]')).toBeNull();
+    expect(document.querySelector('input[name="email"]')).toBeNull();
+
+    const phoneInput = screen.getByPlaceholderText(/Nhập số điện thoại liên hệ/);
+    fireEvent.change(phoneInput, { target: { value: '0901234567' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thông tin liên hệ' }));
+
+    await waitFor(() => expect(onProfileUpdated).toHaveBeenCalledOnce());
+    const patchCall = fetchMock.mock.calls.find(([url, opts = {}]) => (
+        String(url).includes('/api/student-dashboard/profile') && opts.method === 'PATCH'
+    ));
+    expect(JSON.parse(patchCall[1].body)).toEqual({ phone: '0901234567' });
+});
+
+test('Ôn tập thông minh hiển thị mã học phần, CLO và tự chấm ngay khi chọn một đáp án', async () => {
     const fetchMock = mockApi([
         {
             url: '/api/student-dashboard/smart-review',
@@ -129,9 +158,10 @@ test('Ôn tập thông minh hiển thị từng câu và tự chấm ngay khi ch
                 data: [{
                     id: 21,
                     questionType: 'single_choice',
-                    topic: 'Method',
+                    courseCode: 'IT001',
+                    cloCodes: ['CLO1', 'CLO2'],
                     difficulty: 'medium',
-                    repetitions: 0,
+                    repetitions: 1,
                     content: 'Phương thức nào phù hợp?',
                     options: [
                         { id: 1, optionText: 'Đáp án A' },
@@ -154,10 +184,11 @@ test('Ôn tập thông minh hiển thị từng câu và tự chấm ngay khi ch
     const onExit = vi.fn();
     const { container } = render(<SmartReviewPanel onExit={onExit} />);
     expect(await screen.findByText('Phương thức nào phù hợp?')).toBeInTheDocument();
-    expect(screen.getByText('Method')).toHaveClass('smart-review-meta__topic');
+    expect(screen.getByText('IT001')).toBeInTheDocument();
+    expect(screen.getByText('CLO1')).toHaveClass('smart-review-meta__clo');
+    expect(screen.getByText('CLO2')).toHaveClass('smart-review-meta__clo');
     expect(screen.getByText('Trung bình')).toHaveClass('smart-review-meta__difficulty');
     expect(screen.getByLabelText('Câu 1 trên 1')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Kiểm tra' })).not.toBeInTheDocument();
 
     const optionButton = screen.getByRole('button', { name: 'Phương án A: Đáp án A' });
     fireEvent.click(optionButton);
@@ -176,7 +207,7 @@ test('Ôn tập thông minh hiển thị từng câu và tự chấm ngay khi ch
     await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
 });
 
-test('Lịch sử cung cấp nhãn dữ liệu để chuyển thành card trên mobile', () => {
+test('Lịch sử nộp bài hiển thị thang điểm 10 và nhãn dữ liệu mobile', () => {
     const navigate = vi.fn();
 
     const { container } = render(
@@ -186,7 +217,9 @@ test('Lịch sử cung cấp nhãn dữ liệu để chuyển thành card trên 
                 data: [{
                     id: 3,
                     attemptId: 9,
-                    title: 'Quiz responsive',
+                    title: 'Kiểm tra chương 3',
+                    courseCode: 'IT001',
+                    classCode: 'IT001.O11',
                     date: '02/08/2026',
                     score: 80,
                     correct: 8,
@@ -200,15 +233,13 @@ test('Lịch sử cung cấp nhãn dữ liệu để chuyển thành card trên 
         />,
     );
 
-    expect(container.querySelector('[data-label="Ngày"]')).toHaveTextContent('02/08/2026');
+    expect(container.querySelector('[data-label="Ngày nộp"]')).toHaveTextContent('02/08/2026');
     expect(container.querySelector('[data-label="Trạng thái"]')).toHaveTextContent('Đạt');
     expect(container.querySelector('[data-label="Thời gian làm"]')).toHaveTextContent('5 phút');
-    expect(container.querySelector('.student-history-score strong')).toHaveTextContent('80/100');
-    expect(screen.getAllByText('80/100').length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelector('.student-history-score strong')).toHaveTextContent('8.0/10');
+    expect(screen.getAllByText('8.0/10').length).toBeGreaterThanOrEqual(3);
     expect(container.querySelector('.student-history-score i')).toHaveStyle({ width: '80%' });
-    expect(screen.getByRole('textbox', { name: 'Tìm theo tên bài thi' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Lọc theo trạng thái' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Lọc theo thời gian' })).toBeInTheDocument();
+    expect(screen.getByText('IT001 · IT001.O11')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Xem kết quả' }));
     expect(navigate).toHaveBeenCalledWith('/quiz/3/result/9');
 
@@ -216,7 +247,7 @@ test('Lịch sử cung cấp nhãn dữ liệu để chuyển thành card trên 
     expect(screen.getByText('Không tìm thấy kết quả phù hợp')).toBeInTheDocument();
 });
 
-test('Lịch sử chỉ hiển thị xu hướng khi đủ dữ liệu hai tuần', () => {
+test('Lịch sử hiển thị xu hướng điểm hệ 10 khi đủ dữ liệu hai tuần', () => {
     const formatDate = (date) => [
         String(date.getDate()).padStart(2, '0'),
         String(date.getMonth() + 1).padStart(2, '0'),
@@ -239,5 +270,5 @@ test('Lịch sử chỉ hiển thị xu hướng khi đủ dữ liệu hai tuầ
         />,
     );
 
-    expect(screen.getByText('Tăng 20 điểm so với tuần trước')).toBeInTheDocument();
+    expect(screen.getByText('Tăng 2.0 đ (hệ 10) so với tuần trước')).toBeInTheDocument();
 });

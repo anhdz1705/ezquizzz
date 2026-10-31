@@ -84,9 +84,13 @@ async function listDueCards(userId, limit = 20) {
                 src.repetitions, src.interval_days AS intervalDays,
                 src.ease_factor AS easeFactor, src.due_at AS dueAt,
                 q.content, q.question_type AS questionType,
-                q.difficulty, q.topic
+                q.difficulty, q.topic, q.bloom_level AS bloomLevel,
+                co.code AS courseCode, co.name AS courseName,
+                cat.name AS categoryName
          FROM smart_review_cards src
          JOIN questions q ON q.id = src.original_question_id
+         LEFT JOIN courses co ON co.id = q.course_id
+         LEFT JOIN quiz_categories cat ON cat.id = q.category_id
          WHERE src.user_id = ?
            AND src.due_at <= NOW()
            AND q.status = 'active'
@@ -95,13 +99,24 @@ async function listDueCards(userId, limit = 20) {
         [userId, safeLimit]
     );
     if (!cards.length) return [];
-    const [options] = await db.query(
-        `SELECT qo.id, qo.question_id AS questionId, qo.option_text
-         FROM question_options qo
-         WHERE qo.question_id IN (?)
-         ORDER BY qo.question_id ASC, qo.sort_order ASC, qo.id ASC`,
-        [cards.map((card) => card.questionId)]
-    );
+    const questionIds = cards.map((card) => card.questionId);
+    const [[options], [cloRows]] = await Promise.all([
+        db.query(
+            `SELECT qo.id, qo.question_id AS questionId, qo.option_text
+             FROM question_options qo
+             WHERE qo.question_id IN (?)
+             ORDER BY qo.question_id ASC, qo.sort_order ASC, qo.id ASC`,
+            [questionIds]
+        ),
+        db.query(
+            `SELECT qc.question_id AS questionId, cclo.code AS cloCode, cclo.description AS cloTitle
+             FROM question_clos qc
+             JOIN course_clos cclo ON cclo.id = qc.clo_id
+             WHERE qc.question_id IN (?)
+             ORDER BY cclo.code ASC`,
+            [questionIds]
+        ),
+    ]);
     const optionsByQuestion = new Map();
     options.forEach((option) => {
         const questionId = Number(option.questionId);
@@ -111,12 +126,30 @@ async function listDueCards(userId, limit = 20) {
             optionText: option.option_text,
         });
     });
-    return cards.map((card) => ({
-        ...card,
-        id: Number(card.id),
-        questionId: Number(card.questionId),
-        options: optionsByQuestion.get(Number(card.questionId)) || [],
-    }));
+    const closByQuestion = new Map();
+    cloRows.forEach((row) => {
+        const questionId = Number(row.questionId);
+        if (!closByQuestion.has(questionId)) closByQuestion.set(questionId, []);
+        closByQuestion.get(questionId).push({
+            code: row.cloCode,
+            title: row.cloTitle || '',
+        });
+    });
+    return cards.map((card) => {
+        const questionClos = closByQuestion.get(Number(card.questionId)) || [];
+        return {
+            ...card,
+            id: Number(card.id),
+            questionId: Number(card.questionId),
+            courseCode: card.courseCode || null,
+            courseName: card.courseName || null,
+            categoryName: card.categoryName || null,
+            bloomLevel: card.bloomLevel || null,
+            clos: questionClos,
+            cloCodes: questionClos.map((item) => item.code),
+            options: optionsByQuestion.get(Number(card.questionId)) || [],
+        };
+    });
 }
 
 async function answerCard(userId, cardId, answer) {

@@ -172,66 +172,6 @@ function normalizeText(value, fallback = '') {
     return String(value).trim();
 }
 
-function normalizePracticeSort(value) {
-    const sort = normalizeText(value, 'newest');
-    const orderMap = {
-        newest: 'q.created_at DESC',
-        recent: 'q.created_at DESC',
-        popular: 'attemptCount DESC, q.created_at DESC',
-        rating: 'rating DESC, reviewCount DESC, q.created_at DESC',
-        title: 'q.title ASC, q.created_at DESC',
-        duration: 'q.duration ASC, q.created_at DESC',
-    };
-    return orderMap[sort] || orderMap.newest;
-}
-
-function buildPracticePayload(row) {
-    const questions = toSafeNumber(row.totalQuestions ?? row.questions);
-    const duration = toSafeNumber(row.durationMinutes ?? row.duration);
-    const participants = toSafeNumber(row.attemptCount ?? row.participants);
-    const averageScore = row.averageScore === null || row.averageScore === undefined
-        ? null
-        : Math.round(toSafeNumber(row.averageScore));
-    const rating = toSafeNumber(row.rating, 0);
-    const reviewCount = toSafeNumber(row.reviewCount, 0);
-    const quizVersion = Math.max(toSafeNumber(row.quizVersion, 1), 1);
-    const base = mapQuiz({
-        ...row,
-        category: row.category ?? row.categoryId,
-        questions,
-        duration,
-        participants,
-        rating,
-        passRate: row.passRate ?? row.passingScore,
-    });
-
-    return {
-        ...base,
-        category: row.category ?? row.categoryId ?? null,
-        categoryId: row.categoryId ?? row.category ?? null,
-        categoryName: row.categoryName || 'Ôn tập',
-        description: row.description || '',
-        teacherName: row.teacherName || 'Cộng đồng',
-        questions,
-        totalQuestions: questions,
-        duration,
-        durationMinutes: duration,
-        difficulty: row.difficulty || 'medium',
-        passRate: toSafeNumber(row.passRate ?? row.passingScore),
-        participants,
-        attemptCount: participants,
-        averageScore,
-        rating,
-        reviewCount,
-        quizVersion,
-        versionLabel: `v${quizVersion}`,
-        quizType: 'practice',
-        accessType: 'public',
-        canStart: true,
-        createdAt: row.createdAt || row.created_at || null,
-    };
-}
-
 function getQuizStatusSelect() {
     return `
         (SELECT qa.id FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.content_version AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS inProgressAttemptId,
@@ -279,8 +219,6 @@ module.exports = {
     mapQuiz,
     toSafeNumber,
     normalizeText,
-    normalizePracticeSort,
-    buildPracticePayload,
     getQuizStatusSelect,
     getQuizStatusParams,
     getCategoriesWithAll,

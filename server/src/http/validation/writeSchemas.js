@@ -299,12 +299,12 @@ const schemas = Object.freeze({
         comment: Joi.string().trim().max(1000).allow('', null),
     }).unknown(false),
     studentProfile: Joi.object({
-        name: Joi.string().trim().min(1).max(100).required(),
-        email: Joi.string().trim().email({ tlds: { allow: false } }).max(255).required(),
-        phone: Joi.string().trim().max(20).allow('', null),
-        school: shortText.allow('', null),
-        major: shortText.allow('', null),
-        bio: Joi.string().trim().max(1000).allow('', null),
+        phone: Joi.string().trim().pattern(/^0(3|5|7|8|9)\d{8}$/).allow('', null),
+        name: Joi.string().trim().max(100).allow('', null).optional(),
+        email: Joi.string().trim().max(255).allow('', null).optional(),
+        school: shortText.allow('', null).optional(),
+        major: shortText.allow('', null).optional(),
+        bio: Joi.string().trim().max(1000).allow('', null).optional(),
     }).unknown(false),
     studentPassword: Joi.object({
         currentPassword: Joi.string().max(256).required(),

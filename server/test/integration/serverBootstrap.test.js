@@ -124,7 +124,7 @@ test('createApp preserves environment anchoring, middleware order, and all API r
         ['router', null, [], '^\\/api\\/notifications\\/?(?=\\/|$)', false, 1, 5],
         ['router', null, [], '^\\/api\\/admin\\/?(?=\\/|$)', false, 2, 27],
         ['router', null, [], '^\\/api\\/join\\/?(?=\\/|$)', false, 0, 1],
-        ['router', null, [], '^\\/api\\/student-dashboard\\/?(?=\\/|$)', false, 2, 23],
+        ['router', null, [], '^\\/api\\/student-dashboard\\/?(?=\\/|$)', false, 2, 21],
         ['router', null, [], '^\\/api\\/teacher\\/?(?=\\/|$)', false, 2, 76],
         ['errorHandler', null, [], '^\\/?(?=\\/|$)', true, 0, 0],
     ]);

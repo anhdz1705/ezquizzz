@@ -1,11 +1,10 @@
-import { Award, BookOpen, Brain, History, KeyRound, LibraryBig, UserRound } from 'lucide-react';
+import { Award, BookOpen, Brain, History, LayoutDashboard, UserRound } from 'lucide-react';
 
 export const tabs = [
-    { id: 'overview', label: 'Tổng quan', hint: 'Nhập mã và tiếp tục bài', icon: KeyRound },
-    { id: 'quizzes', label: 'Bài kiểm tra', hint: 'Bài đã tham gia', icon: BookOpen },
+    { id: 'overview', label: 'Tổng quan', hint: 'Lịch thi & chỉ số học vụ', icon: LayoutDashboard },
+    { id: 'quizzes', label: 'Bài thi & Tự luyện', hint: 'Đề thi và bài tập lớp', icon: BookOpen },
     { id: 'gradebook', label: 'Bảng điểm & CLO', hint: 'Điểm môn và chuẩn đầu ra', icon: Award },
-    { id: 'practice', label: 'Ôn tập', hint: 'Quiz công khai', icon: LibraryBig },
-    { id: 'smart-review', label: 'Ôn tập thông minh', hint: 'Câu sai đến hạn', icon: Brain },
-    { id: 'history', label: 'Lịch sử', hint: 'Kết quả đã nộp', icon: History },
-    { id: 'profile', label: 'Hồ sơ', hint: 'Tài khoản cá nhân', icon: UserRound },
+    { id: 'smart-review', label: 'Ôn tập thông minh', hint: 'Khắc phục câu sai & CLO', icon: Brain },
+    { id: 'history', label: 'Lịch sử nộp bài', hint: 'Kết quả các lượt thi', icon: History },
+    { id: 'profile', label: 'Hồ sơ sinh viên', hint: 'Định danh học vụ & bảo mật', icon: UserRound },
 ];

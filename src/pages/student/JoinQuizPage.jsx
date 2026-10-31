@@ -27,10 +27,10 @@ function formatDateTime(isoString) {
 }
 
 const examTypeLabels = {
-    quiz: 'Đánh giá thường kỳ',
+    quiz: 'Kiểm tra thường xuyên',
     midterm: 'Thi giữa kỳ',
     final: 'Thi cuối kỳ',
-    practice: 'Ôn tập tự do',
+    practice: 'Bài tự luyện lớp',
 };
 
 function normalizeCode(value = '') {
@@ -54,7 +54,7 @@ function JoinState({ type = 'loading', title, message }) {
                         Bài thi chỉ dành cho các sinh viên nằm trong danh sách lớp học phần do giảng viên nhập. Nếu bạn là sinh viên của lớp này, vui lòng liên hệ giảng viên phụ trách để cập nhật mã sinh viên hoặc email của bạn vào danh sách lớp.
                     </div>
                 )}
-                {type !== 'loading' && <Link to="/dashboard" style={{ marginTop: 16 }}>Về trang học viên</Link>}
+                {type !== 'loading' && <Link to="/dashboard" style={{ marginTop: 16 }}>Về cổng sinh viên</Link>}
             </section>
         </main>
     );
@@ -126,7 +126,7 @@ export default function JoinQuizPage() {
     }
 
     if (user.role !== 'student') {
-        return <JoinState type="error" title="Tài khoản không phù hợp" message="Chỉ tài khoản học viên mới có thể tham gia bài kiểm tra bằng mã." />;
+        return <JoinState type="error" title="Tài khoản không phù hợp" message="Chỉ tài khoản sinh viên mới có thể tham gia ca thi hoặc bài kiểm tra bằng mã." />;
     }
 
     return (
@@ -134,7 +134,7 @@ export default function JoinQuizPage() {
             <section className="join-card">
                 <Link to="/dashboard" className="join-back">
                     <ArrowLeft size={15} />
-                    Về trang học viên
+                    Về cổng sinh viên
                 </Link>
 
                 <div className="join-head">

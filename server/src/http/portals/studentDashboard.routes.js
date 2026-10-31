@@ -25,8 +25,6 @@ router.post('/smart-review/:cardId/answer', validate(schemas.smartReviewAnswer),
 router.post('/join/lookup', joinLookupLimiter, validate(schemas.join), joinController.lookupJoinCode);
 router.post('/join', validate(schemas.join), joinController.joinByCode);
 router.get('/my-quizzes', dashboardsStudentController.getMyQuizzes);
-router.get('/practice-quizzes', dashboardsStudentController.getPracticeQuizzes);
-router.get('/practice-quizzes/:id', dashboardsStudentController.getPracticeQuizDetail);
 router.get('/gradebook', studentGradebookController.getGradebook);
 router.get('/courses/:courseId/clo-radar', studentGradebookController.getCloRadar);
 router.get('/exam-timeline', studentGradebookController.getExamTimeline);

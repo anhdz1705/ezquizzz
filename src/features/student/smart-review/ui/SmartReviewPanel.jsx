@@ -12,13 +12,9 @@ import {
     X,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import MathRenderer from '@/shared/ui/MathRenderer';
+import { difficultyLabel } from '@/features/student/shared/lib/labels';
 import { answerReviewCard, getDueReviewCards } from '../api/smartReviewApi';
-
-const difficultyLabels = {
-    easy: 'Dễ',
-    medium: 'Trung bình',
-    hard: 'Khó',
-};
 
 const isMultipleChoice = (card) => card?.questionType === 'multiple_choice';
 const isFillBlank = (card) => card?.questionType === 'fill_blank';
@@ -139,9 +135,20 @@ export default function SmartReviewPanel({ onExit }) {
         if (!activeFeedback) return '';
         if (activeFeedback.explanation) return activeFeedback.explanation;
         return activeFeedback.correct
-            ? 'Bạn đã chọn đúng. Câu hỏi này sẽ xuất hiện lại ở một thời điểm phù hợp hơn.'
-            : 'Đáp án đúng đã được đánh dấu để bạn ghi nhớ trước lần ôn tiếp theo.';
+            ? 'Bạn đã chọn đúng. Hệ thống lặp lại ngắt quãng sẽ giãn chu kỳ ôn cho chuẩn đầu ra này.'
+            : 'Đáp án đúng đã được đánh dấu để củng cố kiến thức trước phiên ôn tập tiếp theo.';
     }, [activeFeedback]);
+
+    const cloCodes = useMemo(() => {
+        if (!activeCard) return [];
+        if (Array.isArray(activeCard.cloCodes) && activeCard.cloCodes.length > 0) {
+            return activeCard.cloCodes;
+        }
+        if (Array.isArray(activeCard.clos) && activeCard.clos.length > 0) {
+            return activeCard.clos.map((item) => item?.code).filter(Boolean);
+        }
+        return [];
+    }, [activeCard]);
 
     return (
         <div className="smart-review-session">
@@ -149,8 +156,8 @@ export default function SmartReviewPanel({ onExit }) {
                 <div className="smart-review-session__title">
                     <Brain size={20} aria-hidden="true" />
                     <div>
-                        <h1>Ôn tập thông minh</h1>
-                        <p>{loading ? 'Đang chuẩn bị phiên ôn tập' : `${completedCount}/${cards.length} câu đã hoàn thành`}</p>
+                        <h1>Ôn tập thông minh (Spaced Repetition)</h1>
+                        <p>{loading ? 'Đang chuẩn bị phiên ôn tập cá nhân hóa' : `${completedCount}/${cards.length} câu đến hạn đã hoàn thành`}</p>
                     </div>
                 </div>
 
@@ -174,14 +181,14 @@ export default function SmartReviewPanel({ onExit }) {
                 {loading ? (
                     <div className="smart-review-state" role="status">
                         <Loader2 className="teacher-spin" />
-                        <strong>Đang lập lịch ôn tập...</strong>
-                        <span>Hệ thống đang chọn những câu bạn cần nhớ lại hôm nay.</span>
+                        <strong>Đang lập lịch ôn tập chuẩn đầu ra...</strong>
+                        <span>Hệ thống đang tổng hợp các câu hỏi sai đến hạn lặp lại hôm nay.</span>
                     </div>
                 ) : cards.length === 0 ? (
                     <div className="smart-review-state smart-review-state--done">
                         <CheckCircle2 />
-                        <strong>Hôm nay bạn đã ôn tập xong</strong>
-                        <span>Không còn câu nào đến hạn. Hãy quay lại vào phiên tiếp theo.</span>
+                        <strong>Hôm nay bạn đã hoàn thành toàn bộ thẻ ôn tập</strong>
+                        <span>Không còn câu hỏi sai nào đến hạn. Hệ thống sẽ tự động nhắc lại theo chu kỳ ghi nhớ tối ưu.</span>
                     </div>
                 ) : (
                     <>
@@ -202,21 +209,36 @@ export default function SmartReviewPanel({ onExit }) {
                                 aria-labelledby={`smart-review-question-${activeCard.id}`}
                             >
                                 <div className="smart-review-card__meta">
-                                    <div className="smart-review-meta" aria-label="Phân loại câu hỏi">
-                                        <span className="smart-review-meta__topic">{activeCard.topic || 'Chưa gắn chủ đề'}</span>
+                                    <div className="smart-review-meta" aria-label="Phân loại học phần và chuẩn đầu ra">
+                                        {activeCard.courseCode ? (
+                                            <span className="clo-code-pill" title={activeCard.courseName || ''}>
+                                                {activeCard.courseCode}
+                                            </span>
+                                        ) : (
+                                            <span className="smart-review-meta__topic">
+                                                {activeCard.categoryName || activeCard.topic || 'Học phần chung'}
+                                            </span>
+                                        )}
+                                        {cloCodes.map((code) => (
+                                            <span key={code} className="smart-review-meta__clo">
+                                                {code}
+                                            </span>
+                                        ))}
                                         <span className="smart-review-meta__difficulty">
-                                            {difficultyLabels[activeCard.difficulty] || activeCard.difficulty || 'Chưa xác định'}
+                                            {difficultyLabel[activeCard.difficulty] || activeCard.difficulty || 'Trung bình'}
                                         </span>
                                     </div>
                                     <span className="smart-review-repetition">
                                         <Repeat2 size={14} aria-hidden="true" />
-                                        Lần lặp {activeCard.repetitions}
+                                        Chu kỳ #{activeCard.repetitions}
                                     </span>
                                 </div>
 
                                 <div className="smart-review-card__question">
                                     <span>Câu {activeIndex + 1}</span>
-                                    <h2 id={`smart-review-question-${activeCard.id}`}>{activeCard.content}</h2>
+                                    <h2 id={`smart-review-question-${activeCard.id}`}>
+                                        <MathRenderer content={activeCard.content} />
+                                    </h2>
                                     {isMultipleChoice(activeCard) && <p>Chọn tất cả phương án đúng.</p>}
                                 </div>
 
@@ -250,7 +272,7 @@ export default function SmartReviewPanel({ onExit }) {
                                     </form>
                                 ) : (
                                     <div className="smart-review-options">
-                                        {activeCard.options.map((option, optionIndex) => {
+                                        {(activeCard.options || []).map((option, optionIndex) => {
                                             const selected = isMultipleChoice(activeCard)
                                                 ? (activeAnswer.selectedOptionIds || []).includes(option.id)
                                                 : activeAnswer.selectedOptionId === option.id;
@@ -274,7 +296,7 @@ export default function SmartReviewPanel({ onExit }) {
                                                     disabled={Boolean(activeFeedback) || busyCardId === activeCard.id}
                                                 >
                                                     <kbd>{String.fromCharCode(65 + optionIndex)}</kbd>
-                                                    <span>{option.optionText}</span>
+                                                    <span><MathRenderer content={option.optionText} inline /></span>
                                                     {isCorrectAnswer && <Check aria-label="Đáp án đúng" />}
                                                     {isWrongAnswer && <X aria-label="Đáp án đã chọn chưa đúng" />}
                                                     {!activeFeedback && busyCardId === activeCard.id && selected && <Loader2 className="teacher-spin" aria-label="Đang chấm" />}
@@ -308,7 +330,7 @@ export default function SmartReviewPanel({ onExit }) {
                                                 <strong>{activeFeedback.correct ? 'Chính xác' : 'Ghi nhớ đáp án này'}</strong>
                                                 {activeIndex < cards.length - 1 && <span>Tự chuyển sau 3 giây</span>}
                                             </div>
-                                            <p>{feedbackMessage}</p>
+                                            <p><MathRenderer content={feedbackMessage} /></p>
                                             {activeFeedback.acceptedAnswers?.length > 0 && (
                                                 <small>Đáp án chấp nhận: {activeFeedback.acceptedAnswers.join(', ')}</small>
                                             )}

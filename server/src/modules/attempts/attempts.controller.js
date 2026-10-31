@@ -1,7 +1,6 @@
 const db = require('../../infrastructure/database/pool');
 const attemptStateService = require('./attemptState');
 const { canStartQuizByAccess } = require('../quizzes/joinCode.service');
-const communityReviewService = require('../community/reviews.service');
 const attainmentService = require('../outcomes/attainment.service');
 const { formatDuration, buildFeedbackGate } = require('../dashboards/studentDashboards.service');
 const {
@@ -38,7 +37,7 @@ function getStudentId(req) {
     const studentId = Number(req.user?.id);
     if (studentId) return studentId;
 
-    const error = new Error('Bạn cần đăng nhập bằng tài khoản học viên để truy cập.');
+    const error = new Error('Bạn cần đăng nhập bằng tài khoản sinh viên để truy cập.');
     error.statusCode = 401;
     throw error;
 }
@@ -979,6 +978,7 @@ exports.reviewAttempt = async (req, res, next) => {
                     acs.passing_score,
                     acs.community_status,
                     acs.quiz_type,
+                    acs.exam_type,
                     acs.access_type,
                     acs.show_result_after,
                     acs.show_explanation,
@@ -1017,6 +1017,10 @@ exports.reviewAttempt = async (req, res, next) => {
                 message: feedbackGate.feedbackMessage,
                 attempt: buildStudentAttemptPayload(attempt, feedbackGate),
                 questions: [],
+                retakePolicy: {
+                    canRetake: false,
+                    isPracticeMode: false,
+                },
                 leaderboard: [],
             });
         }
@@ -1025,6 +1029,7 @@ exports.reviewAttempt = async (req, res, next) => {
         // viên bật show_explanation cho lượt thi này (giá trị lấy từ snapshot).
         let questions = await loadSnapshotQuestions(db, attempt.id, {
             includeExplanation: !!attempt.show_explanation,
+            includeCloSnapshot: true,
         });
         if (questions.length > 0) {
             const [answerRows] = await db.query(
@@ -1042,8 +1047,18 @@ exports.reviewAttempt = async (req, res, next) => {
             );
             questions = questions.map((question) => {
                 const answer = answersByQuestion.get(Number(question.id)) || {};
+                let cloCodes = [];
+                if (question.cloSnapshot) {
+                    const parsedClos = typeof question.cloSnapshot === 'string'
+                        ? (() => { try { return JSON.parse(question.cloSnapshot); } catch { return []; } })()
+                        : question.cloSnapshot;
+                    if (Array.isArray(parsedClos)) {
+                        cloCodes = parsedClos.map((item) => item?.code || item?.clo_code).filter(Boolean);
+                    }
+                }
                 return {
                     ...question,
+                    cloCodes,
                     selected_option_id: answer.selectedOptionId ?? null,
                     selected_option_ids: Array.isArray(answer.selectedOptionIds)
                         ? answer.selectedOptionIds.map(Number)
@@ -1062,34 +1077,124 @@ exports.reviewAttempt = async (req, res, next) => {
             questions = await attachReviewOptions(db, attempt.id, questions);
         }
 
-        // Get leaderboard for this quiz (top 10)
-        const [leaderboard] = await db.query(
-            `SELECT ranked.attemptId, u.name, ranked.score, ranked.correct_answers,
-                    ranked.total_questions, ranked.time_taken_seconds, ranked.user_id
-             FROM (
-                 SELECT a.id AS attemptId, a.score, a.correct_answers, a.total_questions,
-                        a.time_taken_seconds, a.user_id, a.submitted_at,
-                        ROW_NUMBER() OVER (
-                            PARTITION BY a.user_id
-                            ORDER BY a.score DESC,
-                                     COALESCE(a.time_taken_seconds, 2147483647) ASC,
-                                     a.submitted_at ASC,
-                                     a.id ASC
-                        ) AS bestRank
-                 FROM quiz_attempts a
-                 WHERE a.quiz_id = ? AND a.quiz_version = ? AND a.status = 'submitted'
-             ) ranked
-             JOIN users u ON u.id = ranked.user_id
-             WHERE ranked.bestRank = 1
-             ORDER BY ranked.score DESC,
-                      COALESCE(ranked.time_taken_seconds, 2147483647) ASC,
-                      ranked.submitted_at ASC,
-                      ranked.attemptId ASC
-             LIMIT 10`,
-            [attempt.quiz_id, Number(attempt.quiz_version || 1)]
-        );
+        const quizVersion = Number(attempt.quiz_version || 1);
+        const [[quizMetaRows], [allRankedRows], [myAttemptCountRows]] = await Promise.all([
+            db.query(
+                `SELECT q.status AS quizStatus,
+                        q.exam_type AS examType,
+                        q.quiz_type AS quizType,
+                        COALESCE(q.open_time, qs.open_at) AS openTime,
+                        COALESCE(q.close_time, qs.close_at) AS closeTime,
+                        COALESCE(qs.max_attempts, 0) AS maxAttempts,
+                        co.code AS courseCode,
+                        co.name AS courseName,
+                        cc.class_code AS classCode,
+                        cc.class_name AS className,
+                        ac.name AS componentName
+                 FROM quizzes q
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+                 LEFT JOIN course_classes cc ON cc.id = q.class_id
+                 LEFT JOIN courses co ON co.id = COALESCE(q.course_id, cc.course_id)
+                 LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+                 WHERE q.id = ?
+                 LIMIT 1`,
+                [attempt.quiz_id]
+            ),
+            db.query(
+                `SELECT ranked.attemptId, u.name, ranked.score, ranked.correct_answers,
+                        ranked.total_questions, ranked.time_taken_seconds, ranked.user_id
+                 FROM (
+                     SELECT a.id AS attemptId, a.score, a.correct_answers, a.total_questions,
+                            a.time_taken_seconds, a.user_id, a.submitted_at,
+                            ROW_NUMBER() OVER (
+                                PARTITION BY a.user_id
+                                ORDER BY a.score DESC,
+                                         COALESCE(a.time_taken_seconds, 2147483647) ASC,
+                                         a.submitted_at ASC,
+                                         a.id ASC
+                            ) AS bestRank
+                     FROM quiz_attempts a
+                     WHERE a.quiz_id = ? AND a.quiz_version = ? AND a.status = 'submitted'
+                 ) ranked
+                 JOIN users u ON u.id = ranked.user_id
+                 WHERE ranked.bestRank = 1
+                 ORDER BY ranked.score DESC,
+                          COALESCE(ranked.time_taken_seconds, 2147483647) ASC,
+                          ranked.submitted_at ASC,
+                          ranked.attemptId ASC`,
+                [attempt.quiz_id, quizVersion]
+            ),
+            db.query(
+                `SELECT COUNT(*) AS completedCount
+                 FROM quiz_attempts
+                 WHERE quiz_id = ? AND user_id = ? AND quiz_version = ?
+                   AND status IN ('submitted', 'expired', 'invalidated')`,
+                [attempt.quiz_id, studentId, quizVersion]
+            ),
+        ]);
 
-        let communityFeedback = null;
+        const quizMeta = quizMetaRows[0] || {};
+        const resolvedExamType = attempt.exam_type || quizMeta.examType || (attempt.quiz_type === 'practice' || quizMeta.quizType === 'practice' ? 'practice' : 'quiz');
+        const isPracticeMode = resolvedExamType === 'practice' || attempt.quiz_type === 'practice';
+        const maxAttempts = Number(quizMeta.maxAttempts || 0);
+        const completedAttempts = Number(myAttemptCountRows[0]?.completedCount || 1);
+        const nowTs = Date.now();
+        const openTs = quizMeta.openTime ? new Date(quizMeta.openTime).getTime() : null;
+        const closeTs = (quizMeta.closeTime || attempt.close_at) ? new Date(quizMeta.closeTime || attempt.close_at).getTime() : null;
+        const isBeforeOpen = Number.isFinite(openTs) && nowTs < openTs;
+        const isClosed = Number.isFinite(closeTs) && nowTs > closeTs;
+        const isOfficialSingleAttempt = (resolvedExamType === 'midterm' || resolvedExamType === 'final') && maxAttempts <= 1;
+        const hasRemainingAttempts = isOfficialSingleAttempt
+            ? completedAttempts < 1
+            : (maxAttempts === 0 || completedAttempts < maxAttempts);
+        const canRetake = quizMeta.quizStatus === 'published' && !isBeforeOpen && !isClosed && hasRemainingAttempts;
+
+        const totalParticipants = allRankedRows.length;
+        const participantScores = allRankedRows.map((item) => Number(item.score || 0));
+        const classAverageScore = totalParticipants > 0
+            ? Math.round((participantScores.reduce((sum, val) => sum + val, 0) / totalParticipants) * 10) / 10
+            : Number(attempt.score || 0);
+        const highestScore = totalParticipants > 0
+            ? Math.max(...participantScores)
+            : Number(attempt.score || 0);
+        const myIndex = allRankedRows.findIndex((item) => Number(item.user_id) === studentId);
+        const myRank = myIndex >= 0 ? myIndex + 1 : null;
+        const topPercent = myRank && totalParticipants > 0
+            ? Math.max(1, Math.round((myRank / totalParticipants) * 100))
+            : null;
+
+        const classBenchmark = {
+            totalParticipants,
+            classAverageScore,
+            highestScore,
+            myBestScore: myIndex >= 0 ? Number(allRankedRows[myIndex].score || 0) : Number(attempt.score || 0),
+            myRank,
+            topPercent,
+            isPracticeMode,
+        };
+
+        const retakePolicy = {
+            canRetake,
+            isPracticeMode,
+            examType: resolvedExamType,
+            maxAttempts,
+            completedAttempts,
+            isClosed,
+            isBeforeOpen,
+            courseCode: quizMeta.courseCode || null,
+            courseName: quizMeta.courseName || null,
+            classCode: quizMeta.classCode || null,
+            className: quizMeta.className || null,
+            componentName: quizMeta.componentName || null,
+        };
+
+        const leaderboard = isPracticeMode
+            ? allRankedRows.slice(0, 10).map((l) => ({
+                ...l,
+                isMe: Number(l.user_id) === studentId,
+                time: formatDuration(Number(l.time_taken_seconds || 0)),
+            }))
+            : [];
 
         let cloAttainment = null;
         try {
@@ -1106,13 +1211,10 @@ exports.reviewAttempt = async (req, res, next) => {
             historicalVersion: false,
             attempt: buildStudentAttemptPayload(attempt, feedbackGate, true),
             questions,
-            communityFeedback,
             cloAttainment,
-            leaderboard: leaderboard.map(l => ({
-                ...l,
-                isMe: l.user_id === studentId,
-                time: formatDuration(Number(l.time_taken_seconds || 0)),
-            })),
+            classBenchmark,
+            retakePolicy,
+            leaderboard,
         });
     } catch (error) {
         next(error);

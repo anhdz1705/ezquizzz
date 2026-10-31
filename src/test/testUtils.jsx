@@ -85,7 +85,6 @@ export const DEFAULT_API_ROUTES = [
     { url: '/api/student-dashboard/summary', body: { data: {}, stats: {} } },
     { url: '/api/student-dashboard/history', body: { data: [] } },
     { url: '/api/student-dashboard/my-quizzes', body: { data: [], stats: {} } },
-    { url: '/api/student-dashboard/practice-quizzes', body: { data: [], categories: [], pagination: null } },
     { url: '/api/student-dashboard/exam-timeline', body: { success: true, data: [] } },
     { url: '/api/student-dashboard/gradebook', body: { success: true, data: { summary: {}, courses: [] } } },
 ];

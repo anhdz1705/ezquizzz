@@ -33,8 +33,6 @@ module.exports = Object.freeze([
     'GET /api/student-dashboard/gradebook',
     'GET /api/student-dashboard/history',
     'GET /api/student-dashboard/my-quizzes',
-    'GET /api/student-dashboard/practice-quizzes',
-    'GET /api/student-dashboard/practice-quizzes/:id',
     'GET /api/student-dashboard/quiz/:id',
     'GET /api/student-dashboard/quiz/review/:attemptId',
     'GET /api/student-dashboard/quizzes',

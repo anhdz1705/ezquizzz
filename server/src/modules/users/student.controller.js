@@ -14,7 +14,7 @@ function getStudentId(req) {
     const studentId = Number(req.user?.id);
     if (studentId) return studentId;
 
-    const error = new Error('Bạn cần đăng nhập bằng tài khoản học viên để truy cập.');
+    const error = new Error('Bạn cần đăng nhập bằng tài khoản sinh viên để truy cập.');
     error.statusCode = 401;
     throw error;
 }
@@ -77,32 +77,15 @@ function parseMultipartBody(buffer, boundary) {
 exports.updateProfile = async (req, res, next) => {
     try {
         const studentId = await getStudentId(req);
-        const { name, email, phone, school, major, bio } = req.body;
-
-        if (!name?.trim()) {
-            return res.status(400).json({ message: 'Họ tên không được để trống.' });
-        }
-
-        if (!email?.trim()) {
-            return res.status(400).json({ message: 'Email không được để trống.' });
-        }
-
-        if (await profileService.findStudentEmailConflict(studentId, email.trim())) {
-            return res.status(409).json({ message: 'Email này đã được sử dụng bởi tài khoản khác.' });
-        }
+        const { phone } = req.body;
 
         await profileService.applyStudentProfileUpdate(studentId, {
-            name: name.trim(),
-            email: email.trim(),
             phone,
-            school,
-            major,
-            bio,
         });
 
         res.json({
             success: true,
-            message: 'Cập nhật hồ sơ thành công.',
+            message: 'Cập nhật thông tin liên hệ thành công.',
             profile: await profileService.getStudentProfile(studentId, req),
         });
     } catch (error) {

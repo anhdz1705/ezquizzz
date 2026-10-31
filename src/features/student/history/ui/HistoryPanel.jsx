@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, CircleCheck, Eye, History, Minus, Search, TrendingUp, Trophy } from 'lucide-react';
-import { safeNumber } from '@/features/student/shared/lib/utils';
+import { formatScore10WithMax, percentToScale10, safeNumber } from '@/features/student/shared/lib/utils';
+import { examTypeLabel } from '@/features/student/shared/lib/labels';
 import EmptyState from '@/features/student/shared/ui/EmptyState';
 
 function parseHistoryDate(value) {
@@ -10,7 +11,7 @@ function parseHistoryDate(value) {
     return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function getWeeklyScoreTrend(items) {
+function getWeeklyScoreTrendScale10(items) {
     const today = new Date();
     today.setHours(23, 59, 59, 999);
     const currentWeek = [];
@@ -21,13 +22,13 @@ function getWeeklyScoreTrend(items) {
         const submittedAt = parseHistoryDate(item.date);
         if (!submittedAt) return;
         const daysAgo = Math.floor((today - submittedAt) / 86400000);
-        if (daysAgo >= 0 && daysAgo < 7) currentWeek.push(safeNumber(item.score));
-        if (daysAgo >= 7 && daysAgo < 14) previousWeek.push(safeNumber(item.score));
+        if (daysAgo >= 0 && daysAgo < 7) currentWeek.push(percentToScale10(item.score));
+        if (daysAgo >= 7 && daysAgo < 14) previousWeek.push(percentToScale10(item.score));
     });
 
     if (!currentWeek.length || !previousWeek.length) return null;
     const average = (scores) => scores.reduce((sum, score) => sum + score, 0) / scores.length;
-    return Math.round(average(currentWeek) - average(previousWeek));
+    return Math.round((average(currentWeek) - average(previousWeek)) * 10) / 10;
 }
 
 function formatDurationSeconds(value) {
@@ -68,7 +69,8 @@ export default function HistoryPanel({ history, navigate }) {
     const releasedAttempts = Math.max(totalAttempts - pendingFeedbackAttempts, 0);
     const hasReleasedAttempts = releasedAttempts > 0;
     const passRate = releasedAttempts > 0 ? Math.round((passedAttempts / releasedAttempts) * 100) : 0;
-    const weeklyTrend = useMemo(() => getWeeklyScoreTrend(historyItems), [historyItems]);
+    const weeklyTrend = useMemo(() => getWeeklyScoreTrendScale10(historyItems), [historyItems]);
+
     const visibleHistoryItems = useMemo(() => {
         const normalizedKeyword = keyword.trim().toLocaleLowerCase('vi-VN');
         const now = new Date();
@@ -76,8 +78,11 @@ export default function HistoryPanel({ history, navigate }) {
 
         return historyItems.filter((item) => {
             const canReview = item.canReviewAnswers !== false;
-            const matchesKeyword = !normalizedKeyword
-                || String(item.title || '').toLocaleLowerCase('vi-VN').includes(normalizedKeyword);
+            const searchable = [item.title, item.courseCode, item.classCode, item.componentName]
+                .filter(Boolean)
+                .join(' ')
+                .toLocaleLowerCase('vi-VN');
+            const matchesKeyword = !normalizedKeyword || searchable.includes(normalizedKeyword);
             const matchesStatus = statusFilter === 'all'
                 || (statusFilter === 'passed' && canReview && item.status === 'Đạt')
                 || (statusFilter === 'failed' && canReview && item.status !== 'Đạt')
@@ -102,20 +107,21 @@ export default function HistoryPanel({ history, navigate }) {
         ? 'Chưa đủ dữ liệu so sánh tuần'
         : weeklyTrend === 0
             ? 'Ổn định so với tuần trước'
-            : `${weeklyTrend > 0 ? 'Tăng' : 'Giảm'} ${Math.abs(weeklyTrend)} điểm so với tuần trước`;
+            : `${weeklyTrend > 0 ? 'Tăng' : 'Giảm'} ${Math.abs(weeklyTrend).toFixed(1)} đ (hệ 10) so với tuần trước`;
+
     const statItems = [
-        { label: 'Lượt làm', value: totalAttempts, hint: 'Tổng lượt đã ghi nhận', icon: History, tone: 'blue' },
-        { label: 'Tỷ lệ đạt', value: hasReleasedAttempts ? `${passRate}%` : '-', hint: hasReleasedAttempts ? `${passedAttempts}/${releasedAttempts} lượt đạt` : 'Chưa có điểm công bố', icon: CircleCheck, tone: 'green' },
-        { label: 'Điểm trung bình', value: hasReleasedAttempts ? `${averageScore}/100` : '-', trend: trendLabel, trendTone, icon: TrendingUp, tone: 'violet' },
-        { label: 'Cao nhất', value: hasReleasedAttempts ? `${bestScore}/100` : '-', hint: 'Thành tích tốt nhất', icon: Trophy, tone: 'amber', highlight: true },
+        { label: 'Lượt nộp bài', value: totalAttempts, hint: 'Tổng lượt đã ghi nhận', icon: History, tone: 'blue' },
+        { label: 'Tỷ lệ đạt', value: hasReleasedAttempts ? `${passRate}%` : '—', hint: hasReleasedAttempts ? `${passedAttempts}/${releasedAttempts} lượt đạt chuẩn` : 'Chưa có điểm công bố', icon: CircleCheck, tone: 'green' },
+        { label: 'Điểm TB (Hệ 10)', value: hasReleasedAttempts ? formatScore10WithMax(averageScore) : '—', trend: trendLabel, trendTone, icon: TrendingUp, tone: 'violet' },
+        { label: 'Điểm cao nhất', value: hasReleasedAttempts ? formatScore10WithMax(bestScore) : '—', hint: 'Thành tích tốt nhất (hệ 10)', icon: Trophy, tone: 'amber', highlight: true },
     ];
 
     return (
         <div className="student-view">
             <header className="student-page-head">
                 <div>
-                    <h1>Lịch sử làm bài</h1>
-                    <p>Theo dõi kết quả và mở lại chi tiết các bài thi đã nộp.</p>
+                    <h1>Lịch sử nộp bài</h1>
+                    <p>Theo dõi kết quả điểm hệ 10, thời gian hoàn thành và xem lại đáp án chi tiết của các lượt thi.</p>
                 </div>
             </header>
             <div className="student-stat-strip student-history-stats">
@@ -151,7 +157,7 @@ export default function HistoryPanel({ history, navigate }) {
                                     aria-label="Tìm theo tên bài thi"
                                     value={keyword}
                                     onChange={(event) => setKeyword(event.target.value)}
-                                    placeholder="Nhập tên bài thi..."
+                                    placeholder="Nhập tên đề, mã môn hoặc lớp..."
                                 />
                             </span>
                         </label>
@@ -178,22 +184,38 @@ export default function HistoryPanel({ history, navigate }) {
                     {visibleHistoryItems.length ? (
                         <div className="student-history-card">
                             <div className="student-history-head">
-                                <span>Bài thi</span><span>Ngày</span><span>Điểm</span><span>Đúng</span><span>Thời gian làm</span><span>Trạng thái</span><span>Kết quả</span>
+                                <span>Bài thi & Học phần</span>
+                                <span>Ngày nộp</span>
+                                <span>Điểm (Hệ 10)</span>
+                                <span>Số câu đúng</span>
+                                <span>Thời gian làm</span>
+                                <span>Trạng thái</span>
+                                <span>Chi tiết</span>
                             </div>
                             {visibleHistoryItems.map((item) => {
                                 const canReview = item.canReviewAnswers !== false;
                                 const passed = canReview && item.status === 'Đạt';
                                 const score = safeNumber(item.score);
                                 const scoreTone = score >= 70 ? 'high' : score >= 40 ? 'medium' : 'low';
+                                const subtitleParts = [
+                                    item.courseCode,
+                                    item.classCode,
+                                    item.componentName || (item.examType ? examTypeLabel[item.examType] : null),
+                                ].filter(Boolean);
+                                const subtitle = subtitleParts.length ? subtitleParts.join(' · ') : `Mã đề #${item.id}`;
+
                                 return (
                                     <div className="student-history-row" key={`${item.attemptId}-${item.id}`}>
-                                        <div className="student-history-title"><strong>{item.title}</strong><small>ID #{item.id}</small></div>
-                                        <span data-label="Ngày">{item.date || 'Chưa có dữ liệu'}</span>
-                                        <div data-label="Điểm" className={`student-history-score is-${canReview ? scoreTone : 'pending'}`}>
-                                            <strong>{canReview ? `${score}/100` : '-'}</strong>
+                                        <div className="student-history-title">
+                                            <strong>{item.title}</strong>
+                                            <small>{subtitle}</small>
+                                        </div>
+                                        <span data-label="Ngày nộp">{item.date || 'Chưa có dữ liệu'}</span>
+                                        <div data-label="Điểm (Hệ 10)" className={`student-history-score is-${canReview ? scoreTone : 'pending'}`}>
+                                            <strong>{canReview ? formatScore10WithMax(score) : '—'}</strong>
                                             {canReview && <span aria-hidden="true"><i style={{ width: `${Math.min(Math.max(score, 0), 100)}%` }} /></span>}
                                         </div>
-                                        <span data-label="Đúng">{canReview ? `${safeNumber(item.correct)}/${safeNumber(item.total)}` : '-'}</span>
+                                        <span data-label="Số câu đúng">{canReview ? `${safeNumber(item.correct)}/${safeNumber(item.total)}` : '—'}</span>
                                         <span
                                             className="student-history-duration"
                                             data-label="Thời gian làm"
@@ -202,9 +224,11 @@ export default function HistoryPanel({ history, navigate }) {
                                             {formatHistoryDuration(item)}
                                         </span>
                                         <div className="student-history-status-cell" data-label="Trạng thái">
-                                            <span className={`student-status ${canReview ? (passed ? 'student-status--submitted' : 'student-status--failed') : 'student-status--pending'}`}>{item.status}</span>
+                                            <span className={`student-status ${canReview ? (passed ? 'student-status--submitted' : 'student-status--failed') : 'student-status--pending'}`}>
+                                                {item.status}
+                                            </span>
                                         </div>
-                                        <div className="student-history-review-cell" data-label="Kết quả">
+                                        <div className="student-history-review-cell" data-label="Chi tiết">
                                             <button
                                                 type="button"
                                                 className="student-history-eye-button"
@@ -224,7 +248,7 @@ export default function HistoryPanel({ history, navigate }) {
                     )}
                 </>
             ) : (
-                <EmptyState icon={History} title="Chưa có lịch sử làm bài" description="Sau khi nộp bài, điểm số và nút xem kết quả sẽ hiển thị tại đây." />
+                <EmptyState icon={History} title="Chưa có lịch sử nộp bài" description="Sau khi nộp bài, điểm số hệ 10 và nút xem lại đáp án sẽ hiển thị tại đây." />
             )}
         </div>
     );

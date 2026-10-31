@@ -171,7 +171,7 @@ test('trang kết quả tự khôi phục từ attemptId trong URL khi reload', 
         ],
     });
 
-    expect((await screen.findAllByText('82/100')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('8.2/10')).length).toBeGreaterThan(0);
     expect(screen.getByText('35 giây')).toBeInTheDocument();
     expect(screen.getByText('15 phút')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Câu sai' }));
@@ -182,6 +182,71 @@ test('trang kết quả tự khôi phục từ attemptId trong URL khi reload', 
     expect(fetchMock.mock.calls.some(([url]) => (
         String(url).includes('/api/student-dashboard/quiz/review/101')
     ))).toBe(true);
+});
+
+test('ca thi chính thức trên trang kết quả ẩn danh điểm lớp học và không hiện nút Làm lại trái phép', async () => {
+    seedAuth('student');
+    renderWithProviders(<AppRoutes />, {
+        route: '/quiz/15/result/202',
+        routes: [
+            ...DEFAULT_API_ROUTES,
+            {
+                url: '/api/student-dashboard/quiz/review/202',
+                body: {
+                    success: true,
+                    canReviewAnswers: true,
+                    attempt: {
+                        id: 202,
+                        score: 85,
+                        correctAnswers: 17,
+                        totalQuestions: 20,
+                        timeTakenSeconds: 1800,
+                        result: 'passed',
+                        passingScore: 50,
+                        canReviewAnswers: true,
+                    },
+                    retakePolicy: {
+                        canRetake: false,
+                        isPracticeMode: false,
+                        examType: 'midterm',
+                        courseCode: 'IT004',
+                        classCode: 'IT004.O11',
+                        componentName: 'Thi giữa kỳ',
+                    },
+                    classBenchmark: {
+                        totalParticipants: 30,
+                        classAverageScore: 72,
+                        highestScore: 95,
+                        myBestScore: 85,
+                        myRank: 4,
+                        topPercent: 14,
+                        isPracticeMode: false,
+                    },
+                    questions: [
+                        {
+                            id: 501,
+                            questionType: 'fill_blank',
+                            content: 'Từ khóa truy vấn dữ liệu trong SQL là gì?',
+                            text_answer: 'SELECT',
+                            studentIsCorrect: true,
+                            cloCodes: ['CLO2'],
+                            options: [{ id: 9001, option_text: 'SELECT', is_correct: 1 }],
+                        },
+                    ],
+                    leaderboard: [],
+                },
+            },
+        ],
+    });
+
+    expect((await screen.findAllByText('8.5/10')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Tương quan lớp học phần')).toBeInTheDocument();
+    expect(screen.getByText('7.2/10')).toBeInTheDocument();
+    expect(screen.getByText('9.5/10')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Làm lại/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ôn tập câu sai/i })).toBeInTheDocument();
+    expect(screen.getByText('CLO2')).toBeInTheDocument();
+    expect(screen.getAllByText('SELECT').length).toBeGreaterThanOrEqual(2);
 });
 
 test('URL review cũ chuyển sang trang kết quả của đúng lượt làm', async () => {
@@ -212,7 +277,7 @@ test('URL review cũ chuyển sang trang kết quả của đúng lượt làm',
         ],
     });
 
-    expect(await screen.findByText('80/100')).toBeInTheDocument();
+    expect(await screen.findByText('8.0/10')).toBeInTheDocument();
     expect(screen.getByText('Bạn đã đạt yêu cầu')).toBeInTheDocument();
 });
 

@@ -84,12 +84,14 @@ export default function ProfileMenu({
                 <div className="nav-profile-menu" role="menu">
                     <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => onNavigate(profilePath)}>
                         <UserRound size={16} />
-                        Hồ sơ cá nhân
+                        {user?.role === 'admin' ? 'Bảng điều khiển' : 'Hồ sơ cá nhân'}
                     </button>
-                    <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => onNavigate(settingsPath)}>
-                        <Settings size={16} />
-                        Cài đặt hệ thống
-                    </button>
+                    {settingsPath && settingsPath !== profilePath && (
+                        <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => onNavigate(settingsPath)}>
+                            <Settings size={16} />
+                            Cài đặt hệ thống
+                        </button>
+                    )}
                     <button
                         type="button"
                         role="menuitem"

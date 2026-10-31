@@ -27,7 +27,6 @@ const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const QuizPlayPage = lazy(() => import('@/pages/student/QuizPlayPage'));
 const ResultPage = lazy(() => import('@/pages/student/ResultPage'));
-const ProfilePage = lazy(() => import('@/pages/student/ProfilePage'));
 const JoinQuizPage = lazy(() => import('@/pages/student/JoinQuizPage'));
 const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
 const TeacherPaymentResult = lazy(() => import('@/pages/teacher/TeacherPaymentResultPage'));
@@ -122,7 +121,7 @@ export function AppRoutes() {
       <Route path="/quiz/:id/result/:attemptId" element={<StudentPage><ResultPage /></StudentPage>} />
       <Route path="/quiz/:id/result" element={<StudentPage><ResultPage /></StudentPage>} />
       <Route path="/quiz/:id/review" element={<StudentPage><LegacyReviewRedirect /></StudentPage>} />
-      <Route path="/profile" element={<StudentPage><ProfilePage /></StudentPage>} />
+      <Route path="/profile" element={<StudentRoute><Navigate to="/dashboard?tab=profile" replace /></StudentRoute>} />
 
       <Route path="/teacher/dashboard" element={<TeacherPage><TeacherDashboard /></TeacherPage>} />
       <Route path="/teacher/payment/result" element={<TeacherPage><TeacherPaymentResult /></TeacherPage>} />

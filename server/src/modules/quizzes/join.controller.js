@@ -14,7 +14,7 @@ function getStudentId(req) {
     const studentId = Number(req.user?.id);
     if (studentId) return studentId;
 
-    const error = new Error('Bạn cần đăng nhập bằng tài khoản học viên để truy cập.');
+    const error = new Error('Bạn cần đăng nhập bằng tài khoản sinh viên để truy cập.');
     error.statusCode = 401;
     throw error;
 }

@@ -9,10 +9,6 @@ import {
     joinQuizByCode,
 } from '@/features/student/dashboard-overview/api/summaryApi';
 import { getMyQuizzes } from '@/features/student/my-quizzes/api/myQuizzesApi';
-import {
-    getPracticeQuizDetail,
-    getPracticeQuizzes,
-} from '@/features/student/practice-quizzes/api/practiceApi';
 import { normalizeCode } from '@/features/student/shared/lib/utils';
 import {
     isFullscreenSupported,
@@ -22,36 +18,32 @@ import DashboardShell from '@/widgets/student-dashboard-shell';
 import StartQuizConfirmModal from '@/features/student/shared/ui/StartQuizConfirmModal';
 import OverviewPanel from '@/features/student/dashboard-overview/ui/OverviewPanel';
 import MyQuizzesPanel from '@/features/student/my-quizzes/ui/MyQuizzesPanel';
-import PracticePanel from '@/features/student/practice-quizzes/ui/PracticePanel';
-import PracticeDetailModal from '@/features/student/practice-quizzes/ui/PracticeDetailModal';
 import HistoryPanel from '@/features/student/history/ui/HistoryPanel';
 import ProfilePanel from '@/features/student/profile/ui/ProfilePanel';
 import SmartReviewPanel from '@/features/student/smart-review/ui/SmartReviewPanel';
 import GradebookPanel from '@/features/student/gradebook/ui/GradebookPanel';
-// Giao ước chuyển tiếp: stylesheet hợp nhất của Student Dashboard vẫn nạp tại page
-// (mọi feature student phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './DashboardPage.css';
 
 export default function DashboardPage() {
     const { user, updateUser } = useAuth();
     const navigate = useGuardedNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-    const activeTab = searchParams.get('tab') || 'overview';
+    const rawTab = searchParams.get('tab') || 'overview';
+    const activeTab = rawTab === 'practice' ? 'quizzes' : rawTab;
+
     const [summary, setSummary] = useState(null);
     const [history, setHistory] = useState(null);
     const [myQuizResponse, setMyQuizResponse] = useState({ data: [], stats: {} });
-    const [practiceResponse, setPracticeResponse] = useState({ data: [], categories: [], pagination: null });
     const [loadingMyQuizzes, setLoadingMyQuizzes] = useState(true);
-    const [loadingPractice, setLoadingPractice] = useState(true);
     const [joinCode, setJoinCode] = useState('');
     const [joining, setJoining] = useState(false);
     const [myQuizFilter, setMyQuizFilter] = useState('all');
-    const [practiceFilters, setPracticeFilters] = useState({ keyword: '', categoryId: 'all', difficulty: 'all', sort: 'newest' });
-    const [practiceDetail, setPracticeDetail] = useState(null);
-    const [loadingPracticeDetail, setLoadingPracticeDetail] = useState(false);
     const [pendingStartQuiz, setPendingStartQuiz] = useState(null);
 
-    const displayUser = useMemo(() => summary?.profile || user || {}, [summary?.profile, user]);
+    const displayUser = useMemo(() => ({
+        ...(user || {}),
+        ...(summary?.profile || {}),
+    }), [summary?.profile, user]);
 
     const setActiveTab = useCallback((tab) => {
         const next = new URLSearchParams(searchParams);
@@ -66,25 +58,10 @@ export default function DashboardPage() {
             .then((res) => setMyQuizResponse({ data: res.data || [], stats: res.stats || {} }))
             .catch((error) => {
                 setMyQuizResponse({ data: [], stats: {} });
-                console.error('Không thể tải bài kiểm tra của tôi:', error);
+                console.error('Không thể tải danh sách bài thi của sinh viên:', error);
             })
             .finally(() => setLoadingMyQuizzes(false));
     }, []);
-
-    const loadPracticeQuizzes = useCallback(() => {
-        setLoadingPractice(true);
-        return getPracticeQuizzes(practiceFilters)
-            .then((res) => setPracticeResponse({
-                data: res.data || res.quizzes || [],
-                categories: res.categories || [],
-                pagination: res.pagination || null,
-            }))
-            .catch((error) => {
-                setPracticeResponse({ data: [], categories: [{ id: 'all', label: 'Tất cả', color: '#2563eb' }], pagination: null });
-                console.error('Không thể tải thư viện ôn tập:', error);
-            })
-            .finally(() => setLoadingPractice(false));
-    }, [practiceFilters]);
 
     useEffect(() => {
         let ignore = false;
@@ -94,22 +71,18 @@ export default function DashboardPage() {
                 setSummary(summaryData);
                 setHistory(historyData);
             })
-            .catch((error) => console.error('Không thể tải tổng quan học viên:', error));
+            .catch((error) => console.error('Không thể tải tổng quan sinh viên:', error));
         loadMyQuizzes();
         return () => {
             ignore = true;
         };
     }, [loadMyQuizzes, user?.id]);
 
-    useEffect(() => {
-        loadPracticeQuizzes();
-    }, [loadPracticeQuizzes]);
-
     const handleJoinSubmit = useCallback(async (event) => {
         event.preventDefault();
         const code = normalizeCode(joinCode);
         if (!code) {
-            toast.error('Vui lòng nhập mã bài kiểm tra.');
+            toast.error('Vui lòng nhập mã tham gia ca thi hoặc bài kiểm tra.');
             return;
         }
 
@@ -134,6 +107,8 @@ export default function DashboardPage() {
             name: profile.name,
             email: profile.email,
             role: profile.role,
+            studentCode: profile.studentCode,
+            cohortClass: profile.cohortClass,
             avatar: profile.avatarUrl || profile.avatar,
             avatarUrl: profile.avatarUrl,
         });
@@ -142,29 +117,6 @@ export default function DashboardPage() {
     const requestStartQuiz = useCallback((quiz) => {
         setPendingStartQuiz(quiz);
     }, []);
-
-    const openPracticeDetail = useCallback(async (quiz) => {
-        if (!quiz?.id) return;
-        setPracticeDetail(quiz);
-        setLoadingPracticeDetail(true);
-        try {
-            const res = await getPracticeQuizDetail(quiz.id);
-            setPracticeDetail(res.data || quiz);
-        } catch (error) {
-            toast.error(error.message || 'Không thể tải chi tiết quiz ôn tập.');
-        } finally {
-            setLoadingPracticeDetail(false);
-        }
-    }, []);
-
-    const closePracticeDetail = useCallback(() => {
-        setPracticeDetail(null);
-    }, []);
-
-    const startPracticeFromDetail = useCallback((quiz) => {
-        setPracticeDetail(null);
-        requestStartQuiz(quiz);
-    }, [requestStartQuiz]);
 
     const cancelStartQuiz = useCallback(() => {
         setPendingStartQuiz(null);
@@ -188,7 +140,6 @@ export default function DashboardPage() {
 
     const activeView = useMemo(() => {
         const myQuizzes = myQuizResponse.data || [];
-        const practiceQuizzes = practiceResponse.data || [];
 
         switch (activeTab) {
             case 'quizzes':
@@ -205,19 +156,6 @@ export default function DashboardPage() {
                 );
             case 'gradebook':
                 return <GradebookPanel />;
-            case 'practice':
-                return (
-                    <PracticePanel
-                        data={practiceQuizzes}
-                        categories={practiceResponse.categories}
-                        filters={practiceFilters}
-                        setFilters={setPracticeFilters}
-                        loading={loadingPractice}
-                        onStartQuiz={requestStartQuiz}
-                        onOpenDetail={openPracticeDetail}
-                        pagination={practiceResponse.pagination}
-                    />
-                );
             case 'history':
                 return <HistoryPanel history={history} navigate={navigate} />;
             case 'smart-review':
@@ -228,12 +166,12 @@ export default function DashboardPage() {
                 return (
                     <OverviewPanel
                         user={displayUser}
+                        summary={summary}
                         joinCode={joinCode}
                         setJoinCode={setJoinCode}
                         onJoin={handleJoinSubmit}
                         joining={joining}
                         myQuizzes={myQuizzes}
-                        practiceQuizzes={practiceQuizzes}
                         history={history}
                         onNavigate={setActiveTab}
                         onStartQuiz={requestStartQuiz}
@@ -249,16 +187,12 @@ export default function DashboardPage() {
         joinCode,
         joining,
         loadingMyQuizzes,
-        loadingPractice,
         myQuizFilter,
         myQuizResponse,
         navigate,
-        practiceFilters,
-        practiceResponse,
         requestStartQuiz,
-        openPracticeDetail,
         setActiveTab,
-        summary?.profile,
+        summary,
         user,
     ]);
 
@@ -269,12 +203,6 @@ export default function DashboardPage() {
                 quiz={pendingStartQuiz}
                 onCancel={cancelStartQuiz}
                 onConfirm={confirmStartQuiz}
-            />
-            <PracticeDetailModal
-                quiz={practiceDetail}
-                loading={loadingPracticeDetail}
-                onClose={closePracticeDetail}
-                onStartQuiz={startPracticeFromDetail}
             />
         </DashboardShell>
     );

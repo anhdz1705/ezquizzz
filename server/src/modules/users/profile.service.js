@@ -83,7 +83,27 @@ function getStudentPublicAvatarUrl(req, avatarUrl) {
 async function getStudentProfile(studentId, req) {
     const [rows] = await db.query(
         `SELECT u.id, u.name, u.email, u.role, u.avatar, u.provider,
-                p.phone, p.school, p.major, p.bio,
+                COALESCE(
+                    u.student_code,
+                    (SELECT ce.student_code
+                     FROM class_enrollments ce
+                     WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                       AND ce.status = 'enrolled'
+                       AND ce.student_code IS NOT NULL
+                     ORDER BY ce.created_at DESC, ce.id DESC
+                     LIMIT 1)
+                ) AS studentCode,
+                COALESCE(
+                    u.cohort_class,
+                    (SELECT ce.cohort_class
+                     FROM class_enrollments ce
+                     WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                       AND ce.status = 'enrolled'
+                       AND ce.cohort_class IS NOT NULL
+                     ORDER BY ce.created_at DESC, ce.id DESC
+                     LIMIT 1)
+                ) AS cohortClass,
+                p.phone,
                 DATE_FORMAT(COALESCE(p.join_date, DATE(u.created_at)), '%d/%m/%Y') AS joinDate,
                 p.avatar_url AS avatarUrl
          FROM users u
@@ -98,6 +118,8 @@ async function getStudentProfile(studentId, req) {
 
     return {
         ...userData,
+        studentCode: userData.studentCode || null,
+        cohortClass: userData.cohortClass || null,
         avatarUrl: getStudentPublicAvatarUrl(req, userData.avatarUrl || userData.avatar),
     };
 }
@@ -110,26 +132,15 @@ async function findStudentEmailConflict(studentId, email) {
     return duplicated.length > 0;
 }
 
-async function applyStudentProfileUpdate(studentId, { name, email, phone, school, major, bio }) {
+async function applyStudentProfileUpdate(studentId, { phone }) {
     await db.query(
-        'UPDATE users SET name = ?, email = ? WHERE id = ?',
-        [name, email, studentId]
-    );
-
-    await db.query(
-        `INSERT INTO student_profiles (user_id, phone, school, major, bio, join_date)
-         VALUES (?, ?, ?, ?, ?, COALESCE((SELECT current_profile.join_date FROM (SELECT join_date FROM student_profiles WHERE user_id = ?) AS current_profile), CURRENT_DATE))
+        `INSERT INTO student_profiles (user_id, phone, join_date)
+         VALUES (?, ?, COALESCE((SELECT current_profile.join_date FROM (SELECT join_date FROM student_profiles WHERE user_id = ?) AS current_profile), CURRENT_DATE))
          ON CONFLICT (user_id) DO UPDATE SET
-            phone = EXCLUDED.phone,
-            school = EXCLUDED.school,
-            major = EXCLUDED.major,
-            bio = EXCLUDED.bio`,
+            phone = EXCLUDED.phone`,
         [
             studentId,
             phone?.trim() || null,
-            school?.trim() || null,
-            major?.trim() || null,
-            bio?.trim() || null,
             studentId,
         ]
     );
@@ -178,10 +189,10 @@ async function changeStudentPassword(studentId, { currentPassword, newPassword }
             throw httpError(404, 'Khong tim thay nguoi dung.');
         }
 
-        const { password: userPassword, provider } = rows[0];
-        if (provider === 'google' || !userPassword) {
+        const { password: userPassword } = rows[0];
+        if (!userPassword) {
             await connection.rollback();
-            throw httpError(403, 'Tai khoan Google chua thiet lap mat khau email. Vui long dung chuc nang Quen mat khau de nhan lien ket thiet lap mot lan.');
+            throw httpError(403, 'Tài khoản chưa thiết lập mật khẩu. Vui lòng dùng chức năng Quên mật khẩu để nhận liên kết đặt lại mật khẩu.');
         }
 
         if (!currentPassword) {

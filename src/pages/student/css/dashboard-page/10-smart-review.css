@@ -252,6 +252,12 @@
     background: #eef4ff;
 }
 
+.student-dashboard .smart-review-meta__clo {
+    color: #4338ca;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+}
+
 .student-dashboard .smart-review-meta__difficulty {
     color: #a65b10;
     background: #fff7e7;

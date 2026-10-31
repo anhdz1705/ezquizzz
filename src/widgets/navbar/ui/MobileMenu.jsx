@@ -48,12 +48,14 @@ export default function MobileMenu({
                     <div className="nav-mobile-account-actions">
                         <button type="button" onClick={() => onNavigate(profilePath)}>
                             <UserRound size={16} />
-                            Hồ sơ cá nhân
+                            {user?.role === 'admin' ? 'Bảng điều khiển' : 'Hồ sơ cá nhân'}
                         </button>
-                        <button type="button" onClick={() => onNavigate(settingsPath)}>
-                            <Settings size={16} />
-                            Cài đặt hệ thống
-                        </button>
+                        {settingsPath && settingsPath !== profilePath && (
+                            <button type="button" onClick={() => onNavigate(settingsPath)}>
+                                <Settings size={16} />
+                                Cài đặt hệ thống
+                            </button>
+                        )}
                         <button
                             type="button"
                             className="is-danger"

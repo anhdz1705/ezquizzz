@@ -353,8 +353,8 @@ async function notifyAttemptSubmitted(req, attempt, connection) {
     if (!attempt.created_by) return;
 
     await safeCreateNotification(attempt.created_by, {
-        title: 'Học viên vừa nộp bài',
-        message: `${req.user?.email || 'Một học viên'} đã nộp bài "${attempt.quizTitle}" với điểm ${Number(attempt.score || 0)}%.`,
+        title: 'Sinh viên vừa nộp bài',
+        message: `${req.user?.name || req.user?.email || 'Một sinh viên'} đã nộp bài "${attempt.quizTitle}" với điểm ${Number(attempt.score || 0)}/10.`,
         type: 'quiz',
         link: `/teacher/dashboard?tab=results`,
     }, connection);

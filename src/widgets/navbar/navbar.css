@@ -722,11 +722,13 @@
                         justify-self: center;
                         width: auto;
                     }
+                    .nav-shell--portal .nav-mobile-controls,
                     .nav-shell--portal .nav-mobile-btn {
                         grid-column: 3;
                         justify-self: end;
                     }
                     .nav-desktop { display: none !important; }
+                    .nav-mobile-controls,
                     .nav-mobile-btn { display: flex !important; }
                 }
                 @media (min-width: 1024px) {

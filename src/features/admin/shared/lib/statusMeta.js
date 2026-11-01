@@ -1,7 +1,7 @@
 export const ROLE_LABELS = {
     admin: 'Admin',
     teacher: 'Giảng viên',
-    student: 'Học viên',
+    student: 'Sinh viên',
 };
 
 export const STATUS_LABELS = {

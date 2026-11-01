@@ -330,9 +330,9 @@ export default function AdminAcademicPanel() {
 
     // Aggregated stats
     const totalClassesFromSemesters = semesters.reduce((sum, s) => sum + (Number(s.classes_count ?? s.class_count) || 0), 0);
-    const totalClassesCount = masterClasses.length || totalClassesFromSemesters;
+    const totalClassesCount = (hasClassFilters || subTab === 'classes') ? masterClasses.length : (totalClassesFromSemesters || masterClasses.length);
     const totalAssignmentsFromSemesters = semesters.reduce((sum, s) => sum + (Number(s.assignments_count ?? s.assignment_count) || 0), 0);
-    const totalAssignmentsCount = totalAssignmentsFromSemesters || assignments.length;
+    const totalAssignmentsCount = (hasAssignmentFilters || subTab === 'assignments') ? assignments.length : (totalAssignmentsFromSemesters || assignments.length);
     const totalClosCount = courses.reduce((sum, c) => sum + Number(c.clos_count ?? c.active_clo_count ?? 0), 0);
 
     return (
@@ -419,7 +419,7 @@ export default function AdminAcademicPanel() {
                     >
                         <Layers size={14} />
                         <span>Lớp học phần & Điều chuyển</span>
-                        <span className="admin-academic-tab__badge">{totalClassesCount || masterClasses.length}</span>
+                        <span className="admin-academic-tab__badge">{totalClassesCount}</span>
                     </button>
                     <button
                         type="button"
@@ -430,7 +430,7 @@ export default function AdminAcademicPanel() {
                     >
                         <GraduationCap size={14} />
                         <span>Phân công Giảng viên</span>
-                        <span className="admin-academic-tab__badge">{totalAssignmentsCount || assignments.length}</span>
+                        <span className="admin-academic-tab__badge">{totalAssignmentsCount}</span>
                     </button>
                 </nav>
             </div>

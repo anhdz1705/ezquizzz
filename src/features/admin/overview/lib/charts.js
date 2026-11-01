@@ -80,6 +80,13 @@ export function getActivityTitle(activity) {
     if (action === 'user_locked') return `Đã khóa tài khoản: ${activity.title}`;
     if (action === 'password_changed') return `Đổi mật khẩu: ${activity.title}`;
     if (action === 'admin_created_user') return `Tạo tài khoản: ${activity.title}`;
+    if (action === 'admin_reset_user_password') return `Cấp lại mật khẩu: ${activity.title}`;
+    if (action === 'admin_batch_import_students') return `Nạp sinh viên Excel: ${activity.title}`;
+    if (action === 'admin_semester_created') return `Học kỳ mới: ${activity.title}`;
+    if (action === 'admin_course_created') return `Học phần mới: ${activity.title}`;
+    if (action === 'admin_assignment_created') return `Phân công học phần: ${activity.title}`;
+    if (action === 'admin_class_reassigned') return `Điều chuyển giảng viên: ${activity.title}`;
+
     if (action === 'community_quiz_submitted') return `Quiz cộng đồng chờ duyệt: ${activity.title}`;
     if (action === 'community_quiz_approved') return `Đã duyệt quiz cộng đồng: ${activity.title}`;
     return activity.title || 'Hoạt động hệ thống';

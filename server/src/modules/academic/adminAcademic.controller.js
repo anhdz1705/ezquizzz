@@ -1,3 +1,4 @@
+const { logActivity } = require('../../shared/activityLog');
 const semestersService = require('./semesters.service');
 const assignmentsService = require('./assignments.service');
 const classesService = require('./classes.service');
@@ -25,6 +26,7 @@ exports.getSemester = async (req, res, next) => {
 exports.createSemester = async (req, res, next) => {
     try {
         const semester = await semestersService.createSemester(req.body);
+        await logActivity(req, 'admin_semester_created', 'semester', semester.id, { name: semester.name, code: semester.code });
         res.status(201).json({ success: true, semester, data: semester });
     } catch (err) {
         next(err);
@@ -34,6 +36,7 @@ exports.createSemester = async (req, res, next) => {
 exports.updateSemester = async (req, res, next) => {
     try {
         const semester = await semestersService.updateSemester(req.params.id, req.body);
+        await logActivity(req, 'admin_semester_status_updated', 'semester', req.params.id, { name: semester.name, is_active: semester.is_active });
         res.json({ success: true, semester, data: semester });
     } catch (err) {
         next(err);
@@ -62,6 +65,7 @@ exports.getCourses = async (req, res, next) => {
 exports.createCourse = async (req, res, next) => {
     try {
         const course = await coursesService.createCourse(req.user.id, req.body);
+        await logActivity(req, 'admin_course_created', 'course', course.id, { code: course.code, name: course.name });
         res.status(201).json({ success: true, course, data: course });
     } catch (err) {
         next(err);
@@ -92,9 +96,11 @@ exports.getCourseAssignments = async (req, res, next) => {
 exports.assignTeacher = async (req, res, next) => {
     try {
         const assignment = await assignmentsService.assignTeacherToCourse({
+
             ...req.body,
             course_id: req.params.courseId || req.body.course_id,
         });
+        await logActivity(req, 'admin_assignment_created', 'assignment', assignment?.id || null, { role: assignment?.role, teacher_id: assignment?.teacher_id, course_id: assignment?.course_id });
         res.status(201).json({ success: true, assignment, data: assignment });
     } catch (err) {
         next(err);

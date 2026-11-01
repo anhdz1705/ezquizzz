@@ -7,7 +7,6 @@ export default function AdminLoginPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [remember, setRemember] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [challengeToken, setChallengeToken] = useState('');
@@ -118,7 +117,7 @@ export default function AdminLoginPage() {
                             <div style={{ position: 'relative' }}>
                                 <svg style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
                                 <input type="email" placeholder="admin@gmail.com" value={email} onChange={e => setEmail(e.target.value)}
-                                    style={{ ...inputStyle, paddingLeft: 42 }} onFocus={focusInput} onBlur={blurInput} />
+                                    style={{ ...inputStyle, paddingLeft: 42, background: challengeToken ? '#f1f5f9' : '#fff' }} disabled={Boolean(challengeToken)} onFocus={focusInput} onBlur={blurInput} />
                             </div>
                         </div>
 
@@ -127,7 +126,7 @@ export default function AdminLoginPage() {
                             <div style={{ position: 'relative' }}>
                                 <svg style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
                                 <input type={showPassword ? 'text' : 'password'} placeholder="Nhập mật khẩu" value={password} onChange={e => setPassword(e.target.value)}
-                                    style={{ ...inputStyle, paddingLeft: 42, paddingRight: 44 }} onFocus={focusInput} onBlur={blurInput} />
+                                    style={{ ...inputStyle, paddingLeft: 42, paddingRight: 44, background: challengeToken ? '#f1f5f9' : '#fff' }} disabled={Boolean(challengeToken)} onFocus={focusInput} onBlur={blurInput} />
                                 <button type="button" onClick={() => setShowPassword(!showPassword)}
                                     style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'flex', color: '#3E65FE' }}>
                                     {showPassword ? (
@@ -156,13 +155,19 @@ export default function AdminLoginPage() {
                             </div>
                         )}
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                                <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} style={{ width: 16, height: 16, accentColor: '#3E65FE', cursor: 'pointer' }} />
-                                <span style={{ fontSize: 13, color: '#64748b' }}>Ghi nhớ phiên đăng nhập</span>
-                            </label>
-                            {/* <Link to="/forgot-password" style={{ color: '#3E65FE', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link> */}
-                        </div>
+{challengeToken ? (
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 18 }}>
+                                <button
+                                    type="button"
+                                    onClick={() => { setChallengeToken(''); setTotpCode(''); setError(''); }}
+                                    style={{ background: 'none', border: 'none', color: '#3E65FE', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                                >
+                                    ← Quay lại nhập mật khẩu
+                                </button>
+                            </div>
+                        ) : (
+                            <div style={{ marginBottom: 20 }} />
+                        )}
 
                         <button type="submit" disabled={loading || (challengeToken ? totpCode.length !== 6 : (!email || !password))} style={{
                             width: '100%', padding: '13px 0', fontSize: 15, fontWeight: 600, color: '#fff', border: 'none', borderRadius: 10, cursor: 'pointer',

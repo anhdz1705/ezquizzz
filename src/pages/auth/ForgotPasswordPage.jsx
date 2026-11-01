@@ -59,7 +59,7 @@ export default function ForgotPasswordPage() {
                     }}>
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
                     </div>
-                    <h2 style={{ fontSize: 24, fontWeight: 800, color: '#1a1a2e', margin: '0 0 12px' }}>�?ã gửi email!</h2>
+                    <h2 style={{ fontSize: 24, fontWeight: 800, color: '#1a1a2e', margin: '0 0 12px' }}>Đã gửi email!</h2>
                     <p style={{ fontSize: 15, color: '#64748b', lineHeight: 1.6, margin: '0 0 32px' }}>
                         Chúng tôi đã gửi liên kết đặt lại mật khẩu đến <strong>{email}</strong>. Vui lòng kiểm tra hộp thư của bạn.
                     </p>
@@ -144,7 +144,7 @@ export default function ForgotPasswordPage() {
                             onMouseEnter={e => !loading && (e.currentTarget.style.transform = 'translateY(-1px)')}
                             onMouseLeave={e => !loading && (e.currentTarget.style.transform = 'none')}
                         >
-                            {loading ? '�?ang gửi...' : 'Gửi liên kết đặt lại'}
+                            {loading ? 'Đang gửi...' : 'Gửi liên kết đặt lại'}
                         </button>
                     </form>
                 </div>

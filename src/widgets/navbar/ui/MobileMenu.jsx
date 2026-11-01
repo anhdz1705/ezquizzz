@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { LogOut, Settings, UserRound } from 'lucide-react';
+import { LogOut, UserRound } from 'lucide-react';
 import { guestLinks, toolLinks } from '../lib/links';
 
 /** Menu mobile ≤1023px. */
@@ -9,7 +9,6 @@ export default function MobileMenu({
     accentGradient,
     toolsActive,
     profilePath,
-    settingsPath,
     onNavigate,
     onLogoutRequest,
     onClose,
@@ -38,12 +37,7 @@ export default function MobileMenu({
                             <UserRound size={16} />
                             {user?.role === 'admin' ? 'Bảng điều khiển' : 'Hồ sơ cá nhân'}
                         </button>
-                        {settingsPath && settingsPath !== profilePath && (
-                            <button type="button" onClick={() => onNavigate(settingsPath)}>
-                                <Settings size={16} />
-                                Cài đặt hệ thống
-                            </button>
-                        )}
+                        
                         <button
                             type="button"
                             className="is-danger"

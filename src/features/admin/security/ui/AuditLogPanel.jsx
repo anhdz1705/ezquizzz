@@ -17,7 +17,8 @@ import {
 export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = false }) {
     const [logs, setLogs] = useState([]);
     const [actions, setActions] = useState([]);
-    const [filters, setFilters] = useState({ search: '', action: '' });
+    const [filters, setFilters] = useState({ search: '', action: '', page: 1 });
+    const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
@@ -25,9 +26,10 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
         setLoading(true);
         setError('');
         try {
-            const response = await getActivityLogs({ ...filters, limit: 50 });
+            const response = await getActivityLogs({ ...filters, limit: 30 });
             setLogs(response.data || []);
             setActions(response.actions || []);
+            setPagination(response.pagination || { page: filters.page, totalPages: 1, total: (response.data || []).length });
         } catch (loadError) {
             setError(loadError.message);
             toast.error(loadError.message);
@@ -64,14 +66,14 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
                                 <input
                                     type="search"
                                     value={filters.search}
-                                    onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
+                                    onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value, page: 1 }))}
                                     placeholder="Tìm người thực hiện, đối tượng hoặc hành động..."
                                 />
                             </span>
                         </label>
                         <label className="admin-filter-field">
                             <span>Hành động</span>
-                            <select className="admin-select" value={filters.action} onChange={(event) => setFilters((current) => ({ ...current, action: event.target.value }))}>
+                            <select className="admin-select" value={filters.action} onChange={(event) => setFilters((current) => ({ ...current, action: event.target.value, page: 1 }))}>
                                 <option value="">Tất cả hành động</option>
                                 {actions.map((item) => (
                                     <option key={item.action} value={item.action}>
@@ -96,6 +98,7 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
                         subLabel="Đang truy xuất các hoạt động bảo mật, đăng nhập và phân quyền..."
                     />
                 ) : logs.length ? (
+                    <>
                     <div className="admin-table-wrap admin-audit-table-wrap">
                         <table className="admin-table admin-audit-table">
                             <thead>
@@ -162,6 +165,28 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
                             </tbody>
                         </table>
                     </div>
+                    {pagination.totalPages > 1 && (
+                            <div className="admin-pagination">
+                                <button
+                                    type="button"
+                                    className="admin-btn admin-btn--secondary"
+                                    disabled={pagination.page <= 1}
+                                    onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
+                                >
+                                    Trang trước
+                                </button>
+                                <span>Trang {pagination.page} / {pagination.totalPages} ({formatNumber(pagination.total)} sự kiện)</span>
+                                <button
+                                    type="button"
+                                    className="admin-btn admin-btn--secondary"
+                                    disabled={pagination.page >= pagination.totalPages}
+                                    onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
+                                >
+                                    Trang sau
+                                </button>
+                            </div>
+                        )}
+                    </>
                 ) : (
                     <EmptyBlock icon={ScrollText} title="Chưa có nhật ký phù hợp" description="Thử thay đổi từ khóa hoặc bộ lọc hành động." />
                 )}

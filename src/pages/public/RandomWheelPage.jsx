@@ -8,6 +8,7 @@ import {
     X,
 } from 'lucide-react';
 import './RandomWheelPage.css';
+import PublicFooter from '@/shared/ui/PublicFooter';
 
 const DEFAULT_OPTIONS = [
     'Nhóm 1',
@@ -172,7 +173,8 @@ export default function RandomWheelPage() {
     };
 
     return (
-        <main className="wheel-page page-fade-in">
+        <div style={{ minHeight: 'calc(100vh - 72px)', display: 'flex', flexDirection: 'column' }}>
+            <main className="wheel-page page-fade-in" style={{ flex: 1 }}>
             <section className="wheel-tool">
                 <div className="wheel-board">
                     <div className="wheel-board__head">
@@ -220,7 +222,7 @@ export default function RandomWheelPage() {
                             })}
                         </div>
                         <span className="wheel-hub">
-                            <strong>{spinning ? 'Spinning' : 'Click to spin'}</strong>
+                            <strong>{spinning ? 'Đang quay...' : 'Quay ngay'}</strong>
                         </span>
                     </div>
 
@@ -367,5 +369,7 @@ export default function RandomWheelPage() {
                 </div>
             )}
         </main>
+            <PublicFooter />
+        </div>
     );
 }

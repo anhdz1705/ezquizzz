@@ -9,7 +9,7 @@ const faqGroups = [
         items: [
             {
                 question: 'Làm thế nào để tham gia phòng thi trực tuyến?',
-                answer: 'Bạn chỉ cần truy cập trang Đăng nhập / Vào thi, chọn mục "Vào phòng thi (Sinh viên)", nhập mã PIN phòng thi do Giảng viên cung cấp cùng với Mã số sinh viên (MSSV) và Họ tên. Sau khi xác nhận, hệ thống sẽ đưa bạn vào giao diện làm bài chính thức.',
+                answer: 'Sinh viên đăng nhập bằng tài khoản do Nhà trường cấp (hoặc MSSV và mật khẩu). Tại Cổng Sinh viên, bạn chỉ cần nhập Mã phòng thi (Join Code) do Giảng viên cung cấp hoặc chọn trực tiếp bài thi đang mở trong danh sách Lớp học phần để vào thi.',
             },
             {
                 question: 'Đang làm bài nếu mất mạng hoặc tắt nhầm trình duyệt có bị mất bài không?',
@@ -72,11 +72,11 @@ const faqGroups = [
             },
             {
                 question: 'Làm thế nào để xuất dữ liệu bảng điểm và báo cáo khảo thí?',
-                answer: 'Giảng viên và Quản trị viên có thể xuất bảng điểm toàn diện ra định dạng Excel (.xlsx) gồm: thông tin sinh viên, điểm số, điểm quy đổi hệ 10/4, thời gian làm bài, số lần vi phạm và tỷ lệ đạt từng chuẩn CLO.',
+                answer: 'Giảng viên và Quản trị viên có thể xuất bảng điểm toàn diện ra định dạng Excel (.xlsx) gồm: thông tin sinh viên, điểm số thang 10, điểm chữ (A-F), thời gian làm bài, số lần vi phạm và tỷ lệ đạt từng chuẩn CLO.',
             },
             {
                 question: 'Khi gặp sự cố kỹ thuật trong phòng thi, liên hệ hỗ trợ bằng cách nào?',
-                answer: 'Sinh viên và Giảng viên có thể sử dụng nút Hỗ trợ trực tuyến (Widget) ở góc phải màn hình, gửi tin nhắn trực tiếp qua form Liên hệ, hoặc liên hệ đường dây nóng của Trung tâm Khảo thí để được can thiệp kỹ thuật tức thì.',
+                answer: 'Sinh viên và Giảng viên có thể gửi tin nhắn hỗ trợ trực tiếp qua trang Liên hệ (/contact) hoặc liên hệ Phòng Khảo thí & Đảm bảo chất lượng của Nhà trường để được hỗ trợ kỹ thuật tức thì.',
             },
         ],
     },

@@ -543,7 +543,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
                 threshold,
                 fullMark: 100,
             })),
-            warnings: ['Chưa có học viên nào nộp bài thi trong học phần này.'],
+            warnings: ['Chưa có sinh viên nào nộp bài thi trong học phần này.'],
         };
     }
 

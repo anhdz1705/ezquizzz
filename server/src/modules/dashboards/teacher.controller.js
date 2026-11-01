@@ -66,7 +66,7 @@ exports.getDashboardStats = async (req, res, next) => {
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS attempts,
                         (SELECT COALESCE(ROUND(AVG(qa.score), 1), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS "avgScore"
                  FROM quizzes q
-                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_categories c ON c.id = q.category_id
                  LEFT JOIN courses co ON co.id = q.course_id
                  LEFT JOIN course_classes cc ON cc.id = q.class_id
                  WHERE ${quizScopeWhere}
@@ -89,7 +89,7 @@ exports.getDashboardStats = async (req, res, next) => {
                         COALESCE(q.difficulty, 'medium') AS difficulty,
                         COUNT(q.id) AS "questionCount"
                  FROM questions q
-                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_categories c ON c.id = q.category_id
                  WHERE ${questionScopeWhere}
                    AND q.status = 'active'
                  GROUP BY c.id, c.name, COALESCE(q.difficulty, 'medium')

@@ -248,30 +248,42 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
 
     for (let r = 1; r <= Math.min(10, worksheet.rowCount); r += 1) {
         const row = worksheet.getRow(r);
+        const currentRowMap = {
+            studentCode: -1,
+            fullName: -1,
+            dob: -1,
+            gender: -1,
+            cohortClass: -1,
+            email: -1,
+        };
         row.eachCell((cell, colNumber) => {
             const text = normalizeKey(cell.text || cell.value);
             if (['masinhvien', 'mssv', 'masv', 'studentid', 'studentcode'].some((k) => text.includes(k))) {
-                colMap.studentCode = colNumber;
+                currentRowMap.studentCode = colNumber;
             }
             if (['hovaten', 'hoten', 'fullname', 'tensinhvien', 'tensv'].some((k) => text.includes(k))) {
-                colMap.fullName = colNumber;
+                currentRowMap.fullName = colNumber;
             }
             if (['ngaysinh', 'dob', 'birthdate', 'ngaythangnamsinh'].some((k) => text.includes(k))) {
-                colMap.dob = colNumber;
+                currentRowMap.dob = colNumber;
             }
             if (['gioitinh', 'gender', 'phai'].some((k) => text.includes(k))) {
-                colMap.gender = colNumber;
+                currentRowMap.gender = colNumber;
             }
-            if (['lopsinhhoat', 'lopquanly', 'lophoc', 'lop', 'cohort'].some((k) => text.includes(k))) {
-                colMap.cohortClass = colNumber;
+            if (
+                ['lopsinhhoat', 'lopquanly', 'lopsh', 'lopnienkhoa', 'cohort'].some((k) => text.includes(k))
+                || (['lophoc', 'lop'].some((k) => text.includes(k)) && !text.includes('hocphan') && !text.includes('hp'))
+            ) {
+                currentRowMap.cohortClass = colNumber;
             }
             if (['email', 'emailsinhvien', 'mail', 'thuviendientu'].some((k) => text.includes(k))) {
-                colMap.email = colNumber;
+                currentRowMap.email = colNumber;
             }
         });
 
-        if (colMap.studentCode !== -1 && colMap.fullName !== -1 && colMap.email !== -1) {
+        if (currentRowMap.studentCode !== -1 && currentRowMap.fullName !== -1 && currentRowMap.email !== -1) {
             headerRowIndex = r;
+            colMap = currentRowMap;
             break;
         }
     }
@@ -286,6 +298,7 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
     const validStudents = [];
     const rowErrors = [];
     const seenCodes = new Set();
+    const seenEmails = new Set();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     for (let r = headerRowIndex + 1; r <= worksheet.rowCount; r += 1) {
@@ -323,6 +336,13 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
         }
         seenCodes.add(normalizedCode);
 
+        const normalizedEmail = rawEmail.trim().toLowerCase();
+        if (seenEmails.has(normalizedEmail)) {
+            rowErrors.push(`Dòng ${r}: Email "${normalizedEmail}" bị trùng lặp trong file.`);
+            continue;
+        }
+        seenEmails.add(normalizedEmail);
+
         validStudents.push({
             student_code: normalizedCode,
             full_name: rawName.trim(),
@@ -345,8 +365,9 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
     const [matchedUsers] = await db.query(
         `SELECT id, LOWER(email) AS email, student_code, must_change_password
          FROM users
-         WHERE LOWER(email) IN (${emails.map(() => '?').join(',')})
-            OR student_code IN (${studentCodes.map(() => '?').join(',')})`,
+         WHERE role = 'student'
+           AND (LOWER(email) IN (${emails.map(() => '?').join(',')})
+                OR student_code IN (${studentCodes.map(() => '?').join(',')}))`,
         [...emails, ...studentCodes]
     );
     const emailToUser = new Map();
@@ -567,7 +588,7 @@ async function generateCredentialsHandoutWorkbook(classId, userId, userRole) {
 
         if (s.user_id) {
             if (s.must_change_password) {
-                passwordDisplay = s.initial_password || 'Sv@123456';
+                passwordDisplay = s.initial_password || 'Mật khẩu ban đầu (Chờ đổi)';
                 statusDisplay = 'Mật khẩu tạm (Chờ đổi)';
             } else {
                 passwordDisplay = '•••••••• (Đã kích hoạt)';

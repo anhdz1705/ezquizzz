@@ -174,7 +174,7 @@ exports.updateProfile = async (req, res, next) => {
             hashedPassword = await bcrypt.hash(newPassword, 10);
         }
 
-        await profileService.applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPassword });
+        await profileService.applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPassword }, req.user?.sessionId);
 
         const profile = await profileService.getTeacherProfileData(teacherId, req.user, req);
         res.json({ success: true, message: 'Cập nhật hồ sơ thành công.', data: profile, profile });

@@ -301,7 +301,7 @@ async function listQuestions(
                           WHERE qq.question_id = q.id
                             AND quiz.status = 'published') AS publishedQuizCount
                   FROM questions q
-                  JOIN quiz_categories c ON c.id = q.category_id
+                  LEFT JOIN quiz_categories c ON c.id = q.category_id
                   LEFT JOIN courses cr ON cr.id = q.course_id
                   LEFT JOIN users u ON u.id = q.created_by
                   WHERE ${where}
@@ -360,7 +360,7 @@ async function getQuestionWithOptions(teacherId, questionId, reqContext = {}) {
         `SELECT q.*, c.name AS categoryName, cr.code AS "courseCode", cr.name AS "courseName",
                 u.name AS "creatorName"
          FROM questions q
-         JOIN quiz_categories c ON c.id = q.category_id
+         LEFT JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN courses cr ON cr.id = q.course_id
          LEFT JOIN users u ON u.id = q.created_by
          WHERE q.id = ?`,

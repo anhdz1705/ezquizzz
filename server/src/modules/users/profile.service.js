@@ -125,7 +125,7 @@ async function getUserAuthInfo(userId) {
     return rows[0] || null;
 }
 
-async function applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPassword }) {
+async function applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPassword }, currentSessionId = null) {
     await db.query(`UPDATE users SET name = ? WHERE id = ?`, [name, teacherId]);
 
     await db.query(`
@@ -135,10 +135,12 @@ async function applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPa
 
     if (hashedPassword) {
         await db.query(
-            'UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?',
+            'UPDATE users SET password = ?, must_change_password = FALSE WHERE id = ?',
             [hashedPassword, teacherId]
         );
-        await authSessionService.revokeUserSessions(teacherId);
+        if (currentSessionId) {
+            await authSessionService.revokeOtherSessions(teacherId, currentSessionId);
+        }
     }
 }
 
@@ -249,7 +251,7 @@ function httpError(statusCode, message) {
  * transaction FOR UPDATE để giữ nguyên semantics row-lock của bản gốc.
  * Message giữ nguyên văn (bản gốc dùng tiếng Việt không dấu).
  */
-async function changeStudentPassword(studentId, { currentPassword, newPassword }) {
+async function changeStudentPassword(studentId, { currentPassword, newPassword }, currentSessionId = null) {
     let connection;
 
     try {
@@ -284,10 +286,12 @@ async function changeStudentPassword(studentId, { currentPassword, newPassword }
 
         const hashedPassword = await bcrypt.hash(newPassword, 10);
         await connection.query(
-            'UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?',
+            'UPDATE users SET password = ?, must_change_password = FALSE WHERE id = ?',
             [hashedPassword, studentId]
         );
-        await authSessionService.revokeUserSessions(studentId, connection);
+        if (currentSessionId) {
+            await authSessionService.revokeOtherSessions(studentId, currentSessionId, connection);
+        }
         await connection.commit();
     } catch (error) {
         if (connection) await connection.rollback();

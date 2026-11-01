@@ -1,11 +1,20 @@
 const db = require('../../infrastructure/database/pool');
 
+let lastScanTimestamp = 0;
+const SCAN_THROTTLE_MS = 5 * 60 * 1000; // Tối đa quét 1 lần mỗi 5 phút
+
 /**
  * Quét các ca thi sắp diễn ra và tự động tạo thông báo gửi tới chuông thông báo của sinh viên
  */
-async function scanAndSendExamReminders() {
+async function scanAndSendExamReminders(force = false) {
     try {
-        // Tìm các bài thi có lịch mở trong vòng 24 giờ tới (hoặc đang mở thi trong 1 giờ qua)
+        const nowMs = Date.now();
+        if (!force && (nowMs - lastScanTimestamp) < SCAN_THROTTLE_MS) {
+            return { sentCount: 0, skipped: true };
+        }
+        lastScanTimestamp = nowMs;
+
+        // Chỉ quét các đề thi ĐÃ CÔNG BỐ (published) có lịch mở trong vòng 24 giờ tới (hoặc đang mở thi trong 2 giờ qua)
         const [quizzes] = await db.query(
             `SELECT q.id, q.title, q.course_id, q.class_id, q.open_time, q.close_time, q.duration,
                     c.code AS course_code, c.name AS course_name,
@@ -18,7 +27,7 @@ async function scanAndSendExamReminders() {
              WHERE q.open_time IS NOT NULL
                AND q.open_time > NOW() - INTERVAL '2 hours'
                AND q.open_time <= NOW() + INTERVAL '24 hours'
-               AND q.status != 'archived'`
+               AND q.status = 'published'`
         );
 
         if (!quizzes.length) {
@@ -66,7 +75,8 @@ async function scanAndSendExamReminders() {
                 [quiz.class_id || 0, quiz.id]
             );
 
-            const link = `/quiz/${quiz.id}/play`;
+            // Trỏ thông báo về tab Lịch thi trên Dashboard để sinh viên duyệt qua quy chế và chuẩn bị vào thi
+            const link = `/dashboard?tab=quizzes&quizId=${quiz.id}`;
 
             for (const s of students) {
                 // Kiểm tra xem đã gửi thông báo loại này cho sinh viên và bài thi này chưa
@@ -119,7 +129,7 @@ async function getUpcomingExamsTimeline(studentId) {
              OR q.id IN (SELECT qp.quiz_id FROM quiz_participants qp WHERE qp.student_id = ?)
              OR qa.id IS NOT NULL
          )
-         AND q.status != 'archived'
+         AND q.status = 'published'
          ORDER BY 
             CASE 
                 WHEN q.open_time IS NOT NULL AND NOW() BETWEEN q.open_time AND COALESCE(q.close_time, NOW() + INTERVAL '1 day') THEN 0

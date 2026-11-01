@@ -1424,9 +1424,10 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                 course_id, assessment_component_id,
                 class_id, semester_id, exam_type,
                 open_time, close_time, is_strict_roster,
-                scope, parent_quiz_id, join_code, join_enabled
+                scope, parent_quiz_id, join_code, join_enabled,
+                quiz_type, access_type
             )
-            VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'class', ?, ?, TRUE)`,
+            VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'class', ?, ?, TRUE, ?, 'code')`,
             [
                 `${commonQuiz.title} - ${classInfo.class_code}`,
                 commonQuiz.description || null,
@@ -1445,6 +1446,7 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                 strictRoster,
                 commonQuiz.id,
                 joinCode,
+                commonQuiz.quiz_type || 'standard',
             ]
         );
 
@@ -1485,11 +1487,26 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
             [newQuizId, commonQuiz.id]
         );
 
+        if (commonQuiz.quiz_type === 'dynamic') {
+            await connection.query(
+                `INSERT INTO quiz_blueprint_rules (
+                    quiz_id, category_id, clo_id, bloom_level, difficulty, question_count, points_per_question
+                )
+                SELECT ?, category_id, clo_id, bloom_level, difficulty, question_count, points_per_question
+                FROM quiz_blueprint_rules
+                WHERE quiz_id = ?`,
+                [newQuizId, commonQuiz.id]
+            );
+        }
+
         await connection.query(
             `UPDATE quizzes
-             SET question_count = (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?)
+             SET question_count = COALESCE(
+                 NULLIF((SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?), 0),
+                 ?
+             )
              WHERE id = ?`,
-            [newQuizId, newQuizId]
+            [newQuizId, commonQuiz.question_count || 0, newQuizId]
         );
 
         await connection.commit();

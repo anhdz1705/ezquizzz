@@ -46,7 +46,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
     const loadTeacherClasses = useCallback(async () => {
         setLoadingClasses(true);
         try {
-            const res = await api.getTeacherClasses();
+            const res = await api.getTeacherClasses(quizCourseId ? { course_id: quizCourseId } : {});
             const list = res?.classes || res?.data || (Array.isArray(res) ? res : []);
             // Lọc ra các lớp thuộc học phần của đề thi chung này
             const courseClasses = quizCourseId

@@ -20,8 +20,8 @@ const RandomWheelPage = lazy(() => import('@/pages/public/RandomWheelPage'));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const TeacherLoginPage = lazy(() => import('@/pages/auth/TeacherLoginPage'));
 const AdminLoginPage = lazy(() => import('@/pages/auth/AdminLoginPage'));
-const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
-const TeacherRegisterPage = lazy(() => import('@/pages/auth/TeacherRegisterPage'));
+
+
 const EmailVerificationPage = lazy(() => import('@/pages/auth/EmailVerificationPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));

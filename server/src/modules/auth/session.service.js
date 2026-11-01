@@ -9,7 +9,7 @@ function hashToken(token) {
     return crypto.createHash('sha256').update(String(token || '')).digest('hex');
 }
 
-function createUnauthorizedError(message = 'Phien dang nhap khong hop le hoac da het han.') {
+function createUnauthorizedError(message = 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.') {
     const error = new Error(message);
     error.statusCode = 401;
     return error;
@@ -119,7 +119,8 @@ async function rotateRefreshSession(refreshToken, options = {}) {
                     s.token_version AS session_token_version,
                     s.expires_at, s.revoked_at,
                     u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
-                    u.token_version, u.email_verified_at
+                    u.token_version, u.email_verified_at,
+                    u.student_code, u.cohort_class, u.must_change_password
              FROM auth_sessions s
              JOIN users u ON u.id = s.user_id
              WHERE s.id = ?
@@ -147,12 +148,12 @@ async function rotateRefreshSession(refreshToken, options = {}) {
         }
 
         if (row.status !== 'active') {
-            throw createUnauthorizedError('Tai khoan khong con hoat dong.');
+            throw createUnauthorizedError('Tài khoản không còn hoạt động.');
         }
 
         if (row.role === 'teacher' && !row.email_verified_at) {
             throw createForbiddenError(
-                'Vui long xac minh email de su dung Teacher Portal.',
+                'Vui lòng xác minh email để sử dụng Teacher Portal.',
                 'EMAIL_VERIFICATION_REQUIRED'
             );
         }
@@ -208,6 +209,9 @@ async function rotateRefreshSession(refreshToken, options = {}) {
             provider: row.provider,
             token_version: row.token_version,
             email_verified_at: row.email_verified_at,
+            student_code: row.student_code || null,
+            cohort_class: row.cohort_class || null,
+            must_change_password: Boolean(row.must_change_password),
         };
 
         if (shouldManageConnection) {

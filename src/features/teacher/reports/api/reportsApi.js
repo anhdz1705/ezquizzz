@@ -1,4 +1,4 @@
-import { API_BASE_URL, request, withQuery } from '@/shared/api/client';
+import { API_BASE_URL, getToken, request, withQuery } from '@/shared/api/client';
 import { consumeSse } from '@/shared/api/sse';
 
 const API = `${API_BASE_URL}/teacher`;
@@ -16,7 +16,48 @@ export const getQuizQuestionStats = (quizId) => req(`${API}/reports/${quizId}/qu
 export const getQuizSecurityReport = (quizId) => req(`${API}/reports/${quizId}/security`);
 export const getQuizSecurityEvents = (quizId, attemptId) => req(`${API}/reports/${quizId}/security/${attemptId}/events`);
 export const getQuizItemAnalysis = (quizId) => req(`${API}/reports/${quizId}/item-analysis`);
+export const invalidateQuizAttempt = (quizId, attemptId, reason = '') => req(
+    `${API}/reports/${quizId}/attempts/${attemptId}/invalidate`,
+    {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+    }
+);
 export const streamExamRoomMonitor = (quizId, options) => consumeSse(
     `${API}/reports/${quizId}/monitor/stream`,
     options
 );
+
+export const downloadQuizReportExcel = async (quizId, quizTitle = 'bai_thi') => {
+    const token = getToken();
+    const url = `${API}/reports/${quizId}/export`;
+    const response = await fetch(url, {
+        headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+    });
+
+    if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Không thể xuất bảng điểm Excel.');
+    }
+
+    const blob = await response.blob();
+    const safeSlug = String(quizTitle || `quiz_${quizId}`)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 48) || `quiz_${quizId}`;
+
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `Bang_diem_${safeSlug}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+};

@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const { after, afterEach, before, beforeEach, test } = require('node:test');
 const {
     createTestPool,
-    runDatabaseMigration,
 } = require('../helpers/testDatabase');
 const {
     cleanupAuthorizationFixture,

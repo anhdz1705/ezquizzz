@@ -68,9 +68,18 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     const quizzes = Number(s.quizzes || 0);
     const students = Number(s.students || 0);
     const questions = Number(s.questions || 0);
-    const avgScore = Number(s.avgScore || 0);
+    const avgScoreRaw = Number(s.avgScore || 0);
+    const avgScoreScale10 = Math.round((avgScoreRaw / 10) * 100) / 100;
     const attempts = Number(s.attempts || 0);
+    const coursesCount = Number(s.coursesCount || 0);
+    const classesCount = Number(s.classesCount || 0);
     const weeklyComparison = s.weeklyComparison || {};
+    const scaledWeeklyAvgScore = hasComparison(weeklyComparison.avgScore)
+        ? {
+            current: Number(weeklyComparison.avgScore.current) / 10,
+            previous: Number(weeklyComparison.avgScore.previous) / 10,
+        }
+        : undefined;
     const safeRecentQuizzes = Array.isArray(recentQuizzes) ? recentQuizzes : [];
     const visibleQuizzes = safeRecentQuizzes.slice(0, 5);
     const openQuizzes = Number(s.published ?? safeRecentQuizzes.filter((quiz) => quiz.status === 'published').length);
@@ -80,12 +89,13 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     const difficultyDistribution = Array.isArray(questionAnalysis.difficultyDistribution)
         ? questionAnalysis.difficultyDistribution
         : [];
-    const categoryBreakdown = Array.isArray(questionAnalysis.categories)
-        ? [...questionAnalysis.categories]
-            .sort((a, b) => Number(b.totalQuestions || 0) - Number(a.totalQuestions || 0))
-            .slice(0, 4)
-        : [];
-    const hasQuestionAnalysis = difficultyDistribution.length > 0 || categoryBreakdown.length > 0;
+    const rawCourseBreakdown = Array.isArray(questionAnalysis.courses) ? questionAnalysis.courses : [];
+    const rawCategoryBreakdown = Array.isArray(questionAnalysis.categories) ? questionAnalysis.categories : [];
+    const useCourseBreakdown = rawCourseBreakdown.length > 0;
+    const topicBreakdown = [...(useCourseBreakdown ? rawCourseBreakdown : rawCategoryBreakdown)]
+        .sort((a, b) => Number(b.totalQuestions || 0) - Number(a.totalQuestions || 0))
+        .slice(0, 4);
+    const hasQuestionAnalysis = difficultyDistribution.length > 0 || topicBreakdown.length > 0;
     const showQuestionAnalysis = questions > 0 || hasQuestionAnalysis;
     const primaryAction = hasQuestions
         ? { label: 'Tạo bài thi', tab: 'quizzes', Icon: Zap }
@@ -98,22 +108,31 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     const difficultyTotal = difficultySeries.reduce((sum, item) => sum + item.count, 0);
     const donutGradient = buildDonutGradient(difficultySeries);
     const hasWeeklyAttempts = hasComparison(weeklyComparison.attempts);
+    const questionFallbackHint = useCourseBreakdown
+        ? `${formatNumber(rawCourseBreakdown.length)} học phần đang có câu hỏi`
+        : `${formatNumber(topicBreakdown.length)} chủ đề đang có dữ liệu`;
     const statCards = [
         {
             label: 'Bài thi', value: formatNumber(quizzes), Icon: ClipboardList, tone: 'blue',
             trend: buildTrend(weeklyComparison.quizzes, `${formatNumber(openQuizzes)} đang mở · ${formatNumber(draftQuizzes)} bản nháp`),
         },
         {
-            label: 'Học viên', value: formatNumber(students), Icon: Users, tone: 'green',
-            trend: buildTrend(weeklyComparison.students, `${formatNumber(attempts)} lượt nộp đã ghi nhận`, { emptyLabel: 'Chưa có học viên hoạt động tuần này' }),
+            label: 'Sinh viên', value: formatNumber(students), Icon: Users, tone: 'green',
+            trend: buildTrend(weeklyComparison.students, `${formatNumber(attempts)} lượt nộp đã ghi nhận`, { emptyLabel: 'Chưa có sinh viên hoạt động tuần này' }),
         },
         {
             label: 'Câu hỏi', value: formatNumber(questions), Icon: FileSpreadsheet, tone: 'amber',
-            trend: buildTrend(weeklyComparison.questions, `${formatNumber(categoryBreakdown.length)} chủ đề đang có dữ liệu`),
+            trend: buildTrend(weeklyComparison.questions, questionFallbackHint),
         },
         {
-            label: 'Điểm trung bình', value: formatNumber(avgScore), suffix: '/100', Icon: Target, tone: 'slate', progress: Math.max(0, Math.min(100, avgScore)),
-            trend: buildTrend(weeklyComparison.avgScore, attempts ? `Từ ${formatNumber(attempts)} lượt nộp` : 'Chưa có dữ liệu chấm điểm', { precision: 1, emptyLabel: 'Chưa có điểm mới trong 7 ngày' }),
+            label: 'Điểm trung bình',
+            value: formatNumber(avgScoreScale10),
+            suffix: '/10',
+            Icon: Target,
+            tone: 'slate',
+            progress: Math.max(0, Math.min(100, avgScoreRaw)),
+            progressLabel: `Điểm trung bình ${formatNumber(avgScoreScale10)} trên 10`,
+            trend: buildTrend(scaledWeeklyAvgScore, attempts ? `Từ ${formatNumber(attempts)} lượt nộp` : 'Chưa có dữ liệu chấm điểm', { precision: 2, emptyLabel: 'Chưa có điểm mới trong 7 ngày' }),
         },
     ];
     const signalItems = [
@@ -138,6 +157,13 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
             tone: 'amber',
             hint: 'Chờ hoàn thiện',
         },
+        ...(classesCount > 0 || coursesCount > 0 ? [{
+            label: 'Lớp học phần',
+            value: formatNumber(classesCount),
+            Icon: Users,
+            tone: 'blue',
+            hint: `${formatNumber(coursesCount)} học phần phụ trách`,
+        }] : []),
     ];
     const statusMeta = {
         published: { label: 'Đang mở', tone: 'active' },
@@ -184,7 +210,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
             <div className="teacher-overview-header">
                 <div className="teacher-overview-title-block">
                     <h1 className="teacher-overview-page-title">Tổng quan</h1>
-                    <p>Theo dõi bài thi, học viên và chất lượng ngân hàng câu hỏi.</p>
+                    <p>Theo dõi bài thi, lớp học phần, sinh viên và chất lượng ngân hàng câu hỏi.</p>
                 </div>
                 <nav className="teacher-overview-actions" aria-label="Thao tác nhanh">
                     <button type="button" className="teacher-overview-action teacher-overview-action--primary" onClick={() => onNavigate(primaryAction.tab)}>
@@ -226,7 +252,10 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                             </div>
                             <span className="teacher-overview-stat__icon"><Icon size={20} /></span>
                             {card.progress !== undefined && (
-                                <span className="teacher-overview-stat__progress" aria-label={`Điểm trung bình ${card.progress} trên 100`}>
+                                <span
+                                    className="teacher-overview-stat__progress"
+                                    aria-label={card.progressLabel || `Điểm trung bình ${card.value} trên 10`}
+                                >
                                     <span style={{ width: `${card.progress}%` }} />
                                 </span>
                             )}
@@ -251,9 +280,13 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                         <div className="teacher-overview-quiz-list">
                             {visibleQuizzes.map((quiz, index) => {
                                 const meta = statusMeta[quiz.status] || { label: 'Không rõ', tone: 'closed' };
-                                const attempts = Number(quiz.attempts || 0);
+                                const quizAttempts = Number(quiz.attempts || 0);
                                 const QuizIcon = quiz.quiz_type === 'practice' ? BookOpenCheck : ClipboardCheck;
                                 const canCopyLink = quiz.status === 'published' && !!quiz.join_code && !!quiz.join_enabled;
+                                const courseLabel = quiz.courseCode
+                                    ? `[${quiz.courseCode}] ${quiz.courseName || ''}`.trim()
+                                    : (quiz.courseName || quiz.categoryName || 'Chưa gắn học phần');
+                                const classLabel = quiz.classCode ? ` · Lớp ${quiz.classCode}` : '';
                                 return (
                                     <article key={quiz.id || `${quiz.title}-${index}`} className={`teacher-overview-quiz teacher-overview-quiz--${meta.tone}`}>
                                         <span
@@ -264,7 +297,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                                         </span>
                                         <div className="teacher-overview-quiz__body">
                                             <h4>{quiz.title}</h4>
-                                            <p>{quiz.categoryName || 'Chưa phân loại'} · {formatNumber(quiz.question_count || 0)} câu hỏi · {formatNumber(attempts)} lượt nộp</p>
+                                            <p>{courseLabel}{classLabel} · {formatNumber(quiz.question_count || 0)} câu hỏi · {formatNumber(quizAttempts)} lượt nộp</p>
                                         </div>
                                         <div className="teacher-overview-quiz__tail">
                                             <span className={`teacher-overview-status teacher-overview-status--${meta.tone}`}>
@@ -306,7 +339,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                         <div className="teacher-overview-empty">
                             <Clock3 size={22} />
                             <strong>Chưa có bài thi nào</strong>
-                            <span>Khi bạn tạo hoặc giao bài thi, các mục cần xử lý sẽ xuất hiện tại đây.</span>
+                            <span>Khi bạn tạo hoặc lên lịch bài thi cho lớp học phần, các mục cần theo dõi sẽ xuất hiện tại đây.</span>
                         </div>
                     )}
                 </section>
@@ -378,16 +411,18 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                                 </div>
                             </div>
                             <div className="teacher-overview-analysis-block">
-                                <span className="teacher-overview-analysis-label">Chủ đề có nhiều câu hỏi</span>
+                                <span className="teacher-overview-analysis-label">
+                                    {useCourseBreakdown ? 'Học phần có nhiều câu hỏi' : 'Chủ đề có nhiều câu hỏi'}
+                                </span>
                                 <div className="teacher-overview-category-list">
-                                    {categoryBreakdown.map((category, index) => {
-                                        const total = Number(category.totalQuestions || 0);
-                                        const maxTotal = Number(categoryBreakdown[0]?.totalQuestions || 0);
+                                    {topicBreakdown.map((item, index) => {
+                                        const total = Number(item.totalQuestions || 0);
+                                        const maxTotal = Number(topicBreakdown[0]?.totalQuestions || 0);
                                         const percentage = maxTotal ? Math.max(8, Math.round((total / maxTotal) * 100)) : 0;
                                         return (
-                                            <div key={category.categoryId || category.label} className="teacher-overview-category-row">
+                                            <div key={item.courseId || item.categoryId || item.label} className="teacher-overview-category-row">
                                                 <span className="teacher-overview-category-rank">{String(index + 1).padStart(2, '0')}</span>
-                                                <span className="teacher-overview-category-name">{category.label}</span>
+                                                <span className="teacher-overview-category-name">{item.label}</span>
                                                 <span className="teacher-overview-category-meter"><span style={{ width: `${percentage}%` }} /></span>
                                                 <strong>{formatNumber(total)}</strong>
                                             </div>

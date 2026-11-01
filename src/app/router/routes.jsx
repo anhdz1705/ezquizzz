@@ -29,7 +29,6 @@ const QuizPlayPage = lazy(() => import('@/pages/student/QuizPlayPage'));
 const ResultPage = lazy(() => import('@/pages/student/ResultPage'));
 const JoinQuizPage = lazy(() => import('@/pages/student/JoinQuizPage'));
 const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
-const TeacherPaymentResult = lazy(() => import('@/pages/teacher/TeacherPaymentResultPage'));
 const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboardPage'));
 const DashboardPage = lazy(() => import('@/pages/student/DashboardPage'));
 
@@ -124,7 +123,6 @@ export function AppRoutes() {
       <Route path="/profile" element={<StudentRoute><Navigate to="/dashboard?tab=profile" replace /></StudentRoute>} />
 
       <Route path="/teacher/dashboard" element={<TeacherPage><TeacherDashboard /></TeacherPage>} />
-      <Route path="/teacher/payment/result" element={<TeacherPage><TeacherPaymentResult /></TeacherPage>} />
       <Route path="/admin/dashboard" element={<AdminPage><AdminDashboard /></AdminPage>} />
 
       <Route path="*" element={<NotFoundRedirect />} />

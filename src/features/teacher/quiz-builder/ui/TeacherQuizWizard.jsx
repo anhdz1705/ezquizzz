@@ -140,11 +140,6 @@ function getCategoryName(categories, categoryId) {
     return categories.find((category) => String(category.id) === String(categoryId))?.name || 'Chưa chọn';
 }
 
-function getCategoryOptionLabel(category) {
-    const suffix = category.scope === 'teacher' || category.isPersonal ? ' (cá nhân)' : ' (hệ thống)';
-    return `${category.name}${suffix}`;
-}
-
 function buildInitialSettings(source = {}) {
     const showExplanation = source.show_explanation !== undefined ? !!source.show_explanation : true;
     return {
@@ -239,7 +234,7 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
             {/* Simulation Header Banner */}
             <div className="twizard-sim-header">
                 <div className="twizard-sim-header__badge">
-                    <Eye size={13} /> Chế độ mô phỏng phòng thi học viên
+                    <Eye size={13} /> Chế độ mô phỏng phòng thi sinh viên
                 </div>
                 <div className="twizard-sim-header__content">
                     <div className="twizard-sim-header__info">
@@ -342,7 +337,7 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                                     <Sparkles size={16} />
                                     <div>
                                         <strong>Đang xem đề mẫu sinh theo ma trận ({activeQuestions.length} câu)</strong>
-                                        <p>Mỗi học viên khi làm bài sẽ nhận một bộ đề ngẫu nhiên độc lập tuân thủ {blueprintRules.length} quy tắc.</p>
+                                        <p>Mỗi sinh viên khi làm bài sẽ nhận một bộ đề ngẫu nhiên độc lập tuân thủ {blueprintRules.length} quy tắc.</p>
                                     </div>
                                 </div>
                                 <button
@@ -470,7 +465,15 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
     );
 }
 
-export default function TeacherQuizWizard({ editData, categories, initialStep = 0, onClose, onSaved }) {
+export default function TeacherQuizWizard({
+    editData,
+    categories,
+    courses: initialCourses = [],
+    defaultCourseId = '',
+    initialStep = 0,
+    onClose,
+    onSaved,
+}) {
     const isEdit = !!editData?.id;
     const initialCategories = categories || [];
     const persistedQuizIdRef = useRef(editData?.id || null);
@@ -494,7 +497,6 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     ]);
     const [poolFilters, setPoolFilters] = useState({
         search: '',
-        category: 'all',
         difficulty: 'all',
         clo_id: 'all',
         bloom_level: 'all',
@@ -504,11 +506,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [poolPagination, setPoolPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
     const [compactMode, setCompactMode] = useState(true);
     const [categoryOptions, setCategoryOptions] = useState(initialCategories);
-    const [newCategoryName, setNewCategoryName] = useState('');
-    const [creatingCategory, setCreatingCategory] = useState(false);
 
     // Outcomes & CLO State
-    const [courses, setCourses] = useState([]);
+    const [courses, setCourses] = useState(initialCourses);
     const [courseComponents, setCourseComponents] = useState([]);
     const [courseClos, setCourseClos] = useState([]);
     const [classes, setClasses] = useState([]);
@@ -519,6 +519,11 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
     const [blueprintAvailability, setBlueprintAvailability] = useState({});
     const [checkingAvailability, setCheckingAvailability] = useState(false);
 
+    const resolvedInitialCourseId = editData?.course_id
+        || editData?.courseId
+        || (defaultCourseId ? String(defaultCourseId) : '')
+        || (initialCourses[0]?.id ? String(initialCourses[0].id) : '');
+
     const [form, setForm] = useState({
         title: editData?.title || '',
         description: editData?.description || '',
@@ -527,7 +532,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         duration: editData?.duration || 20,
         passing_score: editData?.passing_score || 60,
         status: editData?.status || 'draft',
-        course_id: editData?.course_id || editData?.courseId || '',
+        course_id: resolvedInitialCourseId ? String(resolvedInitialCourseId) : '',
         scope: editData?.scope || 'class',
         assessment_component_id: editData?.assessment_component_id || editData?.assessmentComponentId || '',
         class_id: editData?.class_id || editData?.classId || '',
@@ -772,6 +777,10 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
 
     // Load available courses
     useEffect(() => {
+        if (initialCourses.length > 0) {
+            setCourses(initialCourses);
+            return undefined;
+        }
         let ignore = false;
         async function loadCourses() {
             try {
@@ -786,7 +795,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         }
         loadCourses();
         return () => { ignore = true; };
-    }, []);
+    }, [initialCourses]);
 
     // Load academic classes & semesters (Phase 2)
     useEffect(() => {
@@ -880,10 +889,11 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                     duration: quiz.duration || 20,
                     passing_score: quiz.passing_score || 60,
                     status: quiz.status || 'draft',
-                    course_id: quiz.course_id || '',
-                    assessment_component_id: quiz.assessment_component_id || '',
-                    class_id: quiz.class_id || '',
-                    semester_id: quiz.semester_id || '',
+                    course_id: quiz.course_id ? String(quiz.course_id) : '',
+                    scope: quiz.scope || (quiz.class_id ? 'class' : 'common'),
+                    assessment_component_id: quiz.assessment_component_id ? String(quiz.assessment_component_id) : '',
+                    class_id: quiz.class_id ? String(quiz.class_id) : '',
+                    semester_id: quiz.semester_id ? String(quiz.semester_id) : '',
                     exam_type: quiz.exam_type || 'quiz',
                     open_time: toDateTimeLocal(quiz.open_time || quiz.open_at || quiz.settings?.open_at),
                     close_time: toDateTimeLocal(quiz.close_time || quiz.close_at || quiz.settings?.close_at),
@@ -1096,32 +1106,6 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         }));
     };
 
-    const handleCreateCategory = async () => {
-        const name = newCategoryName.trim();
-        if (!name) {
-            toast.error('Vui lòng nhập tên danh mục.');
-            return;
-        }
-
-        setCreatingCategory(true);
-        try {
-            const result = await api.createCategory({ name, color: '#059669' });
-            const category = result.data;
-            if (category?.id) {
-                setCategoryOptions((current) => (
-                    current.some((item) => String(item.id) === String(category.id)) ? current : [...current, category]
-                ));
-                setForm((current) => ({ ...current, category_id: category.id }));
-            }
-            setNewCategoryName('');
-            toast.success(result.message || 'Đã tạo danh mục cá nhân.');
-        } catch (error) {
-            toast.error(error.message);
-        } finally {
-            setCreatingCategory(false);
-        }
-    };
-
     const toggleQuestion = async (question) => {
         if (selectedIds.has(question.id)) {
             setSelectedOrder((current) => current.filter((id) => id !== question.id));
@@ -1190,6 +1174,11 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
             setStep(0);
             return false;
         }
+        if (courses.length > 0 && !form.course_id) {
+            toast.error('Vui lòng chọn học phần đào tạo cho bài thi.');
+            setStep(0);
+            return false;
+        }
         const openAt = toApiDateTime(form.open_time || settings.open_at);
         const closeAt = toApiDateTime(form.close_time || settings.close_at);
         if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
@@ -1206,12 +1195,12 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
         const mode = finalStatus === 'published' ? 'publish' : finalStatus === 'archived' ? 'archive' : 'draft';
         setSavingMode(mode);
         try {
-            const fallbackCategoryId = categoryOptions[0]?.id || (categories || [])[0]?.id || 1;
+            const fallbackCategoryId = categoryOptions[0]?.id || (categories || [])[0]?.id || null;
             const resolvedCategoryId = form.category_id || fallbackCategoryId;
             const payload = {
                 ...form,
                 status: finalStatus,
-                category_id: Number(resolvedCategoryId),
+                category_id: resolvedCategoryId ? Number(resolvedCategoryId) : null,
                 course_id: form.course_id ? Number(form.course_id) : null,
                 scope: form.scope || (form.class_id ? 'class' : (selectedCourse ? 'common' : 'class')),
                 assessment_component_id: form.assessment_component_id ? Number(form.assessment_component_id) : null,
@@ -1435,7 +1424,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         </div>
                                         <div className="twizard-field">
                                             <label>Mô tả bài thi</label>
-                                            <textarea name="description" value={form.description} onChange={updateForm} rows="3" placeholder="Mục tiêu, phạm vi kiến thức hoặc lưu ý cho học viên..." />
+                                            <textarea name="description" value={form.description} onChange={updateForm} rows="3" placeholder="Mục tiêu, phạm vi kiến thức hoặc lưu ý cho sinh viên..." />
                                         </div>
                                     </div>
 
@@ -1454,9 +1443,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         </div>
 
                                         <div className="twizard-field">
-                                            <label>Học phần đào tạo</label>
+                                            <label>Học phần đào tạo *</label>
                                             <select name="course_id" value={form.course_id} onChange={handleCourseChange}>
-                                                <option value="">-- Không liên kết học phần --</option>
+                                                <option value="">-- Chọn học phần đào tạo --</option>
                                                 {courses.map((course) => (
                                                     <option key={course.id} value={course.id}>
                                                         {course.code} - {course.name} ({course.credits} TC)
@@ -1470,7 +1459,9 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                 <div className="twizard-course-pills">
                                                     <span className="twizard-course-pill">Mã HP: <strong>{selectedCourse.code}</strong></span>
                                                     <span className="twizard-course-pill">Số TC: <strong>{selectedCourse.credits}</strong></span>
-                                                    <span className="twizard-course-pill">Học kỳ: <strong>{selectedCourse.academic_term || 'Chưa đặt'}</strong></span>
+                                                    {(selectedCourse.semester_code || selectedCourse.academic_term) && (
+                                                        <span className="twizard-course-pill">Học kỳ: <strong>{selectedCourse.semester_code || selectedCourse.academic_term}</strong></span>
+                                                    )}
                                                     <span className="twizard-course-pill">Ngưỡng đạt θ: <strong>{selectedCourse.student_threshold}%</strong></span>
                                                     <span className="twizard-course-pill">Chỉ tiêu τ: <strong>{selectedCourse.class_target}%</strong></span>
                                                 </div>
@@ -1540,7 +1531,12 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                 />
                                             </div>
                                             <div className="twizard-field">
-                                                <label>Điểm đạt chuẩn (%)</label>
+                                                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                                    <span>Điểm đạt chuẩn (%)</span>
+                                                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#059669' }}>
+                                                        ≈ {((Math.max(0, Math.min(100, Number(form.passing_score || 0))) / 100) * 10).toFixed(2)}/10
+                                                    </span>
+                                                </label>
                                                 <input
                                                     type="number"
                                                     name="passing_score"
@@ -1795,7 +1791,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                             </div>
                                             <div className="twizard-mode-btn__text">
                                                 <strong>Chọn thủ công ({selectedQuestions.length} câu)</strong>
-                                                <small>Cố định bộ câu hỏi cho tất cả học viên</small>
+                                                <small>Cố định bộ câu hỏi cho tất cả sinh viên</small>
                                             </div>
                                         </button>
                                         <button
@@ -1814,7 +1810,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                     Sinh đề theo ma trận
                                                     <span className="twizard-formula-badge">CLO × Bloom</span>
                                                 </strong>
-                                                <small>Rút đề ngẫu nhiên độc lập cho từng học viên</small>
+                                                <small>Rút đề ngẫu nhiên độc lập cho từng sinh viên</small>
                                             </div>
                                         </button>
                                     </div>
@@ -1968,16 +1964,6 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                                     </button>
                                                 </div>
                                                 <div className="twizard-filter-toolbar__selectors">
-                                                    <select
-                                                        value={poolFilters.category}
-                                                        onChange={(event) => handleFilterChange('category', event.target.value)}
-                                                        title="Lọc theo danh mục"
-                                                    >
-                                                        <option value="all">Tất cả danh mục</option>
-                                                        {categoryOptions.map((category) => (
-                                                            <option key={category.id} value={category.id}>{getCategoryOptionLabel(category)}</option>
-                                                        ))}
-                                                    </select>
                                                     <select
                                                         value={poolFilters.difficulty}
                                                         onChange={(event) => handleFilterChange('difficulty', event.target.value)}
@@ -2198,7 +2184,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                     {useBlueprint ? (
                                         <div className="twizard-empty">
                                             <Shuffle size={24} />
-                                            <strong>Mỗi học viên nhận một tập câu khác nhau</strong>
+                                            <strong>Mỗi sinh viên nhận một tập câu khác nhau</strong>
                                             <span>Hệ thống rút câu ngẫu nhiên theo ma trận <span className="twizard-formula-badge">CLO × Bloom</span> ngay khi bắt đầu làm bài.</span>
                                         </div>
                                     ) : selectedQuestions.length === 0 ? (
@@ -2285,7 +2271,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         <label className={`twizard-toggle-row ${settings.shuffle_questions ? 'is-active' : ''}`}>
                                             <div className="twizard-toggle-text">
                                                 <strong>Trộn thứ tự câu hỏi</strong>
-                                                <small>Giảm khả năng trao đổi đáp án giữa các học viên.</small>
+                                                <small>Giảm khả năng trao đổi đáp án giữa các sinh viên.</small>
                                             </div>
                                             <span className="twizard-switch">
                                                 <input type="checkbox" name="shuffle_questions" checked={settings.shuffle_questions} onChange={updateSetting} />
@@ -2295,7 +2281,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         <label className={`twizard-toggle-row ${settings.shuffle_options ? 'is-active' : ''}`}>
                                             <div className="twizard-toggle-text">
                                                 <strong>Trộn đáp án trong từng câu</strong>
-                                                <small>Mỗi học viên nhìn thấy thứ tự các lựa chọn khác nhau.</small>
+                                                <small>Mỗi sinh viên nhìn thấy thứ tự các lựa chọn khác nhau.</small>
                                             </div>
                                             <span className="twizard-switch">
                                                 <input type="checkbox" name="shuffle_options" checked={settings.shuffle_options} onChange={updateSetting} />
@@ -2305,7 +2291,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         <label className={`twizard-toggle-row ${settings.show_explanation ? 'is-active' : ''}`}>
                                             <div className="twizard-toggle-text">
                                                 <strong>Công bố điểm và đáp án ngay</strong>
-                                                <small>Tắt mục này để học viên chỉ thấy trạng thái chờ.</small>
+                                                <small>Tắt mục này để sinh viên chỉ thấy trạng thái chờ.</small>
                                             </div>
                                             <span className="twizard-switch">
                                                 <input type="checkbox" name="show_explanation" checked={settings.show_explanation} onChange={updateSetting} />
@@ -2354,7 +2340,7 @@ export default function TeacherQuizWizard({ editData, categories, initialStep = 
                                         <label className={`twizard-toggle-row ${settings.fullscreen_mode ? 'is-active' : ''}`}>
                                             <div className="twizard-toggle-text">
                                                 <strong>Yêu cầu toàn màn hình</strong>
-                                                <small>Học viên phải bật fullscreen trước khi vào bài.</small>
+                                                <small>Sinh viên phải bật fullscreen trước khi vào bài.</small>
                                             </div>
                                             <span className="twizard-switch">
                                                 <input type="checkbox" name="fullscreen_mode" checked={settings.fullscreen_mode} onChange={updateSetting} />

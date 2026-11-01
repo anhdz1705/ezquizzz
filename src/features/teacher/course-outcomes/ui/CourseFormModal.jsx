@@ -1,20 +1,19 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { BookOpen, Check, Loader2, Sliders, X } from 'lucide-react';
+import { BookOpen, Check, Lock, Loader2, Sliders, X } from 'lucide-react';
 import * as api from '@/features/teacher/api';
-import { getActiveSemesters } from '@/features/teacher/classes/api/classesApi';
 
 export default function CourseFormModal({ course, onClose, onSaved }) {
     const isEdit = Boolean(course?.id);
+    // Nếu chỉnh sửa học phần do Admin tạo (is_owner === 0), khóa thông tin danh mục gốc (mã, tên gốc, số TC)
+    const isCatalogLocked = isEdit && course?.is_owner !== undefined && Number(course.is_owner) === 0;
     const [submitting, setSubmitting] = useState(false);
-    const [semesters, setSemesters] = useState([]);
 
     const [formData, setFormData] = useState({
         code: '',
         name: '',
         name_en: '',
         credits: 3,
-        academic_term: '',
         description: '',
         student_threshold: 50,
         class_target: 70,
@@ -24,29 +23,12 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
     });
 
     useEffect(() => {
-        getActiveSemesters()
-            .then((res) => {
-                const list = res.semesters || res || [];
-                setSemesters(list);
-                if (!course && list.length > 0) {
-                    const active = list.find((s) => s.is_active) || list[0];
-                    setFormData((prev) => ({
-                        ...prev,
-                        academic_term: prev.academic_term || active?.code || '',
-                    }));
-                }
-            })
-            .catch(() => {});
-    }, [course]);
-
-    useEffect(() => {
         if (course) {
             setFormData({
                 code: course.code || '',
                 name: course.name || '',
                 name_en: course.name_en || '',
                 credits: course.credits || 3,
-                academic_term: course.academic_term || '',
                 description: course.description || '',
                 student_threshold: course.student_threshold !== undefined ? Number(course.student_threshold) : 50,
                 class_target: course.class_target !== undefined ? Number(course.class_target) : 70,
@@ -79,25 +61,26 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
         setSubmitting(true);
         try {
             const payload = {
-                ...formData,
                 code: formData.code.trim().toUpperCase(),
                 name: formData.name.trim(),
                 name_en: formData.name_en?.trim() || null,
-                academic_term: formData.academic_term?.trim() || null,
                 description: formData.description?.trim() || null,
                 credits: Number(formData.credits) || 3,
                 student_threshold: Number(formData.student_threshold) || 50,
                 class_target: Number(formData.class_target) || 70,
+                aggregation_method: formData.aggregation_method,
+                attempt_policy: formData.attempt_policy,
+                status: formData.status,
             };
 
             let saved;
             if (isEdit) {
                 const res = await api.updateCourse(course.id, payload);
-                saved = res.course;
-                toast.success('Cập nhật học phần thành công!');
+                saved = res.course || res.data || res;
+                toast.success('Cập nhật cấu hình học phần thành công!');
             } else {
                 const res = await api.createCourse(payload);
-                saved = res.course;
+                saved = res.course || res.data || res;
                 toast.success('Tạo học phần mới thành công!');
             }
             onSaved(saved);
@@ -123,9 +106,9 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                         </div>
                         <div>
                             <h2 id="course-modal-title">
-                                {isEdit ? 'Chỉnh sửa học phần' : 'Thêm học phần mới'}
+                                {isEdit ? 'Cấu hình học phần & Tham số OBE' : 'Thêm học phần mới'}
                             </h2>
-                            <p>Thiết lập thông tin chung và tham số ngưỡng đánh giá chuẩn đầu ra (CLO).</p>
+                            <p>Thiết lập đề cương học phần và tham số ngưỡng đánh giá chuẩn đầu ra (CLO).</p>
                         </div>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng">
@@ -135,9 +118,30 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
 
                 <form className="clo-form-wrapper" onSubmit={handleSubmit}>
                     <div className="qform-modal__body clo-modal__body">
-                        {/* Section 1: Thông tin học phần */}
+                        {isCatalogLocked && (
+                            <div
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    padding: '8px 12px',
+                                    marginBottom: 12,
+                                    borderRadius: 8,
+                                    background: '#f8fafc',
+                                    border: '1px solid #e2e8f0',
+                                    fontSize: '12px',
+                                    color: '#475569',
+                                }}
+                            >
+                                <Lock size={14} style={{ color: '#64748b', flexShrink: 0 }} />
+                                <span>
+                                    Mã học phần, tên học phần và số tín chỉ thuộc danh mục chuẩn của trường. Chủ nhiệm học phần có thể hiệu chỉnh mô tả đề cương và tham số đo lường OBE bên dưới.
+                                </span>
+                            </div>
+                        )}
+
                         <div className="clo-form-section">
-                            <div className="clo-form-grid-3">
+                            <div className="clo-form-grid-2">
                                 <div className="qform-field clo-field">
                                     <label htmlFor="course-code">Mã học phần *</label>
                                     <input
@@ -148,7 +152,8 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                                         value={formData.code}
                                         onChange={handleChange}
                                         required
-                                        autoFocus
+                                        disabled={isCatalogLocked}
+                                        autoFocus={!isCatalogLocked}
                                         className="clo-input-text uppercase"
                                     />
                                 </div>
@@ -163,28 +168,9 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                                         value={formData.credits}
                                         onChange={handleChange}
                                         required
+                                        disabled={isCatalogLocked}
                                         className="clo-input-text"
                                     />
-                                </div>
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="course-term">Học kỳ áp dụng</label>
-                                    <select
-                                        id="course-term"
-                                        name="academic_term"
-                                        value={formData.academic_term}
-                                        onChange={handleChange}
-                                        className="clo-input-text"
-                                    >
-                                        <option value="">-- Chọn học kỳ áp dụng --</option>
-                                        {semesters.map((s) => (
-                                            <option key={s.id} value={s.code}>
-                                                {s.name} ({s.code})
-                                            </option>
-                                        ))}
-                                        {formData.academic_term && !semesters.some((s) => s.code === formData.academic_term) && (
-                                            <option value={formData.academic_term}>{formData.academic_term}</option>
-                                        )}
-                                    </select>
                                 </div>
                             </div>
 
@@ -199,6 +185,7 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                                         value={formData.name}
                                         onChange={handleChange}
                                         required
+                                        disabled={isCatalogLocked}
                                         className="clo-input-text"
                                     />
                                 </div>
@@ -217,12 +204,11 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                             </div>
                         </div>
 
-                        {/* Section 2: Ngưỡng CLO & Chính sách */}
                         <div className="clo-form-section clo-form-section--accent">
                             <div className="clo-form-section__header">
                                 <span className="clo-form-section__title">
                                     <Sliders size={14} style={{ display: 'inline', marginRight: '5px' }} />
-                                    Tham số chuẩn đầu ra & Đánh giá
+                                    Tham số chuẩn đầu ra &amp; Đánh giá (OBE)
                                 </span>
                             </div>
 
@@ -285,6 +271,7 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                                         name="status"
                                         value={formData.status}
                                         onChange={handleChange}
+                                        disabled={isCatalogLocked}
                                         className="clo-select"
                                     >
                                         <option value="active">Đang hoạt động</option>
@@ -295,15 +282,14 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                             </div>
                         </div>
 
-                        {/* Section 3: Mô tả học phần */}
                         <div className="clo-form-section">
                             <div className="qform-field clo-field" style={{ marginBottom: 0 }}>
-                                <label htmlFor="course-desc">Mô tả tóm tắt học phần</label>
+                                <label htmlFor="course-desc">Mô tả đề cương tóm tắt</label>
                                 <textarea
                                     id="course-desc"
                                     name="description"
                                     rows={2}
-                                    placeholder="Mô tả mục tiêu, đối tượng học phần..."
+                                    placeholder="Mô tả mục tiêu đào tạo, nội dung cốt lõi của học phần..."
                                     value={formData.description}
                                     onChange={handleChange}
                                     className="clo-textarea"

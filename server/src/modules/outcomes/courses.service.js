@@ -1,14 +1,39 @@
 const db = require('../../infrastructure/database/pool');
 
-function normalizeTerm(term) {
-    const text = String(term || '').trim();
-    return text || null;
+function computeEffectiveCourseRole(row, teacherId, hasExplicitLeadOnCourse = false) {
+    if (row.user_system_role === 'admin' || Number(row.is_admin) === 1) {
+        return 'course_lead';
+    }
+    if (['course_lead', 'primary_instructor'].includes(row.assignment_role)) {
+        return 'course_lead';
+    }
+    if (['instructor', 'lecturer', 'teaching_assistant'].includes(row.assignment_role)) {
+        return 'instructor';
+    }
+    if (Number(row.created_by) === Number(teacherId) && !hasExplicitLeadOnCourse) {
+        return 'course_lead';
+    }
+    return null;
 }
 
 async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
     const [rows] = await connection.query(
         `SELECT c.*,
+                u.role AS user_system_role,
                 CASE WHEN c.created_by = ? OR u.role = 'admin' THEN 1 ELSE 0 END AS is_owner,
+                (SELECT cta.role
+                 FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                 ORDER BY CASE
+                     WHEN cta.role IN ('course_lead', 'primary_instructor') THEN 0
+                     ELSE 1
+                 END ASC
+                 LIMIT 1) AS assignment_role,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM course_teacher_assignments cta_lead
+                    WHERE cta_lead.course_id = c.id
+                      AND cta_lead.role IN ('course_lead', 'primary_instructor')
+                ) THEN 1 ELSE 0 END AS has_explicit_lead,
                 COALESCE(
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
@@ -38,7 +63,7 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
              )
          )
          LIMIT 1`,
-        [teacherId, teacherId, teacherId, teacherId, teacherId, courseId, teacherId, teacherId]
+        [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, courseId, teacherId, teacherId]
     );
     if (!rows.length) {
         const error = new Error('Học phần không tồn tại hoặc bạn không có quyền truy cập.');
@@ -46,13 +71,44 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
         error.code = 'COURSE_NOT_FOUND';
         throw error;
     }
-    return rows[0];
+    const row = rows[0];
+    const effectiveRole = computeEffectiveCourseRole(row, teacherId, Number(row.has_explicit_lead) === 1);
+    const canManageSyllabus = effectiveRole === 'course_lead';
+    return {
+        ...row,
+        assignment_role: effectiveRole || row.assignment_role || 'instructor',
+        can_manage_syllabus: canManageSyllabus,
+    };
+}
+
+async function ensureTeacherCanManageCourseSyllabus(teacherId, courseId, connection = db) {
+    const course = await ensureTeacherOwnsCourse(teacherId, courseId, connection);
+    if (!course.can_manage_syllabus) {
+        const error = new Error('Chỉ Giảng viên Chủ nhiệm học phần hoặc Quản trị viên mới có quyền thiết lập cấu hình đề cương, CLO và thành phần đánh giá.');
+        error.statusCode = 403;
+        error.code = 'COURSE_SYLLABUS_FORBIDDEN';
+        throw error;
+    }
+    return course;
 }
 
 async function listTeacherCourses(teacherId, filters = {}) {
     let sql = `SELECT c.*,
+                u.role AS user_system_role,
                 CASE WHEN c.created_by = ? OR u.role = 'admin' THEN 1 ELSE 0 END AS is_owner,
-                (SELECT cta.role FROM course_teacher_assignments cta WHERE cta.course_id = c.id AND cta.teacher_id = ? LIMIT 1) AS assignment_role,
+                (SELECT cta.role
+                 FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                 ORDER BY CASE
+                     WHEN cta.role IN ('course_lead', 'primary_instructor') THEN 0
+                     ELSE 1
+                 END ASC
+                 LIMIT 1) AS assignment_role,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM course_teacher_assignments cta_lead
+                    WHERE cta_lead.course_id = c.id
+                      AND cta_lead.role IN ('course_lead', 'primary_instructor')
+                ) THEN 1 ELSE 0 END AS has_explicit_lead,
                 COALESCE(
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
@@ -98,19 +154,24 @@ async function listTeacherCourses(teacherId, filters = {}) {
 
     const [rows] = await db.query(sql, params);
 
-    return rows.map((row) => ({
-        ...row,
-        credits: Number(row.credits || 3),
-        student_threshold: Number(row.student_threshold || 50),
-        class_target: Number(row.class_target || 70),
-        show_clo_to_students: Boolean(row.show_clo_to_students),
-        clos_count: Number(row.clos_count ?? row.active_clo_count ?? 0),
-        active_clo_count: Number(row.active_clo_count || 0),
-        components_count: Number(row.components_count ?? row.component_count ?? 0),
-        component_count: Number(row.component_count || 0),
-        quiz_count: Number(row.quiz_count || 0),
-        question_count: Number(row.question_count || 0),
-    }));
+    return rows.map((row) => {
+        const effectiveRole = computeEffectiveCourseRole(row, teacherId, Number(row.has_explicit_lead) === 1);
+        return {
+            ...row,
+            assignment_role: effectiveRole || row.assignment_role || 'instructor',
+            can_manage_syllabus: effectiveRole === 'course_lead',
+            credits: Number(row.credits || 3),
+            student_threshold: Number(row.student_threshold || 50),
+            class_target: Number(row.class_target || 70),
+            show_clo_to_students: Boolean(row.show_clo_to_students),
+            clos_count: Number(row.clos_count ?? row.active_clo_count ?? 0),
+            active_clo_count: Number(row.active_clo_count || 0),
+            components_count: Number(row.components_count ?? row.component_count ?? 0),
+            component_count: Number(row.component_count || 0),
+            quiz_count: Number(row.quiz_count || 0),
+            question_count: Number(row.question_count || 0),
+        };
+    });
 }
 
 async function getCourseById(teacherId, courseId) {
@@ -233,7 +294,7 @@ async function createCourse(teacherId, data) {
             classTarget,
             aggregationMethod,
             attemptPolicy,
-            showCloToStudents ? 1 : 0,
+            Boolean(showCloToStudents),
             teacherId,
         ]
     );
@@ -242,23 +303,37 @@ async function createCourse(teacherId, data) {
 }
 
 async function updateCourse(teacherId, courseId, data, userRole = null) {
-    await ensureTeacherOwnsCourse(teacherId, courseId);
+    const course = await ensureTeacherCanManageCourseSyllabus(teacherId, courseId);
+    const isAdmin = userRole === 'admin' || course.user_system_role === 'admin';
+    const isCatalogOwner = isAdmin || Number(course.created_by) === Number(teacherId);
 
     const updates = [];
     const values = [];
 
-    if (data.code !== undefined) {
+    if (isCatalogOwner && data.code !== undefined) {
         const code = String(data.code || '').trim().toUpperCase();
         if (!code) {
             const error = new Error('Mã học phần không được để trống.');
             error.statusCode = 400;
             throw error;
         }
+        if (code !== course.code) {
+            const [dup] = await db.query(
+                'SELECT id FROM courses WHERE code = ? AND id <> ? LIMIT 1',
+                [code, courseId]
+            );
+            if (dup.length) {
+                const error = new Error(`Mã học phần "${code}" đã tồn tại trong hệ thống.`);
+                error.statusCode = 409;
+                error.code = 'COURSE_CODE_DUPLICATE';
+                throw error;
+            }
+        }
         updates.push('code = ?');
         values.push(code);
     }
 
-    if (data.name !== undefined) {
+    if (isCatalogOwner && data.name !== undefined) {
         const name = String(data.name || '').trim();
         if (!name) {
             const error = new Error('Tên học phần không được để trống.');
@@ -269,12 +344,12 @@ async function updateCourse(teacherId, courseId, data, userRole = null) {
         values.push(name);
     }
 
-    if (data.name_en !== undefined) {
+    if (isCatalogOwner && data.name_en !== undefined) {
         updates.push('name_en = ?');
         values.push(String(data.name_en || '').trim() || null);
     }
 
-    if (data.credits !== undefined) {
+    if (isCatalogOwner && data.credits !== undefined) {
         const credits = Math.max(1, Math.min(20, Number(data.credits || 3)));
         updates.push('credits = ?');
         values.push(credits);
@@ -310,7 +385,7 @@ async function updateCourse(teacherId, courseId, data, userRole = null) {
         values.push(Boolean(data.show_clo_to_students));
     }
 
-    if (data.status !== undefined && ['active', 'archived'].includes(data.status)) {
+    if (isCatalogOwner && data.status !== undefined && ['active', 'archived'].includes(data.status)) {
         updates.push('status = ?');
         values.push(data.status);
     }
@@ -320,20 +395,11 @@ async function updateCourse(teacherId, courseId, data, userRole = null) {
     }
 
     updates.push('updated_at = CURRENT_TIMESTAMP');
-    const isAdmin = userRole === 'admin';
-    if (isAdmin) {
-        values.push(courseId);
-        await db.query(
-            `UPDATE courses SET ${updates.join(', ')} WHERE id = ?`,
-            values
-        );
-    } else {
-        values.push(courseId, teacherId);
-        await db.query(
-            `UPDATE courses SET ${updates.join(', ')} WHERE id = ? AND created_by = ?`,
-            values
-        );
-    }
+    values.push(courseId);
+    await db.query(
+        `UPDATE courses SET ${updates.join(', ')} WHERE id = ?`,
+        values
+    );
 
     return getCourseById(teacherId, courseId);
 }
@@ -407,6 +473,7 @@ async function deleteCourse(userId, courseId, userRole = null, force = false) {
 
 module.exports = {
     ensureTeacherOwnsCourse,
+    ensureTeacherCanManageCourseSyllabus,
     listTeacherCourses,
     getCourseById,
     createCourse,

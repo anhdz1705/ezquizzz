@@ -3,11 +3,8 @@ import {
     AlertCircle,
     AlertTriangle,
     Award,
-    BarChart3,
     CheckCircle2,
     GraduationCap,
-    Info,
-    Layers,
     Loader2,
     RefreshCw,
     Search,
@@ -26,6 +23,7 @@ import {
     YAxis,
 } from 'recharts';
 import * as api from '@/features/teacher/api';
+import { formatScoreScale10 } from '../lib/scoreFormat';
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 
 export default function QuizCloReportSection({ quizId }) {
@@ -96,6 +94,7 @@ export default function QuizCloReportSection({ quizId }) {
         if (!searchQuery.trim()) return true;
         const q = searchQuery.trim().toLowerCase();
         return (s.studentName && s.studentName.toLowerCase().includes(q)) ||
+               (s.studentCode && s.studentCode.toLowerCase().includes(q)) ||
                (s.studentEmail && s.studentEmail.toLowerCase().includes(q));
     });
 
@@ -128,7 +127,7 @@ export default function QuizCloReportSection({ quizId }) {
                     </div>
                     <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
                         <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            Học viên làm bài
+                            Sinh viên làm bài
                         </span>
                         <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
                             {data.totalStudents}
@@ -209,7 +208,7 @@ export default function QuizCloReportSection({ quizId }) {
             <div className="clo-chart-card" style={{ marginBottom: '18px' }}>
                 <div className="clo-chart-card__head">
                     <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: '#1e293b' }}>
-                        Tỷ lệ học viên đạt Chuẩn đầu ra trong bài thi này
+                        Tỷ lệ sinh viên đạt Chuẩn đầu ra trong bài thi này
                     </h4>
                 </div>
 
@@ -263,7 +262,7 @@ export default function QuizCloReportSection({ quizId }) {
                                 <th style={{ padding: '8px 12px' }}>Mô tả</th>
                                 <th style={{ padding: '8px 12px', textAlign: 'center' }}>Số câu</th>
                                 <th style={{ padding: '8px 12px', textAlign: 'center' }}>Điểm TB (A)</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Học viên đạt</th>
+                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Sinh viên đạt</th>
                                 <th style={{ padding: '8px 12px', textAlign: 'center' }}>Tỷ lệ đạt (R)</th>
                                 <th style={{ padding: '8px 12px', textAlign: 'center' }}>Đánh giá</th>
                             </tr>
@@ -297,16 +296,16 @@ export default function QuizCloReportSection({ quizId }) {
 
             {/* Students table */}
             <div className="clo-card">
-                <div className="clo-card-header" style={{ padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="clo-card-header" style={{ padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                     <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700, color: '#1e293b' }}>
-                        Điểm đạt CLO của từng học viên trong bài thi
+                        Điểm đạt CLO của từng sinh viên trong bài thi
                     </h4>
 
                     <div style={{ position: 'relative' }}>
                         <Search size={13} style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                         <input
                             type="text"
-                            placeholder="Tìm học viên..."
+                            placeholder="Tìm sinh viên, MSSV..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             style={{ padding: '4px 8px 4px 26px', fontSize: '0.75rem', borderRadius: '5px', border: '1px solid #cbd5e1' }}
@@ -318,8 +317,8 @@ export default function QuizCloReportSection({ quizId }) {
                     <table className="clo-table" style={{ width: '100%', fontSize: '0.78rem', borderCollapse: 'collapse' }}>
                         <thead>
                             <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #cbd5e1' }}>
-                                <th style={{ padding: '8px 12px' }}>Học viên</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Điểm bài thi</th>
+                                <th style={{ padding: '8px 12px' }}>Sinh viên</th>
+                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Điểm bài thi (Hệ 10)</th>
                                 {clos.map((c) => (
                                     <th key={c.id} style={{ padding: '8px 12px', textAlign: 'center' }}>{c.code}</th>
                                 ))}
@@ -329,7 +328,7 @@ export default function QuizCloReportSection({ quizId }) {
                             {filteredStudents.length === 0 ? (
                                 <tr>
                                     <td colSpan={2 + clos.length} style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
-                                        Chưa có dữ liệu học viên.
+                                        Chưa có dữ liệu sinh viên.
                                     </td>
                                 </tr>
                             ) : (
@@ -337,10 +336,13 @@ export default function QuizCloReportSection({ quizId }) {
                                     <tr key={s.userId} style={{ borderBottom: '1px solid #f1f5f9' }}>
                                         <td style={{ padding: '8px 12px' }}>
                                             <strong style={{ color: '#1e293b', display: 'block' }}>{s.studentName}</strong>
-                                            <small style={{ color: '#64748b' }}>{s.studentEmail}</small>
+                                            <small style={{ color: '#64748b' }}>
+                                                {s.studentCode ? `MSSV: ${s.studentCode} • ` : ''}
+                                                {s.studentEmail}
+                                            </small>
                                         </td>
                                         <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, color: '#4338ca' }}>
-                                            {s.quizScore}đ ({s.quizPercentage}%)
+                                            {formatScoreScale10(s.quizPercentage, { decimals: 2 })} ({s.quizScore}đ)
                                         </td>
                                         {clos.map((c) => {
                                             const sc = s.clos ? s.clos[c.code] : null;

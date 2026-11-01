@@ -1,10 +1,21 @@
 const db = require('../../infrastructure/database/pool');
 
-// getDashboardStats move nguyên văn từ controllers/teacherController.js (ARCH-019).
-
 exports.getDashboardStats = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
+        const quizScopeWhere = `(
+            q.created_by = ?
+            OR q.class_id IN (SELECT cc_own.id FROM course_classes cc_own WHERE cc_own.teacher_id = ?)
+        )`;
+        const quizScopeParams = [teacherId, teacherId];
+
+        const questionScopeWhere = `(
+            q.created_by = ?
+            OR q.course_id IN (SELECT cta.course_id FROM course_teacher_assignments cta WHERE cta.teacher_id = ?)
+            OR q.course_id IN (SELECT c_own.id FROM courses c_own WHERE c_own.created_by = ?)
+        )`;
+        const questionScopeParams = [teacherId, teacherId, teacherId];
+
         const [
             [quizStats],
             [questionStats],
@@ -12,97 +23,174 @@ exports.getDashboardStats = async (req, res, next) => {
             [recentQuizzes],
             [difficultyDistribution],
             [categoryDifficultyDistribution],
+            [courseDifficultyDistribution],
+            [bloomDistributionRows],
+            [coursesCountRows],
+            [classesCountRows],
             [quizWeeklyRows],
             [questionWeeklyRows],
             [attemptWeeklyRows],
         ] = await Promise.all([
-            db.query(`SELECT COUNT(*) AS total, SUM(CASE WHEN status='published' THEN 1 ELSE 0 END) AS published, SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS draft FROM quizzes WHERE created_by = ?`, [teacherId]),
-            db.query(`SELECT COUNT(*) AS total FROM questions WHERE created_by = ? AND status = 'active'`, [teacherId]),
-            db.query(`SELECT COUNT(*) AS total, COALESCE(ROUND(AVG(a.score),1),0) AS avgScore, COUNT(DISTINCT a.user_id) AS uniqueStudents FROM quiz_attempts a JOIN quizzes q ON q.id = a.quiz_id WHERE q.created_by = ? AND a.status = 'submitted'`, [teacherId]),
-            db.query(`SELECT q.id, q.title, q.status, q.difficulty, q.question_count,
-                             q.quiz_type, q.access_type, q.join_code, q.join_enabled,
-                             q.created_at, c.name AS categoryName,
-                             (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts,
-                             (SELECT COALESCE(ROUND(AVG(qa.score),1),0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS avgScore
-                      FROM quizzes q
-                      JOIN quiz_categories c ON c.id = q.category_id
-                      WHERE q.created_by = ?
-                      ORDER BY q.updated_at DESC
-                      LIMIT 5`, [teacherId]),
             db.query(
-                `SELECT COALESCE(q.difficulty, 'medium') AS difficulty,
-                        COUNT(q.id) AS questionCount
-                 FROM questions q
-                 WHERE q.created_by = ?
-                   AND q.status = 'active'
-                 GROUP BY COALESCE(q.difficulty, 'medium')`,
-                [teacherId]
+                `SELECT COUNT(*) AS total,
+                        SUM(CASE WHEN q.status = 'published' THEN 1 ELSE 0 END) AS published,
+                        SUM(CASE WHEN q.status = 'draft' THEN 1 ELSE 0 END) AS draft
+                 FROM quizzes q
+                 WHERE ${quizScopeWhere}`,
+                quizScopeParams
             ),
             db.query(
-                `SELECT c.id AS categoryId,
-                        c.name AS categoryName,
+                `SELECT COUNT(*) AS total
+                 FROM questions q
+                 WHERE ${questionScopeWhere}
+                   AND q.status = 'active'`,
+                questionScopeParams
+            ),
+            db.query(
+                `SELECT COUNT(*) AS total,
+                        COALESCE(ROUND(AVG(a.score), 1), 0) AS "avgScore",
+                        COUNT(DISTINCT a.user_id) AS "uniqueStudents"
+                 FROM quiz_attempts a
+                 JOIN quizzes q ON q.id = a.quiz_id
+                 WHERE ${quizScopeWhere}
+                   AND a.status = 'submitted'`,
+                quizScopeParams
+            ),
+            db.query(
+                `SELECT q.id, q.title, q.status, q.difficulty, q.question_count, q.duration,
+                        q.quiz_type, q.access_type, q.join_code, q.join_enabled,
+                        q.scope, q.exam_type, q.course_id, q.class_id,
+                        co.code AS "courseCode", co.name AS "courseName",
+                        cc.class_code AS "classCode", cc.class_name AS "className",
+                        q.created_at, c.name AS "categoryName",
+                        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS attempts,
+                        (SELECT COALESCE(ROUND(AVG(qa.score), 1), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS "avgScore"
+                 FROM quizzes q
+                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN courses co ON co.id = q.course_id
+                 LEFT JOIN course_classes cc ON cc.id = q.class_id
+                 WHERE ${quizScopeWhere}
+                 ORDER BY q.updated_at DESC
+                 LIMIT 5`,
+                quizScopeParams
+            ),
+            db.query(
+                `SELECT COALESCE(q.difficulty, 'medium') AS difficulty,
+                        COUNT(q.id) AS "questionCount"
+                 FROM questions q
+                 WHERE ${questionScopeWhere}
+                   AND q.status = 'active'
+                 GROUP BY COALESCE(q.difficulty, 'medium')`,
+                questionScopeParams
+            ),
+            db.query(
+                `SELECT c.id AS "categoryId",
+                        c.name AS "categoryName",
                         COALESCE(q.difficulty, 'medium') AS difficulty,
-                        COUNT(q.id) AS questionCount
+                        COUNT(q.id) AS "questionCount"
                  FROM questions q
                  JOIN quiz_categories c ON c.id = q.category_id
-                 WHERE q.created_by = ?
+                 WHERE ${questionScopeWhere}
                    AND q.status = 'active'
                  GROUP BY c.id, c.name, COALESCE(q.difficulty, 'medium')
                  ORDER BY c.name ASC`,
+                questionScopeParams
+            ),
+            db.query(
+                `SELECT cr.id AS "courseId",
+                        cr.code AS "courseCode",
+                        cr.name AS "courseName",
+                        COALESCE(q.difficulty, 'medium') AS difficulty,
+                        COUNT(q.id) AS "questionCount"
+                 FROM questions q
+                 LEFT JOIN courses cr ON cr.id = q.course_id
+                 WHERE ${questionScopeWhere}
+                   AND q.status = 'active'
+                 GROUP BY cr.id, cr.code, cr.name, COALESCE(q.difficulty, 'medium')
+                 ORDER BY cr.code ASC`,
+                questionScopeParams
+            ),
+            db.query(
+                `SELECT COALESCE(q.bloom_level, 'unassigned') AS "bloomLevel",
+                        COUNT(q.id) AS "questionCount"
+                 FROM questions q
+                 WHERE ${questionScopeWhere}
+                   AND q.status = 'active'
+                 GROUP BY COALESCE(q.bloom_level, 'unassigned')`,
+                questionScopeParams
+            ),
+            db.query(
+                `SELECT COUNT(*) AS total
+                 FROM courses c
+                 WHERE c.status = 'active'
+                   AND (
+                       c.created_by = ?
+                       OR EXISTS (
+                           SELECT 1 FROM course_teacher_assignments cta
+                           WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                       )
+                   )`,
+                [teacherId, teacherId]
+            ),
+            db.query(
+                `SELECT COUNT(*) AS total
+                 FROM course_classes cc
+                 WHERE cc.teacher_id = ? AND cc.status = 'active'`,
                 [teacherId]
             ),
             db.query(
                 `SELECT
-                    SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS currentValue,
+                    SUM(CASE WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS "currentValue",
                     SUM(CASE
-                        WHEN created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
-                         AND created_at < DATE_SUB(NOW(), INTERVAL 7 DAY)
-                        THEN 1 ELSE 0 END) AS previousValue
-                 FROM quizzes
-                 WHERE created_by = ?`,
-                [teacherId]
+                        WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
+                         AND q.created_at < DATE_SUB(NOW(), INTERVAL 7 DAY)
+                        THEN 1 ELSE 0 END) AS "previousValue"
+                 FROM quizzes q
+                 WHERE ${quizScopeWhere}`,
+                quizScopeParams
             ),
             db.query(
                 `SELECT
-                    SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS currentValue,
+                    SUM(CASE WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS "currentValue",
                     SUM(CASE
-                        WHEN created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
-                         AND created_at < DATE_SUB(NOW(), INTERVAL 7 DAY)
-                        THEN 1 ELSE 0 END) AS previousValue
-                 FROM questions
-                 WHERE created_by = ?
-                   AND status = 'active'`,
-                [teacherId]
+                        WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
+                         AND q.created_at < DATE_SUB(NOW(), INTERVAL 7 DAY)
+                        THEN 1 ELSE 0 END) AS "previousValue"
+                 FROM questions q
+                 WHERE ${questionScopeWhere}
+                   AND q.status = 'active'`,
+                questionScopeParams
             ),
             db.query(
                 `SELECT
-                    COUNT(CASE WHEN a.submitted_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN a.id END) AS currentAttempts,
+                    COUNT(CASE WHEN a.submitted_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN a.id END) AS "currentAttempts",
                     COUNT(CASE
                         WHEN a.submitted_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
                          AND a.submitted_at < DATE_SUB(NOW(), INTERVAL 7 DAY)
-                        THEN a.id END) AS previousAttempts,
+                        THEN a.id END) AS "previousAttempts",
                     COUNT(DISTINCT CASE
                         WHEN a.submitted_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-                        THEN a.user_id END) AS currentStudents,
+                        THEN a.user_id END) AS "currentStudents",
                     COUNT(DISTINCT CASE
                         WHEN a.submitted_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
                          AND a.submitted_at < DATE_SUB(NOW(), INTERVAL 7 DAY)
-                        THEN a.user_id END) AS previousStudents,
+                        THEN a.user_id END) AS "previousStudents",
                     COALESCE(ROUND(AVG(CASE
                         WHEN a.submitted_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-                        THEN a.score END), 1), 0) AS currentAverageScore,
+                        THEN a.score END), 1), 0) AS "currentAverageScore",
                     COALESCE(ROUND(AVG(CASE
                         WHEN a.submitted_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
                          AND a.submitted_at < DATE_SUB(NOW(), INTERVAL 7 DAY)
-                        THEN a.score END), 1), 0) AS previousAverageScore
+                        THEN a.score END), 1), 0) AS "previousAverageScore"
                  FROM quizzes q
                  LEFT JOIN quiz_attempts a
                    ON a.quiz_id = q.id
                   AND a.status = 'submitted'
-                 WHERE q.created_by = ?`,
-                [teacherId]
+                 WHERE ${quizScopeWhere}`,
+                quizScopeParams
             ),
         ]);
+
         const qs = quizStats[0] || {};
         const qn = questionStats[0] || {};
         const at = attemptStats[0] || {};
@@ -110,6 +198,7 @@ exports.getDashboardStats = async (req, res, next) => {
         const questionWeekly = questionWeeklyRows[0] || {};
         const attemptWeekly = attemptWeeklyRows[0] || {};
         const totalQuestions = Number(qn.total || 0);
+
         const difficultyBreakdown = (difficultyDistribution || []).map((row) => {
             const count = Number(row.questionCount || 0);
             return {
@@ -118,6 +207,7 @@ exports.getDashboardStats = async (req, res, next) => {
                 percentage: totalQuestions ? Math.round((count / totalQuestions) * 1000) / 10 : 0,
             };
         });
+
         const categoryMap = new Map();
         (categoryDifficultyDistribution || []).forEach((row) => {
             const categoryId = String(row.categoryId);
@@ -130,7 +220,6 @@ exports.getDashboardStats = async (req, res, next) => {
                     difficultyDistribution: [],
                 });
             }
-
             const category = categoryMap.get(categoryId);
             category.totalQuestions += count;
             category.difficultyDistribution.push({
@@ -145,16 +234,58 @@ exports.getDashboardStats = async (req, res, next) => {
                 percentage: category.totalQuestions ? Math.round((item.count / category.totalQuestions) * 1000) / 10 : 0,
             })),
         }));
+
+        const courseMap = new Map();
+        (courseDifficultyDistribution || []).forEach((row) => {
+            const courseKey = row.courseId ? String(row.courseId) : 'unassigned';
+            const count = Number(row.questionCount || 0);
+            if (!courseMap.has(courseKey)) {
+                courseMap.set(courseKey, {
+                    courseId: row.courseId || null,
+                    courseCode: row.courseCode || null,
+                    label: row.courseCode
+                        ? `${row.courseCode} — ${row.courseName}`
+                        : (row.courseName || 'Chưa gán học phần'),
+                    totalQuestions: 0,
+                    difficultyDistribution: [],
+                });
+            }
+            const course = courseMap.get(courseKey);
+            course.totalQuestions += count;
+            course.difficultyDistribution.push({
+                difficulty: row.difficulty || 'medium',
+                count,
+            });
+        });
+        const courseBreakdown = Array.from(courseMap.values()).map((course) => ({
+            ...course,
+            difficultyDistribution: course.difficultyDistribution.map((item) => ({
+                ...item,
+                percentage: course.totalQuestions ? Math.round((item.count / course.totalQuestions) * 1000) / 10 : 0,
+            })),
+        }));
+
+        const bloomDistribution = (bloomDistributionRows || []).map((row) => {
+            const count = Number(row.questionCount || 0);
+            return {
+                bloomLevel: row.bloomLevel || 'unassigned',
+                count,
+                percentage: totalQuestions ? Math.round((count / totalQuestions) * 1000) / 10 : 0,
+            };
+        });
+
         res.json({
             success: true,
             stats: {
-                quizzes: Number(qs.total||0),
-                published: Number(qs.published||0),
-                drafts: Number(qs.draft||0),
+                quizzes: Number(qs.total || 0),
+                published: Number(qs.published || 0),
+                drafts: Number(qs.draft || 0),
                 questions: totalQuestions,
-                attempts: Number(at.total||0),
-                avgScore: Number(at.avgScore||0),
-                students: Number(at.uniqueStudents||0),
+                attempts: Number(at.total || 0),
+                avgScore: Number(at.avgScore || 0),
+                students: Number(at.uniqueStudents || 0),
+                coursesCount: Number(coursesCountRows[0]?.total || 0),
+                classesCount: Number(classesCountRows[0]?.total || 0),
                 weeklyComparison: {
                     quizzes: {
                         current: Number(quizWeekly.currentValue || 0),
@@ -181,9 +312,11 @@ exports.getDashboardStats = async (req, res, next) => {
                     totalQuestions,
                     difficultyDistribution: difficultyBreakdown,
                     categories: categoryBreakdown,
+                    courses: courseBreakdown,
+                    bloomDistribution,
                 },
             },
-            recentQuizzes: recentQuizzes,
+            recentQuizzes,
         });
     } catch (error) {
         if (error.statusCode) {

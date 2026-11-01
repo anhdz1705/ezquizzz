@@ -24,7 +24,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
         const normalizedKeyword = keyword.trim().toLowerCase();
         return attempts.filter((attempt) => {
             const matchesLevel = filter === 'all' || attempt.violationLevel === filter;
-            const haystack = `${attempt.studentName || ''} ${attempt.studentEmail || ''}`.toLowerCase();
+            const haystack = `${attempt.studentName || ''} ${attempt.studentCode || ''} ${attempt.studentEmail || ''}`.toLowerCase();
             return matchesLevel && (!normalizedKeyword || haystack.includes(normalizedKeyword));
         });
     }, [report?.attempts, filter, keyword]);
@@ -48,7 +48,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                     <input
                         value={keyword}
                         onChange={(event) => setKeyword(event.target.value)}
-                        placeholder="Tìm học viên hoặc email..."
+                        placeholder="Tìm sinh viên, MSSV hoặc email..."
                     />
                 </label>
                 <select value={filter} onChange={(event) => setFilter(event.target.value)}>
@@ -68,7 +68,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                 <table className="qbank-table teacher-security-table">
                     <thead>
                         <tr>
-                            <th>Học viên</th>
+                            <th>Sinh viên</th>
                             <th>Điểm</th>
                             <th>Thời gian</th>
                             <th>Rời tab</th>
@@ -86,7 +86,10 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                             <tr key={attempt.attemptId}>
                                 <td>
                                     <strong>{attempt.studentName}</strong>
-                                    <small>{attempt.studentEmail}</small>
+                                    <small>
+                                        {attempt.studentCode ? `MSSV: ${attempt.studentCode} • ` : ''}
+                                        {attempt.studentEmail}
+                                    </small>
                                 </td>
                                 <td>{formatScoreOutOf100(attempt.score)}</td>
                                 <td>{formatDuration(attempt.timeSpent)}</td>
@@ -113,7 +116,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                         {filteredAttempts.length === 0 && (
                             <tr>
                                 <td colSpan="11">
-                                    <TeacherState icon={ShieldAlert} title="Chưa có dữ liệu phù hợp" description="Thử đổi bộ lọc hoặc chờ học viên nộp bài." />
+                                    <TeacherState icon={ShieldAlert} title="Chưa có dữ liệu phù hợp" description="Thử đổi bộ lọc hoặc chờ sinh viên nộp bài." />
                                 </td>
                             </tr>
                         )}

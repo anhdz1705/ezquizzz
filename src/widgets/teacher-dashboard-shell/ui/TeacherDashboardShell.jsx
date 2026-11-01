@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Menu, ShieldAlert, X } from 'lucide-react';
-import { getPlanTone } from '@/features/teacher/shared/lib/subscription';
+import { GraduationCap, Menu, X } from 'lucide-react';
 import { tabs } from '../model/tabs';
 import NavIcon from './NavIcon';
 
-/** Khung layout Teacher Portal (sidebar + content). JSX giữ nguyên từ TeacherDashboard cũ;
- *  khác biệt duy nhất: setActiveTab(tab.id) → onTabChange(tab.id) do state chuyển lên page. */
-export default function TeacherDashboardShell({ user, subscription, activeTab, onTabChange, children }) {
+/** Khung layout Cổng Giảng viên (sidebar + content). */
+export default function TeacherDashboardShell({ user, activeTab, onTabChange, children }) {
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
     const currentTab = tabs.find((tab) => tab.id === activeTab) || tabs[0];
 
@@ -28,7 +26,7 @@ export default function TeacherDashboardShell({ user, subscription, activeTab, o
             <div className="teacher-shell portal-layout">
                 <div className="portal-mobile-bar" aria-label="Điều hướng giảng viên">
                     <div className="portal-mobile-bar__context">
-                        <small>Giảng viên</small>
+                        <small>Cổng Giảng viên</small>
                         <strong>{currentTab.label}</strong>
                     </div>
                     <button
@@ -61,12 +59,12 @@ export default function TeacherDashboardShell({ user, subscription, activeTab, o
                     </div>
                     <div className="teacher-brand">
                         <div className="teacher-brand__eyebrow">
-                            <ShieldAlert size={14} />
-                            Teacher Portal
+                            <GraduationCap size={15} />
+                            Cổng Giảng viên
                         </div>
-                        <p className="portal-brand__description">Soạn bài, tổ chức thi, xem báo cáo.</p>
+                        <p className="portal-brand__description">Quản lý học phần, tổ chức thi &amp; đo lường chuẩn đầu ra CLO.</p>
                     </div>
-                    <nav className="teacher-sidebar__nav portal-sidebar__nav" aria-label="Teacher portal">
+                    <nav className="teacher-sidebar__nav portal-sidebar__nav" aria-label="Cổng Giảng viên">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.id}
@@ -85,11 +83,6 @@ export default function TeacherDashboardShell({ user, subscription, activeTab, o
                     <div className="teacher-sidebar__foot portal-sidebar__foot">
                         <div className="teacher-sidebar__foot-main">
                             <strong>{user?.name || 'Giảng viên'}</strong>
-                            {subscription && (
-                                <span className={`teacher-sidebar__plan-badge teacher-sidebar__plan-badge--${getPlanTone(subscription.planCode)}`}>
-                                    {subscription.planName || subscription.name || 'Free'}
-                                </span>
-                            )}
                         </div>
                         <span className="teacher-sidebar__foot-role">Tài khoản giảng viên</span>
                     </div>

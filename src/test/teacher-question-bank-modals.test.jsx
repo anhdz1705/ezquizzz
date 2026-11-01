@@ -2,13 +2,14 @@ import { expect, test, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AiQuestionModalV2 from '@/features/teacher/question-bank/ui/AiQuestionModalV2';
-import CsvImportModal from '@/features/teacher/question-bank/ui/CsvImportModal';
+import ExcelImportModal from '@/features/teacher/question-bank/ui/ExcelImportModal';
 import QuestionFormModal from '@/features/teacher/question-bank/ui/QuestionFormModal';
 import TeacherCategoryModal from '@/features/teacher/question-bank/ui/TeacherCategoryModal';
 import { extractTextFromDocument, validateDocumentFile } from '@/features/teacher/question-bank/lib/documentText';
 import { renderWithProviders, seedAuth } from './testUtils';
 
 const categories = [{ id: 1, name: 'Công nghệ' }];
+const courses = [{ id: 101, code: 'IT101', name: 'Cơ sở dữ liệu', credits: 3 }];
 
 test('AI modal tách rõ bước tạo nguồn và bước review trước khi lưu', async () => {
     seedAuth('teacher');
@@ -16,18 +17,7 @@ test('AI modal tách rõ bước tạo nguồn và bước review trước khi l
     renderWithProviders(
         <AiQuestionModalV2
             categories={categories}
-            subscription={{
-                planName: 'Teacher Pro',
-                planCode: 'teacher_pro',
-                remainingCredits: 305,
-                aiCreditsPerMonth: 300,
-                maxAiQuestionsPerRequest: 10,
-            }}
-            subscriptionLoading={false}
-            subscriptionError=""
-            onOpenBilling={() => {}}
-            onSubscriptionChange={() => {}}
-            onRefreshSubscription={() => {}}
+            courses={courses}
             onClose={() => {}}
             onSaved={() => {}}
         />,
@@ -37,7 +27,6 @@ test('AI modal tách rõ bước tạo nguồn và bước review trước khi l
                 method: 'POST',
                 body: {
                     provider: 'gemini',
-                    creditUsage: { used: 1, remaining: 304 },
                     questions: [{
                         questionText: 'HTTP là viết tắt của cụm từ nào?',
                         difficulty: 'easy',
@@ -54,7 +43,7 @@ test('AI modal tách rõ bước tạo nguồn và bước review trước khi l
         }
     );
 
-    expect(screen.getByText('305')).toBeInTheDocument();
+    expect(screen.getByText('Trợ lý học thuật')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Lưu .* câu đã chọn/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tạo câu hỏi' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Tải tài liệu TXT, PDF hoặc DOCX' })).toBeInTheDocument();
@@ -92,7 +81,7 @@ test('modal danh mục dùng bảng màu có kiểm soát và live preview', asy
 test('modal câu hỏi có toolbar hoạt động và làm nổi bật đáp án đúng', async () => {
     seedAuth('teacher');
     const user = userEvent.setup();
-    renderWithProviders(<QuestionFormModal categories={categories} onClose={() => {}} onSaved={() => {}} />);
+    renderWithProviders(<QuestionFormModal categories={categories} courses={courses} onClose={() => {}} onSaved={() => {}} />);
 
     const content = screen.getByLabelText('Nội dung câu hỏi *');
     const contentToolbar = screen.getByRole('toolbar', { name: 'Định dạng nội dung câu hỏi' });
@@ -109,27 +98,27 @@ test('modal câu hỏi có toolbar hoạt động và làm nổi bật đáp án
     expect(screen.getAllByRole('button', { name: /Xóa phương án/ })).toHaveLength(4);
 });
 
-test('modal CSV hướng dẫn định dạng trước khi gửi file import', async () => {
+test('modal Excel hướng dẫn định dạng .xlsx trước khi gửi file import', async () => {
     seedAuth('teacher');
     const user = userEvent.setup();
     const onImported = vi.fn();
     renderWithProviders(
-        <CsvImportModal categories={categories} onClose={() => {}} onImported={onImported} />,
+        <ExcelImportModal categories={categories} courses={courses} onClose={() => {}} onImported={onImported} />,
         {
             routes: [{
-                url: '/api/teacher/questions/import-csv',
+                url: '/api/teacher/questions/import-excel',
                 method: 'POST',
-                body: { success: true, createdCount: 1, message: 'Đã import 1 câu hỏi.' },
+                body: { success: true, createdCount: 1, message: 'Đã nhập 1 câu hỏi từ Excel.' },
             }],
         }
     );
 
-    expect(screen.getByRole('button', { name: /Tải file CSV mẫu/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tải file Excel mẫu/ })).toBeInTheDocument();
     expect(screen.getByText(/Không dùng dấu \*/)).toBeInTheDocument();
     const fileInput = document.querySelector('input[type="file"]');
-    await user.upload(fileInput, new File(['content,option_A,option_B,correct\nCâu hỏi,A,B,A'], 'questions.csv', { type: 'text/csv' }));
-    expect(screen.getByText('questions.csv')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Nhập câu hỏi' }));
+    await user.upload(fileInput, new File(['xlsx-binary'], 'questions.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    expect(screen.getByText('questions.xlsx')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Nhập câu hỏi từ Excel' }));
     expect(onImported).toHaveBeenCalledTimes(1);
 });
 
@@ -149,18 +138,7 @@ test('AI modal hiển thị nhãn trùng lặp, cảnh báo tương tự và t�
     renderWithProviders(
         <AiQuestionModalV2
             categories={categories}
-            subscription={{
-                planName: 'Teacher Pro',
-                planCode: 'teacher_pro',
-                remainingCredits: 300,
-                aiCreditsPerMonth: 300,
-                maxAiQuestionsPerRequest: 10,
-            }}
-            subscriptionLoading={false}
-            subscriptionError=""
-            onOpenBilling={() => {}}
-            onSubscriptionChange={() => {}}
-            onRefreshSubscription={() => {}}
+            courses={courses}
             onClose={() => {}}
             onSaved={() => {}}
         />,
@@ -170,7 +148,6 @@ test('AI modal hiển thị nhãn trùng lặp, cảnh báo tương tự và t�
                 method: 'POST',
                 body: {
                     provider: 'gemini',
-                    creditUsage: { used: 2, remaining: 298 },
                     questions: [
                         {
                             tempId: 'ai-q1',
@@ -231,31 +208,20 @@ test('AI modal hiển thị nhãn trùng lặp, cảnh báo tương tự và t�
     expect(screen.getByText('Mới')).toBeInTheDocument();
 });
 
-test('AI modal tôn trọng giới hạn trần theo cấu hình gói đăng ký (gói Organization tối đa 50 câu/lần)', async () => {
+test('AI modal tôn trọng giới hạn trần sinh câu hỏi học thuật (tối đa 50 câu/lần)', async () => {
     seedAuth('teacher');
     const user = userEvent.setup();
     renderWithProviders(
         <AiQuestionModalV2
             categories={categories}
-            subscription={{
-                planName: 'Organization',
-                planCode: 'organization',
-                remainingCredits: 2000,
-                aiCreditsPerMonth: 2000,
-                maxAiQuestionsPerRequest: 50,
-            }}
-            subscriptionLoading={false}
-            subscriptionError=""
-            onOpenBilling={() => {}}
-            onSubscriptionChange={() => {}}
-            onRefreshSubscription={() => {}}
+            courses={courses}
             onClose={() => {}}
             onSaved={() => {}}
         />
     );
 
     // Chân trang và input số câu phải hiển thị tối đa 50 câu/lần
-    expect(screen.getByText(/tối đa 50 câu\/lần/)).toBeInTheDocument();
+    expect(screen.getAllByText(/tối đa 50 câu\/lần/).length).toBeGreaterThanOrEqual(1);
     const countInput = screen.getByLabelText('Số câu *');
     expect(countInput).toHaveAttribute('max', '50');
 
@@ -274,18 +240,7 @@ test('Giai đoạn 4: flow hoàn chỉnh upload file tài liệu → sinh AI →
     renderWithProviders(
         <AiQuestionModalV2
             categories={categories}
-            subscription={{
-                planName: 'Teacher Pro',
-                planCode: 'teacher_pro',
-                remainingCredits: 300,
-                aiCreditsPerMonth: 300,
-                maxAiQuestionsPerRequest: 10,
-            }}
-            subscriptionLoading={false}
-            subscriptionError=""
-            onOpenBilling={() => {}}
-            onSubscriptionChange={() => {}}
-            onRefreshSubscription={() => {}}
+            courses={courses}
             onClose={() => {}}
             onSaved={onSaved}
         />,
@@ -296,7 +251,6 @@ test('Giai đoạn 4: flow hoàn chỉnh upload file tài liệu → sinh AI →
                     method: 'POST',
                     body: {
                         provider: 'gemini',
-                        creditUsage: { used: 3, remaining: 297 },
                         questions: [
                             {
                                 tempId: 'flow-q1',
@@ -415,12 +369,7 @@ test('AI modal bảo vệ câu hỏi khi lỡ tay bấm ra ngoài và tự khôi
     const { unmount } = renderWithProviders(
         <AiQuestionModalV2
             categories={categories}
-            subscription={{ planName: 'Pro', planCode: 'teacher_pro', remainingCredits: 100, aiCreditsPerMonth: 100, maxAiQuestionsPerRequest: 5 }}
-            subscriptionLoading={false}
-            subscriptionError=""
-            onOpenBilling={() => {}}
-            onSubscriptionChange={() => {}}
-            onRefreshSubscription={() => {}}
+            courses={courses}
             onClose={onClose}
             onSaved={() => {}}
         />,
@@ -430,7 +379,6 @@ test('AI modal bảo vệ câu hỏi khi lỡ tay bấm ra ngoài và tự khôi
                 method: 'POST',
                 body: {
                     provider: 'gemini',
-                    creditUsage: { used: 1, remaining: 99 },
                     questions: [{
                         questionText: 'Tính tích phân $\\int x dx$?',
                         difficulty: 'easy',
@@ -458,7 +406,7 @@ test('AI modal bảo vệ câu hỏi khi lỡ tay bấm ra ngoài và tự khôi
     const overlay = document.querySelector('.qform-overlay');
     await user.click(overlay);
 
-    // Xác nhận: onClose KHÔNG ĐƯỢC GỌI, thay vào đó hiển thị hộp thoại xác nhận bảo vệ credits!
+    // Xác nhận: onClose KHÔNG ĐƯỢC GỌI, thay vào đó hiển thị hộp thoại xác nhận bảo vệ câu hỏi!
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('Bạn có 1 câu hỏi AI chưa lưu!')).toBeInTheDocument();
 
@@ -473,12 +421,7 @@ test('AI modal bảo vệ câu hỏi khi lỡ tay bấm ra ngoài và tự khôi
     renderWithProviders(
         <AiQuestionModalV2
             categories={categories}
-            subscription={{ planName: 'Pro', planCode: 'teacher_pro', remainingCredits: 99, aiCreditsPerMonth: 100, maxAiQuestionsPerRequest: 5 }}
-            subscriptionLoading={false}
-            subscriptionError=""
-            onOpenBilling={() => {}}
-            onSubscriptionChange={() => {}}
-            onRefreshSubscription={() => {}}
+            courses={courses}
             onClose={() => {}}
             onSaved={() => {}}
         />

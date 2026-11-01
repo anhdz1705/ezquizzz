@@ -1,3 +1,4 @@
+const ExcelJS = require('exceljs');
 const db = require('../../infrastructure/database/pool');
 const attemptStateService = require('../attempts/attemptState');
 const {
@@ -15,7 +16,41 @@ const {
 const analyticsService = require('./analytics.service');
 const { keepAlive, prepareStream, writeEvent } = require('../../shared/sse');
 
-// 7 handler báo cáo move nguyên văn từ controllers/teacherController.js (ARCH-019).
+const QUIZ_ACCESS_WHERE = `(
+    q.created_by = ?
+    OR q.class_id IN (SELECT cc_own.id FROM course_classes cc_own WHERE cc_own.teacher_id = ?)
+    OR (q.scope = 'common' AND (
+        EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+        OR EXISTS (SELECT 1 FROM courses c_own WHERE c_own.id = q.course_id AND c_own.created_by = ?)
+        OR EXISTS (SELECT 1 FROM users u_adm WHERE u_adm.id = ? AND u_adm.role = 'admin')
+    ))
+)`;
+
+function quizAccessParams(teacherId) {
+    return [teacherId, teacherId, teacherId, teacherId, teacherId];
+}
+
+async function ensureTeacherReportQuiz(teacherId, quizId, connection = db) {
+    const [rows] = await connection.query(
+        `SELECT q.id, q.title, q.status, q.course_id, q.class_id, q.scope, q.passing_score, q.duration,
+                co.code AS course_code, co.name AS course_name,
+                cc.class_code, cc.class_name
+         FROM quizzes q
+         LEFT JOIN courses co ON co.id = q.course_id
+         LEFT JOIN course_classes cc ON cc.id = q.class_id
+         WHERE q.id = ? AND ${QUIZ_ACCESS_WHERE}
+         LIMIT 1`,
+        [quizId, ...quizAccessParams(teacherId)]
+    );
+    return rows[0] || null;
+}
+
+function violationLabel(level) {
+    if (level === 'high') return 'Cao';
+    if (level === 'medium') return 'Trung bình';
+    if (level === 'low') return 'Thấp';
+    return 'An toàn';
+}
 
 exports.getReports = async (req, res, next) => {
     try {
@@ -23,9 +58,27 @@ exports.getReports = async (req, res, next) => {
         const reportWindow = resolveReportWindow(req.query);
         const currentBounds = [reportWindow.currentStart, reportWindow.currentEnd];
         const previousBounds = [reportWindow.previousStart, reportWindow.previousEnd];
+        const { course_id = 'all', class_id = 'all' } = req.query;
+
+        const extraConds = [];
+        const extraParams = [];
+        if (course_id && course_id !== 'all') {
+            extraConds.push('q.course_id = ?');
+            extraParams.push(Number(course_id));
+        }
+        if (class_id && class_id !== 'all') {
+            extraConds.push('q.class_id = ?');
+            extraParams.push(Number(class_id));
+        }
+        const extraWhereSql = extraConds.length ? ` AND ${extraConds.join(' AND ')}` : '';
+
         const [rows] = await db.query(`
-            SELECT q.id, q.title, q.status, q.category_id,
-                   MAX(c.name) AS category_name,
+            SELECT q.id, q.title, q.status,
+                   q.course_id, q.class_id, q.scope, q.exam_type, q.passing_score, q.duration,
+                   MAX(co.code) AS course_code,
+                   MAX(co.name) AS course_name,
+                   MAX(cc.class_code) AS class_code,
+                   MAX(cc.class_name) AS class_name,
                    COALESCE(qs.show_explanation, TRUE) AS show_explanation,
                    COALESCE(qs.show_result_after, 'immediately') AS show_result_after,
                    CASE
@@ -41,16 +94,17 @@ exports.getReports = async (req, res, next) => {
                    COALESCE(ROUND(AVG(a.score), 1), 0) AS average_score,
                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts
             FROM quizzes q
-            JOIN quiz_categories c ON c.id = q.category_id
+            LEFT JOIN courses co ON co.id = q.course_id
+            LEFT JOIN course_classes cc ON cc.id = q.class_id
             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
             LEFT JOIN quiz_attempts a ON a.quiz_id = q.id
                 AND a.status = 'submitted'
                 AND a.submitted_at >= ?
                 AND a.submitted_at < ?
-            WHERE q.created_by = ?
+            WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
             GROUP BY q.id, qs.show_explanation, qs.show_result_after, qs.close_at
             ORDER BY q.created_at DESC
-        `, [...currentBounds, teacherId]);
+        `, [...currentBounds, ...quizAccessParams(teacherId), ...extraParams]);
 
         const [trendRows] = await db.query(`
             SELECT
@@ -90,7 +144,7 @@ exports.getReports = async (req, res, next) => {
                 ) AS previous_passed_attempts
             FROM quizzes q
             LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
-            WHERE q.created_by = ?
+            WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
         `, [
             ...currentBounds,
             ...previousBounds,
@@ -100,8 +154,10 @@ exports.getReports = async (req, res, next) => {
             ...previousBounds,
             ...currentBounds,
             ...previousBounds,
-            teacherId,
+            ...quizAccessParams(teacherId),
+            ...extraParams,
         ]);
+
         const trend = trendRows[0] || {};
         const currentAttempts = Number(trend.current_attempts || 0);
         const previousAttempts = Number(trend.previous_attempts || 0);
@@ -152,55 +208,185 @@ exports.exportQuizReport = async (req, res, next) => {
         const quizId = Number(req.params.id);
 
         if (!quizId) {
-            return res.status(400).json({ message: 'Ma quiz khong hop le.' });
+            return res.status(400).json({ message: 'Mã bài thi không hợp lệ.' });
         }
 
-        const [quizRows] = await db.query(
-            `SELECT id, title
-             FROM quizzes
-             WHERE id = ? AND created_by = ?
-             LIMIT 1`,
-            [quizId, teacherId]
-        );
-        if (!quizRows.length) {
-            return res.status(404).json({ message: 'Khong tim thay bai thi.' });
+        const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
+        if (!quiz) {
+            return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
         }
 
         const [attemptRows] = await db.query(
-            `SELECT a.id AS attempt_id, u.name AS student_name, u.email AS student_email,
-                    a.score, a.correct_answers, a.total_questions, a.time_taken_seconds,
-                    a.result, a.submitted_at
+            `SELECT a.id AS attempt_id,
+                    u.name AS student_name,
+                    u.email AS student_email,
+                    COALESCE(
+                        u.student_code,
+                        (SELECT ce.student_code
+                         FROM class_enrollments ce
+                         WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                           AND ce.student_code IS NOT NULL
+                         ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                         LIMIT 1)
+                    ) AS student_code,
+                    COALESCE(
+                        u.cohort_class,
+                        (SELECT ce.cohort_class
+                         FROM class_enrollments ce
+                         WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                           AND ce.cohort_class IS NOT NULL
+                         ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                         LIMIT 1)
+                    ) AS cohort_class,
+                    a.score,
+                    a.correct_answers,
+                    a.total_questions,
+                    a.time_taken_seconds,
+                    a.result,
+                    a.submitted_at,
+                    COALESCE(es.violation_level, 'none') AS violation_level
              FROM quiz_attempts a
              JOIN users u ON u.id = a.user_id
+             LEFT JOIN exam_sessions es ON es.attempt_id = a.id
              WHERE a.quiz_id = ? AND a.status = 'submitted'
              ORDER BY a.submitted_at DESC, a.id DESC`,
-            [quizId]
+            [quiz.class_id || 0, quiz.class_id || 0, quizId]
         );
 
-        const escapeCsv = (value) => {
-            const text = String(value ?? '');
-            return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-        };
-        const header = [
-            'attempt_id',
-            'student_name',
-            'student_email',
-            'score',
-            'correct_answers',
-            'total_questions',
-            'time_taken_seconds',
-            'result',
-            'submitted_at',
-        ];
-        const rows = attemptRows.map((attempt) => header.map((key) => escapeCsv(attempt[key])).join(','));
-        const csv = [header.join(','), ...rows].join('\r\n');
-        const filename = `quiz-${quizId}-report.csv`;
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = 'EzQuizzz Academic Platform';
+        workbook.created = new Date();
 
-        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        const ws = workbook.addWorksheet('Bảng điểm bài thi', {
+            views: [{ state: 'frozen', ySplit: 5, showGridLines: true }],
+        });
+
+        const navyHeaderFill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FF0F172A' },
+        };
+        const thinBorder = {
+            top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        };
+
+        ws.mergeCells('A1:M1');
+        ws.getCell('A1').value = `BẢNG KẾT QUẢ BÀI THI: ${String(quiz.title || '').toUpperCase()}`;
+        ws.getCell('A1').font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
+        ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getRow(1).height = 30;
+
+        const courseInfo = quiz.course_code ? `${quiz.course_code} — ${quiz.course_name}` : 'Chưa gán học phần';
+        const classInfo = quiz.class_code ? `${quiz.class_code} (${quiz.class_name || ''})` : 'Đề chung / Tất cả lớp';
+        const avgScale10 = attemptRows.length
+            ? (attemptRows.reduce((s, r) => s + Number(r.score || 0), 0) / attemptRows.length / 10).toFixed(2)
+            : '0.00';
+
+        ws.mergeCells('A2:M2');
+        ws.getCell('A2').value = `Học phần: ${courseInfo}   |   Lớp học phần: ${classInfo}`;
+        ws.getCell('A2').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+        ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getRow(2).height = 20;
+
+        ws.mergeCells('A3:M3');
+        ws.getCell('A3').value = `Tổng số bài nộp: ${attemptRows.length}   |   Điểm TB hệ 10: ${avgScale10}/10   |   Thời điểm xuất: ${new Date().toLocaleString('vi-VN')}`;
+        ws.getCell('A3').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF64748B' } };
+        ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getRow(3).height = 20;
+
+        ws.getRow(4).height = 8;
+
+        const columns = [
+            { header: 'STT', width: 7 },
+            { header: 'Mã lượt thi', width: 13 },
+            { header: 'MSSV', width: 15 },
+            { header: 'Họ và tên sinh viên', width: 26 },
+            { header: 'Email', width: 28 },
+            { header: 'Lớp / Khóa', width: 16 },
+            { header: 'Điểm hệ 10', width: 14 },
+            { header: 'Tỷ lệ đúng (%)', width: 15 },
+            { header: 'Số câu đúng', width: 14 },
+            { header: 'Thời gian (giây)', width: 16 },
+            { header: 'Kết quả', width: 14 },
+            { header: 'Mức cảnh báo', width: 15 },
+            { header: 'Thời gian nộp bài', width: 22 },
+        ];
+
+        columns.forEach((col, idx) => {
+            ws.getColumn(idx + 1).width = col.width;
+        });
+
+        const headerRow = ws.getRow(5);
+        headerRow.values = columns.map((c) => c.header);
+        headerRow.height = 28;
+        columns.forEach((_, idx) => {
+            const cell = headerRow.getCell(idx + 1);
+            cell.fill = navyHeaderFill;
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = thinBorder;
+        });
+
+        attemptRows.forEach((attempt, idx) => {
+            const row = ws.getRow(6 + idx);
+            const rawPercent = Number(attempt.score || 0);
+            const scale10 = Math.round((rawPercent / 10) * 100) / 100;
+            const submittedAtStr = attempt.submitted_at
+                ? new Date(attempt.submitted_at).toISOString().replace('T', ' ').slice(0, 19)
+                : '';
+
+            row.values = [
+                idx + 1,
+                Number(attempt.attempt_id),
+                attempt.student_code || '—',
+                attempt.student_name || '',
+                attempt.student_email || '',
+                quiz.class_code || attempt.cohort_class || '—',
+                scale10,
+                Math.round(rawPercent * 10) / 10,
+                `${Number(attempt.correct_answers || 0)}/${Number(attempt.total_questions || 0)}`,
+                Number(attempt.time_taken_seconds || 0),
+                attempt.result === 'passed' ? 'Đạt' : 'Chưa đạt',
+                violationLabel(attempt.violation_level),
+                submittedAtStr,
+            ];
+            row.height = 22;
+            columns.forEach((_, colIdx) => {
+                const cell = row.getCell(colIdx + 1);
+                cell.font = {
+                    name: 'Arial',
+                    size: 10,
+                    bold: colIdx === 6,
+                    color: colIdx === 10
+                        ? { argb: attempt.result === 'passed' ? 'FF059669' : 'FFDC2626' }
+                        : { argb: 'FF0F172A' },
+                };
+                cell.alignment = {
+                    horizontal: [0, 1, 2, 5, 6, 7, 8, 9, 10, 11].includes(colIdx) ? 'center' : 'left',
+                    vertical: 'middle',
+                };
+                if (colIdx === 6) {
+                    cell.numFmt = '0.00';
+                }
+                cell.border = thinBorder;
+            });
+        });
+
+        const safeCode = String(quiz.class_code || quiz.course_code || `quiz_${quizId}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const filename = `Bang_diem_${safeCode}_bai_${quizId}.xlsx`;
+
+        res.setHeader(
+            'Content-Type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        return res.send(csv);
+        await workbook.xlsx.write(res);
+        return res.end();
     } catch (error) {
-        next(error);
+        return next(error);
     }
 };
 
@@ -212,12 +398,31 @@ exports.getQuizAttempts = async (req, res, next) => {
         const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
         const offset = (page - 1) * limit;
 
-        const [quiz] = await db.query('SELECT id FROM quizzes WHERE id = ? AND created_by = ?', [quizId, teacherId]);
-        if (!quiz.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
         const [[attempts], [countRows], [versionRows]] = await Promise.all([
             db.query(`
-            SELECT a.id, u.name, u.email, a.score, a.correct_answers, a.total_questions,
+            SELECT a.id, u.name, u.email,
+                   COALESCE(
+                       u.student_code,
+                       (SELECT ce.student_code
+                        FROM class_enrollments ce
+                        WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                          AND ce.student_code IS NOT NULL
+                        ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                        LIMIT 1)
+                   ) AS student_code,
+                   COALESCE(
+                       u.cohort_class,
+                       (SELECT ce.cohort_class
+                        FROM class_enrollments ce
+                        WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                          AND ce.cohort_class IS NOT NULL
+                        ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                        LIMIT 1)
+                   ) AS cohort_class,
+                   a.score, a.correct_answers, a.total_questions,
                    a.time_taken_seconds, a.result, a.submitted_at, a.quiz_version,
                    COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
                    COALESCE(es.copy_count, 0) AS copy_count,
@@ -245,7 +450,7 @@ exports.getQuizAttempts = async (req, res, next) => {
             WHERE a.quiz_id = ? AND a.status = 'submitted'
             ORDER BY a.submitted_at DESC
             LIMIT ? OFFSET ?
-        `, [quizId, limit, offset]),
+        `, [quiz.class_id || 0, quiz.class_id || 0, quizId, limit, offset]),
             db.query(
                 `SELECT COUNT(*) AS total
                  FROM quiz_attempts
@@ -253,7 +458,7 @@ exports.getQuizAttempts = async (req, res, next) => {
                 [quizId]
             ),
             db.query(
-                `SELECT quiz_version AS version, COUNT(*) AS attemptCount
+                `SELECT quiz_version AS version, COUNT(*) AS "attemptCount"
                  FROM quiz_attempts
                  WHERE quiz_id = ? AND status = 'submitted'
                  GROUP BY quiz_version
@@ -264,7 +469,10 @@ exports.getQuizAttempts = async (req, res, next) => {
         const total = Number(countRows[0]?.total || 0);
         res.json({
             success: true,
-            data: attempts,
+            data: attempts.map((item) => ({
+                ...item,
+                class_code: quiz.class_code || null,
+            })),
             versions: versionRows.map((row) => ({
                 version: Number(row.version || 1),
                 attemptCount: Number(row.attemptCount || 0),
@@ -291,12 +499,12 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
         const reason = String(req.body?.reason || '').trim();
 
         if (!Number.isInteger(quizId) || quizId <= 0 || !Number.isInteger(attemptId) || attemptId <= 0) {
-            return res.status(400).json({ message: 'Ma bai thi hoac luot thi khong hop le.' });
+            return res.status(400).json({ message: 'Mã bài thi hoặc lượt thi không hợp lệ.' });
         }
         if (!reason || reason.length > 500) {
             return res.status(400).json({
                 code: 'INVALIDATION_REASON_REQUIRED',
-                message: 'Ly do vo hieu hoa phai co tu 1 den 500 ky tu.',
+                message: 'Lý do vô hiệu hóa phải có từ 1 đến 500 ký tự.',
             });
         }
 
@@ -308,15 +516,19 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
             `SELECT a.id, a.quiz_id, a.user_id, a.status
              FROM quiz_attempts a
              JOIN quizzes q ON q.id = a.quiz_id
-             WHERE a.id = ? AND a.quiz_id = ? AND q.created_by = ?
+             WHERE a.id = ? AND a.quiz_id = ?
+               AND (
+                   q.created_by = ?
+                   OR q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
+               )
              LIMIT 1
              FOR UPDATE`,
-            [attemptId, quizId, teacherId]
+            [attemptId, quizId, teacherId, teacherId]
         );
         if (!attemptRows.length) {
             await connection.rollback();
             transactionOpen = false;
-            return res.status(404).json({ message: 'Khong tim thay luot thi thuoc bai thi nay.' });
+            return res.status(404).json({ message: 'Không tìm thấy lượt thi thuộc bài thi này.' });
         }
 
         const attempt = attemptRows[0];
@@ -328,7 +540,7 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
             transactionOpen = false;
             return res.status(409).json({
                 code: 'INVALID_ATTEMPT_TRANSITION',
-                message: `Khong the vo hieu hoa luot thi dang o trang thai ${attempt.status}.`,
+                message: `Không thể vô hiệu hóa lượt thi đang ở trạng thái ${attempt.status}.`,
             });
         }
 
@@ -375,7 +587,7 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
         if (error.statusCode && error.code) {
             return res.status(error.statusCode).json({ code: error.code, message: error.message });
         }
-        next(error);
+        return next(error);
     } finally {
         if (connection) connection.release();
     }
@@ -386,8 +598,8 @@ exports.getQuizQuestionStats = async (req, res, next) => {
         const teacherId = req.user.id;
         const quizId = req.params.id;
 
-        const [quiz] = await db.query('SELECT id FROM quizzes WHERE id = ? AND created_by = ?', [quizId, teacherId]);
-        if (!quiz.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
         const [rows] = await db.query(`
             SELECT q.id, q.content, q.difficulty, qq.order_number,
@@ -416,9 +628,8 @@ exports.getQuizQuestionStats = async (req, res, next) => {
                     wrong_count: wrong,
                     wrong_rate: answered > 0 ? Math.round((wrong / answered) * 100) : 0,
                 };
-    }),
-});
-
+            }),
+        });
     } catch (error) { next(error); }
 };
 
@@ -427,17 +638,33 @@ exports.getQuizSecurityReport = async (req, res, next) => {
         const teacherId = req.user.id;
         const quizId = req.params.quizId;
 
-        const [quizRows] = await db.query(
-            'SELECT id, title, status FROM quizzes WHERE id = ? AND created_by = ? LIMIT 1',
-            [quizId, teacherId]
-        );
-        if (!quizRows.length) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
         const [rows] = await db.query(`
             SELECT a.id AS attempt_id,
                    a.user_id AS student_id,
                    u.name AS student_name,
                    u.email AS student_email,
+                   COALESCE(
+                       u.student_code,
+                       (SELECT ce.student_code
+                        FROM class_enrollments ce
+                        WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                          AND ce.student_code IS NOT NULL
+                        ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                        LIMIT 1)
+                   ) AS student_code,
+                   COALESCE(
+                       u.cohort_class,
+                       (SELECT ce.cohort_class
+                        FROM class_enrollments ce
+                        WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                          AND ce.cohort_class IS NOT NULL
+                        ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                        LIMIT 1)
+                   ) AS cohort_class,
+                   ? AS class_code,
                    a.score,
                    a.correct_answers,
                    a.total_questions,
@@ -471,13 +698,13 @@ exports.getQuizSecurityReport = async (req, res, next) => {
             WHERE a.quiz_id = ? AND a.status IN ('in_progress', 'submitted', 'invalidated')
             ORDER BY FIELD(COALESCE(es.violation_level, 'none'), 'high', 'medium', 'low', 'none'),
                      a.submitted_at DESC
-        `, [quizId]);
+        `, [quiz.class_id || 0, quiz.class_id || 0, quiz.class_code || null, quizId]);
 
         const attempts = rows.map(mapSecurityAttempt);
 
         res.json({
             success: true,
-            quiz: quizRows[0],
+            quiz,
             summary: buildSecurityReportSummary(attempts),
             attempts,
         });
@@ -491,11 +718,32 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
         const teacherId = req.user.id;
         const { quizId, attemptId } = req.params;
 
+        const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
+        if (!quiz) return res.status(404).json({ message: 'Không tìm thấy phiên thi.' });
+
         const [rows] = await db.query(`
             SELECT a.id AS attempt_id,
                    a.user_id AS student_id,
                    u.name AS student_name,
                    u.email AS student_email,
+                   COALESCE(
+                       u.student_code,
+                       (SELECT ce.student_code
+                        FROM class_enrollments ce
+                        WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                          AND ce.student_code IS NOT NULL
+                        ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                        LIMIT 1)
+                   ) AS student_code,
+                   COALESCE(
+                       u.cohort_class,
+                       (SELECT ce.cohort_class
+                        FROM class_enrollments ce
+                        WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                          AND ce.cohort_class IS NOT NULL
+                        ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
+                        LIMIT 1)
+                   ) AS cohort_class,
                    q.id AS quiz_id,
                    q.title AS quiz_title,
                    a.score,
@@ -527,9 +775,9 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
             JOIN users u ON u.id = a.user_id
             LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
             LEFT JOIN exam_sessions es ON es.attempt_id = a.id
-            WHERE q.id = ? AND a.id = ? AND q.created_by = ?
+            WHERE q.id = ? AND a.id = ?
             LIMIT 1
-        `, [quizId, attemptId, teacherId]);
+        `, [quiz.class_id || 0, quiz.class_id || 0, quizId, attemptId]);
 
         if (!rows.length) return res.status(404).json({ message: 'Không tìm thấy phiên thi.' });
 
@@ -600,6 +848,9 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                 quizId: row.quiz_id,
                 quizTitle: row.quiz_title,
                 studentId: row.student_id,
+                studentCode: row.student_code || null,
+                cohortClass: row.cohort_class || null,
+                classCode: quiz.class_code || null,
                 studentName: row.student_name,
                 studentEmail: row.student_email,
                 score: row.score === null || row.score === undefined ? null : Number(row.score),

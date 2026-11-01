@@ -139,8 +139,8 @@ export default function ClassManagementPanel() {
             {/* Header matching Course List tab */}
             <div className="teacher-heading teacher-heading--question-bank">
                 <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>Lớp học phần phụ trách & Quản lý sinh viên</h2>
-                    <p>Danh sách các lớp học phần do Quản trị viên (Admin) phân công cho bạn phụ trách. Nạp danh sách học viên từ file Excel và kiểm soát quyền vào thi.</p>
+                    <h2>Lớp học phần phụ trách &amp; Quản lý sinh viên</h2>
+                    <p>Chủ động mở lớp học phần theo môn được phân công, nạp danh sách sinh viên từ file Excel (.xlsx) và kiểm soát quyền dự thi.</p>
                 </div>
                 <div className="teacher-question-actions">
                     <button
@@ -319,19 +319,27 @@ export default function ClassManagementPanel() {
                 ) : classes.length === 0 ? (
                     <div className="portal-empty-state clo-empty-state">
                         <GraduationCap size={40} className="clo-empty-icon" />
-                        <h4>{hasActiveFilters ? 'Không tìm thấy lớp học phần phù hợp' : 'Chưa có lớp học phần được phân công'}</h4>
+                        <h4>{hasActiveFilters ? 'Không tìm thấy lớp học phần phù hợp' : 'Chưa mở lớp học phần nào'}</h4>
                         <p>
                             {hasActiveFilters
                                 ? 'Thử xóa các điều kiện tìm kiếm hoặc đổi học kỳ / học phần đang lọc.'
-                                : 'Bạn chưa được phân công phụ trách lớp học phần nào trong học kỳ này. Vui lòng liên hệ Quản trị viên (Admin) để được mở và phân công lớp giảng dạy.'}
+                                : 'Bạn chưa tạo lớp học phần nào trong học kỳ này. Hãy chủ động mở lớp giảng dạy từ học phần được phân công và nạp danh sách sinh viên bằng file Excel (.xlsx).'}
                         </p>
-                        {hasActiveFilters && (
+                        {hasActiveFilters ? (
                             <button type="button" className="teacher-btn-secondary" onClick={handleClearFilters}>
                                 <X size={14} />
                                 <span>Xóa các bộ lọc</span>
                             </button>
+                        ) : (
+                            <button
+                                type="button"
+                                className="teacher-btn-primary"
+                                onClick={() => setCreateModal({ isOpen: true, editingClass: null })}
+                            >
+                                <Plus size={15} />
+                                <span>Tạo lớp học phần đầu tiên</span>
+                            </button>
                         )}
-
                     </div>
                 ) : viewMode === 'table' ? (
                     /* Table View: Maximum density matching CLO / QBank table */

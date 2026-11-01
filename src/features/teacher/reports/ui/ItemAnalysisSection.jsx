@@ -67,8 +67,8 @@ export default function ItemAnalysisSection({ quizId }) {
 
             <div className="teacher-score-distribution">
                 <div>
-                    <h3>Phân bố điểm</h3>
-                    <p>Số lượt nộp trong từng khoảng điểm.</p>
+                    <h3>Phân bố điểm (Hệ 10)</h3>
+                    <p>Số lượt nộp bài trong từng khoảng điểm thang 10.</p>
                 </div>
                 <div className="teacher-score-distribution__chart">
                     {(analysis.scoreDistribution || []).map((bucket) => (
@@ -94,7 +94,7 @@ export default function ItemAnalysisSection({ quizId }) {
                                     <button type="button" aria-label="Giải thích chỉ số độ phân biệt">
                                         <CircleHelp size={14} aria-hidden="true" />
                                         <span role="tooltip">
-                                            Chỉ số cho biết câu hỏi phân tách nhóm học viên có kết quả cao và thấp tốt đến đâu. Từ 0,40 thường được xem là tốt.
+                                            Chỉ số cho biết câu hỏi phân tách nhóm sinh viên có kết quả cao và thấp tốt đến đâu. Từ 0,40 thường được xem là tốt.
                                         </span>
                                     </button>
                                 </span>

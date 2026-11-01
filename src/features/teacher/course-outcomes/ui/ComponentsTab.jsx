@@ -28,7 +28,8 @@ const GROUP_COLORS = {
     final: { bg: '#f5f3ff', text: '#6d28d9', border: '#ddd6fe' },
 };
 
-export default function ComponentsTab({ course, clos, components, onRefresh }) {
+export default function ComponentsTab({ course, clos, components, canManageSyllabus: canManageProp, onRefresh }) {
+    const canManageSyllabus = canManageProp !== undefined ? canManageProp : course?.can_manage_syllabus !== false;
     const [modalOpen, setModalOpen] = useState(false);
     const [editingComponent, setEditingComponent] = useState(null);
     const [deleteTargetComp, setDeleteTargetComp] = useState(null);
@@ -90,10 +91,12 @@ export default function ComponentsTab({ course, clos, components, onRefresh }) {
                     </div>
                 </div>
 
-                <button type="button" className="clo-btn-compact-primary" onClick={handleAdd}>
-                    <Plus size={14} />
-                    Thêm thành phần
-                </button>
+                {canManageSyllabus && (
+                    <button type="button" className="clo-btn-compact-primary" onClick={handleAdd}>
+                        <Plus size={14} />
+                        Thêm thành phần
+                    </button>
+                )}
             </div>
 
             {/* Total Weight Alert Card */}
@@ -146,11 +149,17 @@ export default function ComponentsTab({ course, clos, components, onRefresh }) {
                 <div className="portal-empty-state clo-empty-state">
                     <Layers size={40} className="clo-empty-icon" />
                     <h4>Chưa có thành phần đánh giá nào</h4>
-                    <p>Ví dụ: Chuyên cần (10%), Bài tập (20%), Giữa kỳ (30%), Cuối kỳ (40%).</p>
-                    <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
-                        <Plus size={16} />
-                        Thêm thành phần đầu tiên
-                    </button>
+                    <p>
+                        {canManageSyllabus
+                            ? 'Ví dụ: Chuyên cần (10%), Bài tập (20%), Giữa kỳ (30%), Cuối kỳ (40%).'
+                            : 'Chủ nhiệm học phần hiện chưa cấu hình ma trận thành phần đánh giá cho học phần này.'}
+                    </p>
+                    {canManageSyllabus && (
+                        <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
+                            <Plus size={16} />
+                            Thêm thành phần đầu tiên
+                        </button>
+                    )}
                 </div>
             ) : (
                 <div className="clo-components-list">
@@ -184,25 +193,27 @@ export default function ComponentsTab({ course, clos, components, onRefresh }) {
                                             Trọng số: <strong>{Number(comp.weight).toFixed(1)}%</strong>
                                         </span>
 
-                                        <div className="qbank-actions">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleEdit(comp)}
-                                                title="Sửa thành phần"
-                                                aria-label={`Sửa ${comp.name}`}
-                                            >
-                                                <Edit3 size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="is-danger"
-                                                onClick={() => handleDelete(comp)}
-                                                title="Xóa thành phần"
-                                                aria-label={`Xóa ${comp.name}`}
-                                            >
-                                                <Trash2 size={15} />
-                                            </button>
-                                        </div>
+                                        {canManageSyllabus && (
+                                            <div className="qbank-actions">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEdit(comp)}
+                                                    title="Sửa thành phần"
+                                                    aria-label={`Sửa ${comp.name}`}
+                                                >
+                                                    <Edit3 size={15} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="is-danger"
+                                                    onClick={() => handleDelete(comp)}
+                                                    title="Xóa thành phần"
+                                                    aria-label={`Xóa ${comp.name}`}
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 

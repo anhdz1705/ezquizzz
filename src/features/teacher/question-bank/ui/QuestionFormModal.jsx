@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
-import { getCategoryLabel } from '@/features/teacher/shared/lib/labels';
 import RichTextField from './RichTextField';
 
 const DEFAULT_OPTIONS = [
@@ -14,9 +13,16 @@ const DEFAULT_OPTIONS = [
 
 const getDefaultOptions = () => DEFAULT_OPTIONS.map((option) => ({ ...option }));
 
-export default function QuestionFormModal({ editData, categories, defaultCourseId = '', onClose, onSaved }) {
+export default function QuestionFormModal({
+    editData,
+    categories = [],
+    courses: initialCourses = [],
+    defaultCourseId = '',
+    onClose,
+    onSaved,
+}) {
     const isEdit = !!editData?.id;
-    const [courses, setCourses] = useState([]);
+    const [courses, setCourses] = useState(initialCourses);
     const [clos, setClos] = useState([]);
     const [form, setForm] = useState({
         content: editData?.content || '',
@@ -27,7 +33,9 @@ export default function QuestionFormModal({ editData, categories, defaultCourseI
         explanation: editData?.explanation || '',
         course_id: editData?.course_id
             ? String(editData.course_id)
-            : (defaultCourseId && defaultCourseId !== 'all' && defaultCourseId !== 'unassigned' ? String(defaultCourseId) : ''),
+            : (defaultCourseId && defaultCourseId !== 'all' && defaultCourseId !== 'unassigned'
+                ? String(defaultCourseId)
+                : (initialCourses[0]?.id ? String(initialCourses[0].id) : '')),
         clo_id: editData?.clos?.[0]?.clo_id
             ? String(editData.clos[0].clo_id)
             : (editData?.clo_id ? String(editData.clo_id) : ''),
@@ -44,18 +52,31 @@ export default function QuestionFormModal({ editData, categories, defaultCourseI
     const [saving, setSaving] = useState(false);
 
     useEffect(() => {
+        if (initialCourses.length > 0) {
+            setCourses(initialCourses);
+            if (!isEdit) {
+                setForm((prev) => (prev.course_id ? prev : { ...prev, course_id: String(initialCourses[0].id) }));
+            }
+            return undefined;
+        }
         let mounted = true;
         const fetchCourses = async () => {
             try {
                 const res = await api.getCourses({ status: 'active' });
-                if (mounted) setCourses(res?.courses || res?.data || (Array.isArray(res) ? res : []));
+                const list = res?.courses || res?.data || (Array.isArray(res) ? res : []);
+                if (mounted) {
+                    setCourses(list);
+                    if (!isEdit && list[0]?.id) {
+                        setForm((prev) => (prev.course_id ? prev : { ...prev, course_id: String(list[0].id) }));
+                    }
+                }
             } catch (err) {
                 console.error('Failed to load courses', err);
             }
         };
         fetchCourses();
         return () => { mounted = false; };
-    }, []);
+    }, [initialCourses, isEdit]);
 
     useEffect(() => {
         let mounted = true;
@@ -152,6 +173,10 @@ export default function QuestionFormModal({ editData, categories, defaultCourseI
 
     const handleSubmit = async (event) => {
         event.preventDefault();
+        if (!form.course_id) {
+            toast.error('Vui lòng chọn học phần đào tạo cho câu hỏi.');
+            return;
+        }
         const validOptions = options
             .filter((option) => option.text.trim())
             .map((option) => ({
@@ -183,7 +208,8 @@ export default function QuestionFormModal({ editData, categories, defaultCourseI
         try {
             const payload = {
                 ...form,
-                course_id: form.course_id ? Number(form.course_id) : null,
+                category_id: form.category_id ? Number(form.category_id) : null,
+                course_id: Number(form.course_id),
                 clo_id: form.clo_id ? Number(form.clo_id) : null,
                 bloom_level: form.bloom_level || null,
                 options: validOptions,
@@ -223,7 +249,7 @@ export default function QuestionFormModal({ editData, categories, defaultCourseI
                         </h2>
                         <p>
                             {isInstructorProposal
-                                ? 'Câu hỏi sẽ được chuyển đến Trưởng bộ môn duyệt trước khi đưa vào ngân hàng chính thức.'
+                                ? 'Câu hỏi sẽ được chuyển đến Chủ nhiệm học phần duyệt trước khi đưa vào ngân hàng chính thức.'
                                 : 'Soạn nội dung, cấu hình đáp án và chuẩn đầu ra trong một luồng.'}
                         </p>
                     </div>
@@ -336,9 +362,15 @@ export default function QuestionFormModal({ editData, categories, defaultCourseI
 
                             <div className="qform-row qquestion-settings-grid qquestion-settings-grid--outcomes">
                                 <div className="qform-field">
-                                    <label htmlFor="qquestion-course">Học phần (Tùy chọn)</label>
-                                    <select id="qquestion-course" name="course_id" value={form.course_id} onChange={handleCourseChange}>
-                                        <option value="">-- Không gắn học phần --</option>
+                                    <label htmlFor="qquestion-course">Học phần đào tạo *</label>
+                                    <select
+                                        id="qquestion-course"
+                                        name="course_id"
+                                        value={form.course_id}
+                                        onChange={handleCourseChange}
+                                        required
+                                    >
+                                        <option value="">-- Chọn học phần đào tạo --</option>
                                         {courses.map((course) => (
                                             <option key={course.id} value={course.id}>
                                                 [{course.code}] {course.name}

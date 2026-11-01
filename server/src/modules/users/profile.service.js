@@ -1,3 +1,4 @@
+const bcrypt = require('bcryptjs');
 const db = require('../../infrastructure/database/pool');
 const authSessionService = require('../auth/session.service');
 
@@ -23,12 +24,71 @@ function getPublicAvatarUrl(req, avatarUrl) {
 }
 
 async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
-    const [rows] = await db.query(`
-        SELECT u.id, u.name, u.email, u.avatar, p.phone, p.bio
-        FROM users u
-        LEFT JOIN teacher_profiles p ON p.user_id = u.id
-        WHERE u.id = ?
-    `, [teacherId]);
+    const [
+        [rows],
+        [assignedCourses],
+        [teachingStatsRows],
+    ] = await Promise.all([
+        db.query(
+            `SELECT u.id, u.name, u.email, u.role, u.avatar, u.provider,
+                    DATE_FORMAT(DATE(u.created_at), '%d/%m/%Y') AS "joinDate",
+                    p.phone, p.bio
+             FROM users u
+             LEFT JOIN teacher_profiles p ON p.user_id = u.id
+             WHERE u.id = ?
+             LIMIT 1`,
+            [teacherId]
+        ),
+        db.query(
+            `SELECT c.id, c.code, c.name, c.credits,
+                    COALESCE(
+                        (SELECT cta.role
+                         FROM course_teacher_assignments cta
+                         WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                         ORDER BY CASE
+                             WHEN cta.role IN ('course_lead', 'primary_instructor') THEN 0
+                             ELSE 1
+                         END ASC
+                         LIMIT 1),
+                        CASE WHEN c.created_by = ? THEN 'course_lead' ELSE 'instructor' END
+                    ) AS role,
+                    COALESCE(
+                        (SELECT s.code
+                         FROM academic_semesters s
+                         JOIN course_teacher_assignments cta ON cta.semester_id = s.id
+                         WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                         ORDER BY s.is_active DESC, s.academic_year DESC
+                         LIMIT 1),
+                        (SELECT s.code
+                         FROM academic_semesters s
+                         WHERE s.is_active = TRUE
+                         ORDER BY s.academic_year DESC
+                         LIMIT 1)
+                    ) AS "semesterCode",
+                    (SELECT COUNT(*) FROM course_classes cc WHERE cc.course_id = c.id AND cc.teacher_id = ? AND cc.status = 'active') AS "classesCount"
+             FROM courses c
+             WHERE c.status = 'active'
+               AND (
+                   c.created_by = ?
+                   OR EXISTS (
+                       SELECT 1 FROM course_teacher_assignments cta
+                       WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                   )
+               )
+             ORDER BY c.code ASC`,
+            [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId]
+        ),
+        db.query(
+            `SELECT
+                (SELECT COUNT(*) FROM course_classes cc WHERE cc.teacher_id = ? AND cc.status = 'active') AS "classesCount",
+                (SELECT COUNT(DISTINCT ce.student_code)
+                 FROM class_enrollments ce
+                 JOIN course_classes cc ON cc.id = ce.class_id
+                 WHERE cc.teacher_id = ? AND ce.status = 'enrolled') AS "studentsCount",
+                (SELECT COUNT(*) FROM questions q WHERE q.created_by = ? AND q.status = 'active') AS "questionsCount"`,
+            [teacherId, teacherId, teacherId]
+        ),
+    ]);
 
     const row = rows[0] || {
         id: teacherId,
@@ -36,9 +96,27 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
         email: fallback.email,
         avatar: fallback.avatar || null,
     };
+    const stats = teachingStatsRows[0] || {};
+    const normalizedCourses = (assignedCourses || []).map((course) => ({
+        id: Number(course.id),
+        code: course.code,
+        name: course.name,
+        credits: Number(course.credits || 3),
+        role: ['course_lead', 'primary_instructor'].includes(course.role) ? 'course_lead' : 'instructor',
+        semesterCode: course.semesterCode || null,
+        classesCount: Number(course.classesCount || 0),
+    }));
+
     return {
         ...row,
         avatarUrl: getPublicAvatarUrl(req, row.avatar),
+        assignedCourses: normalizedCourses,
+        teachingSummary: {
+            coursesCount: normalizedCourses.length,
+            classesCount: Number(stats.classesCount || 0),
+            studentsCount: Number(stats.studentsCount || 0),
+            questionsCount: Number(stats.questionsCount || 0),
+        },
     };
 }
 
@@ -92,7 +170,7 @@ async function getStudentProfile(studentId, req) {
                        AND ce.student_code IS NOT NULL
                      ORDER BY ce.created_at DESC, ce.id DESC
                      LIMIT 1)
-                ) AS studentCode,
+                ) AS "studentCode",
                 COALESCE(
                     u.cohort_class,
                     (SELECT ce.cohort_class
@@ -102,10 +180,10 @@ async function getStudentProfile(studentId, req) {
                        AND ce.cohort_class IS NOT NULL
                      ORDER BY ce.created_at DESC, ce.id DESC
                      LIMIT 1)
-                ) AS cohortClass,
+                ) AS "cohortClass",
                 p.phone,
-                DATE_FORMAT(COALESCE(p.join_date, DATE(u.created_at)), '%d/%m/%Y') AS joinDate,
-                p.avatar_url AS avatarUrl
+                DATE_FORMAT(COALESCE(p.join_date, DATE(u.created_at)), '%d/%m/%Y') AS "joinDate",
+                p.avatar_url AS "avatarUrl"
          FROM users u
          LEFT JOIN student_profiles p ON p.user_id = u.id
          WHERE u.id = ?
@@ -159,8 +237,6 @@ async function saveStudentAvatar(studentId, publicPath) {
         [publicPath, studentId]
     );
 }
-
-const bcrypt = require('bcryptjs');
 
 function httpError(statusCode, message) {
     const error = new Error(message);

@@ -5,14 +5,15 @@ import {
     Award,
     BarChart3,
     Calendar,
-    ChevronRight,
     Edit3,
     Grid,
+    Info,
     Layers,
     Loader2,
+    ShieldCheck,
     Sliders,
-    Sparkles,
     Target,
+    UserCheck,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import CloManagementTab from './CloManagementTab';
@@ -21,7 +22,7 @@ import AlignmentMatrixTab from './AlignmentMatrixTab';
 import CourseAttainmentTab from './CourseAttainmentTab';
 import CourseFormModal from './CourseFormModal';
 
-export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 'Danh mục học phần' }) {
+export default function CourseDetailView({ courseId, onBack }) {
     const [course, setCourse] = useState(null);
     const [clos, setClos] = useState([]);
     const [components, setComponents] = useState([]);
@@ -74,11 +75,12 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
         );
     }
 
+    const canManageSyllabus = course.can_manage_syllabus !== false;
+    const isCourseLead = canManageSyllabus;
+
     return (
         <div className="teacher-question-bank clo-section">
-            {/* Unified Course Hero Workspace Card */}
             <header className="clo-unified-hero">
-                {/* Hero Top Action Bar */}
                 <div className="clo-unified-hero__top">
                     <button
                         type="button"
@@ -91,19 +93,38 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
                     </button>
 
                     <div className="clo-unified-hero__actions">
-                        <button
-                            type="button"
-                            className="clo-btn-compact-secondary"
-                            onClick={() => setEditModalOpen(true)}
-                            title="Chỉnh sửa thông tin học phần, số tín chỉ, ngưỡng chuẩn đầu ra"
+                        <span
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                padding: '4px 10px',
+                                borderRadius: 999,
+                                fontSize: '12px',
+                                fontWeight: 650,
+                                background: isCourseLead ? '#eef2ff' : '#f0fdf4',
+                                color: isCourseLead ? '#4338ca' : '#15803d',
+                                border: `1px solid ${isCourseLead ? '#c7d2fe' : '#bbf7d0'}`,
+                            }}
                         >
-                            <Edit3 size={13} />
-                            <span>Chỉnh sửa học phần</span>
-                        </button>
+                            {isCourseLead ? <ShieldCheck size={13} /> : <UserCheck size={13} />}
+                            {isCourseLead ? 'Chủ nhiệm học phần' : 'Giảng viên giảng dạy'}
+                        </span>
+
+                        {canManageSyllabus && (
+                            <button
+                                type="button"
+                                className="clo-btn-compact-secondary"
+                                onClick={() => setEditModalOpen(true)}
+                                title="Cấu hình thông tin học phần và tham số ngưỡng đo lường chuẩn đầu ra"
+                            >
+                                <Edit3 size={13} />
+                                <span>Cấu hình học phần &amp; OBE</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                {/* Hero Main: Title, Code, Status & Description */}
                 <div className="clo-unified-hero__main">
                     <div className="clo-unified-hero__title-row">
                         <span className="clo-code-pill clo-code-pill--lg">{course.code}</span>
@@ -120,7 +141,6 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
                         <p className="clo-unified-hero__desc">{course.description}</p>
                     )}
 
-                    {/* Metadata Stat Badges */}
                     <div className="clo-detail-chips">
                         <div className="clo-stat-chip clo-stat-chip--blue" title="Số tín chỉ quy định">
                             <Award size={13} className="clo-stat-chip__icon" />
@@ -129,7 +149,7 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
                         </div>
 
                         {course.academic_term && (
-                            <div className="clo-stat-chip clo-stat-chip--cyan" title="Học kỳ đào tạo chuẩn">
+                            <div className="clo-stat-chip clo-stat-chip--cyan" title="Học kỳ đang triển khai">
                                 <Calendar size={13} className="clo-stat-chip__icon" />
                                 <span className="clo-stat-chip__label">Học kỳ:</span>
                                 <strong className="clo-stat-chip__value">{course.academic_term}</strong>
@@ -148,14 +168,35 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
                             <strong className="clo-stat-chip__value">≥ {course.class_target ?? 70}%</strong>
                         </div>
 
-                        <div className="clo-stat-chip clo-stat-chip--slate" title="Chính sách lấy điểm bài thi / quiz để đánh giá mức độ đạt CLO">
+                        <div className="clo-stat-chip clo-stat-chip--slate" title="Chính sách lấy điểm bài thi để đánh giá mức độ đạt CLO">
                             <span className="clo-stat-chip__label">Điểm bài thi:</span>
                             <strong className="clo-stat-chip__value">{course.attempt_policy === 'best' ? 'Lần cao nhất' : 'Lần mới nhất'}</strong>
                         </div>
                     </div>
+
+                    {!canManageSyllabus && (
+                        <div
+                            style={{
+                                marginTop: 12,
+                                padding: '9px 12px',
+                                borderRadius: 8,
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 8,
+                                fontSize: '12.5px',
+                                color: '#475569',
+                            }}
+                        >
+                            <Info size={15} style={{ color: '#2563eb', flexShrink: 0 }} />
+                            <span>
+                                Đề cương chuẩn đầu ra (CLO) và trọng số thành phần đánh giá do <strong>Chủ nhiệm học phần</strong> thiết lập để đảm bảo tính thống nhất kiểm định toàn khóa. Bạn có toàn quyền tra cứu đề cương, mở lớp học phần, soạn câu hỏi/bài thi và xuất báo cáo OBE cho lớp phụ trách.
+                            </span>
+                        </div>
+                    )}
                 </div>
 
-                {/* Integrated Sub-tabs Navigation Bar */}
                 <div className="clo-unified-hero__tabs" role="tablist">
                     <button
                         type="button"
@@ -205,12 +246,12 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
                 </div>
             </header>
 
-            {/* Active Sub-tab View */}
             <div className="clo-tab-content">
                 {activeSubTab === 'clos' && (
                     <CloManagementTab
                         course={course}
                         clos={clos}
+                        canManageSyllabus={canManageSyllabus}
                         onRefresh={loadCourseData}
                     />
                 )}
@@ -220,6 +261,7 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
                         course={course}
                         clos={clos}
                         components={components}
+                        canManageSyllabus={canManageSyllabus}
                         onRefresh={loadCourseData}
                     />
                 )}
@@ -236,14 +278,14 @@ export default function CourseDetailView({ courseId, onBack, breadcrumbParent = 
                 )}
             </div>
 
-            {/* Edit Course Modal */}
-            {editModalOpen && (
+            {editModalOpen && canManageSyllabus && (
                 <CourseFormModal
                     course={course}
                     onClose={() => setEditModalOpen(false)}
                     onSaved={(updated) => {
                         setCourse(updated);
                         setEditModalOpen(false);
+                        loadCourseData();
                     }}
                 />
             )}

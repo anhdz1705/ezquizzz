@@ -3,8 +3,6 @@ const { generateUniqueJoinCode } = require('./joinCode.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
 const { ensureTeacherQuestions } = require('../questions/questions.service');
 
-// HTTP shell — status code + message tiếng Việt giữ nguyên văn từ teacherController cũ.
-
 function getFrontendBaseUrl() {
     return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
 }
@@ -38,7 +36,13 @@ exports.getQuizzes = async (req, res, next) => {
         const page = Math.max(Number(req.query.page) || 1, 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
         const offset = (page - 1) * limit;
-        const { scope = 'all', course_id = 'all', class_id = 'all' } = req.query;
+        const {
+            scope = 'all',
+            course_id = 'all',
+            class_id = 'all',
+            status = 'all',
+            search = '',
+        } = req.query;
 
         const { rows, total } = await quizzesService.listQuizzes(teacherId, {
             limit,
@@ -46,8 +50,14 @@ exports.getQuizzes = async (req, res, next) => {
             scope,
             course_id,
             class_id,
+            status,
+            search,
         });
-        res.json({ success: true, data: rows, pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) } });
+        res.json({
+            success: true,
+            data: rows,
+            pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
+        });
     } catch (error) { next(error); }
 };
 
@@ -137,14 +147,18 @@ exports.createQuiz = async (req, res, next) => {
         const { title, category_id } = req.body;
 
         if (!title?.trim()) return res.status(400).json({ message: 'Tên bài thi không được để trống.' });
-        if (!category_id) return res.status(400).json({ message: 'Vui lòng chọn danh mục.' });
-        if (!await ensureTeacherCanUseCategory(teacherId, category_id)) {
+        if (category_id && !await ensureTeacherCanUseCategory(teacherId, category_id)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
 
         const quizId = await quizzesService.createQuiz(teacherId, req.body);
         res.status(201).json({ success: true, message: 'Tạo bài thi thành công.', quizId });
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
+        next(error);
+    }
 };
 
 exports.updateQuiz = async (req, res, next) => {
@@ -202,7 +216,7 @@ exports.releaseQuizResults = async (req, res, next) => {
 
         res.json({
             success: true,
-            message: 'Đã trả điểm và mở đáp án cho học viên.',
+            message: 'Đã trả điểm và mở đáp án cho sinh viên.',
             releasedCount,
         });
     } catch (error) { next(error); }
@@ -241,7 +255,7 @@ exports.updateQuizQuestions = async (req, res, next) => {
         const quiz = await quizzesService.findOwnQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
         if (!await ensureTeacherQuestions(teacherId, questionIds)) {
-            return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng của bạn.' });
+            return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng học phần của bạn.' });
         }
 
         await quizzesService.setQuizQuestions(quizId, questionIds, {
@@ -320,4 +334,3 @@ exports.scheduleCommonQuizForClass = async (req, res, next) => {
         next(error);
     }
 };
-

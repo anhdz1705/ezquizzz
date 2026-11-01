@@ -130,7 +130,7 @@ async function getClassById(classId, userId, userRole) {
 }
 
 /**
- * Tạo lớp học phần mới.
+ * Tạo lớp học phần mới (Giảng viên là người chủ động mở lớp học phần theo phân công).
  */
 async function createClass(userId, userRole, data) {
     const {
@@ -143,10 +143,10 @@ async function createClass(userId, userRole, data) {
         teacher_id = null,
     } = data;
 
-    // Giảng viên được phân công: nếu là Admin có thể chỉ định teacher_id; giảng viên thì tự gán cho mình
+    // Giảng viên được phân công: nếu là Admin có thể chỉ định teacher_id; giảng viên tự mở lớp cho mình
     const assignedTeacherId = (userRole === 'admin' && teacher_id) ? teacher_id : userId;
 
-    // 1. Kiểm tra quyền truy cập học phần
+    // 1. Kiểm tra học phần và học kỳ
     const [courses] = await db.query('SELECT * FROM courses WHERE id = ?', [course_id]);
     if (!courses.length) {
         const error = new Error('Học phần không tồn tại.');
@@ -155,28 +155,48 @@ async function createClass(userId, userRole, data) {
     }
     const course = courses[0];
 
-    // Giảng viên phải là người tạo course hoặc được phân công dạy course này trong semester
+    const [semesters] = await db.query('SELECT id FROM academic_semesters WHERE id = ? LIMIT 1', [semester_id]);
+    if (!semesters.length) {
+        const error = new Error('Học kỳ không tồn tại.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    // Giảng viên được tạo lớp học phần khi là người tạo môn hoặc đã được phân công dạy môn học
     if (userRole !== 'admin' && Number(course.created_by) !== Number(userId)) {
         const [assignment] = await db.query(
-            `SELECT 1 FROM course_teacher_assignments
-             WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
+            `SELECT role, semester_id FROM course_teacher_assignments
+             WHERE course_id = ? AND teacher_id = ?
+             ORDER BY CASE WHEN semester_id = ? THEN 0 ELSE 1 END ASC
+             LIMIT 1`,
             [course_id, userId, semester_id]
         );
         if (!assignment.length) {
-            const error = new Error('Bạn chưa được phân công phụ trách học phần này trong học kỳ đã chọn.');
+            const error = new Error('Bạn chưa được phân công phụ trách học phần này.');
             error.statusCode = 403;
             error.code = 'NOT_ASSIGNED_TO_COURSE';
             throw error;
         }
+        // Đồng bộ bản ghi phân công cho học kỳ mở lớp nếu trước đó được phân công ở học kỳ khác
+        if (Number(assignment[0].semester_id) !== Number(semester_id)) {
+            await db.query(
+                `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT (course_id, teacher_id, semester_id) DO NOTHING`,
+                [course_id, assignedTeacherId, semester_id, assignment[0].role || 'instructor']
+            );
+        }
     }
 
-    // 2. Kiểm tra trùng mã lớp
+    // 2. Kiểm tra trùng mã lớp trong cùng học phần và học kỳ
     const [existing] = await db.query(
-        'SELECT id FROM course_classes WHERE LOWER(class_code) = LOWER(?) LIMIT 1',
-        [class_code]
+        `SELECT id FROM course_classes
+         WHERE course_id = ? AND semester_id = ? AND LOWER(class_code) = LOWER(?)
+         LIMIT 1`,
+        [course_id, semester_id, class_code.trim()]
     );
     if (existing.length > 0) {
-        const error = new Error(`Mã lớp học phần "${class_code}" đã tồn tại trên hệ thống.`);
+        const error = new Error(`Mã lớp học phần "${class_code}" đã tồn tại trong học phần và học kỳ này.`);
         error.statusCode = 409;
         error.code = 'CLASS_CODE_EXISTS';
         throw error;
@@ -199,18 +219,20 @@ async function createClass(userId, userRole, data) {
  * Cập nhật lớp học phần.
  */
 async function updateClass(classId, userId, userRole, data) {
-    await ensureClassAccess(classId, userId, userRole);
+    const classRecord = await ensureClassAccess(classId, userId, userRole);
 
     const updates = [];
     const params = [];
 
     if (data.class_code !== undefined) {
         const [dup] = await db.query(
-            'SELECT id FROM course_classes WHERE LOWER(class_code) = LOWER(?) AND id <> ? LIMIT 1',
-            [data.class_code, classId]
+            `SELECT id FROM course_classes
+             WHERE course_id = ? AND semester_id = ? AND LOWER(class_code) = LOWER(?) AND id <> ?
+             LIMIT 1`,
+            [classRecord.course_id, classRecord.semester_id, data.class_code.trim(), classId]
         );
         if (dup.length > 0) {
-            const error = new Error(`Mã lớp "${data.class_code}" đã được sử dụng.`);
+            const error = new Error(`Mã lớp "${data.class_code}" đã được sử dụng trong học phần và học kỳ này.`);
             error.statusCode = 409;
             error.code = 'CLASS_CODE_EXISTS';
             throw error;
@@ -383,7 +405,6 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
     };
 }
 
-
 /**
  * Cập nhật thông tin sinh viên trong lớp.
  */
@@ -395,7 +416,7 @@ async function updateStudentEnrollment(classId, enrollmentId, userId, userRole, 
         [enrollmentId, classId]
     );
     if (!rows.length) {
-        const error = new Error('Học viên không có trong danh sách lớp.');
+        const error = new Error('Sinh viên không có trong danh sách lớp.');
         error.statusCode = 404;
         throw error;
     }
@@ -465,13 +486,13 @@ async function removeStudentFromClass(classId, enrollmentId, userId, userRole) {
         [enrollmentId, classId]
     );
     if (!rows.length) {
-        const error = new Error('Học viên không tồn tại trong lớp này.');
+        const error = new Error('Sinh viên không tồn tại trong lớp này.');
         error.statusCode = 404;
         throw error;
     }
 
     await db.query('DELETE FROM class_enrollments WHERE id = ?', [enrollmentId]);
-    return { success: true, message: `Đã xóa học viên ${rows[0].full_name} (${rows[0].student_code}) khỏi lớp.` };
+    return { success: true, message: `Đã xóa sinh viên ${rows[0].full_name} (${rows[0].student_code}) khỏi lớp.` };
 }
 
 /**
@@ -570,7 +591,6 @@ async function reassignClassTeacher(classId, newTeacherId) {
         error.statusCode = 400;
         throw error;
     }
-    const newTeacher = teachers[0];
 
     // 3. Cập nhật teacher_id của lớp
     await db.query(
@@ -603,4 +623,3 @@ module.exports = {
     resetStudentPassword,
     reassignClassTeacher,
 };
-

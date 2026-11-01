@@ -57,7 +57,7 @@ test('Bảng chống gian lận làm mờ số 0 và nhấn mạnh tín hiệu b
     );
 
     expect(container.querySelectorAll('.teacher-security-value.is-zero')).toHaveLength(5);
-    expect(screen.getByText('80.00/100')).toBeInTheDocument();
+    expect(screen.getByText('8.00/10')).toBeInTheDocument();
     expect(screen.getByText('2')).toHaveClass('is-alert');
     expect(container.querySelector('.teacher-violation-badge--low')).toHaveTextContent('Thấp');
 });
@@ -65,7 +65,7 @@ test('Bảng chống gian lận làm mờ số 0 và nhấn mạnh tín hiệu b
 test('Phòng thi realtime có empty state rõ ràng và tín hiệu pulse', async () => {
     const { container } = render(<ExamRoomMonitor quizId="1" />);
 
-    expect(await screen.findByText('Đang chờ học viên tham gia...')).toBeInTheDocument();
+    expect(await screen.findByText('Đang chờ sinh viên tham gia...')).toBeInTheDocument();
     expect(screen.getByText('Danh sách và tiến độ làm bài sẽ tự động xuất hiện tại đây.')).toBeInTheDocument();
     expect(container.querySelector('.teacher-live-pulse')).toBeInTheDocument();
     expect(container.querySelector('.teacher-live-empty-state__icon svg')).toBeInTheDocument();

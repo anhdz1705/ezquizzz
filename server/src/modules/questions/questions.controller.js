@@ -1,5 +1,5 @@
 const questionsService = require('./questions.service');
-const csvImportService = require('./csvImport.service');
+const questionExcelImportService = require('./questionExcelImport.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
 
 function validateQuestionOptions(questionType, options) {
@@ -54,7 +54,8 @@ exports.getQuestions = async (req, res, next) => {
             stats,
         });
     } catch (error) {
-        next(error);
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
     }
 };
 
@@ -86,7 +87,7 @@ exports.createQuestion = async (req, res, next) => {
             clos,
             weight,
         } = req.body;
-        if (!await ensureTeacherCanUseCategory(teacherId, category_id)) {
+        if (category_id && !await ensureTeacherCanUseCategory(teacherId, category_id)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
         const optionError = validateQuestionOptions(question_type, options || []);
@@ -116,14 +117,37 @@ exports.createQuestion = async (req, res, next) => {
     }
 };
 
-exports.importQuestionsCsv = async (req, res, next) => {
+exports.downloadQuestionImportTemplate = async (req, res, next) => {
     try {
-        const text = await csvImportService.readCsvBody(req);
+        const workbook = await questionExcelImportService.generateQuestionTemplateWorkbook(req.user.id);
+        res.setHeader(
+            'Content-Type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+        res.setHeader(
+            'Content-Disposition',
+            'attachment; filename="mau_nhap_cau_hoi_ezquizzz.xlsx"'
+        );
+        await workbook.xlsx.write(res);
+        return res.end();
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.importQuestionsExcel = async (req, res, next) => {
+    try {
+        const buffer = await questionExcelImportService.readExcelBuffer(req);
         const courseId = req.query.course_id || req.query.courseId || null;
-        const result = await csvImportService.importCsv(req.user.id, text, { courseId });
+        const result = await questionExcelImportService.importQuestionsFromExcel(
+            req.user.id,
+            buffer,
+            { courseId }
+        );
         return res.status(201).json({
             success: true,
-            message: `Đã import ${result.createdCount} câu hỏi trong một giao dịch.`,
+            message: `Đã nhập thành công ${result.createdCount} câu hỏi từ file Excel.`,
             ...result,
         });
     } catch (error) {
@@ -135,9 +159,10 @@ exports.importQuestionsCsv = async (req, res, next) => {
 exports.bulkCreateQuestions = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const categoryId = Number(req.body.categoryId ?? req.body.category_id);
+        const rawCategoryId = req.body.categoryId ?? req.body.category_id;
+        const categoryId = rawCategoryId ? Number(rawCategoryId) : null;
         const courseId = req.body.courseId ?? req.body.course_id ?? null;
-        if (!await ensureTeacherCanUseCategory(teacherId, categoryId)) {
+        if (categoryId && !await ensureTeacherCanUseCategory(teacherId, categoryId)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
         const questionIds = await questionsService.bulkCreateQuestions(

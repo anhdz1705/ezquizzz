@@ -1,4 +1,4 @@
-import { Copy, Loader2, ShieldAlert, X } from 'lucide-react';
+import { Loader2, ShieldAlert, X } from 'lucide-react';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatDateTime } from '@/features/teacher/shared/lib/format';
 import { securityEventLabel } from '../lib/securityMeta';
@@ -17,7 +17,10 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
                 <div className="qform-modal__head">
                     <div>
                         <h2>Nhật ký chống gian lận</h2>
-                        <p>{attempt.studentName} • {attempt.studentEmail}</p>
+                        <p>
+                            {attempt.studentName}
+                            {attempt.studentCode ? ` (${attempt.studentCode})` : ''} • {attempt.studentEmail}
+                        </p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng">
                         <X size={20} />

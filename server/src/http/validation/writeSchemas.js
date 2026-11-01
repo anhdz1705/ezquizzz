@@ -52,7 +52,7 @@ const generatedQuestion = Joi.object({
 
 const question = Joi.object({
     content: Joi.string().trim().min(1).max(20000).required(),
-    category_id: id.required(),
+    category_id: id.allow(null).optional(),
     topic: shortText.allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard').default('medium'),
     question_type: Joi.string().valid(
@@ -67,6 +67,7 @@ const question = Joi.object({
     bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create').allow(null).optional(),
     status: Joi.string().valid('draft', 'active', 'inactive').optional(),
     clo_id: id.allow(null).optional(),
+    weight: Joi.number().min(0.01).max(100).optional(),
     clos: Joi.array().items(Joi.object({
         clo_id: id.required(),
         weight: Joi.number().min(0.01).max(100).required(),
@@ -92,7 +93,7 @@ const quizSettings = Joi.object({
 const quizFields = {
     title: Joi.string().trim().min(1).max(255),
     description: Joi.string().trim().max(5000).allow('', null),
-    category_id: id,
+    category_id: id.allow(null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard'),
     duration: Joi.number().integer().min(0).max(1440),
     passing_score: Joi.number().min(0).max(100),
@@ -205,8 +206,8 @@ const schemas = Object.freeze({
         color: categoryFields.color.default('#059669'),
     }).unknown(false),
     aiGenerate: Joi.object({
-        categoryId: id.optional(),
-        category_id: id.optional(),
+        categoryId: id.allow(null).optional(),
+        category_id: id.allow(null).optional(),
         courseId: id.allow(null).optional(),
         course_id: id.allow(null).optional(),
         topic: shortText.allow('', null),
@@ -224,12 +225,8 @@ const schemas = Object.freeze({
         content: Joi.string().trim().min(80).max(300000),
         sourceText: Joi.string().trim().min(80).max(300000),
     })
-        .or('categoryId', 'category_id')
         .or('content', 'sourceText')
         .unknown(false),
-    createPayment: Joi.object({
-        planCode: Joi.string().trim().min(1).max(50).required(),
-    }).unknown(false),
     question,
     bulkAssignClo: Joi.object({
         question_ids: Joi.array().items(id).min(1).required(),
@@ -243,15 +240,15 @@ const schemas = Object.freeze({
         }).unknown(false)).optional(),
     }).unknown(false),
     bulkQuestions: Joi.object({
-        categoryId: id.optional(),
-        category_id: id.optional(),
+        categoryId: id.allow(null).optional(),
+        category_id: id.allow(null).optional(),
         courseId: id.allow(null).optional(),
         course_id: id.allow(null).optional(),
         topic: shortText.allow('', null),
         questions: Joi.array().items(generatedQuestion).min(1).max(50).required(),
-    }).or('categoryId', 'category_id').unknown(false),
+    }).unknown(false),
     createQuiz: Joi.object(quizFields)
-        .fork(['title', 'category_id'], field => field.required())
+        .fork(['title'], field => field.required())
         .unknown(false),
     updateQuiz: Joi.object(quizFields).min(1).unknown(false),
     joinCodeOptions: Joi.object({
@@ -274,29 +271,12 @@ const schemas = Object.freeze({
             bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null),
         }).unknown(false)).max(30).default([]),
     }).or('questionIds', 'questions', 'blueprintRules').unknown(false),
-    contribution: Joi.object({
-        submissionNote: Joi.string().trim().max(500).allow('', null),
-    }).unknown(false),
-    approveContribution: Joi.object({
-        adminNote: Joi.string().trim().max(1000).allow('', null),
-        submissionVersion: Joi.number().integer().positive().required(),
-    }).unknown(false),
-    rejectContribution: Joi.object({
-        adminNote: Joi.string().trim().min(1).max(1000).required().messages({
-            'any.required': 'Vui lòng nhập lý do từ chối.',
-            'string.empty': 'Vui lòng nhập lý do từ chối.',
-        }),
-    }).unknown(false),
     invalidateAttempt: Joi.object({
         reason: Joi.string().trim().min(1).max(500).required(),
     }).unknown(false),
     join: Joi.object({
         code: Joi.string().trim().alphanum().min(4).max(20).required(),
         joinedBy: Joi.string().valid('code', 'link').optional(),
-    }).unknown(false),
-    communityReview: Joi.object({
-        rating: Joi.number().integer().min(1).max(5).required(),
-        comment: Joi.string().trim().max(1000).allow('', null),
     }).unknown(false),
     studentProfile: Joi.object({
         phone: Joi.string().trim().pattern(/^0(3|5|7|8|9)\d{8}$/).allow('', null),
@@ -382,7 +362,6 @@ const schemas = Object.freeze({
         subject: shortText.allow(''),
         message: Joi.string().trim().max(10000).allow(''),
     }).unknown(false),
-    paymentCallback: Joi.object().unknown(true),
     createCourse: Joi.object({
         code: Joi.string().trim().max(50).required(),
         name: Joi.string().trim().max(255).required(),

@@ -215,51 +215,9 @@ export default function CourseAttainmentTab({ course, courseId }) {
         setExporting(true);
         try {
             await api.downloadCourseAttainmentExcel(courseId, course.code);
-            toast.success('Xuất Báo cáo Kiểm định chất lượng (.XLSX) thành công!');
+            toast.success('Xuất Báo cáo Kiểm định chất lượng (.xlsx) thành công!');
         } catch (err) {
-            console.error('Lỗi xuất báo cáo Excel, chuyển sang tạo CSV dự phòng:', err);
-            try {
-                const res = await api.exportCourseAttainment(courseId);
-                const exp = res.exportData || res.data || null;
-                if (!exp) throw new Error('Dữ liệu xuất báo cáo rỗng.');
-
-                let csvContent = '\uFEFF';
-                csvContent += `BÁO CÁO ĐÁNH GIÁ MỨC ĐỘ ĐẠT CHUẨN ĐẦU RA (CLO ATTAINMENT REPORT)\n`;
-                csvContent += `Học phần:,"${exp.metadata.courseCode} - ${exp.metadata.courseName}"\n`;
-                csvContent += `Số tín chỉ:,${exp.metadata.credits}\n`;
-                csvContent += `Ngưỡng đạt cá nhân (theta):,${exp.metadata.studentThreshold}\n`;
-                csvContent += `Chỉ tiêu lớp (tau):,${exp.metadata.classTarget}\n`;
-                csvContent += `Tổng sinh viên tham gia đánh giá:,${exp.metadata.totalStudents}\n`;
-                csvContent += `Ngày trích xuất:,${new Date().toLocaleDateString('vi-VN')}\n\n`;
-
-                csvContent += `--- BẢNG 1: TỔNG HỢP MỨC ĐẠT CLO CẤP LỚP ---\n`;
-                csvContent += `Mã CLO,Mô tả chuẩn đầu ra,Miền nhận thức,Bậc Bloom,Chỉ tiêu lớp (tau),Tỷ lệ đạt lớp (R),Điểm trung bình (A),Kết luận kiểm định\n`;
-                (exp.cloSummaryTable || []).forEach((c) => {
-                    csvContent += `"${c.code}","${(c.description || '').replace(/"/g, '""')}","${c.domain || ''}","${c.bloomLevel || ''}","${c.target}","${c.passRate}","${c.averageScore}","${c.status}"\n`;
-                });
-
-                csvContent += `\n--- BẢNG 2: MA TRẬN MỨC ĐẠT TỪNG SINH VIÊN ---\n`;
-                const clos = data?.clos || [];
-                csvContent += `STT,Họ và tên,Email,Điểm TB toàn môn,${clos.map((c) => `"${c.code} (%)"`).join(',')}\n`;
-
-                (exp.studentsMatrixTable || []).forEach((s) => {
-                    const cloVals = clos.map((c) => `"${s[c.code] || 'N/A'}"`).join(',');
-                    csvContent += `${s.stt},"${s.name}","${s.email}","${s.averageAttainment}",${cloVals}\n`;
-                });
-
-                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.setAttribute('href', url);
-                link.setAttribute('download', `CLO_Attainment_${course.code}_${new Date().toISOString().slice(0, 10)}.csv`);
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(url);
-                toast.success('Xuất file báo cáo thành công!');
-            } catch (fallbackErr) {
-                toast.error(fallbackErr.message || 'Không thể xuất file báo cáo.');
-            }
+            toast.error(err.message || 'Không thể xuất file Excel (.xlsx) báo cáo kiểm định lúc này.');
         } finally {
             setExporting(false);
         }

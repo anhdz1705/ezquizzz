@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { after, afterEach, before, beforeEach, test } = require('node:test');
+const ExcelJS = require('exceljs');
 const { createTestPool } = require('../helpers/testDatabase');
 const {
     cleanupAuthorizationFixture,
@@ -11,16 +12,20 @@ const {
     verifyAdminTotpFlow,
 } = require('../helpers/featCapabilities');
 const { evaluateQuestion } = require('../../src/modules/smart-review/smartReview.service');
+
 const API_BASE_URL = process.env.TEST_API_BASE_URL;
 let pool;
 let fixture;
+
 before(() => {
     assert.ok(API_BASE_URL);
     pool = createTestPool();
 });
+
 beforeEach(async () => {
     fixture = await createAuthorizationFixture(pool, { questionCount: 2 });
 });
+
 afterEach(async () => {
     if (fixture) {
         await cleanupFeatRecords(pool, fixture);
@@ -28,9 +33,11 @@ afterEach(async () => {
     }
     fixture = null;
 });
+
 after(async () => {
     if (pool) await pool.end();
 });
+
 test('new question types evaluate exact answer sets and normalized fill text', () => {
     const options = [
         { id: 1, option_text: 'Alpha', is_correct: true },
@@ -54,6 +61,7 @@ test('new question types evaluate exact answer sets and normalized fill text', (
         { answered: true, correct: true }
     );
 });
+
 test('weighted scoring, negative marking, monitor, item analysis and smart review work together', async () => {
     const questionIds = fixture.questions.map((question) => question.questionId);
     const settings = await call(`/api/teacher/quizzes/${fixture.quizId}`, fixture.teacherToken, {
@@ -155,6 +163,7 @@ test('quiz blueprint selects an isolated random set with configured points', asy
         {
             method: 'POST',
             body: JSON.stringify({
+                courseId: fixture.courseId,
                 categoryId: fixture.categoryId,
                 blueprintRules: [{
                     topic: 'matrix-topic',
@@ -176,6 +185,7 @@ test('quiz blueprint selects an isolated random set with configured points', asy
         {
             method: 'POST',
             body: JSON.stringify({
+                courseId: fixture.courseId,
                 categoryId: fixture.categoryId,
                 blueprintRules: [{
                     topic: 'matrix-topic',
@@ -244,11 +254,22 @@ test('quiz blueprint selects an isolated random set with configured points', asy
     assert.equal(Number(snapshot.points), 2.5);
 });
 
-test('fill-blank CRUD and CSV import are validated and transactional', async () => {
+async function buildExcelBuffer(rows) {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Danh sách câu hỏi');
+    for (const row of rows) {
+        sheet.addRow(row);
+    }
+    const raw = await workbook.xlsx.writeBuffer();
+    return Buffer.from(raw);
+}
+
+test('fill-blank CRUD and Excel (.xlsx) import are validated and transactional', async () => {
     const created = await call('/api/teacher/questions', fixture.teacherToken, {
         method: 'POST',
         body: JSON.stringify({
             content: 'Điền tên giao thức web bảo mật',
+            course_id: fixture.courseId,
             category_id: fixture.categoryId,
             difficulty: 'easy',
             question_type: 'fill_blank',
@@ -264,6 +285,7 @@ test('fill-blank CRUD and CSV import are validated and transactional', async () 
             method: 'PATCH',
             body: JSON.stringify({
                 content: 'Điền tên giao thức web bảo mật',
+                course_id: fixture.courseId,
                 category_id: fixture.categoryId,
                 difficulty: 'easy',
                 question_type: 'fill_blank',
@@ -280,26 +302,68 @@ test('fill-blank CRUD and CSV import are validated and transactional', async () 
         'Hypertext Transfer Protocol Secure',
     ]);
 
+    const templateRes = await fetch(`${API_BASE_URL}/api/teacher/questions/import-template`, {
+        headers: { Authorization: `Bearer ${fixture.teacherToken}` },
+    });
+    assert.equal(templateRes.status, 200);
+    assert.match(templateRes.headers.get('content-type') || '', /spreadsheetml\.sheet/);
+    const templateWorkbook = new ExcelJS.Workbook();
+    await templateWorkbook.xlsx.load(Buffer.from(await templateRes.arrayBuffer()));
+    assert.ok(templateWorkbook.worksheets.length >= 2);
+
     const [[beforeInvalid]] = await pool.query(
         'SELECT COUNT(*) AS total FROM questions WHERE created_by = ?',
         [fixture.teacherId]
     );
-    const invalidCsv = [
-        'content,category_id,difficulty,question_type,option_A,option_B,correct',
-        `CSV valid row,${fixture.categoryId},easy,single_choice,Yes,No,A`,
-        `CSV invalid row,${fixture.categoryId},medium,multiple_choice,One,Two,A`,
-    ].join('\n');
-    const imported = await call('/api/teacher/questions/import-csv', fixture.teacherToken, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/csv' },
-        body: invalidCsv,
-    });
-    assert.equal(imported.response.status, 400);
+
+    const invalidBuffer = await buildExcelBuffer([
+        ['content', 'difficulty', 'question_type', 'option_A', 'option_B', 'correct'],
+        ['Excel valid row', 'easy', 'single_choice', 'Yes', 'No', 'A'],
+        ['Excel invalid row', 'medium', 'multiple_choice', 'One', 'Two', 'A'],
+    ]);
+    const invalidRes = await fetch(
+        `${API_BASE_URL}/api/teacher/questions/import-excel?course_id=${fixture.courseId}`,
+        {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${fixture.teacherToken}`,
+                'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            },
+            body: invalidBuffer,
+        }
+    );
+    assert.equal(invalidRes.status, 400);
     const [[afterInvalid]] = await pool.query(
         'SELECT COUNT(*) AS total FROM questions WHERE created_by = ?',
         [fixture.teacherId]
     );
     assert.equal(Number(afterInvalid.total), Number(beforeInvalid.total));
+
+    const validBuffer = await buildExcelBuffer([
+        ['content', 'difficulty', 'question_type', 'option_A', 'option_B', 'correct'],
+        ['Excel valid MC question', 'easy', 'single_choice', 'TCP', 'UDP', 'A'],
+        ['Excel valid fill question', 'medium', 'fill_blank', 'TLS 1.3', '', 'A'],
+    ]);
+    const validRes = await fetch(
+        `${API_BASE_URL}/api/teacher/questions/import-excel?course_id=${fixture.courseId}`,
+        {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${fixture.teacherToken}`,
+                'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            },
+            body: validBuffer,
+        }
+    );
+    const validBody = await validRes.json();
+    assert.equal(validRes.status, 201, JSON.stringify(validBody));
+    assert.equal(validBody.createdCount, 2);
+
+    const [[afterValid]] = await pool.query(
+        'SELECT COUNT(*) AS total FROM questions WHERE created_by = ?',
+        [fixture.teacherId]
+    );
+    assert.equal(Number(afterValid.total), Number(beforeInvalid.total) + 2);
 });
 
 test('admin TOTP gates login and users can revoke other sessions', async () => {

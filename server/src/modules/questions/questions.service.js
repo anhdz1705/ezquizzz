@@ -71,7 +71,7 @@ async function logQuestionAccess(teacherId, courseId, action, ip = null, userAge
     }
 }
 
-async function ensureTeacherQuestions(teacherId, questionIds = [], connection = db) {
+async function ensureTeacherQuestions(teacherId, questionIds = [], connection = db, targetCourseId = null) {
     if (!questionIds.length) return true;
     const [rows] = await connection.query(
         `SELECT COUNT(*) AS total
@@ -80,19 +80,24 @@ async function ensureTeacherQuestions(teacherId, questionIds = [], connection = 
            AND q.status = 'active'
            AND (
                q.created_by = ?
+               OR (? IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM course_teacher_assignments cta_target
+                   WHERE cta_target.course_id = ? AND cta_target.teacher_id = ?
+                     AND cta_target.role IN ('course_lead', 'primary_instructor')
+               ))
                OR EXISTS (
                    SELECT 1 FROM course_teacher_assignments cta
                    WHERE cta.course_id = q.course_id AND cta.teacher_id = ?
                )
                OR EXISTS (
                    SELECT 1 FROM courses c
-                   WHERE c.id = q.course_id AND (
+                   WHERE (c.id = q.course_id OR c.id = ?) AND (
                        c.created_by = ?
                        OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                    )
                )
            )`,
-        [questionIds, teacherId, teacherId, teacherId, teacherId]
+        [questionIds, teacherId, targetCourseId, targetCourseId, teacherId, teacherId, targetCourseId, teacherId, teacherId]
     );
 
     return Number(rows[0]?.total || 0) === questionIds.length;
@@ -798,7 +803,7 @@ async function bulkAssignClo(teacherId, { question_ids = [], course_id, clo_id, 
         connection = await db.getConnection();
         await connection.beginTransaction();
 
-        const ownsQuestions = await ensureTeacherQuestions(teacherId, question_ids, connection);
+        const ownsQuestions = await ensureTeacherQuestions(teacherId, question_ids, connection, normalizedCourseId);
         if (!ownsQuestions) {
             const err = new Error('Một số câu hỏi không tồn tại hoặc không thuộc quyền sở hữu của bạn.');
             err.statusCode = 403;

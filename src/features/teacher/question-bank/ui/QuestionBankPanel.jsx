@@ -316,18 +316,21 @@ export default function QuestionBankPanel() {
         }
     };
 
-    const allOnPageSelected = questions.length > 0 && questions.every((q) => selectedIds.includes(q.id));
+    const selectableQuestions = questions.filter((q) => q.can_edit !== false);
+    const allOnPageSelected = selectableQuestions.length > 0 && selectableQuestions.every((q) => selectedIds.includes(q.id));
 
     const handleToggleSelectAll = () => {
         if (allOnPageSelected) {
-            setSelectedIds((prev) => prev.filter((id) => !questions.some((q) => q.id === id)));
+            setSelectedIds((prev) => prev.filter((id) => !selectableQuestions.some((q) => q.id === id)));
         } else {
-            const pageIds = questions.map((q) => q.id);
+            const pageIds = selectableQuestions.map((q) => q.id);
             setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
         }
     };
 
     const handleToggleSelect = (id) => {
+        const question = questions.find((q) => q.id === id);
+        if (question && question.can_edit === false) return;
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     };
 
@@ -738,6 +741,7 @@ export default function QuestionBankPanel() {
                                     type="checkbox"
                                     aria-label="Chọn tất cả câu hỏi trên trang này"
                                     checked={allOnPageSelected}
+                                    disabled={selectableQuestions.length === 0}
                                     onChange={handleToggleSelectAll}
                                 />
                             </th>
@@ -766,6 +770,8 @@ export default function QuestionBankPanel() {
                                             type="checkbox"
                                             aria-label={`Chọn câu hỏi ${questionId}`}
                                             checked={isSelected}
+                                            disabled={q.can_edit === false}
+                                            title={q.can_edit === false ? "Bạn không có quyền chỉnh sửa/thao tác câu hỏi này" : undefined}
                                             onChange={() => handleToggleSelect(q.id)}
                                         />
                                     </td>

@@ -388,106 +388,119 @@ async function executeBatchImport({ rows = [], onConflict = 'skip', defaultCohor
     let skippedCount = 0;
     const credentials = [];
 
-    for (const row of rows) {
-        const studentCode = String(row.student_code || '').trim().toUpperCase();
-        const name = String(row.name || '').trim();
-        const cohortClass = String(row.cohort_class || defaultCohortClass || '').trim().toUpperCase() || null;
-        let email = String(row.email || '').trim().toLowerCase();
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
 
-        if (!studentCode || !name) {
-            skippedCount += 1;
-            continue;
-        }
+        for (const row of rows) {
+            const studentCode = String(row.student_code || '').trim().toUpperCase();
+            const name = String(row.name || '').trim();
+            const cohortClass = String(row.cohort_class || defaultCohortClass || '').trim().toUpperCase() || null;
+            let email = String(row.email || '').trim().toLowerCase();
 
-        // Tự sinh email nếu trống
-        if (!email) {
-            email = `${studentCode.toLowerCase()}@student.ezquizzz.edu.vn`;
-        }
-
-        // Kiểm tra xem MSSV đã tồn tại chưa
-        const [existing] = await db.query(
-            `SELECT id, name, email, student_code, cohort_class FROM users WHERE UPPER(student_code) = ?`,
-            [studentCode]
-        );
-
-        if (existing.length > 0) {
-            const user = existing[0];
-            if (onConflict === 'update') {
-                await db.query(
-                    `UPDATE users
-                     SET name = ?,
-                         cohort_class = COALESCE(?, cohort_class),
-                         updated_at = NOW()
-                     WHERE id = ?`,
-                    [name, cohortClass, user.id]
-                );
-                updatedCount += 1;
-                credentials.push({
-                    student_code: studentCode,
-                    name,
-                    cohort_class: cohortClass || user.cohort_class || '—',
-                    email: user.email,
-                    temporary_password: '(Mật khẩu hiện tại không đổi)',
-                    status: 'updated',
-                });
-            } else {
+            if (!studentCode || !name) {
                 skippedCount += 1;
-                credentials.push({
-                    student_code: studentCode,
-                    name: user.name,
-                    cohort_class: user.cohort_class || '—',
-                    email: user.email,
-                    temporary_password: '(Bỏ qua - Đã có sẵn)',
-                    status: 'skipped',
-                });
+                continue;
             }
-            continue;
+
+            // Tự sinh email nếu trống
+            if (!email) {
+                email = `${studentCode.toLowerCase()}@student.ezquizzz.edu.vn`;
+            }
+
+            // Kiểm tra xem MSSV đã tồn tại chưa
+            const [existing] = await connection.query(
+                `SELECT id, name, email, student_code, cohort_class FROM users WHERE UPPER(student_code) = ?`,
+                [studentCode]
+            );
+
+            if (existing.length > 0) {
+                const user = existing[0];
+                if (onConflict === 'update') {
+                    await connection.query(
+                        `UPDATE users
+                         SET name = ?,
+                             cohort_class = COALESCE(?, cohort_class),
+                             updated_at = NOW()
+                         WHERE id = ?`,
+                        [name, cohortClass, user.id]
+                    );
+                    updatedCount += 1;
+                    credentials.push({
+                        student_code: studentCode,
+                        name,
+                        cohort_class: cohortClass || user.cohort_class || '—',
+                        email: user.email,
+                        temporary_password: '(Mật khẩu hiện tại không đổi)',
+                        status: 'updated',
+                    });
+                } else {
+                    skippedCount += 1;
+                    credentials.push({
+                        student_code: studentCode,
+                        name: user.name,
+                        cohort_class: user.cohort_class || '—',
+                        email: user.email,
+                        temporary_password: '(Bỏ qua - Đã có sẵn)',
+                        status: 'skipped',
+                    });
+                }
+                continue;
+            }
+
+            // Tạo mật khẩu tạm ngẫu nhiên: SV@ + 6 số ngẫu nhiên dễ đọc
+            const randomDigits = Math.floor(100000 + Math.random() * 900000);
+            const plainPassword = `SV@${randomDigits}`;
+            const hashedPassword = await bcrypt.hash(plainPassword, 10);
+
+            // Kiểm tra tránh trùng email với tài khoản khác
+            let effectiveEmail = email;
+            const [emailClash] = await connection.query(
+                `SELECT id FROM users WHERE LOWER(email) = ?`,
+                [effectiveEmail]
+            );
+            if (emailClash.length > 0) {
+                effectiveEmail = `${studentCode.toLowerCase()}.${Date.now().toString().slice(-4)}@student.ezquizzz.edu.vn`;
+            }
+
+            const [insertRes] = await connection.query(
+                `INSERT INTO users (
+                    name, email, password, role, status,
+                    student_code, cohort_class, must_change_password,
+                    email_verified_at, created_by, created_at, updated_at
+                 ) VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, NOW(), ?, NOW(), NOW())
+                 RETURNING id`,
+                [name, effectiveEmail, hashedPassword, studentCode, cohortClass, adminId]
+            );
+
+            const newUserId = Array.isArray(insertRes) && insertRes[0] ? insertRes[0].id : insertRes.insertId;
+
+            // Tạo profile sinh viên
+            await connection.query(
+                `INSERT INTO student_profiles (user_id)
+                 VALUES (?)
+                 ON CONFLICT (user_id) DO NOTHING`,
+                [newUserId]
+            );
+
+            createdCount += 1;
+            credentials.push({
+                student_code: studentCode,
+                name,
+                cohort_class: cohortClass || '—',
+                email: effectiveEmail,
+                temporary_password: plainPassword,
+                status: 'created',
+            });
         }
 
-        // Tạo mật khẩu tạm ngẫu nhiên: SV@ + 6 số ngẫu nhiên dễ đọc
-        const randomDigits = Math.floor(100000 + Math.random() * 900000);
-        const plainPassword = `SV@${randomDigits}`;
-        const hashedPassword = await bcrypt.hash(plainPassword, 10);
-
-        // Kiểm tra tránh trùng email với tài khoản khác
-        let effectiveEmail = email;
-        const [emailClash] = await db.query(
-            `SELECT id FROM users WHERE LOWER(email) = ?`,
-            [effectiveEmail]
-        );
-        if (emailClash.length > 0) {
-            effectiveEmail = `${studentCode.toLowerCase()}.${Date.now().toString().slice(-4)}@student.ezquizzz.edu.vn`;
-        }
-
-        const [insertRes] = await db.query(
-            `INSERT INTO users (
-                name, email, password, role, status,
-                student_code, cohort_class, must_change_password,
-                email_verified_at, created_by, created_at, updated_at
-             ) VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, NOW(), ?, NOW(), NOW())
-             RETURNING id`,
-            [name, effectiveEmail, hashedPassword, studentCode, cohortClass, adminId]
-        );
-
-        const newUserId = Array.isArray(insertRes) && insertRes[0] ? insertRes[0].id : insertRes.insertId;
-
-        // Tạo profile sinh viên
-        await db.query(
-            `INSERT INTO student_profiles (user_id)
-             VALUES (?)
-             ON CONFLICT (user_id) DO NOTHING`,
-            [newUserId]
-        );
-
-        createdCount += 1;
-        credentials.push({
-            student_code: studentCode,
-            name,
-            cohort_class: cohortClass || '—',
-            email: effectiveEmail,
-            temporary_password: plainPassword,
-            status: 'created',
-        });
+        await connection.commit();
+    } catch (err) {
+        if (connection) await connection.rollback();
+        throw err;
+    } finally {
+        if (connection) connection.release();
     }
 
     return {

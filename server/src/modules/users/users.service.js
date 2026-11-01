@@ -48,6 +48,7 @@ async function listUsers({ search, role, status, cohort_class, limit, offset }) 
                    u.student_code, u.cohort_class, u.must_change_password,
                    u.created_at, u.last_login_at,
                    COALESCE(tp.phone, sp.phone) AS phone,
+                   tp.department,
                    sp.school, sp.major,
                    (SELECT COUNT(*) FROM quizzes q WHERE q.created_by = u.id) AS quiz_count,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.user_id = u.id) AS attempt_count

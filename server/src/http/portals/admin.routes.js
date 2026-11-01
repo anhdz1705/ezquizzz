@@ -46,4 +46,3 @@ router.get('/classes', adminAcademicController.getClasses);
 router.patch('/classes/:id/reassign', validate(schemas.reassignClassTeacher), adminAcademicController.reassignClassTeacher);
 
 module.exports = router;
-

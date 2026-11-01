@@ -81,7 +81,7 @@ export default function OverviewPanel({
             tone: 'tone-amber',
             detail: `${stats.publishedQuizzes || 0} công khai · ${formatNumber(stats.activeQuestions)} câu hỏi`,
             progress: stats.totalQuizzes > 0 ? Math.round(((stats.publishedQuizzes || 0) / stats.totalQuizzes) * 100) : 0,
-            tabKey: 'community',
+            tabKey: 'academic',
         },
         {
             key: 'attempts',

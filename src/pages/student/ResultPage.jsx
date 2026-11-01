@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
+    AlertCircle,
     ArrowLeft,
     Award,
     BarChart3,
@@ -34,18 +35,21 @@ const filters = [
 function isQuestionBlank(question) {
     const qType = question.questionType || question.question_type || 'single_choice';
     if (qType === 'fill_blank') {
-        return !String(question.text_answer || '').trim();
+        return !String(question.text_answer || question.textAnswer || '').trim();
     }
     if (qType === 'multiple_choice') {
-        const ids = Array.isArray(question.selected_option_ids) ? question.selected_option_ids : [];
-        return ids.length === 0 && question.selected_option_id == null;
+        const ids = Array.isArray(question.selected_option_ids)
+            ? question.selected_option_ids
+            : (Array.isArray(question.selectedOptionIds) ? question.selectedOptionIds : []);
+        return ids.length === 0 && question.selected_option_id == null && question.selectedOptionId == null;
     }
-    return question.selected_option_id == null;
+    return question.selected_option_id == null && question.selectedOptionId == null;
 }
 
 function getQuestionState(question) {
     if (isQuestionBlank(question)) return 'blank';
-    return question.studentIsCorrect ? 'correct' : 'wrong';
+    const isCorrect = Boolean(question.studentIsCorrect ?? question.is_correct ?? question.isCorrect);
+    return isCorrect ? 'correct' : 'wrong';
 }
 
 function getQuestionLabel(state) {
@@ -181,6 +185,25 @@ export default function ResultPage() {
         () => buildFocusSuggestions(reviewData?.questions || [], reviewData?.cloAttainment),
         [reviewData?.cloAttainment, reviewData?.questions]
     );
+
+    const questionCounts = useMemo(() => {
+        const list = reviewData?.questions || [];
+        let correct = 0;
+        let wrongCount = 0;
+        let blank = 0;
+        list.forEach((q) => {
+            const state = getQuestionState(q);
+            if (state === 'correct') correct++;
+            else if (state === 'blank') blank++;
+            else wrongCount++;
+        });
+        return {
+            correct: list.length > 0 ? correct : correctAnswers,
+            wrong: list.length > 0 ? wrongCount : Math.max(total - correctAnswers, 0),
+            blank,
+            total: list.length || total,
+        };
+    }, [reviewData?.questions, correctAnswers, total]);
 
     const visibleQuestions = useMemo(() => {
         const qList = reviewData?.questions || [];
@@ -321,8 +344,13 @@ export default function ResultPage() {
                         </div>
 
                         <div className="result-overview-metrics" aria-label="Tóm tắt bài làm">
-                            <span className="is-correct"><CheckCircle2 size={15} />{correctAnswers} đúng</span>
-                            <span className="is-wrong"><XCircle size={15} />{wrong} sai</span>
+                            <span className="is-correct"><CheckCircle2 size={15} />{questionCounts.correct} đúng</span>
+                            <span className="is-wrong"><XCircle size={15} />{questionCounts.wrong} sai</span>
+                            {questionCounts.blank > 0 && (
+                                <span className="is-blank" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                    <AlertCircle size={15} />{questionCounts.blank} chưa làm
+                                </span>
+                            )}
                             <span><Clock3 size={15} />Hoàn thành trong {formatDuration(timeTaken)}</span>
                         </div>
 
@@ -487,16 +515,30 @@ export default function ResultPage() {
                     <div className="bento-questions-container">
                         <div className="review-toolbar">
                             <div className="review-filter-tabs">
-                                {filters.map((filter) => (
-                                    <button
-                                        type="button"
-                                        key={filter.id}
-                                        className={activeFilter === filter.id ? 'is-active' : ''}
-                                        onClick={() => setActiveFilter(filter.id)}
-                                    >
-                                        {filter.label}
-                                    </button>
-                                ))}
+                                {filters.map((filter) => {
+                                    let badgeCount = null;
+                                    if (filter.id === 'all') badgeCount = questionCounts.total;
+                                    else if (filter.id === 'correct') badgeCount = questionCounts.correct;
+                                    else if (filter.id === 'wrong') badgeCount = questionCounts.wrong;
+                                    else if (filter.id === 'blank') badgeCount = questionCounts.blank;
+
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={filter.id}
+                                            aria-label={filter.label}
+                                            className={activeFilter === filter.id ? 'is-active' : ''}
+                                            onClick={() => setActiveFilter(filter.id)}
+                                        >
+                                            <span>{filter.label}</span>
+                                            {badgeCount !== null && (
+                                                <span aria-hidden="true" style={{ marginLeft: 6, fontSize: '11px', opacity: 0.85 }}>
+                                                    ({badgeCount})
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
                             </div>
                             <div className="review-search">
                                 <Search size={17} />

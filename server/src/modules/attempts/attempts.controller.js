@@ -107,7 +107,13 @@ exports.getQuizInfo = async (req, res, next) => {
                         TIMESTAMPDIFF(SECOND, a.started_at, NOW()) AS elapsedSeconds,
                         (SELECT COUNT(DISTINCT aa.question_id)
                          FROM attempt_answers aa
-                         WHERE aa.attempt_id = a.id AND aa.selected_option_id IS NOT NULL) AS savedAnswerCount
+                         WHERE aa.attempt_id = a.id
+                            AND (
+                                aa.selected_option_id IS NOT NULL
+                                OR aa.selected_option_snapshot_id IS NOT NULL
+                                OR aa.selected_option_snapshot_ids IS NOT NULL
+                                OR (aa.text_answer IS NOT NULL AND TRIM(aa.text_answer) != '')
+                            )) AS savedAnswerCount
                  FROM quiz_attempts a
                  WHERE a.user_id = ? AND a.quiz_id = ? AND a.status = 'in_progress'
                  ORDER BY a.started_at DESC

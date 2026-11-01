@@ -18,10 +18,22 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
                 ac.name AS component_name, ac.weight AS component_weight, ac.group_type
          FROM quizzes q
          LEFT JOIN courses c ON c.id = q.course_id
+         LEFT JOIN course_classes cc ON cc.id = q.class_id
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
-         WHERE q.id = ? AND q.created_by = ?
+         WHERE q.id = ?
+           AND (
+               q.created_by = ?
+               OR cc.teacher_id = ?
+               OR EXISTS (
+                   SELECT 1 FROM course_teacher_assignments cta
+                   WHERE cta.course_id = q.course_id
+                     AND cta.teacher_id = ?
+                     AND cta.role IN ('course_lead', 'primary_instructor')
+               )
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+           )
          LIMIT 1`,
-        [quizId, teacherId]
+        [quizId, teacherId, teacherId, teacherId, teacherId]
     );
 
     if (!quizRows.length) {
@@ -385,14 +397,25 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
         allocationsByComponent.get(cId).set(Number(alloc.clo_id), Number(alloc.percent || 0));
     }
 
-    // 3. Lấy tất cả bài thi thuộc học phần này
+    // 3. Lấy tất cả bài thi thuộc học phần này (Chủ nhiệm học phần / Admin xem toàn bộ ca thi của môn)
+    const isLeadOrAdmin = course.can_manage_syllabus || course.user_system_role === 'admin';
     const [quizzes] = await db.query(
-        `SELECT q.id, q.title, q.assessment_component_id, q.status,
-                ac.name AS component_name, ac.weight AS component_weight
-         FROM quizzes q
-         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
-         WHERE q.course_id = ? AND q.created_by = ?`,
-        [courseId, teacherId]
+        isLeadOrAdmin
+            ? `SELECT q.id, q.title, q.assessment_component_id, q.status,
+                      ac.name AS component_name, ac.weight AS component_weight
+               FROM quizzes q
+               LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+               WHERE q.course_id = ?`
+            : `SELECT q.id, q.title, q.assessment_component_id, q.status,
+                      ac.name AS component_name, ac.weight AS component_weight
+               FROM quizzes q
+               LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+               WHERE q.course_id = ?
+                 AND (
+                     q.created_by = ?
+                     OR q.class_id IN (SELECT id FROM course_classes WHERE teacher_id = ?)
+                 )`,
+        isLeadOrAdmin ? [courseId] : [courseId, teacherId, teacherId]
     );
 
     const quizIds = quizzes.map((q) => q.id);
@@ -1194,7 +1217,8 @@ async function calculateClassCloAttainment(classId, teacherId) {
         if (!isClassTeacher && !isCourseOwner) {
             const [assignment] = await db.query(
                 `SELECT 1 FROM course_teacher_assignments
-                 WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
+                 WHERE course_id = ? AND teacher_id = ?
+                   AND (semester_id = ? OR role IN ('course_lead', 'primary_instructor'))`,
                 [classRecord.course_id, teacherId, classRecord.semester_id]
             );
             if (!assignment.length) {

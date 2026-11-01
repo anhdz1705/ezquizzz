@@ -65,10 +65,10 @@ export default function ImportStudentsModal({ isOpen, onClose, onImportSuccess }
     // File Selection & Drag-drop
     const handleFileSelect = async (selectedFile) => {
         if (!selectedFile) return;
-        const validExtensions = ['.xlsx', '.xls', '.csv'];
+        const validExtensions = ['.xlsx'];
         const isMatch = validExtensions.some((ext) => selectedFile.name.toLowerCase().endsWith(ext));
         if (!isMatch) {
-            toast.error('Vui lòng chọn file bảng tính định dạng .xlsx, .xls hoặc .csv');
+            toast.error('Vui lòng chọn file bảng tính định dạng Excel (.xlsx).');
             return;
         }
 
@@ -336,7 +336,7 @@ export default function ImportStudentsModal({ isOpen, onClose, onImportSuccess }
                                 <input
                                     ref={fileInputRef}
                                     type="file"
-                                    accept=".xlsx, .xls, .csv"
+                                    accept=".xlsx, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                                     style={{ display: 'none' }}
                                     onChange={(e) => {
                                         if (e.target.files && e.target.files[0]) {
@@ -363,7 +363,7 @@ export default function ImportStudentsModal({ isOpen, onClose, onImportSuccess }
                                     {loading ? 'Đang phân tích file Excel...' : 'Kéo thả file Excel vào đây, hoặc bấm để chọn file'}
                                 </strong>
                                 <span style={{ fontSize: 12.5, color: '#64748b' }}>
-                                    Hỗ trợ định dạng .xlsx, .xls, .csv (Tối đa 10MB)
+                                    Hỗ trợ định dạng Excel (.xlsx) chuẩn Microsoft Office (Tối đa 10MB)
                                 </span>
                             </div>
 
@@ -837,7 +837,7 @@ export default function ImportStudentsModal({ isOpen, onClose, onImportSuccess }
                                 <button
                                     type="button"
                                     onClick={handleExecuteImport}
-                                    disabled={previewData.summary.valid === 0 && onConflict !== 'update'}
+                                    disabled={((previewData.summary.valid || 0) + (onConflict === 'update' ? (previewData.summary.conflict || 0) : 0)) === 0}
                                     style={{
                                         display: 'inline-flex',
                                         alignItems: 'center',

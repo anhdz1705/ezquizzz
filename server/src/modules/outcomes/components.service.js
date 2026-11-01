@@ -163,6 +163,17 @@ async function createComponent(teacherId, courseId, data) {
         throw error;
     }
 
+    const [totalWeightRows] = await db.query(
+        'SELECT COALESCE(SUM(weight), 0) AS total_weight FROM assessment_components WHERE course_id = ?',
+        [courseId]
+    );
+    const existingTotal = Number(totalWeightRows[0]?.total_weight || 0);
+    if (Math.round((existingTotal + weight) * 100) / 100 > 100) {
+        const error = new Error(`Tổng trọng số các thành phần đánh giá không được vượt quá 100% (Hiện tại đã có: ${existingTotal}%, thêm ${weight}% sẽ là ${Math.round((existingTotal + weight) * 100) / 100}%).`);
+        error.statusCode = 400;
+        throw error;
+    }
+
     const allocations = Array.isArray(data.allocations) ? data.allocations : [];
     validateAllocations(allocations);
 
@@ -245,6 +256,18 @@ async function updateComponent(teacherId, componentId, data) {
             error.statusCode = 400;
             throw error;
         }
+
+        const [otherWeightRows] = await db.query(
+            'SELECT COALESCE(SUM(weight), 0) AS total_weight FROM assessment_components WHERE course_id = ? AND id <> ?',
+            [courseId, componentId]
+        );
+        const otherTotal = Number(otherWeightRows[0]?.total_weight || 0);
+        if (Math.round((otherTotal + weight) * 100) / 100 > 100) {
+            const error = new Error(`Tổng trọng số các thành phần đánh giá không được vượt quá 100% (Các thành phần khác: ${otherTotal}%, cập nhật thành ${weight}% sẽ là ${Math.round((otherTotal + weight) * 100) / 100}%).`);
+            error.statusCode = 400;
+            throw error;
+        }
+
         updates.push('weight = ?');
         values.push(weight);
     }

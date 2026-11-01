@@ -246,6 +246,7 @@ CREATE TABLE teacher_profiles (
     user_id    INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     phone      VARCHAR(20) DEFAULT NULL,
     bio        TEXT DEFAULT NULL,
+    department VARCHAR(150) DEFAULT NULL,
     avatar_url VARCHAR(500) DEFAULT NULL
 );
 

@@ -4,7 +4,6 @@ import { toast } from 'react-toastify';
 import {
     createAdminCourse,
     updateAdminCourse,
-    formatSemesterLabel,
 } from '../api/adminAcademicApi';
 
 export default function AdminCourseModal({
@@ -21,8 +20,7 @@ export default function AdminCourseModal({
         name: '',
         name_en: '',
         credits: 3,
-        academic_term: '',
-        description: '',
+                description: '',
         student_threshold: 50,
         class_target: 70,
         status: 'active',
@@ -30,33 +28,24 @@ export default function AdminCourseModal({
 
     useEffect(() => {
         if (editingCourse) {
-            const rawTerm = editingCourse.academic_term_name || editingCourse.academic_term || '';
-            const matched = semesters.find(
-                (s) => s.code === rawTerm || s.name === rawTerm || formatSemesterLabel(s) === rawTerm || s.id === editingCourse.semester_id
-            );
-            const resolvedTerm = matched ? formatSemesterLabel(matched) : rawTerm;
-
+            
             setFormData({
                 code: editingCourse.code || '',
                 name: editingCourse.name || '',
                 name_en: editingCourse.name_en || '',
                 credits: editingCourse.credits || 3,
-                academic_term: resolvedTerm,
-                description: editingCourse.description || '',
+                                description: editingCourse.description || '',
                 student_threshold: editingCourse.student_threshold !== undefined ? Number(editingCourse.student_threshold) : 50,
                 class_target: editingCourse.class_target !== undefined ? Number(editingCourse.class_target) : 70,
                 status: editingCourse.status || 'active',
             });
         } else {
-            const activeSem = semesters.find((s) => s.is_active) || semesters[0];
-            const defaultTerm = activeSem ? formatSemesterLabel(activeSem) : '';
-            setFormData({
+                        setFormData({
                 code: '',
                 name: '',
                 name_en: '',
                 credits: 3,
-                academic_term: defaultTerm,
-                description: '',
+                                description: '',
                 student_threshold: 50,
                 class_target: 70,
                 status: 'active',
@@ -95,8 +84,7 @@ export default function AdminCourseModal({
                 name,
                 name_en: formData.name_en?.trim() || null,
                 credits: Number(formData.credits) || 3,
-                academic_term: formData.academic_term?.trim() || null,
-                description: formData.description?.trim() || null,
+                                description: formData.description?.trim() || null,
                 student_threshold: Number(formData.student_threshold) || 50,
                 class_target: Number(formData.class_target) || 70,
                 status: formData.status || 'active',
@@ -132,7 +120,7 @@ export default function AdminCourseModal({
                 </div>
 
                 <div className="admin-modal__body">
-                    <div className="admin-form-grid" style={{ gridTemplateColumns: '1.2fr 1fr 1.6fr' }}>
+                    <div className="admin-form-grid" style={{ gridTemplateColumns: '1.2fr 1fr' }}>
                         <div className="admin-field">
                             <label htmlFor="course_code">
                                 Mã học phần <span style={{ color: '#ef4444' }}>*</span>
@@ -163,29 +151,6 @@ export default function AdminCourseModal({
                                 onChange={handleChange}
                                 required
                             />
-                        </div>
-                        <div className="admin-field">
-                            <label htmlFor="course_term">Học kỳ áp dụng</label>
-                            <select
-                                id="course_term"
-                                className="admin-select"
-                                name="academic_term"
-                                value={formData.academic_term}
-                                onChange={handleChange}
-                            >
-                                <option value="">-- Chọn hoặc nhập tự do --</option>
-                                {semesters.map((s) => {
-                                    const label = formatSemesterLabel(s);
-                                    return (
-                                        <option key={s.id} value={label}>
-                                            {label}
-                                        </option>
-                                    );
-                                })}
-                                {formData.academic_term && !semesters.some((s) => formatSemesterLabel(s) === formData.academic_term || s.code === formData.academic_term) && (
-                                    <option value={formData.academic_term}>{formData.academic_term}</option>
-                                )}
-                            </select>
                         </div>
                     </div>
 

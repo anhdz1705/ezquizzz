@@ -61,6 +61,7 @@ const MIGRATIONS = [
     { name: 'migrate_academic_classes.sql', inSchemaSnapshot: false },
     { name: 'migrate_quiz_academic_targeting.sql', inSchemaSnapshot: false },
     { name: 'migrate_remove_saas_and_academic_schema_v2.sql', inSchemaSnapshot: false },
+    { name: 'migrate_teacher_department.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

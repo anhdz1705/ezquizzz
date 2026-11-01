@@ -187,7 +187,12 @@ function getQuizStatusSelect() {
              AND qa.user_id = ?
              AND qa.quiz_version = q.content_version
              AND qa.status = 'in_progress'
-            AND aa.selected_option_id IS NOT NULL) AS savedAnswerCount,
+            AND (
+                 aa.selected_option_id IS NOT NULL
+                 OR aa.selected_option_snapshot_id IS NOT NULL
+                 OR aa.selected_option_snapshot_ids IS NOT NULL
+                 OR (aa.text_answer IS NOT NULL AND TRIM(aa.text_answer) != '')
+             )) AS savedAnswerCount,
         CASE WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END AS isNew
     `;
 }

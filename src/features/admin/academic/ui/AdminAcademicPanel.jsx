@@ -30,7 +30,6 @@ import {
 // eslint-disable-next-line no-restricted-imports
 import CourseDetailView from '@/features/teacher/course-outcomes/ui/CourseDetailView';
 import AdminCourseModal from './AdminCourseModal';
-import AdminClassModal from './AdminClassModal';
 import SemesterModal from './SemesterModal';
 import AssignTeacherModal from './AssignTeacherModal';
 import ReassignTeacherModal from './ReassignTeacherModal';
@@ -47,7 +46,6 @@ export default function AdminAcademicPanel() {
     const [courseModalOpen, setCourseModalOpen] = useState(false);
     const [editingCourse, setEditingCourse] = useState(null);
 
-    const [classModal, setClassModal] = useState({ isOpen: false, editingClass: null });
 
     const [semesters, setSemesters] = useState([]);
     const [courses, setCourses] = useState([]);
@@ -842,7 +840,7 @@ export default function AdminAcademicPanel() {
                                 <Layers size={16} />
                             </span>
                             <div className="admin-academic-toolbar__title-wrap">
-                                <strong>Lớp học phần toàn trường</strong>
+                                <strong>Giám sát Lớp học phần toàn trường</strong>
                                 <span className="admin-academic-count-pill">{formatNumber(masterClasses.length)} lớp</span>
                             </div>
                         </div>
@@ -902,15 +900,6 @@ export default function AdminAcademicPanel() {
                                     <span>Xóa lọc</span>
                                 </button>
                             )}
-
-                            <button
-                                type="button"
-                                className="admin-academic-btn-primary"
-                                onClick={() => setClassModal({ isOpen: true, editingClass: null })}
-                            >
-                                <Plus size={15} />
-                                <span>Tạo lớp học phần mới</span>
-                            </button>
                         </div>
                     </header>
 
@@ -923,7 +912,7 @@ export default function AdminAcademicPanel() {
                         <EmptyBlock
                             icon={Layers}
                             title="Chưa có lớp học phần nào"
-                            description={hasClassFilters ? 'Không tìm thấy lớp học phần phù hợp với bộ lọc.' : 'Bấm nút "Tạo lớp học phần mới" để mở lớp và phân công giảng viên phụ trách.'}
+                            description={hasClassFilters ? 'Không tìm thấy lớp học phần phù hợp với bộ lọc.' : 'Chưa có lớp học phần nào được khởi tạo bởi Giảng viên trong hệ thống.'}
                         />
                     ) : (
                         <div className="admin-academic-table-wrap">
@@ -1018,16 +1007,6 @@ export default function AdminAcademicPanel() {
                                                             aria-label={`Điều chuyển giảng viên lớp ${c.class_code}`}
                                                         >
                                                             <UserCheck size={14} />
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            className="admin-academic-icon-btn"
-                                                            title="Chỉnh sửa lớp học phần"
-                                                            onClick={() => setClassModal({ isOpen: true, editingClass: c })}
-                                                            aria-label={`Sửa lớp ${c.class_code}`}
-                                                        >
-                                                            <Edit3 size={14} />
                                                         </button>
                                                         <button
                                                             type="button"
@@ -1230,21 +1209,6 @@ export default function AdminAcademicPanel() {
                     setEditingCourse(null);
                 }}
                 onSuccess={loadCoreData}
-            />
-
-            {/* Modal: Tạo / Sửa lớp học phần & Phân công */}
-            <AdminClassModal
-                isOpen={classModal.isOpen}
-                editingClass={classModal.editingClass}
-                courses={courses}
-                semesters={semesters}
-                defaultCourseId={selectedClassCourseId}
-                defaultSemesterId={selectedClassSemesterId}
-                onClose={() => setClassModal({ isOpen: false, editingClass: null })}
-                onSuccess={() => {
-                    loadMasterClasses();
-                    loadCoreData();
-                }}
             />
 
             {/* Modal: Thêm / Sửa học kỳ */}

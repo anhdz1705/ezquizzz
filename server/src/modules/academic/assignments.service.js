@@ -5,9 +5,10 @@ const db = require('../../infrastructure/database/pool');
  */
 async function getAvailableTeachers() {
     const [rows] = await db.query(
-        `SELECT id, name, email, avatar
-         FROM users
-         WHERE role = 'teacher' AND status = 'active'
+        `SELECT u.id, u.name, u.email, u.avatar, tp.department
+         FROM users u
+         LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
+         WHERE u.role = 'teacher' AND u.status = 'active'
          ORDER BY name ASC`
     );
     return rows;
@@ -22,6 +23,7 @@ async function listCourseAssignments(courseId, semesterId = null) {
                u.name AS teacher_name,
                u.email AS teacher_email,
                u.avatar AS teacher_avatar,
+               tp.department AS teacher_department,
                s.code AS semester_code,
                s.name AS semester_name,
                s.academic_year,
@@ -31,6 +33,7 @@ async function listCourseAssignments(courseId, semesterId = null) {
                   AND cc.semester_id = cta.semester_id) AS classes_count
         FROM course_teacher_assignments cta
         JOIN users u ON u.id = cta.teacher_id
+        LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
         JOIN academic_semesters s ON s.id = cta.semester_id
         WHERE cta.course_id = ?
     `;

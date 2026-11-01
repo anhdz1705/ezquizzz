@@ -1,6 +1,7 @@
 const semestersService = require('./semesters.service');
 const assignmentsService = require('./assignments.service');
 const classesService = require('./classes.service');
+const coursesService = require('../outcomes/courses.service');
 
 // Semesters Management
 exports.getSemesters = async (req, res, next) => {
@@ -48,9 +49,7 @@ exports.deleteSemester = async (req, res, next) => {
     }
 };
 
-const coursesService = require('../outcomes/courses.service');
-
-// Course Teacher Assignments
+// Course Teacher Assignments & Catalog for Admin
 exports.getCourses = async (req, res, next) => {
     try {
         const courses = await assignmentsService.listAllCourses(req.query);
@@ -141,4 +140,3 @@ exports.reassignClassTeacher = async (req, res, next) => {
         next(err);
     }
 };
-

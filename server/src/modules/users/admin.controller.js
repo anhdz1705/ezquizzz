@@ -118,6 +118,7 @@ exports.createUser = async (req, res, next) => {
             studentCode,
             cohort_class,
             cohortClass,
+            department,
             password: inputPassword,
         } = req.body;
 
@@ -156,10 +157,10 @@ exports.createUser = async (req, res, next) => {
 
         if (role === 'teacher') {
             await db.query(
-                `INSERT INTO teacher_profiles (user_id)
-                 VALUES (?)
-                 ON CONFLICT (user_id) DO NOTHING`,
-                [newUserId]
+                `INSERT INTO teacher_profiles (user_id, department)
+                 VALUES (?, ?)
+                 ON CONFLICT (user_id) DO UPDATE SET department = EXCLUDED.department`,
+                [newUserId, department ? department.trim() : null]
             );
         } else if (role === 'student') {
             await db.query(

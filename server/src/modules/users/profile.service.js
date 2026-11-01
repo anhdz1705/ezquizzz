@@ -32,7 +32,7 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
         db.query(
             `SELECT u.id, u.name, u.email, u.role, u.avatar, u.provider,
                     DATE_FORMAT(DATE(u.created_at), '%d/%m/%Y') AS "joinDate",
-                    p.phone, p.bio
+                    p.phone, p.bio, p.department
              FROM users u
              LEFT JOIN teacher_profiles p ON p.user_id = u.id
              WHERE u.id = ?
@@ -125,13 +125,13 @@ async function getUserAuthInfo(userId) {
     return rows[0] || null;
 }
 
-async function applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPassword }, currentSessionId = null) {
+async function applyTeacherProfileUpdate(teacherId, { name, phone, bio, department, hashedPassword }, currentSessionId = null) {
     await db.query(`UPDATE users SET name = ? WHERE id = ?`, [name, teacherId]);
 
     await db.query(`
-        INSERT INTO teacher_profiles (user_id, phone, bio) VALUES (?, ?, ?)
-        ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, bio = EXCLUDED.bio
-    `, [teacherId, phone || null, bio || null]);
+        INSERT INTO teacher_profiles (user_id, phone, bio, department) VALUES (?, ?, ?, ?)
+        ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, bio = EXCLUDED.bio, department = COALESCE(EXCLUDED.department, teacher_profiles.department)
+    `, [teacherId, phone || null, bio || null, department ? department.trim() : null]);
 
     if (hashedPassword) {
         await db.query(

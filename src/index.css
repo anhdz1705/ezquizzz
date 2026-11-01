@@ -580,3 +580,17 @@ body {
     }
 }
 
+
+/* Universal loading spinner utility */
+.teacher-spin {
+    animation: teacher-spin 0.9s linear infinite;
+}
+
+@keyframes teacher-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}

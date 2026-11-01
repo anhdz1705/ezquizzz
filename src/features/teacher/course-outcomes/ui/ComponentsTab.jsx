@@ -275,6 +275,7 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                     course={course}
                     clos={clos}
                     component={editingComponent}
+                    existingComponents={components}
                     onClose={() => setModalOpen(false)}
                     onSaved={() => {
                         setModalOpen(false);
@@ -309,7 +310,7 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
     );
 }
 
-function ComponentModal({ course, clos, component, onClose, onSaved }) {
+function ComponentModal({ course, clos, component, existingComponents = [], onClose, onSaved }) {
     const isEdit = Boolean(component?.id);
     const [submitting, setSubmitting] = useState(false);
 
@@ -374,6 +375,15 @@ function ComponentModal({ course, clos, component, onClose, onSaved }) {
             return;
         }
 
+        const otherWeightSum = existingComponents
+            .filter((c) => !isEdit || c.id !== component.id)
+            .reduce((sum, c) => sum + Number(c.weight || 0), 0);
+        const newTotalWeight = otherWeightSum + Number(weight);
+        if (newTotalWeight > 100.01) {
+            toast.error(`Tổng trọng số tất cả thành phần (${newTotalWeight.toFixed(1)}%) không được vượt quá 100% (Đang có: ${otherWeightSum.toFixed(1)}%).`);
+            return;
+        }
+
         // Validate allocations
         const allocArray = Object.entries(allocations)
             .filter(([, pct]) => Number(pct) > 0)
@@ -381,6 +391,11 @@ function ComponentModal({ course, clos, component, onClose, onSaved }) {
                 clo_id: Number(cloId),
                 percent: Number(pct),
             }));
+
+        if (activeClos.length > 0 && allocArray.length === 0) {
+            toast.error('Vui lòng phân bổ tỷ lệ vào ít nhất một chuẩn đầu ra CLO (tổng đạt 100%).');
+            return;
+        }
 
         if (allocArray.length > 0 && !isAlloc100) {
             toast.error(`Tổng tỷ lệ phân bổ các CLO (${allocSum.toFixed(1)}%) phải đúng bằng 100%.`);

@@ -275,13 +275,13 @@ async function changeStudentPassword(studentId, { currentPassword, newPassword }
 
         if (!currentPassword) {
             await connection.rollback();
-            throw httpError(400, 'Vui long nhap mat khau hien tai.');
+            throw httpError(400, 'Vui lòng nhập mật khẩu hiện tại.');
         }
 
         const isMatch = await bcrypt.compare(currentPassword, userPassword);
         if (!isMatch) {
             await connection.rollback();
-            throw httpError(400, 'Mat khau hien tai khong dung.');
+            throw httpError(400, 'Mật khẩu hiện tại không đúng.');
         }
 
         const hashedPassword = await bcrypt.hash(newPassword, 10);

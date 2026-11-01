@@ -149,7 +149,7 @@ exports.login = async (req, res, next) => {
     const password = req.body?.password;
 
     if (!LOGIN_ROLES.has(requestedRole)) {
-        return res.status(400).json({ message: 'Loai tai khoan dang nhap khong hop le.' });
+        return res.status(400).json({ message: 'Loại tài khoản đăng nhập không hợp lệ.' });
     }
 
     try {
@@ -185,7 +185,7 @@ exports.login = async (req, res, next) => {
         if (user.role === 'teacher' && !user.email_verified_at) {
             return res.status(403).json({
                 code: 'EMAIL_VERIFICATION_REQUIRED',
-                message: 'Vui long xac minh email truoc khi dang nhap Teacher Portal.',
+                message: 'Vui lòng xác minh email trước khi đăng nhập Cổng Giảng viên.',
             });
         }
 
@@ -195,7 +195,7 @@ exports.login = async (req, res, next) => {
                 return res.status(202).json({
                     requiresTwoFactor: true,
                     challengeToken: twoFactorService.createLoginChallenge(user),
-                    message: 'Nhap ma xac thuc tu ung dung TOTP.',
+                    message: 'Nhập mã xác thực từ ứng dụng TOTP.',
                 });
             }
         }
@@ -293,7 +293,7 @@ exports.revokeSession = async (req, res, next) => {
             req.user.id,
             req.params.id
         );
-        if (!affected) return res.status(404).json({ message: 'Khong tim thay phien dang nhap.' });
+        if (!affected) return res.status(404).json({ message: 'Không tìm thấy phiên đăng nhập.' });
         if (req.params.id === req.user.sessionId) clearRefreshCookie(res);
         res.json({ success: true, revokedCurrentSession: req.params.id === req.user.sessionId });
     } catch (error) {
@@ -322,7 +322,7 @@ exports.register = async (req, res, next) => {
 
     if (role !== 'student') {
         return res.status(400).json({
-            message: 'Endpoint dang ky cong khai nay chi tao tai khoan hoc vien.',
+            message: 'Endpoint đăng ký công khai chỉ tạo tài khoản sinh viên.',
         });
     }
     if (!name || !email) {
@@ -336,7 +336,7 @@ exports.register = async (req, res, next) => {
     try {
         const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
         if (existing.length > 0) {
-            return res.status(400).json({ message: 'Email nay da duoc su dung.' });
+            return res.status(400).json({ message: 'Email này đã được sử dụng.' });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
@@ -366,14 +366,14 @@ exports.register = async (req, res, next) => {
         await connection.commit();
         if (session.refreshToken) setRefreshCookie(res, session.refreshToken);
         return res.status(201).json({
-            message: 'Dang ky thanh cong',
+            message: 'Đăng ký thành công',
             token: session.accessToken,
             user: formatAuthUser(user),
         });
     } catch (error) {
         if (connection) await connection.rollback();
         if (error.code === 'ER_DUP_ENTRY') {
-            return res.status(409).json({ message: 'Email nay da duoc su dung.' });
+            return res.status(409).json({ message: 'Email này đã được sử dụng.' });
         }
         next(error);
     } finally {
@@ -426,8 +426,8 @@ exports.registerTeacher = async (req, res, next) => {
         const emailSent = await deliverEmailVerification(email, verificationToken);
         return res.status(201).json({
             message: emailSent
-                ? 'Dang ky thanh cong. Vui long kiem tra email de xac minh tai khoan.'
-                : 'Tai khoan da duoc tao. Vui long yeu cau gui lai email xac minh.',
+                ? 'Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản.'
+                : 'Tài khoản đã được tạo. Vui lòng yêu cầu gửi lại email xác minh.',
             email,
             emailSent,
             requiresEmailVerification: true,
@@ -435,7 +435,7 @@ exports.registerTeacher = async (req, res, next) => {
     } catch (error) {
         if (connection) await connection.rollback();
         if (error.code === 'ER_DUP_ENTRY') {
-            return res.status(409).json({ message: 'Email nay da duoc su dung.' });
+            return res.status(409).json({ message: 'Email này đã được sử dụng.' });
         }
         next(error);
     } finally {
@@ -448,7 +448,7 @@ exports.verifyEmail = async (req, res, next) => {
     let connection;
 
     if (!token || token.length > 512) {
-        return res.status(400).json({ message: 'Token xac minh email khong hop le.' });
+        return res.status(400).json({ message: 'Mã xác minh email không hợp lệ.' });
     }
 
     try {
@@ -475,12 +475,12 @@ exports.verifyEmail = async (req, res, next) => {
         ) {
             await connection.rollback();
             return res.status(400).json({
-                message: 'Lien ket xac minh khong hop le, da het han hoac da duoc su dung.',
+                message: 'Liên kết xác minh không hợp lệ, đã hết hạn hoặc đã được sử dụng.',
             });
         }
         if (user.status !== 'active') {
             await connection.rollback();
-            return res.status(403).json({ message: 'Tai khoan khong con hoat dong.' });
+            return res.status(403).json({ message: 'Tài khoản không còn hoạt động.' });
         }
 
         await connection.query(
@@ -501,7 +501,7 @@ exports.verifyEmail = async (req, res, next) => {
 
         setRefreshCookie(res, session.refreshToken);
         return res.json({
-            message: 'Xac minh email thanh cong.',
+            message: 'Xác minh email thành công.',
             token: session.accessToken,
             user: formatAuthUser(user),
         });
@@ -516,11 +516,11 @@ exports.verifyEmail = async (req, res, next) => {
 exports.resendEmailVerification = async (req, res, next) => {
     const email = normalizeEmail(req.body?.email);
     const genericResponse = {
-        message: 'Neu tai khoan hop le va chua xac minh, email moi se duoc gui.',
+        message: 'Nếu tài khoản hợp lệ và chưa xác minh, email mới sẽ được gửi.',
     };
 
     if (!isValidEmail(email)) {
-        return res.status(400).json({ message: 'Email khong hop le.' });
+        return res.status(400).json({ message: 'Email không hợp lệ.' });
     }
 
     try {
@@ -666,7 +666,7 @@ exports.refresh = async (req, res, next) => {
         if (error.statusCode === 401 || error.statusCode === 403) {
             return res.status(error.statusCode).json({
                 ...(error.code ? { code: error.code } : {}),
-                message: error.message || 'Phien dang nhap khong hop le hoac da het han.',
+                message: error.message || 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.',
             });
         }
         next(error);

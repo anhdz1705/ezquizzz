@@ -27,7 +27,7 @@ const TARGET_TYPE_LABELS = {
 const ROLE_META = {
     admin: { label: 'Quản trị viên', tone: 'admin' },
     teacher: { label: 'Giảng viên', tone: 'teacher' },
-    student: { label: 'Học viên', tone: 'student' },
+    student: { label: 'Sinh viên', tone: 'student' },
 };
 
 function getFallbackTone(action) {

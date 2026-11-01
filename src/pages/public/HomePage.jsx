@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import {
     ArrowRight,
@@ -145,8 +145,20 @@ const grad = {
 };
 
 export default function LandingPage() {
+    const location = useLocation();
+
+    useEffect(() => {
+        if (location.hash) {
+            const id = location.hash.replace('#', '');
+            const elem = document.getElementById(id);
+            if (elem) {
+                setTimeout(() => elem.scrollIntoView({ behavior: 'smooth' }), 100);
+            }
+        }
+    }, [location.hash]);
+
     return (
-        <div style={{ fontFamily: "'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden', zoom: 0.9 }}>
+        <div style={{ fontFamily: "'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden' }}>
             {/* -------- HERO SECTION -------- */}
             <section style={{ background: 'linear-gradient(170deg, #f0f4ff 0%, #fff 55%, #faf5ff 100%)', padding: '56px 0 72px' }}>
                 <div style={{ maxWidth: 1140, margin: '0 auto', padding: '0 24px', display: 'flex', alignItems: 'center', gap: 48, flexWrap: 'wrap' }}>
@@ -497,7 +509,7 @@ export default function LandingPage() {
 
                 {/* Logo carousel */}
                 <div style={{ display: 'flex', gap: 16, animation: 'scrollLogos 30s linear infinite', whiteSpace: 'nowrap', alignItems: 'center' }}>
-                    {[...Array(3)].map((_, set) => (
+                    {[...Array(2)].map((_, set) => (
                         <div key={set} style={{ display: 'flex', gap: 16, flexShrink: 0, alignItems: 'center' }}>
                             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                                 <div key={n} style={{ flexShrink: 0, width: 88, height: 72, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.85 }}>

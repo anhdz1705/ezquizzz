@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react';
+import { ChevronDown, LogOut, UserRound } from 'lucide-react';
 
 /** Chip hồ sơ + menu điều hướng cá nhân. */
 export default function ProfileMenu({
@@ -10,7 +10,6 @@ export default function ProfileMenu({
     avatarUrl,
     accentGradient,
     profilePath,
-    settingsPath,
     onNavigate,
     onLogoutRequest,
 }) {
@@ -74,12 +73,7 @@ export default function ProfileMenu({
                         <UserRound size={16} />
                         {user?.role === 'admin' ? 'Bảng điều khiển' : 'Hồ sơ cá nhân'}
                     </button>
-                    {settingsPath && settingsPath !== profilePath && (
-                        <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => onNavigate(settingsPath)}>
-                            <Settings size={16} />
-                            Cài đặt hệ thống
-                        </button>
-                    )}
+                    
                     <button
                         type="button"
                         role="menuitem"

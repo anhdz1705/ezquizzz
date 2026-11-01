@@ -217,7 +217,7 @@ function SolutionBlock({ badge: blockBadge = 'Tối ưu', title, desc, tabs, det
 
 export default function FeaturesPage() {
     return (
-        <div style={{ fontFamily: "'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden', zoom: 0.9 }}>
+        <div style={{ fontFamily: "'Inter', sans-serif", color: '#1a1a2e', background: '#fff', overflowX: 'hidden' }}>
             {/* -------- HERO BANNER -------- */}
             <section
                 style={{
@@ -358,7 +358,7 @@ export default function FeaturesPage() {
                                 text: 'Giảng viên không cần gõ lại từng câu. Thuật toán phân tích cú pháp tự động trích xuất nội dung câu hỏi, danh sách lựa chọn, đáp án đúng và lời giải thích từ file văn bản có sẵn.',
                                 bullets: [
                                     'Hỗ trợ file Word (.docx) chuẩn định dạng thi',
-                                    'Hỗ trợ file bảng tính Excel (.xlsx, .csv)',
+                                    'Hỗ trợ file bảng tính Excel (.xlsx)',
                                     'Kiểm tra và cảnh báo lỗi cú pháp trước khi lưu',
                                     'Tự động đối soát phát hiện câu trùng lặp',
                                 ],
@@ -403,7 +403,7 @@ export default function FeaturesPage() {
                     <SolutionBlock
                         badge="Trọng tâm OBE"
                         title="Đo lường & Đánh giá Chuẩn đầu ra (CLO / OBE)"
-                        desc="Điểm sáng cốt lõi của hệ thống: Gắn từng câu hỏi với chuẩn đầu ra môn học, cấu hình ma trận đề thi phân tầng và đo lường đa giác năng lực học viên phục vụ kiểm định chất lượng."
+                        desc="Điểm sáng cốt lõi của hệ thống: Gắn từng câu hỏi với chuẩn đầu ra môn học, cấu hình ma trận đề thi phân tầng và đo lường đa giác năng lực sinh viên phục vụ kiểm định chất lượng."
                         bgColor="#f8fafc"
                         tabs={[
                             {

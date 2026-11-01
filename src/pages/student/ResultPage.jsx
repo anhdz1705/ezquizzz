@@ -319,11 +319,11 @@ export default function ResultPage() {
             <div className="result-page-container">
                 <section className={`result-overview-board ${passed ? 'is-passed' : 'is-failed'}`}>
                     <div className="result-overview-primary">
-                        <div className="result-score-dial" style={{ '--progress': `${Math.min(Math.max(score, 0), 100)}%` }}>
+                        <div className="result-score-dial" style={{ '--progress': `${Math.min(Math.max(score * 10, 0), 100)}%` }}>
                             <div>
                                 <span>Hệ 10</span>
                                 <strong>{formatScore10WithMax(score)}</strong>
-                                <small className="result-score-percent">{Math.round(score)}%</small>
+                                <small className="result-score-percent">Thang 10 ({Math.round(score * 10)}%)</small>
                             </div>
                         </div>
 
@@ -441,7 +441,7 @@ export default function ResultPage() {
                                             <div className="result-benchmark-track">
                                                 <span
                                                     className={`result-benchmark-fill is-${bar.tone}`}
-                                                    style={{ width: `${Math.min(Math.max(bar.scoreVal, 0), 100)}%` }}
+                                                    style={{ width: `${Math.min(Math.max(bar.scoreVal * 10, 0), 100)}%` }}
                                                 />
                                             </div>
                                         </div>

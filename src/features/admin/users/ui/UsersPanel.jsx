@@ -86,7 +86,7 @@ export default function UsersPanel({ onChanged }) {
             <div className="admin-stat-grid">
                 {[
                     { label: 'Tất cả', value: summary.all, icon: Users, tone: 'tone-blue' },
-                    { label: 'Học viên', value: summary.student, icon: UserCheck, tone: 'tone-green' },
+                    { label: 'Sinh viên', value: summary.student, icon: UserCheck, tone: 'tone-green' },
                     { label: 'Giảng viên', value: summary.teacher, icon: GraduationCap, tone: 'tone-violet' },
                     { label: 'Đã khóa', value: summary.locked, icon: Lock, tone: 'tone-rose' },
                 ].map((item) => {
@@ -115,7 +115,7 @@ export default function UsersPanel({ onChanged }) {
                         </span>
                         <div>
                             <strong>Danh sách người dùng</strong>
-                            <span>Quản trị tài khoản, phân quyền vai trò và cấp phát học viên</span>
+                            <span>Quản trị tài khoản, phân quyền vai trò và cấp phát tài khoản sinh viên</span>
                         </div>
                     </div>
                     <div className="admin-users-panel-header__actions">
@@ -168,7 +168,7 @@ export default function UsersPanel({ onChanged }) {
                             <span>Vai trò</span>
                             <select className="admin-select" value={filters.role} onChange={(event) => updateFilter('role', event.target.value)}>
                                 <option value="all">Tất cả vai trò</option>
-                                <option value="student">Học viên</option>
+                                <option value="student">Sinh viên</option>
                                 <option value="teacher">Giảng viên</option>
                                 <option value="admin">Admin</option>
                             </select>

@@ -71,7 +71,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
             user={user}
             activeTab={activeTab}
             onTabChange={handleTabChange}
-            topbarActions={activeTab !== 'overview' && activeTab !== 'payments' && activeTab !== 'users' && activeTab !== 'categories' && activeTab !== 'audit' && activeTab !== 'security' && activeTab !== 'academic' && (
+            topbarActions={activeTab !== 'overview' && activeTab !== 'users' && activeTab !== 'audit' && activeTab !== 'security' && activeTab !== 'academic' && (
                         <div className="admin-topbar__actions">
                             <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
                                 <RefreshCw size={15} />

@@ -16,6 +16,18 @@ const portalLinks = [
 ];
 
 export default function PublicFooter({ className = '' }) {
+    const handleAnchorClick = (e, to) => {
+        if (to && to.includes('#')) {
+            const hash = to.split('#')[1];
+            if (window.location.pathname === '/') {
+                const elem = document.getElementById(hash);
+                if (elem) {
+                    e.preventDefault();
+                    elem.scrollIntoView({ behavior: 'smooth' });
+                }
+            }
+        }
+    };
     return (
         <footer className={`public-footer ${className}`.trim()}>
             <div className="public-footer__inner">
@@ -38,7 +50,7 @@ export default function PublicFooter({ className = '' }) {
                 <nav className="public-footer__col" aria-label="Khảo thí & Công cụ">
                     <strong>Khảo thí & Tiện ích</strong>
                     {productLinks.map((link) => (
-                        <Link key={link.to} to={link.to}>{link.label}</Link>
+                        <Link key={link.to} to={link.to} onClick={(e) => handleAnchorClick(e, link.to)}>{link.label}</Link>
                     ))}
                 </nav>
 

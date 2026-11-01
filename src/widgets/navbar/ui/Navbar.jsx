@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Coins } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { toBackendUrl } from '@/shared/api/config';
 import { confirmActiveNavigation } from '@/shared/lib/navigationGuard';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import myLogo from '@/assets/images/logo.webp';
-import { formatCreditCount } from '../lib/format';
 import { useNotifications } from '../model/useNotifications';
-import { useTeacherCredits } from '../model/useTeacherCredits';
 import GuestNavLinks from './GuestNavLinks';
 import NotificationsBell from './NotificationsBell';
 import ProfileMenu from './ProfileMenu';
@@ -35,7 +32,6 @@ export default function Navbar() {
         markAllAsRead,
         markOneAsRead,
     } = useNotifications(user);
-    const { teacherCredits, teacherSubscription } = useTeacherCredits(user);
 
     const role = user?.role || 'student';
     const accentGradient = role === 'teacher'
@@ -45,9 +41,6 @@ export default function Navbar() {
             : 'linear-gradient(135deg, #3E65FE, #D23CFF)';
     const rawAvatarUrl = user?.avatarUrl || user?.avatar;
     const avatarUrl = rawAvatarUrl?.startsWith('/uploads') ? toBackendUrl(rawAvatarUrl) : rawAvatarUrl;
-    const teacherPlanCode = teacherSubscription?.planCode;
-    const hasTeacherProBadge = role === 'teacher' && teacherPlanCode === 'teacher_pro';
-    const hasTeacherOrgBadge = role === 'teacher' && (teacherPlanCode === 'organization' || teacherPlanCode === 'org');
 
     const isActive = (path) => location.pathname === path;
 
@@ -125,7 +118,6 @@ export default function Navbar() {
                         />
                     </Link>
 
-
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="nav-desktop">
                         {!authLoading && !user && (
                             <GuestNavLinks
@@ -144,16 +136,6 @@ export default function Navbar() {
                             </div>
                         ) : user ? (
                             <>
-                                {role === 'teacher' && teacherCredits !== null && (
-                                    <div
-                                        className="teacher-credit-pill"
-                                        title="AI Credits còn lại"
-                                        aria-label={`AI Credits còn lại: ${formatCreditCount(teacherCredits)}`}
-                                    >
-                                        <Coins size={17} strokeWidth={2.4} />
-                                        <span>{formatCreditCount(teacherCredits)}</span>
-                                    </div>
-                                )}
                                 <NotificationsBell
                                     open={showNotifications}
                                     onOpen={handleOpenNotifications}
@@ -175,8 +157,6 @@ export default function Navbar() {
                                     user={user}
                                     avatarUrl={avatarUrl}
                                     accentGradient={accentGradient}
-                                    hasTeacherProBadge={hasTeacherProBadge}
-                                    hasTeacherOrgBadge={hasTeacherOrgBadge}
                                     profilePath={profilePath}
                                     settingsPath={settingsPath}
                                     onNavigate={handleProfileMenuNavigate}
@@ -208,14 +188,15 @@ export default function Navbar() {
                         disabled={authLoading}
                         aria-label={isOpen ? 'Đóng menu' : 'Mở menu'}
                         style={{
-                        display: 'none',
-                        padding: 8,
-                        background: 'none',
-                        border: 'none',
-                        cursor: authLoading ? 'default' : 'pointer',
-                        color: '#4a4a68',
-                        opacity: authLoading ? 0.45 : 1,
-                    }}>
+                            display: 'none',
+                            padding: 8,
+                            background: 'none',
+                            border: 'none',
+                            cursor: authLoading ? 'default' : 'pointer',
+                            color: '#4a4a68',
+                            opacity: authLoading ? 0.45 : 1,
+                        }}
+                    >
                         <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             {isOpen
                                 ? <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -230,8 +211,6 @@ export default function Navbar() {
                     user={user}
                     avatarUrl={avatarUrl}
                     accentGradient={accentGradient}
-                    hasTeacherProBadge={hasTeacherProBadge}
-                    hasTeacherOrgBadge={hasTeacherOrgBadge}
                     toolsActive={toolsActive}
                     profilePath={profilePath}
                     settingsPath={settingsPath}

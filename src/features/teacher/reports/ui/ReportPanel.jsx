@@ -8,6 +8,7 @@ import {
     BarChart3,
     CalendarDays,
     CheckCircle2,
+    FileSpreadsheet,
     FlaskConical,
     GraduationCap,
     Loader2,
@@ -38,7 +39,7 @@ import SecurityEventsModal from './SecurityEventsModal';
 import ExamRoomMonitor from './ExamRoomMonitor';
 import ItemAnalysisSection from './ItemAnalysisSection';
 import QuizCloReportSection from './QuizCloReportSection';
-import { formatScoreOutOf100 } from '../lib/scoreFormat';
+import { formatScoreOutOf100, formatScoreScale10 } from '../lib/scoreFormat';
 
 const toInputDate = (date) => {
     const year = date.getFullYear();
@@ -93,13 +94,16 @@ const QuizAxisTick = ({ x, y, payload }) => {
 
 export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }) {
     const [reports, setReports] = useState([]);
+    const [teacherCourses, setTeacherCourses] = useState([]);
+    const [teacherClasses, setTeacherClasses] = useState([]);
     const [reportMeta, setReportMeta] = useState({ trends: {}, trendLabels: {}, range: {} });
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [period, setPeriod] = useState('month');
     const [customStart, setCustomStart] = useState(() => dateFromNow(-6));
     const [customEnd, setCustomEnd] = useState(() => dateFromNow(0));
-    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [courseFilter, setCourseFilter] = useState('all');
+    const [classFilter, setClassFilter] = useState('all');
     const [reportSearch, setReportSearch] = useState('');
     const [selectedQuiz, setSelectedQuiz] = useState(null);
     const [attempts, setAttempts] = useState([]);
@@ -118,22 +122,87 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
     const [securityDetail, setSecurityDetail] = useState(null);
     const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
     const [releasingResults, setReleasingResults] = useState(false);
+    const [exportingExcel, setExportingExcel] = useState(false);
     const handledInitialQuizRef = useRef('');
 
-    const categories = useMemo(() => Array.from(new Map(
-        reports
-            .filter((item) => item.category_id != null)
-            .map((item) => [String(item.category_id), item.category_name || item.categoryName || 'Chưa phân loại'])
-    ), ([id, name]) => ({ id, name })), [reports]);
+    useEffect(() => {
+        let active = true;
+        Promise.all([
+            typeof api.getCourses === 'function' ? api.getCourses().catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+            typeof api.getTeacherClasses === 'function' ? api.getTeacherClasses().catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+        ]).then(([coursesRes, classesRes]) => {
+            if (!active) return;
+            setTeacherCourses(Array.isArray(coursesRes?.data) ? coursesRes.data : []);
+            setTeacherClasses(Array.isArray(classesRes?.data) ? classesRes.data : []);
+        });
+        return () => { active = false; };
+    }, []);
+
+    const courseOptions = useMemo(() => {
+        const entries = new Map();
+        teacherCourses.forEach((course) => {
+            if (course?.id == null) return;
+            const label = course.code
+                ? `[${course.code}] ${course.name || ''}`.trim()
+                : (course.name || `Học phần #${course.id}`);
+            entries.set(String(course.id), label);
+        });
+        reports.forEach((item) => {
+            if (item?.course_id == null) return;
+            const id = String(item.course_id);
+            if (entries.has(id)) return;
+            const label = item.course_code
+                ? `[${item.course_code}] ${item.course_name || ''}`.trim()
+                : (item.course_name || `Học phần #${item.course_id}`);
+            entries.set(id, label);
+        });
+        return Array.from(entries, ([id, name]) => ({ id, name }));
+    }, [reports, teacherCourses]);
+
+    const classOptions = useMemo(() => {
+        const entries = new Map();
+        teacherClasses.forEach((cls) => {
+            if (cls?.id == null) return;
+            if (courseFilter !== 'all' && String(cls.course_id) !== courseFilter) return;
+            const code = cls.class_code || cls.code || '';
+            const name = cls.class_name || cls.name || '';
+            const label = code
+                ? `${code}${name ? ` — ${name}` : ''}`
+                : (name || `Lớp #${cls.id}`);
+            entries.set(String(cls.id), label);
+        });
+        reports.forEach((item) => {
+            if (item?.class_id == null) return;
+            if (courseFilter !== 'all' && String(item.course_id) !== courseFilter) return;
+            const id = String(item.class_id);
+            if (entries.has(id)) return;
+            const label = item.class_code
+                ? `${item.class_code}${item.class_name ? ` — ${item.class_name}` : ''}`
+                : (item.class_name || `Lớp #${item.class_id}`);
+            entries.set(id, label);
+        });
+        return Array.from(entries, ([id, name]) => ({ id, name }));
+    }, [courseFilter, reports, teacherClasses]);
 
     const filteredReports = useMemo(() => {
         const normalizedSearch = reportSearch.trim().toLocaleLowerCase('vi');
         return reports.filter((item) => {
-            if (categoryFilter !== 'all' && String(item.category_id) !== categoryFilter) return false;
+            if (courseFilter !== 'all' && String(item.course_id) !== courseFilter) return false;
+            if (classFilter !== 'all' && String(item.class_id) !== classFilter) return false;
             if (!normalizedSearch) return true;
-            return String(item.title || '').toLocaleLowerCase('vi').includes(normalizedSearch);
+            const haystack = [
+                item.title,
+                item.course_code,
+                item.course_name,
+                item.class_code,
+                item.class_name,
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLocaleLowerCase('vi');
+            return haystack.includes(normalizedSearch);
         });
-    }, [categoryFilter, reportSearch, reports]);
+    }, [classFilter, courseFilter, reportSearch, reports]);
 
     const reportSummary = useMemo(() => {
         const attemptsCount = filteredReports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
@@ -157,7 +226,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
             submissions: Number(item.total_attempts || 0),
         })), [filteredReports]);
 
-    const hasLocalFilters = categoryFilter !== 'all' || reportSearch.trim().length > 0;
+    const hasLocalFilters = courseFilter !== 'all' || classFilter !== 'all' || reportSearch.trim().length > 0;
 
     useEffect(() => {
         let active = true;
@@ -255,7 +324,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
         setReleasingResults(true);
         try {
             const res = await api.releaseQuizResults(selectedQuiz.id);
-            toast.success(res.message || 'Đã trả điểm và mở đáp án cho học viên.');
+            toast.success(res.message || 'Đã trả điểm và mở đáp án cho sinh viên.');
             const releasedPatch = {
                 results_released: 1,
                 show_explanation: 1,
@@ -272,11 +341,25 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
         }
     };
 
-    const getTrend = (key, unit = '%', compact = false) => {
+    const exportSelectedReportExcel = async () => {
+        if (!selectedQuiz?.id || exportingExcel) return;
+        setExportingExcel(true);
+        try {
+            await api.downloadQuizReportExcel(selectedQuiz.id, selectedQuiz.title);
+            toast.success('Đã xuất bảng điểm Excel (.xlsx) thành công.');
+        } catch (error) {
+            toast.error(error.message || 'Không thể xuất file Excel báo cáo.');
+        } finally {
+            setExportingExcel(false);
+        }
+    };
+
+    const getTrend = (key, unit = '%', compact = false, scale = 1) => {
         if (hasLocalFilters) {
             return { tone: 'neutral', text: 'Theo bộ lọc hiện tại' };
         }
-        const value = Number(reportMeta.trends?.[key] || 0);
+        const rawValue = Number(reportMeta.trends?.[key] || 0);
+        const value = Math.round(rawValue * scale * 100) / 100;
         const label = reportMeta.trendLabels?.[key] || 'so với kỳ trước';
         if (value === 0) return { tone: 'neutral', text: compact ? 'Không đổi' : `Không đổi ${label}` };
         return {
@@ -288,7 +371,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
     const summaryCards = [
         {
             key: 'studentsCount',
-            label: 'Học viên làm bài',
+            label: 'Sinh viên làm bài',
             value: reportSummary.studentsCount,
             icon: Users,
             tone: 'blue',
@@ -305,10 +388,10 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
         {
             key: 'averageScore',
             label: 'Điểm trung bình',
-            value: `${reportSummary.averageScore}/100`,
+            value: formatScoreScale10(reportSummary.averageScore, { decimals: 2 }),
             icon: BarChart3,
             tone: 'amber',
-            trend: getTrend('averageScore', ' điểm', true),
+            trend: getTrend('averageScore', ' điểm', true, 0.1),
         },
         {
             key: 'passRate',
@@ -349,6 +432,12 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
         const resultsReleased = selectedQuiz.results_released === true
             || selectedQuiz.results_released === 1
             || selectedQuiz.results_released === '1';
+        const selectedCourseMeta = [
+            selectedQuiz.course_code
+                ? `[${selectedQuiz.course_code}] ${selectedQuiz.course_name || ''}`.trim()
+                : selectedQuiz.course_name,
+            selectedQuiz.class_code ? `Lớp ${selectedQuiz.class_code}` : null,
+        ].filter(Boolean).join(' • ');
 
         return (
             <div className="teacher-report-detail-page">
@@ -363,33 +452,49 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                         >
                             <ArrowLeft size={19} aria-hidden="true" />
                         </button>
-                        <h2 title={selectedQuiz.title}>
-                            <span>Chi tiết bài thi:</span> {selectedQuiz.title}
-                        </h2>
-                        {resultsReleased ? (
-                            <span className="teacher-release-status teacher-release-status--released">
-                                <CheckCircle2 size={11} aria-hidden="true" />
-                                Đã trả điểm
-                            </span>
-                        ) : totalAttemptsForQuiz === 0 ? (
-                            <span className="teacher-release-status">Chưa có lượt nộp</span>
-                        ) : (
+                        <div className="teacher-report-detail-heading__title-group">
+                            <h2 title={selectedQuiz.title}>
+                                <span>Chi tiết bài thi:</span> {selectedQuiz.title}
+                            </h2>
+                            {selectedCourseMeta && (
+                                <small className="teacher-report-detail-heading__sub">{selectedCourseMeta}</small>
+                            )}
+                        </div>
+                        <div className="teacher-report-detail-heading__actions">
+                            {resultsReleased ? (
+                                <span className="teacher-release-status teacher-release-status--released">
+                                    <CheckCircle2 size={11} aria-hidden="true" />
+                                    Đã trả điểm
+                                </span>
+                            ) : totalAttemptsForQuiz === 0 ? (
+                                <span className="teacher-release-status">Chưa có lượt nộp</span>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="teacher-release-button"
+                                    onClick={releaseSelectedResults}
+                                    disabled={releasingResults}
+                                >
+                                    {releasingResults ? <Loader2 size={15} className="teacher-spin" /> : <Sparkles size={15} />}
+                                    Trả điểm & đáp án
+                                </button>
+                            )}
                             <button
                                 type="button"
-                                className="teacher-release-button"
-                                onClick={releaseSelectedResults}
-                                disabled={releasingResults}
+                                className="teacher-report-export-btn"
+                                onClick={exportSelectedReportExcel}
+                                disabled={exportingExcel}
                             >
-                                {releasingResults ? <Loader2 size={15} className="teacher-spin" /> : <Sparkles size={15} />}
-                                Trả điểm & đáp án
+                                {exportingExcel ? <Loader2 size={14} className="teacher-spin" /> : <FileSpreadsheet size={14} />}
+                                Xuất Excel (.xlsx)
                             </button>
-                        )}
+                        </div>
                     </div>
                 </div>
 
                 <div className="teacher-report-tabs">
                     <button type="button" className={reportView === 'results' ? 'is-active' : ''} onClick={() => setReportView('results')}>
-                        Kết quả học viên
+                        Kết quả sinh viên
                     </button>
                     <button type="button" className={reportView === 'security' ? 'is-active' : ''} onClick={() => setReportView('security')}>
                         <ShieldAlert size={15} />
@@ -414,10 +519,10 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                         <div className="teacher-report-stat-bar" aria-label="Tổng quan kết quả bài thi">
                             <div>
                                 <strong>{studentCount}</strong>
-                                <span>Học viên làm bài</span>
+                                <span>Sinh viên làm bài</span>
                             </div>
                             <div>
-                                <strong>{averageScore}/100</strong>
+                                <strong>{formatScoreScale10(averageScore, { decimals: 2 })}</strong>
                                 <span>Điểm trung bình</span>
                             </div>
                             <div>
@@ -451,7 +556,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                 {loadingQuestionStats ? (
                                     <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
                                 ) : questionStats.length === 0 ? (
-                                    <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi học viên nộp bài." />
+                                    <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi sinh viên nộp bài." />
                                 ) : (
                                     <div className="teacher-wrong-list">
                                         {questionStats.map((question, index) => {
@@ -478,8 +583,8 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                         <section className="teacher-panel teacher-results-table-panel">
                             <div className="teacher-panel__head teacher-results-table-panel__head">
                                 <div>
-                                    <h3>Danh sách học viên</h3>
-                                    <p>Kết quả, thời gian làm bài và mức vi phạm của từng lượt nộp.</p>
+                                    <h3>Danh sách sinh viên</h3>
+                                    <p>Kết quả thang 10, thời gian làm bài và mức vi phạm của từng lượt nộp.</p>
                                 </div>
                                 <span>{attemptPagination.total || attempts.length} lượt</span>
                             </div>
@@ -490,7 +595,8 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                 <table className="qbank-table teacher-attempts-table">
                                     <thead>
                                         <tr>
-                                            <th>Học viên</th>
+                                            <th>Sinh viên</th>
+                                            <th>MSSV / Lớp</th>
                                             <th>Email</th>
                                             <th className="teacher-attempts-table__numeric">Điểm số</th>
                                             <th className="teacher-attempts-table__numeric">Thời gian</th>
@@ -500,26 +606,33 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {attempts.map(a => (
-                                            <tr key={a.id}>
-                                                <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
-                                                <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
-                                                <td className="teacher-attempts-table__numeric teacher-attempts-table__score">
-                                                    {formatScoreOutOf100(a.score)}
-                                                </td>
-                                                <td className="teacher-attempts-table__numeric teacher-attempts-table__duration">
-                                                    {Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s
-                                                </td>
-                                                <td>
-                                                    <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
-                                                        {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
-                                                    </span>
-                                                </td>
-                                                <td><ViolationBadge level={a.violation_level} /></td>
-                                                <td className="teacher-attempts-table__submitted">{formatDateTime(a.submitted_at)}</td>
-                                            </tr>
-                                        ))}
-                                        {attempts.length === 0 && <tr><td colSpan="7" style={{ textAlign: 'center', padding: 20 }}>Chưa có học viên nào nộp bài.</td></tr>}
+                                        {attempts.map(a => {
+                                            const classBadge = a.class_code || selectedQuiz.class_code || a.cohort_class || '';
+                                            return (
+                                                <tr key={a.id}>
+                                                    <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
+                                                    <td className="teacher-attempts-table__student-meta">
+                                                        <span>{a.student_code || '—'}</span>
+                                                        {classBadge && <small>{classBadge}</small>}
+                                                    </td>
+                                                    <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
+                                                    <td className="teacher-attempts-table__numeric teacher-attempts-table__score">
+                                                        {formatScoreOutOf100(a.score)}
+                                                    </td>
+                                                    <td className="teacher-attempts-table__numeric teacher-attempts-table__duration">
+                                                        {Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s
+                                                    </td>
+                                                    <td>
+                                                        <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
+                                                            {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
+                                                        </span>
+                                                    </td>
+                                                    <td><ViolationBadge level={a.violation_level} /></td>
+                                                    <td className="teacher-attempts-table__submitted">{formatDateTime(a.submitted_at)}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                        {attempts.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: 20 }}>Chưa có sinh viên nào nộp bài.</td></tr>}
                                     </tbody>
                                 </table>
                             )}
@@ -579,7 +692,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
             <div className="teacher-heading teacher-heading--reports">
                 <div className="teacher-heading-text teacher-heading-text--portal-page">
                     <h2>Báo cáo & Thống kê</h2>
-                    <p>Theo dõi hiệu suất và kết quả của các bài thi đã tạo.</p>
+                    <p>Theo dõi kết quả thang 10, tỷ lệ đạt chuẩn và mức độ hoàn thành của các bài thi học phần.</p>
                 </div>
             </div>
 
@@ -610,7 +723,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                         <small>{refreshing ? 'Đang cập nhật dữ liệu…' : `${filteredReports.length}/${reports.length} bài thi`}</small>
                     </div>
                 </div>
-                <div className="teacher-report-toolbar__controls">
+                <div className="teacher-report-toolbar__controls has-class-filter">
                     <label className="teacher-report-filter-field">
                         <span>Thời gian</span>
                         <select value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Lọc báo cáo theo thời gian">
@@ -620,11 +733,31 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                         </select>
                     </label>
                     <label className="teacher-report-filter-field">
-                        <span>Danh mục</span>
-                        <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} aria-label="Lọc báo cáo theo danh mục">
-                            <option value="all">Tất cả danh mục</option>
-                            {categories.map((category) => (
-                                <option value={category.id} key={category.id}>{category.name}</option>
+                        <span>Học phần</span>
+                        <select
+                            value={courseFilter}
+                            onChange={(event) => {
+                                setCourseFilter(event.target.value);
+                                setClassFilter('all');
+                            }}
+                            aria-label="Lọc báo cáo theo học phần"
+                        >
+                            <option value="all">Tất cả học phần</option>
+                            {courseOptions.map((course) => (
+                                <option value={course.id} key={course.id}>{course.name}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="teacher-report-filter-field">
+                        <span>Lớp học phần</span>
+                        <select
+                            value={classFilter}
+                            onChange={(event) => setClassFilter(event.target.value)}
+                            aria-label="Lọc báo cáo theo lớp học phần"
+                        >
+                            <option value="all">Tất cả lớp học phần</option>
+                            {classOptions.map((cls) => (
+                                <option value={cls.id} key={cls.id}>{cls.name}</option>
                             ))}
                         </select>
                     </label>
@@ -636,7 +769,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                 type="search"
                                 value={reportSearch}
                                 onChange={(event) => setReportSearch(event.target.value)}
-                                placeholder="Nhập tên bài thi..."
+                                placeholder="Nhập tên bài thi, mã HP, mã lớp..."
                                 aria-label="Tìm kiếm bài thi trong báo cáo"
                             />
                         </span>
@@ -692,7 +825,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                         </ResponsiveContainer>
                     </div>
                 ) : (
-                    <TeacherState icon={BarChart3} title="Chưa có lượt nộp trong khoảng này" description="Thử mở rộng bộ lọc thời gian hoặc chọn danh mục khác." />
+                    <TeacherState icon={BarChart3} title="Chưa có lượt nộp trong khoảng này" description="Thử mở rộng bộ lọc thời gian hoặc chọn học phần khác." />
                 )}
             </section>
 
@@ -715,12 +848,16 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                 : 0;
                             const average = Number(report.average_score || 0);
                             const rateTone = passTone(rate);
+                            const reportCourseLabel = report.course_code
+                                ? `[${report.course_code}] ${report.course_name || ''}`.trim()
+                                : (report.course_name || 'Chưa gắn học phần');
+                            const reportClassLabel = report.class_code ? ` · Lớp ${report.class_code}` : '';
                             return (
                                 <tr key={report.id}>
                                     <td>
                                         <div className="teacher-report-table__quiz">
                                             <strong>{report.title}</strong>
-                                            <span>{report.category_name || report.categoryName || 'Chưa phân loại'}</span>
+                                            <span>{reportCourseLabel}{reportClassLabel}</span>
                                         </div>
                                     </td>
                                     <td>
@@ -729,7 +866,11 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                         </span>
                                     </td>
                                     <td><span className="teacher-report-attempt-count">{report.total_attempts} lượt</span></td>
-                                    <td><span className={`teacher-report-score teacher-report-score--${scoreTone(average)}`}>{average}/100</span></td>
+                                    <td>
+                                        <span className={`teacher-report-score teacher-report-score--${scoreTone(average)}`}>
+                                            {formatScoreScale10(average, { decimals: 2 })}
+                                        </span>
+                                    </td>
                                     <td>
                                         <div className="teacher-report-pass-rate">
                                             <div className="teacher-report-pass-rate__track" aria-hidden="true">
@@ -752,7 +893,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                             );
                         })}
                         {filteredReports.length === 0 && (
-                            <tr><td colSpan="6"><TeacherState icon={Search} title="Không tìm thấy bài thi phù hợp" description="Thử thay đổi từ khóa, danh mục hoặc khoảng thời gian." /></td></tr>
+                            <tr><td colSpan="6"><TeacherState icon={Search} title="Không tìm thấy bài thi phù hợp" description="Thử thay đổi từ khóa, học phần hoặc khoảng thời gian." /></td></tr>
                         )}
                     </tbody>
                 </table>

@@ -1,5 +1,8 @@
 const db = require('../../infrastructure/database/pool');
-const { ensureTeacherOwnsCourse } = require('./courses.service');
+const {
+    ensureTeacherOwnsCourse,
+    ensureTeacherCanManageCourseSyllabus,
+} = require('./courses.service');
 
 const VALID_GROUP_TYPES = ['regular', 'midterm', 'final'];
 
@@ -54,7 +57,7 @@ async function listCourseComponents(teacherId, courseId) {
     }));
 }
 
-async function getComponentById(teacherId, componentId) {
+async function getComponentById(teacherId, componentId, { requireManageSyllabus = false } = {}) {
     const [rows] = await db.query(
         `SELECT ac.*, c.created_by AS course_owner_id
          FROM assessment_components ac
@@ -63,7 +66,7 @@ async function getComponentById(teacherId, componentId) {
         [componentId]
     );
 
-    if (!rows.length || Number(rows[0].course_owner_id) !== Number(teacherId)) {
+    if (!rows.length) {
         const error = new Error('Thành phần đánh giá không tồn tại hoặc bạn không có quyền truy cập.');
         error.statusCode = 404;
         error.code = 'COMPONENT_NOT_FOUND';
@@ -71,6 +74,12 @@ async function getComponentById(teacherId, componentId) {
     }
 
     const component = rows[0];
+    if (requireManageSyllabus) {
+        await ensureTeacherCanManageCourseSyllabus(teacherId, component.course_id);
+    } else {
+        await ensureTeacherOwnsCourse(teacherId, component.course_id);
+    }
+
     const [allocations] = await db.query(
         `SELECT a.component_id, a.clo_id, a.percent,
                 c.code AS clo_code, c.description AS clo_description, c.is_active AS clo_is_active
@@ -137,7 +146,7 @@ function validateAllocations(allocations = []) {
 }
 
 async function createComponent(teacherId, courseId, data) {
-    await ensureTeacherOwnsCourse(teacherId, courseId);
+    await ensureTeacherCanManageCourseSyllabus(teacherId, courseId);
 
     const name = String(data.name || '').trim();
     if (!name) {
@@ -207,7 +216,7 @@ async function createComponent(teacherId, courseId, data) {
 }
 
 async function updateComponent(teacherId, componentId, data) {
-    const existing = await getComponentById(teacherId, componentId);
+    const existing = await getComponentById(teacherId, componentId, { requireManageSyllabus: true });
     const courseId = existing.course_id;
 
     const updates = [];
@@ -296,7 +305,7 @@ async function updateComponent(teacherId, componentId, data) {
 }
 
 async function deleteComponent(teacherId, componentId) {
-    const existing = await getComponentById(teacherId, componentId);
+    const existing = await getComponentById(teacherId, componentId, { requireManageSyllabus: true });
 
     // Check if referenced by quizzes
     const [quizRows] = await db.query(

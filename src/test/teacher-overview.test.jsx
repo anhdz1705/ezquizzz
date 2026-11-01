@@ -42,13 +42,13 @@ test('Teacher Overview có việc tiếp theo và hiển thị đủ các bài t
 
     expect(screen.getByRole('navigation', { name: 'Thao tác nhanh' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tổng quan' })).toBeInTheDocument();
-    expect(screen.getByText('Theo dõi bài thi, học viên và chất lượng ngân hàng câu hỏi.')).toBeInTheDocument();
+    expect(screen.getByText('Theo dõi bài thi, lớp học phần, sinh viên và chất lượng ngân hàng câu hỏi.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Bài thi gần đây' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Hoạt động' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Phân tích ngân hàng' })).toBeInTheDocument();
     expect(screen.getByText('Độ khó câu hỏi')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Dễ: 20/ })).toBeInTheDocument();
-    expect(screen.getByText('/100')).toBeInTheDocument();
+    expect(screen.getByText('/10')).toBeInTheDocument();
     expect(screen.getByText('Tăng 2 so với 7 ngày trước')).toBeInTheDocument();
     expect(screen.getByText('Đề kiểm tra chương 3')).toBeInTheDocument();
     expect(screen.getByText('Đề không hiển thị')).toBeInTheDocument();

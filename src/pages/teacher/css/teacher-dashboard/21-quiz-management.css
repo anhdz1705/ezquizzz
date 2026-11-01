@@ -119,8 +119,18 @@
     background: #fff;
     border: 1px solid #e2e8f0;
     border-radius: 14px;
-    overflow: hidden;
+    overflow-x: auto;
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04), 0 12px 32px rgba(15, 23, 42, 0.04);
+}
+
+.qbank-workspace > .qm-table-wrap {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.qm-panel .qbank-toolbar__filters {
+    grid-template-columns: minmax(180px, 1.4fr) minmax(170px, 1.3fr) minmax(150px, 1.05fr) minmax(130px, 0.85fr);
 }
 
 .qm-table {
@@ -503,7 +513,11 @@
 }
 
 /* ── Responsive: Toolbar stacks on narrower screens ── */
-@media (max-width: 900px) {
+@media (max-width: 960px) {
+    .qm-panel .qbank-toolbar__filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .qm-toolbar {
         flex-direction: column;
         align-items: stretch;
@@ -529,6 +543,10 @@
 }
 
 @media (max-width: 700px) {
+    .qm-panel .qbank-toolbar__filters {
+        grid-template-columns: 1fr;
+    }
+
     .qm-table-wrap {
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;

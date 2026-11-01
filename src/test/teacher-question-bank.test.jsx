@@ -42,14 +42,7 @@ const questions = [
 test('Ngân hàng câu hỏi hiển thị workspace cô đọng, trạng thái chất lượng và thao tác truy cập được', async () => {
     seedAuth('teacher');
     renderWithProviders(
-        <QuestionBankPanel
-            subscription={null}
-            subscriptionLoading={false}
-            subscriptionError=""
-            onOpenBilling={() => {}}
-            onSubscriptionChange={() => {}}
-            onRefreshSubscription={() => {}}
-        />,
+        <QuestionBankPanel />,
         {
             route: '/teacher/dashboard?tab=questions',
             routes: [

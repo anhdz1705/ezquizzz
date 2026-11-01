@@ -1,22 +1,4 @@
 @media (max-width: 1024px) {
-    .teacher-community-stats {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 640px) {
-    .teacher-community-stats,
-    .teacher-community-review-summary {
-        grid-template-columns: 1fr;
-    }
-
-    .teacher-community-modal-backdrop {
-        align-items: end;
-        padding: 10px;
-    }
-}
-
-@media (max-width: 1024px) {
     .teacher-shell {
         grid-template-columns: 1fr;
         padding: 18px;
@@ -28,7 +10,7 @@
     }
 
     .teacher-sidebar__nav {
-        grid-template-columns: repeat(5, minmax(150px, 1fr));
+        grid-template-columns: repeat(6, minmax(145px, 1fr));
         overflow-x: auto;
     }
 
@@ -60,31 +42,6 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .billing-plan-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .billing-overview {
-        grid-template-columns: 1fr;
-    }
-
-    .billing-summary-grid,
-    .billing-payment-summary-card__body {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .billing-payment-summary-card__body>div+div {
-        border-left: none;
-    }
-
-    .billing-payment-summary-card__body>div:nth-child(n+3) {
-        border-top: 1px solid #f1f5f9;
-    }
-
-    .teacher-community-guidelines {
-        grid-template-columns: 1fr;
-    }
-
     .teacher-report-detail {
         grid-template-columns: 1fr;
     }
@@ -106,27 +63,6 @@
     .teacher-overview-stats,
     .teacher-overview-skeleton-row {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .teacher-profile-wrap {
-        grid-template-columns: 1fr;
-    }
-
-    .tprofile-avatar-card {
-        align-self: stretch;
-    }
-
-    .tprofile-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .tprofile-warning {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .tprofile-warning span {
-        text-align: left;
     }
 
     .twizard-grid,
@@ -369,23 +305,6 @@
         width: 100%;
     }
 
-    .tprofile-card,
-    .tprofile-section,
-    .tprofile-actions {
-        padding-left: 18px;
-        padding-right: 18px;
-    }
-
-    .tprofile-avatar-shell {
-        width: 108px;
-        height: 108px;
-    }
-
-    .tprofile-avatar--large {
-        width: 108px;
-        height: 108px;
-    }
-
     .qbank-table .quiz-actions-col {
         width: auto;
     }
@@ -436,31 +355,6 @@
 
     .aiq-credit-strip button {
         width: 100%;
-    }
-
-    .billing-modal__head,
-    .billing-modal__body {
-        padding-left: 16px;
-        padding-right: 16px;
-    }
-
-    .billing-modal__tabs {
-        padding-left: 16px;
-        padding-right: 16px;
-    }
-
-    .billing-modal__tabs button {
-        flex: 1 1 140px;
-    }
-
-    .billing-summary-grid {
-        grid-template-columns: 1fr;
-    }
-
-
-
-    .billing-credit-list-wrap {
-        max-width: 100%;
     }
 
     .twizard-inline-create button {

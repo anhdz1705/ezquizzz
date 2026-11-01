@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Building2, ChevronDown, Crown, LogOut, Settings, UserRound } from 'lucide-react';
+import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react';
 
-/** Chip hồ sơ + menu (JSX giữ nguyên từ Navbar cũ; ref outside-click/Escape chuyển vào đây). */
+/** Chip hồ sơ + menu điều hướng cá nhân. */
 export default function ProfileMenu({
     open,
     onToggle,
@@ -9,8 +9,6 @@ export default function ProfileMenu({
     user,
     avatarUrl,
     accentGradient,
-    hasTeacherProBadge,
-    hasTeacherOrgBadge,
     profilePath,
     settingsPath,
     onNavigate,
@@ -47,7 +45,7 @@ export default function ProfileMenu({
                 aria-haspopup="menu"
                 aria-expanded={open}
             >
-                <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : hasTeacherOrgBadge ? 'nav-avatar-shell--org' : ''}`}>
+                <div className="nav-avatar-shell">
                     <div className="nav-avatar" style={{
                         width: 28,
                         height: 28,
@@ -68,16 +66,6 @@ export default function ProfileMenu({
                 </div>
                 <span className="nav-user-chip__name">{user.name}</span>
                 <ChevronDown className="nav-user-chip__chevron" size={14} strokeWidth={2.5} />
-                {hasTeacherProBadge && (
-                    <span className="nav-user-chip-pro-badge" title="Teacher Pro" aria-label="Teacher Pro">
-                        <Crown size={9} strokeWidth={3} fill="#ffffff" color="#ffffff" />
-                    </span>
-                )}
-                {hasTeacherOrgBadge && (
-                    <span className="nav-user-chip-org-badge" title="Tài khoản Tổ chức (Organization)" aria-label="Organization">
-                        <Building2 size={10} strokeWidth={2.5} color="#ffffff" />
-                    </span>
-                )}
             </button>
 
             {open && (

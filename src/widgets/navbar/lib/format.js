@@ -13,7 +13,3 @@ export function formatRelativeTime(value) {
     if (days < 7) return `${days} ngày trước`;
     return date.toLocaleDateString('vi-VN');
 }
-
-export function formatCreditCount(value = 0) {
-    return (Number(value) || 0).toLocaleString('vi-VN');
-}

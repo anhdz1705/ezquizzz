@@ -9,7 +9,6 @@ import {
     ChevronLeft,
     CloudUpload,
     Code,
-    CreditCard,
     FileText,
     Image as ImageIcon,
     Info,
@@ -27,14 +26,12 @@ import * as api from '@/features/teacher/api';
 import MathRenderer from '@/shared/ui/MathRenderer';
 import SvgRenderer from '@/shared/ui/SvgRenderer';
 import { hasMath, hasRichContent } from '@/shared/lib/mathParser';
-import { getCategoryLabel, BLOOM_LEVELS, getBloomInfo } from '@/features/teacher/shared/lib/labels';
+import { BLOOM_LEVELS, getBloomInfo } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
-import { getPlanTone, mergeSubscription } from '@/features/teacher/shared/lib/subscription';
 import {
     AI_CONTENT_LIMIT,
     AI_QUESTION_MAX,
     QUESTION_TYPE_LABELS,
-    AI_DRAFTS_STORAGE_KEY,
     loadSavedAiDrafts,
     saveAiDraftsToStorage,
     clearSavedAiDrafts,
@@ -44,29 +41,30 @@ import {
 import { DOCUMENT_ACCEPT, extractTextFromDocument, validateDocumentFile } from '../lib/documentText';
 
 export default function AiQuestionModalV2({
-    categories,
-    subscription,
-    subscriptionLoading,
-    subscriptionError,
-    onOpenBilling,
-    onSubscriptionChange,
-    onRefreshSubscription,
+    categories = [],
+    courses: initialCourses = [],
+    defaultCourseId = '',
     onClose,
     onSaved,
 }) {
     const initialSaved = useMemo(() => loadSavedAiDrafts(), []);
+    const resolvedDefaultCourseId = (
+        defaultCourseId && defaultCourseId !== 'all' && defaultCourseId !== 'unassigned'
+            ? String(defaultCourseId)
+            : (initialCourses[0]?.id ? String(initialCourses[0].id) : '')
+    );
 
     const [form, setForm] = useState(() => {
         if (initialSaved?.form) {
             return {
                 ...initialSaved.form,
                 category_id: initialSaved.form.category_id || categories[0]?.id || '',
-                course_id: initialSaved.form.course_id || '',
+                course_id: initialSaved.form.course_id || resolvedDefaultCourseId,
             };
         }
         return {
             category_id: categories[0]?.id || '',
-            course_id: '',
+            course_id: resolvedDefaultCourseId,
             topic: '',
             difficulty: 'medium',
             questionType: 'auto',
@@ -77,15 +75,27 @@ export default function AiQuestionModalV2({
         };
     });
 
-    const [courses, setCourses] = useState([]);
+    const [courses, setCourses] = useState(initialCourses);
 
     useEffect(() => {
+        if (initialCourses.length > 0) {
+            setCourses(initialCourses);
+            setForm((prev) => (prev.course_id ? prev : { ...prev, course_id: String(initialCourses[0].id) }));
+            return undefined;
+        }
         let mounted = true;
         api.getCourses({ status: 'active' })
-            .then((res) => { if (mounted) setCourses(res?.courses || res?.data || (Array.isArray(res) ? res : [])); })
+            .then((res) => {
+                if (!mounted) return;
+                const list = res?.courses || res?.data || (Array.isArray(res) ? res : []);
+                setCourses(list);
+                if (list[0]?.id) {
+                    setForm((prev) => (prev.course_id ? prev : { ...prev, course_id: String(list[0].id) }));
+                }
+            })
             .catch((err) => console.error('Lỗi tải học phần trong AI modal:', err));
         return () => { mounted = false; };
-    }, []);
+    }, [initialCourses]);
 
     const [drafts, setDrafts] = useState(() => initialSaved?.drafts || []);
     const [providerInfo, setProviderInfo] = useState(() => initialSaved?.providerInfo || null);
@@ -172,9 +182,7 @@ export default function AiQuestionModalV2({
         return errors;
     }, [drafts]);
 
-    const requestedCount = Math.max(1, Number(form.count) || 1);
-    const maxPerRequest = Number(subscription?.maxAiQuestionsPerRequest || 0);
-    const allowedMaxPerRequest = maxPerRequest > 0 ? maxPerRequest : (AI_QUESTION_MAX || 20);
+    const allowedMaxPerRequest = AI_QUESTION_MAX || 20;
 
     useEffect(() => {
         if (allowedMaxPerRequest > 0 && form.count > allowedMaxPerRequest) {
@@ -190,9 +198,9 @@ export default function AiQuestionModalV2({
         }
     }, [allowedMaxPerRequest, form.count]);
 
-    const quotaWarning = '';
     const canGenerate = Boolean(
-        form.sourceText.trim().length >= 50
+        form.course_id
+        && form.sourceText.trim().length >= 50
         && !extracting
         && !generating
     );
@@ -444,16 +452,12 @@ export default function AiQuestionModalV2({
 
     const handleGenerate = async (event) => {
         event?.preventDefault();
-        if (!form.category_id) {
-            toast.error('Vui lòng chọn danh mục trước khi sinh câu hỏi.');
+        if (!form.course_id) {
+            toast.error('Vui lòng chọn học phần đào tạo trước khi sinh câu hỏi.');
             return;
         }
         if (form.sourceText.trim().length < 80) {
             toast.error('Nội dung bài học quá ngắn. Vui lòng cung cấp thêm thông tin để AI tạo câu hỏi chất lượng hơn.');
-            return;
-        }
-        if (quotaWarning) {
-            toast.error(quotaWarning);
             return;
         }
 
@@ -461,8 +465,8 @@ export default function AiQuestionModalV2({
         setProviderInfo(null);
         try {
             const result = await api.generateQuestionsWithAI({
-                categoryId: Number(form.category_id),
-                courseId: form.course_id ? Number(form.course_id) : undefined,
+                categoryId: form.category_id ? Number(form.category_id) : undefined,
+                courseId: Number(form.course_id),
                 topic: form.topic.trim(),
                 difficulty: form.difficulty,
                 distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
@@ -483,7 +487,6 @@ export default function AiQuestionModalV2({
                 provider: result.provider || result.meta?.provider,
                 detectedLanguage: result.detectedLanguage,
                 warning: result.warning,
-                creditUsage: result.creditUsage,
             };
             setProviderInfo(newProvider);
             setRestoredFromCache(false);
@@ -505,6 +508,10 @@ export default function AiQuestionModalV2({
     };
 
     const handleSaveDrafts = async () => {
+        if (!form.course_id) {
+            toast.error('Vui lòng chọn học phần đào tạo trước khi lưu câu hỏi vào ngân hàng.');
+            return;
+        }
         const selectedDrafts = drafts.filter((draft) => draft.selected);
         if (!selectedDrafts.length) {
             toast.error('Vui lòng chọn ít nhất 1 câu hỏi để lưu.');
@@ -520,8 +527,8 @@ export default function AiQuestionModalV2({
         setSaving(true);
         try {
             const result = await api.bulkCreateQuestions({
-                categoryId: Number(form.category_id),
-                courseId: form.course_id ? Number(form.course_id) : undefined,
+                categoryId: form.category_id ? Number(form.category_id) : undefined,
+                courseId: Number(form.course_id),
                 topic: form.topic.trim(),
                 questions: selectedDrafts.map((draft) => {
                     let questionText = draft.questionText.trim();
@@ -542,7 +549,7 @@ export default function AiQuestionModalV2({
                         visualHint: draft.visualHint || null,
                         svgDiagram: draft.svgDiagram || null,
                         imageUrl: draft.imageUrl || null,
-                        courseId: draft.courseId || (form.course_id ? Number(form.course_id) : undefined),
+                        courseId: draft.courseId || Number(form.course_id),
                         cloId: draft.cloId || undefined,
                         bloomLevel: draft.bloomLevel || undefined,
                         options: draft.options.map((option) => ({
@@ -572,31 +579,23 @@ export default function AiQuestionModalV2({
                     <div className="aiq-head__copy">
                         <div className="aiq-title-row">
                             <h2 id="aiq-modal-title">AI sinh câu hỏi</h2>
-                            {subscription?.remainingCredits != null ? (
-                                <span className="aiq-credit-badge" title="AI Credits">
-                                    <Sparkles size={13} />
-                                    <strong>{formatNumber(subscription.remainingCredits)}</strong>
-                                    <span>/ {formatNumber(subscription.aiCreditsPerMonth || 0)} credits</span>
-                                </span>
-                            ) : (
-                                <span style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '5px',
-                                    padding: '3px 10px',
-                                    borderRadius: '999px',
-                                    background: '#f5f3ff',
-                                    color: '#6d28d9',
-                                    fontSize: '12px',
-                                    fontWeight: 700,
-                                    border: '1px solid #ddd6fe',
-                                }}>
-                                    <Sparkles size={12} style={{ color: '#7c3aed' }} />
-                                    <span>Trợ lý học thuật</span>
-                                </span>
-                            )}
+                            <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '3px 10px',
+                                borderRadius: '999px',
+                                background: '#f5f3ff',
+                                color: '#6d28d9',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                border: '1px solid #ddd6fe',
+                            }}>
+                                <Sparkles size={12} style={{ color: '#7c3aed' }} />
+                                <span>Trợ lý học thuật</span>
+                            </span>
                         </div>
-                        <p>{reviewStep ? 'Kiểm tra, chỉnh sửa và chọn những câu muốn lưu vào ngân hàng.' : 'Tự động trích xuất và tạo câu hỏi trắc nghiệm từ văn bản hoặc tài liệu của bạn.'}</p>
+                        <p>{reviewStep ? 'Kiểm tra, chỉnh sửa và chọn những câu muốn lưu vào ngân hàng.' : 'Tự động trích xuất và tạo câu hỏi trắc nghiệm từ văn bản hoặc tài liệu bài giảng của bạn.'}</p>
                     </div>
                     <div className="aiq-head__right">
                         <ol className="aiq-steps" aria-label="Tiến trình tạo câu hỏi">
@@ -614,9 +613,14 @@ export default function AiQuestionModalV2({
                         <div className="aiq-form-grid aiq-form-grid--v3">
                             <div className="aiq-form-row aiq-form-row--top">
                                 <div className="qform-field">
-                                    <label htmlFor="aiq-course">Học phần (Tùy chọn)</label>
-                                    <select id="aiq-course" value={form.course_id} onChange={(event) => update('course_id', event.target.value)}>
-                                        <option value="">-- Không gán học phần --</option>
+                                    <label htmlFor="aiq-course">Học phần đào tạo *</label>
+                                    <select
+                                        id="aiq-course"
+                                        value={form.course_id}
+                                        onChange={(event) => update('course_id', event.target.value)}
+                                        required
+                                    >
+                                        <option value="">-- Chọn học phần đào tạo --</option>
                                         {courses.map((course) => (
                                             <option key={course.id} value={course.id}>[{course.code}] {course.name}</option>
                                         ))}
@@ -867,7 +871,7 @@ export default function AiQuestionModalV2({
                                 <div className="aiq-restored-banner__content">
                                     <Sparkles size={15} className="aiq-restored-banner__icon" />
                                     <span>
-                                        <strong>Đã tự động khôi phục {drafts.length} câu hỏi AI</strong> từ phiên trước (giúp bảo toàn credits của bạn).
+                                        <strong>Đã tự động khôi phục {drafts.length} câu hỏi AI</strong> từ phiên soạn trước để bạn tiếp tục biên tập.
                                     </span>
                                 </div>
                                 <button
@@ -1221,7 +1225,7 @@ export default function AiQuestionModalV2({
                                                     placeholder="Nhập từ hoặc cụm từ điền vào vị trí [...]"
                                                 />
                                             </div>
-                                            <span className="aiq-blank-hint">Học sinh sẽ điền cụm từ này vào vị trí [...] trong nội dung câu hỏi.</span>
+                                            <span className="aiq-blank-hint">Sinh viên sẽ điền cụm từ này vào vị trí [...] trong nội dung câu hỏi.</span>
                                         </div>
                                     ) : draft.questionType === 'true_false' ? (
                                         <div className="aiq-options-edit aiq-options-edit--tf">

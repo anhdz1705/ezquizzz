@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const {
     after,
     before,
     test,
 } = require('node:test');
+const ExcelJS = require('exceljs');
 const {
     cleanupAuthorizationFixture,
     createAuthorizationFixture,
@@ -40,12 +40,12 @@ async function api(pathname, token, options = {}) {
     try {
         body = text ? JSON.parse(text) : null;
     } catch {
-        // CSV and other non-JSON responses stay as text.
+        // Non-JSON responses stay as text.
     }
     return { response, body };
 }
 
-test('question CRUD and report CSV export work end to end', async () => {
+test('question CRUD and report Excel (.xlsx) export work end to end', async () => {
     const fixture = await createAuthorizationFixture(pool);
     let questionId;
     try {
@@ -53,6 +53,7 @@ test('question CRUD and report CSV export work end to end', async () => {
             method: 'POST',
             body: {
                 content: 'OPS question before update?',
+                course_id: fixture.courseId,
                 category_id: fixture.categoryId,
                 topic: 'OPS',
                 difficulty: 'easy',
@@ -70,6 +71,7 @@ test('question CRUD and report CSV export work end to end', async () => {
             method: 'PATCH',
             body: {
                 content: 'OPS question after update?',
+                course_id: fixture.courseId,
                 category_id: fixture.categoryId,
                 topic: 'Operations',
                 difficulty: 'medium',
@@ -93,14 +95,27 @@ test('question CRUD and report CSV export work end to end', async () => {
             [fixture.studentId, fixture.quizId]
         );
 
-        const report = await api(
-            `/api/teacher/reports/${fixture.quizId}/export`,
-            fixture.teacherToken
+        const reportResponse = await fetch(
+            `${API_BASE_URL}/api/teacher/reports/${fixture.quizId}/export`,
+            {
+                headers: { Authorization: `Bearer ${fixture.teacherToken}` },
+            }
         );
-        assert.equal(report.response.status, 200, String(report.body));
-        assert.match(report.response.headers.get('content-type'), /text\/csv/);
-        assert.match(report.response.headers.get('content-disposition'), /attachment/);
-        assert.match(report.body, /attempt_id,student_name,student_email/);
+        assert.equal(reportResponse.status, 200);
+        assert.match(
+            reportResponse.headers.get('content-type') || '',
+            /spreadsheetml\.sheet/
+        );
+        assert.match(
+            reportResponse.headers.get('content-disposition') || '',
+            /attachment;.*\.xlsx/
+        );
+
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(Buffer.from(await reportResponse.arrayBuffer()));
+        const sheet = workbook.worksheets[0];
+        assert.ok(sheet, 'Expected worksheet in exported quiz report');
+        assert.ok(sheet.rowCount >= 4, 'Expected title, summary, header, and student attempt rows');
 
         const removed = await api(`/api/teacher/questions/${questionId}`, fixture.teacherToken, {
             method: 'DELETE',

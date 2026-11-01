@@ -9,9 +9,8 @@ const TEACHER_TAB_LABELS = [
     'Lớp học phần',
     'Ngân hàng câu hỏi',
     'Quản lý bài thi',
-    'Đóng góp cộng đồng',
     'Báo cáo thống kê',
-    'Hồ sơ',
+    'Hồ sơ giảng viên',
 ];
 
 test('Teacher Dashboard render đủ các tab sidebar (import graph nguyên vẹn)', async () => {

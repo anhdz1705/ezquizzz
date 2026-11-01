@@ -95,14 +95,14 @@ export default function ExamRoomMonitor({ quizId }) {
                         <span className="teacher-live-empty-state__icon" aria-hidden="true">
                             <Hourglass size={26} />
                         </span>
-                        <strong>Đang chờ học viên tham gia...</strong>
+                        <strong>Đang chờ sinh viên tham gia...</strong>
                         <p>Danh sách và tiến độ làm bài sẽ tự động xuất hiện tại đây.</p>
                     </div>
                 ) : (
                     <table className="qbank-table teacher-live-table">
                         <thead>
                             <tr>
-                                <th>Học viên</th>
+                                <th>Sinh viên</th>
                                 <th>Tiến độ</th>
                                 <th>Rời tab</th>
                                 <th>Mức vi phạm</th>
@@ -114,7 +114,10 @@ export default function ExamRoomMonitor({ quizId }) {
                                 <tr key={student.attemptId}>
                                     <td>
                                         <strong>{student.studentName}</strong>
-                                        <small>{student.studentEmail}</small>
+                                        <small>
+                                            {student.studentCode ? `MSSV: ${student.studentCode} • ` : ''}
+                                            {student.studentEmail}
+                                        </small>
                                     </td>
                                     <td>
                                         <div className="teacher-live-progress">

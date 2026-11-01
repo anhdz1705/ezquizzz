@@ -122,7 +122,7 @@ test('teacher cannot read results for a quiz owned by another teacher', async ()
     assert.equal(response.body?.data, undefined);
 });
 
-test('teacher report overview supports date windows and category metadata', async () => {
+test('teacher report overview supports date windows and course/class metadata', async () => {
     const response = await request('/api/teacher/reports?period=7d', {
         token: fixture.teacherToken,
     });
@@ -132,8 +132,9 @@ test('teacher report overview supports date windows and category metadata', asyn
 
     const quizReport = response.body?.data?.find((item) => Number(item.id) === Number(fixture.quizId));
     assert.ok(quizReport, JSON.stringify(response.body));
-    assert.equal(Number(quizReport.category_id), Number(fixture.categoryId));
-    assert.equal(typeof quizReport.category_name, 'string');
+    assert.ok(Object.prototype.hasOwnProperty.call(quizReport, 'course_id'));
+    assert.ok(Object.prototype.hasOwnProperty.call(quizReport, 'class_id'));
+    assert.equal(Object.prototype.hasOwnProperty.call(quizReport, 'category_name'), false);
 });
 
 test('public user receives 401 from protected endpoint', async () => {

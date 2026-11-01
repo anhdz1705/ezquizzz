@@ -31,7 +31,8 @@ const DOMAINS = [
     { value: 'attitude', label: 'Thái độ (Attitude)', shortLabel: 'Thái độ', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
 ];
 
-export default function CloManagementTab({ course, clos, onRefresh }) {
+export default function CloManagementTab({ course, clos, canManageSyllabus: canManageProp, onRefresh }) {
+    const canManageSyllabus = canManageProp !== undefined ? canManageProp : course?.can_manage_syllabus !== false;
     const [localClos, setLocalClos] = useState(clos || []);
     const [modalOpen, setModalOpen] = useState(false);
     const [editingClo, setEditingClo] = useState(null);
@@ -121,21 +122,29 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                     </div>
                 </div>
 
-                <button type="button" className="clo-btn-compact-primary" onClick={handleAdd}>
-                    <Plus size={14} />
-                    Thêm CLO
-                </button>
+                {canManageSyllabus && (
+                    <button type="button" className="clo-btn-compact-primary" onClick={handleAdd}>
+                        <Plus size={14} />
+                        Thêm CLO
+                    </button>
+                )}
             </div>
 
             {localClos.length === 0 ? (
                 <div className="portal-empty-state clo-empty-state">
                     <Target size={40} className="clo-empty-icon" />
                     <h4>Chưa có chuẩn đầu ra nào</h4>
-                    <p>Hãy định nghĩa các CLO (CLO1, CLO2, CLO3...) theo đề cương chi tiết học phần.</p>
-                    <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
-                        <Plus size={16} />
-                        Thêm CLO đầu tiên
-                    </button>
+                    <p>
+                        {canManageSyllabus
+                            ? 'Hãy định nghĩa các CLO (CLO1, CLO2, CLO3...) theo đề cương chi tiết học phần.'
+                            : 'Chủ nhiệm học phần hiện chưa ban hành danh sách chuẩn đầu ra (CLO) cho học phần này.'}
+                    </p>
+                    {canManageSyllabus && (
+                        <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
+                            <Plus size={16} />
+                            Thêm CLO đầu tiên
+                        </button>
+                    )}
                 </div>
             ) : (
                 <>
@@ -151,7 +160,9 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                     <th style={{ width: '150px', textAlign: 'center' }}>Thang đo Bloom</th>
                                     <th style={{ width: '115px', textAlign: 'center' }}>Ngưỡng SV θ</th>
                                     <th style={{ width: '105px', textAlign: 'center' }}>Trạng thái</th>
-                                    <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
+                                    {canManageSyllabus && (
+                                        <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody>
@@ -163,28 +174,32 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                         <tr key={clo.id} style={{ opacity: clo.is_active ? 1 : 0.6 }}>
                                             {/* Reorder Up/Down Arrows */}
                                             <td style={{ textAlign: 'center' }}>
-                                                <div className="clo-order-controls">
-                                                    <button
-                                                        type="button"
-                                                        className="clo-order-btn"
-                                                        disabled={idx === 0 || reordering}
-                                                        onClick={() => handleMove(idx, -1)}
-                                                        title={idx === 0 ? 'Đã ở vị trí đầu' : 'Chuyển lên trên'}
-                                                        aria-label={`Chuyển ${clo.code} lên trên`}
-                                                    >
-                                                        <ArrowUp size={13} />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="clo-order-btn"
-                                                        disabled={idx === localClos.length - 1 || reordering}
-                                                        onClick={() => handleMove(idx, 1)}
-                                                        title={idx === localClos.length - 1 ? 'Đã ở vị trí cuối' : 'Chuyển xuống dưới'}
-                                                        aria-label={`Chuyển ${clo.code} xuống dưới`}
-                                                    >
-                                                        <ArrowDown size={13} />
-                                                    </button>
-                                                </div>
+                                                {canManageSyllabus ? (
+                                                    <div className="clo-order-controls">
+                                                        <button
+                                                            type="button"
+                                                            className="clo-order-btn"
+                                                            disabled={idx === 0 || reordering}
+                                                            onClick={() => handleMove(idx, -1)}
+                                                            title={idx === 0 ? 'Đã ở vị trí đầu' : 'Chuyển lên trên'}
+                                                            aria-label={`Chuyển ${clo.code} lên trên`}
+                                                        >
+                                                            <ArrowUp size={13} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="clo-order-btn"
+                                                            disabled={idx === localClos.length - 1 || reordering}
+                                                            onClick={() => handleMove(idx, 1)}
+                                                            title={idx === localClos.length - 1 ? 'Đã ở vị trí cuối' : 'Chuyển xuống dưới'}
+                                                            aria-label={`Chuyển ${clo.code} xuống dưới`}
+                                                        >
+                                                            <ArrowDown size={13} />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <span style={{ color: '#64748b', fontSize: 12, fontWeight: 600 }}>#{idx + 1}</span>
+                                                )}
                                             </td>
 
                                             {/* Mã CLO & Core badge */}
@@ -255,28 +270,30 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                             </td>
 
                                             {/* Thao tác */}
-                                            <td style={{ textAlign: 'center' }}>
-                                                <div className="clo-actions-centered">
-                                                    <button
-                                                        type="button"
-                                                        className="clo-action-btn"
-                                                        onClick={() => handleEdit(clo)}
-                                                        title="Chỉnh sửa CLO"
-                                                        aria-label={`Sửa ${clo.code}`}
-                                                    >
-                                                        <Edit3 size={13} />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="clo-action-btn clo-action-btn--danger"
-                                                        onClick={() => handleDelete(clo)}
-                                                        title="Xóa CLO"
-                                                        aria-label={`Xóa ${clo.code}`}
-                                                    >
-                                                        <Trash2 size={13} />
-                                                    </button>
-                                                </div>
-                                            </td>
+                                            {canManageSyllabus && (
+                                                <td style={{ textAlign: 'center' }}>
+                                                    <div className="clo-actions-centered">
+                                                        <button
+                                                            type="button"
+                                                            className="clo-action-btn"
+                                                            onClick={() => handleEdit(clo)}
+                                                            title="Chỉnh sửa CLO"
+                                                            aria-label={`Sửa ${clo.code}`}
+                                                        >
+                                                            <Edit3 size={13} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="clo-action-btn clo-action-btn--danger"
+                                                            onClick={() => handleDelete(clo)}
+                                                            title="Xóa CLO"
+                                                            aria-label={`Xóa ${clo.code}`}
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            )}
                                         </tr>
                                     );
                                 })}
@@ -301,48 +318,50 @@ export default function CloManagementTab({ course, clos, onRefresh }) {
                                             </span>
                                         </div>
 
-                                        <div className="clo-mobile-item-card__actions">
-                                            <div className="clo-order-controls">
+                                        {canManageSyllabus && (
+                                            <div className="clo-mobile-item-card__actions">
+                                                <div className="clo-order-controls">
+                                                    <button
+                                                        type="button"
+                                                        className="clo-order-btn"
+                                                        disabled={idx === 0 || reordering}
+                                                        onClick={() => handleMove(idx, -1)}
+                                                        title="Chuyển lên"
+                                                        aria-label={`Chuyển ${clo.code} lên`}
+                                                    >
+                                                        <ArrowUp size={13} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="clo-order-btn"
+                                                        disabled={idx === localClos.length - 1 || reordering}
+                                                        onClick={() => handleMove(idx, 1)}
+                                                        title="Chuyển xuống"
+                                                        aria-label={`Chuyển ${clo.code} xuống`}
+                                                    >
+                                                        <ArrowDown size={13} />
+                                                    </button>
+                                                </div>
                                                 <button
                                                     type="button"
-                                                    className="clo-order-btn"
-                                                    disabled={idx === 0 || reordering}
-                                                    onClick={() => handleMove(idx, -1)}
-                                                    title="Chuyển lên"
-                                                    aria-label={`Chuyển ${clo.code} lên`}
+                                                    className="clo-btn-icon-action"
+                                                    onClick={() => handleEdit(clo)}
+                                                    title="Chỉnh sửa CLO"
+                                                    aria-label={`Sửa ${clo.code}`}
                                                 >
-                                                    <ArrowUp size={13} />
+                                                    <Edit3 size={15} />
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    className="clo-order-btn"
-                                                    disabled={idx === localClos.length - 1 || reordering}
-                                                    onClick={() => handleMove(idx, 1)}
-                                                    title="Chuyển xuống"
-                                                    aria-label={`Chuyển ${clo.code} xuống`}
+                                                    className="clo-btn-icon-action is-danger"
+                                                    onClick={() => handleDelete(clo)}
+                                                    title="Xóa CLO"
+                                                    aria-label={`Xóa ${clo.code}`}
                                                 >
-                                                    <ArrowDown size={13} />
+                                                    <Trash2 size={15} />
                                                 </button>
                                             </div>
-                                            <button
-                                                type="button"
-                                                className="clo-btn-icon-action"
-                                                onClick={() => handleEdit(clo)}
-                                                title="Chỉnh sửa CLO"
-                                                aria-label={`Sửa ${clo.code}`}
-                                            >
-                                                <Edit3 size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="clo-btn-icon-action is-danger"
-                                                onClick={() => handleDelete(clo)}
-                                                title="Xóa CLO"
-                                                aria-label={`Xóa ${clo.code}`}
-                                            >
-                                                <Trash2 size={15} />
-                                            </button>
-                                        </div>
+                                        )}
                                     </div>
 
                                     <p className="clo-mobile-item-card__desc">

@@ -10,7 +10,6 @@ import {
     CircleHelp,
     Copy,
     FileSpreadsheet,
-    FolderTree,
     Layers,
     Loader2,
     Pencil,
@@ -23,11 +22,11 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
-import { diffLabel, getCategoryLabel, BLOOM_LEVELS, getBloomInfo, getBloomLabel } from '@/features/teacher/shared/lib/labels';
+import { diffLabel, BLOOM_LEVELS, getBloomInfo, getBloomLabel } from '@/features/teacher/shared/lib/labels';
 import QuestionFormModal from './QuestionFormModal';
 import TeacherCategoryModal from './TeacherCategoryModal';
 import AiQuestionModalV2 from './AiQuestionModalV2';
-import CsvImportModal from './CsvImportModal';
+import ExcelImportModal from './ExcelImportModal';
 import BulkAssignCloModal from './BulkAssignCloModal';
 import MathRenderer from '@/shared/ui/MathRenderer';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
@@ -48,14 +47,7 @@ function questionNeedsCompletion(question) {
     return optionCount < 2 || correctCount !== 1;
 }
 
-export default function QuestionBankPanel({
-    subscription,
-    subscriptionLoading,
-    subscriptionError,
-    onOpenBilling,
-    onSubscriptionChange,
-    onRefreshSubscription,
-}) {
+export default function QuestionBankPanel() {
     const [questions, setQuestions] = useState([]);
     const [categories, setCategories] = useState([]);
     const [courses, setCourses] = useState([]);
@@ -419,7 +411,7 @@ export default function QuestionBankPanel({
                             onClick={() => setShowImportForm(true)}
                         >
                             <FileSpreadsheet size={16} />
-                            Import CSV
+                            Nhập từ Excel (.xlsx)
                         </button>
                     </div>
                     <button type="button" className="teacher-btn-primary" onClick={() => { setEditData(null); setShowForm(true); }}>
@@ -646,7 +638,6 @@ export default function QuestionBankPanel({
                             <span>Học phần</span>
                             <select className="qbank-select" value={filters.course_id} onChange={handleCourseFilterChange}>
                                 <option value="all">Tất cả học phần</option>
-                                <option value="unassigned">Chưa gán học phần</option>
                                 {courses.map((c) => (
                                     <option key={c.id} value={c.id}>[{c.code}] {c.name}</option>
                                 ))}
@@ -762,7 +753,7 @@ export default function QuestionBankPanel({
                         ) : error ? (
                             <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được dữ liệu" description={error} tone="danger" /></td></tr>
                         ) : questions.length === 0 ? (
-                            <tr><td colSpan="5"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc import nhanh từ file CSV." /></td></tr>
+                            <tr><td colSpan="5"><TeacherState icon={FileSpreadsheet} title="Chưa có câu hỏi phù hợp" description="Thử đổi bộ lọc hoặc nhập nhanh từ file Excel (.xlsx)." /></td></tr>
                         ) : (
                             questions.map((q) => {
                                 const needsCompletion = questionNeedsCompletion(q);
@@ -940,6 +931,7 @@ export default function QuestionBankPanel({
                 <QuestionFormModal
                     editData={editData}
                     categories={categories}
+                    courses={courses}
                     defaultCourseId={filters.course_id}
                     onClose={() => { setShowForm(false); setEditData(null); }}
                     onSaved={handleFormSaved}
@@ -948,12 +940,8 @@ export default function QuestionBankPanel({
             {showAiForm && (
                 <AiQuestionModalV2
                     categories={categories}
-                    subscription={subscription}
-                    subscriptionLoading={subscriptionLoading}
-                    subscriptionError={subscriptionError}
-                    onOpenBilling={onOpenBilling}
-                    onSubscriptionChange={onSubscriptionChange}
-                    onRefreshSubscription={onRefreshSubscription}
+                    courses={courses}
+                    defaultCourseId={filters.course_id}
                     onClose={() => setShowAiForm(false)}
                     onSaved={handleAiSaved}
                 />
@@ -965,8 +953,9 @@ export default function QuestionBankPanel({
                 />
             )}
             {showImportForm && (
-                <CsvImportModal
-                    categories={categories}
+                <ExcelImportModal
+                    courses={courses}
+                    defaultCourseId={filters.course_id}
                     onClose={() => setShowImportForm(false)}
                     onImported={() => {
                         setShowImportForm(false);

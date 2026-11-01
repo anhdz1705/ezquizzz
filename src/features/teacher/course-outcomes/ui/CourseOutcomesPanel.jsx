@@ -3,7 +3,6 @@ import { AlertCircle, RefreshCw } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import CourseList from './CourseList';
 import CourseDetailView from './CourseDetailView';
-import CourseFormModal from './CourseFormModal';
 import './CourseOutcomes.css';
 
 export default function CourseOutcomesPanel() {
@@ -11,10 +10,6 @@ export default function CourseOutcomesPanel() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [selectedCourseId, setSelectedCourseId] = useState(null);
-
-    // Modal state for creating / editing course
-    const [modalOpen, setModalOpen] = useState(false);
-    const [editingCourse, setEditingCourse] = useState(null);
 
     const loadCourses = useCallback(async () => {
         setLoading(true);
@@ -32,32 +27,6 @@ export default function CourseOutcomesPanel() {
     useEffect(() => {
         loadCourses();
     }, [loadCourses]);
-
-    const handleAddCourse = () => {
-        setEditingCourse(null);
-        setModalOpen(true);
-    };
-
-    const handleEditCourse = (course) => {
-        setEditingCourse(course);
-        setModalOpen(true);
-    };
-
-    const handleCourseSaved = (savedCourse) => {
-        setModalOpen(false);
-        loadCourses();
-        if (!editingCourse) {
-            // Automatically navigate into the newly created course
-            setSelectedCourseId(savedCourse.id);
-        }
-    };
-
-    const handleCourseDeleted = (deletedId) => {
-        setCourses((prev) => prev.filter((c) => c.id !== deletedId));
-        if (selectedCourseId === deletedId) {
-            setSelectedCourseId(null);
-        }
-    };
 
     if (loading && courses.length === 0) {
         return (
@@ -100,14 +69,6 @@ export default function CourseOutcomesPanel() {
                     onAddCourse={null}
                     onEditCourse={null}
                     onDeleted={null}
-                />
-            )}
-
-            {modalOpen && (
-                <CourseFormModal
-                    course={editingCourse}
-                    onClose={() => setModalOpen(false)}
-                    onSaved={handleCourseSaved}
                 />
             )}
         </div>

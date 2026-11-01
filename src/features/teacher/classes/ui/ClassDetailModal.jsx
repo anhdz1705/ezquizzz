@@ -34,6 +34,7 @@ import {
     downloadClassGradebookExcel,
     downloadRosterCredentialsExcel,
 } from '../api/classesApi';
+import ConfirmModal from '@/shared/ui/ConfirmModal';
 import RosterImportModal from './RosterImportModal';
 import ManualStudentModal from './ManualStudentModal';
 import ResetStudentPasswordModal from './ResetStudentPasswordModal';
@@ -50,6 +51,8 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
     const [downloadingTemplate, setDownloadingTemplate] = useState(false);
     const [downloadingCredentials, setDownloadingCredentials] = useState(false);
     const [resetPasswordModal, setResetPasswordModal] = useState({ isOpen: false, student: null });
+    const [deleteTargetStudent, setDeleteTargetStudent] = useState(null);
+    const [deletingStudent, setDeletingStudent] = useState(false);
 
     // Gradebook & OBE State
     const [gradebookData, setGradebookData] = useState(null);
@@ -126,19 +129,24 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
 
     if (!isOpen) return null;
 
-    const handleDeleteStudent = async (student) => {
-        if (!window.confirm(`Bạn có chắc chắn muốn xóa sinh viên ${student.full_name} (${student.student_code}) khỏi lớp?`)) {
-            return;
-        }
+    const handleDeleteStudent = (student) => {
+        setDeleteTargetStudent(student);
+    };
 
+    const handleConfirmDeleteStudent = async () => {
+        if (!deleteTargetStudent) return;
+        setDeletingStudent(true);
         try {
-            await removeClassStudent(classId, student.id);
-            toast.success(`Đã xóa sinh viên ${student.full_name} khỏi lớp.`);
+            await removeClassStudent(classId, deleteTargetStudent.id);
+            toast.success(`Đã xóa sinh viên ${deleteTargetStudent.full_name} khỏi lớp.`);
+            setDeleteTargetStudent(null);
             loadClassDetail();
             if (activeTab === 'gradebook') loadGradebookData();
             if (onClassUpdated) onClassUpdated();
         } catch (err) {
             toast.error(err.message || 'Không thể xóa sinh viên lúc này.');
+        } finally {
+            setDeletingStudent(false);
         }
     };
 
@@ -907,6 +915,22 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                     loadClassDetail();
                     if (onClassUpdated) onClassUpdated();
                 }}
+            />
+
+            <ConfirmModal
+                isOpen={Boolean(deleteTargetStudent)}
+                title="Xác nhận xóa sinh viên khỏi lớp"
+                message={
+                    deleteTargetStudent
+                        ? `Bạn có chắc chắn muốn xóa sinh viên ${deleteTargetStudent.full_name} (${deleteTargetStudent.student_code}) khỏi danh sách lớp học phần này?`
+                        : ''
+                }
+                confirmText="Xóa khỏi lớp"
+                cancelText="Hủy bỏ"
+                variant="danger"
+                loading={deletingStudent}
+                onConfirm={handleConfirmDeleteStudent}
+                onClose={() => !deletingStudent && setDeleteTargetStudent(null)}
             />
 
             {/* Student Detail Modal Popup */}

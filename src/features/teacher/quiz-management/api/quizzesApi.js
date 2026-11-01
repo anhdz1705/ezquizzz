@@ -1,8 +1,8 @@
-import { API_BASE_URL, request } from '@/shared/api/client';
+import { API_BASE_URL, request, withQuery } from '@/shared/api/client';
 
 const API = `${API_BASE_URL}/teacher`;
 
-// Giữ nguyên hành vi teacherService cũ: strictJson + luôn gửi Authorization.
+// Giữ nguyên hành vi teacherService: strictJson + luôn gửi Authorization.
 const req = (url, options = {}) => request(url, {
     fallbackMessage: 'Lỗi kết nối server',
     strictJson: true,
@@ -10,10 +10,7 @@ const req = (url, options = {}) => request(url, {
     ...options,
 });
 
-export const getQuizzes = (params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return req(`${API}/quizzes?${qs}`);
-};
+export const getQuizzes = (params = {}) => req(withQuery(`${API}/quizzes`, params, { skipAll: true }));
 export const getQuiz = (id) => req(`${API}/quizzes/${id}`);
 export const createQuiz = (data) => req(`${API}/quizzes`, { method: 'POST', body: JSON.stringify(data) });
 export const updateQuiz = (id, data) => req(`${API}/quizzes/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
@@ -33,11 +30,6 @@ export const enableQuizJoinCode = (id, data = {}) => req(`${API}/quizzes/${id}/j
 });
 export const disableQuizJoinCode = (id) => req(`${API}/quizzes/${id}/join-code/disable`, { method: 'PUT' });
 export const releaseQuizResults = (id) => req(`${API}/quizzes/${id}/release-results`, { method: 'PUT' });
-export const submitCommunityContribution = (id, submissionNote = '') => req(`${API}/quizzes/${id}/submit-contribution`, {
-    method: 'PUT',
-    body: JSON.stringify({ submissionNote }),
-});
-export const withdrawCommunityContribution = (id) => req(`${API}/quizzes/${id}/withdraw-contribution`, { method: 'PUT' });
 export const getQuizCloMatrix = (id) => req(`${API}/quizzes/${id}/clo-matrix`);
 export const checkBlueprintAvailability = (data) => req(`${API}/quizzes/blueprint/availability`, {
     method: 'POST',

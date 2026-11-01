@@ -24,11 +24,22 @@ router.post('/categories', validate(schemas.teacherCategory), categoriesTeacherC
 router.post('/ai/generate-questions', aiGenerationLimiter, validate(schemas.aiGenerate), aiGenerationController.generateQuestionsWithAI);
 
 router.get('/questions', questionsController.getQuestions);
+router.get('/questions/import-template', questionsController.downloadQuestionImportTemplate);
 router.get('/questions/:id', questionsController.getQuestion);
 router.post('/questions', validate(schemas.question), questionsController.createQuestion);
 router.post('/questions/:id/approve', validate(schemas.empty), questionsController.approveQuestion);
 router.post('/questions/:id/reject', validate(schemas.rejectQuestion), questionsController.rejectQuestion);
-router.post('/questions/import-csv', validate(schemas.empty, { skipContentTypes: ['text/csv', 'application/csv'] }), questionsController.importQuestionsCsv);
+router.post(
+    '/questions/import-excel',
+    validate(schemas.empty, {
+        skipContentTypes: [
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'application/octet-stream',
+            'multipart/form-data',
+        ],
+    }),
+    questionsController.importQuestionsExcel
+);
 router.post('/questions/bulk-create', validate(schemas.bulkQuestions), questionsController.bulkCreateQuestions);
 router.post('/questions/bulk-assign-clo', validate(schemas.bulkAssignClo), questionsController.bulkAssignClo);
 router.patch('/questions/:id', validate(schemas.question), questionsController.updateQuestion);
@@ -110,4 +121,3 @@ router.post('/classes/:id/students/:enrollmentId/reset-password', validate(schem
 router.post('/classes/:id/roster/import', validate(schemas.empty, { skipContentTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream', 'multipart/form-data'] }), academicTeacherController.importRoster);
 
 module.exports = router;
-

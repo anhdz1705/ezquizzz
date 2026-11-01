@@ -1,5 +1,8 @@
 const db = require('../../infrastructure/database/pool');
-const { ensureTeacherOwnsCourse } = require('./courses.service');
+const {
+    ensureTeacherOwnsCourse,
+    ensureTeacherCanManageCourseSyllabus,
+} = require('./courses.service');
 
 const VALID_DOMAINS = ['cognitive', 'skill', 'attitude'];
 const VALID_BLOOMS = ['remember', 'understand', 'apply', 'analyze', 'evaluate', 'create'];
@@ -37,7 +40,7 @@ async function listCourseClos(teacherId, courseId, { includeInactive = true } = 
     }));
 }
 
-async function getCloById(teacherId, cloId) {
+async function getCloById(teacherId, cloId, { requireManageSyllabus = false } = {}) {
     const [rows] = await db.query(
         `SELECT c.*, cr.created_by AS course_owner_id
          FROM course_clos c
@@ -46,7 +49,7 @@ async function getCloById(teacherId, cloId) {
         [cloId]
     );
 
-    if (!rows.length || Number(rows[0].course_owner_id) !== Number(teacherId)) {
+    if (!rows.length) {
         const error = new Error('Chuẩn đầu ra (CLO) không tồn tại hoặc bạn không có quyền truy cập.');
         error.statusCode = 404;
         error.code = 'CLO_NOT_FOUND';
@@ -54,6 +57,12 @@ async function getCloById(teacherId, cloId) {
     }
 
     const row = rows[0];
+    if (requireManageSyllabus) {
+        await ensureTeacherCanManageCourseSyllabus(teacherId, row.course_id);
+    } else {
+        await ensureTeacherOwnsCourse(teacherId, row.course_id);
+    }
+
     return {
         ...row,
         is_core: Boolean(row.is_core),
@@ -65,7 +74,7 @@ async function getCloById(teacherId, cloId) {
 }
 
 async function createClo(teacherId, courseId, data) {
-    await ensureTeacherOwnsCourse(teacherId, courseId);
+    await ensureTeacherCanManageCourseSyllabus(teacherId, courseId);
 
     const code = String(data.code || '').trim().toUpperCase();
     const description = String(data.description || '').trim();
@@ -130,7 +139,7 @@ async function createClo(teacherId, courseId, data) {
 }
 
 async function updateClo(teacherId, cloId, data) {
-    const existing = await getCloById(teacherId, cloId);
+    const existing = await getCloById(teacherId, cloId, { requireManageSyllabus: true });
     const updates = [];
     const values = [];
 
@@ -235,7 +244,7 @@ async function updateClo(teacherId, cloId, data) {
 }
 
 async function deleteClo(teacherId, cloId) {
-    const existing = await getCloById(teacherId, cloId);
+    const existing = await getCloById(teacherId, cloId, { requireManageSyllabus: true });
 
     // CLO-03: Check if referenced in questions or assessment component allocations
     const [refRows] = await db.query(
@@ -266,7 +275,7 @@ async function deleteClo(teacherId, cloId) {
 }
 
 async function updateClosOrder(teacherId, courseId, orderedIds = []) {
-    await ensureTeacherOwnsCourse(teacherId, courseId);
+    await ensureTeacherCanManageCourseSyllabus(teacherId, courseId);
     if (!Array.isArray(orderedIds) || !orderedIds.length) {
         return listCourseClos(teacherId, courseId);
     }

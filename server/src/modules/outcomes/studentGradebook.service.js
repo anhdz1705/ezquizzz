@@ -156,10 +156,8 @@ async function getStudentGradebook(studentId) {
         // Tính điểm tổng kết học phần có trọng số
         let weightedSum = 0;
         let totalAssessedWeight = 0;
-        let totalConfiguredWeight = 0;
 
         componentResults.forEach((cr) => {
-            totalConfiguredWeight += cr.weight;
             if (cr.score10 !== null) {
                 weightedSum += cr.score10 * cr.weight;
                 totalAssessedWeight += cr.weight;

@@ -2,8 +2,24 @@ const db = require('../../infrastructure/database/pool');
 
 async function ensureTeacherQuiz(teacherId, quizId) {
     const [rows] = await db.query(
-        'SELECT id, title FROM quizzes WHERE id = ? AND created_by = ? LIMIT 1',
-        [quizId, teacherId]
+        `SELECT q.id, q.title, q.course_id, q.class_id, q.scope,
+                co.code AS "courseCode", co.name AS "courseName",
+                cc.class_code AS "classCode", cc.class_name AS "className"
+         FROM quizzes q
+         LEFT JOIN courses co ON co.id = q.course_id
+         LEFT JOIN course_classes cc ON cc.id = q.class_id
+         WHERE q.id = ?
+           AND (
+               q.created_by = ?
+               OR q.class_id IN (SELECT cc2.id FROM course_classes cc2 WHERE cc2.teacher_id = ?)
+               OR (q.scope = 'common' AND (
+                   EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                   OR EXISTS (SELECT 1 FROM courses c2 WHERE c2.id = q.course_id AND c2.created_by = ?)
+                   OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+               ))
+           )
+         LIMIT 1`,
+        [quizId, teacherId, teacherId, teacherId, teacherId, teacherId]
     );
     return rows[0] || null;
 }
@@ -19,9 +35,9 @@ async function getItemAnalysis(teacherId, quizId) {
         [quizId]
     );
     const [answers] = await db.query(
-        `SELECT qa.id AS attemptId, aqs.original_question_id AS questionId,
+        `SELECT qa.id AS "attemptId", aqs.original_question_id AS "questionId",
                 aqs.question_text AS content, aqs.difficulty,
-                aa.is_correct AS isCorrect,
+                aa.is_correct AS "isCorrect",
                 CASE
                     WHEN aa.selected_option_snapshot_id IS NOT NULL
                       OR JSON_LENGTH(aa.selected_option_snapshot_ids) > 0
@@ -60,7 +76,7 @@ async function getItemAnalysis(teacherId, quizId) {
         }
         const item = byQuestion.get(questionId);
         if (!answer.answered) return;
-        const correct = Number(answer.isCorrect) === 1;
+        const correct = Boolean(answer.isCorrect);
         item.answered_count += 1;
         item.correct_count += correct ? 1 : 0;
         item.wrong_count += correct ? 0 : 1;
@@ -94,7 +110,8 @@ async function getItemAnalysis(teacherId, quizId) {
     }).sort((left, right) => right.wrong_rate - left.wrong_rate);
 
     const scoreDistribution = Array.from({ length: 10 }, (_, index) => ({
-        label: index === 9 ? '90-100' : `${index * 10}-${index * 10 + 9}`,
+        label: index === 9 ? '9.0 - 10' : `${index}.0 - ${index}.9`,
+        percentLabel: index === 9 ? '90-100' : `${index * 10}-${index * 10 + 9}`,
         min: index * 10,
         max: index === 9 ? 100 : index * 10 + 9,
         count: 0,
@@ -116,18 +133,37 @@ async function getExamRoomSnapshot(teacherId, quizId) {
     const quiz = await ensureTeacherQuiz(teacherId, quizId);
     if (!quiz) return null;
     const [rows] = await db.query(
-        `SELECT a.id AS attemptId, a.status, a.started_at AS startedAt,
-                a.total_questions AS totalQuestions,
-                u.id AS studentId, u.name AS studentName, u.email AS studentEmail,
-                COUNT(aa.id) AS answeredCount,
-                COALESCE(es.violation_level, 'none') AS violationLevel,
-                COALESCE(es.tab_switch_count, 0) AS tabSwitchCount,
-                es.last_heartbeat_at AS lastHeartbeatAt,
+        `SELECT a.id AS "attemptId", a.status, a.started_at AS "startedAt",
+                a.total_questions AS "totalQuestions",
+                u.id AS "studentId", u.name AS "studentName", u.email AS "studentEmail",
+                COALESCE(
+                    u.student_code,
+                    (SELECT ce.student_code
+                     FROM class_enrollments ce
+                     WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                       AND ce.student_code IS NOT NULL
+                     ORDER BY CASE WHEN ce.class_id = q.class_id THEN 0 ELSE 1 END, ce.id DESC
+                     LIMIT 1)
+                ) AS "studentCode",
+                COALESCE(
+                    u.cohort_class,
+                    (SELECT ce.cohort_class
+                     FROM class_enrollments ce
+                     WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                       AND ce.cohort_class IS NOT NULL
+                     ORDER BY CASE WHEN ce.class_id = q.class_id THEN 0 ELSE 1 END, ce.id DESC
+                     LIMIT 1)
+                ) AS "cohortClass",
+                COUNT(aa.id) AS "answeredCount",
+                COALESCE(es.violation_level, 'none') AS "violationLevel",
+                COALESCE(es.tab_switch_count, 0) AS "tabSwitchCount",
+                es.last_heartbeat_at AS "lastHeartbeatAt",
                 CASE
                     WHEN es.last_heartbeat_at IS NULL THEN NULL
                     ELSE GREATEST(TIMESTAMPDIFF(SECOND, es.last_heartbeat_at, NOW()), 0)
-                END AS heartbeatGapSeconds
+                END AS "heartbeatGapSeconds"
          FROM quiz_attempts a
+         JOIN quizzes q ON q.id = a.quiz_id
          JOIN users u ON u.id = a.user_id
          LEFT JOIN attempt_answers aa
            ON aa.attempt_id = a.id
@@ -139,8 +175,8 @@ async function getExamRoomSnapshot(teacherId, quizId) {
          LEFT JOIN exam_sessions es ON es.attempt_id = a.id
          WHERE a.quiz_id = ? AND a.status = 'in_progress'
          GROUP BY a.id, a.status, a.started_at, a.total_questions,
-                  u.id, u.name, u.email, es.violation_level,
-                  es.tab_switch_count, es.last_heartbeat_at
+                  q.class_id, u.id, u.name, u.email, u.student_code, u.cohort_class,
+                  es.violation_level, es.tab_switch_count, es.last_heartbeat_at
          ORDER BY FIELD(COALESCE(es.violation_level, 'none'), 'high', 'medium', 'low', 'none'),
                   a.started_at ASC`,
         [quizId]
@@ -153,6 +189,9 @@ async function getExamRoomSnapshot(teacherId, quizId) {
             ...row,
             attemptId: Number(row.attemptId),
             studentId: Number(row.studentId),
+            studentCode: row.studentCode || null,
+            cohortClass: row.cohortClass || null,
+            classCode: quiz.classCode || null,
             totalQuestions: Number(row.totalQuestions || 0),
             answeredCount: Number(row.answeredCount || 0),
             progress: Number(row.totalQuestions || 0)
@@ -167,6 +206,7 @@ async function getExamRoomSnapshot(teacherId, quizId) {
 }
 
 module.exports = {
+    ensureTeacherQuiz,
     getExamRoomSnapshot,
     getItemAnalysis,
 };

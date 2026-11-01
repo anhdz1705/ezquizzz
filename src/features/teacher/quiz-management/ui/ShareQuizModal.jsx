@@ -108,7 +108,7 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
     const disableCode = () => {
         setConfirmAction({
             title: 'Tắt mã tham gia bài thi',
-            message: 'Học viên sẽ không thể sử dụng mã hoặc liên kết này để vào thi nữa. Bạn có thể bật lại mã bất kỳ lúc nào.',
+            message: 'Sinh viên sẽ không thể sử dụng mã hoặc liên kết này để vào thi nữa. Bạn có thể bật lại mã bất kỳ lúc nào.',
             confirmText: 'Tắt mã tham gia',
             confirmVariant: 'danger',
             onConfirm: async () => {
@@ -153,7 +153,7 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
                         <div className="sqm-empty">
                             <Share2 size={28} />
                             <strong>Chưa có mã tham gia</strong>
-                            <span>Tạo mã để học viên có thể join bài kiểm tra bằng code hoặc link.</span>
+                            <span>Tạo mã để sinh viên có thể vào bài kiểm tra nhanh bằng mã phòng thi hoặc liên kết.</span>
                             <button type="button" className="sqm-btn sqm-btn--primary" onClick={enableCode} disabled={saving}>
                                 {saving ? <Loader2 className="teacher-spin" size={14} /> : <Share2 size={14} />}
                                 Tạo mã tham gia
@@ -166,8 +166,8 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
                                 {data.joinEnabled ? <CheckCircle size={16} /> : <Power size={16} />}
                                 <span>
                                     {data.joinEnabled
-                                        ? 'Bài thi đang mở. Học viên có thể tham gia ngay.'
-                                        : 'Mã đã tắt. Học viên mới không thể tham gia.'}
+                                        ? 'Bài thi đang mở. Sinh viên có thể tham gia ngay.'
+                                        : 'Mã đã tắt. Sinh viên mới không thể tham gia.'}
                                 </span>
                             </div>
 

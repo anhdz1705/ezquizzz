@@ -7,14 +7,6 @@ const {
 } = require('../notifications/notifications.service');
 const { normalizeViolationAction } = require('../../shared/antiCheatUtils');
 
-/**
- * Quizzes module service — business rule + SQL chuyển NGUYÊN VĂN từ
- * teacherController (ARCH-015). Transaction giữ hand-rolled như bản gốc
- * (chưa có integration test riêng cho quiz CRUD — quy tắc adopt
- * withTransaction của ADR-0001). `ensureTeacherOwnsQuiz` được modules/reports
- * dùng lại ở PR sau.
- */
-
 const RESULT_VISIBILITY_VALUES = new Set(['immediately', 'after_close', 'never']);
 
 function normalizeResultVisibility(value, showExplanation = true) {
@@ -99,7 +91,15 @@ async function syncExpiredQuizzes(connection = db) {
     }
 }
 
-async function listQuizzes(teacherId, { limit, offset, scope = 'all', course_id = 'all', class_id = 'all' }) {
+async function listQuizzes(teacherId, {
+    limit,
+    offset,
+    scope = 'all',
+    course_id = 'all',
+    class_id = 'all',
+    status = 'all',
+    search = '',
+}) {
     await syncExpiredQuizzes();
 
     const conds = [`(
@@ -125,31 +125,39 @@ async function listQuizzes(teacherId, { limit, offset, scope = 'all', course_id 
         conds.push('q.class_id = ?');
         vals.push(Number(class_id));
     }
+    if (status && status !== 'all') {
+        conds.push('q.status = ?');
+        vals.push(status);
+    }
+    if (search && String(search).trim()) {
+        conds.push('LOWER(q.title) LIKE ?');
+        vals.push(`%${String(search).trim().toLowerCase()}%`);
+    }
 
     const where = conds.join(' AND ');
 
     const [[countRow], [rows]] = await Promise.all([
         db.query(`SELECT COUNT(*) AS total FROM quizzes q WHERE ${where}`, vals),
         db.query(`
-            SELECT q.id, q.title, q.category_id, c.name AS categoryName, q.difficulty,
+            SELECT q.id, q.title, q.category_id, COALESCE(c.name, co.name, 'Học phần') AS "categoryName", q.difficulty,
                    q.question_count, q.duration, q.passing_score, q.status, q.created_at,
                    q.join_code, q.join_enabled, q.join_expires_at, q.access_type, q.quiz_type,
                    q.content_version, q.scope, q.parent_quiz_id,
                    q.course_id, q.assessment_component_id,
                    q.class_id, q.semester_id, q.exam_type, q.open_time, q.close_time, q.is_strict_roster,
-                   co.code AS courseCode, co.name AS courseName,
-                   ac.name AS assessmentComponentName,
-                   cc.class_code AS classCode, cc.class_name AS className,
-                   sem.code AS semesterCode, sem.name AS semesterName,
+                   co.code AS "courseCode", co.name AS "courseName",
+                   ac.name AS "assessmentComponentName",
+                   cc.class_code AS "classCode", cc.class_name AS "className",
+                   sem.code AS "semesterCode", sem.name AS "semesterName",
                    qs.open_at, qs.close_at,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts,
-                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS attemptCount,
-                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS inProgressAttempts,
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS "attemptCount",
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS "inProgressAttempts",
                    (SELECT COUNT(*) FROM quizzes sub WHERE sub.parent_quiz_id = q.id) AS scheduled_classes_count,
                    (SELECT cta.role FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ? LIMIT 1) AS teacher_course_role,
-                   CASE WHEN q.created_by = ? THEN 1 ELSE 0 END AS is_creator
+                   CASE WHEN q.created_by = ? OR cc.teacher_id = ? THEN 1 ELSE 0 END AS is_creator
             FROM quizzes q
-            JOIN quiz_categories c ON c.id = q.category_id
+            LEFT JOIN quiz_categories c ON c.id = q.category_id
             LEFT JOIN courses co ON co.id = q.course_id
             LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
             LEFT JOIN course_classes cc ON cc.id = q.class_id
@@ -158,7 +166,7 @@ async function listQuizzes(teacherId, { limit, offset, scope = 'all', course_id 
             WHERE ${where}
             ORDER BY q.created_at DESC
             LIMIT ? OFFSET ?
-        `, [teacherId, teacherId, ...vals, limit, offset]),
+        `, [teacherId, teacherId, teacherId, ...vals, limit, offset]),
     ]);
     const total = Number(countRow[0]?.total || 0);
     return { rows, total };
@@ -167,18 +175,18 @@ async function listQuizzes(teacherId, { limit, offset, scope = 'all', course_id 
 async function getQuizDetail(teacherId, quizId) {
     await syncExpiredQuizzes();
     const [qRows] = await db.query(
-        `SELECT q.*, c.name AS categoryName,
-                co.code AS courseCode, co.name AS courseName,
-                ac.name AS assessmentComponentName, ac.group_type AS assessmentComponentGroup,
-                cc.class_code AS classCode, cc.class_name AS className,
-                sem.code AS semesterCode, sem.name AS semesterName,
+        `SELECT q.*, COALESCE(c.name, co.name, 'Học phần') AS "categoryName",
+                co.code AS "courseCode", co.name AS "courseName",
+                ac.name AS "assessmentComponentName", ac.group_type AS "assessmentComponentGroup",
+                cc.class_code AS "classCode", cc.class_name AS "className",
+                sem.code AS "semesterCode", sem.name AS "semesterName",
                 qs.open_at, qs.close_at,
                 (SELECT COUNT(*)
                  FROM quiz_attempts qa
                  WHERE qa.quiz_id = q.id
-                   AND qa.status = 'in_progress') AS inProgressAttempts
+                   AND qa.status = 'in_progress') AS "inProgressAttempts"
          FROM quizzes q
-         JOIN quiz_categories c ON c.id = q.category_id
+         LEFT JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN courses co ON co.id = q.course_id
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
@@ -206,7 +214,7 @@ async function getQuizDetail(teacherId, quizId) {
         ORDER BY qq.order_number ASC
     `, [quizId]);
 
-    const questionIds = questions.map(q => q.id);
+    const questionIds = questions.map((q) => q.id);
     const [cloRows] = questionIds.length ? await db.query(`
         SELECT qc.question_id, qc.clo_id, qc.weight, c.code, c.description, c.bloom_level
         FROM question_clos qc
@@ -227,7 +235,7 @@ async function getQuizDetail(teacherId, quizId) {
         });
     }
 
-    const enhancedQuestions = questions.map(q => ({
+    const enhancedQuestions = questions.map((q) => ({
         ...q,
         clos: closByQuestion.get(Number(q.id)) || [],
     }));
@@ -270,8 +278,12 @@ async function enableJoinCode(teacherId, quizId, {
              join_max_uses = ?,
              access_type = 'code',
              quiz_type = 'exam'
-         WHERE id = ? AND created_by = ?`,
-        [joinCode, normalizedExpiry, normalizedMaxUses, quizId, teacherId]
+         WHERE id = ?
+           AND (
+               created_by = ?
+               OR class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
+           )`,
+        [joinCode, normalizedExpiry, normalizedMaxUses, quizId, teacherId, teacherId]
     );
 }
 
@@ -280,8 +292,12 @@ async function disableJoinCode(teacherId, quizId) {
         `UPDATE quizzes
          SET join_enabled = FALSE,
              access_type = CASE WHEN access_type = 'code' THEN 'private' ELSE access_type END
-         WHERE id = ? AND created_by = ?`,
-        [quizId, teacherId]
+         WHERE id = ?
+           AND (
+               created_by = ?
+               OR class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
+           )`,
+        [quizId, teacherId, teacherId]
     );
 }
 
@@ -309,6 +325,14 @@ async function createQuiz(teacherId, {
     const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
     validateSchedule(openTime, closeTime);
 
+    let resolvedCategoryId = category_id ? Number(category_id) : null;
+    if (!resolvedCategoryId) {
+        const [defaultCats] = await db.query('SELECT id FROM quiz_categories WHERE is_active = TRUE ORDER BY id ASC LIMIT 1');
+        if (defaultCats.length > 0) {
+            resolvedCategoryId = defaultCats[0].id;
+        }
+    }
+
     const [result] = await db.query(`
         INSERT INTO quizzes (
             title, description, category_id, difficulty,
@@ -322,10 +346,10 @@ async function createQuiz(teacherId, {
     `, [
         title.trim(),
         description?.trim() || null,
-        category_id,
+        resolvedCategoryId,
         difficulty || 'medium',
         duration || 20,
-        passing_score || 60,
+        passing_score ?? 50,
         status || 'draft',
         teacherId,
         course_id || null,
@@ -342,7 +366,6 @@ async function createQuiz(teacherId, {
 
     const quizId = result.insertId;
 
-    // Save settings
     const {
         open_at,
         close_at,
@@ -374,16 +397,16 @@ async function createQuiz(teacherId, {
         quizId,
         openAt,
         closeAt,
-        shuffle_questions ? 1 : 0,
-        shuffle_options ? 1 : 0,
+        Boolean(shuffle_questions),
+        Boolean(shuffle_options),
         scoring_policy,
         Number(negative_marking_rate || 0),
         max_attempts,
         resultVisibility,
-        show_explanation ? 1 : 0,
-        anti_cheat_enabled ? 1 : 0,
+        Boolean(show_explanation),
+        Boolean(anti_cheat_enabled),
         Number(max_tab_switches) || 5,
-        fullscreen_mode ? 1 : 0,
+        Boolean(fullscreen_mode),
         normalizeViolationAction(violation_action),
     ]);
 
@@ -412,9 +435,15 @@ async function createQuiz(teacherId, {
 async function findOwnQuiz(teacherId, quizId, connection = db) {
     const [existing] = await connection.query(
         `SELECT id, title, status, scope, parent_quiz_id, course_id, assessment_component_id,
-                class_id, semester_id, exam_type, open_time, close_time, is_strict_roster
-         FROM quizzes WHERE id = ? AND created_by = ?`,
-        [quizId, teacherId]
+                class_id, semester_id, exam_type, open_time, close_time, is_strict_roster,
+                access_type, quiz_type
+         FROM quizzes
+         WHERE id = ?
+           AND (
+               created_by = ?
+               OR class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
+           )`,
+        [quizId, teacherId, teacherId]
     );
     return existing[0] || null;
 }
@@ -584,18 +613,18 @@ async function updateQuiz(teacherId, quizId, {
             `, [
                 resolvedOpenAt || null,
                 resolvedCloseAt || null,
-                shuffle_questions !== undefined ? (shuffle_questions ? 1 : 0) : null,
-                shuffle_options !== undefined ? (shuffle_options ? 1 : 0) : null,
+                shuffle_questions !== undefined ? Boolean(shuffle_questions) : null,
+                shuffle_options !== undefined ? Boolean(shuffle_options) : null,
                 scoring_policy || null,
                 negative_marking_rate !== undefined ? Number(negative_marking_rate) : null,
                 max_attempts !== undefined ? max_attempts : null,
                 resultVisibility,
-                show_explanation !== undefined ? (show_explanation ? 1 : 0) : null,
-                anti_cheat_enabled !== undefined ? (anti_cheat_enabled ? 1 : 0) : null,
+                show_explanation !== undefined ? Boolean(show_explanation) : null,
+                anti_cheat_enabled !== undefined ? Boolean(anti_cheat_enabled) : null,
                 max_tab_switches !== undefined ? (Number(max_tab_switches) || 5) : null,
-                fullscreen_mode !== undefined ? (fullscreen_mode ? 1 : 0) : null,
+                fullscreen_mode !== undefined ? Boolean(fullscreen_mode) : null,
                 violation_action !== undefined ? normalizeViolationAction(violation_action) : null,
-                quizId
+                quizId,
             ]);
         }
 
@@ -888,7 +917,6 @@ async function validateQuizCloCoverage(quizId, assessmentComponentId, connection
     const missingClos = [];
     const warnings = [];
 
-    // QZ-01 Check: Every allocated CLO must have at least one question / rule
     for (const alloc of allocations) {
         if (!coveredCloIds.has(Number(alloc.clo_id))) {
             missingClos.push({
@@ -907,7 +935,6 @@ async function validateQuizCloCoverage(quizId, assessmentComponentId, connection
         throw error;
     }
 
-    // QZ-02 Check: Unassigned questions (distinct questions without CLO)
     const unassignedQuestionCount = [...allQuestionIds].filter((id) => !assignedQuestionIds.has(id)).length;
     if (unassignedQuestionCount > 0 && !blueprintRules.length) {
         warnings.push({
@@ -916,7 +943,6 @@ async function validateQuizCloCoverage(quizId, assessmentComponentId, connection
         });
     }
 
-    // QZ-03 Check: Discrepancy > 5%
     if (totalQuizPoints > 0) {
         for (const alloc of allocations) {
             const actualPoints = cloPointsMap.get(Number(alloc.clo_id)) || 0;
@@ -1151,10 +1177,7 @@ async function checkBlueprintAvailability(teacherId, { courseId = null, category
 
         let scopeCondition = '';
         const scopeParams = [];
-        if (courseId && categoryId) {
-            scopeCondition = 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))';
-            scopeParams.push(Number(courseId), Number(categoryId));
-        } else if (courseId) {
+        if (courseId) {
             scopeCondition = 'AND q.course_id = ?';
             scopeParams.push(Number(courseId));
         } else if (categoryId) {
@@ -1164,6 +1187,9 @@ async function checkBlueprintAvailability(teacherId, { courseId = null, category
 
         const parameters = [
             ...(rule.clo_id ? [Number(rule.clo_id)] : []),
+            teacherId,
+            teacherId,
+            teacherId,
             teacherId,
             ...scopeParams,
             ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
@@ -1175,7 +1201,12 @@ async function checkBlueprintAvailability(teacherId, { courseId = null, category
             `SELECT COUNT(DISTINCT q.id) AS total
              FROM questions q
              ${cloJoin}
-             WHERE q.created_by = ?
+             WHERE (
+                 q.created_by = ?
+                 OR EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                 OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+             )
                ${scopeCondition}
                ${difficultyCondition}
                AND q.status = 'active'
@@ -1209,10 +1240,7 @@ async function generateBlueprintSamplePreview(teacherId, { courseId = null, cate
 
         let scopeCondition = '';
         const scopeParams = [];
-        if (courseId && categoryId) {
-            scopeCondition = 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))';
-            scopeParams.push(Number(courseId), Number(categoryId));
-        } else if (courseId) {
+        if (courseId) {
             scopeCondition = 'AND q.course_id = ?';
             scopeParams.push(Number(courseId));
         } else if (categoryId) {
@@ -1224,6 +1252,9 @@ async function generateBlueprintSamplePreview(teacherId, { courseId = null, cate
         const parameters = [
             Number(rule.points || rule.target_score || 1),
             ...(rule.clo_id ? [Number(rule.clo_id)] : []),
+            teacherId,
+            teacherId,
+            teacherId,
             teacherId,
             ...scopeParams,
             ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
@@ -1238,7 +1269,12 @@ async function generateBlueprintSamplePreview(teacherId, { courseId = null, cate
                     q.bloom_level, ? AS score
              FROM questions q
              ${cloJoin}
-             WHERE q.created_by = ?
+             WHERE (
+                 q.created_by = ?
+                 OR EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                 OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+             )
                ${scopeCondition}
                ${difficultyCondition}
                AND q.status = 'active'
@@ -1354,7 +1390,9 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                    OR co.created_by = ?
                    OR EXISTS (
                        SELECT 1 FROM course_teacher_assignments cta
-                       WHERE cta.course_id = cc.course_id AND cta.teacher_id = ? AND cta.role = 'course_lead'
+                       WHERE cta.course_id = cc.course_id
+                         AND cta.teacher_id = ?
+                         AND cta.role IN ('course_lead', 'primary_instructor')
                    )
                    OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                )
@@ -1412,7 +1450,6 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
 
         const newQuizId = insertResult.insertId;
 
-        // Copy settings
         await connection.query(
             `INSERT INTO quiz_settings (
                 quiz_id, open_at, close_at, shuffle_questions, shuffle_options,
@@ -1425,21 +1462,20 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                 newQuizId,
                 openTime,
                 closeTime,
-                commonQuiz.shuffle_questions ? 1 : 0,
-                commonQuiz.shuffle_options ? 1 : 0,
+                Boolean(commonQuiz.shuffle_questions),
+                Boolean(commonQuiz.shuffle_options),
                 commonQuiz.scoring_policy || 'equal_weight_percent',
                 Number(commonQuiz.negative_marking_rate || 0),
                 commonQuiz.max_attempts || 1,
                 commonQuiz.show_result_after || 'immediately',
-                commonQuiz.show_explanation !== false ? 1 : 0,
-                commonQuiz.anti_cheat_enabled ? 1 : 0,
+                commonQuiz.show_explanation !== false,
+                Boolean(commonQuiz.anti_cheat_enabled),
                 Number(commonQuiz.max_tab_switches) || 5,
-                commonQuiz.fullscreen_mode ? 1 : 0,
+                Boolean(commonQuiz.fullscreen_mode),
                 commonQuiz.violation_action || 'warn',
             ]
         );
 
-        // Copy questions from common quiz
         await connection.query(
             `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
              SELECT ?, question_id, order_number, score
@@ -1449,7 +1485,6 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
             [newQuizId, commonQuiz.id]
         );
 
-        // Update question count in new quiz
         await connection.query(
             `UPDATE quizzes
              SET question_count = (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?)
@@ -1459,7 +1494,6 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
 
         await connection.commit();
 
-        // Notify students in class
         await safeNotifyClassStudents(class_id, {
             title: `Ca thi mới: ${commonQuiz.title}`,
             message: `Giảng viên đã lên lịch ca thi môn ${classInfo.course_name} (${classInfo.class_code}) từ đề chung.`,

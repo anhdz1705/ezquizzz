@@ -6,9 +6,7 @@ import {
     Clock3,
     GraduationCap,
     Loader2,
-    School,
     ShieldCheck,
-    Users,
     X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
@@ -154,7 +152,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                             <div style={{ padding: '8px 12px', color: '#64748b', fontSize: '13px' }}>Đang nạp danh sách lớp...</div>
                         ) : classes.length === 0 ? (
                             <div style={{ padding: '12px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', color: '#b45309', fontSize: '13px' }}>
-                                Bạn chưa có lớp học phần nào được phân công cho môn học này. Hãy liên hệ Trưởng bộ môn hoặc tạo lớp mới trước khi xếp lịch.
+                                Bạn chưa mở lớp học phần nào cho môn học này. Hãy sang mục <strong>Lớp học phần</strong> để tạo lớp mới và nạp danh sách sinh viên trước khi xếp lịch thi.
                             </div>
                         ) : (
                             <select

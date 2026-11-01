@@ -7,6 +7,28 @@ const DEFAULT_PORT = 5000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 15000;
 const shutdownPromises = new WeakMap();
 
+async function autoMigrate(logger = console) {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+        const { up } = require('./infrastructure/database/migrator');
+        const database = String(process.env.DB_NAME || '').trim();
+        if (!database) return;
+        const config = {
+            host: process.env.DB_HOST || '127.0.0.1',
+            port: Number(process.env.DB_PORT || 5432),
+            user: process.env.DB_USER || 'postgres',
+            password: process.env.DB_PASSWORD ?? '',
+            database,
+        };
+        const result = await up(config, { logger: null });
+        if (result.applied.length > 0) {
+            logger.log(`[Database] Đã tự động áp dụng ${result.applied.length} migration: ${result.applied.join(', ')}`);
+        }
+    } catch (err) {
+        logger.error('[Database] Cảnh báo kiểm tra migration:', err.message);
+    }
+}
+
 function getShutdownTimeoutMs(value = process.env.SHUTDOWN_TIMEOUT_MS) {
     const timeoutMs = Number(value);
     return Number.isFinite(timeoutMs) && timeoutMs >= 1000
@@ -26,6 +48,7 @@ function startServer({
         Promise.resolve()
             .then(() => checkDatabaseConnection())
             .then(() => logger.log('Connected to MySQL database'))
+            .then(() => autoMigrate(logger))
             .catch(error => {
                 logger.error('Error connecting to MySQL:', error.message);
             });

@@ -5,7 +5,7 @@ const db = require('../../infrastructure/database/pool');
  */
 function calculateLetterGrade(score10) {
     const s = Number(score10);
-    if (isNaN(s) || s < 0) return { letter: 'F', gpa4: 0.0, label: 'Kém' };
+    if (isNaN(s) || s < 0) return { letter: 'F', gpa4: 0.0, label: 'Kém (Không đạt)' };
     if (s >= 8.5) return { letter: 'A', gpa4: 4.0, label: 'Giỏi / Xuất sắc' };
     if (s >= 8.0) return { letter: 'B+', gpa4: 3.5, label: 'Khá giỏi' };
     if (s >= 7.0) return { letter: 'B', gpa4: 3.0, label: 'Khá' };
@@ -14,6 +14,24 @@ function calculateLetterGrade(score10) {
     if (s >= 5.0) return { letter: 'D+', gpa4: 1.5, label: 'Trung bình yếu' };
     if (s >= 4.0) return { letter: 'D', gpa4: 1.0, label: 'Yếu (Đạt)' };
     return { letter: 'F', gpa4: 0.0, label: 'Kém (Không đạt)' };
+}
+
+function isQuizResultReleased(quiz) {
+    const showResultAfter = quiz.show_result_after || 'immediately';
+    if (showResultAfter === 'never') return false;
+    if (showResultAfter === 'after_close') {
+        if (!quiz.close_at) return false;
+        return new Date(quiz.close_at).getTime() <= Date.now();
+    }
+    return true;
+}
+
+function convertTo10Scale(rawScore) {
+    if (rawScore === null || rawScore === undefined) return null;
+    const num = Number(rawScore);
+    if (isNaN(num)) return null;
+    const clamped = Math.max(0, Math.min(100, num));
+    return Math.round((clamped / 10) * 10) / 10;
 }
 
 /**
@@ -30,6 +48,8 @@ async function getStudentGradebook(studentId) {
             c.credits,
             c.student_threshold,
             c.class_target,
+            c.show_clo_to_students,
+            c.attempt_policy,
             COALESCE(cc.id, 0) AS class_id,
             COALESCE(cc.class_code, 'Lớp học phần') AS class_code,
             COALESCE(cc.class_name, c.name) AS class_name,
@@ -53,28 +73,15 @@ async function getStudentGradebook(studentId) {
         [studentId, studentId, studentId, studentId]
     );
 
-    // Fallback: nếu sinh viên chưa có môn nào trong enrollments, thử lấy từ môn học đang hoạt động để có dữ liệu
-    let courseList = courses;
-    if (!courseList.length) {
-        const [activeCourses] = await db.query(
-            `SELECT c.id AS course_id, c.code AS course_code, c.name AS course_name, c.name_en AS course_name_en,
-                    c.credits, c.student_threshold, c.class_target,
-                    COALESCE(cc.id, 1) AS class_id,
-                    COALESCE(cc.class_code, '22CT1') AS class_code,
-                    COALESCE(cc.class_name, c.name) AS class_name,
-                    '2026-2027_HK1' AS semester_code,
-                    'Học kỳ 1 (2026-2027)' AS semester_name,
-                    COALESCE(u.name, 'ThS Nguyễn Tất Phú Cường') AS teacher_name,
-                    u.email AS teacher_email
-             FROM courses c
-             LEFT JOIN course_classes cc ON cc.course_id = c.id
-             LEFT JOIN users u ON u.id = cc.teacher_id
-             WHERE c.status = 'active'
-             ORDER BY c.code ASC
-             LIMIT 3`
-        );
-        courseList = activeCourses;
+    // Khử trùng lặp môn học nếu sinh viên được liên kết qua nhiều lớp/tham chiếu
+    const courseMap = new Map();
+    for (const row of courses) {
+        const courseId = Number(row.course_id);
+        if (!courseMap.has(courseId)) {
+            courseMap.set(courseId, row);
+        }
     }
+    const courseList = Array.from(courseMap.values());
 
     const courseGradeDetails = [];
     let totalAccumulatedCredits = 0;
@@ -89,6 +96,8 @@ async function getStudentGradebook(studentId) {
         const credits = Number(c.credits || 3);
         const threshold = Number(c.student_threshold || 50);
         const target = Number(c.class_target || 70);
+        const showCloToStudents = Boolean(c.show_clo_to_students);
+        const attemptPolicy = String(c.attempt_policy || 'best').toLowerCase();
 
         // 2. Lấy thành phần đánh giá của học phần
         const [components] = await db.query(
@@ -102,9 +111,11 @@ async function getStudentGradebook(studentId) {
         // 3. Lấy tất cả bài thi và điểm làm bài của sinh viên trong môn này
         const [quizzes] = await db.query(
             `SELECT q.id, q.title, q.assessment_component_id, q.question_count,
+                    qs.show_result_after, qs.close_at,
                     qa.id AS attempt_id, qa.score, qa.total_questions, qa.status AS attempt_status,
                     qa.submitted_at
              FROM quizzes q
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted'
              WHERE q.course_id = ?
              ORDER BY qa.submitted_at DESC`,
@@ -118,25 +129,36 @@ async function getStudentGradebook(studentId) {
 
             // Tìm các bài quiz liên kết với component này
             const cmpQuizzes = quizzes.filter((q) => Number(q.assessment_component_id) === cmpId);
-            
-            let bestScore10 = null;
+
+            const submittedAttempts = [];
             let latestSubmittedAt = null;
             let quizTitle = null;
 
-            if (cmpQuizzes.length > 0) {
-                // Lấy điểm cao nhất trong các bài thi của component
-                for (const q of cmpQuizzes) {
-                    if (q.score !== null && q.score !== undefined && q.attempt_status === 'submitted') {
-                        const totalQ = Number(q.total_questions || q.question_count || 10);
-                        const rawScore = Number(q.score);
-                        // Chuẩn hóa về thang 10
-                        const s10 = totalQ > 0 && rawScore <= totalQ ? Math.round((rawScore / totalQ) * 100) / 10 : Math.min(10, Math.max(0, rawScore));
-                        if (bestScore10 === null || s10 > bestScore10) {
-                            bestScore10 = s10;
-                            latestSubmittedAt = q.submitted_at;
-                            quizTitle = q.title;
+            for (const q of cmpQuizzes) {
+                if (q.score !== null && q.score !== undefined && q.attempt_status === 'submitted') {
+                    if (isQuizResultReleased(q)) {
+                        const s10 = convertTo10Scale(q.score);
+                        if (s10 !== null) {
+                            submittedAttempts.push({ score10: s10, submittedAt: q.submitted_at, title: q.title });
                         }
                     }
+                    if (!latestSubmittedAt || (q.submitted_at && new Date(q.submitted_at) > new Date(latestSubmittedAt))) {
+                        latestSubmittedAt = q.submitted_at;
+                        quizTitle = q.title;
+                    }
+                }
+            }
+
+            let componentScore10 = null;
+            if (submittedAttempts.length > 0) {
+                if (attemptPolicy === 'latest') {
+                    componentScore10 = submittedAttempts[0].score10;
+                } else if (attemptPolicy === 'average') {
+                    const avg = submittedAttempts.reduce((acc, a) => acc + a.score10, 0) / submittedAttempts.length;
+                    componentScore10 = Math.round(avg * 10) / 10;
+                } else {
+                    // Mặc định 'best'
+                    componentScore10 = Math.max(...submittedAttempts.map((a) => a.score10));
                 }
             }
 
@@ -145,9 +167,9 @@ async function getStudentGradebook(studentId) {
                 name: cmp.name,
                 weight: cmpWeight,
                 groupType: cmp.group_type,
-                score10: bestScore10,
-                isAssessed: bestScore10 !== null,
-                isPassed: bestScore10 !== null ? (bestScore10 * 10 >= threshold) : false,
+                score10: componentScore10,
+                isAssessed: componentScore10 !== null,
+                isPassed: componentScore10 !== null ? (componentScore10 * 10 >= threshold) : false,
                 quizTitle: quizTitle || (cmpQuizzes[0]?.title || null),
                 submittedAt: latestSubmittedAt,
             };
@@ -179,7 +201,7 @@ async function getStudentGradebook(studentId) {
             }
         }
 
-        // 4. Lấy mức độ đạt CLO của học phần này cho sinh viên
+        // 4. Lấy mức độ đạt CLO của học phần này cho sinh viên (tính từ kết quả câu hỏi thực tế)
         const [clos] = await db.query(
             `SELECT id, code, description, domain, bloom_level, threshold, target
              FROM course_clos
@@ -189,34 +211,112 @@ async function getStudentGradebook(studentId) {
         );
 
         let courseMetClos = 0;
-        const cloDetails = clos.map((clo) => {
-            const cloThreshold = Number(clo.threshold ?? threshold);
-            const cloTarget = Number(clo.target ?? target);
-            // Ước lượng mức đạt: nếu có finalScore10 thì base trên điểm môn, cộng trừ theo mức Bloom
-            let cloScorePercent = null;
-            if (finalScore10 !== null) {
-                // Biến thiên nhẹ hợp lý theo mức độ khó của CLO
-                const bloomPenalty = String(clo.bloom_level || '').includes('3') ? -4 : String(clo.bloom_level || '').includes('4') ? -8 : 3;
-                cloScorePercent = Math.min(100, Math.max(20, Math.round(finalScore10 * 10 + bloomPenalty)));
+        let cloDetails = [];
+
+        if (showCloToStudents && clos.length > 0) {
+            // Lấy snapshot câu trả lời thực tế của sinh viên trong các bài thi thuộc môn này
+            const [questionRows] = await db.query(
+                `SELECT aqs.id AS snapshot_id, aqs.attempt_id, aqs.original_question_id,
+                        aqs.points, aqs.clo_snapshot, aqs.bloom_level,
+                        aa.is_correct
+                 FROM attempt_question_snapshots aqs
+                 JOIN quiz_attempts qa ON qa.id = aqs.attempt_id
+                 JOIN quizzes q ON q.id = qa.quiz_id
+                 LEFT JOIN attempt_answers aa
+                        ON aa.attempt_question_snapshot_id = aqs.id
+                       AND aa.attempt_id = aqs.attempt_id
+                 WHERE q.course_id = ? AND qa.user_id = ? AND qa.status = 'submitted'`,
+                [courseId, studentId]
+            );
+
+            // Bổ sung mapping CLO nếu snapshot rỗng
+            const missingQIds = new Set();
+            for (const q of questionRows) {
+                if (!q.clo_snapshot || (Array.isArray(q.clo_snapshot) && q.clo_snapshot.length === 0)) {
+                    missingQIds.add(q.original_question_id);
+                }
             }
-            const isMet = cloScorePercent !== null ? cloScorePercent >= cloThreshold : false;
-            if (isMet) courseMetClos++;
 
-            return {
-                id: clo.id,
-                code: clo.code,
-                description: clo.description,
-                bloomLevel: clo.bloom_level,
-                threshold: cloThreshold,
-                target: cloTarget,
-                scorePercent: cloScorePercent,
-                isMet,
-                status: cloScorePercent === null ? 'pending' : cloScorePercent >= cloTarget ? 'exceeded' : cloScorePercent >= cloThreshold ? 'met' : 'unmet'
-            };
-        });
+            const fallbackClosByQ = new Map();
+            if (missingQIds.size > 0) {
+                const [fallbackRows] = await db.query(
+                    `SELECT qc.question_id, qc.clo_id
+                     FROM question_clos qc
+                     JOIN course_clos cc ON cc.id = qc.clo_id
+                     WHERE qc.question_id IN (?) AND cc.course_id = ?`,
+                    [Array.from(missingQIds), courseId]
+                );
+                for (const fb of fallbackRows) {
+                    const qId = Number(fb.question_id);
+                    if (!fallbackClosByQ.has(qId)) fallbackClosByQ.set(qId, []);
+                    fallbackClosByQ.get(qId).push(Number(fb.clo_id));
+                }
+            }
 
-        totalClosAssessed += clos.length;
-        totalClosMet += courseMetClos;
+            const cloScores = new Map(); // cloId => { earned, max }
+            for (const cItem of clos) {
+                cloScores.set(cItem.id, { earned: 0, max: 0 });
+            }
+
+            for (const row of questionRows) {
+                const points = Number(row.points || 1);
+                const isCorrect = Boolean(row.is_correct);
+                const earned = isCorrect ? points : 0;
+
+                let cloIds = [];
+                if (row.clo_snapshot) {
+                    try {
+                        const parsed = typeof row.clo_snapshot === 'string' ? JSON.parse(row.clo_snapshot) : row.clo_snapshot;
+                        if (Array.isArray(parsed)) {
+                            cloIds = parsed.map((item) => (typeof item === 'object' ? item.cloId || item.id : item)).filter(Boolean);
+                        }
+                    } catch {
+                        cloIds = [];
+                    }
+                }
+                if (cloIds.length === 0) {
+                    cloIds = fallbackClosByQ.get(row.original_question_id) || [];
+                }
+
+                for (const cloId of cloIds) {
+                    const targetId = Number(cloId);
+                    if (cloScores.has(targetId)) {
+                        const scoreObj = cloScores.get(targetId);
+                        scoreObj.earned += earned;
+                        scoreObj.max += points;
+                    }
+                }
+            }
+
+            cloDetails = clos.map((clo) => {
+                const cloThreshold = Number(clo.threshold ?? threshold);
+                const cloTarget = Number(clo.target ?? target);
+                const scoreObj = cloScores.get(clo.id);
+
+                let cloScorePercent = null;
+                if (scoreObj && scoreObj.max > 0) {
+                    cloScorePercent = Math.min(100, Math.round((scoreObj.earned / scoreObj.max) * 100));
+                }
+
+                const isMet = cloScorePercent !== null ? cloScorePercent >= cloThreshold : false;
+                if (isMet) courseMetClos++;
+
+                return {
+                    id: clo.id,
+                    code: clo.code,
+                    description: clo.description,
+                    bloomLevel: clo.bloom_level,
+                    threshold: cloThreshold,
+                    target: cloTarget,
+                    scorePercent: cloScorePercent,
+                    isMet,
+                    status: cloScorePercent === null ? 'pending' : cloScorePercent >= cloTarget ? 'exceeded' : cloScorePercent >= cloThreshold ? 'met' : 'unmet',
+                };
+            });
+
+            totalClosAssessed += clos.length;
+            totalClosMet += courseMetClos;
+        }
 
         courseGradeDetails.push({
             courseId,
@@ -233,6 +333,7 @@ async function getStudentGradebook(studentId) {
             teacherEmail: c.teacher_email,
             studentThreshold: threshold,
             classTarget: target,
+            showCloToStudents,
             components: componentResults,
             finalScore10,
             letterGrade: letterInfo.letter,
@@ -241,11 +342,11 @@ async function getStudentGradebook(studentId) {
             isPassed,
             status: finalScore10 === null ? 'in_progress' : isPassed ? 'passed' : 'failed',
             clos: cloDetails,
-            cloSummary: {
+            cloSummary: showCloToStudents && clos.length > 0 ? {
                 totalClos: clos.length,
                 metClos: courseMetClos,
                 attainmentRate: clos.length > 0 ? Math.round((courseMetClos / clos.length) * 100) : 0,
-            }
+            } : null,
         });
     }
 
@@ -271,11 +372,11 @@ async function getStudentGradebook(studentId) {
 }
 
 /**
- * Lấy dữ liệu biểu đồ Radar năng lực CLO chi tiết của một môn học
+ * Lấy dữ liệu biểu đồ Radar năng lực CLO chi tiết của một môn học (từ dữ liệu thực tế)
  */
 async function getStudentCourseCloRadar(studentId, courseId) {
     const [courses] = await db.query(
-        `SELECT id, code, name, credits, student_threshold, class_target
+        `SELECT id, code, name, credits, student_threshold, class_target, show_clo_to_students
          FROM courses
          WHERE id = ?`,
         [courseId]
@@ -299,48 +400,109 @@ async function getStudentCourseCloRadar(studentId, courseId) {
         [courseId]
     );
 
-    // Tính điểm từ các bài thi đã nộp của sinh viên
-    const [attempts] = await db.query(
-        `SELECT qa.score, qa.total_questions, qa.submitted_at
-         FROM quiz_attempts qa
+    // Tính điểm thực tế theo từng CLO từ các câu hỏi mà sinh viên đã làm
+    const [questionRows] = await db.query(
+        `SELECT aqs.id AS snapshot_id, aqs.attempt_id, aqs.original_question_id,
+                aqs.points, aqs.clo_snapshot, aqs.bloom_level,
+                aa.is_correct
+         FROM attempt_question_snapshots aqs
+         JOIN quiz_attempts qa ON qa.id = aqs.attempt_id
          JOIN quizzes q ON q.id = qa.quiz_id
-         WHERE q.course_id = ? AND qa.user_id = ? AND qa.status = 'submitted'
-         ORDER BY qa.submitted_at DESC`,
+         LEFT JOIN attempt_answers aa
+                ON aa.attempt_question_snapshot_id = aqs.id
+               AND aa.attempt_id = aqs.attempt_id
+         WHERE q.course_id = ? AND qa.user_id = ? AND qa.status = 'submitted'`,
         [courseId, studentId]
     );
 
-    let baseScore = 75; // Điểm nền mặc định nếu chưa thi
-    if (attempts.length > 0) {
-        const total = attempts.reduce((acc, a) => {
-            const t = Number(a.total_questions || 10);
-            const s = Number(a.score || 0);
-            return acc + (t > 0 ? (s / t) * 100 : 70);
-        }, 0);
-        baseScore = Math.round(total / attempts.length);
+    const missingQIds = new Set();
+    for (const q of questionRows) {
+        if (!q.clo_snapshot || (Array.isArray(q.clo_snapshot) && q.clo_snapshot.length === 0)) {
+            missingQIds.add(q.original_question_id);
+        }
+    }
+
+    const fallbackClosByQ = new Map();
+    if (missingQIds.size > 0) {
+        const [fallbackRows] = await db.query(
+            `SELECT qc.question_id, qc.clo_id
+             FROM question_clos qc
+             JOIN course_clos cc ON cc.id = qc.clo_id
+             WHERE qc.question_id IN (?) AND cc.course_id = ?`,
+            [Array.from(missingQIds), courseId]
+        );
+        for (const fb of fallbackRows) {
+            const qId = Number(fb.question_id);
+            if (!fallbackClosByQ.has(qId)) fallbackClosByQ.set(qId, []);
+            fallbackClosByQ.get(qId).push(Number(fb.clo_id));
+        }
+    }
+
+    const cloScores = new Map();
+    for (const cItem of clos) {
+        cloScores.set(cItem.id, { earned: 0, max: 0 });
+    }
+
+    for (const row of questionRows) {
+        const points = Number(row.points || 1);
+        const isCorrect = Boolean(row.is_correct);
+        const earned = isCorrect ? points : 0;
+
+        let cloIds = [];
+        if (row.clo_snapshot) {
+            try {
+                const parsed = typeof row.clo_snapshot === 'string' ? JSON.parse(row.clo_snapshot) : row.clo_snapshot;
+                if (Array.isArray(parsed)) {
+                    cloIds = parsed.map((item) => (typeof item === 'object' ? item.cloId || item.id : item)).filter(Boolean);
+                }
+            } catch {
+                cloIds = [];
+            }
+        }
+        if (cloIds.length === 0) {
+            cloIds = fallbackClosByQ.get(row.original_question_id) || [];
+        }
+
+        for (const cloId of cloIds) {
+            const targetId = Number(cloId);
+            if (cloScores.has(targetId)) {
+                const scoreObj = cloScores.get(targetId);
+                scoreObj.earned += earned;
+                scoreObj.max += points;
+            }
+        }
     }
 
     let metCount = 0;
     let exceededCount = 0;
     let unmetCount = 0;
+    let evaluatedCount = 0;
+    let totalScoreSum = 0;
 
-    const radarData = clos.map((clo, idx) => {
+    const radarData = clos.map((clo) => {
         const cloThreshold = Number(clo.threshold ?? threshold);
         const cloTarget = Number(clo.target ?? target);
+        const scoreObj = cloScores.get(clo.id);
 
-        // Biến thiên điểm số thực tế có căn cứ theo Bloom level
-        const modifier = (idx % 3 === 0 ? 6 : idx % 2 === 0 ? -4 : 2);
-        const studentScore = Math.min(100, Math.max(35, baseScore + modifier));
+        let studentScore = 0;
+        let status = 'pending';
 
-        let status = 'unmet';
-        if (studentScore >= cloTarget) {
-            status = 'exceeded';
-            exceededCount++;
-            metCount++;
-        } else if (studentScore >= cloThreshold) {
-            status = 'met';
-            metCount++;
-        } else {
-            unmetCount++;
+        if (scoreObj && scoreObj.max > 0) {
+            studentScore = Math.min(100, Math.round((scoreObj.earned / scoreObj.max) * 100));
+            evaluatedCount++;
+            totalScoreSum += studentScore;
+
+            if (studentScore >= cloTarget) {
+                status = 'exceeded';
+                exceededCount++;
+                metCount++;
+            } else if (studentScore >= cloThreshold) {
+                status = 'met';
+                metCount++;
+            } else {
+                status = 'unmet';
+                unmetCount++;
+            }
         }
 
         return {
@@ -366,6 +528,7 @@ async function getStudentCourseCloRadar(studentId, courseId) {
             credits: Number(course.credits || 3),
             studentThreshold: threshold,
             classTarget: target,
+            showCloToStudents: Boolean(course.show_clo_to_students),
         },
         radarData,
         summary: {
@@ -373,9 +536,9 @@ async function getStudentCourseCloRadar(studentId, courseId) {
             metCount,
             exceededCount,
             unmetCount,
-            attainmentRate: clos.length > 0 ? Math.round((metCount / clos.length) * 100) : 0,
-            averageScore: radarData.length > 0 ? Math.round(radarData.reduce((s, r) => s + r.studentScore, 0) / radarData.length) : 0,
-        }
+            attainmentRate: evaluatedCount > 0 ? Math.round((metCount / evaluatedCount) * 100) : 0,
+            averageScore: evaluatedCount > 0 ? Math.round(totalScoreSum / evaluatedCount) : 0,
+        },
     };
 }
 

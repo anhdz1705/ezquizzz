@@ -134,7 +134,7 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
                  WHERE usage_rows.quiz_id = q.id
                    AND usage_rows.joined_by IN ('code', 'link')) AS joinUseCount
          FROM quizzes q
-         JOIN quiz_categories c ON c.id = q.category_id
+         LEFT JOIN quiz_categories c ON c.id = q.category_id
          LEFT JOIN users u ON u.id = q.created_by
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          LEFT JOIN course_classes cc ON cc.id = q.class_id

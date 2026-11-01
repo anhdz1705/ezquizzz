@@ -59,7 +59,7 @@ exports.getQuizInfo = async (req, res, next) => {
                     (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                     COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
              FROM quizzes q
-             JOIN quiz_categories c ON c.id = q.category_id
+             LEFT JOIN quiz_categories c ON c.id = q.category_id
              LEFT JOIN course_classes cc ON cc.id = q.class_id
              LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
              WHERE q.id = ? AND q.status = 'published'

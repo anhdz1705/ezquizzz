@@ -232,7 +232,7 @@ function validateQuestion(question) {
     if (!question.courseId) {
         return `${prefix} thiếu học phần hợp lệ. Vui lòng chọn Học phần mục tiêu hoặc ghi đúng Mã học phần bạn được phân công.`;
     }
-    if (!question.categoryId) return `${prefix} danh mục không tồn tại hoặc không có quyền sử dụng.`;
+    if (question.rawCategory && !question.categoryId) return `${prefix} danh mục '${question.rawCategory}' không tồn tại hoặc không có quyền sử dụng.`;
     if (question.questionType === 'fill_blank') {
         return question.options.length >= 1 ? null : `${prefix} câu điền khuyết cần ít nhất 1 đáp án chấp nhận tại cột Đáp án A.`;
     }
@@ -563,9 +563,10 @@ async function importQuestionsFromExcel(teacherId, fileBuffer, { courseId = null
             return {
                 rowNumber,
                 content: cellAt(cells, header.content),
+                rawCategory: rawCategory || null,
                 categoryId: rawCategory
                     ? (categoryLookup.get(normalizeKey(rawCategory)) || categoryLookup.get(String(rawCategory)))
-                    : categories[0]?.id,
+                    : (categories[0]?.id || null),
                 courseId: rowCourseId ? Number(rowCourseId) : null,
                 parsedClos,
                 resolvedClos,
@@ -616,7 +617,7 @@ async function importQuestionsFromExcel(teacherId, fileBuffer, { courseId = null
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     question.content,
-                    question.categoryId,
+                    question.categoryId || null,
                     question.topic,
                     question.difficulty,
                     question.questionType,

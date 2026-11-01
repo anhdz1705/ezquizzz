@@ -624,6 +624,7 @@ exports.resetPassword = async (req, res, next) => {
              SET password = ?,
                  provider = CASE WHEN provider = 'google' THEN 'local' ELSE provider END,
                  token_version = token_version + 1,
+                 must_change_password = FALSE,
                  reset_token = NULL,
                  reset_token_hash = NULL,
                  reset_token_expiry = NULL
@@ -639,7 +640,7 @@ exports.resetPassword = async (req, res, next) => {
         await authSessionService.revokeUserSessions(rows[0].id, connection);
         await connection.commit();
 
-        res.json({ message: 'Dat lai mat khau thanh cong.' });
+        res.json({ message: 'Đặt lại mật khẩu thành công.' });
     } catch (error) {
         if (connection) await connection.rollback();
         next(error);
@@ -709,6 +710,10 @@ exports.changePassword = async (req, res, next) => {
             'UPDATE users SET password = ?, must_change_password = FALSE, updated_at = NOW() WHERE id = ?',
             [hashedPassword, userId]
         );
+
+        if (req.user?.sessionId) {
+            await authSessionService.revokeOtherSessions(userId, req.user.sessionId);
+        }
 
         await logActivity(req, 'password_changed', 'user', userId, {
             reason: 'user_initiated_or_first_time',

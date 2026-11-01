@@ -2061,7 +2061,11 @@ export default function TeacherQuizWizard({
                                                                 <span className={`twizard-diff-badge ${question.difficulty}`}>
                                                                     {difficultyLabels[question.difficulty] || question.difficulty}
                                                                 </span>
-                                                                <span>{question.categoryName}</span>
+                                                                {question.categoryName ? (
+                                                                    <span>{question.categoryName}</span>
+                                                                ) : question.courseCode ? (
+                                                                    <span>{question.courseCode}</span>
+                                                                ) : null}
                                                                 <span>• {question.optionCount || question.options?.length || 0} đáp án</span>
                                                                 {(question.clos?.length > 0 || question.bloom_level) && (
                                                                     <span className="twizard-qbadge-group">

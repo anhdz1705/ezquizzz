@@ -91,7 +91,7 @@ exports.getMyQuizzes = async (req, res, next) => {
                        AND qa.status IN ('submitted', 'expired', 'invalidated')) AS completedAttemptCount
              FROM quizzes q
              LEFT JOIN quiz_participants qp ON qp.quiz_id = q.id AND qp.student_id = ?
-             JOIN quiz_categories c ON c.id = q.category_id
+             LEFT JOIN quiz_categories c ON c.id = q.category_id
              LEFT JOIN users u ON u.id = q.created_by
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
@@ -278,7 +278,7 @@ exports.getSummary = async (req, res, next) => {
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                         COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
-                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_categories c ON c.id = q.category_id
                  WHERE ${accessibleQuizSql}
                  ORDER BY participants DESC, q.created_at DESC
                  LIMIT 1`,
@@ -333,7 +333,7 @@ exports.getSummary = async (req, res, next) => {
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                         COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
-                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_categories c ON c.id = q.category_id
                  WHERE ${accessibleQuizSql}
                  ORDER BY
                     CASE
@@ -576,7 +576,7 @@ exports.getQuizzes = async (req, res, next) => {
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                         COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
-                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_categories c ON c.id = q.category_id
                  LEFT JOIN course_classes cc ON cc.id = q.class_id
                  LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
                  LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
@@ -588,7 +588,7 @@ exports.getQuizzes = async (req, res, next) => {
             db.query(
                 `SELECT COUNT(*) AS total
                  FROM quizzes q
-                 JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_categories c ON c.id = q.category_id
                  LEFT JOIN course_classes cc ON cc.id = q.class_id
                  LEFT JOIN academic_semesters sem ON sem.id = q.semester_id
                  LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id

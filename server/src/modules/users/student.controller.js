@@ -147,11 +147,11 @@ exports.updatePassword = async (req, res, next) => {
             return res.status(400).json({ message: passwordCheck.message });
         }
 
-        await profileService.changeStudentPassword(studentId, { currentPassword, newPassword });
+        await profileService.changeStudentPassword(studentId, { currentPassword, newPassword }, req.user?.sessionId);
 
         res.json({
             success: true,
-            message: 'Doi mat khau thanh cong.',
+            message: 'Đổi mật khẩu thành công.',
             profile: await profileService.getStudentProfile(studentId, req),
         });
     } catch (error) {

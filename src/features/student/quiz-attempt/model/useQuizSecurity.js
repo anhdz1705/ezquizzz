@@ -165,18 +165,22 @@ export default function useQuizSecurity({
         if (!attemptId || loading) return;
 
         const blockCopy = (event) => {
+            if (!securitySettings.antiCheatEnabled) return;
             event.preventDefault();
             recordSecurityEvent('copy', 'Tính năng sao chép đã bị chặn trong lúc làm bài.', { source: event.type });
         };
         const blockPaste = (event) => {
+            if (!securitySettings.antiCheatEnabled) return;
             event.preventDefault();
             recordSecurityEvent('paste', 'Tính năng dán nội dung đã bị chặn trong lúc làm bài.', { source: event.type });
         };
         const blockContextMenu = (event) => {
+            if (!securitySettings.antiCheatEnabled) return;
             event.preventDefault();
             recordSecurityEvent('right_click', 'Chuột phải đã bị chặn trong lúc làm bài.', { source: 'contextmenu' });
         };
         const blockShortcut = (event) => {
+            if (!securitySettings.antiCheatEnabled) return;
             const key = event.key?.toLowerCase();
             if (!(event.ctrlKey || event.metaKey) || !['a', 'c', 'p', 's', 'u', 'v', 'x'].includes(key)) return;
             event.preventDefault();
@@ -209,7 +213,7 @@ export default function useQuizSecurity({
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('blur', handleWindowBlur);
         };
-    }, [attemptId, loading, recordSecurityEvent]);
+    }, [attemptId, loading, recordSecurityEvent, securitySettings.antiCheatEnabled]);
 
     return {
         securityCounts,

@@ -9,8 +9,6 @@ import { EMPTY_DASHBOARD, normalizeDashboard } from '@/features/admin/overview/m
 import OverviewPanel from '@/features/admin/overview/ui/OverviewPanel';
 import UsersPanel from '@/features/admin/users/ui/UsersPanel';
 import CategoriesPanel from '@/features/admin/categories/ui/CategoriesPanel';
-import CommunityContributionsPanel from '@/features/admin/community-moderation/ui/CommunityContributionsPanel';
-import PaymentsPanel from '@/features/admin/payments/ui/PaymentsPanel';
 import AdminAcademicPanel from '@/features/admin/academic/ui/AdminAcademicPanel';
 import AuditLogPanel from '@/features/admin/security/ui/AuditLogPanel';
 import SecurityPanel from '@/features/admin/security/ui/SecurityPanel';
@@ -92,7 +90,6 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
                     {activeTab === 'academic' && <AdminAcademicPanel />}
                     {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
-                    {activeTab === 'payments' && <PaymentsPanel />}
                     {activeTab === 'audit' && (
                         <AuditLogPanel
                             onRefreshDashboard={loadDashboard}

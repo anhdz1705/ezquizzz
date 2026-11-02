@@ -1,7 +1,7 @@
 {
   "name": "quizzonline-server",
   "version": "1.0.0",
-  "description": "QuizzOnline Backend API - MySQL",
+  "description": "EZQuizz Academic Examination & Outcome Attainment API - PostgreSQL",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

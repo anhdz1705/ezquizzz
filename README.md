@@ -89,9 +89,7 @@ ezquizzz/
 │   └── database/
 │       ├── schema/
 │       │   └── database_schema.sql
-│       ├── migrations/
-│       └── seeds/
-│           └── seed_demo_data.sql         # Guard/no-op, dùng Node script để seed demo
+│       └── migrations/
 ├── scripts/                              # Script tiện ích frontend/root
 ├── samples/
 │   └── teacher_import_questions_sample.csv

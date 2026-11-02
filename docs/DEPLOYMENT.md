@@ -72,23 +72,6 @@ khác trước khi coi backup là hợp lệ:
 docker exec -i ezquizz-postgres psql -U postgres -d ezquizz_restore_test < server/backups/ezquizz-<timestamp>.sql
 ```
 
-## Load test nộp bài
-
-Cài [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/), tạo một attempt
-đang làm và chạy 50 lượt nộp đồng thời vào cùng attempt:
-
-```powershell
-$env:BASE_URL = 'http://localhost:5000'
-$env:STUDENT_TOKEN = '<access-token>'
-$env:QUIZ_ID = '<quiz-id>'
-$env:ATTEMPT_ID = '<attempt-id>'
-$env:ANSWERS_JSON = '[{"questionId":1,"selectedOptionId":2}]'
-k6 run server/load/submit-attempt.k6.mjs
-```
-
-Kịch bản chấp nhận `200` hoặc `409` idempotent/concurrent-state, nhưng chặn mọi
-phản hồi `5xx`, yêu cầu tỉ lệ lỗi HTTP dưới 2% và p95 dưới 2 giây.
-
 ## Kiểm tra dependency
 
 Backend production phải vượt qua cổng audit trước khi merge:

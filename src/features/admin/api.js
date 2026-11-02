@@ -17,14 +17,3 @@ export {
     updateAdminCategory,
     deleteAdminCategory,
 } from './categories/api/categoriesApi';
-export {
-    getAdminCommunityContributions,
-    getAdminCommunityContribution,
-    approveAdminCommunityContribution,
-    rejectAdminCommunityContribution,
-} from './community-moderation/api/moderationApi';
-export {
-    getAdminPaymentSummary,
-    getAdminPayments,
-    getAdminPaymentDetail,
-} from './payments/api/paymentsApi';

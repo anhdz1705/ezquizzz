@@ -80,11 +80,17 @@ async function syncExpiredQuizzes(connection = db) {
         await connection.query(`
             UPDATE quizzes q
             SET status = 'archived', updated_at = CURRENT_TIMESTAMP
-            FROM quiz_settings qs
-            WHERE qs.quiz_id = q.id
-              AND q.status = 'published'
-              AND qs.close_at IS NOT NULL
-              AND qs.close_at <= CURRENT_TIMESTAMP
+            WHERE q.status = 'published'
+              AND (
+                  (q.close_time IS NOT NULL AND q.close_time <= CURRENT_TIMESTAMP)
+                  OR EXISTS (
+                      SELECT 1
+                      FROM quiz_settings qs
+                      WHERE qs.quiz_id = q.id
+                        AND qs.close_at IS NOT NULL
+                        AND qs.close_at <= CURRENT_TIMESTAMP
+                  )
+              )
         `);
     } catch (err) {
         console.warn('syncExpiredQuizzes warning:', err.message);
@@ -126,8 +132,14 @@ async function listQuizzes(teacherId, {
         vals.push(Number(class_id));
     }
     if (status && status !== 'all') {
-        conds.push('q.status = ?');
-        vals.push(status);
+        if (status === 'published') {
+            conds.push(`(q.status = 'published' AND (COALESCE(q.close_time, qs.close_at) IS NULL OR COALESCE(q.close_time, qs.close_at) > CURRENT_TIMESTAMP))`);
+        } else if (status === 'archived') {
+            conds.push(`(q.status = 'archived' OR (q.status = 'published' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= CURRENT_TIMESTAMP))`);
+        } else {
+            conds.push('q.status = ?');
+            vals.push(status);
+        }
     }
     if (search && String(search).trim()) {
         conds.push('LOWER(q.title) LIKE ?');
@@ -137,7 +149,13 @@ async function listQuizzes(teacherId, {
     const where = conds.join(' AND ');
 
     const [[countRow], [rows]] = await Promise.all([
-        db.query(`SELECT COUNT(*) AS total FROM quizzes q WHERE ${where}`, vals),
+        db.query(
+            `SELECT COUNT(*) AS total
+             FROM quizzes q
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE ${where}`,
+            vals
+        ),
         db.query(`
             SELECT q.id, q.title, q.category_id, COALESCE(c.name, co.name, 'Học phần') AS "categoryName", q.difficulty,
                    q.question_count, q.duration, q.passing_score, q.status, q.created_at,
@@ -527,15 +545,22 @@ async function updateQuiz(teacherId, quizId, {
             updateFields.push('exam_type = ?');
             updateParams.push(exam_type || 'quiz');
         }
-        if (open_time !== undefined) {
-            const parsedOpenTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
+        const hasOpenTimeInput = open_time !== undefined || settings?.open_at !== undefined;
+        const hasCloseTimeInput = close_time !== undefined || settings?.close_at !== undefined;
+        const syncedOpenTime = open_time !== undefined
+            ? (normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null)
+            : (settings?.open_at !== undefined ? (normalizeOptionalDate(settings.open_at, 'Thời gian mở bài') || null) : undefined);
+        const syncedCloseTime = close_time !== undefined
+            ? (normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null)
+            : (settings?.close_at !== undefined ? (normalizeOptionalDate(settings.close_at, 'Thời gian đóng bài') || null) : undefined);
+
+        if (hasOpenTimeInput) {
             updateFields.push('open_time = ?');
-            updateParams.push(parsedOpenTime);
+            updateParams.push(syncedOpenTime);
         }
-        if (close_time !== undefined) {
-            const parsedCloseTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
+        if (hasCloseTimeInput) {
             updateFields.push('close_time = ?');
-            updateParams.push(parsedCloseTime);
+            updateParams.push(syncedCloseTime);
         }
         if (is_strict_roster !== undefined) {
             updateFields.push('is_strict_roster = ?');
@@ -558,7 +583,7 @@ async function updateQuiz(teacherId, quizId, {
             await validateQuizCloCoverage(quizId, effectiveComponentId, connection);
         }
 
-        if (settings) {
+        if (settings || hasOpenTimeInput || hasCloseTimeInput) {
             const {
                 open_at,
                 close_at,
@@ -573,7 +598,7 @@ async function updateQuiz(teacherId, quizId, {
                 max_tab_switches,
                 fullscreen_mode,
                 violation_action,
-            } = settings;
+            } = settings || {};
             const [currentSettingsRows] = await connection.query(
                 `SELECT open_at, close_at
                  FROM quiz_settings
@@ -583,8 +608,12 @@ async function updateQuiz(teacherId, quizId, {
                 [quizId]
             );
             const currentSettings = currentSettingsRows[0] || {};
-            const parsedOpenAt = normalizeOptionalDate(open_at, 'Thời gian mở bài');
-            const parsedCloseAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài');
+            const parsedOpenAt = open_at !== undefined
+                ? normalizeOptionalDate(open_at, 'Thời gian mở bài')
+                : syncedOpenTime;
+            const parsedCloseAt = close_at !== undefined
+                ? normalizeOptionalDate(close_at, 'Thời gian đóng bài')
+                : syncedCloseTime;
             const resolvedOpenAt = parsedOpenAt === undefined ? currentSettings.open_at : parsedOpenAt;
             const resolvedCloseAt = parsedCloseAt === undefined ? currentSettings.close_at : parsedCloseAt;
             validateSchedule(

@@ -371,10 +371,10 @@ export default function ImportStudentsModal({ isOpen, onClose, onImportSuccess }
                             <div style={{ marginTop: 18, fontSize: 12, color: '#64748b', lineHeight: 1.6 }}>
                                 <strong style={{ color: '#334155' }}>Quy tắc tự động của hệ thống:</strong>
                                 <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                                    <li>MSSV và Họ tên sinh viên là hai trường bắt buộc để tạo tài khoản.</li>
+                                    <li>MSSV (gồm 10 chữ số, 6 số đầu giống nhau, VD: <code>2251220067</code>) và Họ tên sinh viên là bắt buộc.</li>
                                     <li>Mỗi sinh viên mới sẽ được tạo mật khẩu tạm thời ngẫu nhiên an toàn.</li>
                                     <li>Cờ <code>must_change_password</code> sẽ được bật để sinh viên đổi mật khẩu ở lần đầu đăng nhập.</li>
-                                    <li>Nếu cột Email để trống, hệ thống sẽ tự sinh email: <code>[mssv]@student.ezquizzz.edu.vn</code>.</li>
+                                    <li>Nếu cột Email để trống, hệ thống sẽ tự sinh email theo chuẩn: <code>ten_mssv@dau.edu.vn</code> (VD: <code>anh_2251220067@dau.edu.vn</code>).</li>
                                 </ul>
                             </div>
                         </div>

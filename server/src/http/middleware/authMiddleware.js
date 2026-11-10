@@ -31,7 +31,7 @@ exports.protect = async (req, res, next) => {
 
         const session = rows[0];
         if (!session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) {
-            return res.status(401).json({ message: 'Phien dang nhap da het han.' });
+            return res.status(401).json({ message: 'Phiên đăng nhập đã hết hạn.' });
         }
 
         if (session.status !== 'active') {

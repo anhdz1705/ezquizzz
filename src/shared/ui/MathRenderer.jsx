@@ -150,7 +150,11 @@ export default function MathRenderer({
                 return (
                     <span
                         key={index}
-                        className={displayMode ? 'katex-display-wrapper block my-2 overflow-x-auto' : 'katex-inline-wrapper inline-block align-middle'}
+                        className={
+                            displayMode
+                                ? 'katex-display-wrapper block my-2 max-w-full overflow-x-auto'
+                                : 'katex-inline-wrapper inline-block max-w-full overflow-x-auto align-middle'
+                        }
                         dangerouslySetInnerHTML={{ __html: html }}
                     />
                 );

@@ -53,6 +53,14 @@ export default function SemesterModal({ isOpen, onClose, editingSemester = null,
             toast.error('Vui lòng nhập Năm học.');
             return;
         }
+        if (formData.start_date && formData.end_date) {
+            const startTs = new Date(formData.start_date).getTime();
+            const endTs = new Date(formData.end_date).getTime();
+            if (!Number.isNaN(startTs) && !Number.isNaN(endTs) && endTs <= startTs) {
+                toast.error('Ngày kết thúc học kỳ phải lớn hơn ngày bắt đầu.');
+                return;
+            }
+        }
 
         setLoading(true);
         try {
@@ -145,6 +153,7 @@ export default function SemesterModal({ isOpen, onClose, editingSemester = null,
                             <input
                                 className="admin-input"
                                 type="date"
+                                max={formData.end_date || undefined}
                                 value={formData.start_date}
                                 onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
                             />
@@ -155,6 +164,7 @@ export default function SemesterModal({ isOpen, onClose, editingSemester = null,
                             <input
                                 className="admin-input"
                                 type="date"
+                                min={formData.start_date || undefined}
                                 value={formData.end_date}
                                 onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
                             />

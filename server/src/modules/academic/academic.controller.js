@@ -126,9 +126,14 @@ exports.removeStudent = async (req, res, next) => {
 // Excel Roster Template & Import
 exports.downloadRosterTemplate = async (req, res, next) => {
     try {
-        const workbook = await classRosterExcelService.generateTemplateWorkbook();
+        const classCode = req.query.class_code ? String(req.query.class_code).trim() : '';
+        const safeCode = classCode.replace(/[^a-zA-Z0-9_-]/g, '');
+        const filename = safeCode
+            ? `Mau_GV_Danh_Sach_Lop_Hoc_Phan_${safeCode}.xlsx`
+            : 'Mau_GV_Danh_Sach_Lop_Hoc_Phan_DAU.xlsx';
+        const workbook = await classRosterExcelService.generateTemplateWorkbook({ classCode });
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', 'attachment; filename="mau_danh_sach_sinh_vien.xlsx"');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         await workbook.xlsx.write(res);
         res.end();
     } catch (err) {

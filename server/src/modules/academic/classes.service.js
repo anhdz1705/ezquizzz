@@ -347,12 +347,31 @@ function normalizeGender(val) {
     return lower.slice(0, 10);
 }
 
+function buildStudentDauEmail(fullName = '', studentCode = '') {
+    const code = String(studentCode || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const words = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    const rawGivenName = words.length > 0 ? words[words.length - 1] : '';
+    const givenName = rawGivenName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/gi, 'd')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    if (givenName && code) {
+        return `${givenName}_${code}@dau.edu.vn`;
+    }
+    if (code) {
+        return `${code}@dau.edu.vn`;
+    }
+    return '';
+}
+
 /**
  * Thêm một sinh viên vào danh sách lớp thủ công.
  * Nếu sinh viên chưa có tài khoản, tự động tạo tài khoản với mật khẩu tạm ngẫu nhiên.
  */
 async function addStudentToClass(classId, userId, userRole, studentData) {
-    await ensureClassAccess(classId, userId, userRole);
+    const classRecord = await ensureClassAccess(classId, userId, userRole);
 
     const {
         student_code,
@@ -363,6 +382,12 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
         cohort_class = null,
         status = 'enrolled',
     } = studentData;
+
+    const resolvedEmail = (email && String(email).trim() ? String(email).trim().toLowerCase() : '')
+        || buildStudentDauEmail(full_name, student_code);
+    const resolvedCohortClass = (cohort_class && String(cohort_class).trim())
+        ? String(cohort_class).trim()
+        : (classRecord.class_code || null);
 
     // 1. Kiểm tra trùng mã sinh viên trong lớp
     const [existing] = await db.query(
@@ -381,7 +406,7 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
     let initialPassword = null;
     const [matchedUser] = await db.query(
         'SELECT id, student_code, must_change_password FROM users WHERE LOWER(email) = LOWER(?) OR student_code = ? LIMIT 1',
-        [email.trim(), student_code.trim()]
+        [resolvedEmail, student_code.trim()]
     );
     if (matchedUser.length > 0) {
         studentId = matchedUser[0].id;
@@ -393,7 +418,7 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
             `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
              VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, ?, CURRENT_TIMESTAMP)
              RETURNING id`,
-            [full_name.trim(), email.trim(), hashedPassword, student_code.trim(), cohort_class ? cohort_class.trim() : null, userId]
+            [full_name.trim(), resolvedEmail, hashedPassword, student_code.trim(), resolvedCohortClass, userId]
         );
         const createdUser = Array.isArray(userResult) && userResult[0] ? userResult[0] : { id: userResult.insertId };
         studentId = createdUser.id;
@@ -406,7 +431,7 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
             (class_id, student_id, student_code, full_name, email, dob, gender, cohort_class, status, initial_password)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
-        [classId, studentId, student_code.trim(), full_name.trim(), email.trim(), dob || null, normalizeGender(gender), cohort_class || null, status, initialPassword]
+        [classId, studentId, student_code.trim(), full_name.trim(), resolvedEmail, dob || null, normalizeGender(gender), resolvedCohortClass, status, initialPassword]
     );
 
     const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };

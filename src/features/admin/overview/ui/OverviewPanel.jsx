@@ -59,7 +59,7 @@ export default function OverviewPanel({
             tone: 'tone-indigo',
             detail: `${stats.activeCourses || 0} đang mở · ${stats.obeAlignmentRate || 0}% có CLO`,
             progress: stats.obeAlignmentRate || 0,
-            tabKey: 'academic',
+            tabKey: 'courses',
         },
         {
             key: 'classes',
@@ -70,7 +70,7 @@ export default function OverviewPanel({
             tone: 'tone-emerald',
             detail: `${formatNumber(stats.totalEnrollments)} SV ghi danh · ${stats.classesWithTeacherRate || 0}% có GV`,
             progress: stats.classesWithTeacherRate || 0,
-            tabKey: 'academic',
+            tabKey: 'classes',
         },
         {
             key: 'quizzes',
@@ -81,7 +81,7 @@ export default function OverviewPanel({
             tone: 'tone-amber',
             detail: `${stats.publishedQuizzes || 0} công khai · ${formatNumber(stats.activeQuestions)} câu hỏi`,
             progress: stats.totalQuizzes > 0 ? Math.round(((stats.publishedQuizzes || 0) / stats.totalQuizzes) * 100) : 0,
-            tabKey: 'academic',
+            tabKey: 'courses',
         },
         {
             key: 'attempts',
@@ -94,7 +94,7 @@ export default function OverviewPanel({
                 ? `Điểm TB: ${stats.avgScore}/10 · Hôm nay: ${attemptsDelta >= 0 ? '+' : ''}${formatNumber(attemptsDelta)}`
                 : (attemptsDelta === 0 ? 'Chưa có lượt thi hôm nay' : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} hôm nay`),
             progress: stats.avgScore ? Math.min(100, Math.round(stats.avgScore * 10)) : 0,
-            tabKey: 'academic',
+            tabKey: 'classes',
         },
     ];
 
@@ -309,7 +309,7 @@ export default function OverviewPanel({
                             <button
                                 type="button"
                                 className="admin-overview__view-all-btn"
-                                onClick={() => onNavigateTab('academic')}
+                                onClick={() => onNavigateTab('classes')}
                             >
                                 Xem tất cả
                                 <ArrowRight size={12} />

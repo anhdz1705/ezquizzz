@@ -8,6 +8,7 @@ export default function AssignTeacherModal({
     onClose,
     courses = [],
     semesters = [],
+    existingAssignments = [],
     defaultCourseId = null,
     defaultSemesterId = null,
     onSuccess,
@@ -52,6 +53,14 @@ export default function AssignTeacherModal({
 
     if (!isOpen) return null;
 
+    const matchedAssignment = existingAssignments.find(
+        (a) =>
+            String(a.course_id) === String(formData.course_id)
+            && String(a.semester_id) === String(formData.semester_id)
+            && String(a.teacher_id) === String(formData.teacher_id)
+    );
+    const isDuplicateSameRole = Boolean(matchedAssignment && matchedAssignment.role === formData.role);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!formData.course_id) {
@@ -66,15 +75,23 @@ export default function AssignTeacherModal({
             toast.error('Vui lòng chọn Giảng viên.');
             return;
         }
+        if (isDuplicateSameRole) {
+            toast.error('Giảng viên này đã được phân công đúng vai trò này trong học phần và học kỳ đã chọn.');
+            return;
+        }
 
         setSubmitting(true);
         try {
-            await assignTeacherToCourse(Number(formData.course_id), {
+            const res = await assignTeacherToCourse(Number(formData.course_id), {
                 teacher_id: Number(formData.teacher_id),
                 semester_id: Number(formData.semester_id),
                 role: formData.role,
             });
-            toast.success('Phân công giảng viên thành công!');
+            toast.success(
+                res?.assignment?.updatedRole
+                    ? 'Đã cập nhật vai trò phụ trách học phần của giảng viên!'
+                    : 'Phân công giảng viên thành công!'
+            );
             onSuccess();
             onClose();
         } catch (err) {
@@ -172,6 +189,23 @@ export default function AssignTeacherModal({
                         <small style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: 11.5 }}>
                             Giảng viên được phân công sẽ có quyền mở lớp học phần (với vai trò Giảng dạy) hoặc quản trị ngân hàng câu hỏi & chuẩn đầu ra CLO (với vai trò Soạn đề).
                         </small>
+                        {matchedAssignment && (
+                            <div
+                                style={{
+                                    marginTop: 8,
+                                    padding: '8px 10px',
+                                    borderRadius: 6,
+                                    fontSize: 12,
+                                    background: isDuplicateSameRole ? '#fef2f2' : '#eff6ff',
+                                    border: `1px solid ${isDuplicateSameRole ? '#fecaca' : '#bfdbfe'}`,
+                                    color: isDuplicateSameRole ? '#b91c1c' : '#1e40af',
+                                }}
+                            >
+                                {isDuplicateSameRole
+                                    ? '⚠️ Giảng viên này đã được phân công đúng vai trò này cho học phần & học kỳ hiện tại.'
+                                    : `ℹ️ Giảng viên đang giữ vai trò "${matchedAssignment.role === 'course_lead' ? 'Chủ nhiệm học phần' : 'Giảng viên Giảng dạy'}". Xác nhận sẽ chuyển sang vai trò mới.`}
+                            </div>
+                        )}
                     </div>
                 </div>
 

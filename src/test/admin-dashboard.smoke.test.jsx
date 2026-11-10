@@ -3,7 +3,16 @@ import { screen } from '@testing-library/react';
 import { AppRoutes } from '../App';
 import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
 
-const ADMIN_TAB_LABELS = ['Tổng quan', 'Người dùng', 'Học phần & Đào tạo', 'Nhật ký', 'Bảo mật'];
+const ADMIN_TAB_LABELS = [
+    'Tổng quan',
+    'Người dùng',
+    'Học kỳ & Năm học',
+    'Học phần & CLO',
+    'Phân công Giảng viên',
+    'Lớp học phần',
+    'Nhật ký',
+    'Bảo mật',
+];
 
 test('Admin Dashboard render đủ các tab sidebar (import graph nguyên vẹn)', async () => {
     seedAuth('admin');

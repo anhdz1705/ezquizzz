@@ -595,6 +595,17 @@
     .quiz-question-head h1 {
         font-size: 17px;
         line-height: 1.5;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    .quiz-question-head .katex-display,
+    .quiz-options .katex-display,
+    .quiz-question-head .katex-inline-wrapper,
+    .quiz-options .katex-inline-wrapper {
+        max-width: 100%;
+        overflow-x: auto;
+        overflow-y: hidden;
     }
 
     .quiz-options button {

@@ -111,7 +111,27 @@ async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role 
         throw error;
     }
 
-    // 4. Upsert phân công
+    // 4. Kiểm tra phân công trùng lặp
+    const [existingRows] = await db.query(
+        `SELECT id, role FROM course_teacher_assignments
+         WHERE course_id = ? AND teacher_id = ? AND semester_id = ?
+         LIMIT 1`,
+        [course_id, teacher_id, semester_id]
+    );
+
+    if (existingRows.length > 0 && existingRows[0].role === role) {
+        const roleLabel = role === 'course_lead'
+            ? 'Chủ nhiệm học phần (course_lead)'
+            : 'Giảng viên giảng dạy (instructor)';
+        const error = new Error(
+            `Giảng viên "${teachers[0].name}" đã được phân công vai trò ${roleLabel} cho học phần [${courses[0].code}] trong học kỳ "${semesters[0].name}".`
+        );
+        error.statusCode = 409;
+        error.code = 'ASSIGNMENT_ALREADY_EXISTS';
+        throw error;
+    }
+
+    // 5. Upsert phân công (cho phép đổi vai trò nếu khác vai trò cũ)
     const [result] = await db.query(
         `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
          VALUES (?, ?, ?, ?)
@@ -124,6 +144,7 @@ async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role 
     const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };
     return {
         ...inserted,
+        updatedRole: existingRows.length > 0,
         teacher: teachers[0],
         course: courses[0],
         semester: semesters[0],

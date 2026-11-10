@@ -14,6 +14,29 @@ function normalizeKey(str = '') {
         .replace(/[^a-z0-9]/g, '');
 }
 
+/**
+ * Chuẩn hóa email sinh viên theo định dạng trường Đại học Kiến trúc Đà Nẵng (DAU):
+ * ten_mssv@dau.edu.vn (VD: "Lê Ngọc Ánh" + "2251220067" -> "anh_2251220067@dau.edu.vn")
+ */
+function buildStudentDauEmail(fullName = '', studentCode = '') {
+    const code = String(studentCode || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const words = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    const rawGivenName = words.length > 0 ? words[words.length - 1] : '';
+    const givenName = rawGivenName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/gi, 'd')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    if (givenName && code) {
+        return `${givenName}_${code}@dau.edu.vn`;
+    }
+    if (code) {
+        return `${code}@dau.edu.vn`;
+    }
+    return '';
+}
+
 function getCellValueAsString(cell) {
     if (cell === null || cell === undefined) return '';
     const val = cell.value;
@@ -59,7 +82,7 @@ async function generateTemplateWorkbook() {
     // Dòng 1: Tiêu đề lớn
     ws.mergeCells('A1:G1');
     const titleCell = ws.getCell('A1');
-    titleCell.value = 'DANH SÁCH SINH VIÊN NHẬP HỌC & ĐÀO TẠO (MẪU IMPORT)';
+    titleCell.value = 'DANH SÁCH CẤP TÀI KHOẢN SINH VIÊN HỆ THỐNG (MẪU DÀNH CHO QUẢN TRỊ VIÊN)';
     titleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF1E3A8A' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 36;
@@ -75,7 +98,7 @@ async function generateTemplateWorkbook() {
     // Dòng 3: Ghi chú trường dữ liệu
     ws.mergeCells('A3:G3');
     const noteCell = ws.getCell('A3');
-    noteCell.value = 'Ghi chú: Cột có dấu (*) là bắt buộc. Nếu để trống Email, hệ thống sẽ tự động cấp email theo định dạng [MSSV]@student.ezquizzz.edu.vn';
+    noteCell.value = 'Hướng dẫn: Cột có dấu (*) là bắt buộc. MSSV gồm 10 chữ số (6 số đầu giống nhau, VD: 2251220067). Email có dạng ten_mssv@dau.edu.vn (nếu để trống sẽ tự động tạo).';
     noteCell.font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF64748B' } };
     noteCell.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(3).height = 22;
@@ -88,7 +111,7 @@ async function generateTemplateWorkbook() {
         'Mã sinh viên (MSSV) *',
         'Họ và tên sinh viên *',
         'Lớp sinh hoạt (VD: 22CT1) *',
-        'Email trường cấp (Tùy chọn)',
+        'Email sinh viên (ten_mssv@dau.edu.vn)',
         'Số điện thoại (Tùy chọn)',
         'Ghi chú',
     ];
@@ -107,9 +130,9 @@ async function generateTemplateWorkbook() {
 
     // Dữ liệu mẫu (3 dòng)
     const sampleData = [
-        [1, '22110001', 'Nguyễn Văn An', '22CT1', '22110001@student.edu.vn', '0912345678', 'Sinh viên chính quy'],
-        [2, '22110002', 'Trần Thị Bình', '22CT1', '22110002@student.edu.vn', '0923456789', 'Lớp trưởng'],
-        [3, '22110003', 'Lê Hoàng Cường', '22CT2', '', '0934567890', 'Tự động tạo email theo MSSV'],
+        [1, '2251220067', 'Lê Ngọc Ánh', '22CT1', 'anh_2251220067@dau.edu.vn', '0912345678', 'Sinh viên chính quy'],
+        [2, '2251220068', 'Nguyễn Văn An', '22CT1', 'an_2251220068@dau.edu.vn', '0923456789', 'Lớp trưởng'],
+        [3, '2251220069', 'Trần Thị Bình', '22CT2', '', '0934567890', 'Để trống Email -> tự động tạo binh_2251220069@dau.edu.vn'],
     ];
 
     sampleData.forEach((row, rowIdx) => {
@@ -196,39 +219,47 @@ async function parseAndPreviewStudents(fileBuffer) {
         row.eachCell((cell, colNumber) => {
             const text = getCellValueAsString(cell);
             const key = normalizeKey(text);
-            normalizedValues.push({ colNumber, key, raw: text });
+            if (key) {
+                normalizedValues.push({ colNumber, key, raw: text });
+            }
         });
 
-        const hasMssv = normalizedValues.some((v) =>
-            ['mssv', 'masv', 'masinhvien', 'studentcode', 'ma'].includes(v.key)
-        );
-        const hasName = normalizedValues.some((v) =>
-            ['hoten', 'hovaten', 'tensinhvien', 'name', 'fullname', 'sinhvien'].includes(v.key)
-        );
+        // Bỏ qua các dòng tiêu đề gộp ô (merged banner rows) nơi mọi ô có cùng nội dung
+        const uniqueKeys = new Set(normalizedValues.map((v) => v.key));
+        if (uniqueKeys.size < 2) return;
 
-        if (hasMssv && hasName) {
+        const candidateMap = {};
+        normalizedValues.forEach((v) => {
+            if (!candidateMap.student_code && ['mssv', 'masinhvien', 'masv', 'studentcode', 'studentid'].some((k) => v.key.includes(k))) {
+                candidateMap.student_code = v.colNumber;
+            } else if (!candidateMap.name && (['hovaten', 'hoten', 'tensinhvien', 'fullname', 'tensv'].some((k) => v.key.includes(k)) || v.key === 'name')) {
+                candidateMap.name = v.colNumber;
+            } else if (
+                !candidateMap.cohort_class
+                && (
+                    ['lopsinhhoat', 'lopsh', 'lopnienkhoa', 'cohort'].some((k) => v.key.includes(k))
+                    || (['lophoc', 'lop'].some((k) => v.key.includes(k)) && !v.key.includes('hocphan') && !v.key.includes('hp'))
+                )
+            ) {
+                candidateMap.cohort_class = v.colNumber;
+            } else if (!candidateMap.email && ['email', 'mail', 'thuviendientu'].some((k) => v.key.includes(k))) {
+                candidateMap.email = v.colNumber;
+            } else if (!candidateMap.phone && ['sodienthoai', 'sdt', 'phone', 'dienthoai'].some((k) => v.key.includes(k))) {
+                candidateMap.phone = v.colNumber;
+            } else if (!candidateMap.note && ['ghichu', 'note'].some((k) => v.key.includes(k))) {
+                candidateMap.note = v.colNumber;
+            }
+        });
+
+        if (candidateMap.student_code && candidateMap.name && candidateMap.student_code !== candidateMap.name) {
             headerRowIndex = rowNumber;
-            normalizedValues.forEach((v) => {
-                if (['mssv', 'masv', 'masinhvien', 'studentcode', 'ma'].includes(v.key)) {
-                    colMap.student_code = v.colNumber;
-                } else if (['hoten', 'hovaten', 'tensinhvien', 'name', 'fullname', 'sinhvien'].includes(v.key)) {
-                    colMap.name = v.colNumber;
-                } else if (['lopsinhhoat', 'lop', 'cohortclass', 'class', 'lopsh'].includes(v.key)) {
-                    colMap.cohort_class = v.colNumber;
-                } else if (['email', 'emailtruongcap', 'mail'].includes(v.key)) {
-                    colMap.email = v.colNumber;
-                } else if (['sodienthoai', 'sdt', 'phone', 'dienthoai'].includes(v.key)) {
-                    colMap.phone = v.colNumber;
-                } else if (['ghichu', 'note', 'ghichukhac'].includes(v.key)) {
-                    colMap.note = v.colNumber;
-                }
-            });
+            colMap = candidateMap;
         }
     });
 
     if (headerRowIndex === -1 || !colMap.student_code || !colMap.name) {
         const error = new Error(
-            'Không tìm thấy dòng tiêu đề hợp lệ trong file Excel. Vui lòng đảm bảo bảng có các cột: "Mã sinh viên (MSSV)" và "Họ và tên".'
+            'Không tìm thấy dòng tiêu đề hợp lệ trong file Excel. Vui lòng đảm bảo bảng có các cột: "Mã sinh viên" và "Họ và tên".'
         );
         error.statusCode = 400;
         throw error;
@@ -255,7 +286,7 @@ async function parseAndPreviewStudents(fileBuffer) {
         const studentCode = studentCodeRaw.trim().toUpperCase();
         const name = nameRaw.trim();
         const cohortClass = cohortClassRaw.trim().toUpperCase();
-        const email = emailRaw.trim().toLowerCase();
+        const email = emailRaw.trim().toLowerCase() || buildStudentDauEmail(name, studentCode);
 
         if (cohortClass) {
             cohortClassSet.add(cohortClass);
@@ -404,9 +435,9 @@ async function executeBatchImport({ rows = [], onConflict = 'skip', defaultCohor
                 continue;
             }
 
-            // Tự sinh email nếu trống
+            // Tự sinh email theo chuẩn ten_mssv@dau.edu.vn nếu trống
             if (!email) {
-                email = `${studentCode.toLowerCase()}@student.ezquizzz.edu.vn`;
+                email = buildStudentDauEmail(name, studentCode);
             }
 
             // Kiểm tra xem MSSV đã tồn tại chưa
@@ -461,7 +492,9 @@ async function executeBatchImport({ rows = [], onConflict = 'skip', defaultCohor
                 [effectiveEmail]
             );
             if (emailClash.length > 0) {
-                effectiveEmail = `${studentCode.toLowerCase()}.${Date.now().toString().slice(-4)}@student.ezquizzz.edu.vn`;
+                const baseEmail = buildStudentDauEmail(name, studentCode);
+                const localPart = baseEmail.split('@')[0] || studentCode.toLowerCase();
+                effectiveEmail = `${localPart}.${Date.now().toString().slice(-4)}@dau.edu.vn`;
             }
 
             const [insertRes] = await connection.query(

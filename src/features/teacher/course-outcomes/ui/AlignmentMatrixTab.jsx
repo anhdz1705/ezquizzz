@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 
-export default function AlignmentMatrixTab({ course }) {
+export default function AlignmentMatrixTab({ course, onSwitchTab }) {
     const courseId = course?.id;
     const [loading, setLoading] = useState(true);
     const [alignment, setAlignment] = useState(null);
@@ -43,8 +43,8 @@ export default function AlignmentMatrixTab({ course }) {
         return (
             <div className="portal-empty-state clo-empty-state" style={{ minHeight: '300px' }}>
                 <Loader2 size={30} className="teacher-spin clo-empty-icon" />
-                <h4>Đang tính toán ma trận tương thích...</h4>
-                <p>Tổng hợp trọng số hữu hiệu W_j và kiểm tra độ bao phủ của toàn bộ chuẩn đầu ra.</p>
+                <h4>Đang tính toán ma trận trọng số...</h4>
+                <p>Tổng hợp tỷ trọng đóng góp và kiểm tra độ bao phủ của các chuẩn đầu ra.</p>
             </div>
         );
     }
@@ -72,38 +72,52 @@ export default function AlignmentMatrixTab({ course }) {
         0
     );
 
-    const coveredClosCount = clos.filter((c) => {
+    const uncoveredClos = clos.filter((c) => {
         const summary = cloSummaries[c.id];
-        return Number(summary?.effectiveWeight || 0) > 0;
-    }).length;
+        return Number(summary?.effectiveWeight || 0) <= 0;
+    });
+    const coveredClosCount = clos.length - uncoveredClos.length;
     const totalClosCount = clos.length;
     const coveragePercent = totalClosCount > 0 ? Math.round((coveredClosCount / totalClosCount) * 100) : 0;
-    const isMatrixBalanced = Math.abs(totalEffectiveWeight - 100) < 0.01 && warnings.length === 0;
+    const totalCompWeight = components.reduce((sum, c) => sum + (Number(c.weight) || 0), 0);
+
+    // Gom nhóm cảnh báo thành các ý ngắn gọn, bỏ mã lỗi kỹ thuật [CMP-02-TOTAL-WEIGHT], [CLO-MOCOI]
+    const friendlyNotices = [];
+    if (Math.abs(totalCompWeight - 100) >= 0.01) {
+        friendlyNotices.push(
+            `Tổng trọng số các thành phần mới đạt ${totalCompWeight.toFixed(0)}% (cần đủ 100%)`
+        );
+    }
+    if (uncoveredClos.length > 0) {
+        friendlyNotices.push(
+            `Chưa gán điểm đánh giá cho ${uncoveredClos.length} chuẩn đầu ra (${uncoveredClos.map((c) => c.code).join(', ')})`
+        );
+    }
+    // Các cảnh báo khác (ví dụ thành phần chưa phân bổ đủ 100%)
+    warnings.forEach((w) => {
+        if (w.code !== 'CMP-02-TOTAL-WEIGHT' && w.code !== 'CLO-MOCOI') {
+            friendlyNotices.push(w.message);
+        }
+    });
 
     return (
         <div className="clo-tab-pane">
-            {/* Header Control Strip: Clean title + quick actions */}
-            <div className="clo-subtab-toolbar">
-                <div className="clo-subtab-toolbar__intro">
-                    <Grid size={18} className="clo-subtab-icon" />
-                    <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <h3 className="clo-subtab-title" style={{ margin: 0 }}>
-                                Ma trận Tương thích Chuẩn đầu ra & Đánh giá
-                            </h3>
-                            {isMatrixBalanced ? (
-                                <span className="clo-kpi-card__badge clo-kpi-card__badge--success">
-                                    ✓ Đạt chuẩn 100%
-                                </span>
-                            ) : (
-                                <span className="clo-kpi-card__badge clo-kpi-card__badge--warning">
-                                    ⚠️ Cần cân bằng lại
-                                </span>
-                            )}
-                        </div>
-                        <p className="clo-subtab-desc" style={{ marginTop: '2px' }}>
-                            Phân bổ 2 chiều giữa Chuẩn đầu ra (CLO) và Thành phần đánh giá để tính trọng số hữu hiệu W_j.
-                        </p>
+            {/* Slim Control & Summary Strip */}
+            <div className="clo-slim-toolbar">
+                <div className="clo-slim-toolbar__left">
+                    <span className="clo-slim-toolbar__title">
+                        Ma trận phân bổ Chuẩn đầu ra × Thành phần điểm
+                    </span>
+                    <div className="clo-slim-toolbar__badges">
+                        <span className={`clo-slim-pill ${coveragePercent === 100 ? 'is-success' : 'is-warning'}`}>
+                            Bao phủ: {coveredClosCount}/{totalClosCount} CLO ({coveragePercent}%)
+                        </span>
+                        <span className={`clo-slim-pill ${Math.abs(totalEffectiveWeight - 100) < 0.01 ? 'is-success' : 'is-warning'}`}>
+                            Tổng tích lũy: {totalEffectiveWeight.toFixed(1)}% / 100%
+                        </span>
+                        <span className="clo-slim-pill">
+                            {components.length} thành phần điểm
+                        </span>
                     </div>
                 </div>
 
@@ -112,10 +126,10 @@ export default function AlignmentMatrixTab({ course }) {
                         type="button"
                         className="clo-btn-compact-secondary"
                         onClick={() => setShowFormula((prev) => !prev)}
-                        title="Xem giải thích công thức W_j"
+                        title="Xem giải thích cách tính tỷ trọng đóng góp"
                     >
                         <Info size={13} />
-                        <span>{showFormula ? 'Ẩn công thức' : 'Công thức W_j'}</span>
+                        <span>{showFormula ? 'Ẩn cách tính' : 'Cách tính'}</span>
                     </button>
 
                     <button
@@ -125,25 +139,29 @@ export default function AlignmentMatrixTab({ course }) {
                         title="Tính toán lại dữ liệu mới nhất"
                     >
                         <RefreshCw size={13} />
-                        <span>Tính lại</span>
+                        <span>Làm mới</span>
                     </button>
                 </div>
             </div>
 
-            {/* Warnings list if any */}
-            {warnings.length > 0 && (
-                <div className="clo-warnings-list" style={{ marginBottom: '12px' }}>
-                    {warnings.map((w, idx) => (
-                        <div
-                            key={idx}
-                            className={`clo-alert ${w.severity === 'error' ? 'clo-alert--danger' : 'clo-alert--warning'}`}
+            {/* Gộp toàn bộ cảnh báo thành 1 thanh nhắc nhở thân thiện duy nhất */}
+            {friendlyNotices.length > 0 && (
+                <div className="clo-alert clo-alert--warning clo-alert--compact-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
+                        <AlertTriangle size={15} style={{ flexShrink: 0, color: '#d97706' }} />
+                        <span>
+                            <strong>Cần hoàn thiện:</strong> {friendlyNotices.join(' • ')}.
+                        </span>
+                    </div>
+                    {onSwitchTab && (
+                        <button
+                            type="button"
+                            className="clo-inline-link-btn"
+                            onClick={() => onSwitchTab('components')}
                         >
-                            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
-                            <div>
-                                <strong>[{w.code}]</strong> {w.message}
-                            </div>
-                        </div>
-                    ))}
+                            Điều chỉnh thành phần điểm →
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -153,88 +171,11 @@ export default function AlignmentMatrixTab({ course }) {
                     <div className="clo-formula-banner-compact__content">
                         <Info size={14} style={{ color: '#2563eb', flexShrink: 0 }} />
                         <span>
-                            Công thức trọng số hữu hiệu: <strong className="clo-formula-tag">W_j = Σ (w_k × p_k,j)</strong>
-                        </span>
-                        <span style={{ color: '#64748b' }}>
-                            (<code>w_k</code>: tỷ trọng thành phần <em>k</em>, <code>p_k,j</code>: tỷ lệ đo lường CLO <em>j</em>)
+                            <strong>Cách tính tỷ trọng đóng góp vào học phần:</strong> Mỗi ô bằng <code>(Trọng số thành phần × Tỷ lệ phân bổ CLO) / 100</code>. Tổng các thành phần cộng lại bằng 100% điểm học phần.
                         </span>
                     </div>
                 </div>
             )}
-
-            {/* 3 Modern KPI Metric Cards */}
-            <div className="clo-kpi-grid">
-                {/* KPI 1: CLO Coverage */}
-                <div className="clo-kpi-card">
-                    <div className="clo-kpi-card__icon clo-kpi-card__icon--blue">
-                        <Target size={18} />
-                    </div>
-                    <div className="clo-kpi-card__body">
-                        <span className="clo-kpi-card__label">Độ bao phủ CLO</span>
-                        <div className="clo-kpi-card__value-row">
-                            <span className="clo-kpi-card__value">
-                                {coveredClosCount}/{totalClosCount}
-                            </span>
-                            <span
-                                className={`clo-kpi-card__badge ${
-                                    coveragePercent === 100 ? 'clo-kpi-card__badge--success' : 'clo-kpi-card__badge--warning'
-                                }`}
-                            >
-                                {coveragePercent}%
-                            </span>
-                        </div>
-                        <div className="clo-kpi-card__hint">
-                            {coveredClosCount === totalClosCount
-                                ? 'Toàn bộ CLO đều có bài đánh giá'
-                                : `Có ${totalClosCount - coveredClosCount} CLO chưa được gán`}
-                        </div>
-                    </div>
-                </div>
-
-                {/* KPI 2: Total Effective Weight */}
-                <div className="clo-kpi-card">
-                    <div
-                        className={`clo-kpi-card__icon ${
-                            isMatrixBalanced ? 'clo-kpi-card__icon--green' : 'clo-kpi-card__icon--amber'
-                        }`}
-                    >
-                        <CheckCircle2 size={18} />
-                    </div>
-                    <div className="clo-kpi-card__body">
-                        <span className="clo-kpi-card__label">Tổng trọng số W_j</span>
-                        <div className="clo-kpi-card__value-row">
-                            <span className="clo-kpi-card__value">{totalEffectiveWeight.toFixed(1)}%</span>
-                            <span
-                                className={`clo-kpi-card__badge ${
-                                    Math.abs(totalEffectiveWeight - 100) < 0.01
-                                        ? 'clo-kpi-card__badge--success'
-                                        : 'clo-kpi-card__badge--warning'
-                                }`}
-                            >
-                                {Math.abs(totalEffectiveWeight - 100) < 0.01 ? '100% Cân' : 'Lệch'}
-                            </span>
-                        </div>
-                        <div className="clo-kpi-card__hint">Tổng điểm tích lũy học phần</div>
-                    </div>
-                </div>
-
-                {/* KPI 3: Components Count & Weight */}
-                <div className="clo-kpi-card">
-                    <div className="clo-kpi-card__icon clo-kpi-card__icon--purple">
-                        <Layers size={18} />
-                    </div>
-                    <div className="clo-kpi-card__body">
-                        <span className="clo-kpi-card__label">Thành phần đánh giá</span>
-                        <div className="clo-kpi-card__value-row">
-                            <span className="clo-kpi-card__value">{components.length} cột</span>
-                            <span className="clo-kpi-card__badge clo-kpi-card__badge--success">
-                                Σ w_k: {components.reduce((sum, c) => sum + (Number(c.weight) || 0), 0).toFixed(0)}%
-                            </span>
-                        </div>
-                        <div className="clo-kpi-card__hint">Phân bổ thường xuyên & định kỳ</div>
-                    </div>
-                </div>
-            </div>
 
             {/* Mobile View Switcher (chỉ hiện trên màn hình mobile <= 768px) */}
             {clos.length > 0 && components.length > 0 && (
@@ -271,13 +212,13 @@ export default function AlignmentMatrixTab({ course }) {
                                         <span className="clo-code-pill clo-code-pill--lg">{clo.code}</span>
                                         {clo.is_core && <span className="clo-core-badge">Cốt lõi</span>}
                                         <span className={`clo-status-tag ${isCovered ? 'is-active' : 'is-archived'}`}>
-                                            {isCovered ? '✓ Đã phủ' : '⚠️ Mồ côi'}
+                                            {isCovered ? '✓ Đã gán' : 'Chưa gán'}
                                         </span>
                                     </div>
                                     <div style={{ textAlign: 'right' }}>
-                                        <span style={{ fontSize: '10.5px', color: '#64748b', display: 'block' }}>Trọng số W_j</span>
+                                        <span style={{ fontSize: '10.5px', color: '#64748b', display: 'block' }}>Đóng góp HP</span>
                                         <strong style={{ fontSize: '15px', color: isCovered ? '#0284c7' : '#dc2626' }}>
-                                            {effWeight.toFixed(2)}%
+                                            {effWeight.toFixed(1)}%
                                         </strong>
                                     </div>
                                 </div>
@@ -307,12 +248,12 @@ export default function AlignmentMatrixTab({ course }) {
                                                 <div key={comp.id} className="clo-matrix-mobile-comp-row">
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                         <span style={{ fontWeight: 600, color: '#1e293b', fontSize: '12px' }}>{comp.name}</span>
-                                                        <span className="clo-comp-mini-tag">w_k={Number(comp.weight).toFixed(0)}%</span>
+                                                        <span className="clo-comp-mini-tag">{Number(comp.weight).toFixed(0)}%</span>
                                                     </div>
                                                     <div>
                                                         {pct > 0 ? (
                                                             <span style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>
-                                                                {pct.toFixed(1)}% <small style={{ color: '#047857' }}>(+{cellEff.toFixed(2)}%)</small>
+                                                                {pct.toFixed(0)}% <small style={{ color: '#047857' }}>(+{cellEff.toFixed(1)}%)</small>
                                                             </span>
                                                         ) : (
                                                             <span style={{ fontSize: '12px', color: '#cbd5e1' }}>—</span>
@@ -334,34 +275,34 @@ export default function AlignmentMatrixTab({ course }) {
                 <div className="portal-empty-state clo-empty-state">
                     <Table size={40} className="clo-empty-icon" />
                     <h4>Chưa đủ dữ liệu để lập ma trận</h4>
-                    <p>Cần có ít nhất một Chuẩn đầu ra (CLO) và một Thành phần đánh giá để hiển thị ma trận tương thích.</p>
+                    <p>Cần có ít nhất một Chuẩn đầu ra (CLO) và một Thành phần điểm để hiển thị bảng phân bổ trọng số.</p>
                 </div>
             ) : (
                 <div className={`clo-matrix-scroll-wrapper ${mobileView === 'breakdown' ? 'clo-desktop-only' : ''}`}>
                     <table className="clo-matrix-table" aria-label="Ma trận chuẩn đầu ra và thành phần đánh giá">
                         <thead>
                             <tr>
-                                <th className="clo-matrix-col-sticky" style={{ minWidth: '260px', maxWidth: '300px' }}>
+                                <th className="clo-matrix-col-sticky">
                                     Chuẩn đầu ra (CLO)
                                 </th>
-                                <th style={{ minWidth: '95px', textAlign: 'center' }}>Mức Bloom</th>
+                                <th style={{ minWidth: '95px', textAlign: 'center' }}>Bậc Bloom</th>
                                 {components.map((comp) => (
                                     <th key={comp.id} style={{ minWidth: '145px', textAlign: 'center' }}>
                                         <div className="clo-matrix-comp-header">
                                             <span className="clo-matrix-comp-title">{comp.name}</span>
                                             <span className="clo-matrix-comp-weight-chip">
-                                                w_k = {Number(comp.weight).toFixed(1)}%
+                                                Trọng số: {Number(comp.weight).toFixed(0)}%
                                             </span>
                                         </div>
                                     </th>
                                 ))}
-                                <th style={{ minWidth: '160px', textAlign: 'center', background: '#eff6ff' }}>
+                                <th style={{ minWidth: '150px', textAlign: 'center', background: '#eff6ff' }}>
                                     <div className="clo-matrix-eff-header">
-                                        <span className="clo-matrix-eff-title">Trọng số W_j</span>
-                                        <span className="clo-matrix-eff-sub">Đóng góp vào HP</span>
+                                        <span className="clo-matrix-eff-title">Tỷ trọng HP</span>
+                                        <span className="clo-matrix-eff-sub">Đóng góp tổng kết</span>
                                     </div>
                                 </th>
-                                <th style={{ minWidth: '110px', textAlign: 'center' }}>Bao phủ</th>
+                                <th style={{ minWidth: '110px', textAlign: 'center' }}>Trạng thái</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -399,9 +340,9 @@ export default function AlignmentMatrixTab({ course }) {
                                                 <td key={comp.id} style={{ textAlign: 'center' }}>
                                                     {pct > 0 ? (
                                                         <div className="clo-matrix-active-cell">
-                                                            <span className="clo-matrix-cell-pct">{pct.toFixed(1)}%</span>
+                                                            <span className="clo-matrix-cell-pct">{pct.toFixed(0)}%</span>
                                                             <span className="clo-matrix-cell-eff" title="Đóng góp vào điểm học phần">
-                                                                (+{cellEff.toFixed(2)}%)
+                                                                (+{cellEff.toFixed(1)}% môn)
                                                             </span>
                                                         </div>
                                                     ) : (
@@ -414,9 +355,9 @@ export default function AlignmentMatrixTab({ course }) {
                                             <div className="clo-matrix-wj-cell">
                                                 <span
                                                     className="clo-matrix-wj-val"
-                                                    style={{ color: isCovered ? '#0284c7' : '#dc2626' }}
+                                                    style={{ color: isCovered ? '#0284c7' : '#94a3b8' }}
                                                 >
-                                                    {effWeight.toFixed(2)}%
+                                                    {effWeight.toFixed(1)}%
                                                 </span>
                                                 <div className="clo-matrix-mini-track">
                                                     <div
@@ -428,7 +369,7 @@ export default function AlignmentMatrixTab({ course }) {
                                         </td>
                                         <td style={{ textAlign: 'center' }}>
                                             <span className={`clo-status-tag ${isCovered ? 'is-active' : 'is-archived'}`}>
-                                                {isCovered ? '✓ Đã phủ' : '⚠️ Mồ côi'}
+                                                {isCovered ? '✓ Đã gán' : 'Chưa gán'}
                                             </span>
                                         </td>
                                     </tr>
@@ -438,7 +379,7 @@ export default function AlignmentMatrixTab({ course }) {
                         <tfoot>
                             <tr>
                                 <td className="clo-matrix-col-sticky" style={{ fontWeight: '700', color: '#334155' }}>
-                                    Tổng tỷ lệ phân bổ (Σ p_k,j):
+                                    Tổng phân bổ theo cột:
                                 </td>
                                 <td style={{ textAlign: 'center', color: '#94a3b8' }}>—</td>
                                 {components.map((comp) => {
@@ -450,12 +391,12 @@ export default function AlignmentMatrixTab({ course }) {
                                         <td key={comp.id} style={{ textAlign: 'center' }}>
                                             {isValid ? (
                                                 <div className="clo-matrix-footer-valid">
-                                                    <strong>{totalPct.toFixed(1)}%</strong>
+                                                    <strong>{totalPct.toFixed(0)}%</strong>
                                                     <small>✓ Đủ</small>
                                                 </div>
                                             ) : (
                                                 <div className="clo-matrix-footer-invalid">
-                                                    <strong>{totalPct.toFixed(1)}%</strong>
+                                                    <strong>{totalPct.toFixed(0)}%</strong>
                                                     <small>≠ 100%</small>
                                                 </div>
                                             )}
@@ -468,7 +409,7 @@ export default function AlignmentMatrixTab({ course }) {
                                             {totalEffectiveWeight.toFixed(1)}%
                                         </strong>
                                         <span className="clo-matrix-total-badge">
-                                            {Math.abs(totalEffectiveWeight - 100) < 0.01 ? '100% Chuẩn' : 'Chưa cân'}
+                                            {Math.abs(totalEffectiveWeight - 100) < 0.01 ? 'Đủ 100%' : 'Chưa đủ'}
                                         </span>
                                     </div>
                                 </td>
@@ -478,7 +419,7 @@ export default function AlignmentMatrixTab({ course }) {
                                             Math.abs(totalEffectiveWeight - 100) < 0.01 ? 'is-active' : 'is-archived'
                                         }`}
                                     >
-                                        {Math.abs(totalEffectiveWeight - 100) < 0.01 ? '✓ Đạt' : '⚠️ Lệch'}
+                                        {Math.abs(totalEffectiveWeight - 100) < 0.01 ? '✓ Cân đối' : 'Chưa đủ'}
                                     </span>
                                 </td>
                             </tr>

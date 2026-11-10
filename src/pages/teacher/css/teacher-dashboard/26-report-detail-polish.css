@@ -969,6 +969,31 @@
     .teacher-results-table-panel__head {
         align-items: flex-start;
     }
+
+    .teacher-report-detail-page .teacher-report-subtabs {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        padding-bottom: 4px;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .teacher-report-detail-page .teacher-report-subtabs button {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .teacher-report-detail-page .teacher-score-distribution {
+        overflow-x: auto;
+        max-width: 100%;
+    }
+
+    .teacher-report-detail-page .teacher-score-distribution__chart {
+        grid-template-columns: repeat(10, minmax(22px, 1fr));
+        gap: 4px;
+        min-width: 260px;
+    }
 }
 
 /* CLO Quiz Report Section polish */

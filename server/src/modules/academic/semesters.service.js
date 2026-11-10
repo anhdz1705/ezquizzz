@@ -52,11 +52,25 @@ async function getSemesterById(id) {
     };
 }
 
+function assertValidSemesterDates(startDate, endDate) {
+    if (!startDate || !endDate) return;
+    const startTs = new Date(startDate).getTime();
+    const endTs = new Date(endDate).getTime();
+    if (Number.isNaN(startTs) || Number.isNaN(endTs) || endTs <= startTs) {
+        const error = new Error('Ngày kết thúc học kỳ phải lớn hơn ngày bắt đầu.');
+        error.statusCode = 400;
+        error.code = 'INVALID_SEMESTER_DATES';
+        throw error;
+    }
+}
+
 /**
  * Tạo học kỳ mới.
  */
 async function createSemester(data) {
     const { code, name, academic_year, start_date = null, end_date = null, is_active = true } = data;
+
+    assertValidSemesterDates(start_date, end_date);
 
     // Kiểm tra trùng mã học kỳ
     const [existing] = await db.query(
@@ -88,7 +102,11 @@ async function createSemester(data) {
  * Cập nhật thông tin học kỳ.
  */
 async function updateSemester(id, data) {
-    await getSemesterById(id);
+    const currentSemester = await getSemesterById(id);
+
+    const nextStartDate = data.start_date !== undefined ? data.start_date : currentSemester.start_date;
+    const nextEndDate = data.end_date !== undefined ? data.end_date : currentSemester.end_date;
+    assertValidSemesterDates(nextStartDate, nextEndDate);
 
     const updates = [];
     const params = [];

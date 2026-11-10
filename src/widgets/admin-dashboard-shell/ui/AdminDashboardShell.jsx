@@ -93,16 +93,16 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                 </aside>
 
                 <div className="admin-main">
-                    {activeTab !== 'overview' && activeTab !== 'categories' && (
-                        <div className={`admin-topbar${['academic', 'users', 'community', 'payments', 'audit', 'security'].includes(activeTab) ? ' admin-topbar--compact' : ''}`}>
+                    {activeTab !== 'overview' && (
+                        <div className="admin-topbar admin-topbar--compact">
                             <div>
                                 <h2>{currentTab.label}</h2>
                                 <p>
-                                    {activeTab === 'academic' && 'Quản trị niên khóa học kỳ, phân công giảng dạy học phần và giám sát lớp học phần toàn trường.'}
-                                    {activeTab === 'users' && 'Khóa hoặc mở tài khoản sinh viên và giảng viên.'}
-                                    {activeTab === 'categories' && 'Thêm, sửa, ẩn hoặc xóa danh mục hệ thống.'}
-                                    {activeTab === 'community' && 'Kiểm tra nội dung trước khi công khai quiz miễn phí cho cộng đồng.'}
-                                    {activeTab === 'payments' && 'Theo dõi doanh thu, trạng thái giao dịch và callback từ cổng thanh toán.'}
+                                    {activeTab === 'users' && 'Quản lý tài khoản Giảng viên, Sinh viên và nạp danh sách cấp tài khoản từ Excel.'}
+                                    {activeTab === 'semesters' && 'Thiết lập niên khóa học kỳ, thời gian bắt đầu – kết thúc và trạng thái kích hoạt vận hành.'}
+                                    {activeTab === 'courses' && 'Quản lý danh mục học phần toàn trường, số tín chỉ, chuẩn đầu ra (CLO), thành phần đánh giá và ma trận OBE.'}
+                                    {activeTab === 'assignments' && 'Phân công Chủ nhiệm học phần (Giảng viên soạn đề) và Giảng viên giảng dạy theo từng học kỳ.'}
+                                    {activeTab === 'classes' && 'Giám sát lớp học phần toàn trường, sĩ số sinh viên ghi danh và điều chuyển giảng viên phụ trách.'}
                                     {activeTab === 'audit' && 'Theo dõi hoạt động quản trị và các thay đổi quan trọng trong hệ thống.'}
                                     {activeTab === 'security' && 'Bảo vệ tài khoản quản trị và kiểm soát các phiên đăng nhập đang hoạt động.'}
                                 </p>

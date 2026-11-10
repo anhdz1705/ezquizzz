@@ -46,7 +46,7 @@ export const downloadStudentTemplateExcel = async () => {
     const downloadUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = downloadUrl;
-    link.download = 'Mau_danh_sach_sinh_vien_ezquizzz.xlsx';
+    link.download = 'Mau_Admin_Cap_Tai_Khoan_Sinh_Vien_DAU.xlsx';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

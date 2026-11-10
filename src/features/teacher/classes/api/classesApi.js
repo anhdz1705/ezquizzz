@@ -42,9 +42,10 @@ export const removeClassStudent = (classId, enrollmentId) => req(`${API}/classes
 });
 
 // Excel Roster Template & Ingestion
-export const downloadRosterTemplateExcel = async () => {
+export const downloadRosterTemplateExcel = async (classCode = '') => {
     const token = getToken();
-    const url = `${API}/classes/roster/template`;
+    const query = classCode ? `?class_code=${encodeURIComponent(classCode)}` : '';
+    const url = `${API}/classes/roster/template${query}`;
     const response = await fetch(url, {
         headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -56,11 +57,14 @@ export const downloadRosterTemplateExcel = async () => {
         throw new Error(errJson.message || 'Không thể tải file mẫu Excel.');
     }
 
+    const safeCode = String(classCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     const blob = await response.blob();
     const downloadUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = downloadUrl;
-    link.download = 'mau_danh_sach_sinh_vien.xlsx';
+    link.download = safeCode
+        ? `Mau_GV_Danh_Sach_Lop_Hoc_Phan_${safeCode}.xlsx`
+        : 'Mau_GV_Danh_Sach_Lop_Hoc_Phan_DAU.xlsx';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

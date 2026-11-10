@@ -545,22 +545,15 @@ async function updateQuiz(teacherId, quizId, {
             updateFields.push('exam_type = ?');
             updateParams.push(exam_type || 'quiz');
         }
-        const hasOpenTimeInput = open_time !== undefined || settings?.open_at !== undefined;
-        const hasCloseTimeInput = close_time !== undefined || settings?.close_at !== undefined;
-        const syncedOpenTime = open_time !== undefined
-            ? (normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null)
-            : (settings?.open_at !== undefined ? (normalizeOptionalDate(settings.open_at, 'Thời gian mở bài') || null) : undefined);
-        const syncedCloseTime = close_time !== undefined
-            ? (normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null)
-            : (settings?.close_at !== undefined ? (normalizeOptionalDate(settings.close_at, 'Thời gian đóng bài') || null) : undefined);
-
-        if (hasOpenTimeInput) {
+        if (open_time !== undefined) {
+            const parsedOpenTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
             updateFields.push('open_time = ?');
-            updateParams.push(syncedOpenTime);
+            updateParams.push(parsedOpenTime);
         }
-        if (hasCloseTimeInput) {
+        if (close_time !== undefined) {
+            const parsedCloseTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
             updateFields.push('close_time = ?');
-            updateParams.push(syncedCloseTime);
+            updateParams.push(parsedCloseTime);
         }
         if (is_strict_roster !== undefined) {
             updateFields.push('is_strict_roster = ?');
@@ -583,7 +576,7 @@ async function updateQuiz(teacherId, quizId, {
             await validateQuizCloCoverage(quizId, effectiveComponentId, connection);
         }
 
-        if (settings || hasOpenTimeInput || hasCloseTimeInput) {
+        if (settings) {
             const {
                 open_at,
                 close_at,
@@ -598,7 +591,7 @@ async function updateQuiz(teacherId, quizId, {
                 max_tab_switches,
                 fullscreen_mode,
                 violation_action,
-            } = settings || {};
+            } = settings;
             const [currentSettingsRows] = await connection.query(
                 `SELECT open_at, close_at
                  FROM quiz_settings
@@ -608,12 +601,8 @@ async function updateQuiz(teacherId, quizId, {
                 [quizId]
             );
             const currentSettings = currentSettingsRows[0] || {};
-            const parsedOpenAt = open_at !== undefined
-                ? normalizeOptionalDate(open_at, 'Thời gian mở bài')
-                : syncedOpenTime;
-            const parsedCloseAt = close_at !== undefined
-                ? normalizeOptionalDate(close_at, 'Thời gian đóng bài')
-                : syncedCloseTime;
+            const parsedOpenAt = normalizeOptionalDate(open_at, 'Thời gian mở bài');
+            const parsedCloseAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài');
             const resolvedOpenAt = parsedOpenAt === undefined ? currentSettings.open_at : parsedOpenAt;
             const resolvedCloseAt = parsedCloseAt === undefined ? currentSettings.close_at : parsedCloseAt;
             validateSchedule(

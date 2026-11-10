@@ -12,6 +12,22 @@ function generateRandomPassword() {
     return `EzQuiz@${rand}`;
 }
 
+function buildStudentDauEmail(fullName = '', studentCode = '') {
+    const code = String(studentCode || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const words = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    const rawGivenName = words.length > 0 ? words[words.length - 1] : '';
+    const givenName = rawGivenName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/gi, 'd')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    if (givenName && code) {
+        return `${givenName}_${code}@dau.edu.vn`;
+    }
+    return '';
+}
+
 export default function CreateUserModal({ isOpen, onClose, onCreated }) {
     const [role, setRole] = useState('teacher');
     const [name, setName] = useState('');
@@ -332,8 +348,18 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
                                     type="text"
                                     required
                                     value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    placeholder={role === 'teacher' ? 'VD: TS. Nguyễn Văn A' : 'VD: Trần Thị B'}
+                                    onChange={(e) => {
+                                        const nextName = e.target.value;
+                                        setName(nextName);
+                                        if (role === 'student' && studentCode.trim()) {
+                                            const autoEmail = buildStudentDauEmail(nextName, studentCode);
+                                            const prevAuto = buildStudentDauEmail(name, studentCode);
+                                            if (!email.trim() || email === prevAuto) {
+                                                setEmail(autoEmail);
+                                            }
+                                        }
+                                    }}
+                                    placeholder={role === 'teacher' ? 'VD: TS. Nguyễn Văn A' : 'VD: Lê Ngọc Ánh'}
                                     style={{
                                         width: '100%',
                                         padding: '9px 12px',
@@ -356,7 +382,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
                                     required
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    placeholder={role === 'teacher' ? 'teacher@university.edu.vn' : 'student@university.edu.vn'}
+                                    placeholder={role === 'teacher' ? 'giangvien@dau.edu.vn' : 'VD: anh_2251220067@dau.edu.vn'}
                                     style={{
                                         width: '100%',
                                         padding: '9px 12px',
@@ -379,7 +405,17 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
                                         <input
                                             type="text"
                                             value={studentCode}
-                                            onChange={(e) => setStudentCode(e.target.value)}
+                                            onChange={(e) => {
+                                                const nextCode = e.target.value;
+                                                setStudentCode(nextCode);
+                                                if (name.trim()) {
+                                                    const autoEmail = buildStudentDauEmail(name, nextCode);
+                                                    const prevAuto = buildStudentDauEmail(name, studentCode);
+                                                    if (!email.trim() || email === prevAuto) {
+                                                        setEmail(autoEmail);
+                                                    }
+                                                }
+                                            }}
                                             placeholder="VD: 2251220067"
                                             style={{
                                                 width: '100%',
@@ -400,7 +436,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
                                             type="text"
                                             value={cohortClass}
                                             onChange={(e) => setCohortClass(e.target.value)}
-                                            placeholder="VD: 22CT112"
+                                            placeholder="VD: 22CT1"
                                             style={{
                                                 width: '100%',
                                                 padding: '9px 12px',

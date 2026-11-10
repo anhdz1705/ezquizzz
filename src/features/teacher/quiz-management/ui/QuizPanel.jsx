@@ -80,6 +80,7 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
     const [scheduleTargetQuiz, setScheduleTargetQuiz] = useState(null);
     const [deleteTargetQuiz, setDeleteTargetQuiz] = useState(null);
     const [deletingQuiz, setDeletingQuiz] = useState(false);
+    const [forceArchiveOffer, setForceArchiveOffer] = useState(false);
     const handledInitialActionRef = useRef('');
 
     useEffect(() => {
@@ -160,24 +161,39 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
 
     /* ── Delete / archive ── */
     const handleDelete = (quiz) => {
+        setForceArchiveOffer(false);
         setDeleteTargetQuiz(quiz);
     };
 
     const handleConfirmDeleteQuiz = async () => {
         if (!deleteTargetQuiz) return;
-        const hasAttempts = getAttemptCount(deleteTargetQuiz) > 0;
+        const hasAttempts = getAttemptCount(deleteTargetQuiz) > 0 || forceArchiveOffer;
         setDeletingQuiz(true);
         try {
             if (hasAttempts) {
-                await api.updateQuiz(deleteTargetQuiz.id, { status: 'archived' });
-                toast.success('Đã lưu trữ bài thi và giữ nguyên lịch sử làm bài.');
+                if (deleteTargetQuiz.status === 'archived') {
+                    toast.info('Bài thi này đã ở trạng thái Lưu trữ (Đã đóng). Lịch sử làm bài của sinh viên được bảo toàn.');
+                } else {
+                    await api.updateQuiz(deleteTargetQuiz.id, { status: 'archived' });
+                    toast.success('Đã chuyển bài thi sang Lưu trữ (Đã đóng) và giữ nguyên lịch sử làm bài.');
+                }
             } else {
                 await api.deleteQuiz(deleteTargetQuiz.id);
                 toast.success('Đã xóa bài thi thành công.');
             }
             setDeleteTargetQuiz(null);
+            setForceArchiveOffer(false);
             loadData(pagination.page);
         } catch (e) {
+            if (
+                e?.status === 409
+                || e?.code === 'QUIZ_HAS_ATTEMPTS'
+                || /lượt làm|lưu trữ/i.test(String(e?.message || ''))
+            ) {
+                setForceArchiveOffer(true);
+                toast.warning('Bài thi đã phát sinh lượt làm bài nên không thể xóa vĩnh viễn. Bạn có thể bấm "Chuyển sang Lưu trữ (Đóng đề)" ngay tại hộp thoại này.');
+                return;
+            }
             toast.error(e.message || 'Lỗi thao tác với bài thi.');
         } finally {
             setDeletingQuiz(false);
@@ -631,14 +647,14 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
 
             <ConfirmModal
                 isOpen={Boolean(deleteTargetQuiz)}
-                title={deleteTargetAttempts > 0 ? 'Lưu trữ bài thi' : 'Xác nhận xóa bài thi'}
+                title={(deleteTargetAttempts > 0 || forceArchiveOffer) ? 'Không thể xóa cứng — Gợi ý Lưu trữ bài thi' : 'Xác nhận xóa bài thi'}
                 message={
                     deleteTargetQuiz && (
                         <div>
-                            <p style={{ margin: 0, color: '#334155' }}>
-                                {deleteTargetAttempts > 0 ? (
+                            <p style={{ margin: 0, color: '#334155', lineHeight: 1.55 }}>
+                                {(deleteTargetAttempts > 0 || forceArchiveOffer) ? (
                                     <>
-                                        Bài thi <strong style={{ color: '#0f172a' }}>&quot;{deleteTargetQuiz.title}&quot;</strong> đã có <strong>{deleteTargetAttempts}</strong> lượt làm bài.
+                                        Bài thi <strong style={{ color: '#0f172a' }}>&quot;{deleteTargetQuiz.title}&quot;</strong> đã phát sinh <strong>{Math.max(1, deleteTargetAttempts)}</strong> lượt làm bài của sinh viên nên hệ thống <strong>chặn xóa vĩnh viễn</strong> để bảo vệ toàn vẹn dữ liệu điểm số &amp; chuẩn đầu ra (OBE).
                                     </>
                                 ) : (
                                     <>
@@ -646,20 +662,31 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                     </>
                                 )}
                             </p>
-                            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#64748b' }}>
-                                {deleteTargetAttempts > 0
-                                    ? 'Hệ thống sẽ chuyển trạng thái sang "Đã đóng" để bảo toàn kết quả và lịch sử làm bài của sinh viên.'
+                            <p style={{ margin: '8px 0 0', fontSize: '12.5px', color: '#475569', lineHeight: 1.5, background: (deleteTargetAttempts > 0 || forceArchiveOffer) ? '#fffbeb' : 'transparent', padding: (deleteTargetAttempts > 0 || forceArchiveOffer) ? '8px 10px' : 0, borderRadius: 6, border: (deleteTargetAttempts > 0 || forceArchiveOffer) ? '1px solid #fde68a' : 'none' }}>
+                                {(deleteTargetAttempts > 0 || forceArchiveOffer)
+                                    ? (deleteTargetQuiz.status === 'archived'
+                                        ? '💡 Bài thi này hiện đã ở trạng thái "Đã đóng" (Lưu trữ). Toàn bộ kết quả thi của sinh viên được lưu trữ an toàn.'
+                                        : '💡 Giải pháp khuyến nghị: Chuyển bài thi sang trạng thái "Đã đóng" (Lưu trữ) để ngừng nhận bài mới nhưng vẫn bảo toàn lịch sử làm bài và bảng điểm của sinh viên.')
                                     : 'Bài thi chưa có lượt làm bài nào nên sẽ được xóa hoàn toàn khỏi hệ thống.'}
                             </p>
                         </div>
                     )
                 }
-                confirmText={deleteTargetAttempts > 0 ? 'Lưu trữ' : 'Xóa vĩnh viễn'}
+                confirmText={
+                    (deleteTargetAttempts > 0 || forceArchiveOffer)
+                        ? (deleteTargetQuiz?.status === 'archived' ? 'Đã hiểu (Đóng)' : 'Chuyển sang Lưu trữ (Đóng đề)')
+                        : 'Xóa vĩnh viễn'
+                }
                 cancelText="Hủy bỏ"
-                variant={deleteTargetAttempts > 0 ? 'warning' : 'danger'}
+                variant={(deleteTargetAttempts > 0 || forceArchiveOffer) ? 'warning' : 'danger'}
                 loading={deletingQuiz}
                 onConfirm={handleConfirmDeleteQuiz}
-                onClose={() => setDeleteTargetQuiz(null)}
+                onClose={() => {
+                    if (!deletingQuiz) {
+                        setDeleteTargetQuiz(null);
+                        setForceArchiveOffer(false);
+                    }
+                }}
             />
         </>
     );

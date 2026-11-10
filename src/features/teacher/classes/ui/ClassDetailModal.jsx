@@ -153,8 +153,8 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
     const handleDownloadTemplate = async () => {
         setDownloadingTemplate(true);
         try {
-            await downloadRosterTemplateExcel();
-            toast.success('Đã tải file mẫu danh sách sinh viên.');
+            await downloadRosterTemplateExcel(classData?.class_code || '');
+            toast.success('Đã tải file mẫu danh sách sinh viên lớp học phần.');
         } catch (err) {
             toast.error(err.message || 'Không thể tải file mẫu.');
         } finally {
@@ -897,6 +897,7 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                 isOpen={manualStudentModal.isOpen}
                 student={manualStudentModal.student}
                 classId={classId}
+                defaultCohortClass={classData?.class_code || ''}
                 onClose={() => setManualStudentModal({ isOpen: false, student: null })}
                 onSuccess={() => {
                     loadClassDetail();

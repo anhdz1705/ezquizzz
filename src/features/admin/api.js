@@ -11,9 +11,3 @@ export {
     executeStudentImport,
     downloadStudentVouchersExcel,
 } from './users/api/usersApi';
-export {
-    getAdminCategories,
-    createAdminCategory,
-    updateAdminCategory,
-    deleteAdminCategory,
-} from './categories/api/categoriesApi';

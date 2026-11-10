@@ -10,6 +10,8 @@ import {
     SlidersHorizontal,
     Search,
     UserCheck,
+    Users,
+    CheckCircle2,
     X,
     Target,
     RotateCcw,
@@ -40,11 +42,17 @@ import ConfirmModal from '@/shared/ui/ConfirmModal';
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 import './AdminAcademic.css';
 
-export default function AdminAcademicPanel() {
-    const [subTab, setSubTab] = useState('semesters'); // 'semesters' | 'courses' | 'classes' | 'assignments'
+export default function AdminAcademicPanel({ mode = 'semesters' }) {
+    const subTab = mode; // 'semesters' | 'courses' | 'classes' | 'assignments'
     const [selectedCourseId, setSelectedCourseId] = useState(null);
     const [courseModalOpen, setCourseModalOpen] = useState(false);
     const [editingCourse, setEditingCourse] = useState(null);
+
+    useEffect(() => {
+        if (mode !== 'courses') {
+            setSelectedCourseId(null);
+        }
+    }, [mode]);
 
 
     const [semesters, setSemesters] = useState([]);
@@ -328,112 +336,93 @@ export default function AdminAcademicPanel() {
     const hasClassFilters = Boolean(searchClass.trim() || selectedClassSemesterId || selectedClassCourseId);
     const hasAssignmentFilters = Boolean(searchAssignment.trim() || selectedAssignmentSemesterId);
 
-    // Aggregated stats
+    // Aggregated stats per tab
     const totalClassesFromSemesters = semesters.reduce((sum, s) => sum + (Number(s.classes_count ?? s.class_count) || 0), 0);
     const totalClassesCount = (hasClassFilters || subTab === 'classes') ? masterClasses.length : (totalClassesFromSemesters || masterClasses.length);
     const totalAssignmentsFromSemesters = semesters.reduce((sum, s) => sum + (Number(s.assignments_count ?? s.assignment_count) || 0), 0);
-    const totalAssignmentsCount = (hasAssignmentFilters || subTab === 'assignments') ? assignments.length : (totalAssignmentsFromSemesters || assignments.length);
     const totalClosCount = courses.reduce((sum, c) => sum + Number(c.clos_count ?? c.active_clo_count ?? 0), 0);
+
+    const activeSemestersCount = semesters.filter((s) => s.is_active).length;
+    const activeCoursesCount = courses.filter((c) => c.status === 'active').length;
+    const coursesWithCloCount = courses.filter((c) => Number(c.clos_count ?? c.active_clo_count ?? 0) > 0).length;
+    const activeClassesCount = masterClasses.filter((c) => c.status === 'active').length;
+    const totalEnrolledStudentsCount = masterClasses.reduce((sum, c) => sum + Number(c.student_count || 0), 0);
+    const classesWithTeacherCount = masterClasses.filter((c) => Boolean(c.teacher_name)).length;
+    const courseLeadAssignmentsCount = assignments.filter((a) => a.role === 'course_lead' || a.role === 'primary_instructor').length;
+    const instructorAssignmentsCount = assignments.filter((a) => a.role === 'instructor' || a.role === 'lecturer').length;
+
+    const kpiCards = useMemo(() => {
+        if (subTab === 'semesters') {
+            return [
+                { label: 'Tổng số học kỳ', value: formatNumber(semesters.length), icon: Calendar, tone: 'blue' },
+                { label: 'Học kỳ đang mở', value: formatNumber(activeSemestersCount), icon: CheckCircle2, tone: 'green' },
+                { label: 'Lớp học phần các kỳ', value: formatNumber(totalClassesFromSemesters || masterClasses.length), icon: Layers, tone: 'violet' },
+                { label: 'Lượt phân công GV', value: formatNumber(totalAssignmentsFromSemesters), icon: UserCheck, tone: 'amber' },
+            ];
+        }
+        if (subTab === 'courses') {
+            return [
+                { label: 'Tổng học phần', value: formatNumber(courses.length), icon: BookOpen, tone: 'violet' },
+                { label: 'Học phần đang mở', value: formatNumber(activeCoursesCount), icon: CheckCircle2, tone: 'green' },
+                { label: 'Chuẩn đầu ra CLO', value: formatNumber(totalClosCount), icon: Target, tone: 'amber' },
+                { label: 'Môn đã có CLO', value: `${formatNumber(coursesWithCloCount)} / ${formatNumber(courses.length)}`, icon: GraduationCap, tone: 'blue' },
+            ];
+        }
+        if (subTab === 'assignments') {
+            return [
+                { label: 'Phân công của môn', value: formatNumber(assignments.length), icon: UserCheck, tone: 'blue' },
+                { label: 'Chủ nhiệm môn (Soạn đề)', value: formatNumber(courseLeadAssignmentsCount), icon: GraduationCap, tone: 'amber' },
+                { label: 'GV Giảng dạy', value: formatNumber(instructorAssignmentsCount), icon: Users, tone: 'green' },
+                { label: 'Tổng học phần toàn trường', value: formatNumber(courses.length), icon: BookOpen, tone: 'violet' },
+            ];
+        }
+        return [
+            { label: 'Tổng lớp học phần', value: formatNumber(totalClassesCount || masterClasses.length), icon: Layers, tone: 'blue' },
+            { label: 'Lớp đang vận hành', value: formatNumber(activeClassesCount), icon: CheckCircle2, tone: 'green' },
+            { label: 'Tổng SV ghi danh', value: formatNumber(totalEnrolledStudentsCount), icon: Users, tone: 'violet' },
+            { label: 'Lớp đã có GV', value: `${formatNumber(classesWithTeacherCount)} / ${formatNumber(masterClasses.length)}`, icon: UserCheck, tone: 'amber' },
+        ];
+    }, [
+        subTab,
+        semesters.length,
+        activeSemestersCount,
+        totalClassesFromSemesters,
+        masterClasses.length,
+        totalAssignmentsFromSemesters,
+        courses.length,
+        activeCoursesCount,
+        totalClosCount,
+        coursesWithCloCount,
+        assignments.length,
+        courseLeadAssignmentsCount,
+        instructorAssignmentsCount,
+        totalClassesCount,
+        activeClassesCount,
+        totalEnrolledStudentsCount,
+        classesWithTeacherCount,
+    ]);
 
     return (
         <section className="admin-academic-panel" aria-label="Quản lý đào tạo và học phần">
-            {/* Top Stat Grid: Compact, Balanced & Professional */}
-            <div className="admin-academic-stat-grid">
-                <div className="admin-academic-stat admin-academic-stat--violet">
-                    <div className="admin-academic-stat__info">
-                        <span className="admin-academic-stat__label">Học phần đào tạo</span>
-                        <strong className="admin-academic-stat__value">{formatNumber(courses.length)}</strong>
-                    </div>
-                    <div className="admin-academic-stat__icon admin-academic-stat__icon--violet">
-                        <BookOpen size={18} />
-                    </div>
+            {/* Contextual KPI Strip per Tab (ẩn khi đang mở chi tiết CLO của 1 môn để rộng không gian) */}
+            {!(subTab === 'courses' && selectedCourseId) && (
+                <div className="admin-academic-stat-grid">
+                    {kpiCards.map((card) => {
+                        const Icon = card.icon;
+                        return (
+                            <div key={card.label} className={`admin-academic-stat admin-academic-stat--${card.tone}`}>
+                                <div className="admin-academic-stat__info">
+                                    <span className="admin-academic-stat__label">{card.label}</span>
+                                    <strong className="admin-academic-stat__value">{card.value}</strong>
+                                </div>
+                                <div className={`admin-academic-stat__icon admin-academic-stat__icon--${card.tone}`}>
+                                    <Icon size={18} />
+                                </div>
+                            </div>
+                        );
+                    })}
                 </div>
-
-                <div className="admin-academic-stat admin-academic-stat--amber">
-                    <div className="admin-academic-stat__info">
-                        <span className="admin-academic-stat__label">Chuẩn đầu ra CLO</span>
-                        <strong className="admin-academic-stat__value">{formatNumber(totalClosCount)}</strong>
-                    </div>
-                    <div className="admin-academic-stat__icon admin-academic-stat__icon--amber">
-                        <Target size={18} />
-                    </div>
-                </div>
-
-                <div className="admin-academic-stat admin-academic-stat--blue">
-                    <div className="admin-academic-stat__info">
-                        <span className="admin-academic-stat__label">Học kỳ & Năm học</span>
-                        <strong className="admin-academic-stat__value">{formatNumber(semesters.length)}</strong>
-                    </div>
-                    <div className="admin-academic-stat__icon admin-academic-stat__icon--blue">
-                        <Calendar size={18} />
-                    </div>
-                </div>
-
-                <div className="admin-academic-stat admin-academic-stat--green">
-                    <div className="admin-academic-stat__info">
-                        <span className="admin-academic-stat__label">Lớp học phần toàn trường</span>
-                        <strong className="admin-academic-stat__value">{formatNumber(totalClassesCount || masterClasses.length)}</strong>
-                    </div>
-                    <div className="admin-academic-stat__icon admin-academic-stat__icon--green">
-                        <Layers size={18} />
-                    </div>
-                </div>
-            </div>
-
-            {/* Segmented Sub-tabs Navigation */}
-            <div className="admin-academic-tabs-wrapper">
-                <nav className="admin-academic-tabs" role="tablist" aria-label="Các phân hệ quản lý đào tạo">
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={subTab === 'semesters'}
-                        className={`admin-academic-tab ${subTab === 'semesters' ? 'is-active' : ''}`}
-                        onClick={() => setSubTab('semesters')}
-                    >
-                        <Calendar size={14} />
-                        <span>Học kỳ & Năm học</span>
-                        <span className="admin-academic-tab__badge">{semesters.length}</span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={subTab === 'courses'}
-                        className={`admin-academic-tab ${subTab === 'courses' ? 'is-active' : ''}`}
-                        onClick={() => {
-                            if (subTab !== 'courses') {
-                                setSubTab('courses');
-                                setSelectedCourseId(null);
-                            }
-                        }}
-                    >
-                        <BookOpen size={14} />
-                        <span>Học phần & Chuẩn đầu ra (CLO)</span>
-                        <span className="admin-academic-tab__badge">{courses.length}</span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={subTab === 'classes'}
-                        className={`admin-academic-tab ${subTab === 'classes' ? 'is-active' : ''}`}
-                        onClick={() => setSubTab('classes')}
-                    >
-                        <Layers size={14} />
-                        <span>Lớp học phần & Điều chuyển</span>
-                        <span className="admin-academic-tab__badge">{totalClassesCount}</span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={subTab === 'assignments'}
-                        className={`admin-academic-tab ${subTab === 'assignments' ? 'is-active' : ''}`}
-                        onClick={() => setSubTab('assignments')}
-                    >
-                        <GraduationCap size={14} />
-                        <span>Phân công Giảng viên</span>
-                        <span className="admin-academic-tab__badge">{totalAssignmentsCount}</span>
-                    </button>
-                </nav>
-            </div>
+            )}
 
             {/* SUBTAB 0: COURSES & CLO CATALOG */}
             {subTab === 'courses' && (
@@ -1225,6 +1214,7 @@ export default function AdminAcademicPanel() {
                 onClose={() => setAssignModal({ isOpen: false })}
                 courses={courses}
                 semesters={semesters}
+                existingAssignments={assignments}
                 defaultCourseId={selectedAssignmentCourseId}
                 defaultSemesterId={selectedAssignmentSemesterId}
                 onSuccess={() => {

@@ -77,31 +77,9 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
 
     return (
         <div className="clo-tab-pane">
-            {/* Header Toolbar */}
-            <div className="clo-subtab-toolbar">
-                <div className="clo-subtab-toolbar__intro">
-                    <Layers size={18} className="clo-subtab-icon" />
-                    <div>
-                        <h3 className="clo-subtab-title">
-                            Thành phần Đánh giá & Phân bổ Chuẩn đầu ra
-                        </h3>
-                        <p className="clo-subtab-desc">
-                            Quy định các đầu điểm (trọng số học phần) và tỷ lệ phân bổ vào từng chuẩn đầu ra (CLO).
-                        </p>
-                    </div>
-                </div>
-
-                {canManageSyllabus && (
-                    <button type="button" className="clo-btn-compact-primary" onClick={handleAdd}>
-                        <Plus size={14} />
-                        Thêm thành phần
-                    </button>
-                )}
-            </div>
-
-            {/* Total Weight Alert Card */}
+            {/* Thanh Tổng trọng số & Thao tác gộp trên 1 hàng gọn gàng */}
             <div
-                className={`clo-weight-banner ${
+                className={`clo-weight-banner clo-weight-banner--unified ${
                     isWeight100
                         ? 'clo-weight-banner--success'
                         : totalWeight > 100
@@ -111,19 +89,19 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
             >
                 <div className="clo-weight-banner__icon">
                     {isWeight100 ? (
-                        <CheckCircle size={20} />
+                        <CheckCircle size={19} />
                     ) : (
-                        <AlertCircle size={20} />
+                        <AlertCircle size={19} />
                     )}
                 </div>
                 <div className="clo-weight-banner__body">
                     <div className="clo-weight-banner__title-row">
                         <strong>
-                            Tổng trọng số các thành phần: {totalWeight.toFixed(1)}% / 100%
+                            Tổng trọng số học phần: {totalWeight.toFixed(1)}% / 100%
                         </strong>
                         <span className="clo-weight-banner__status">
                             {isWeight100
-                                ? '✓ Đạt chuẩn 100%'
+                                ? '✓ Đã đủ 100%'
                                 : totalWeight < 100
                                 ? `Còn thiếu ${(100 - totalWeight).toFixed(1)}%`
                                 : `Vượt quá ${(totalWeight - 100).toFixed(1)}%`}
@@ -143,6 +121,18 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                         />
                     </div>
                 </div>
+
+                {canManageSyllabus && (
+                    <button
+                        type="button"
+                        className="clo-btn-compact-primary"
+                        onClick={handleAdd}
+                        style={{ flexShrink: 0, marginLeft: '8px' }}
+                    >
+                        <Plus size={14} />
+                        Thêm thành phần
+                    </button>
+                )}
             </div>
 
             {components.length === 0 ? (
@@ -155,9 +145,9 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                             : 'Chủ nhiệm học phần hiện chưa cấu hình ma trận thành phần đánh giá cho học phần này.'}
                     </p>
                     {canManageSyllabus && (
-                        <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
+                        <button type="button" className="clo-empty-cta-btn" onClick={handleAdd}>
                             <Plus size={16} />
-                            Thêm thành phần đầu tiên
+                            <span>Thêm thành phần đầu tiên</span>
                         </button>
                     )}
                 </div>
@@ -221,18 +211,18 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                                 <div className="clo-component-allocations">
                                     <div className="clo-component-allocations__head">
                                         <span className="clo-allocations-label">
-                                            Phân bổ vào các chuẩn đầu ra (CLO):
+                                            Phân bổ chuẩn đầu ra:
                                         </span>
                                         <span className={`clo-allocations-feedback ${isAlloc100 ? 'is-valid' : 'is-invalid'}`}>
                                             {isAlloc100 ? (
                                                 <>
                                                     <CheckCircle size={13} />
-                                                    <span>Tổng phân bổ: 100% (Đạt chuẩn)</span>
+                                                    <span>Đủ 100%</span>
                                                 </>
                                             ) : (
                                                 <>
                                                     <AlertCircle size={13} />
-                                                    <span>Tổng: {allocSum.toFixed(1)}% (Cần đúng 100%)</span>
+                                                    <span>Đang phân bổ: {allocSum.toFixed(1)}% (Cần đủ 100%)</span>
                                                 </>
                                             )}
                                         </span>
@@ -252,10 +242,10 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                                                             {alloc.clo_code || 'CLO'}
                                                         </strong>
                                                         <span className="clo-alloc-chip__pct">
-                                                            {Number(alloc.percent).toFixed(1)}%
+                                                            {Number(alloc.percent).toFixed(0)}%
                                                         </span>
-                                                        <span className="clo-alloc-chip__eff" title="Trọng số hữu hiệu trong toàn khóa học">
-                                                            (W_j = {effectiveW.toFixed(2)}%)
+                                                        <span className="clo-alloc-chip__eff" title="Tỷ trọng đóng góp thực tế vào điểm tổng kết học phần">
+                                                            ({effectiveW.toFixed(1)}% điểm môn)
                                                         </span>
                                                     </div>
                                                 );
@@ -492,7 +482,7 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                         <input
                                             id="comp-weight"
                                             type="number"
-                                            step="0.5"
+                                            step="0.1"
                                             min="0.1"
                                             max="100"
                                             placeholder="VD: 30"
@@ -525,12 +515,13 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
 
                                 <button
                                     type="button"
-                                    className="teacher-btn-secondary clo-btn-autobalance"
+                                    className="clo-btn-autobalance"
                                     onClick={handleAutoBalance}
+                                    disabled={activeClos.length === 0}
                                     title="Chia đều 100% cho tất cả các CLO đang kích hoạt"
                                 >
                                     <Sparkles size={14} />
-                                    Chia đều CLO
+                                    <span>Chia đều CLO</span>
                                 </button>
                             </div>
 
@@ -562,7 +553,7 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                                 <div className="clo-alloc-row__input-wrap">
                                                     <input
                                                         type="number"
-                                                        step="1"
+                                                        step="0.01"
                                                         min="0"
                                                         max="100"
                                                         placeholder="0"

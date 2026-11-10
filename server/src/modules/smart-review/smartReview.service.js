@@ -1,7 +1,13 @@
 const db = require('../../infrastructure/database/pool');
 
 function normalizeText(value) {
-    return String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+    return String(value || '')
+        .normalize('NFC')
+        .replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g, ' ')
+        .trim()
+        .replace(/^['"`“”‘’]+|['"`“”‘’]+$/g, '')
+        .trim()
+        .toLocaleLowerCase('vi');
 }
 
 function normalizeIds(values) {
@@ -21,9 +27,20 @@ function evaluateQuestion(questionType, options, answer = {}) {
         const text = normalizeText(answer.textAnswer);
         return {
             answered: !!text,
-            correct: !!text && options.some((option) => (
-                option.is_correct && normalizeText(option.option_text) === text
-            )),
+            correct: !!text && options.some((option) => {
+                if (!option.is_correct) return false;
+                const rawOption = String(option.option_text || '');
+                if (normalizeText(rawOption) === text) return true;
+                // Hỗ trợ đáp án điền khuyết khai báo nhiều phương án đồng nghĩa ngăn cách bởi "|" hoặc ";"
+                if (rawOption.includes('|') || rawOption.includes(';')) {
+                    return rawOption
+                        .split(/[|;]/)
+                        .map((part) => normalizeText(part))
+                        .filter(Boolean)
+                        .includes(text);
+                }
+                return false;
+            }),
         };
     }
     const answered = answeredIds.length > 0;

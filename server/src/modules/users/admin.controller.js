@@ -242,7 +242,7 @@ exports.downloadStudentTemplate = async (req, res, next) => {
     try {
         const workbook = await studentBatchExcelService.generateTemplateWorkbook();
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', 'attachment; filename="Mau_danh_sach_sinh_vien_ezquizzz.xlsx"');
+        res.setHeader('Content-Disposition', 'attachment; filename="Mau_Admin_Cap_Tai_Khoan_Sinh_Vien_DAU.xlsx"');
         await workbook.xlsx.write(res);
         res.end();
     } catch (err) {

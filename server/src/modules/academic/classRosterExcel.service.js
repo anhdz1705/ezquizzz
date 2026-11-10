@@ -16,6 +16,29 @@ function normalizeKey(str = '') {
 }
 
 /**
+ * Chuẩn hóa email sinh viên theo định dạng trường Đại học Kiến trúc Đà Nẵng (DAU):
+ * ten_mssv@dau.edu.vn (VD: "Lê Ngọc Ánh" + "2251220067" -> "anh_2251220067@dau.edu.vn")
+ */
+function buildStudentDauEmail(fullName = '', studentCode = '') {
+    const code = String(studentCode || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const words = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    const rawGivenName = words.length > 0 ? words[words.length - 1] : '';
+    const givenName = rawGivenName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/gi, 'd')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    if (givenName && code) {
+        return `${givenName}_${code}@dau.edu.vn`;
+    }
+    if (code) {
+        return `${code}@dau.edu.vn`;
+    }
+    return '';
+}
+
+/**
  * Trích xuất giá trị chuỗi thuần từ ô Excel (kể cả hyperlink, rich text, formula).
  */
 function getCellValueAsString(cell) {
@@ -79,7 +102,8 @@ function normalizeGender(raw) {
 /**
  * Tạo file Excel mẫu (.xlsx) để Giảng viên tải về nạp danh sách sinh viên.
  */
-async function generateTemplateWorkbook() {
+async function generateTemplateWorkbook({ classCode = '' } = {}) {
+    const defaultClass = String(classCode || '').trim() || '22CT1';
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'EZQuizzz Examination Platform';
     workbook.created = new Date();
@@ -104,7 +128,7 @@ async function generateTemplateWorkbook() {
     // Dòng 1: Tiêu đề biểu mẫu
     ws.mergeCells('A1:H1');
     const titleCell = ws.getCell('A1');
-    titleCell.value = 'DANH SÁCH SINH VIÊN LỚP HỌC PHẦN (EZQUIZZZ PLATFORM)';
+    titleCell.value = 'DANH SÁCH SINH VIÊN LỚP HỌC PHẦN (MẪU DÀNH CHO GIẢNG VIÊN)';
     titleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF1E3A8A' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 36;
@@ -112,7 +136,7 @@ async function generateTemplateWorkbook() {
     // Dòng 2: Hướng dẫn
     ws.mergeCells('A2:H2');
     const guideCell = ws.getCell('A2');
-    guideCell.value = 'Lưu ý: Không đổi tên tiêu đề tại Dòng 4. Các trường đánh dấu (*) là bắt buộc. Hệ thống sẽ tự động liên kết tài khoản thi qua Email.';
+    guideCell.value = 'Hướng dẫn: Giữ nguyên tiêu đề tại Dòng 4. MSSV gồm 10 chữ số (6 số đầu giống nhau, VD: 2251220067). Để trống Lớp sinh hoạt sẽ tự lấy theo lớp đã tạo; để trống Email sẽ tự tạo theo mẫu ten_mssv@dau.edu.vn.';
     guideCell.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF64748B' } };
     guideCell.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(2).height = 22;
@@ -128,7 +152,7 @@ async function generateTemplateWorkbook() {
         'Ngày sinh',
         'Giới tính',
         'Lớp sinh hoạt',
-        'Email sinh viên (*)',
+        'Email sinh viên (ten_mssv@dau.edu.vn)',
         'Ghi chú',
     ];
 
@@ -146,9 +170,9 @@ async function generateTemplateWorkbook() {
 
     // Dữ liệu mẫu (Rows 5, 6, 7)
     const sampleData = [
-        [1, 'B21DCCN001', 'Nguyễn Văn An', '15/08/2003', 'Nam', 'D21CQCN01-B', 'an.nv@student.edu.vn', 'Lớp trưởng'],
-        [2, 'B21DCCN002', 'Trần Thị Bình', '20/11/2003', 'Nữ', 'D21CQCN01-B', 'binh.tt@student.edu.vn', ''],
-        [3, 'B21DCCN003', 'Lê Hoàng Cường', '05/03/2003', 'Nam', 'D21CQCN02-B', 'cuong.lh@student.edu.vn', ''],
+        [1, '2251220067', 'Lê Ngọc Ánh', '15/08/2004', 'Nữ', defaultClass, 'anh_2251220067@dau.edu.vn', 'Lớp trưởng'],
+        [2, '2251220068', 'Nguyễn Văn An', '20/11/2004', 'Nam', defaultClass, 'an_2251220068@dau.edu.vn', ''],
+        [3, '2251220069', 'Trần Thị Bình', '05/03/2004', 'Nữ', '', '', 'Để trống Lớp & Email -> tự lấy theo lớp & ten_mssv@dau.edu.vn'],
     ];
 
     sampleData.forEach((rowValues, i) => {
@@ -256,32 +280,43 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
             cohortClass: -1,
             email: -1,
         };
+        const nonEmptyKeys = [];
         row.eachCell((cell, colNumber) => {
-            const text = normalizeKey(cell.text || cell.value);
-            if (['masinhvien', 'mssv', 'masv', 'studentid', 'studentcode'].some((k) => text.includes(k))) {
+            const text = normalizeKey(getCellValueAsString(cell));
+            if (!text) return;
+            nonEmptyKeys.push(text);
+            if (currentRowMap.studentCode === -1 && ['masinhvien', 'mssv', 'masv', 'studentid', 'studentcode'].some((k) => text.includes(k))) {
                 currentRowMap.studentCode = colNumber;
-            }
-            if (['hovaten', 'hoten', 'fullname', 'tensinhvien', 'tensv'].some((k) => text.includes(k))) {
+            } else if (currentRowMap.fullName === -1 && (['hovaten', 'hoten', 'fullname', 'tensinhvien', 'tensv'].some((k) => text.includes(k)) || text === 'name')) {
                 currentRowMap.fullName = colNumber;
-            }
-            if (['ngaysinh', 'dob', 'birthdate', 'ngaythangnamsinh'].some((k) => text.includes(k))) {
+            } else if (currentRowMap.dob === -1 && ['ngaysinh', 'dob', 'birthdate', 'ngaythangnamsinh'].some((k) => text.includes(k))) {
                 currentRowMap.dob = colNumber;
-            }
-            if (['gioitinh', 'gender', 'phai'].some((k) => text.includes(k))) {
+            } else if (currentRowMap.gender === -1 && ['gioitinh', 'gender', 'phai'].some((k) => text.includes(k))) {
                 currentRowMap.gender = colNumber;
-            }
-            if (
-                ['lopsinhhoat', 'lopquanly', 'lopsh', 'lopnienkhoa', 'cohort'].some((k) => text.includes(k))
-                || (['lophoc', 'lop'].some((k) => text.includes(k)) && !text.includes('hocphan') && !text.includes('hp'))
+            } else if (
+                currentRowMap.cohortClass === -1
+                && (
+                    ['lopsinhhoat', 'lopquanly', 'lopsh', 'lopnienkhoa', 'cohort'].some((k) => text.includes(k))
+                    || (['lophoc', 'lop'].some((k) => text.includes(k)) && !text.includes('hocphan') && !text.includes('hp'))
+                )
             ) {
                 currentRowMap.cohortClass = colNumber;
-            }
-            if (['email', 'emailsinhvien', 'mail', 'thuviendientu'].some((k) => text.includes(k))) {
+            } else if (currentRowMap.email === -1 && ['email', 'emailsinhvien', 'mail', 'thuviendientu'].some((k) => text.includes(k))) {
                 currentRowMap.email = colNumber;
             }
         });
 
-        if (currentRowMap.studentCode !== -1 && currentRowMap.fullName !== -1 && currentRowMap.email !== -1) {
+        // Bỏ qua các dòng tiêu đề gộp ô (merged banner rows) nơi mọi ô đều cùng 1 chuỗi
+        const uniqueKeys = new Set(nonEmptyKeys);
+        if (uniqueKeys.size < 2) {
+            continue;
+        }
+
+        if (
+            currentRowMap.studentCode !== -1
+            && currentRowMap.fullName !== -1
+            && currentRowMap.studentCode !== currentRowMap.fullName
+        ) {
             headerRowIndex = r;
             colMap = currentRowMap;
             break;
@@ -289,7 +324,7 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
     }
 
     if (headerRowIndex === -1) {
-        const error = new Error('Không tìm thấy các cột tiêu đề bắt buộc: "Mã sinh viên", "Họ và tên", "Email sinh viên". Vui lòng sử dụng file mẫu chuẩn.');
+        const error = new Error('Không tìm thấy các cột tiêu đề bắt buộc: "Mã sinh viên", "Họ và tên". Vui lòng sử dụng file mẫu chuẩn.');
         error.statusCode = 400;
         throw error;
     }
@@ -300,12 +335,13 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
     const seenCodes = new Set();
     const seenEmails = new Set();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const defaultCohortClass = classRecord.class_code ? String(classRecord.class_code).trim() : null;
 
     for (let r = headerRowIndex + 1; r <= worksheet.rowCount; r += 1) {
         const row = worksheet.getRow(r);
         const rawCode = getCellValueAsString(row.getCell(colMap.studentCode));
         const rawName = getCellValueAsString(row.getCell(colMap.fullName));
-        const rawEmail = getCellValueAsString(row.getCell(colMap.email));
+        const rawEmail = colMap.email !== -1 ? getCellValueAsString(row.getCell(colMap.email)) : '';
         const rawDob = colMap.dob !== -1 ? getCellValueAsString(row.getCell(colMap.dob)) : '';
         const rawGender = colMap.gender !== -1 ? getCellValueAsString(row.getCell(colMap.gender)) : '';
         const rawCohort = colMap.cohortClass !== -1 ? getCellValueAsString(row.getCell(colMap.cohortClass)) : '';
@@ -324,19 +360,22 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
             rowErrors.push(`Dòng ${r} (${rawCode}): Thiếu họ và tên sinh viên.`);
             continue;
         }
-        if (!rawEmail || !emailRegex.test(rawEmail)) {
+
+        const normalizedCode = rawCode.trim().toUpperCase();
+        const resolvedEmail = (rawEmail ? rawEmail.trim().toLowerCase() : '') || buildStudentDauEmail(rawName, normalizedCode);
+
+        if (!resolvedEmail || !emailRegex.test(resolvedEmail)) {
             rowErrors.push(`Dòng ${r} (${rawCode}): Email không hợp lệ ("${rawEmail}").`);
             continue;
         }
 
-        const normalizedCode = rawCode.trim().toUpperCase();
         if (seenCodes.has(normalizedCode)) {
             rowErrors.push(`Dòng ${r}: Mã sinh viên "${normalizedCode}" bị lặp lại trong file.`);
             continue;
         }
         seenCodes.add(normalizedCode);
 
-        const normalizedEmail = rawEmail.trim().toLowerCase();
+        const normalizedEmail = resolvedEmail.trim().toLowerCase();
         if (seenEmails.has(normalizedEmail)) {
             rowErrors.push(`Dòng ${r}: Email "${normalizedEmail}" bị trùng lặp trong file.`);
             continue;
@@ -346,10 +385,10 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
         validStudents.push({
             student_code: normalizedCode,
             full_name: rawName.trim(),
-            email: rawEmail.trim().toLowerCase(),
+            email: normalizedEmail,
             dob: normalizeDateOfBirth(rawDob),
             gender: normalizeGender(rawGender),
-            cohort_class: rawCohort ? rawCohort.trim() : null,
+            cohort_class: rawCohort && rawCohort.trim() ? rawCohort.trim() : defaultCohortClass,
         });
     }
 

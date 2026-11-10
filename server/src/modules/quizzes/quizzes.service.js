@@ -80,11 +80,17 @@ async function syncExpiredQuizzes(connection = db) {
         await connection.query(`
             UPDATE quizzes q
             SET status = 'archived', updated_at = CURRENT_TIMESTAMP
-            FROM quiz_settings qs
-            WHERE qs.quiz_id = q.id
-              AND q.status = 'published'
-              AND qs.close_at IS NOT NULL
-              AND qs.close_at <= CURRENT_TIMESTAMP
+            WHERE q.status = 'published'
+              AND (
+                  (q.close_time IS NOT NULL AND q.close_time <= CURRENT_TIMESTAMP)
+                  OR EXISTS (
+                      SELECT 1
+                      FROM quiz_settings qs
+                      WHERE qs.quiz_id = q.id
+                        AND qs.close_at IS NOT NULL
+                        AND qs.close_at <= CURRENT_TIMESTAMP
+                  )
+              )
         `);
     } catch (err) {
         console.warn('syncExpiredQuizzes warning:', err.message);
@@ -126,8 +132,14 @@ async function listQuizzes(teacherId, {
         vals.push(Number(class_id));
     }
     if (status && status !== 'all') {
-        conds.push('q.status = ?');
-        vals.push(status);
+        if (status === 'published') {
+            conds.push(`(q.status = 'published' AND (COALESCE(q.close_time, qs.close_at) IS NULL OR COALESCE(q.close_time, qs.close_at) > CURRENT_TIMESTAMP))`);
+        } else if (status === 'archived') {
+            conds.push(`(q.status = 'archived' OR (q.status = 'published' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= CURRENT_TIMESTAMP))`);
+        } else {
+            conds.push('q.status = ?');
+            vals.push(status);
+        }
     }
     if (search && String(search).trim()) {
         conds.push('LOWER(q.title) LIKE ?');
@@ -137,7 +149,13 @@ async function listQuizzes(teacherId, {
     const where = conds.join(' AND ');
 
     const [[countRow], [rows]] = await Promise.all([
-        db.query(`SELECT COUNT(*) AS total FROM quizzes q WHERE ${where}`, vals),
+        db.query(
+            `SELECT COUNT(*) AS total
+             FROM quizzes q
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE ${where}`,
+            vals
+        ),
         db.query(`
             SELECT q.id, q.title, q.category_id, COALESCE(c.name, co.name, 'Học phần') AS "categoryName", q.difficulty,
                    q.question_count, q.duration, q.passing_score, q.status, q.created_at,

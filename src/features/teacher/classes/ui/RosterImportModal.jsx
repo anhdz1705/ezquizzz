@@ -24,8 +24,8 @@ export default function RosterImportModal({ isOpen, onClose, classData, onSucces
     const handleDownloadTemplate = async () => {
         setDownloadingTemplate(true);
         try {
-            await downloadRosterTemplateExcel();
-            toast.success('Đã tải file Excel mẫu danh sách sinh viên (.xlsx).');
+            await downloadRosterTemplateExcel(classData?.class_code || '');
+            toast.success('Đã tải file Excel mẫu danh sách sinh viên lớp học phần (.xlsx).');
         } catch (err) {
             toast.error(err.message || 'Không thể tải file mẫu.');
         } finally {
@@ -135,7 +135,9 @@ export default function RosterImportModal({ isOpen, onClose, classData, onSucces
                                     <FileSpreadsheet size={20} style={{ color: '#16a34a', flexShrink: 0 }} />
                                     <div>
                                         <strong>Chưa có file mẫu chuẩn?</strong>
-                                        <span>Tải file Excel mẫu (.xlsx) chứa sẵn định dạng các cột: STT, Mã SV, Họ tên, Email, Lớp niên chế...</span>
+                                        <span>
+                                            Tải file mẫu riêng cho lớp <strong>{classData.class_code}</strong> (MSSV: <code>225122xxxx</code>, Email: <code>ten_mssv@dau.edu.vn</code>, Lớp mặc định lấy từ lớp đã tạo).
+                                        </span>
                                     </div>
                                 </div>
                                 <button

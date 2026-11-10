@@ -108,18 +108,22 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
 
     return (
         <div className="clo-tab-pane">
-            {/* Header Toolbar */}
-            <div className="clo-subtab-toolbar">
-                <div className="clo-subtab-toolbar__intro">
-                    <Target size={18} className="clo-subtab-icon" />
-                    <div>
-                        <h3 className="clo-subtab-title">
-                            Danh sách Chuẩn đầu ra (Course Learning Outcomes)
-                        </h3>
-                        <p className="clo-subtab-desc">
-                            Quy định chuẩn đầu ra chi tiết theo thang đo Bloom và miền năng lực đào tạo.
-                        </p>
-                    </div>
+            {/* Slim Action Bar: Gọn nhẹ, không lặp lại tiêu đề dài dòng */}
+            <div className="clo-slim-toolbar">
+                <div className="clo-slim-toolbar__left">
+                    <span className="clo-slim-toolbar__title">
+                        Danh sách chuẩn đầu ra ({localClos.length})
+                    </span>
+                    {localClos.length > 0 && (
+                        <div className="clo-slim-toolbar__badges">
+                            <span className="clo-slim-pill">
+                                {localClos.filter((c) => c.is_core).length} cốt lõi
+                            </span>
+                            <span className="clo-slim-pill">
+                                Đạt tối thiểu ≥ {course.student_threshold ?? 50}%
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {canManageSyllabus && (
@@ -140,9 +144,9 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
                             : 'Chủ nhiệm học phần hiện chưa ban hành danh sách chuẩn đầu ra (CLO) cho học phần này.'}
                     </p>
                     {canManageSyllabus && (
-                        <button type="button" className="teacher-btn-primary" onClick={handleAdd}>
+                        <button type="button" className="clo-empty-cta-btn" onClick={handleAdd}>
                             <Plus size={16} />
-                            Thêm CLO đầu tiên
+                            <span>Thêm CLO đầu tiên</span>
                         </button>
                     )}
                 </div>
@@ -156,9 +160,9 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
                                     <th style={{ width: '65px', textAlign: 'center' }}>Thứ tự</th>
                                     <th style={{ width: '130px', textAlign: 'left' }}>Mã CLO</th>
                                     <th style={{ textAlign: 'left' }}>Mô tả chuẩn đầu ra</th>
-                                    <th style={{ width: '125px', textAlign: 'center' }}>Miền năng lực</th>
-                                    <th style={{ width: '150px', textAlign: 'center' }}>Thang đo Bloom</th>
-                                    <th style={{ width: '115px', textAlign: 'center' }}>Ngưỡng SV θ</th>
+                                    <th style={{ width: '120px', textAlign: 'center' }}>Miền năng lực</th>
+                                    <th style={{ width: '145px', textAlign: 'center' }}>Bậc Bloom</th>
+                                    <th style={{ width: '110px', textAlign: 'center' }}>Ngưỡng đạt</th>
                                     <th style={{ width: '105px', textAlign: 'center' }}>Trạng thái</th>
                                     {canManageSyllabus && (
                                         <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
@@ -535,158 +539,153 @@ function CloModal({ course, clo, onClose, onSaved }) {
                 </div>
 
                 <form className="clo-form-wrapper" onSubmit={handleSubmit}>
-                    <div className="qform-modal__body clo-modal__body">
-                        {/* Section 1: Thông tin định danh CLO & Thang Bloom */}
-                        <div className="clo-form-section">
-                            <div className="clo-form-grid-2" style={{ marginBottom: '14px' }}>
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-code">Mã CLO <span style={{ color: '#ef4444' }}>*</span></label>
-                                    <input
-                                        id="clo-code"
-                                        type="text"
-                                        placeholder="VD: CLO1, CLO2..."
-                                        value={form.code}
-                                        onChange={(e) => setForm({ ...form, code: e.target.value })}
-                                        required
-                                        autoFocus
-                                        className="clo-input-text uppercase"
-                                    />
-                                </div>
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-level-text">Ký hiệu mức độ (tùy chọn)</label>
-                                    <input
-                                        id="clo-level-text"
-                                        type="text"
-                                        placeholder="VD: C2, C3, P2..."
-                                        value={form.level_text}
-                                        onChange={(e) => setForm({ ...form, level_text: e.target.value })}
-                                        className="clo-input-text"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="clo-form-grid-2" style={{ marginBottom: '14px' }}>
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-domain">Miền năng lực</label>
-                                    <select
-                                        id="clo-domain"
-                                        value={form.domain}
-                                        onChange={(e) => setForm({ ...form, domain: e.target.value })}
-                                        className="clo-select"
-                                    >
-                                        {DOMAINS.map((d) => (
-                                            <option key={d.value} value={d.value}>
-                                                {d.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-bloom">Thang đo Bloom</label>
-                                    <select
-                                        id="clo-bloom"
-                                        value={form.bloom_level}
-                                        onChange={handleBloomChange}
-                                        className="clo-select"
-                                    >
-                                        {BLOOM_LEVELS.map((b) => (
-                                            <option key={b.value} value={b.value}>
-                                                {b.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="qform-field clo-field" style={{ marginTop: '10px' }}>
-                                <label htmlFor="clo-desc">Mô tả chuẩn đầu ra *</label>
-                                <textarea
-                                    id="clo-desc"
-                                    rows={2}
-                                    placeholder="VD: Hiểu và giải thích các khái niệm mô hình quan hệ, khóa chính, chuẩn hóa dữ liệu..."
-                                    value={form.description}
-                                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    <div className="qform-modal__body clo-modal__body clo-modal__body--compact">
+                        {/* Hàng 1: 4 trường định danh & phân loại gọn trên 1 hàng */}
+                        <div className="clo-form-grid-4-clo">
+                            <div className="qform-field clo-field">
+                                <label htmlFor="clo-code">Mã CLO <span style={{ color: '#ef4444' }}>*</span></label>
+                                <input
+                                    id="clo-code"
+                                    type="text"
+                                    placeholder="VD: CLO1"
+                                    value={form.code}
+                                    onChange={(e) => setForm({ ...form, code: e.target.value })}
                                     required
-                                    className="clo-textarea"
-                                    maxLength={2000}
+                                    autoFocus
+                                    className="clo-input-text uppercase"
                                 />
+                            </div>
+                            <div className="qform-field clo-field">
+                                <label htmlFor="clo-level-text">Ký hiệu mức</label>
+                                <input
+                                    id="clo-level-text"
+                                    type="text"
+                                    placeholder="VD: C2, C3..."
+                                    value={form.level_text}
+                                    onChange={(e) => setForm({ ...form, level_text: e.target.value })}
+                                    className="clo-input-text"
+                                />
+                            </div>
+                            <div className="qform-field clo-field">
+                                <label htmlFor="clo-domain">Miền năng lực</label>
+                                <select
+                                    id="clo-domain"
+                                    value={form.domain}
+                                    onChange={(e) => setForm({ ...form, domain: e.target.value })}
+                                    className="clo-select"
+                                >
+                                    {DOMAINS.map((d) => (
+                                        <option key={d.value} value={d.value}>
+                                            {d.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="qform-field clo-field">
+                                <label htmlFor="clo-bloom">Thang đo Bloom</label>
+                                <select
+                                    id="clo-bloom"
+                                    value={form.bloom_level}
+                                    onChange={handleBloomChange}
+                                    className="clo-select"
+                                >
+                                    {BLOOM_LEVELS.map((b) => (
+                                        <option key={b.value} value={b.value}>
+                                            {b.label}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                         </div>
 
-                        {/* Section 2: Ngưỡng đạt chuẩn (2 cột cân đối 50/50, không bị lệch hàng) */}
-                        <div className="clo-form-section">
-                            <div className="clo-form-grid-2">
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-threshold">Ngưỡng đạt SV θ (%)</label>
-                                    <div className="clo-input-suffix-wrapper">
-                                        <input
-                                            id="clo-threshold"
-                                            type="number"
-                                            min="0"
-                                            max="100"
-                                            placeholder={`Mặc định: ${course.student_threshold ?? 50}`}
-                                            value={form.threshold}
-                                            onChange={(e) => setForm({ ...form, threshold: e.target.value })}
-                                            className="clo-input-text"
-                                        />
-                                        <span className="clo-input-suffix">%</span>
-                                    </div>
-                                    <span className="clo-micro-help">
-                                        Điểm tối thiểu đạt CLO (Mặc định: {course.student_threshold ?? 50}%)
-                                    </span>
-                                </div>
+                        {/* Hàng 2: Mô tả chuẩn đầu ra */}
+                        <div className="qform-field clo-field">
+                            <label htmlFor="clo-desc">Mô tả chuẩn đầu ra <span style={{ color: '#ef4444' }}>*</span></label>
+                            <textarea
+                                id="clo-desc"
+                                rows={2}
+                                placeholder="VD: Hiểu và giải thích các khái niệm mô hình quan hệ, khóa chính, chuẩn hóa dữ liệu..."
+                                value={form.description}
+                                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                                required
+                                className="clo-textarea clo-textarea--compact"
+                                maxLength={2000}
+                            />
+                        </div>
 
-                                <div className="qform-field clo-field">
-                                    <label htmlFor="clo-target">Mục tiêu lớp τ (%)</label>
-                                    <div className="clo-input-suffix-wrapper">
-                                        <input
-                                            id="clo-target"
-                                            type="number"
-                                            min="0"
-                                            max="100"
-                                            placeholder={`Mặc định: ${course.class_target ?? 70}`}
-                                            value={form.target}
-                                            onChange={(e) => setForm({ ...form, target: e.target.value })}
-                                            className="clo-input-text"
-                                        />
-                                        <span className="clo-input-suffix">%</span>
-                                    </div>
-                                    <span className="clo-micro-help">
-                                        Tỷ lệ SV lớp cần đạt (Mặc định: {course.class_target ?? 70}%)
-                                    </span>
+                        {/* Hàng 3: Ngưỡng đạt chuẩn 2 cột cân đối */}
+                        <div className="clo-form-grid-2">
+                            <div className="qform-field clo-field">
+                                <label htmlFor="clo-threshold">Ngưỡng đạt SV θ (%)</label>
+                                <div className="clo-input-suffix-wrapper">
+                                    <input
+                                        id="clo-threshold"
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        step="0.1"
+                                        placeholder={`Mặc định: ${course.student_threshold ?? 50}`}
+                                        value={form.threshold}
+                                        onChange={(e) => setForm({ ...form, threshold: e.target.value })}
+                                        className="clo-input-text"
+                                    />
+                                    <span className="clo-input-suffix">%</span>
                                 </div>
+                                <span className="clo-micro-help">
+                                    Điểm tối thiểu đạt CLO (Mặc định: {course.student_threshold ?? 50}%)
+                                </span>
                             </div>
 
-                            <div className="clo-checkbox-grid" style={{ marginTop: '12px' }}>
+                            <div className="qform-field clo-field">
+                                <label htmlFor="clo-target">Mục tiêu lớp τ (%)</label>
+                                <div className="clo-input-suffix-wrapper">
+                                    <input
+                                        id="clo-target"
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        step="0.1"
+                                        placeholder={`Mặc định: ${course.class_target ?? 70}`}
+                                        value={form.target}
+                                        onChange={(e) => setForm({ ...form, target: e.target.value })}
+                                        className="clo-input-text"
+                                    />
+                                    <span className="clo-input-suffix">%</span>
+                                </div>
+                                <span className="clo-micro-help">
+                                    Tỷ lệ SV lớp cần đạt (Mặc định: {course.class_target ?? 70}%)
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Hàng 4: Tuỳ chọn trạng thái & CLO cốt lõi trên cùng 1 hàng */}
+                        <div className={`clo-checkbox-grid ${isEdit ? 'clo-checkbox-grid--2col' : ''}`}>
+                            <label className="clo-checkbox-item">
+                                <input
+                                    type="checkbox"
+                                    checked={form.is_core}
+                                    onChange={(e) => setForm({ ...form, is_core: e.target.checked })}
+                                />
+                                <div>
+                                    <strong>Chuẩn đầu ra cốt lõi (Core CLO)</strong>
+                                    <p>Bắt buộc đạt chuẩn này để hoàn thành học phần.</p>
+                                </div>
+                            </label>
+
+                            {isEdit && (
                                 <label className="clo-checkbox-item">
                                     <input
                                         type="checkbox"
-                                        checked={form.is_core}
-                                        onChange={(e) => setForm({ ...form, is_core: e.target.checked })}
+                                        checked={form.is_active}
+                                        onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
                                     />
                                     <div>
-                                        <strong>Chuẩn đầu ra cốt lõi (Core CLO)</strong>
-                                        <p>Sinh viên bắt buộc phải đạt chuẩn này mới hoàn thành học phần.</p>
+                                        <strong>Đang áp dụng trong học kỳ</strong>
+                                        <p>Bỏ chọn để tạm ngưng gắn CLO vào đề thi mới.</p>
                                     </div>
                                 </label>
-
-                                {isEdit && (
-                                    <label className="clo-checkbox-item">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.is_active}
-                                            onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-                                        />
-                                        <div>
-                                            <strong>Đang áp dụng trong học kỳ</strong>
-                                            <p>Bỏ chọn để tạm ngưng sử dụng CLO này trong các bài thi mới.</p>
-                                        </div>
-                                    </label>
-                                )}
-                            </div>
+                            )}
                         </div>
-
-
                     </div>
 
                     <div className="qform-actions clo-modal-footer">

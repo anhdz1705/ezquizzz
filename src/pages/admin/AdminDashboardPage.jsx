@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import * as adminApi from '@/features/admin/api';
 import AdminDashboardShell from '@/widgets/admin-dashboard-shell';
@@ -8,7 +7,6 @@ import { TABS } from '@/widgets/admin-dashboard-shell/model/tabs';
 import { EMPTY_DASHBOARD, normalizeDashboard } from '@/features/admin/overview/model/dashboard';
 import OverviewPanel from '@/features/admin/overview/ui/OverviewPanel';
 import UsersPanel from '@/features/admin/users/ui/UsersPanel';
-import CategoriesPanel from '@/features/admin/categories/ui/CategoriesPanel';
 import AdminAcademicPanel from '@/features/admin/academic/ui/AdminAcademicPanel';
 import AuditLogPanel from '@/features/admin/security/ui/AuditLogPanel';
 import SecurityPanel from '@/features/admin/security/ui/SecurityPanel';
@@ -16,10 +14,15 @@ import SecurityPanel from '@/features/admin/security/ui/SecurityPanel';
 // (mọi feature admin phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './AdminPortal.css';
 
+const ACADEMIC_TABS = new Set(['semesters', 'courses', 'assignments', 'classes']);
+
 export default function AdminDashboardPage({ initialTab = 'overview' }) {
     const { user } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
-    const getValidTab = useCallback((tab) => TABS.some((item) => item.key === tab) ? tab : null, []);
+    const getValidTab = useCallback((tab) => {
+        if (tab === 'academic') return 'courses';
+        return TABS.some((item) => item.key === tab) ? tab : null;
+    }, []);
     const [activeTab, setActiveTab] = useState(() => getValidTab(searchParams.get('tab')) || initialTab);
     const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
     const [dashboardLoading, setDashboardLoading] = useState(true);
@@ -69,14 +72,6 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
             user={user}
             activeTab={activeTab}
             onTabChange={handleTabChange}
-            topbarActions={activeTab !== 'overview' && activeTab !== 'users' && activeTab !== 'audit' && activeTab !== 'security' && activeTab !== 'academic' && (
-                        <div className="admin-topbar__actions">
-                            <button className="admin-btn admin-btn--secondary" onClick={loadDashboard} disabled={dashboardLoading}>
-                                <RefreshCw size={15} />
-                                Cập nhật số liệu
-                            </button>
-                        </div>
-            )}
         >
                     {activeTab === 'overview' && (
                         <OverviewPanel
@@ -88,8 +83,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                         />
                     )}
                     {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
-                    {activeTab === 'academic' && <AdminAcademicPanel />}
-                    {activeTab === 'categories' && <CategoriesPanel onChanged={loadDashboard} />}
+                    {ACADEMIC_TABS.has(activeTab) && <AdminAcademicPanel mode={activeTab} />}
                     {activeTab === 'audit' && (
                         <AuditLogPanel
                             onRefreshDashboard={loadDashboard}

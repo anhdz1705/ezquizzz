@@ -3,10 +3,27 @@ import { X, UserPlus, Check } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { addStudentToClass, updateClassStudent } from '../api/classesApi';
 
+function buildStudentDauEmail(fullName = '', studentCode = '') {
+    const code = String(studentCode || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const words = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+    const rawGivenName = words.length > 0 ? words[words.length - 1] : '';
+    const givenName = rawGivenName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/gi, 'd')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    if (givenName && code) {
+        return `${givenName}_${code}@dau.edu.vn`;
+    }
+    return '';
+}
+
 export default function ManualStudentModal({
     isOpen,
     onClose,
     classId,
+    defaultCohortClass = '',
     student = null,
     onSuccess,
 }) {
@@ -18,7 +35,7 @@ export default function ManualStudentModal({
         email: '',
         dob: '',
         gender: '',
-        cohort_class: '',
+        cohort_class: defaultCohortClass || '',
         status: 'enrolled',
     });
 
@@ -36,7 +53,7 @@ export default function ManualStudentModal({
                 email: student.email || '',
                 dob: student.dob ? String(student.dob).slice(0, 10) : '',
                 gender: initialGender,
-                cohort_class: student.cohort_class || '',
+                cohort_class: student.cohort_class || defaultCohortClass || '',
                 status: student.status || 'enrolled',
             });
         } else {
@@ -46,11 +63,11 @@ export default function ManualStudentModal({
                 email: '',
                 dob: '',
                 gender: '',
-                cohort_class: '',
+                cohort_class: defaultCohortClass || '',
                 status: 'enrolled',
             });
         }
-    }, [student, isOpen]);
+    }, [student, isOpen, defaultCohortClass]);
 
     if (!isOpen) return null;
 
@@ -64,20 +81,22 @@ export default function ManualStudentModal({
             toast.error('Vui lòng nhập Họ và tên sinh viên.');
             return;
         }
-        if (!formData.email.trim()) {
+        const effectiveEmail = formData.email.trim() || buildStudentDauEmail(formData.full_name, formData.student_code);
+        if (!effectiveEmail) {
             toast.error('Vui lòng nhập Email sinh viên.');
             return;
         }
+        const effectiveCohort = formData.cohort_class.trim() || defaultCohortClass || null;
 
         setLoading(true);
         try {
             if (isEditing) {
                 await updateClassStudent(classId, student.id, {
                     full_name: formData.full_name.trim(),
-                    email: formData.email.trim(),
+                    email: effectiveEmail,
                     dob: formData.dob || null,
                     gender: formData.gender || null,
-                    cohort_class: formData.cohort_class.trim() || null,
+                    cohort_class: effectiveCohort,
                     status: formData.status,
                 });
                 toast.success('Cập nhật thông tin sinh viên thành công!');
@@ -85,10 +104,10 @@ export default function ManualStudentModal({
                 await addStudentToClass(classId, {
                     student_code: formData.student_code.trim(),
                     full_name: formData.full_name.trim(),
-                    email: formData.email.trim(),
+                    email: effectiveEmail,
                     dob: formData.dob || null,
                     gender: formData.gender || null,
-                    cohort_class: formData.cohort_class.trim() || null,
+                    cohort_class: effectiveCohort,
                     status: formData.status,
                 });
                 toast.success('Thêm sinh viên vào lớp thành công!');
@@ -128,9 +147,15 @@ export default function ManualStudentModal({
                                 <input
                                     className="class-input"
                                     type="text"
-                                    placeholder="VD: B21DCCN001"
+                                    placeholder="VD: 2251220067"
                                     value={formData.student_code}
-                                    onChange={(e) => setFormData({ ...formData, student_code: e.target.value.toUpperCase() })}
+                                    onChange={(e) => {
+                                        const nextCode = e.target.value.toUpperCase();
+                                        const nextEmail = (!isEditing && (!formData.email || formData.email === buildStudentDauEmail(formData.full_name, formData.student_code)))
+                                            ? buildStudentDauEmail(formData.full_name, nextCode)
+                                            : formData.email;
+                                        setFormData({ ...formData, student_code: nextCode, email: nextEmail });
+                                    }}
                                     disabled={isEditing}
                                     required
                                 />
@@ -141,20 +166,26 @@ export default function ManualStudentModal({
                                 <input
                                     className="class-input"
                                     type="text"
-                                    placeholder="VD: Nguyễn Văn A"
+                                    placeholder="VD: Lê Ngọc Ánh"
                                     value={formData.full_name}
-                                    onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
+                                    onChange={(e) => {
+                                        const nextName = e.target.value;
+                                        const nextEmail = (!isEditing && (!formData.email || formData.email === buildStudentDauEmail(formData.full_name, formData.student_code)))
+                                            ? buildStudentDauEmail(nextName, formData.student_code)
+                                            : formData.email;
+                                        setFormData({ ...formData, full_name: nextName, email: nextEmail });
+                                    }}
                                     required
                                 />
                             </div>
                         </div>
 
                         <div className="class-field">
-                            <label>Email liên hệ / thi *</label>
+                            <label>Email liên hệ / thi (ten_mssv@dau.edu.vn) *</label>
                             <input
                                 className="class-input"
                                 type="email"
-                                placeholder="VD: sv_nguyenvana@university.edu.vn"
+                                placeholder="VD: anh_2251220067@dau.edu.vn"
                                 value={formData.email}
                                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                 required
@@ -187,11 +218,11 @@ export default function ManualStudentModal({
                             </div>
 
                             <div className="class-field">
-                                <label>Lớp niên chế</label>
+                                <label>Lớp sinh hoạt / Lớp học</label>
                                 <input
                                     className="class-input"
                                     type="text"
-                                    placeholder="VD: D21CQCN01"
+                                    placeholder={defaultCohortClass ? `Mặc định: ${defaultCohortClass}` : 'VD: 22CT1'}
                                     value={formData.cohort_class}
                                     onChange={(e) => setFormData({ ...formData, cohort_class: e.target.value })}
                                 />

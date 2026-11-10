@@ -468,8 +468,7 @@
     gap: 10px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-bottom: none;
-    border-radius: 10px 10px 0 0;
+    border-radius: 10px;
     padding: 12px 16px;
 }
 
@@ -1926,7 +1925,7 @@ select.clo-select:focus,
 .clo-table-container {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 0 0 10px 10px;
+    border-radius: 10px;
     overflow: hidden;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
@@ -2016,11 +2015,35 @@ select.clo-select:focus,
 }
 
 .clo-btn-autobalance {
-    padding: 4px 9px !important;
-    font-size: 11.5px !important;
-    height: auto !important;
-    gap: 4px !important;
-    border-radius: 5px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    height: 32px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    font-weight: 650 !important;
+    color: #1d4ed8 !important;
+    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%) !important;
+    border: 1px solid #bfdbfe !important;
+    border-radius: 7px !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.08) !important;
+    transition: all 140ms ease !important;
+}
+
+.clo-btn-autobalance:hover:not(:disabled) {
+    background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%) !important;
+    border-color: #93c5fd !important;
+    color: #1e40af !important;
+    transform: translateY(-1px);
+}
+
+.clo-btn-autobalance:disabled {
+    opacity: 0.55 !important;
+    cursor: not-allowed !important;
 }
 
 .clo-alloc-items-container {
@@ -3389,10 +3412,10 @@ div.clo-desktop-only {
 
 .qform-modal.clo-modal-dialog {
     background: #ffffff;
-    border-radius: 16px;
-    width: 100%;
-    max-width: 620px;
-    max-height: calc(100vh - 32px);
+    border-radius: 14px;
+    width: min(680px, calc(100vw - 24px));
+    max-width: 680px;
+    max-height: calc(100vh - 24px);
     display: flex;
     flex-direction: column;
     box-shadow: 0 25px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.06);
@@ -3401,7 +3424,8 @@ div.clo-desktop-only {
 }
 
 .qform-modal.clo-modal-dialog--wide {
-    max-width: 740px;
+    width: min(760px, calc(100vw - 24px));
+    max-width: 760px;
 }
 
 @keyframes cloFadeIn {
@@ -3493,12 +3517,28 @@ div.clo-desktop-only {
 }
 
 .qform-modal__body.clo-modal__body {
-    padding: 22px 24px;
+    padding: 18px 22px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    max-height: calc(85vh - 130px);
+    gap: 14px;
+    max-height: calc(92vh - 118px);
+}
+
+.qform-modal__body.clo-modal__body.clo-modal__body--compact {
+    padding: 14px 20px !important;
+    gap: 11px !important;
+}
+
+.clo-textarea--compact {
+    min-height: 58px !important;
+    padding: 7px 11px !important;
+}
+
+.clo-checkbox-grid--2col {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
 }
 
 .clo-form-section {
@@ -3753,8 +3793,15 @@ div.clo-desktop-only {
 /* Responsive modal rules */
 @media (max-width: 640px) {
     .clo-form-grid-2,
-    .clo-form-grid-3-comp {
-        grid-template-columns: 1fr;
+    .clo-form-grid-3-comp,
+    .clo-form-grid-4-clo,
+    .clo-checkbox-grid--2col {
+        grid-template-columns: 1fr !important;
+    }
+
+    .clo-matrix-col-sticky {
+        min-width: 135px;
+        max-width: 160px;
     }
 
     .qform-modal.clo-modal-dialog {
@@ -3775,34 +3822,417 @@ div.clo-desktop-only {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 340px;
-    padding: 36px 20px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
+    min-height: 280px;
+    padding: 36px 24px;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 12px;
     text-align: center;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    gap: 8px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
 }
 
 .clo-empty-state .clo-empty-icon {
+    width: 52px;
+    height: 52px;
+    padding: 12px;
+    border-radius: 14px;
+    background: #eff6ff;
+    border: 1px solid #dbeafe;
     color: #2563eb;
-    margin-bottom: 12px;
+    margin-bottom: 4px;
+    box-sizing: border-box;
 }
 
 .clo-empty-state h4 {
-    margin: 0 0 6px 0;
-    font-size: 15px;
-    font-weight: 700;
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 750;
     color: #0f172a;
 }
 
 .clo-empty-state p {
-    margin: 0;
+    margin: 0 0 8px 0;
     font-size: 13px;
     color: #64748b;
-    max-width: 440px;
+    max-width: 460px;
+    line-height: 1.5;
+}
+
+.clo-empty-cta-btn,
+.clo-empty-state .teacher-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 18px;
+    margin-top: 4px;
+    border-radius: 9px;
+    border: 1px solid #2563eb;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+    transition: all 150ms ease;
+    white-space: nowrap;
+}
+
+.clo-empty-cta-btn:hover,
+.clo-empty-state .teacher-btn-primary:hover {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
+    transform: translateY(-1px);
+}
+
+.clo-component-card .qbank-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.clo-component-card .qbank-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #475569;
+    cursor: pointer;
+    transition: all 130ms ease;
+}
+
+.clo-component-card .qbank-actions button:hover {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #2563eb;
+}
+
+.clo-component-card .qbank-actions button.is-danger:hover {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+
+/* ─── Compact Course Hero & Slim Toolbars (UI Polish) ───────────────────── */
+.clo-unified-hero--compact {
+    padding: 14px 18px 0 18px;
+    gap: 10px;
+}
+
+.clo-unified-hero__identity {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    min-width: 0;
+}
+
+.clo-hero-divider {
+    width: 1px;
+    height: 18px;
+    background: #cbd5e1;
+    flex-shrink: 0;
+}
+
+.clo-role-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.clo-role-pill--lead {
+    background: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+}
+
+.clo-role-pill--teacher {
+    background: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.clo-unified-hero__meta-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.clo-readonly-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 11.5px;
+    color: #475569;
+}
+
+.clo-slim-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 9px 14px;
+}
+
+.clo-slim-toolbar__left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.clo-slim-toolbar__title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.clo-slim-toolbar__badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.clo-slim-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.clo-slim-pill.is-success {
+    background: #f0fdf4;
+    color: #15803d;
+    border-color: #bbf7d0;
+}
+
+.clo-slim-pill.is-warning {
+    background: #fffbeb;
+    color: #b45309;
+    border-color: #fde68a;
+}
+
+.clo-weight-banner--unified {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 16px;
+}
+
+.clo-alert--compact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 9px 14px;
+    font-size: 12.5px;
+}
+
+.clo-inline-link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #b45309;
+    cursor: pointer;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.clo-inline-link-btn:hover {
+    color: #92400e;
+}
+
+/* ─── OBE Smart Readiness & Empty State Card ────────────────────────────── */
+.clo-obe-readiness-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.clo-obe-readiness-card__hero {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.clo-obe-readiness-card__icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: #eff6ff;
+    border: 1px solid #dbeafe;
+    color: #2563eb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.clo-obe-readiness-card__title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 750;
+    color: #0f172a;
+}
+
+.clo-obe-readiness-card__desc {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
     line-height: 1.45;
 }
+
+.clo-obe-steps-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.clo-obe-step-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: all 130ms ease;
+}
+
+.clo-obe-step-item.is-done {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+
+.clo-obe-step-item.is-pending {
+    background: #fffdf5;
+    border-color: #fde68a;
+}
+
+.clo-obe-step-item.is-waiting {
+    background: #f8fafc;
+    border-color: #dbeafe;
+}
+
+.clo-obe-step-item__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.clo-obe-step-num {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+}
+
+.clo-obe-step-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.clo-obe-step-badge.is-done {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.clo-obe-step-badge.is-warn {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.clo-obe-step-badge.is-info {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.clo-obe-step-item__title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.clo-obe-step-item__sub {
+    margin: 0;
+    font-size: 12px;
+    color: #64748b;
+    line-height: 1.4;
+    flex: 1;
+}
+
+.clo-obe-step-link {
+    align-self: flex-start;
+    margin-top: 2px;
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 650;
+    color: #2563eb;
+    cursor: pointer;
+}
+
+.clo-obe-step-link:hover {
+    color: #1d4ed8;
+    text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+    .clo-obe-steps-grid {
+        grid-template-columns: 1fr;
+    }
+    .clo-hero-divider {
+        display: none;
+    }
+}
+
 
 
 

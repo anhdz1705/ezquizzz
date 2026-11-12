@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../../infrastructure/database/pool');
 
 /**
@@ -533,13 +534,22 @@ async function removeStudentFromClass(classId, enrollmentId, userId, userRole) {
 }
 
 /**
- * Giảng viên phụ trách đặt lại mật khẩu tạm thời cho sinh viên trong lớp học phần.
+ * Giảng viên phụ trách hỗ trợ truy cập cho sinh viên trong lớp học phần:
+ * - Nếu sinh viên CHƯA kích hoạt tài khoản (must_change_password !== false):
+ *   Cho phép cấp lại mật khẩu khởi tạo (mode = 'initial_password' / 'auto') HOẶC cấp Mã cứu hộ 1 lần (mode = 'bypass_code').
+ * - Nếu sinh viên ĐÃ kích hoạt tài khoản cá nhân dùng chung toàn hệ thống (must_change_password === false):
+ *   KHÔNG cho phép giảng viên ghi đè mật khẩu gốc (chặn 403 ACCOUNT_ALREADY_ACTIVATED nếu yêu cầu initial_password);
+ *   chỉ cho phép cấp Mã cứu hộ phòng thi 1 lần (6 chữ số, hiệu lực 15 phút, chỉ dùng 1 lần, không làm mất mật khẩu gốc).
  */
-async function resetStudentPassword(classId, enrollmentId, userId, userRole) {
+async function resetStudentPassword(classId, enrollmentId, userId, userRole, options = {}) {
     await ensureClassAccess(classId, userId, userRole);
 
     const [rows] = await db.query(
-        `SELECT ce.*, u.id AS user_id, u.email AS user_email, u.name AS user_name
+        `SELECT ce.*,
+                u.id AS user_id,
+                u.email AS user_email,
+                u.name AS user_name,
+                u.must_change_password
          FROM class_enrollments ce
          LEFT JOIN users u ON u.id = ce.student_id
          WHERE ce.id = ? AND ce.class_id = ?`,
@@ -553,24 +563,92 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole) {
     }
 
     const enrollment = rows[0];
-    const newTempPassword = `Sv@${Math.floor(100000 + Math.random() * 900000)}`;
-    const hashedPassword = await bcrypt.hash(newTempPassword, 10);
+    const isActivated = Boolean(enrollment.user_id && enrollment.must_change_password === false);
+    const requestedMode = String(options?.mode || 'auto').trim().toLowerCase();
+
+    // Nếu giảng viên cố tình yêu cầu cấp lại mật khẩu khởi tạo cho tài khoản ĐÃ KÍCH HOẠT -> Chặn 403
+    if (isActivated && userRole !== 'admin' && (requestedMode === 'initial_password' || requestedMode === 'auto')) {
+        const error = new Error(
+            'Sinh viên đã kích hoạt tài khoản cá nhân dùng chung toàn hệ thống. Giảng viên bộ môn không được phép ghi đè mật khẩu gốc; vui lòng cấp Mã cứu hộ phòng thi 1 lần.'
+        );
+        error.statusCode = 403;
+        error.code = 'ACCOUNT_ALREADY_ACTIVATED';
+        throw error;
+    }
 
     let targetUserId = enrollment.student_id;
 
+    // Nhánh 1: Cấp Mã cứu hộ phòng thi 1 lần (6 chữ số, hiệu lực 15 phút)
+    if (requestedMode === 'bypass_code') {
+        if (!targetUserId) {
+            const fallbackTempPassword = `Sv@${crypto.randomInt(100000, 1000000)}`;
+            const hashedFallback = await bcrypt.hash(fallbackTempPassword, 10);
+            const [created] = await db.query(
+                `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
+                 VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, ?, CURRENT_TIMESTAMP)
+                 RETURNING id`,
+                [enrollment.full_name, enrollment.email, hashedFallback, enrollment.student_code, enrollment.cohort_class, userId]
+            );
+            targetUserId = Array.isArray(created) && created[0] ? created[0].id : created.insertId;
+            await db.query(
+                `UPDATE class_enrollments SET student_id = ?, initial_password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+                [targetUserId, fallbackTempPassword, enrollmentId]
+            );
+        }
+
+        const bypassCode = String(crypto.randomInt(100000, 1000000));
+        const codeHash = crypto.createHash('sha256').update(bypassCode).digest('hex');
+        const expiresInMinutes = 15;
+        const expiresAtMs = Date.now() + expiresInMinutes * 60 * 1000;
+        const bypassPayload = JSON.stringify({
+            h: codeHash,
+            exp: expiresAtMs,
+            cid: Number(classId),
+            by: Number(userId),
+        });
+
+        await db.query(
+            `UPDATE users
+             SET reset_token = ?,
+                 status = 'active',
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?`,
+            [bypassPayload, targetUserId]
+        );
+
+        return {
+            success: true,
+            mode: 'bypass_code',
+            message: `Đã cấp Mã cứu hộ phòng thi 1 lần cho sinh viên ${enrollment.full_name} (${enrollment.student_code}). Mã có hiệu lực trong ${expiresInMinutes} phút và không làm thay đổi mật khẩu gốc.`,
+            student: {
+                id: enrollmentId,
+                student_code: enrollment.student_code,
+                full_name: enrollment.full_name,
+                email: enrollment.email,
+                bypass_code: bypassCode,
+                expires_in_minutes: expiresInMinutes,
+                expires_at: new Date(expiresAtMs).toISOString(),
+                is_activated: isActivated,
+            },
+        };
+    }
+
+    // Nhánh 2: Cấp lại mật khẩu khởi tạo (chỉ dành cho tài khoản CHƯA kích hoạt hoặc Admin)
+    const newTempPassword = `Sv@${crypto.randomInt(100000, 1000000)}`;
+    const hashedPassword = await bcrypt.hash(newTempPassword, 10);
+
     if (targetUserId) {
-        // Cập nhật mật khẩu cho tài khoản sinh viên đã liên kết
         await db.query(
             `UPDATE users
              SET password = ?,
                  must_change_password = TRUE,
+                 reset_token = NULL,
                  status = 'active',
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = ?`,
             [hashedPassword, targetUserId]
         );
     } else {
-        // Nếu trước đó chưa có tài khoản liên kết thì tạo tài khoản mới
         const [created] = await db.query(
             `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
              VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, ?, CURRENT_TIMESTAMP)
@@ -594,13 +672,15 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole) {
 
     return {
         success: true,
-        message: `Đã đặt lại mật khẩu tạm thời cho sinh viên ${enrollment.full_name} (${enrollment.student_code}).`,
+        mode: 'initial_password',
+        message: `Đã cấp lại mật khẩu khởi tạo cho sinh viên ${enrollment.full_name} (${enrollment.student_code}).`,
         student: {
             id: enrollmentId,
             student_code: enrollment.student_code,
             full_name: enrollment.full_name,
             email: enrollment.email,
             new_temporary_password: newTempPassword,
+            is_activated: false,
         },
     };
 }

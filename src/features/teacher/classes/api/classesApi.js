@@ -118,10 +118,10 @@ export const downloadRosterCredentialsExcel = async (classId, classCode = 'Lop')
     URL.revokeObjectURL(downloadUrl);
 };
 
-export const resetClassStudentPassword = (classId, enrollmentId) =>
+export const resetClassStudentPassword = (classId, enrollmentId, payload = {}) =>
     req(`${API}/classes/${classId}/students/${enrollmentId}/reset-password`, {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify(payload || {}),
     });
 
 // Class OBE Attainment & Gradebook Export

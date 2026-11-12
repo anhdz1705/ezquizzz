@@ -264,6 +264,76 @@ test('Academic Lifecycle: Semesters, Assignments, Classes and Student Roster Man
     assert.equal(studentLoginRes.status, 200);
     assert.equal(studentLoginRes.body.user.must_change_password, true);
 
+    // 13b. Student activates personal system-wide password (must_change_password -> false)
+    const personalPassword = 'PersonalPass@2026';
+    const activateRes = await request('/api/auth/change-password', {
+        method: 'POST',
+        token: studentLoginRes.body.token,
+        body: {
+            currentPassword: resetRes.body.student.new_temporary_password,
+            newPassword: personalPassword,
+        },
+    });
+    assert.equal(activateRes.status, 200);
+    assert.equal(activateRes.body.must_change_password, false);
+
+    // 13c. Teacher is FORBIDDEN from overwriting an activated student's personal password
+    const forbiddenOverwriteRes = await request(`/api/teacher/classes/${courseClass.id}/students/${targetStudent.id}/reset-password`, {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: { mode: 'initial_password' },
+    });
+    assert.equal(forbiddenOverwriteRes.status, 403);
+    assert.equal(forbiddenOverwriteRes.body.code, 'ACCOUNT_ALREADY_ACTIVATED');
+
+    // 13d. Teacher issues a 6-digit One-time Exam Bypass Code (15 minutes, single use)
+    const bypassIssueRes = await request(`/api/teacher/classes/${courseClass.id}/students/${targetStudent.id}/reset-password`, {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: { mode: 'bypass_code' },
+    });
+    assert.equal(bypassIssueRes.status, 200);
+    assert.equal(bypassIssueRes.body.mode, 'bypass_code');
+    assert.match(bypassIssueRes.body.student.bypass_code, /^\d{6}$/);
+
+    // 13e. Student logs into exam session using the 6-digit bypass code
+    const bypassLoginRes = await request('/api/auth/login', {
+        method: 'POST',
+        token: null,
+        body: {
+            identifier: 'SV2024002',
+            password: bypassIssueRes.body.student.bypass_code,
+            loginMode: 'bypass_code',
+        },
+    });
+    assert.equal(bypassLoginRes.status, 200);
+    assert.equal(bypassLoginRes.body.user.is_exam_bypass_session, true);
+    assert.equal(bypassLoginRes.body.user.must_change_password, false);
+
+    // 13f. Reusing the same One-time Exam Bypass Code a second time is rejected (401)
+    const bypassReuseRes = await request('/api/auth/login', {
+        method: 'POST',
+        token: null,
+        body: {
+            identifier: 'SV2024002',
+            password: bypassIssueRes.body.student.bypass_code,
+            loginMode: 'bypass_code',
+        },
+    });
+    assert.equal(bypassReuseRes.status, 401);
+
+    // 13g. Student's personal system-wide password remains intact after bypass login
+    const intactPersonalLoginRes = await request('/api/auth/login', {
+        method: 'POST',
+        token: null,
+        body: {
+            identifier: 'SV2024002',
+            password: personalPassword,
+        },
+    });
+    assert.equal(intactPersonalLoginRes.status, 200);
+    assert.equal(intactPersonalLoginRes.body.user.must_change_password, false);
+
     // 14. Admin views all classes
     const adminClassesRes = await request('/api/admin/classes', {
         token: fixture.adminToken,

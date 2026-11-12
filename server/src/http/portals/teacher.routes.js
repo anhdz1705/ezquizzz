@@ -115,7 +115,7 @@ router.post('/classes/:id/students', validate(schemas.classEnrollment), academic
 router.patch('/classes/:id/students/:enrollmentId', validate(schemas.updateClassEnrollment), academicTeacherController.updateStudent);
 router.delete('/classes/:id/students/:enrollmentId', validate(schemas.empty), academicTeacherController.removeStudent);
 router.get('/classes/:id/roster/credentials', academicTeacherController.exportRosterCredentials);
-router.post('/classes/:id/students/:enrollmentId/reset-password', validate(schemas.empty), academicTeacherController.resetStudentPassword);
+router.post('/classes/:id/students/:enrollmentId/reset-password', validate(schemas.studentAccessAssistance), academicTeacherController.resetStudentPassword);
 router.post('/classes/:id/roster/import', validate(schemas.empty, { skipContentTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream', 'multipart/form-data'] }), academicTeacherController.importRoster);
 
 module.exports = router;

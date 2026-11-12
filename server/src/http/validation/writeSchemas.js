@@ -142,6 +142,7 @@ const schemas = Object.freeze({
         identifier: Joi.string().trim().max(255).optional(),
         password: Joi.string().max(256).required(),
         role: Joi.string().valid('student', 'teacher', 'admin').default('student'),
+        loginMode: Joi.string().valid('password', 'bypass_code').default('password'),
     }).or('email', 'identifier').unknown(false),
     changePassword: Joi.object({
         currentPassword: Joi.string().max(256).required(),
@@ -512,6 +513,9 @@ const schemas = Object.freeze({
         cohort_class: Joi.string().trim().max(50).allow('', null).optional(),
         status: Joi.string().valid('enrolled', 'dropped', 'exempted').optional(),
     }).min(1).unknown(false),
+    studentAccessAssistance: Joi.object({
+        mode: Joi.string().valid('auto', 'initial_password', 'bypass_code').default('auto'),
+    }).unknown(false),
     scheduleCommonQuiz: Joi.object({
         class_id: id.required(),
         open_time: Joi.date().iso().allow('', null),

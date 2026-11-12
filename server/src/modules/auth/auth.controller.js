@@ -39,6 +39,49 @@ function hashOneTimeToken(token) {
     return crypto.createHash('sha256').update(String(token || '')).digest('hex');
 }
 
+async function verifyAndConsumeExamBypassCode(user, candidateCode) {
+    const cleanCode = String(candidateCode || '').trim();
+    if (!user || user.role !== 'student' || !user.reset_token || !/^\d{6}$/.test(cleanCode)) {
+        return { valid: false };
+    }
+
+    let parsed;
+    try {
+        parsed = JSON.parse(user.reset_token);
+    } catch {
+        return { valid: false };
+    }
+
+    if (!parsed || typeof parsed.h !== 'string' || typeof parsed.exp !== 'number') {
+        return { valid: false };
+    }
+
+    if (Date.now() > parsed.exp) {
+        return { valid: false, reason: 'expired' };
+    }
+
+    const candidateHash = hashOneTimeToken(cleanCode);
+    const expectedBuf = Buffer.from(parsed.h, 'utf8');
+    const actualBuf = Buffer.from(candidateHash, 'utf8');
+    if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+        return { valid: false };
+    }
+
+    const [updateResult] = await db.query(
+        'UPDATE users SET reset_token = NULL, last_login_at = NOW() WHERE id = ? AND reset_token = ?',
+        [user.id, user.reset_token]
+    );
+    if (!updateResult || updateResult.affectedRows !== 1) {
+        return { valid: false };
+    }
+
+    return {
+        valid: true,
+        classId: parsed.cid || null,
+        issuedBy: parsed.by || null,
+    };
+}
+
 // SEC-001: mọi lý do đăng nhập thất bại phải trả về CÙNG một phản hồi. Trước bản
 // vá, "Email khong ton tai" khác với "Mat khau khong chinh xac", và
 // forgot-password trả 404 cho email lạ nhưng 200 cho email có thật — cả hai đều
@@ -147,6 +190,7 @@ exports.login = async (req, res, next) => {
     const studentCode = rawIdentifier.toUpperCase();
     const requestedRole = normalizeRole(req.body?.role || 'student');
     const password = req.body?.password;
+    const loginMode = req.body?.loginMode === 'bypass_code' ? 'bypass_code' : 'password';
 
     if (!LOGIN_ROLES.has(requestedRole)) {
         return res.status(400).json({ message: 'Loại tài khoản đăng nhập không hợp lệ.' });
@@ -159,6 +203,39 @@ exports.login = async (req, res, next) => {
         );
         const user = rows[0];
 
+        if (loginMode === 'bypass_code') {
+            const invalidBypassMessage = 'Mã cứu hộ phòng thi không hợp lệ, đã hết hạn (15 phút) hoặc đã được sử dụng.';
+            if (!user || user.role !== 'student' || requestedRole !== 'student') {
+                await equalizeFailureTiming(password);
+                return res.status(401).json({ message: invalidBypassMessage });
+            }
+            if (user.status === 'locked') {
+                return res.status(403).json({ message: 'Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.' });
+            }
+            if (user.status === 'inactive') {
+                return res.status(403).json({ message: 'Tài khoản chưa được kích hoạt.' });
+            }
+
+            const bypassCheck = await verifyAndConsumeExamBypassCode(user, password);
+            if (!bypassCheck.valid) {
+                await equalizeFailureTiming(password);
+                return res.status(401).json({ message: invalidBypassMessage });
+            }
+
+            await logActivity(req, 'student_exam_bypass_login', 'user', user.id, {
+                class_id: bypassCheck.classId,
+                issued_by: bypassCheck.issuedBy,
+            });
+
+            return respondWithSession(req, res, user, {
+                message: 'Đăng nhập bằng Mã cứu hộ phòng thi thành công.',
+                userExtras: {
+                    must_change_password: false,
+                    is_exam_bypass_session: true,
+                },
+            });
+        }
+
         // SEC-001: bốn nhánh dưới đây đều là "không chứng minh được danh tính" —
         // email lạ, sai vai trò, tài khoản chỉ đăng nhập bằng Google, hoặc sai
         // mật khẩu. Chúng phải KHÔNG phân biệt được với nhau từ phía client, cả
@@ -170,6 +247,23 @@ exports.login = async (req, res, next) => {
 
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
+            // Hỗ trợ thêm trường hợp sinh viên nhập trực tiếp Mã cứu hộ 6 số vào ô mật khẩu
+            if (user.role === 'student' && /^\d{6}$/.test(String(password || '').trim()) && user.status === 'active') {
+                const fallbackBypass = await verifyAndConsumeExamBypassCode(user, password);
+                if (fallbackBypass.valid) {
+                    await logActivity(req, 'student_exam_bypass_login', 'user', user.id, {
+                        class_id: fallbackBypass.classId,
+                        issued_by: fallbackBypass.issuedBy,
+                    });
+                    return respondWithSession(req, res, user, {
+                        message: 'Đăng nhập bằng Mã cứu hộ phòng thi thành công.',
+                        userExtras: {
+                            must_change_password: false,
+                            is_exam_bypass_session: true,
+                        },
+                    });
+                }
+            }
             return res.status(401).json({ message: INVALID_CREDENTIALS_MESSAGE });
         }
 
@@ -637,6 +731,10 @@ exports.resetPassword = async (req, res, next) => {
             return res.status(400).json({ message: 'Liên kết đã hết hạn hoặc không hợp lệ.' });
         }
 
+        await connection.query(
+            'UPDATE class_enrollments SET initial_password = NULL WHERE student_id = ?',
+            [rows[0].id]
+        );
         await authSessionService.revokeUserSessions(rows[0].id, connection);
         await connection.commit();
 
@@ -709,6 +807,10 @@ exports.changePassword = async (req, res, next) => {
         await db.query(
             'UPDATE users SET password = ?, must_change_password = FALSE, updated_at = NOW() WHERE id = ?',
             [hashedPassword, userId]
+        );
+        await db.query(
+            'UPDATE class_enrollments SET initial_password = NULL WHERE student_id = ?',
+            [userId]
         );
 
         if (req.user?.sessionId) {

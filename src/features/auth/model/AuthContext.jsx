@@ -61,11 +61,11 @@ export function AuthProvider({ children }) {
         };
     }, []);
 
-    const login = async (email, password, role = 'student') => {
+    const login = async (email, password, role = 'student', options = {}) => {
         let userData;
         if (role === 'teacher') userData = await authService.loginTeacher(email, password);
         else if (role === 'admin') userData = await authService.loginAdmin(email, password);
-        else userData = await authService.loginStudent(email, password);
+        else userData = await authService.loginStudent(email, password, options);
         if (userData?.requiresTwoFactor) return userData;
         setUser(userData);
         return userData;

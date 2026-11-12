@@ -121,15 +121,6 @@ const aiGenerationLimiter = createLimiter({
     message: 'Bạn đã sinh câu hỏi bằng AI quá nhiều lần trong một giờ. Vui lòng thử lại sau.',
 });
 
-const paymentPollLimiter = createLimiter({
-    name: 'paymentPollLimiter',
-    envName: 'RATE_LIMIT_PAYMENT_POLL_LIMIT',
-    windowMs: HOUR,
-    limit: 60,
-    keyGenerator: userOrIpKey,
-    message: 'Bạn đang kiểm tra trạng thái thanh toán quá thường xuyên. Vui lòng thử lại sau.',
-});
-
 const globalApiLimiter = createLimiter({
     name: 'globalApiLimiter',
     envName: 'RATE_LIMIT_GLOBAL_API_LIMIT',
@@ -145,6 +136,5 @@ module.exports = {
     contactLimiter,
     globalApiLimiter,
     joinLookupLimiter,
-    paymentPollLimiter,
     registerLimiter,
 };

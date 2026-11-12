@@ -21,8 +21,6 @@ export const EMPTY_DASHBOARD = {
         publishedQuizzes: 0,
         courseLinkedQuizzes: 0,
         activeQuestions: 0,
-        activeCategories: 0,
-        pendingCommunityContributions: 0,
         submittedAttempts: 0,
         attemptsToday: 0,
         attemptsYesterday: 0,
@@ -33,10 +31,8 @@ export const EMPTY_DASHBOARD = {
     topClasses: [],
     roleDistribution: [],
     statusDistribution: [],
-    categoryStats: [],
     attemptTrend: [],
     recentActivities: [],
-    revenueTrend: [],
 };
 
 export function normalizeDashboard(payload) {
@@ -49,10 +45,8 @@ export function normalizeDashboard(payload) {
         topClasses: payload?.topClasses || [],
         roleDistribution: payload?.roleDistribution || [],
         statusDistribution: payload?.statusDistribution || [],
-        categoryStats: payload?.categoryStats || [],
         attemptTrend: payload?.attemptTrend || [],
         recentActivities: payload?.recentActivities || [],
-        revenueTrend: payload?.revenueTrend || [],
     };
 }
 

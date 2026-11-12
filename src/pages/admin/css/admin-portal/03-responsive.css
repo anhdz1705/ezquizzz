@@ -3,28 +3,12 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .admin-payment-stat-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
     .admin-grid {
         grid-template-columns: 1fr;
     }
 
     .admin-detail-grid {
         grid-template-columns: 1fr;
-    }
-
-    .admin-community-summary {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .admin-payments-filter-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    .admin-payments-filter-grid .admin-toolbar__actions {
-        grid-column: 1 / -1;
     }
 }
 
@@ -48,10 +32,6 @@
         flex-direction: column;
     }
 
-    .admin-category-row {
-        grid-template-columns: 1fr;
-    }
-
     .admin-toolbar--single-line,
     .admin-toolbar--single-line .admin-toolbar__filters {
         flex-wrap: wrap;
@@ -61,10 +41,6 @@
     .admin-toolbar--single-line .admin-select {
         flex: 1 1 220px;
         max-width: none;
-    }
-
-    .admin-payments-filter-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .admin-users-panel-header {
@@ -87,18 +63,12 @@
     .admin-users-toolbar__controls {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-
-    .admin-community-options {
-        grid-template-columns: 1fr;
-    }
 }
 
 @media (max-width: 640px) {
 
     .admin-stat-grid,
-    .admin-payment-stat-grid,
-    .admin-form-grid,
-    .admin-category-metrics {
+    .admin-form-grid {
         grid-template-columns: 1fr;
     }
 
@@ -131,47 +101,6 @@
     .admin-toolbar__filters .admin-select,
     .admin-toolbar__filters .admin-btn {
         width: 100%;
-    }
-
-    .admin-community-summary {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-community-filters {
-        width: 100%;
-    }
-
-    .admin-community-detail-modal {
-        max-height: calc(100vh - 20px);
-    }
-
-    .admin-community-detail-body {
-        max-height: calc(100vh - 210px);
-    }
-
-    .admin-community-options,
-    .admin-community-explanation {
-        margin-left: 0;
-    }
-
-    .admin-community-detail-footer {
-        flex-wrap: wrap;
-    }
-
-    .admin-community-detail-footer .admin-btn {
-        flex: 1 1 130px;
-    }
-
-    .admin-payments-filter-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-payments-filter-grid .admin-toolbar__actions {
-        width: 100%;
-    }
-
-    .admin-payments-filter-grid .admin-toolbar__actions .admin-btn {
-        flex: 1 1 0;
     }
 }
 

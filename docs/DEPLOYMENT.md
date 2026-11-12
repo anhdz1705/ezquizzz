@@ -32,7 +32,7 @@ trả `503`. Log backend là JSON một dòng, có `requestId`, `userId`, `route
 - `JWT_SECRET`: chuỗi ngẫu nhiên tối thiểu 32 ký tự, không dùng giá trị demo.
 - `DB_PASSWORD` (mật khẩu người dùng PostgreSQL, ví dụ `postgres`).
 - `FRONTEND_URL`: origin HTTPS thật của frontend.
-- `GOOGLE_CLIENT_ID`, email, Gemini và ZaloPay nếu bật các tính năng tương ứng.
+- `GOOGLE_CLIENT_ID`, cấu hình SMTP (`EMAIL_USER`, `EMAIL_PASS`) và `GEMINI_API_KEY` nếu bật các tính năng tương ứng.
 
 PostgreSQL hoạt động ở múi giờ UTC. Chỉ đổi `OPS_CRON_SCHEDULE` khi có nhu cầu vận
 hành cụ thể; job mặc định chạy mỗi 5 phút, không chồng lấn lần chạy trước.

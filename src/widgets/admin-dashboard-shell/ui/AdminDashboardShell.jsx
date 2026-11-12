@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Menu, Shield, X } from 'lucide-react';
-import { formatNumber } from '@/features/admin/shared/lib/format';
 import { TABS } from '../model/tabs';
 
-/** Khung layout Admin Portal (sidebar + topbar). JSX giữ nguyên từ AdminDashboard cũ;
- *  khác biệt: handleTabChange→onTabChange, pendingCommunityContributions→pendingBadge,
- *  khối nút topbar trở thành prop topbarActions do phụ thuộc state của page. */
-export default function AdminDashboardShell({ user, activeTab, onTabChange, pendingBadge = 0, topbarActions = null, children }) {
+/** Khung layout Admin Portal (sidebar + topbar). */
+export default function AdminDashboardShell({ user, activeTab, onTabChange, topbarActions = null, children }) {
     const currentTab = TABS.find((tab) => tab.key === activeTab) || TABS[0];
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -67,7 +64,6 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                     <nav className="admin-nav portal-sidebar__nav" aria-label="Admin portal">
                         {TABS.map((tab) => {
                             const Icon = tab.icon;
-                            const badge = tab.key === 'community' ? pendingBadge : 0;
                             return (
                                 <button
                                     key={tab.key}
@@ -80,7 +76,6 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                                         <Icon size={18} />
                                         {tab.label}
                                     </span>
-                                    {badge > 0 && <span className="admin-nav__badge">{formatNumber(badge)}</span>}
                                 </button>
                             );
                         })}

@@ -76,8 +76,6 @@ export function mockApi(routes = []) {
 /** Các endpoint nền hay bị gọi khi render dashboard — shape tối thiểu, dữ liệu rỗng. */
 export const DEFAULT_API_ROUTES = [
     { url: '/api/notifications', body: { data: [], unreadCount: 0 } },
-    { url: '/api/teacher/subscription/me', body: { success: true, subscription: null } },
-    { url: '/api/teacher/subscription/plans', body: { success: true, plans: [], data: [] } },
     { url: '/api/teacher/dashboard', body: { success: true, data: {} } },
     { url: '/api/teacher/courses', body: { success: true, courses: [] } },
     { url: '/api/teacher/classes', body: { success: true, data: [] } },

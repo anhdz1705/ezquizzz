@@ -81,12 +81,18 @@ export function useNotifications(user) {
     };
 
     const markOneAsRead = async (notification) => {
+        if (!notification) return;
         try {
-            await markNotificationAsRead(notification.id);
-            setNotifications((items) => items.map((item) => (
-                item.id === notification.id ? { ...item, isRead: true } : item
-            )));
-            setUnreadCount((count) => Math.max(count - 1, 0));
+            if (notification.id) {
+                await markNotificationAsRead(notification.id);
+                setNotifications((items) => items.map((item) => (
+                    item.id === notification.id ? { ...item, isRead: true } : item
+                )));
+                setUnreadCount((count) => Math.max(count - 1, 0));
+            } else {
+                await markAllNotificationsAsRead();
+                await loadNotifications();
+            }
         } catch (error) {
             console.error('Không thể cập nhật thông báo:', error);
         }

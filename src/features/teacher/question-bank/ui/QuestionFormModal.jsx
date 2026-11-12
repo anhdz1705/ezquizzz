@@ -202,8 +202,6 @@ export default function QuestionFormModal({
         }
 
         setSaving(true);
-        const selectedCourse = courses.find((c) => String(c.id) === String(form.course_id));
-        const isInstructorProposal = !isEdit && selectedCourse && selectedCourse.assignment_role === 'instructor';
 
         try {
             const payload = {
@@ -216,13 +214,7 @@ export default function QuestionFormModal({
             };
             if (isEdit) await api.updateQuestion(editData.id, payload);
             else await api.createQuestion(payload);
-            toast.success(
-                isInstructorProposal
-                    ? 'Đã gửi đề xuất câu hỏi mới vào hàng đợi duyệt của học phần.'
-                    : isEdit
-                        ? 'Cập nhật câu hỏi thành công.'
-                        : 'Thêm câu hỏi thành công.'
-            );
+            toast.success(isEdit ? 'Cập nhật câu hỏi thành công.' : 'Thêm câu hỏi thành công.');
             onSaved();
         } catch (error) {
             toast.error(error.message);
@@ -231,8 +223,6 @@ export default function QuestionFormModal({
         }
     };
 
-    const selectedCourse = courses.find((c) => String(c.id) === String(form.course_id));
-    const isInstructorProposal = !isEdit && selectedCourse && selectedCourse.assignment_role === 'instructor';
     const fillBlank = form.question_type === 'fill_blank';
     const multipleChoice = form.question_type === 'multiple_choice';
     return (
@@ -241,16 +231,10 @@ export default function QuestionFormModal({
                 <div className="qform-modal__head qquestion-head">
                     <div>
                         <h2 id="qquestion-title">
-                            {isInstructorProposal
-                                ? 'Đề xuất câu hỏi mới cho học phần'
-                                : isEdit
-                                    ? 'Chỉnh sửa câu hỏi'
-                                    : 'Thêm câu hỏi mới'}
+                            {isEdit ? 'Chỉnh sửa câu hỏi' : 'Thêm câu hỏi mới'}
                         </h2>
                         <p>
-                            {isInstructorProposal
-                                ? 'Câu hỏi sẽ được chuyển đến Chủ nhiệm học phần duyệt trước khi đưa vào ngân hàng chính thức.'
-                                : 'Soạn nội dung, cấu hình đáp án và chuẩn đầu ra trong một luồng.'}
+                            Soạn nội dung, cấu hình đáp án và chuẩn đầu ra trong một luồng.
                         </p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng"><X size={19} /></button>
@@ -425,7 +409,7 @@ export default function QuestionFormModal({
                         <button type="button" className="qform-btn qform-btn--cancel" onClick={onClose}>Hủy</button>
                         <button type="submit" className="qform-btn qform-btn--save" disabled={saving || !form.content.trim()}>
                             {saving ? <Loader2 size={16} className="teacher-spin" /> : <Check size={16} />}
-                            {saving ? 'Đang lưu...' : isInstructorProposal ? 'Gửi đề xuất câu hỏi' : isEdit ? 'Cập nhật câu hỏi' : 'Lưu câu hỏi'}
+                            {saving ? 'Đang lưu...' : isEdit ? 'Cập nhật câu hỏi' : 'Lưu câu hỏi'}
                         </button>
                     </div>
                 </form>

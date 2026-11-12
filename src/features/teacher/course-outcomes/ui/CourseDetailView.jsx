@@ -7,13 +7,11 @@ import {
     Calendar,
     Edit3,
     Grid,
-    Info,
     Layers,
     Loader2,
     ShieldCheck,
     Sliders,
     Target,
-    UserCheck,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import CloManagementTab from './CloManagementTab';
@@ -76,7 +74,6 @@ export default function CourseDetailView({ courseId, onBack }) {
     }
 
     const canManageSyllabus = course.can_manage_syllabus !== false;
-    const isCourseLead = canManageSyllabus;
 
     return (
         <div className="teacher-question-bank clo-section">
@@ -107,11 +104,9 @@ export default function CourseDetailView({ courseId, onBack }) {
                     </div>
 
                     <div className="clo-unified-hero__actions">
-                        <span
-                            className={`clo-role-pill ${isCourseLead ? 'clo-role-pill--lead' : 'clo-role-pill--teacher'}`}
-                        >
-                            {isCourseLead ? <ShieldCheck size={13} /> : <UserCheck size={13} />}
-                            {isCourseLead ? 'Chủ nhiệm HP' : 'Giảng viên'}
+                        <span className="clo-role-pill clo-role-pill--lead">
+                            <ShieldCheck size={13} />
+                            Giảng viên phụ trách
                         </span>
 
                         {canManageSyllabus && (
@@ -160,13 +155,6 @@ export default function CourseDetailView({ courseId, onBack }) {
                             <strong className="clo-stat-chip__value">{course.attempt_policy === 'best' ? 'Lần cao nhất' : 'Lần mới nhất'}</strong>
                         </div>
                     </div>
-
-                    {!canManageSyllabus && (
-                        <div className="clo-readonly-hint">
-                            <Info size={13} style={{ color: '#2563eb', flexShrink: 0 }} />
-                            <span>Đề cương do Chủ nhiệm học phần thiết lập (Chế độ xem).</span>
-                        </div>
-                    )}
                 </div>
 
                 {/* Hàng 3: Thanh điều hướng 4 Tab ngắn gọn */}

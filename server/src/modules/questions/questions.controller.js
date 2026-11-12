@@ -239,23 +239,3 @@ exports.deleteQuestion = async (req, res, next) => {
         return next(error);
     }
 };
-
-exports.approveQuestion = async (req, res, next) => {
-    try {
-        const result = await questionsService.approveQuestion(req.user.id, req.params.id);
-        return res.json(result);
-    } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
-        return next(error);
-    }
-};
-
-exports.rejectQuestion = async (req, res, next) => {
-    try {
-        const result = await questionsService.rejectQuestion(req.user.id, req.params.id, req.body?.reason);
-        return res.json(result);
-    } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
-        return next(error);
-    }
-};

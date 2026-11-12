@@ -133,9 +133,20 @@ async function getExamRoomSnapshot(teacherId, quizId) {
     const quiz = await ensureTeacherQuiz(teacherId, quizId);
     if (!quiz) return null;
     const [rows] = await db.query(
-        `SELECT a.id AS "attemptId", a.status, a.started_at AS "startedAt",
+        `SELECT a.id AS "attemptId",
+                a.status,
+                a.started_at AS "startedAt",
+                a.submitted_at AS "submittedAt",
+                a.submission_reason AS "submissionReason",
+                a.invalidation_reason AS "invalidationReason",
+                a.score,
                 a.total_questions AS "totalQuestions",
-                u.id AS "studentId", u.name AS "studentName", u.email AS "studentEmail",
+                COALESCE(acs.duration_minutes, q.duration, 0) AS "durationMinutes",
+                COALESCE(acs.max_tab_switches, 5) AS "maxTabSwitches",
+                GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS "elapsedSeconds",
+                u.id AS "studentId",
+                u.name AS "studentName",
+                u.email AS "studentEmail",
                 COALESCE(
                     u.student_code,
                     (SELECT ce.student_code
@@ -157,6 +168,7 @@ async function getExamRoomSnapshot(teacherId, quizId) {
                 COUNT(aa.id) AS "answeredCount",
                 COALESCE(es.violation_level, 'none') AS "violationLevel",
                 COALESCE(es.tab_switch_count, 0) AS "tabSwitchCount",
+                COALESCE(es.is_auto_submitted, FALSE) AS "isAutoSubmitted",
                 es.last_heartbeat_at AS "lastHeartbeatAt",
                 CASE
                     WHEN es.last_heartbeat_at IS NULL THEN NULL
@@ -165,6 +177,7 @@ async function getExamRoomSnapshot(teacherId, quizId) {
          FROM quiz_attempts a
          JOIN quizzes q ON q.id = a.quiz_id
          JOIN users u ON u.id = a.user_id
+         LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
          LEFT JOIN attempt_answers aa
            ON aa.attempt_id = a.id
           AND (
@@ -173,19 +186,44 @@ async function getExamRoomSnapshot(teacherId, quizId) {
               OR NULLIF(TRIM(aa.text_answer), '') IS NOT NULL
           )
          LEFT JOIN exam_sessions es ON es.attempt_id = a.id
-         WHERE a.quiz_id = ? AND a.status = 'in_progress'
-         GROUP BY a.id, a.status, a.started_at, a.total_questions,
-                  q.class_id, u.id, u.name, u.email, u.student_code, u.cohort_class,
-                  es.violation_level, es.tab_switch_count, es.last_heartbeat_at
-         ORDER BY FIELD(COALESCE(es.violation_level, 'none'), 'high', 'medium', 'low', 'none'),
-                  a.started_at ASC`,
+         WHERE a.quiz_id = ?
+         GROUP BY a.id, a.status, a.started_at, a.submitted_at, a.submission_reason,
+                  a.invalidation_reason, a.score, a.total_questions,
+                  acs.duration_minutes, acs.max_tab_switches,
+                  q.duration, q.class_id, u.id, u.name, u.email, u.student_code, u.cohort_class,
+                  es.violation_level, es.tab_switch_count, es.is_auto_submitted, es.last_heartbeat_at
+         ORDER BY CASE a.status
+                      WHEN 'in_progress' THEN 0
+                      WHEN 'invalidated' THEN 1
+                      WHEN 'expired' THEN 2
+                      ELSE 3
+                  END ASC,
+                  FIELD(COALESCE(es.violation_level, 'none'), 'high', 'medium', 'low', 'none'),
+                  a.started_at DESC,
+                  a.id DESC`,
         [quizId]
     );
-    return {
-        quiz,
-        serverNow: new Date().toISOString(),
-        activeCount: rows.length,
-        students: rows.map((row) => ({
+
+    const latestByStudent = new Map();
+    for (const row of rows) {
+        const sId = Number(row.studentId);
+        if (!latestByStudent.has(sId)) {
+            latestByStudent.set(sId, row);
+        }
+    }
+
+    const students = [...latestByStudent.values()].map((row) => {
+        const durationMinutes = Number(row.durationMinutes || 0);
+        const elapsedSeconds = Number(row.elapsedSeconds || 0);
+        const isInProgress = row.status === 'in_progress';
+        const remainingSeconds = isInProgress && durationMinutes > 0
+            ? Math.max(0, (durationMinutes * 60) - elapsedSeconds)
+            : null;
+        const isLockedOrAutoSubmitted = row.status === 'invalidated'
+            || row.status === 'expired'
+            || (row.status === 'submitted' && ['anticheat_auto_submit', 'duration_elapsed'].includes(row.submissionReason));
+
+        return {
             ...row,
             attemptId: Number(row.attemptId),
             studentId: Number(row.studentId),
@@ -197,11 +235,31 @@ async function getExamRoomSnapshot(teacherId, quizId) {
             progress: Number(row.totalQuestions || 0)
                 ? Math.round((Number(row.answeredCount || 0) / Number(row.totalQuestions)) * 100)
                 : 0,
+            durationMinutes,
+            elapsedSeconds,
+            remainingSeconds,
+            maxTabSwitches: Number(row.maxTabSwitches || 5),
             tabSwitchCount: Number(row.tabSwitchCount || 0),
+            isAutoSubmitted: Boolean(row.isAutoSubmitted),
+            isLockedOrAutoSubmitted,
+            score: row.score === null || row.score === undefined ? null : Number(row.score),
             heartbeatGapSeconds: row.heartbeatGapSeconds === null
                 ? null
                 : Number(row.heartbeatGapSeconds),
-        })),
+        };
+    });
+
+    const activeCount = students.filter((s) => s.status === 'in_progress').length;
+    const lockedCount = students.filter((s) => s.isLockedOrAutoSubmitted).length;
+    const submittedCount = students.filter((s) => s.status === 'submitted').length;
+
+    return {
+        quiz,
+        serverNow: new Date().toISOString(),
+        activeCount,
+        lockedCount,
+        submittedCount,
+        students,
     };
 }
 

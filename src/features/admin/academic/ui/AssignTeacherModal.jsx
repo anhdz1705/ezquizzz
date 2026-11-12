@@ -59,7 +59,7 @@ export default function AssignTeacherModal({
             && String(a.semester_id) === String(formData.semester_id)
             && String(a.teacher_id) === String(formData.teacher_id)
     );
-    const isDuplicateSameRole = Boolean(matchedAssignment && matchedAssignment.role === formData.role);
+    const isDuplicate = Boolean(matchedAssignment);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -75,23 +75,19 @@ export default function AssignTeacherModal({
             toast.error('Vui lòng chọn Giảng viên.');
             return;
         }
-        if (isDuplicateSameRole) {
-            toast.error('Giảng viên này đã được phân công đúng vai trò này trong học phần và học kỳ đã chọn.');
+        if (isDuplicate) {
+            toast.error('Giảng viên này đã được phân công phụ trách học phần trong học kỳ đã chọn.');
             return;
         }
 
         setSubmitting(true);
         try {
-            const res = await assignTeacherToCourse(Number(formData.course_id), {
+            await assignTeacherToCourse(Number(formData.course_id), {
                 teacher_id: Number(formData.teacher_id),
                 semester_id: Number(formData.semester_id),
-                role: formData.role,
+                role: 'instructor',
             });
-            toast.success(
-                res?.assignment?.updatedRole
-                    ? 'Đã cập nhật vai trò phụ trách học phần của giảng viên!'
-                    : 'Phân công giảng viên thành công!'
-            );
+            toast.success('Phân công giảng viên phụ trách học phần thành công!');
             onSuccess();
             onClose();
         } catch (err) {
@@ -177,33 +173,35 @@ export default function AssignTeacherModal({
                     </div>
 
                     <div className="admin-field">
-                        <label>Vai trò phụ trách học phần <span style={{ color: '#ef4444' }}>*</span></label>
-                        <select
-                            className="admin-select"
-                            value={formData.role}
-                            onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                        <div
+                            style={{
+                                padding: '10px 12px',
+                                borderRadius: 8,
+                                fontSize: 12.5,
+                                lineHeight: 1.5,
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                color: '#334155',
+                            }}
                         >
-                            <option value="instructor">Giảng viên Giảng dạy (instructor)</option>
-                            <option value="course_lead">Giảng viên Soạn đề / Chủ nhiệm học phần (course_lead)</option>
-                        </select>
-                        <small style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: 11.5 }}>
-                            Giảng viên được phân công sẽ có quyền mở lớp học phần (với vai trò Giảng dạy) hoặc quản trị ngân hàng câu hỏi & chuẩn đầu ra CLO (với vai trò Soạn đề).
-                        </small>
-                        {matchedAssignment && (
+                            <strong style={{ color: '#0f172a', display: 'block', marginBottom: 2 }}>
+                                👨‍🏫 Quyền hạn Giảng viên phụ trách học phần:
+                            </strong>
+                            Giảng viên được phân công có toàn quyền mở lớp học phần, quản lý đề cương chuẩn đầu ra (CLO), xây dựng ngân hàng câu hỏi và tổ chức kỳ thi cho học phần trong học kỳ được giao.
+                        </div>
+                        {isDuplicate && (
                             <div
                                 style={{
                                     marginTop: 8,
                                     padding: '8px 10px',
                                     borderRadius: 6,
                                     fontSize: 12,
-                                    background: isDuplicateSameRole ? '#fef2f2' : '#eff6ff',
-                                    border: `1px solid ${isDuplicateSameRole ? '#fecaca' : '#bfdbfe'}`,
-                                    color: isDuplicateSameRole ? '#b91c1c' : '#1e40af',
+                                    background: '#fef2f2',
+                                    border: '1px solid #fecaca',
+                                    color: '#b91c1c',
                                 }}
                             >
-                                {isDuplicateSameRole
-                                    ? '⚠️ Giảng viên này đã được phân công đúng vai trò này cho học phần & học kỳ hiện tại.'
-                                    : `ℹ️ Giảng viên đang giữ vai trò "${matchedAssignment.role === 'course_lead' ? 'Chủ nhiệm học phần' : 'Giảng viên Giảng dạy'}". Xác nhận sẽ chuyển sang vai trò mới.`}
+                                ⚠️ Giảng viên này đã được phân công phụ trách học phần trong học kỳ hiện tại.
                             </div>
                         )}
                     </div>
@@ -216,7 +214,7 @@ export default function AssignTeacherModal({
                     <button
                         type="submit"
                         className="admin-btn admin-btn--primary"
-                        disabled={submitting || loadingTeachers || teachers.length === 0}
+                        disabled={submitting || loadingTeachers || teachers.length === 0 || isDuplicate}
                     >
                         {submitting ? 'Đang lưu...' : 'Xác nhận phân công'}
                     </button>

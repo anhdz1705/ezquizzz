@@ -142,7 +142,7 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                     <p>
                         {canManageSyllabus
                             ? 'Ví dụ: Chuyên cần (10%), Bài tập (20%), Giữa kỳ (30%), Cuối kỳ (40%).'
-                            : 'Chủ nhiệm học phần hiện chưa cấu hình ma trận thành phần đánh giá cho học phần này.'}
+                            : 'Giảng viên phụ trách học phần hiện chưa cấu hình ma trận thành phần đánh giá cho học phần này.'}
                     </p>
                     {canManageSyllabus && (
                         <button type="button" className="clo-empty-cta-btn" onClick={handleAdd}>

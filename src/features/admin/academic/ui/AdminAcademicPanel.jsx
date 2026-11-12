@@ -348,8 +348,8 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
     const activeClassesCount = masterClasses.filter((c) => c.status === 'active').length;
     const totalEnrolledStudentsCount = masterClasses.reduce((sum, c) => sum + Number(c.student_count || 0), 0);
     const classesWithTeacherCount = masterClasses.filter((c) => Boolean(c.teacher_name)).length;
-    const courseLeadAssignmentsCount = assignments.filter((a) => a.role === 'course_lead' || a.role === 'primary_instructor').length;
-    const instructorAssignmentsCount = assignments.filter((a) => a.role === 'instructor' || a.role === 'lecturer').length;
+    const uniqueAssignedTeachersCount = new Set(assignments.map((a) => a.teacher_id)).size;
+    const assignedCourseClassesCount = assignments.reduce((sum, a) => sum + Number(a.classes_count || 0), 0);
 
     const kpiCards = useMemo(() => {
         if (subTab === 'semesters') {
@@ -371,8 +371,8 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
         if (subTab === 'assignments') {
             return [
                 { label: 'Phân công của môn', value: formatNumber(assignments.length), icon: UserCheck, tone: 'blue' },
-                { label: 'Chủ nhiệm môn (Soạn đề)', value: formatNumber(courseLeadAssignmentsCount), icon: GraduationCap, tone: 'amber' },
-                { label: 'GV Giảng dạy', value: formatNumber(instructorAssignmentsCount), icon: Users, tone: 'green' },
+                { label: 'Giảng viên tham gia', value: formatNumber(uniqueAssignedTeachersCount), icon: Users, tone: 'green' },
+                { label: 'Lớp đang phụ trách', value: formatNumber(assignedCourseClassesCount), icon: Layers, tone: 'amber' },
                 { label: 'Tổng học phần toàn trường', value: formatNumber(courses.length), icon: BookOpen, tone: 'violet' },
             ];
         }
@@ -394,8 +394,8 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
         totalClosCount,
         coursesWithCloCount,
         assignments.length,
-        courseLeadAssignmentsCount,
-        instructorAssignmentsCount,
+        uniqueAssignedTeachersCount,
+        assignedCourseClassesCount,
         totalClassesCount,
         activeClassesCount,
         totalEnrolledStudentsCount,
@@ -1148,19 +1148,8 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                                                 </span>
                                             </td>
                                             <td>
-                                                <span
-                                                    className={`admin-academic-role ${a.role === 'course_lead' || a.role === 'primary_instructor'
-                                                            ? 'admin-academic-role--primary'
-                                                            : a.role === 'instructor' || a.role === 'lecturer'
-                                                                ? 'admin-academic-role--lecturer'
-                                                                : 'admin-academic-role--assistant'
-                                                        }`}
-                                                >
-                                                    {a.role === 'course_lead' || a.role === 'primary_instructor'
-                                                        ? '⭐ GV Soạn đề (Chủ nhiệm môn)'
-                                                        : a.role === 'instructor' || a.role === 'lecturer'
-                                                            ? '👨‍🏫 GV Giảng dạy'
-                                                            : 'Trợ giảng'}
+                                                <span className="admin-academic-role admin-academic-role--primary">
+                                                    👨‍🏫 Giảng viên phụ trách
                                                 </span>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>

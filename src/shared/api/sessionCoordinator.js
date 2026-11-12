@@ -86,7 +86,11 @@ async function performRefresh() {
         error.code = result.code;
         throw error;
     }
-    return storeSession(result.user, result.token);
+    const previousUser = getSessionUser();
+    const mergedUser = previousUser?.is_exam_bypass_session && result.user
+        ? { ...result.user, must_change_password: false, is_exam_bypass_session: true }
+        : result.user;
+    return storeSession(mergedUser, result.token);
 }
 
 function readRefreshLock() {

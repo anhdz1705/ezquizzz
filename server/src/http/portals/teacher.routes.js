@@ -27,8 +27,6 @@ router.get('/questions', questionsController.getQuestions);
 router.get('/questions/import-template', questionsController.downloadQuestionImportTemplate);
 router.get('/questions/:id', questionsController.getQuestion);
 router.post('/questions', validate(schemas.question), questionsController.createQuestion);
-router.post('/questions/:id/approve', validate(schemas.empty), questionsController.approveQuestion);
-router.post('/questions/:id/reject', validate(schemas.rejectQuestion), questionsController.rejectQuestion);
 router.post(
     '/questions/import-excel',
     validate(schemas.empty, {
@@ -67,6 +65,7 @@ router.get('/reports/:quizId/security', reportsTeacherController.getQuizSecurity
 router.get('/reports/:quizId/security/:attemptId/events', reportsTeacherController.getQuizSecurityEvents);
 router.get('/reports/:id/attempts', reportsTeacherController.getQuizAttempts);
 router.post('/reports/:quizId/attempts/:attemptId/invalidate', validate(schemas.invalidateAttempt), reportsTeacherController.invalidateQuizAttempt);
+router.post('/reports/:quizId/attempts/:attemptId/proctor-action', validate(schemas.proctorAttemptAction), reportsTeacherController.proctorAttemptAction);
 router.get('/reports/:id/question-stats', reportsTeacherController.getQuizQuestionStats);
 router.get('/reports/:quizId/item-analysis', reportsTeacherController.getQuizItemAnalysis);
 router.get('/reports/:quizId/monitor', reportsTeacherController.getExamRoomMonitor);
@@ -117,7 +116,7 @@ router.post('/classes/:id/students', validate(schemas.classEnrollment), academic
 router.patch('/classes/:id/students/:enrollmentId', validate(schemas.updateClassEnrollment), academicTeacherController.updateStudent);
 router.delete('/classes/:id/students/:enrollmentId', validate(schemas.empty), academicTeacherController.removeStudent);
 router.get('/classes/:id/roster/credentials', academicTeacherController.exportRosterCredentials);
-router.post('/classes/:id/students/:enrollmentId/reset-password', validate(schemas.empty), academicTeacherController.resetStudentPassword);
+router.post('/classes/:id/students/:enrollmentId/reset-password', validate(schemas.studentAccessAssistance), academicTeacherController.resetStudentPassword);
 router.post('/classes/:id/roster/import', validate(schemas.empty, { skipContentTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream', 'multipart/form-data'] }), academicTeacherController.importRoster);
 
 module.exports = router;

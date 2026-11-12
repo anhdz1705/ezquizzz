@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     AlertCircle,
     AlertTriangle,
     Award,
     BarChart3,
     Building2,
+    Calculator,
     CheckCircle2,
     Clock,
     Eye,
@@ -40,6 +42,8 @@ import {
 } from 'recharts';
 import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
+import MathRenderer from '@/shared/ui/MathRenderer';
+import ObeMethodologyModal from './ObeMethodologyModal';
 import './CourseOutcomes.css';
 
 const CLASS_PALETTE = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#14b8a6', '#6366f1'];
@@ -60,6 +64,7 @@ export default function CourseAttainmentTab({
     const [exporting, setExporting] = useState(false);
     const [mobileStudentView, setMobileStudentView] = useState('cards'); // 'cards' | 'table'
     const [previewEmptyLayout, setPreviewEmptyLayout] = useState(false);
+    const [showMethodologyModal, setShowMethodologyModal] = useState(false);
 
     // Classes & Comparison View
     const [classes, setClasses] = useState([]);
@@ -325,6 +330,16 @@ export default function CourseAttainmentTab({
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                        type="button"
+                        className="clo-btn-compact-secondary clo-btn-methodology"
+                        onClick={() => setShowMethodologyModal(true)}
+                        title="Xem quy trình 4 bước và công thức toán học tính chuẩn đầu ra OBE"
+                    >
+                        <Calculator size={13} />
+                        <span>Phương pháp &amp; Công thức OBE</span>
+                    </button>
+
                     {!hasExamData && (
                         <button
                             type="button"
@@ -1207,102 +1222,153 @@ export default function CourseAttainmentTab({
             )}
 
             {/* Modal Drawer: Student Component & Quiz Breakdown for a specific CLO */}
-            {selectedStudentCloDetail && (
-                <div className="teacher-modal-overlay clo-modal-overlay-attainment">
-                    <div className="teacher-modal-card clo-student-detail-modal">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
-                            <div>
-                                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>
-                                    Chi tiết kết quả {selectedStudentCloDetail.clo.code}
-                                </h3>
-                                <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-                                    Sinh viên: <strong>{selectedStudentCloDetail.student.name}</strong> ({selectedStudentCloDetail.student.email})
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedStudentCloDetail(null)}
-                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <div style={{ margin: '14px 0', padding: '10px 14px', background: '#f8fafc', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div>
-                                <span style={{ fontSize: '0.78rem', color: '#64748b', display: 'block' }}>Mức đạt tổng hợp:</span>
-                                <strong style={{ fontSize: '1.2rem', color: selectedStudentCloDetail.scoreData.isPassed ? '#059669' : '#dc2626' }}>
-                                    {selectedStudentCloDetail.scoreData.percent}%
-                                </strong>
-                            </div>
-                            <div>
-                                <span style={{ fontSize: '0.78rem', color: '#64748b', display: 'block' }}>Ngưỡng đạt:</span>
-                                <strong style={{ fontSize: '1rem', color: '#334155' }}>
-                                    ≥ {selectedStudentCloDetail.scoreData.threshold}%
-                                </strong>
-                            </div>
-                            <div>
-                                <span className={`clo-status-badge ${selectedStudentCloDetail.scoreData.isPassed ? 'is-active' : 'is-archived'}`} style={{ padding: '4px 10px', fontSize: '0.78rem' }}>
-                                    {selectedStudentCloDetail.scoreData.isPassed ? 'ĐẠT CHUẨN' : 'CHƯA ĐẠT'}
-                                </span>
-                            </div>
-                        </div>
-
-                        <h4 style={{ margin: '14px 0 8px', fontSize: '0.85rem', fontWeight: 700, color: '#334155' }}>
-                            Đóng góp từ các thành phần điểm:
-                        </h4>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            {(selectedStudentCloDetail.scoreData.components || []).map((cmp) => (
-                                <div
-                                    key={cmp.componentId}
-                                    style={{
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                        padding: '10px 12px',
-                                        background: '#fff',
-                                        border: '1px solid #e2e8f0',
-                                        borderRadius: '6px',
-                                        fontSize: '0.8rem',
-                                    }}
-                                >
-                                    <div>
-                                        <strong>{cmp.componentName}</strong>
-                                        <span style={{ marginLeft: 6, fontSize: '0.74rem', color: '#64748b' }}>
-                                            (Trọng số: {cmp.componentWeight}%, Đóng góp HP: {cmp.effectiveWeight}%)
-                                        </span>
-                                    </div>
-                                    <div style={{ textAlign: 'right' }}>
-                                        {cmp.evaluated ? (
-                                            <div>
-                                                <strong style={{ color: cmp.attainment >= selectedStudentCloDetail.scoreData.threshold ? '#059669' : '#dc2626' }}>
-                                                    {cmp.attainment}%
-                                                </strong>
-                                                <small style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8' }}>
-                                                    {cmp.earnedPoints} / {cmp.maxPoints} điểm
-                                                </small>
-                                            </div>
-                                        ) : (
-                                            <span style={{ color: '#94a3b8', fontSize: '0.74rem' }}>Chưa làm bài</span>
-                                        )}
-                                    </div>
+            {selectedStudentCloDetail &&
+                createPortal(
+                    <div
+                        className="teacher-modal-overlay clo-modal-overlay-attainment"
+                        onClick={() => setSelectedStudentCloDetail(null)}
+                    >
+                        <div
+                            className="teacher-modal-card clo-student-detail-modal"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>
+                                        Chi tiết kết quả {selectedStudentCloDetail.clo.code}
+                                    </h3>
+                                    <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: '#64748b' }}>
+                                        Sinh viên: <strong>{selectedStudentCloDetail.student.name}</strong> ({selectedStudentCloDetail.student.email})
+                                    </p>
                                 </div>
-                            ))}
-                        </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentCloDetail(null)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
 
-                        <div style={{ marginTop: '18px', textAlign: 'right' }}>
-                            <button
-                                type="button"
-                                className="clo-btn-compact-secondary"
-                                onClick={() => setSelectedStudentCloDetail(null)}
-                            >
-                                Đóng
-                            </button>
+                            <div style={{ margin: '14px 0', padding: '10px 14px', background: '#f8fafc', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <div>
+                                    <span style={{ fontSize: '0.78rem', color: '#64748b', display: 'block' }}>Mức đạt tổng hợp:</span>
+                                    <strong style={{ fontSize: '1.2rem', color: selectedStudentCloDetail.scoreData.isPassed ? '#059669' : '#dc2626' }}>
+                                        {selectedStudentCloDetail.scoreData.percent}%
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span style={{ fontSize: '0.78rem', color: '#64748b', display: 'block' }}>Ngưỡng đạt:</span>
+                                    <strong style={{ fontSize: '1rem', color: '#334155' }}>
+                                        ≥ {selectedStudentCloDetail.scoreData.threshold}%
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className={`clo-status-badge ${selectedStudentCloDetail.scoreData.isPassed ? 'is-active' : 'is-archived'}`} style={{ padding: '4px 10px', fontSize: '0.78rem' }}>
+                                        {selectedStudentCloDetail.scoreData.isPassed ? 'ĐẠT CHUẨN' : 'CHƯA ĐẠT'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Minh chứng công thức toán học trực tiếp cho sinh viên */}
+                            {(() => {
+                                const evaluatedCmps = (selectedStudentCloDetail.scoreData.components || []).filter(
+                                    (cmp) => cmp.evaluated && Number(cmp.effectiveWeight) > 0
+                                );
+                                if (evaluatedCmps.length === 0) return null;
+                                const numStr = evaluatedCmps
+                                    .map((cmp) => `${cmp.effectiveWeight} \\times ${cmp.attainment}\\%`)
+                                    .join(' + ');
+                                const denStr = evaluatedCmps.map((cmp) => `${cmp.effectiveWeight}`).join(' + ');
+                                const pct = selectedStudentCloDetail.scoreData.percent;
+                                const thr = selectedStudentCloDetail.scoreData.threshold;
+                                const cmpOp = selectedStudentCloDetail.scoreData.isPassed ? '\\ge' : '<';
+                                const traceLatex = `$$A_{s,c} = \\frac{${numStr}}{${denStr}} = \\mathbf{${pct}\\%} ${cmpOp} \\theta_c (${thr}\\%)$$`;
+                                return (
+                                    <div className="obe-student-formula-trace">
+                                        <div className="obe-student-formula-trace__label">
+                                            <span>Truy vết công thức tính điểm chuẩn đầu ra (OBE):</span>
+                                            <button
+                                                type="button"
+                                                className="clo-inline-link-btn"
+                                                onClick={() => {
+                                                    setSelectedStudentCloDetail(null);
+                                                    setShowMethodologyModal(true);
+                                                }}
+                                            >
+                                                Xem đầy đủ 4 bước →
+                                            </button>
+                                        </div>
+                                        <div className="obe-student-formula-trace__math">
+                                            <MathRenderer text={traceLatex} />
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
+                            <h4 style={{ margin: '14px 0 8px', fontSize: '0.85rem', fontWeight: 700, color: '#334155' }}>
+                                Đóng góp từ các thành phần điểm:
+                            </h4>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                {(selectedStudentCloDetail.scoreData.components || []).map((cmp) => (
+                                    <div
+                                        key={cmp.componentId}
+                                        style={{
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                            padding: '10px 12px',
+                                            background: '#fff',
+                                            border: '1px solid #e2e8f0',
+                                            borderRadius: '6px',
+                                            fontSize: '0.8rem',
+                                        }}
+                                    >
+                                        <div>
+                                            <strong>{cmp.componentName}</strong>
+                                            <span style={{ marginLeft: 6, fontSize: '0.74rem', color: '#64748b' }}>
+                                                (Trọng số: {cmp.componentWeight}%, Đóng góp HP: {cmp.effectiveWeight}%)
+                                            </span>
+                                        </div>
+                                        <div style={{ textAlign: 'right' }}>
+                                            {cmp.evaluated ? (
+                                                <div>
+                                                    <strong style={{ color: cmp.attainment >= selectedStudentCloDetail.scoreData.threshold ? '#059669' : '#dc2626' }}>
+                                                        {cmp.attainment}%
+                                                    </strong>
+                                                    <small style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8' }}>
+                                                        {cmp.earnedPoints} / {cmp.maxPoints} điểm
+                                                    </small>
+                                                </div>
+                                            ) : (
+                                                <span style={{ color: '#94a3b8', fontSize: '0.74rem' }}>Chưa làm bài</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div style={{ marginTop: '18px', textAlign: 'right' }}>
+                                <button
+                                    type="button"
+                                    className="clo-btn-compact-secondary"
+                                    onClick={() => setSelectedStudentCloDetail(null)}
+                                >
+                                    Đóng
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
+
+            <ObeMethodologyModal
+                open={showMethodologyModal}
+                onClose={() => setShowMethodologyModal(false)}
+                course={course}
+                attainmentData={data}
+            />
         </div>
     );
 }

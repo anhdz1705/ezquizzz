@@ -47,8 +47,15 @@ async function fetchAPI(endpoint, data) {
 
 /* ── Login ──────────────────────────────────────────── */
 
-export async function loginStudent(identifier, password) {
-    const data = await fetchAPI('/login', { email: identifier, identifier, password, role: 'student' });
+export async function loginStudent(identifier, password, options = {}) {
+    const loginMode = options?.loginMode === 'bypass_code' ? 'bypass_code' : 'password';
+    const data = await fetchAPI('/login', {
+        email: identifier,
+        identifier,
+        password,
+        role: 'student',
+        loginMode,
+    });
     return setSession(data.user, data.token);
 }
 

@@ -180,7 +180,8 @@ exports.resetStudentPassword = async (req, res, next) => {
             req.params.id,
             req.params.enrollmentId,
             req.user.id,
-            req.user.role
+            req.user.role,
+            { mode: req.body?.mode }
         );
         res.json(result);
     } catch (err) {

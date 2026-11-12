@@ -1,6 +1,30 @@
-import { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, Hourglass, Loader2, Radio, Users } from 'lucide-react';
-import { streamExamRoomMonitor } from '../api/reportsApi';
+import { useEffect, useMemo, useState } from 'react';
+import {
+    Activity,
+    AlertTriangle,
+    Check,
+    CheckCircle2,
+    Clock,
+    Copy,
+    Hourglass,
+    KeyRound,
+    Loader2,
+    LockOpen,
+    PlusCircle,
+    Radio,
+    RefreshCw,
+    Search,
+    Send,
+    ShieldAlert,
+    Users,
+    X,
+} from 'lucide-react';
+import { toast } from 'react-toastify';
+import {
+    executeProctorAttemptAction,
+    getExamRoomMonitor,
+    streamExamRoomMonitor,
+} from '../api/reportsApi';
 
 const violationLabel = {
     none: 'Bình thường',
@@ -9,15 +33,85 @@ const violationLabel = {
     high: 'Cao',
 };
 
-function heartbeatLabel(seconds) {
+function heartbeatLabel(student) {
+    if (student.status === 'submitted') return 'Đã hoàn thành';
+    if (student.status === 'invalidated') return 'Đang tạm khóa';
+    if (student.status === 'expired') return 'Đã hết giờ';
+    const seconds = student.heartbeatGapSeconds;
     if (seconds == null) return 'Chưa có tín hiệu';
-    if (seconds < 10) return 'Vừa cập nhật';
+    if (seconds < 12) return 'Vừa cập nhật';
     return `Mất tín hiệu ${seconds}s`;
+}
+
+function formatRemainingTime(seconds) {
+    if (seconds == null || !Number.isFinite(Number(seconds))) return null;
+    const safe = Math.max(0, Math.floor(Number(seconds)));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${mins}p ${String(secs).padStart(2, '0')}s`;
+}
+
+function getAttemptStatusMeta(student) {
+    if (student.status === 'invalidated') {
+        return {
+            label: 'Bị khóa (Vi phạm)',
+            tone: 'danger',
+        };
+    }
+    if (student.status === 'expired') {
+        return {
+            label: 'Hết giờ',
+            tone: 'warning',
+        };
+    }
+    if (student.status === 'submitted') {
+        if (student.submissionReason === 'anticheat_auto_submit') {
+            return {
+                label: 'Tự thu bài (Vi phạm)',
+                tone: 'danger',
+            };
+        }
+        if (student.submissionReason === 'proctor_force_submit') {
+            return {
+                label: 'Giám thị thu bài',
+                tone: 'warning',
+            };
+        }
+        if (student.submissionReason === 'duration_elapsed') {
+            return {
+                label: 'Tự nộp (Hết giờ)',
+                tone: 'neutral',
+            };
+        }
+        return {
+            label: 'Đã nộp bài',
+            tone: 'success',
+        };
+    }
+    return {
+        label: 'Đang làm bài',
+        tone: 'active',
+    };
 }
 
 export default function ExamRoomMonitor({ quizId }) {
     const [snapshot, setSnapshot] = useState(null);
     const [connectionState, setConnectionState] = useState('connecting');
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [searchKeyword, setSearchKeyword] = useState('');
+    const [refreshing, setRefreshing] = useState(false);
+
+    // Modal state for interactive proctor actions
+    const [proctorModal, setProctorModal] = useState({
+        isOpen: false,
+        action: null, // 'unlock_resume' | 'extend_time' | 'force_submit' | 'issue_bypass_code'
+        student: null,
+    });
+    const [extraMinutes, setExtraMinutes] = useState(5);
+    const [actionReason, setActionReason] = useState('');
+    const [submittingAction, setSubmittingAction] = useState(false);
+    const [bypassResult, setBypassResult] = useState(null);
+    const [copiedBypass, setCopiedBypass] = useState(false);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -52,16 +146,127 @@ export default function ExamRoomMonitor({ quizId }) {
         };
     }, [quizId]);
 
-    const students = snapshot?.students || [];
-    const warningCount = students.filter((student) => (
-        student.violationLevel !== 'none'
-        || student.heartbeatGapSeconds == null
-        || student.heartbeatGapSeconds > 30
-    )).length;
+    const handleManualRefresh = async () => {
+        if (refreshing) return;
+        setRefreshing(true);
+        try {
+            const res = await getExamRoomMonitor(quizId);
+            if (res) {
+                setSnapshot(res);
+                setConnectionState('live');
+            }
+        } catch {
+            // Keep existing snapshot on transient error
+        } finally {
+            setRefreshing(false);
+        }
+    };
+
+    const students = useMemo(() => snapshot?.students || [], [snapshot]);
+
+    const warningCount = useMemo(() => students.filter((student) => (
+        student.isLockedOrAutoSubmitted
+        || (
+            student.status === 'in_progress'
+            && (
+                student.violationLevel !== 'none'
+                || student.heartbeatGapSeconds == null
+                || student.heartbeatGapSeconds > 30
+            )
+        )
+    )).length, [students]);
+
+    const submittedCount = useMemo(() => (
+        snapshot?.submittedCount ?? students.filter((s) => s.status === 'submitted').length
+    ), [snapshot, students]);
+
+    const filteredStudents = useMemo(() => {
+        const kw = searchKeyword.trim().toLowerCase();
+        return students.filter((student) => {
+            if (statusFilter === 'in_progress' && student.status !== 'in_progress') return false;
+            if (statusFilter === 'attention') {
+                const needsAttention = student.isLockedOrAutoSubmitted
+                    || (
+                        student.status === 'in_progress'
+                        && (
+                            student.violationLevel !== 'none'
+                            || student.heartbeatGapSeconds == null
+                            || student.heartbeatGapSeconds > 30
+                        )
+                    );
+                if (!needsAttention) return false;
+            }
+            if (statusFilter === 'submitted' && student.status !== 'submitted') return false;
+
+            if (!kw) return true;
+            const haystacks = [
+                student.studentName,
+                student.studentCode,
+                student.studentEmail,
+                student.cohortClass,
+            ].filter(Boolean).map((v) => String(v).toLowerCase());
+            return haystacks.some((h) => h.includes(kw));
+        });
+    }, [students, statusFilter, searchKeyword]);
+
+    const openActionModal = (action, student) => {
+        setProctorModal({ isOpen: true, action, student });
+        setExtraMinutes(action === 'unlock_resume' ? 0 : 5);
+        setActionReason('');
+        setBypassResult(null);
+        setCopiedBypass(false);
+        setSubmittingAction(false);
+    };
+
+    const closeActionModal = () => {
+        if (submittingAction) return;
+        setProctorModal({ isOpen: false, action: null, student: null });
+        setBypassResult(null);
+        setCopiedBypass(false);
+    };
+
+    const handleConfirmProctorAction = async () => {
+        const { action, student } = proctorModal;
+        if (!action || !student) return;
+
+        setSubmittingAction(true);
+        try {
+            const payload = {
+                action,
+                ...(action === 'extend_time' || (action === 'unlock_resume' && Number(extraMinutes) > 0)
+                    ? { extraMinutes: Number(extraMinutes) }
+                    : {}),
+                ...(actionReason.trim() ? { reason: actionReason.trim() } : {}),
+            };
+            const res = await executeProctorAttemptAction(quizId, student.attemptId, payload);
+            toast.success(res.message || 'Đã thực thi lệnh giám thị thành công.');
+
+            if (action === 'issue_bypass_code' && res.student?.bypassCode) {
+                setBypassResult(res.student);
+                handleManualRefresh();
+            } else {
+                setProctorModal({ isOpen: false, action: null, student: null });
+                handleManualRefresh();
+            }
+        } catch (err) {
+            toast.error(err.message || 'Không thể thực hiện thao tác giám thị.');
+        } finally {
+            setSubmittingAction(false);
+        }
+    };
+
+    const handleCopyBypassCode = () => {
+        if (!bypassResult?.bypassCode) return;
+        navigator.clipboard.writeText(bypassResult.bypassCode);
+        setCopiedBypass(true);
+        toast.info('Đã sao chép Mã cứu hộ 6 chữ số vào clipboard!');
+        setTimeout(() => setCopiedBypass(false), 2500);
+    };
 
     return (
         <section className="teacher-live-monitor">
-            <div className="teacher-live-monitor__summary">
+            {/* 4-Card KPI Summary Bar */}
+            <div className="teacher-live-monitor__summary teacher-live-monitor__summary--four">
                 <div>
                     <Users size={20} />
                     <span>Đang làm bài</span>
@@ -69,8 +274,13 @@ export default function ExamRoomMonitor({ quizId }) {
                 </div>
                 <div>
                     <AlertTriangle size={20} />
-                    <span>Cần chú ý</span>
+                    <span>Cần chú ý / Bị khóa</span>
                     <strong>{warningCount}</strong>
+                </div>
+                <div>
+                    <CheckCircle2 size={20} />
+                    <span>Đã nộp bài</span>
+                    <strong>{submittedCount}</strong>
                 </div>
                 <div className={`teacher-live-state is-${connectionState}`}>
                     {connectionState === 'connecting'
@@ -84,10 +294,110 @@ export default function ExamRoomMonitor({ quizId }) {
                 </div>
             </div>
 
-            <div className="teacher-live-monitor__note">
-                <Activity size={17} />
-                Dữ liệu tiến độ, heartbeat và vi phạm tự cập nhật mỗi 3 giây.
+            {/* Console Banner + Quick Refresh */}
+            <div className="teacher-live-monitor__note" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Activity size={17} />
+                    <span>
+                        Bảng điều khiển Giám thị trực tuyến: Tự động đồng bộ mỗi 3 giây • Hỗ trợ mở khóa phiên thi, cộng bù thời gian, cấp mã cứu hộ đổi máy và thu bài cưỡng chế.
+                    </span>
+                </div>
+                <button
+                    type="button"
+                    onClick={handleManualRefresh}
+                    disabled={refreshing}
+                    style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '4px 10px',
+                        borderRadius: 7,
+                        border: '1px solid #93c5fd',
+                        background: '#ffffff',
+                        color: '#1d4ed8',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: refreshing ? 'wait' : 'pointer',
+                    }}
+                >
+                    <RefreshCw size={12} className={refreshing ? 'teacher-spin' : ''} />
+                    <span>Làm mới</span>
+                </button>
             </div>
+
+            {/* Filter & Search Toolbar (only shown when there are students in snapshot) */}
+            {students.length > 0 && (
+                <div
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                        padding: '8px 10px',
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 10,
+                    }}
+                >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {[
+                            { id: 'all', label: `Tất cả (${students.length})` },
+                            { id: 'in_progress', label: `Đang thi (${snapshot?.activeCount ?? 0})` },
+                            { id: 'attention', label: `Cần can thiệp (${warningCount})` },
+                            { id: 'submitted', label: `Đã nộp (${submittedCount})` },
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setStatusFilter(tab.id)}
+                                style={{
+                                    padding: '5px 11px',
+                                    borderRadius: 7,
+                                    border: statusFilter === tab.id ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                                    background: statusFilter === tab.id ? '#eff6ff' : '#ffffff',
+                                    color: statusFilter === tab.id ? '#1d4ed8' : '#475569',
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div style={{ position: 'relative', minWidth: 220, flex: '0 1 260px' }}>
+                        <Search
+                            size={14}
+                            style={{
+                                position: 'absolute',
+                                left: 10,
+                                top: '50%',
+                                transform: 'translateY(-50%)',
+                                color: '#94a3b8',
+                            }}
+                        />
+                        <input
+                            type="text"
+                            value={searchKeyword}
+                            onChange={(e) => setSearchKeyword(e.target.value)}
+                            placeholder="Tìm tên, MSSV, lớp..."
+                            style={{
+                                width: '100%',
+                                height: 32,
+                                padding: '0 10px 0 30px',
+                                borderRadius: 7,
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                fontSize: 12,
+                                color: '#0f172a',
+                                boxSizing: 'border-box',
+                            }}
+                        />
+                    </div>
+                </div>
+            )}
 
             <div className="qbank-table-container">
                 {snapshot && students.length === 0 ? (
@@ -102,44 +412,137 @@ export default function ExamRoomMonitor({ quizId }) {
                     <table className="qbank-table teacher-live-table">
                         <thead>
                             <tr>
-                                <th>Sinh viên</th>
-                                <th>Tiến độ</th>
-                                <th>Rời tab</th>
-                                <th>Mức vi phạm</th>
-                                <th>Tín hiệu</th>
+                                <th>Sinh viên & Trạng thái</th>
+                                <th>Tiến độ & Thời gian</th>
+                                <th className="is-center">Rời tab</th>
+                                <th className="is-center">Mức vi phạm</th>
+                                <th className="is-center">Tín hiệu</th>
+                                <th style={{ textAlign: 'right' }}>Can thiệp Giám thị</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {students.map((student) => (
-                                <tr key={student.attemptId}>
-                                    <td>
-                                        <strong>{student.studentName}</strong>
-                                        <small>
-                                            {student.studentCode ? `MSSV: ${student.studentCode} • ` : ''}
-                                            {student.studentEmail}
-                                        </small>
-                                    </td>
-                                    <td>
-                                        <div className="teacher-live-progress">
-                                            <span>
-                                                {student.answeredCount}/{student.totalQuestions} câu
-                                            </span>
-                                            <div>
-                                                <i style={{ width: `${student.progress}%` }} />
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>{student.tabSwitchCount}</td>
-                                    <td>
-                                        <span className={`teacher-live-violation is-${student.violationLevel}`}>
-                                            {violationLabel[student.violationLevel] || student.violationLevel}
-                                        </span>
-                                    </td>
-                                    <td className={student.heartbeatGapSeconds > 30 ? 'is-signal-lost' : ''}>
-                                        {heartbeatLabel(student.heartbeatGapSeconds)}
+                            {filteredStudents.length === 0 ? (
+                                <tr>
+                                    <td colSpan={6} style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b' }}>
+                                        Không có sinh viên nào khớp với bộ lọc hiện tại.
                                     </td>
                                 </tr>
-                            ))}
+                            ) : (
+                                filteredStudents.map((student) => {
+                                    const statusMeta = getAttemptStatusMeta(student);
+                                    const remainingStr = formatRemainingTime(student.remainingSeconds);
+                                    const isSignalLost = student.status === 'in_progress'
+                                        && student.heartbeatGapSeconds != null
+                                        && student.heartbeatGapSeconds > 30;
+                                    const canUnlockOrReset = student.status === 'invalidated'
+                                        || student.status === 'expired'
+                                        || (student.status === 'submitted' && student.submissionReason !== 'student_submit')
+                                        || (student.status === 'in_progress' && (student.tabSwitchCount > 0 || isSignalLost));
+
+                                    return (
+                                        <tr key={student.attemptId}>
+                                            <td className="teacher-live-student-cell">
+                                                <div className="teacher-live-student-head">
+                                                    <strong>{student.studentName}</strong>
+                                                    <span className={`proctor-status-pill is-${statusMeta.tone}`}>
+                                                        {statusMeta.label}
+                                                    </span>
+                                                </div>
+                                                <div className="teacher-live-student-meta">
+                                                    {student.studentCode && (
+                                                        <span className="teacher-live-meta-pill">MSSV: {student.studentCode}</span>
+                                                    )}
+                                                    {student.cohortClass && (
+                                                        <span className="teacher-live-meta-pill is-cohort">{student.cohortClass}</span>
+                                                    )}
+                                                    {student.studentEmail && (
+                                                        <span className="teacher-live-meta-email">{student.studentEmail}</span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div className="teacher-live-progress">
+                                                    <div className="teacher-live-progress__head">
+                                                        <span className="teacher-live-progress__label">
+                                                            {student.answeredCount}/{student.totalQuestions} câu ({student.progress}%)
+                                                        </span>
+                                                        {remainingStr ? (
+                                                            <span className={`teacher-live-progress__timer ${student.remainingSeconds < 300 ? 'is-urgent' : ''}`}>
+                                                                ⏱ Còn {remainingStr}
+                                                            </span>
+                                                        ) : student.durationMinutes ? (
+                                                            <span className="teacher-live-progress__timer is-muted">
+                                                                Tổng {student.durationMinutes}p
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
+                                                    <div className="teacher-live-progress__track">
+                                                        <i style={{ width: `${student.progress}%` }} />
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="is-center">
+                                                <span className={`proctor-tab-counter ${student.tabSwitchCount > 0 ? 'is-alert' : ''}`}>
+                                                    {student.tabSwitchCount}
+                                                    {student.maxTabSwitches ? `/${student.maxTabSwitches}` : ''}
+                                                </span>
+                                            </td>
+                                            <td className="is-center">
+                                                <span className={`teacher-live-violation is-${student.violationLevel}`}>
+                                                    {violationLabel[student.violationLevel] || student.violationLevel}
+                                                </span>
+                                            </td>
+                                            <td className={`is-center ${isSignalLost ? 'is-signal-lost' : ''}`}>
+                                                <span className={`proctor-signal-text ${isSignalLost ? 'is-lost' : student.status === 'in_progress' ? 'is-online' : ''}`}>
+                                                    {heartbeatLabel(student)}
+                                                </span>
+                                            </td>
+                                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                                <div className="proctor-action-group">
+                                                    <button
+                                                        type="button"
+                                                        className={`proctor-action-btn ${canUnlockOrReset ? 'is-highlight' : ''}`}
+                                                        title="Mở khóa phiên thi / Cho phép làm tiếp / Đặt lại khóa thiết bị khi đổi máy"
+                                                        onClick={() => openActionModal('unlock_resume', student)}
+                                                    >
+                                                        <LockOpen size={13} />
+                                                        <span>{student.status === 'in_progress' ? 'Mở khóa máy' : 'Cho làm tiếp'}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="proctor-action-btn"
+                                                        title="Cộng bù thời gian làm bài (+X phút) cho sinh viên"
+                                                        onClick={() => openActionModal('extend_time', student)}
+                                                    >
+                                                        <PlusCircle size={13} />
+                                                        <span>+Giờ</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="proctor-action-btn"
+                                                        title="Cấp Mã cứu hộ phòng thi 1 lần (6 chữ số) để đăng nhập trên máy dự phòng"
+                                                        onClick={() => openActionModal('issue_bypass_code', student)}
+                                                    >
+                                                        <KeyRound size={13} />
+                                                        <span>Mã cứu hộ</span>
+                                                    </button>
+                                                    {student.status === 'in_progress' && (
+                                                        <button
+                                                            type="button"
+                                                            className="proctor-action-btn is-danger"
+                                                            title="Thu bài cưỡng chế và chấm điểm ngay lập tức"
+                                                            onClick={() => openActionModal('force_submit', student)}
+                                                        >
+                                                            <Send size={13} />
+                                                            <span>Thu bài</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
+                            )}
                         </tbody>
                     </table>
                 )}
@@ -150,6 +553,287 @@ export default function ExamRoomMonitor({ quizId }) {
                     </div>
                 )}
             </div>
+
+            {/* Interactive Proctor Action Modal */}
+            {proctorModal.isOpen && proctorModal.student && (
+                <div
+                    className="qform-overlay"
+                    onClick={(e) => e.target === e.currentTarget && closeActionModal()}
+                >
+                    <div className="class-modal" style={{ maxWidth: 480 }} role="dialog" aria-modal="true">
+                        <div className="class-modal-head">
+                            <div className="class-modal-head__info">
+                                <div
+                                    className="class-modal-head__icon"
+                                    style={{
+                                        background: proctorModal.action === 'force_submit' ? '#fef2f2' : '#eef2ff',
+                                        color: proctorModal.action === 'force_submit' ? '#dc2626' : '#4f46e5',
+                                    }}
+                                >
+                                    {proctorModal.action === 'unlock_resume' && <LockOpen size={17} />}
+                                    {proctorModal.action === 'extend_time' && <Clock size={17} />}
+                                    {proctorModal.action === 'force_submit' && <ShieldAlert size={17} />}
+                                    {proctorModal.action === 'issue_bypass_code' && <KeyRound size={17} />}
+                                </div>
+                                <div>
+                                    <h3>
+                                        {proctorModal.action === 'unlock_resume' && 'Mở khóa & Cho phép tiếp tục làm bài'}
+                                        {proctorModal.action === 'extend_time' && 'Cộng bù thời gian làm bài'}
+                                        {proctorModal.action === 'force_submit' && 'Thu bài cưỡng chế tại phòng thi'}
+                                        {proctorModal.action === 'issue_bypass_code' && 'Cấp Mã cứu hộ phòng thi 1 lần'}
+                                    </h3>
+                                    <p>Can thiệp trực tiếp của Giám thị đối với phiên thi của sinh viên.</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="class-modal-close-btn"
+                                onClick={closeActionModal}
+                                aria-label="Đóng"
+                            >
+                                <X size={17} />
+                            </button>
+                        </div>
+
+                        <div className="class-modal-body" style={{ padding: 20 }}>
+                            {/* Student Summary Box */}
+                            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '11px 14px', marginBottom: 16 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                                    <strong style={{ fontSize: 14, color: '#0f172a' }}>{proctorModal.student.studentName}</strong>
+                                    {proctorModal.student.studentCode && (
+                                        <span className="class-code-pill">{proctorModal.student.studentCode}</span>
+                                    )}
+                                </div>
+                                <div style={{ fontSize: 12, color: '#64748b' }}>
+                                    Tiến độ hiện tại: <strong>{proctorModal.student.answeredCount}/{proctorModal.student.totalQuestions} câu</strong>
+                                    {' • '}
+                                    Rời tab: <strong>{proctorModal.student.tabSwitchCount} lần</strong>
+                                </div>
+                            </div>
+
+                            {proctorModal.action === 'unlock_resume' && (
+                                <>
+                                    <div style={{ padding: '12px 14px', background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: 10, fontSize: 12.5, color: '#312e81', lineHeight: 1.55, marginBottom: 14 }}>
+                                        <strong>Tác động của lệnh Mở khóa / Cho làm tiếp:</strong>
+                                        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                                            <li>Khôi phục trạng thái lượt thi về <strong>Đang làm bài</strong> (giữ nguyên toàn bộ câu trả lời đã lưu).</li>
+                                            <li>Đặt lại bộ đếm rời tab về <code>0</code> và xóa khóa thiết bị (<code>device_token</code>) để sinh viên có thể tiếp tục trên máy hiện tại hoặc đổi sang máy tính dự phòng.</li>
+                                        </ul>
+                                    </div>
+
+                                    <div style={{ marginBottom: 14 }}>
+                                        <label style={{ display: 'block', fontSize: 12.5, fontWeight: 650, color: '#334155', marginBottom: 6 }}>
+                                            Cộng bù thêm thời gian (tùy chọn):
+                                        </label>
+                                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            {[0, 5, 10, 15].map((mins) => (
+                                                <button
+                                                    key={mins}
+                                                    type="button"
+                                                    onClick={() => setExtraMinutes(mins)}
+                                                    style={{
+                                                        padding: '6px 12px',
+                                                        borderRadius: 8,
+                                                        border: extraMinutes === mins ? '2px solid #4f46e5' : '1px solid #cbd5e1',
+                                                        background: extraMinutes === mins ? '#eef2ff' : '#ffffff',
+                                                        color: extraMinutes === mins ? '#4338ca' : '#334155',
+                                                        fontSize: 12,
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    {mins === 0 ? 'Giữ nguyên giờ' : `+${mins} phút`}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+
+                            {proctorModal.action === 'extend_time' && (
+                                <div style={{ marginBottom: 14 }}>
+                                    <label style={{ display: 'block', fontSize: 12.5, fontWeight: 650, color: '#334155', marginBottom: 8 }}>
+                                        Chọn số phút cộng bù cho sinh viên (hiện tại: {proctorModal.student.durationMinutes || 0} phút):
+                                    </label>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 10 }}>
+                                        {[5, 10, 15, 30].map((mins) => (
+                                            <button
+                                                key={mins}
+                                                type="button"
+                                                onClick={() => setExtraMinutes(mins)}
+                                                style={{
+                                                    padding: '8px 10px',
+                                                    borderRadius: 8,
+                                                    border: Number(extraMinutes) === mins ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                                                    background: Number(extraMinutes) === mins ? '#eff6ff' : '#ffffff',
+                                                    color: Number(extraMinutes) === mins ? '#1d4ed8' : '#334155',
+                                                    fontSize: 13,
+                                                    fontWeight: 750,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                +{mins} phút
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                        <span style={{ fontSize: 12, color: '#475569' }}>Hoặc nhập số phút:</span>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={180}
+                                            value={extraMinutes}
+                                            onChange={(e) => setExtraMinutes(Math.max(1, Math.min(180, Number(e.target.value || 1))))}
+                                            style={{
+                                                width: 90,
+                                                height: 34,
+                                                padding: '0 10px',
+                                                borderRadius: 8,
+                                                border: '1px solid #cbd5e1',
+                                                fontSize: 13,
+                                                fontWeight: 700,
+                                            }}
+                                        />
+                                        <span style={{ fontSize: 12, color: '#64748b' }}>phút</span>
+                                    </div>
+                                </div>
+                            )}
+
+                            {proctorModal.action === 'force_submit' && (
+                                <div style={{ padding: '12px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, fontSize: 12.5, color: '#991b1b', lineHeight: 1.55, marginBottom: 14 }}>
+                                    <strong>Xác nhận thu bài cưỡng chế:</strong><br />
+                                    Hệ thống sẽ lập tức khóa lượt thi và chấm điểm dựa trên <strong>{proctorModal.student.answeredCount}/{proctorModal.student.totalQuestions} câu trả lời</strong> đã lưu của sinh viên.
+                                </div>
+                            )}
+
+                            {proctorModal.action === 'issue_bypass_code' && !bypassResult && (
+                                <div style={{ padding: '12px 14px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, fontSize: 12.5, color: '#92400e', lineHeight: 1.55, marginBottom: 14 }}>
+                                    <strong>Cứu hộ đăng nhập & Đổi máy thi (1 lần):</strong><br />
+                                    Hệ thống sẽ cấp một <strong>Mã cứu hộ 6 chữ số (hiệu lực 15 phút)</strong> và tự động gỡ khóa thiết bị của lượt thi hiện tại để sinh viên đăng nhập vào làm tiếp trên máy tính mới mà không bị mất mật khẩu cá nhân.
+                                </div>
+                            )}
+
+                            {proctorModal.action === 'issue_bypass_code' && bypassResult && (
+                                <div>
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            background: '#eef2ff',
+                                            border: '2px dashed #818cf8',
+                                            borderRadius: 10,
+                                            padding: '14px 16px',
+                                            marginBottom: 12,
+                                        }}
+                                    >
+                                        <div>
+                                            <span style={{ fontSize: 11, color: '#3730a3', fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>
+                                                Mã cứu hộ 1 lần (15 phút)
+                                            </span>
+                                            <code style={{ fontSize: 24, fontWeight: 800, color: '#4338ca', fontFamily: 'Consolas, monospace', letterSpacing: 4 }}>
+                                                {bypassResult.bypassCode}
+                                            </code>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="class-btn class-btn--primary"
+                                            onClick={handleCopyBypassCode}
+                                            style={{ height: 36, padding: '0 14px', fontSize: 12 }}
+                                        >
+                                            {copiedBypass ? (
+                                                <>
+                                                    <Check size={14} />
+                                                    <span>Đã chép</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Copy size={14} />
+                                                    <span>Sao chép</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                    <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
+                                        💡 Sinh viên mở trang Đăng nhập, chọn tab <strong>Mã cứu hộ phòng thi</strong>, nhập MSSV <code>{bypassResult.studentCode || bypassResult.studentEmail}</code> và mã 6 số trên để vào thẳng bài thi đang làm dở.
+                                    </div>
+                                </div>
+                            )}
+
+                            {!bypassResult && (
+                                <div>
+                                    <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 5 }}>
+                                        Ghi chú biên bản giám thị (tùy chọn):
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={actionReason}
+                                        onChange={(e) => setActionReason(e.target.value)}
+                                        placeholder="VD: Máy số 12 mất kết nối mạng, cho phép đổi sang máy 15..."
+                                        style={{
+                                            width: '100%',
+                                            height: 36,
+                                            padding: '0 12px',
+                                            borderRadius: 8,
+                                            border: '1px solid #cbd5e1',
+                                            fontSize: 12.5,
+                                            boxSizing: 'border-box',
+                                        }}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="class-modal-footer">
+                            {!bypassResult ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--cancel"
+                                        onClick={closeActionModal}
+                                        disabled={submittingAction}
+                                    >
+                                        Hủy bỏ
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--primary"
+                                        onClick={handleConfirmProctorAction}
+                                        disabled={submittingAction}
+                                        style={
+                                            proctorModal.action === 'force_submit'
+                                                ? { background: '#dc2626', borderColor: '#dc2626' }
+                                                : undefined
+                                        }
+                                    >
+                                        {submittingAction ? (
+                                            <>
+                                                <Loader2 size={14} className="teacher-spin" />
+                                                <span>Đang thực thi...</span>
+                                            </>
+                                        ) : (
+                                            <span>
+                                                {proctorModal.action === 'unlock_resume' && 'Xác nhận Mở khóa / Cho làm tiếp'}
+                                                {proctorModal.action === 'extend_time' && `Xác nhận cộng +${extraMinutes} phút`}
+                                                {proctorModal.action === 'force_submit' && 'Xác nhận Thu bài cưỡng chế'}
+                                                {proctorModal.action === 'issue_bypass_code' && 'Sinh Mã cứu hộ 6 chữ số'}
+                                            </span>
+                                        )}
+                                    </button>
+                                </>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="class-btn class-btn--primary"
+                                    onClick={closeActionModal}
+                                >
+                                    Hoàn tất
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </section>
     );
 }

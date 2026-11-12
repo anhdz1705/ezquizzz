@@ -2,14 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import {
     AlertCircle,
     AlertTriangle,
-    Award,
+    Calculator,
     CheckCircle2,
     GraduationCap,
     Loader2,
     RefreshCw,
     Search,
-    Target,
-    Users,
 } from 'lucide-react';
 import {
     Bar,
@@ -23,6 +21,7 @@ import {
     YAxis,
 } from 'recharts';
 import * as api from '@/features/teacher/api';
+import ObeMethodologyModal from '@/features/teacher/course-outcomes/ui/ObeMethodologyModal';
 import { formatScoreScale10 } from '../lib/scoreFormat';
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 
@@ -31,6 +30,7 @@ export default function QuizCloReportSection({ quizId }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
+    const [showMethodologyModal, setShowMethodologyModal] = useState(false);
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -89,6 +89,9 @@ export default function QuizCloReportSection({ quizId }) {
 
     const clos = data?.clos || [];
     const students = data?.studentResults || [];
+    const metClosCount = clos.filter((c) => c.isMet).length;
+    const lowQuestionClos = clos.filter((c) => Number(c.questionCount || 0) < 3);
+    const unmetClos = clos.filter((c) => !c.isMet);
 
     const filteredStudents = students.filter((s) => {
         if (!searchQuery.trim()) return true;
@@ -99,198 +102,165 @@ export default function QuizCloReportSection({ quizId }) {
     });
 
     return (
-        <div className="clo-quiz-report-section" style={{ padding: '4px 0' }}>
-            {/* Header info */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-                <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span className="clo-code-pill">{data.quiz.courseCode}</span>
-                        <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1e293b' }}>
-                            {data.quiz.courseName}
-                        </h3>
-                    </div>
-                    <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                        Thành phần: <strong>{data.quiz.componentName || 'Chưa phân thành phần'}</strong> (Trọng số đề cương: {data.quiz.componentWeight || 0}%)
-                    </p>
-                </div>
-
-                <button type="button" className="clo-btn-compact-secondary" onClick={loadData}>
-                    <RefreshCw size={13} /> Làm mới
-                </button>
-            </div>
-
-            {/* Quick KPI stats */}
-            <div className="clo-kpi-grid" style={{ marginBottom: '16px' }}>
-                <div className="clo-kpi-card">
-                    <div className="clo-kpi-card__icon" style={{ background: '#eff6ff', color: '#2563eb' }}>
-                        <Users size={20} />
-                    </div>
-                    <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
-                        <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            Sinh viên làm bài
-                        </span>
-                        <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                            {data.totalStudents}
-                        </strong>
-                        <span className="clo-kpi-card__sub" style={{ display: 'block', fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            Có lượt nộp bài hợp lệ
+        <div className="clo-quiz-report-section">
+            {/* Unified Top Ribbon: Context + Inline Metrics (No Card Overuse) */}
+            <div className="clo-quiz-ribbon">
+                <div className="clo-quiz-ribbon__context">
+                    <span className="clo-code-pill">{data.quiz.courseCode}</span>
+                    <div className="clo-quiz-ribbon__titles">
+                        <strong>{data.quiz.componentName || 'Bài kiểm tra học phần'}</strong>
+                        <span>
+                            Trọng số đề cương: <b>{data.quiz.componentWeight || 0}%</b> • {data.quiz.courseName}
                         </span>
                     </div>
                 </div>
 
-                <div className="clo-kpi-card">
-                    <div className="clo-kpi-card__icon" style={{ background: '#ecfdf5', color: '#059669' }}>
-                        <Target size={20} />
+                <div className="clo-quiz-ribbon__metrics">
+                    <div className="clo-quiz-ribbon__stat">
+                        <span>Sinh viên nộp bài</span>
+                        <strong>{data.totalStudents} <small>SV</small></strong>
                     </div>
-                    <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
-                        <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            CLO đạt chỉ tiêu đề thi
-                        </span>
-                        <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                            {clos.filter((c) => c.isMet).length} / {clos.length}
+                    <div className="clo-quiz-ribbon__stat">
+                        <span>CLO đạt chỉ tiêu (τ ≥ {data.target}%)</span>
+                        <strong className={metClosCount === clos.length && clos.length > 0 ? 'is-emerald' : 'is-amber'}>
+                            {metClosCount}/{clos.length}
                         </strong>
-                        <span className="clo-kpi-card__sub" style={{ display: 'block', fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            Chỉ tiêu τ: <strong style={{ color: '#334155' }}>{data.target}%</strong>
-                        </span>
                     </div>
-                </div>
-
-                <div className="clo-kpi-card">
-                    <div className="clo-kpi-card__icon" style={{ background: '#f5f3ff', color: '#7c3aed' }}>
-                        <Award size={20} />
+                    <div className="clo-quiz-ribbon__stat">
+                        <span>Ngưỡng đạt cá nhân (θ)</span>
+                        <strong className="is-indigo">≥ {data.threshold}%</strong>
                     </div>
-                    <div className="clo-kpi-card__info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '2px' }}>
-                        <span className="clo-kpi-card__label" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            Ngưỡng đạt cá nhân
-                        </span>
-                        <strong className="clo-kpi-card__value" style={{ display: 'block', fontSize: '22px', fontWeight: 800, color: '#0f172a', lineHeight: 1.2, margin: '2px 0' }}>
-                            {data.threshold}%
-                        </strong>
-                        <span className="clo-kpi-card__sub" style={{ display: 'block', fontSize: '11.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            Ngưỡng công nhận θ
-                        </span>
-                    </div>
+                    <button
+                        type="button"
+                        className="clo-btn-compact-secondary clo-btn-methodology"
+                        onClick={() => setShowMethodologyModal(true)}
+                    >
+                        <Calculator size={13} /> Công thức OBE
+                    </button>
+                    <button type="button" className="clo-btn-compact-secondary" onClick={loadData}>
+                        <RefreshCw size={13} /> Làm mới
+                    </button>
                 </div>
             </div>
 
-            {/* Warnings */}
-            {data?.warnings && data.warnings.length > 0 && (
-                <div
-                    className="clo-warnings-box"
-                    style={{
-                        margin: '0 0 14px',
-                        padding: '8px 14px',
-                        background: '#fffbeb',
-                        border: '1px solid #fde68a',
-                        borderRadius: '8px',
-                        display: 'flex',
-                        alignItems: data.warnings.length === 1 ? 'center' : 'flex-start',
-                        gap: '9px',
-                    }}
-                >
-                    <AlertTriangle size={15} style={{ color: '#d97706', flexShrink: 0, marginTop: data.warnings.length === 1 ? 0 : '2px' }} />
-                    <div style={{ flex: 1, minWidth: 0, fontSize: '0.78rem', color: '#92400e', lineHeight: 1.4 }}>
-                        <span style={{ fontWeight: 700, color: '#b45309', marginRight: '6px' }}>
-                            Lưu ý sư phạm:
-                        </span>
-                        {data.warnings.length === 1 ? (
-                            <span>{data.warnings[0]}</span>
-                        ) : (
-                            <span style={{ display: 'inline' }}>
-                                {data.warnings.join(' • ')}
+            {/* Compact Pedagogical Diagnostics Strip */}
+            {(data.totalStudents < 30 || lowQuestionClos.length > 0 || unmetClos.length > 0) && (
+                <div className="clo-quiz-diagnostics">
+                    <span className="clo-quiz-diagnostics__label">
+                        <AlertTriangle size={13} /> Chẩn đoán học thuật:
+                    </span>
+                    <div className="clo-quiz-diagnostics__tags">
+                        {data.totalStudents < 30 && (
+                            <span className="clo-diag-tag is-amber">
+                                Cỡ mẫu {data.totalStudents}/30 SV (Tham khảo nội bộ)
+                            </span>
+                        )}
+                        {lowQuestionClos.length > 0 && (
+                            <span className="clo-diag-tag is-slate" title="Khuyến nghị tối thiểu 3 câu hỏi cho mỗi CLO để đảm bảo độ tin cậy">
+                                Độ phủ &lt; 3 câu: <strong>{lowQuestionClos.map((c) => `${c.code} (${c.questionCount} câu)`).join(', ')}</strong>
+                            </span>
+                        )}
+                        {unmetClos.length > 0 && (
+                            <span className="clo-diag-tag is-rose">
+                                Chưa đạt τ ({data.target}%): <strong>{unmetClos.map((c) => `${c.code} (${c.passRate}%)`).join(', ')}</strong>
                             </span>
                         )}
                     </div>
                 </div>
             )}
 
-            {/* Bar Chart: Tỷ lệ đạt từng CLO của bài thi */}
-            <div className="clo-chart-card" style={{ marginBottom: '18px' }}>
-                <div className="clo-chart-card__head">
-                    <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: '#1e293b' }}>
-                        Tỷ lệ sinh viên đạt Chuẩn đầu ra trong bài thi này
-                    </h4>
+            {/* Unified Split Board: Left Chart + Right CLO Table */}
+            <div className="clo-quiz-split-board">
+                <div className="clo-quiz-split-board__chart">
+                    <div className="clo-quiz-split-board__head">
+                        <h4>Phổ tỷ lệ đạt Chuẩn đầu ra (R vs τ)</h4>
+                        <span>Đường đỏ: Chỉ tiêu lớp τ ({data.target}%) • Đường xanh: Ngưỡng cá nhân θ ({data.threshold}%)</span>
+                    </div>
+
+                    <div style={{ width: '100%', height: 220 }}>
+                        <ResponsiveContainer>
+                            <BarChart data={clos} margin={{ top: 18, right: 14, left: -16, bottom: 2 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                                <XAxis dataKey="code" tick={{ fill: '#334155', fontSize: 11.5, fontWeight: 700 }} />
+                                <YAxis domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 11 }} unit="%" />
+                                <Tooltip
+                                    cursor={false}
+                                    formatter={(val) => [`${val}%`, 'Tỷ lệ đạt (R)']}
+                                    labelFormatter={(lbl) => `Chuẩn đầu ra ${lbl}`}
+                                    contentStyle={{ borderRadius: '8px', fontSize: '0.8rem' }}
+                                />
+                                <ReferenceLine
+                                    y={Number(data.target || 70)}
+                                    stroke="#ef4444"
+                                    strokeDasharray="4 4"
+                                    label={{ value: `τ ${data.target}%`, fill: '#ef4444', position: 'top', fontSize: 10, fontWeight: 700 }}
+                                />
+                                <ReferenceLine
+                                    y={Number(data.threshold || 50)}
+                                    stroke="#3b82f6"
+                                    strokeDasharray="3 3"
+                                    label={{ value: `θ ${data.threshold}%`, fill: '#3b82f6', position: 'insideBottomRight', fontSize: 10 }}
+                                />
+                                <Bar dataKey="passRate" radius={[5, 5, 0, 0]} maxBarSize={42}>
+                                    {clos.map((c, idx) => (
+                                        <Cell key={`cell-${idx}`} fill={c.isMet ? '#10b981' : '#f59e0b'} />
+                                    ))}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
                 </div>
 
-                <div style={{ width: '100%', height: 240 }}>
-                    <ResponsiveContainer>
-                        <BarChart data={clos} margin={{ top: 20, right: 20, left: -10, bottom: 5 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                            <XAxis dataKey="code" tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }} />
-                            <YAxis domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 11 }} unit="%" />
-                            <Tooltip
-                                cursor={false}
-                                formatter={(val) => [`${val}%`, 'Tỷ lệ đạt']}
-                                labelFormatter={(lbl) => `Chuẩn đầu ra ${lbl}`}
-                                contentStyle={{ borderRadius: '8px', fontSize: '0.8rem' }}
-                            />
-                            <ReferenceLine
-                                y={Number(data.target || 70)}
-                                stroke="#ef4444"
-                                strokeDasharray="4 4"
-                                label={{ value: `Chỉ tiêu τ (${data.target}%)`, fill: '#ef4444', position: 'top', fontSize: 10, fontWeight: 700 }}
-                            />
-                            <ReferenceLine
-                                y={Number(data.threshold || 50)}
-                                stroke="#3b82f6"
-                                strokeDasharray="3 3"
-                                label={{ value: `Ngưỡng θ (${data.threshold}%)`, fill: '#3b82f6', position: 'insideBottomRight', fontSize: 10 }}
-                            />
-                            <Bar dataKey="passRate" radius={[4, 4, 0, 0]} maxBarSize={44}>
-                                {clos.map((c, idx) => (
-                                    <Cell key={`cell-${idx}`} fill={c.isMet ? '#10b981' : '#f59e0b'} />
-                                ))}
-                            </Bar>
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-            </div>
+                <div className="clo-quiz-split-board__table">
+                    <div className="clo-quiz-split-board__head">
+                        <h4>Chi tiết đo lường các CLO trong đề thi</h4>
+                        <span>Đánh giá mức đạt theo tỷ lệ sinh viên vượt ngưỡng θ ≥ {data.threshold}%</span>
+                    </div>
 
-            {/* Table of CLO Summary in Quiz */}
-            <div className="clo-card" style={{ marginBottom: '18px' }}>
-                <div className="clo-card-header" style={{ padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                    <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700, color: '#1e293b' }}>
-                        Chi tiết đo lường các CLO trong bài thi
-                    </h4>
-                </div>
-
-                <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
-                    <table className="clo-table" style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #cbd5e1' }}>
-                                <th style={{ padding: '8px 12px' }}>Mã CLO</th>
-                                <th style={{ padding: '8px 12px' }}>Mô tả</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Số câu</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Điểm TB (A)</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Sinh viên đạt</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Tỷ lệ đạt (R)</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Đánh giá</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {clos.map((c) => (
-                                <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                    <td style={{ padding: '8px 12px', fontWeight: 700, color: '#4338ca' }}>{c.code}</td>
-                                    <td style={{ padding: '8px 12px', maxWidth: '300px', color: '#334155' }}>{c.description}</td>
-                                    <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 600 }}>{c.questionCount} câu</td>
-                                    <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, color: '#1e293b' }}>{c.averageAttainment}%</td>
-                                    <td style={{ padding: '8px 12px', textAlign: 'center', color: '#475569' }}>{c.passCount} / {c.totalStudents}</td>
-                                    <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, color: c.isMet ? '#059669' : '#dc2626' }}>{c.passRate}%</td>
-                                    <td style={{ padding: '8px 12px', textAlign: 'center' }}>
-                                        {c.isMet ? (
-                                            <span className="clo-status-badge is-active" style={{ fontSize: '0.7rem' }}>
-                                                <CheckCircle2 size={11} style={{ marginRight: 3, display: 'inline' }} /> Đạt chỉ tiêu
-                                            </span>
-                                        ) : (
-                                            <span className="clo-status-badge" style={{ fontSize: '0.7rem', background: '#fee2e2', color: '#b91c1c' }}>
-                                                <AlertCircle size={11} style={{ marginRight: 3, display: 'inline' }} /> Chưa đạt
-                                            </span>
-                                        )}
-                                    </td>
+                    <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
+                        <table className="clo-table" style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
+                            <thead>
+                                <tr style={{ background: '#f8fafc', color: '#475569', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
+                                    <th style={{ padding: '9px 12px' }}>Mã CLO</th>
+                                    <th style={{ padding: '9px 12px' }}>Mô tả</th>
+                                    <th style={{ padding: '9px 10px', textAlign: 'center' }}>Số câu</th>
+                                    <th style={{ padding: '9px 10px', textAlign: 'center' }}>Điểm TB</th>
+                                    <th style={{ padding: '9px 10px', textAlign: 'center' }}>SV đạt</th>
+                                    <th style={{ padding: '9px 12px', textAlign: 'center' }}>Tỷ lệ đạt (R)</th>
+                                    <th style={{ padding: '9px 12px', textAlign: 'center' }}>Kết luận</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {clos.map((c) => (
+                                    <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                        <td style={{ padding: '9px 12px', fontWeight: 700, color: '#4338ca', whiteSpace: 'nowrap' }}>{c.code}</td>
+                                        <td style={{ padding: '9px 12px', maxWidth: '240px', color: '#334155' }}>{c.description}</td>
+                                        <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                            <span style={{ color: c.questionCount === 0 ? '#94a3b8' : '#1e293b' }}>{c.questionCount} câu</span>
+                                        </td>
+                                        <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 700, color: '#1e293b' }}>{c.averageAttainment}%</td>
+                                        <td style={{ padding: '9px 10px', textAlign: 'center', color: '#475569', whiteSpace: 'nowrap' }}>{c.passCount}/{c.totalStudents}</td>
+                                        <td style={{ padding: '9px 12px', textAlign: 'center', fontWeight: 700, color: c.isMet ? '#059669' : '#dc2626' }}>{c.passRate}%</td>
+                                        <td style={{ padding: '9px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                            {c.questionCount === 0 ? (
+                                                <span className="clo-status-badge" style={{ fontSize: '0.7rem', background: '#f1f5f9', color: '#64748b' }}>
+                                                    Không gắn câu
+                                                </span>
+                                            ) : c.isMet ? (
+                                                <span className="clo-status-badge is-active" style={{ fontSize: '0.7rem' }}>
+                                                    <CheckCircle2 size={11} style={{ marginRight: 3, display: 'inline' }} /> Đạt chỉ tiêu
+                                                </span>
+                                            ) : (
+                                                <span className="clo-status-badge" style={{ fontSize: '0.7rem', background: '#fee2e2', color: '#b91c1c' }}>
+                                                    <AlertCircle size={11} style={{ marginRight: 3, display: 'inline' }} /> Chưa đạt
+                                                </span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -374,6 +344,17 @@ export default function QuizCloReportSection({ quizId }) {
                     </table>
                 </div>
             </div>
+
+            <ObeMethodologyModal
+                open={showMethodologyModal}
+                onClose={() => setShowMethodologyModal(false)}
+                course={{
+                    code: data.quiz.courseCode,
+                    name: data.quiz.courseName,
+                    student_threshold: data.threshold,
+                    class_target: data.target,
+                }}
+            />
         </div>
     );
 }

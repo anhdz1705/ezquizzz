@@ -69,46 +69,46 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                     <thead>
                         <tr>
                             <th>Sinh viên</th>
-                            <th>Điểm</th>
-                            <th>Thời gian</th>
-                            <th>Rời tab</th>
-                            <th>Copy</th>
-                            <th>Chuột phải</th>
-                            <th>Fullscreen</th>
-                            <th>Mất tín hiệu</th>
-                            <th>Thiết bị</th>
-                            <th>Mức vi phạm</th>
-                            <th></th>
+                            <th className="is-center">Điểm</th>
+                            <th className="is-center">Thời gian</th>
+                            <th className="is-center">Rời tab</th>
+                            <th className="is-center">Copy</th>
+                            <th className="is-center">Chuột phải</th>
+                            <th className="is-center">Fullscreen</th>
+                            <th className="is-center">Mất tín hiệu</th>
+                            <th className="is-center">Thiết bị</th>
+                            <th className="is-center">Mức vi phạm</th>
+                            <th className="is-right">Chi tiết</th>
                         </tr>
                     </thead>
                     <tbody>
                         {filteredAttempts.map((attempt) => (
                             <tr key={attempt.attemptId}>
-                                <td>
+                                <td className="teacher-security-student-cell">
                                     <strong>{attempt.studentName}</strong>
                                     <small>
                                         {attempt.studentCode ? `MSSV: ${attempt.studentCode} • ` : ''}
                                         {attempt.studentEmail}
                                     </small>
                                 </td>
-                                <td>{formatScoreOutOf100(attempt.score)}</td>
-                                <td>{formatDuration(attempt.timeSpent)}</td>
-                                <td><SecurityValue value={attempt.tabSwitchCount} /></td>
-                                <td><SecurityValue value={attempt.copyCount} /></td>
-                                <td><SecurityValue value={attempt.rightClickCount} /></td>
-                                <td><SecurityValue value={attempt.fullscreenExits} /></td>
-                                <td>
+                                <td className="is-center teacher-security-score">{formatScoreOutOf100(attempt.score)}</td>
+                                <td className="is-center teacher-security-duration">{formatDuration(attempt.timeSpent)}</td>
+                                <td className="is-center"><SecurityValue value={attempt.tabSwitchCount} /></td>
+                                <td className="is-center"><SecurityValue value={attempt.copyCount} /></td>
+                                <td className="is-center"><SecurityValue value={attempt.rightClickCount} /></td>
+                                <td className="is-center"><SecurityValue value={attempt.fullscreenExits} /></td>
+                                <td className="is-center">
                                     <SecurityValue
                                         value={Number(attempt.presenceGapSeconds || 0) + Number(attempt.currentPresenceGapSeconds || 0)}
                                         suffix="s"
                                     />
                                 </td>
-                                <td><SecurityValue value={attempt.concurrentSessionCount} /></td>
-                                <td><ViolationBadge level={attempt.violationLevel} /></td>
-                                <td style={{ textAlign: 'right' }}>
+                                <td className="is-center"><SecurityValue value={attempt.concurrentSessionCount} /></td>
+                                <td className="is-center"><ViolationBadge level={attempt.violationLevel} /></td>
+                                <td className="is-right">
                                     <button type="button" className="teacher-security-link" onClick={() => onOpenEvents(attempt)}>
                                         <Eye size={14} />
-                                        Chi tiết
+                                        <span>Chi tiết</span>
                                     </button>
                                 </td>
                             </tr>

@@ -142,6 +142,7 @@ const schemas = Object.freeze({
         identifier: Joi.string().trim().max(255).optional(),
         password: Joi.string().max(256).required(),
         role: Joi.string().valid('student', 'teacher', 'admin').default('student'),
+        loginMode: Joi.string().valid('password', 'bypass_code').default('password'),
     }).or('email', 'identifier').unknown(false),
     changePassword: Joi.object({
         currentPassword: Joi.string().max(256).required(),
@@ -512,6 +513,14 @@ const schemas = Object.freeze({
         cohort_class: Joi.string().trim().max(50).allow('', null).optional(),
         status: Joi.string().valid('enrolled', 'dropped', 'exempted').optional(),
     }).min(1).unknown(false),
+    studentAccessAssistance: Joi.object({
+        mode: Joi.string().valid('auto', 'initial_password', 'bypass_code').default('auto'),
+    }).unknown(false),
+    proctorAttemptAction: Joi.object({
+        action: Joi.string().valid('unlock_resume', 'extend_time', 'force_submit', 'issue_bypass_code').required(),
+        extraMinutes: Joi.number().integer().min(1).max(180).optional(),
+        reason: Joi.string().trim().max(500).allow('', null).optional(),
+    }).unknown(false),
     scheduleCommonQuiz: Joi.object({
         class_id: id.required(),
         open_time: Joi.date().iso().allow('', null),
@@ -519,9 +528,6 @@ const schemas = Object.freeze({
         duration: Joi.number().integer().min(1).max(1440).optional(),
         exam_type: Joi.string().valid('quiz', 'midterm', 'final', 'practice').optional(),
         is_strict_roster: Joi.boolean().optional(),
-    }).unknown(false),
-    rejectQuestion: Joi.object({
-        reason: Joi.string().trim().max(1000).allow('', null).optional(),
     }).unknown(false),
     batchStudentImportExecute: Joi.object({
         rows: Joi.array().items(Joi.object({

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
-    Award,
     BookOpen,
     Building2,
     CalendarDays,
@@ -576,50 +575,47 @@ export default function ProfilePanel() {
                             <div className="tp-card__body">
                                 {assignedCourses.length > 0 ? (
                                     <div className="tp-course-list">
-                                        {assignedCourses.map((course) => {
-                                            const isLead = course.role === 'course_lead';
-                                            return (
-                                                <article
-                                                    key={`${course.id}-${course.semesterCode || 'default'}`}
-                                                    className={`tp-course-card ${isLead ? 'is-lead' : ''}`}
-                                                >
-                                                    <div className="tp-course-card__header">
-                                                        <div className="tp-course-card__tags">
-                                                            <span className="tp-course-card__code">{course.code}</span>
-                                                            <span className={`tp-course-card__role ${isLead ? 'is-lead' : 'is-instructor'}`}>
-                                                                {isLead ? <Award size={12} aria-hidden="true" /> : <GraduationCap size={12} aria-hidden="true" />}
-                                                                {isLead ? 'Chủ nhiệm học phần' : 'Giảng viên giảng dạy'}
-                                                            </span>
-                                                        </div>
-                                                        <h4>{course.name}</h4>
+                                        {assignedCourses.map((course) => (
+                                            <article
+                                                key={`${course.id}-${course.semesterCode || 'default'}`}
+                                                className="tp-course-card is-lead"
+                                            >
+                                                <div className="tp-course-card__header">
+                                                    <div className="tp-course-card__tags">
+                                                        <span className="tp-course-card__code">{course.code}</span>
+                                                        <span className="tp-course-card__role is-lead">
+                                                            <GraduationCap size={12} aria-hidden="true" />
+                                                            Giảng viên phụ trách
+                                                        </span>
                                                     </div>
+                                                    <h4>{course.name}</h4>
+                                                </div>
 
-                                                    <div className="tp-course-card__details">
-                                                        <div className="tp-course-card__meta-item">
-                                                            <BookOpen size={14} aria-hidden="true" />
-                                                            <span><strong>{course.credits || 3}</strong> tín chỉ</span>
-                                                        </div>
-                                                        <div className="tp-course-card__meta-item">
-                                                            <Layers size={14} aria-hidden="true" />
-                                                            <span><strong>{course.classesCount || 0}</strong> lớp đang mở</span>
-                                                        </div>
-                                                        {course.semesterCode && (
-                                                            <div className="tp-course-card__meta-item">
-                                                                <CalendarDays size={14} aria-hidden="true" />
-                                                                <span>Học kỳ <strong>{course.semesterCode}</strong></span>
-                                                            </div>
-                                                        )}
+                                                <div className="tp-course-card__details">
+                                                    <div className="tp-course-card__meta-item">
+                                                        <BookOpen size={14} aria-hidden="true" />
+                                                        <span><strong>{course.credits || 3}</strong> tín chỉ</span>
                                                     </div>
-                                                </article>
-                                            );
-                                        })}
+                                                    <div className="tp-course-card__meta-item">
+                                                        <Layers size={14} aria-hidden="true" />
+                                                        <span><strong>{course.classesCount || 0}</strong> lớp đang mở</span>
+                                                    </div>
+                                                    {course.semesterCode && (
+                                                        <div className="tp-course-card__meta-item">
+                                                            <CalendarDays size={14} aria-hidden="true" />
+                                                            <span>Học kỳ <strong>{course.semesterCode}</strong></span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </article>
+                                        ))}
                                     </div>
                                 ) : (
                                     <div className="tp-empty-courses">
                                         <BookOpen size={24} aria-hidden="true" />
                                         <div>
                                             <strong>Chưa có phân công học phần nào</strong>
-                                            <p>Các học phần được phân công giảng dạy hoặc làm chủ nhiệm môn sẽ hiển thị tại đây khi Ban Đào tạo gán phân công.</p>
+                                            <p>Các học phần được phân công phụ trách sẽ hiển thị tại đây khi Ban Đào tạo gán phân công.</p>
                                         </div>
                                     </div>
                                 )}

@@ -28,7 +28,6 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
                    SELECT 1 FROM course_teacher_assignments cta
                    WHERE cta.course_id = q.course_id
                      AND cta.teacher_id = ?
-                     AND cta.role IN ('course_lead', 'primary_instructor')
                )
                OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
            )
@@ -325,7 +324,7 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
     }
     for (const clo of evaluatedClos) {
         if (clo.questionCount < 3) {
-            warnings.push(`Chuẩn đầu ra ${clo.code} chỉ có ${clo.questionCount} câu hỏi trong đề (khuyến nghị $\\ge 3$ câu để đo tin cậy).`);
+            warnings.push(`Chuẩn đầu ra ${clo.code} chỉ có ${clo.questionCount} câu hỏi trong đề (khuyến nghị ≥ 3 câu để đo tin cậy).`);
         }
         if (!clo.isMet) {
             warnings.push(`Chuẩn đầu ra ${clo.code} chưa đạt chỉ tiêu lớp (Đạt ${clo.passRate}% / Chỉ tiêu ${clo.target}%).`);
@@ -838,7 +837,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
 
     const unmetClos = closSummary.filter((c) => c.status === 'not_met');
     if (unmetClos.length > 0) {
-        warnings.push(`Có ${unmetClos.length} CLO chưa đạt chỉ tiêu lớp: ${unmetClos.map((c) => `${c.code} (${c.passRate}% / $\\tau$ ${c.target}%)`).join(', ')}.`);
+        warnings.push(`Có ${unmetClos.length} CLO chưa đạt chỉ tiêu lớp: ${unmetClos.map((c) => `${c.code} (${c.passRate}% / τ ${c.target}%)`).join(', ')}.`);
     }
 
     return {
@@ -1217,9 +1216,8 @@ async function calculateClassCloAttainment(classId, teacherId) {
         if (!isClassTeacher && !isCourseOwner) {
             const [assignment] = await db.query(
                 `SELECT 1 FROM course_teacher_assignments
-                 WHERE course_id = ? AND teacher_id = ?
-                   AND (semester_id = ? OR role IN ('course_lead', 'primary_instructor'))`,
-                [classRecord.course_id, teacherId, classRecord.semester_id]
+                 WHERE course_id = ? AND teacher_id = ?`,
+                [classRecord.course_id, teacherId]
             );
             if (!assignment.length) {
                 const error = new Error('Bạn không có quyền xem báo cáo của lớp học phần này.');

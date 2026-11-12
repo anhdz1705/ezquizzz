@@ -1,7 +1,12 @@
 import { Link } from 'react-router-dom';
 import {
+    ArrowRight,
+    Award,
     BookOpen,
     Brain,
+    CheckCircle2,
+    ClipboardCheck,
+    Clock,
     GraduationCap,
     IdCard,
     KeyRound,
@@ -165,8 +170,11 @@ export default function OverviewPanel({
             <section className="student-overview-columns">
                 <article className="student-panel student-overview-list-card">
                     <div className="student-panel__head">
-                        <div>
+                        <div className="student-panel__head-title">
                             <h2>Bài thi & Bài tập cần hoàn thành</h2>
+                            {actionableQuizzes.length > 0 && (
+                                <span className="student-panel__count-badge">{actionableQuizzes.length}</span>
+                            )}
                         </div>
                         <button type="button" onClick={() => onNavigate('quizzes')}>Xem tất cả</button>
                     </div>
@@ -177,35 +185,58 @@ export default function OverviewPanel({
                                 const typeText = quiz.componentName || examTypeLabel[quiz.examType] || 'Kiểm tra';
                                 const classTag = [quiz.courseCode, quiz.classCode].filter(Boolean).join(' · ') || quiz.categoryName || 'Lớp học phần';
                                 return (
-                                    <button type="button" onClick={() => onStartQuiz(quiz)} key={quiz.id}>
-                                        <div className="student-overview-item-head">
-                                            <strong>{quiz.title}</strong>
-                                            {isInProgress && (
-                                                <span className="student-overview-live-pill">Đang làm dở</span>
-                                            )}
-                                        </div>
-                                        <span className="student-overview-practice-meta">
-                                            <span className="student-overview-practice-category">{classTag}</span>
-                                            <span className="student-overview-practice-count">{typeText}</span>
-                                            <span className="student-overview-practice-count">
-                                                {safeNumber(quiz.questions)} câu · {safeNumber(quiz.duration)} phút
+                                    <button
+                                        type="button"
+                                        className="student-overview-row-item"
+                                        onClick={() => onStartQuiz(quiz)}
+                                        key={quiz.id}
+                                    >
+                                        <span className={`student-overview-item-icon ${isInProgress ? 'is-live' : ''}`} aria-hidden="true">
+                                            {isInProgress ? <Clock size={16} /> : <BookOpen size={16} />}
+                                        </span>
+                                        <div className="student-overview-item-main">
+                                            <div className="student-overview-item-head">
+                                                <strong>{quiz.title}</strong>
+                                                {isInProgress && (
+                                                    <span className="student-overview-live-pill">Đang làm dở</span>
+                                                )}
+                                            </div>
+                                            <span className="student-overview-practice-meta">
+                                                <span className="student-overview-practice-category">{classTag}</span>
+                                                <span className="student-overview-practice-count">{typeText}</span>
+                                                <span className="student-overview-practice-count">
+                                                    {safeNumber(quiz.questions)} câu · {safeNumber(quiz.duration)} phút
+                                                </span>
                                             </span>
+                                        </div>
+                                        <span className={`student-overview-item-cta ${isInProgress ? 'is-live' : ''}`}>
+                                            <span>{isInProgress ? 'Tiếp tục' : 'Làm bài'}</span>
+                                            <ArrowRight size={13} />
                                         </span>
                                     </button>
                                 );
                             })}
                         </div>
                     ) : (
-                        <p className="student-muted">
-                            Bạn đã hoàn thành toàn bộ bài kiểm tra hiện có. Nhập mã ca thi mới ở trên hoặc mở Bảng điểm & CLO để theo dõi chuẩn đầu ra.
-                        </p>
+                        <div className="student-overview-empty">
+                            <span className="student-overview-empty__icon is-success" aria-hidden="true">
+                                <CheckCircle2 size={20} />
+                            </span>
+                            <strong>Đã hoàn thành tất cả bài kiểm tra</strong>
+                            <p className="student-muted">
+                                Bạn đã hoàn thành toàn bộ bài kiểm tra hiện có. Nhập mã ca thi mới ở trên hoặc mở Bảng điểm & CLO để theo dõi chuẩn đầu ra.
+                            </p>
+                        </div>
                     )}
                 </article>
 
                 <article className="student-panel student-overview-list-card">
                     <div className="student-panel__head">
-                        <div>
+                        <div className="student-panel__head-title">
                             <h2>Kết quả nộp bài gần đây</h2>
+                            {recentHistory.length > 0 && (
+                                <span className="student-panel__count-badge">{recentHistory.length}</span>
+                            )}
                         </div>
                         <button type="button" onClick={() => onNavigate('history')}>Xem lịch sử</button>
                     </div>
@@ -217,13 +248,24 @@ export default function OverviewPanel({
                                 const isPassed = canReview && item.status === 'Đạt';
                                 const classMeta = [item.courseCode, item.classCode].filter(Boolean).join(' · ');
                                 return (
-                                    <Link to={`/quiz/${item.id}/result/${item.attemptId}`} key={`${item.attemptId}-${item.id}`}>
-                                        <strong>{item.title}</strong>
-                                        <span className="student-overview-result-meta">
-                                            {classMeta && (
-                                                <span className="student-overview-practice-category">{classMeta}</span>
-                                            )}
-                                            <span className="student-overview-result-date">{item.date}</span>
+                                    <Link
+                                        to={`/quiz/${item.id}/result/${item.attemptId}`}
+                                        className="student-overview-row-item"
+                                        key={`${item.attemptId}-${item.id}`}
+                                    >
+                                        <span className="student-overview-item-icon is-result" aria-hidden="true">
+                                            <Award size={16} />
+                                        </span>
+                                        <div className="student-overview-item-main">
+                                            <strong>{item.title}</strong>
+                                            <span className="student-overview-result-meta">
+                                                {classMeta && (
+                                                    <span className="student-overview-practice-category">{classMeta}</span>
+                                                )}
+                                                <span className="student-overview-result-date">{item.date}</span>
+                                            </span>
+                                        </div>
+                                        <span className="student-overview-result-badges">
                                             {canReview ? (
                                                 <>
                                                     <span className={`student-overview-result-score ${isPassed ? 'is-passed' : 'is-failed'}`}>
@@ -242,9 +284,15 @@ export default function OverviewPanel({
                             })}
                         </div>
                     ) : (
-                        <p className="student-muted">
-                            Bạn chưa có lượt nộp bài nào. Kết quả điểm hệ 10 và mức đạt chuẩn CLO sẽ hiển thị ngay sau khi nộp bài.
-                        </p>
+                        <div className="student-overview-empty">
+                            <span className="student-overview-empty__icon" aria-hidden="true">
+                                <ClipboardCheck size={20} />
+                            </span>
+                            <strong>Chưa có lịch sử nộp bài</strong>
+                            <p className="student-muted">
+                                Bạn chưa có lượt nộp bài nào. Kết quả điểm hệ 10 và mức đạt chuẩn CLO sẽ hiển thị ngay sau khi nộp bài.
+                            </p>
+                        </div>
                     )}
                 </article>
             </section>

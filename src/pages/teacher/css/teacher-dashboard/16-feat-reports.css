@@ -11,6 +11,10 @@
     gap: 12px;
 }
 
+.teacher-live-monitor__summary.teacher-live-monitor__summary--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .teacher-live-monitor__summary > div,
 .teacher-item-analysis__summary > div {
     display: grid;
@@ -72,6 +76,17 @@
     font-weight: 700;
 }
 
+.teacher-live-table th,
+.teacher-live-table td {
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.teacher-live-table th.is-center,
+.teacher-live-table td.is-center {
+    text-align: center;
+}
+
 .teacher-live-table td strong,
 .teacher-live-table td small,
 .teacher-analysis-table td strong,
@@ -86,19 +101,104 @@
     font-size: 12px;
 }
 
-.teacher-live-progress {
-    display: grid;
-    gap: 6px;
-    min-width: 130px;
+.teacher-live-student-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: nowrap;
 }
 
-.teacher-live-progress span {
-    color: #475569;
+.teacher-live-student-head strong {
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 750;
+}
+
+.teacher-live-student-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+.teacher-live-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+.teacher-live-meta-pill.is-cohort {
+    background: #eff6ff;
+    border-color: #dbeafe;
+    color: #1d4ed8;
+}
+
+.teacher-live-meta-email {
+    color: #64748b;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+.teacher-live-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 215px;
+    max-width: 260px;
+}
+
+.teacher-live-progress__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.teacher-live-progress__label {
+    color: #334155;
     font-size: 12px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
-.teacher-live-progress > div {
+.teacher-live-progress__timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.teacher-live-progress__timer.is-urgent {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+
+.teacher-live-progress__timer.is-muted {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #64748b;
+}
+
+.teacher-live-progress__track {
     height: 7px;
     overflow: hidden;
     border-radius: 999px;
@@ -109,18 +209,65 @@
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: #315efb;
+    background: linear-gradient(90deg, #2563eb, #60a5fa);
+}
+
+.proctor-tab-counter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+.proctor-tab-counter.is-alert {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #b45309;
+    font-weight: 750;
+}
+
+.proctor-signal-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.proctor-signal-text.is-online::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #16a34a;
+}
+
+.proctor-signal-text.is-lost {
+    color: #dc2626;
+    font-weight: 700;
 }
 
 .teacher-live-violation,
 .teacher-analysis-badge {
     display: inline-flex;
-    padding: 4px 8px;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 9px;
     border-radius: 999px;
     background: #f1f5f9;
     color: #475569;
-    font-size: 12px;
-    font-weight: 800;
+    font-size: 11.5px;
+    font-weight: 750;
+    white-space: nowrap;
 }
 
 .teacher-live-violation.is-low,
@@ -142,6 +289,102 @@
 
 .teacher-live-violation.is-high {
     background: #fef2f2;
+}
+
+.proctor-status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.proctor-status-pill.is-active {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.proctor-status-pill.is-success {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.proctor-status-pill.is-warning {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.proctor-status-pill.is-danger {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.proctor-status-pill.is-neutral {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.proctor-action-group {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+.proctor-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 27px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.proctor-action-btn:hover {
+    border-color: #3b82f6;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.proctor-action-btn.is-highlight {
+    border-color: #818cf8;
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.proctor-action-btn.is-highlight:hover {
+    border-color: #4f46e5;
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+.proctor-action-btn.is-danger {
+    border-color: #fecaca;
+    background: #fff1f2;
+    color: #be123c;
+}
+
+.proctor-action-btn.is-danger:hover {
+    border-color: #f87171;
+    background: #ffe4e6;
+    color: #9f1239;
 }
 
 .teacher-live-empty,

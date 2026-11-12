@@ -432,9 +432,21 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                     </td>
                                                     <td style={{ textAlign: 'center' }}>
                                                         {st.is_linked ? (
-                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#059669', fontSize: 11.5, fontWeight: 650 }}>
-                                                                <CheckCircle2 size={13} /> Đã liên kết
-                                                            </span>
+                                                            st.must_change_password === false ? (
+                                                                <span
+                                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#059669', fontSize: 11.5, fontWeight: 650 }}
+                                                                    title="Sinh viên đã đổi mật khẩu cá nhân dùng chung toàn hệ thống (Không ghi đè mật khẩu gốc)"
+                                                                >
+                                                                    <CheckCircle2 size={13} /> Đã kích hoạt
+                                                                </span>
+                                                            ) : (
+                                                                <span
+                                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#2563eb', fontSize: 11.5, fontWeight: 600 }}
+                                                                    title="Sinh viên đang dùng mật khẩu khởi tạo, chưa đổi mật khẩu cá nhân"
+                                                                >
+                                                                    <KeyRound size={12} /> MK khởi tạo
+                                                                </span>
+                                                            )
                                                         ) : (
                                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#d97706', fontSize: 11.5 }}>
                                                                 <Clock size={13} /> Chờ đăng ký
@@ -446,8 +458,16 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                             <button
                                                                 type="button"
                                                                 className="class-btn-icon"
-                                                                style={{ width: 26, height: 26, color: '#d97706' }}
-                                                                title="Đặt lại mật khẩu cho sinh viên"
+                                                                style={{
+                                                                    width: 26,
+                                                                    height: 26,
+                                                                    color: st.is_linked && st.must_change_password === false ? '#4f46e5' : '#d97706',
+                                                                }}
+                                                                title={
+                                                                    st.is_linked && st.must_change_password === false
+                                                                        ? 'Cấp Mã cứu hộ phòng thi 1 lần (Bảo vệ mật khẩu cá nhân đã kích hoạt)'
+                                                                        : 'Cấp lại mật khẩu khởi tạo / Cấp Mã cứu hộ phòng thi'
+                                                                }
                                                                 onClick={() => setResetPasswordModal({ isOpen: true, student: st })}
                                                             >
                                                                 <KeyRound size={13} />

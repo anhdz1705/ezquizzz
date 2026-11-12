@@ -41,17 +41,7 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
         ),
         db.query(
             `SELECT c.id, c.code, c.name, c.credits,
-                    COALESCE(
-                        (SELECT cta.role
-                         FROM course_teacher_assignments cta
-                         WHERE cta.course_id = c.id AND cta.teacher_id = ?
-                         ORDER BY CASE
-                             WHEN cta.role IN ('course_lead', 'primary_instructor') THEN 0
-                             ELSE 1
-                         END ASC
-                         LIMIT 1),
-                        CASE WHEN c.created_by = ? THEN 'course_lead' ELSE 'instructor' END
-                    ) AS role,
+                    'instructor' AS role,
                     COALESCE(
                         (SELECT s.code
                          FROM academic_semesters s
@@ -76,7 +66,7 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
                    )
                )
              ORDER BY c.code ASC`,
-            [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId]
+            [teacherId, teacherId, teacherId, teacherId]
         ),
         db.query(
             `SELECT
@@ -102,7 +92,7 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
         code: course.code,
         name: course.name,
         credits: Number(course.credits || 3),
-        role: ['course_lead', 'primary_instructor'].includes(course.role) ? 'course_lead' : 'instructor',
+        role: 'instructor',
         semesterCode: course.semesterCode || null,
         classesCount: Number(course.classesCount || 0),
     }));

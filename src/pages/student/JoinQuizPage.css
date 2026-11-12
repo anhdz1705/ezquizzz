@@ -11,11 +11,11 @@
     width: min(560px, 100%);
     display: grid;
     gap: 14px;
-    padding: 20px 22px;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
-    background: #ffffff;
-    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.07);
+    padding: 22px 24px;
+    border: 1px solid #dbeafe;
+    border-radius: 18px;
+    background: linear-gradient(165deg, #ffffff 0%, #f8fafc 65%, #eff6ff 100%);
+    box-shadow: 0 20px 42px rgba(15, 23, 42, 0.08);
 }
 
 .join-card--state {

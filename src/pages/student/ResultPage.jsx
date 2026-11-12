@@ -84,58 +84,21 @@ function formatLeaderboardDuration(user) {
     return user?.time || '-';
 }
 
-function buildFocusSuggestions(questions = [], cloAttainment = null) {
-    const suggestions = [];
-
-    const unattainedClos = (cloAttainment?.clos || []).filter((item) => !item.isPassed);
-    if (unattainedClos.length > 0) {
-        const codes = unattainedClos.map((item) => item.code).join(', ');
-        suggestions.push(`Củng cố chuẩn đầu ra chưa đạt ngưỡng: ${codes} trong mục Ôn tập thông minh.`);
-    }
-
-    const wrongQuestions = questions.filter((question) => isQuestionBlank(question) || !question.studentIsCorrect);
-    const byDifficulty = wrongQuestions.reduce((acc, question) => {
-        acc[question.difficulty || 'medium'] = (acc[question.difficulty || 'medium'] || 0) + 1;
-        return acc;
-    }, {});
-
-    const difficultyKey = Object.entries(byDifficulty).sort((a, b) => b[1] - a[1])[0]?.[0];
-
-    if (wrongQuestions.length > 0) {
-        suggestions.push(`Rà soát kỹ ${wrongQuestions.length} câu sai/bỏ trống bên dưới để nắm vững lời giải.`);
-    }
-    if (difficultyKey) {
-        const label = { easy: 'cơ bản', medium: 'trung bình', hard: 'vận dụng cao' }[difficultyKey] || difficultyKey;
-        suggestions.push(`Tập trung ôn nhóm câu hỏi mức ${label} — nhóm đang mất điểm nhiều nhất.`);
-    }
-    wrongQuestions.slice(0, 2).forEach((question) => {
-        const cleanText = String(question.content || '').replace(/\s+/g, ' ').trim();
-        if (cleanText) {
-            suggestions.push(`Xem lại: ${cleanText.slice(0, 90)}${cleanText.length > 90 ? '...' : ''}`);
-        }
-    });
-
-    return suggestions;
-}
-
 function buildResultFeedback(score, passingScore, passed, canRetake) {
+    const passScale10 = percentToScale10(passingScore).toFixed(1);
     if (passed) {
         return {
-            kicker: 'Kết quả đánh giá học vụ',
-            title: 'Bạn đã đạt yêu cầu',
-            body: score >= Math.max(90, passingScore)
-                ? 'Kết quả nắm vững chuẩn kiến thức rất tốt. Bạn có thể xem chi tiết từng câu bên dưới để đối chiếu chuẩn đầu ra CLO.'
-                : 'Kết quả đã vượt ngưỡng đạt của đề thi. Hãy xem lại các câu sai để củng cố trọn vẹn chuẩn đầu ra môn học.',
+            kicker: 'Đạt chuẩn đánh giá',
+            title: score >= Math.max(85, passingScore) ? 'Kết quả xuất sắc' : 'Bạn đã đạt yêu cầu',
+            body: `Điểm bài làm đạt ngưỡng chuẩn học vụ (${passScale10}/10). Đối chiếu chi tiết đáp án bên dưới.`,
         };
     }
 
     const gap10 = Math.max(percentToScale10(passingScore) - percentToScale10(score), 0).toFixed(1);
     return {
-        kicker: 'Kết quả đánh giá học vụ',
-        title: canRetake ? 'Cần củng cố trước khi làm lại' : 'Chưa đạt ngưỡng yêu cầu của đề',
-        body: canRetake
-            ? `Còn thiếu khoảng ${gap10} điểm (hệ 10) để đạt chuẩn. Hãy rà soát các câu sai và luyện tập lại khi đã sẵn sàng.`
-            : `Kết quả thấp hơn ngưỡng đạt khoảng ${gap10} điểm (hệ 10). Hệ thống đã đưa các câu sai vào mục Ôn tập thông minh để bạn khắc phục.`,
+        kicker: 'Chưa đạt ngưỡng',
+        title: canRetake ? 'Cần củng cố thêm' : 'Chưa đạt yêu cầu đề thi',
+        body: `Thiếu ${gap10} điểm (ngưỡng đạt ${passScale10}/10). Hãy xem lại các câu sai bên dưới để khắc phục.`,
     };
 }
 
@@ -181,10 +144,6 @@ export default function ResultPage() {
     const passingScore = safeNumber(stateData?.passingScore ?? attempt?.passingScore, 60);
     const passed = (stateData?.result ?? attempt?.result) === 'passed';
     const feedback = buildResultFeedback(score, passingScore, passed, canRetake);
-    const suggestions = useMemo(
-        () => buildFocusSuggestions(reviewData?.questions || [], reviewData?.cloAttainment),
-        [reviewData?.cloAttainment, reviewData?.questions]
-    );
 
     const questionCounts = useMemo(() => {
         const list = reviewData?.questions || [];
@@ -319,39 +278,49 @@ export default function ResultPage() {
             <div className="result-page-container">
                 <section className={`result-overview-board ${passed ? 'is-passed' : 'is-failed'}`}>
                     <div className="result-overview-primary">
-                        <div className="result-score-dial" style={{ '--progress': `${Math.min(Math.max(score * 10, 0), 100)}%` }}>
-                            <div>
-                                <span>Hệ 10</span>
-                                <strong>{formatScore10WithMax(score)}</strong>
-                                <small className="result-score-percent">Thang 10 ({Math.round(score * 10)}%)</small>
+                        <div className="result-overview-top">
+                            <div className="result-score-dial" style={{ '--progress': `${Math.min(Math.max(score, 0), 100)}%` }}>
+                                <div>
+                                    <span>Hệ 10</span>
+                                    <strong>{formatScore10WithMax(score)}</strong>
+                                    <small className="result-score-percent">Đúng {Math.round(score)}%</small>
+                                </div>
                             </div>
-                        </div>
 
-                        <div className="result-overview-copy">
-                            <div className="result-overview-kicker-row">
-                                <span className="result-overview-kicker">
-                                    {stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : feedback.kicker}
-                                </span>
-                                {academicContextLabel && (
-                                    <span className="result-academic-context">
-                                        <School size={12} />
-                                        {academicContextLabel}
+                            <div className="result-overview-copy">
+                                <div className="result-overview-kicker-row">
+                                    <span className="result-overview-kicker">
+                                        {stateData?.submittedByTimer ? 'Tự động nộp khi hết giờ' : feedback.kicker}
                                     </span>
-                                )}
+                                    {academicContextLabel && (
+                                        <span className="result-academic-context">
+                                            <School size={12} />
+                                            {academicContextLabel}
+                                        </span>
+                                    )}
+                                </div>
+                                <h1>{feedback.title}</h1>
+                                <p>{feedback.body}</p>
                             </div>
-                            <h1>{feedback.title}</h1>
-                            <p>{feedback.body}</p>
                         </div>
 
-                        <div className="result-overview-metrics" aria-label="Tóm tắt bài làm">
-                            <span className="is-correct"><CheckCircle2 size={15} />{questionCounts.correct} đúng</span>
-                            <span className="is-wrong"><XCircle size={15} />{questionCounts.wrong} sai</span>
-                            {questionCounts.blank > 0 && (
-                                <span className="is-blank" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                    <AlertCircle size={15} />{questionCounts.blank} chưa làm
-                                </span>
-                            )}
-                            <span><Clock3 size={15} />Hoàn thành trong {formatDuration(timeTaken)}</span>
+                        <div className="result-stat-tiles" aria-label="Tóm tắt bài làm">
+                            <div className="result-stat-tile is-correct">
+                                <span className="result-stat-tile__label"><CheckCircle2 size={14} /> Câu đúng</span>
+                                <strong>{questionCounts.correct}<span>/{questionCounts.total}</span></strong>
+                            </div>
+                            <div className="result-stat-tile is-wrong">
+                                <span className="result-stat-tile__label"><XCircle size={14} /> Câu sai</span>
+                                <strong>{questionCounts.wrong}</strong>
+                            </div>
+                            <div className="result-stat-tile is-blank">
+                                <span className="result-stat-tile__label"><AlertCircle size={14} /> Bỏ trống</span>
+                                <strong>{questionCounts.blank}</strong>
+                            </div>
+                            <div className="result-stat-tile is-time">
+                                <span className="result-stat-tile__label"><Clock3 size={14} /> Thời gian</span>
+                                <strong>{formatDuration(timeTaken)}</strong>
+                            </div>
                         </div>
 
                         <div className="result-overview-actions">
@@ -375,33 +344,6 @@ export default function ResultPage() {
                         </div>
                     </div>
 
-                    <div className="result-overview-insights">
-                        <div className="result-overview-section-title">
-                            <Target size={17} />
-                            <div>
-                                <h2>Phân tích điểm yếu & Gợi ý ôn tập</h2>
-                                <span>Đối chiếu kết quả & chuẩn đầu ra</span>
-                            </div>
-                        </div>
-                        {loadingReview ? (
-                            <div className="result-overview-empty">Đang tổng hợp phân tích học vụ...</div>
-                        ) : suggestions.length === 0 ? (
-                            <div className="result-achievement-empty">
-                                <span aria-hidden="true"><Trophy size={22} /></span>
-                                <div>
-                                    <strong>Nắm vững toàn bộ nội dung đề</strong>
-                                    <p>Bạn không có câu sai hoặc chuẩn đầu ra nào dưới ngưỡng cần khắc phục.</p>
-                                </div>
-                            </div>
-                        ) : (
-                            <ol className="result-insight-list">
-                                {suggestions.map((suggestion, idx) => (
-                                    <li key={idx}><span>{idx + 1}</span><p>{suggestion}</p></li>
-                                ))}
-                            </ol>
-                        )}
-                    </div>
-
                     <div className="result-overview-ranking">
                         {showClassBenchmark ? (
                             <>
@@ -410,7 +352,7 @@ export default function ResultPage() {
                                     <div>
                                         <h2>Tương quan lớp học phần</h2>
                                         <span>
-                                            Đối chiếu ẩn danh ({safeNumber(classBenchmark.totalParticipants)} sinh viên đã nộp)
+                                            {safeNumber(classBenchmark.totalParticipants)} sinh viên đã nộp bài
                                         </span>
                                     </div>
                                 </div>
@@ -441,7 +383,7 @@ export default function ResultPage() {
                                             <div className="result-benchmark-track">
                                                 <span
                                                     className={`result-benchmark-fill is-${bar.tone}`}
-                                                    style={{ width: `${Math.min(Math.max(bar.scoreVal * 10, 0), 100)}%` }}
+                                                    style={{ width: `${Math.min(Math.max(bar.scoreVal, 0), 100)}%` }}
                                                 />
                                             </div>
                                         </div>
@@ -451,12 +393,12 @@ export default function ResultPage() {
                                         <ShieldCheck size={14} />
                                         {classBenchmark.totalParticipants >= 5 && classBenchmark.myRank ? (
                                             <span>
-                                                Vị trí cá nhân: <strong>#{classBenchmark.myRank}/{classBenchmark.totalParticipants}</strong>
-                                                {classBenchmark.topPercent ? ` (Nhóm ${classBenchmark.topPercent}% đầu lớp)` : ''} — Ẩn danh sách điểm cá nhân theo quy chế thi.
+                                                Xếp hạng: <strong>#{classBenchmark.myRank}/{classBenchmark.totalParticipants}</strong>
+                                                {classBenchmark.topPercent ? ` (Top ${classBenchmark.topPercent}%)` : ''} • Bảo mật danh tính lớp
                                             </span>
                                         ) : (
                                             <span>
-                                                Điểm chi tiết của các sinh viên khác được bảo mật theo quy chế khảo thí đại học.
+                                                Điểm cá nhân trong lớp được ẩn danh theo quy chế khảo thí.
                                             </span>
                                         )}
                                     </div>
@@ -472,7 +414,10 @@ export default function ResultPage() {
                                     </div>
                                 </div>
                                 {leaderboard.length === 0 ? (
-                                    <div className="result-overview-empty">Chưa có dữ liệu xếp hạng cho đề tự luyện này.</div>
+                                    <div className="result-overview-empty">
+                                        <Target size={22} />
+                                        <span>Ngưỡng đạt chuẩn của đề: <strong>{percentToScale10(passingScore).toFixed(1)}/10</strong> ({passingScore}%)</span>
+                                    </div>
                                 ) : (
                                     <div className="result-ranking-table">
                                         <div className="result-ranking-head" aria-hidden="true">
@@ -546,6 +491,36 @@ export default function ResultPage() {
                             </div>
                         </div>
 
+                        {(reviewData?.questions || []).length > 0 && (
+                            <div className="result-question-map" aria-label="Bản đồ câu hỏi">
+                                <span className="result-question-map__label">Chuyển nhanh:</span>
+                                <div className="result-question-map__grid">
+                                    {(reviewData?.questions || []).map((q, idx) => {
+                                        const qState = getQuestionState(q);
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={q.id || idx}
+                                                className={`result-question-map__btn is-${qState}`}
+                                                onClick={() => {
+                                                    if (activeFilter !== 'all' && activeFilter !== qState) {
+                                                        setActiveFilter('all');
+                                                    }
+                                                    setTimeout(() => {
+                                                        const el = document.getElementById(`review-q-${idx + 1}`);
+                                                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                                    }, 30);
+                                                }}
+                                                title={`Câu ${idx + 1}: ${getQuestionLabel(qState)}`}
+                                            >
+                                                {idx + 1}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
                         <div className="review-question-list">
                             {visibleQuestions.length === 0 ? (
                                 <div className="result-filter-empty" role="status">
@@ -583,7 +558,7 @@ export default function ResultPage() {
                                     : [];
 
                                 return (
-                                    <article key={question.id} className={`review-question-card is-${state}`}>
+                                    <article key={question.id} id={`review-q-${qIndex + 1}`} className={`review-question-card is-${state}`}>
                                         <div className="review-question-card__head">
                                             <div>
                                                 <div className="review-question-card__eyebrow">

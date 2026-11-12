@@ -10,8 +10,6 @@ export {
     importQuestionsExcel,
     updateQuestion,
     deleteQuestion,
-    approveQuestion,
-    rejectQuestion,
     generateQuestionsWithAI,
 } from './question-bank/api/questionsApi';
 export {
@@ -39,6 +37,8 @@ export {
     getQuizSecurityEvents,
     getQuizItemAnalysis,
     invalidateQuizAttempt,
+    getExamRoomMonitor,
+    executeProctorAttemptAction,
     streamExamRoomMonitor,
     downloadQuizReportExcel,
 } from './reports/api/reportsApi';

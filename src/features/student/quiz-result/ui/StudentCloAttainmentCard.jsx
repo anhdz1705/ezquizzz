@@ -23,60 +23,65 @@ export default function StudentCloAttainmentCard({ cloAttainment }) {
         <section className="student-clo-card-section" style={{
             background: '#ffffff',
             borderRadius: '14px',
-            border: '1px solid #e2e8f0',
-            padding: '22px 24px',
-            marginBottom: '20px',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)',
+            border: '1px solid #dfe6ef',
+            padding: '18px 22px',
+            marginBottom: '4px',
+            boxShadow: '0 4px 16px rgba(15, 23, 42, 0.035)',
         }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '18px' }}>
-                <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <div style={{
-                            width: '32px',
-                            height: '32px',
-                            borderRadius: '8px',
-                            background: '#e0e7ff',
-                            color: '#4338ca',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                        }}>
-                            <GraduationCap size={18} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <div style={{
+                        width: '32px',
+                        height: '32px',
+                        borderRadius: '9px',
+                        background: '#eef2ff',
+                        color: '#4338ca',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}>
+                        <GraduationCap size={17} />
+                    </div>
+                    <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <h2 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 750, color: '#0f172a' }}>
+                                Mức đạt Chuẩn đầu ra (CLO)
+                            </h2>
+                            {courseCode && (
+                                <span style={{
+                                    padding: '2px 8px',
+                                    borderRadius: '999px',
+                                    background: '#f1f5f9',
+                                    border: '1px solid #e2e8f0',
+                                    color: '#334155',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 700,
+                                }}>
+                                    {courseCode}
+                                </span>
+                            )}
                         </div>
-                        <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700, color: '#1e293b' }}>
-                            Bản đồ Năng lực Chuẩn đầu ra (CLO Attainment)
-                        </h2>
-                        {courseCode && (
-                            <span style={{
-                                padding: '2px 8px',
-                                borderRadius: '12px',
-                                background: '#f1f5f9',
-                                color: '#475569',
-                                fontSize: '0.75rem',
-                                fontWeight: 700,
-                            }}>
-                                {courseCode}
+                        {courseName && (
+                            <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                                Học phần: <strong>{courseName}</strong> • Ngưỡng đạt θ = {threshold}%
                             </span>
                         )}
                     </div>
-                    <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b' }}>
-                        Đánh giá mức độ làm chủ các chuẩn đầu ra môn học <strong>{courseName}</strong> theo đề cương.
-                    </p>
                 </div>
 
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <div style={{
-                        padding: '6px 12px',
-                        borderRadius: '8px',
-                        background: totalPassed === clos.length ? '#ecfdf5' : '#eff6ff',
-                        border: `1px solid ${totalPassed === clos.length ? '#a7f3d0' : '#bfdbfe'}`,
-                        textAlign: 'right',
-                    }}>
-                        <span style={{ display: 'block', fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>Kết quả CLO</span>
-                        <strong style={{ fontSize: '0.95rem', color: totalPassed === clos.length ? '#059669' : '#1d4ed8' }}>
-                            {totalPassed} / {clos.length} Đạt chuẩn
-                        </strong>
-                    </div>
+                <div style={{
+                    padding: '5px 12px',
+                    borderRadius: '999px',
+                    background: totalPassed === clos.length ? '#ecfdf5' : '#eff6ff',
+                    border: `1px solid ${totalPassed === clos.length ? '#a7f3d0' : '#bfdbfe'}`,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                }}>
+                    <CheckCircle2 size={14} style={{ color: totalPassed === clos.length ? '#059669' : '#2563eb' }} />
+                    <strong style={{ fontSize: '0.82rem', color: totalPassed === clos.length ? '#047857' : '#1d4ed8' }}>
+                        Đạt {totalPassed}/{clos.length} CLO
+                    </strong>
                 </div>
             </div>
 
@@ -220,16 +225,11 @@ export default function StudentCloAttainmentCard({ cloAttainment }) {
                 })}
             </div>
 
-            {/* Privacy note */}
-            <div style={{ marginTop: '14px', paddingTop: '10px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', color: '#94a3b8' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <ShieldCheck size={13} style={{ color: '#10b981' }} />
-                    Dữ liệu được chuẩn hóa và đóng băng bất biến theo tiêu chuẩn kiểm định chất lượng giáo dục OBE.
-                </span>
-                {!canShowClassComparison && (
-                    <span>(Sĩ số lớp &lt; 10: Ẩn xếp hạng so sánh để bảo vệ quyền riêng tư cá nhân)</span>
-                )}
-            </div>
+            {!canShowClassComparison && (
+                <div style={{ marginTop: '10px', fontSize: '0.72rem', color: '#94a3b8' }}>
+                    (Sĩ số lớp &lt; 10: Ẩn xếp hạng so sánh để bảo vệ quyền riêng tư cá nhân)
+                </div>
+            )}
         </section>
     );
 }

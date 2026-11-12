@@ -1,17 +1,13 @@
 const db = require('../../infrastructure/database/pool');
 
-function computeEffectiveCourseRole(row, teacherId, hasExplicitLeadOnCourse = false) {
-    if (row.user_system_role === 'admin' || Number(row.is_admin) === 1) {
-        return 'course_lead';
-    }
-    if (['course_lead', 'primary_instructor'].includes(row.assignment_role)) {
-        return 'course_lead';
-    }
-    if (['instructor', 'lecturer', 'teaching_assistant'].includes(row.assignment_role)) {
+function computeEffectiveCourseRole(row, teacherId) {
+    if (
+        row.user_system_role === 'admin'
+        || Number(row.is_admin) === 1
+        || Boolean(row.assignment_role)
+        || Number(row.created_by) === Number(teacherId)
+    ) {
         return 'instructor';
-    }
-    if (Number(row.created_by) === Number(teacherId) && !hasExplicitLeadOnCourse) {
-        return 'course_lead';
     }
     return null;
 }
@@ -24,16 +20,7 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
                 (SELECT cta.role
                  FROM course_teacher_assignments cta
                  WHERE cta.course_id = c.id AND cta.teacher_id = ?
-                 ORDER BY CASE
-                     WHEN cta.role IN ('course_lead', 'primary_instructor') THEN 0
-                     ELSE 1
-                 END ASC
                  LIMIT 1) AS assignment_role,
-                CASE WHEN EXISTS (
-                    SELECT 1 FROM course_teacher_assignments cta_lead
-                    WHERE cta_lead.course_id = c.id
-                      AND cta_lead.role IN ('course_lead', 'primary_instructor')
-                ) THEN 1 ELSE 0 END AS has_explicit_lead,
                 COALESCE(
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
@@ -72,24 +59,16 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
         throw error;
     }
     const row = rows[0];
-    const effectiveRole = computeEffectiveCourseRole(row, teacherId, Number(row.has_explicit_lead) === 1);
-    const canManageSyllabus = effectiveRole === 'course_lead';
+    const effectiveRole = computeEffectiveCourseRole(row, teacherId);
     return {
         ...row,
-        assignment_role: effectiveRole || row.assignment_role || 'instructor',
-        can_manage_syllabus: canManageSyllabus,
+        assignment_role: effectiveRole || 'instructor',
+        can_manage_syllabus: true,
     };
 }
 
 async function ensureTeacherCanManageCourseSyllabus(teacherId, courseId, connection = db) {
-    const course = await ensureTeacherOwnsCourse(teacherId, courseId, connection);
-    if (!course.can_manage_syllabus) {
-        const error = new Error('Chỉ Giảng viên Chủ nhiệm học phần hoặc Quản trị viên mới có quyền thiết lập cấu hình đề cương, CLO và thành phần đánh giá.');
-        error.statusCode = 403;
-        error.code = 'COURSE_SYLLABUS_FORBIDDEN';
-        throw error;
-    }
-    return course;
+    return ensureTeacherOwnsCourse(teacherId, courseId, connection);
 }
 
 async function listTeacherCourses(teacherId, filters = {}) {
@@ -99,16 +78,7 @@ async function listTeacherCourses(teacherId, filters = {}) {
                 (SELECT cta.role
                  FROM course_teacher_assignments cta
                  WHERE cta.course_id = c.id AND cta.teacher_id = ?
-                 ORDER BY CASE
-                     WHEN cta.role IN ('course_lead', 'primary_instructor') THEN 0
-                     ELSE 1
-                 END ASC
                  LIMIT 1) AS assignment_role,
-                CASE WHEN EXISTS (
-                    SELECT 1 FROM course_teacher_assignments cta_lead
-                    WHERE cta_lead.course_id = c.id
-                      AND cta_lead.role IN ('course_lead', 'primary_instructor')
-                ) THEN 1 ELSE 0 END AS has_explicit_lead,
                 COALESCE(
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
@@ -155,11 +125,11 @@ async function listTeacherCourses(teacherId, filters = {}) {
     const [rows] = await db.query(sql, params);
 
     return rows.map((row) => {
-        const effectiveRole = computeEffectiveCourseRole(row, teacherId, Number(row.has_explicit_lead) === 1);
+        const effectiveRole = computeEffectiveCourseRole(row, teacherId);
         return {
             ...row,
-            assignment_role: effectiveRole || row.assignment_role || 'instructor',
-            can_manage_syllabus: effectiveRole === 'course_lead',
+            assignment_role: effectiveRole || 'instructor',
+            can_manage_syllabus: true,
             credits: Number(row.credits || 3),
             student_threshold: Number(row.student_threshold || 50),
             class_target: Number(row.class_target || 70),

@@ -109,6 +109,53 @@ test('weighted scoring, negative marking, monitor, item analysis and smart revie
         (student) => Number(student.studentId) === fixture.studentId
     ));
 
+    // Proctor extends time (+10 minutes) for the active student attempt
+    const extendRes = await call(
+        `/api/teacher/reports/${fixture.quizId}/attempts/${started.body.attemptId}/proctor-action`,
+        fixture.teacherToken,
+        {
+            method: 'POST',
+            body: JSON.stringify({
+                action: 'extend_time',
+                extraMinutes: 10,
+                reason: 'Cộng bù thời gian do mất kết nối mạng phòng máy',
+            }),
+        }
+    );
+    assert.equal(extendRes.response.status, 200, JSON.stringify(extendRes.body));
+    assert.equal(extendRes.body.action, 'extend_time');
+    assert.equal(extendRes.body.extraMinutes, 10);
+
+    // Proctor unlocks/resets anti-cheat counters and device token for the attempt
+    const unlockRes = await call(
+        `/api/teacher/reports/${fixture.quizId}/attempts/${started.body.attemptId}/proctor-action`,
+        fixture.teacherToken,
+        {
+            method: 'POST',
+            body: JSON.stringify({
+                action: 'unlock_resume',
+                reason: 'Đặt lại khóa thiết bị khi sinh viên đổi máy tính',
+            }),
+        }
+    );
+    assert.equal(unlockRes.response.status, 200, JSON.stringify(unlockRes.body));
+    assert.equal(unlockRes.body.status, 'in_progress');
+
+    // Proctor issues a 6-digit One-time Exam Bypass Code directly from the Live Proctor Console
+    const proctorBypassRes = await call(
+        `/api/teacher/reports/${fixture.quizId}/attempts/${started.body.attemptId}/proctor-action`,
+        fixture.teacherToken,
+        {
+            method: 'POST',
+            body: JSON.stringify({
+                action: 'issue_bypass_code',
+                reason: 'Hỗ trợ sinh viên đăng nhập trên máy tính dự phòng',
+            }),
+        }
+    );
+    assert.equal(proctorBypassRes.response.status, 200, JSON.stringify(proctorBypassRes.body));
+    assert.match(proctorBypassRes.body.student.bypassCode, /^\d{6}$/);
+
     const first = started.body.questions[0];
     const second = started.body.questions[1];
     const submitted = await call(

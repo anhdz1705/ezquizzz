@@ -15,4 +15,8 @@ export const securityEventLabel = {
     window_focus: 'Quay lại cửa sổ',
     presence_gap: 'Mất tín hiệu hiện diện',
     concurrent_session: 'Thiết bị đồng thời',
+    proctor_unlock: 'Giám thị mở khóa / Cho làm tiếp',
+    proctor_extend_time: 'Giám thị cộng bù thời gian',
+    proctor_force_submit: 'Giám thị thu bài cưỡng chế',
+    proctor_bypass_code: 'Giám thị cấp Mã cứu hộ 1 lần',
 };

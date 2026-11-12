@@ -42,11 +42,13 @@ async function resolveAttemptDeviceSession(
     presentedDeviceToken,
     { isNewAttempt = false } = {}
 ) {
+    const existingSession = await loadSession(connection, attempt.id);
+    const hadNoDeviceToken = !existingSession || !existingSession.device_token;
     let session = await ensureSession(connection, attempt);
     const activeToken = normalizeDeviceToken(session.device_token);
     const presentedToken = normalizeDeviceToken(presentedDeviceToken);
 
-    if (isNewAttempt || presentedToken === activeToken || !attempt.anti_cheat_enabled) {
+    if (isNewAttempt || hadNoDeviceToken || presentedToken === activeToken || !attempt.anti_cheat_enabled) {
         return { accepted: true, session, deviceToken: activeToken, mismatch: false };
     }
 

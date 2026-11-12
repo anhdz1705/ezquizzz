@@ -516,6 +516,11 @@ const schemas = Object.freeze({
     studentAccessAssistance: Joi.object({
         mode: Joi.string().valid('auto', 'initial_password', 'bypass_code').default('auto'),
     }).unknown(false),
+    proctorAttemptAction: Joi.object({
+        action: Joi.string().valid('unlock_resume', 'extend_time', 'force_submit', 'issue_bypass_code').required(),
+        extraMinutes: Joi.number().integer().min(1).max(180).optional(),
+        reason: Joi.string().trim().max(500).allow('', null).optional(),
+    }).unknown(false),
     scheduleCommonQuiz: Joi.object({
         class_id: id.required(),
         open_time: Joi.date().iso().allow('', null),

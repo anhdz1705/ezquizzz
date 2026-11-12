@@ -65,6 +65,7 @@ router.get('/reports/:quizId/security', reportsTeacherController.getQuizSecurity
 router.get('/reports/:quizId/security/:attemptId/events', reportsTeacherController.getQuizSecurityEvents);
 router.get('/reports/:id/attempts', reportsTeacherController.getQuizAttempts);
 router.post('/reports/:quizId/attempts/:attemptId/invalidate', validate(schemas.invalidateAttempt), reportsTeacherController.invalidateQuizAttempt);
+router.post('/reports/:quizId/attempts/:attemptId/proctor-action', validate(schemas.proctorAttemptAction), reportsTeacherController.proctorAttemptAction);
 router.get('/reports/:id/question-stats', reportsTeacherController.getQuizQuestionStats);
 router.get('/reports/:quizId/item-analysis', reportsTeacherController.getQuizItemAnalysis);
 router.get('/reports/:quizId/monitor', reportsTeacherController.getExamRoomMonitor);

@@ -46,18 +46,42 @@ export default function CloCoverageBar({
     const missingAllocations = allocations.filter((a) => !coveredCloIds.has(Number(a.clo_id)));
     const weightWarnings = (matrixData?.summary?.warnings || []).filter((w) => w.type === 'QZ-03');
 
-    const [expanded, setExpanded] = React.useState(!isFullyCovered || weightWarnings.length > 0);
+    const [expanded, setExpanded] = React.useState(false);
 
     if (!hasAllocations) return null;
 
     return (
-        <div className="clo-coverage-card" style={{ marginBottom: '12px', padding: '10px 14px' }}>
-            <div className="clo-coverage-card__head" style={{ marginBottom: '6px' }}>
-                <div className="clo-coverage-card__title">
+        <div className="clo-coverage-card" style={{ marginBottom: '10px', padding: '9px 12px' }}>
+            <div className="clo-coverage-card__head" style={{ marginBottom: '6px', flexWrap: 'wrap', gap: '8px' }}>
+                <div className="clo-coverage-card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <Sparkles size={15} className="clo-coverage-sparkle" />
-                    <div>
-                        <h4 style={{ fontSize: '0.85rem' }}>Độ phủ Chuẩn đầu ra (CLO) • {component.name}</h4>
-                        <p style={{ fontSize: '0.75rem' }}>Yêu cầu <strong>{totalAllocated} CLO</strong></p>
+                    <h4 style={{ fontSize: '0.82rem', margin: 0 }}>
+                        Độ phủ CLO • <span>{component.name}</span>
+                    </h4>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                        {allocations.map((alloc) => {
+                            const isCovered = coveredCloIds.has(Number(alloc.clo_id));
+                            return (
+                                <span
+                                    key={alloc.clo_id}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '3px',
+                                        padding: '1px 6px',
+                                        borderRadius: '999px',
+                                        fontSize: '0.7rem',
+                                        fontWeight: 700,
+                                        background: isCovered ? '#ecfdf5' : '#fef2f2',
+                                        border: `1px solid ${isCovered ? '#a7f3d0' : '#fecaca'}`,
+                                        color: isCovered ? '#047857' : '#dc2626',
+                                    }}
+                                    title={`${alloc.clo_code} (${alloc.percent}%)`}
+                                >
+                                    {isCovered ? '✓' : '!'} {alloc.clo_code}
+                                </span>
+                            );
+                        })}
                     </div>
                 </div>
                 <div className="clo-coverage-card__actions" style={{ gap: '6px' }}>
@@ -78,7 +102,7 @@ export default function CloCoverageBar({
                         className="clo-coverage-matrix-btn"
                         onClick={onOpenMatrix}
                         title="Xem bảng Ma trận 6 cột theo chuẩn US056"
-                        style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
                     >
                         <FileSpreadsheet size={13} />
                         <span>Ma trận US056</span>
@@ -95,10 +119,10 @@ export default function CloCoverageBar({
                             border: '1px solid #cbd5e1',
                             borderRadius: '7px',
                             background: '#ffffff',
-                            fontSize: '0.74rem',
+                            fontSize: '0.73rem',
                             fontWeight: 600,
                             color: '#475569',
-                            cursor: 'pointer'
+                            cursor: 'pointer',
                         }}
                     >
                         {expanded ? '▲ Thu gọn' : '▼ Chi tiết'}

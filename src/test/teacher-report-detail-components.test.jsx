@@ -24,6 +24,8 @@ vi.mock('@/features/teacher/reports/api/reportsApi', () => ({
         onEvent('snapshot', { activeCount: 0, students: [] });
         return new Promise(() => {});
     }),
+    getExamRoomMonitor: vi.fn(() => Promise.resolve({ activeCount: 0, students: [] })),
+    executeProctorAttemptAction: vi.fn(() => Promise.resolve({ success: true })),
 }));
 
 test('Bảng chống gian lận làm mờ số 0 và nhấn mạnh tín hiệu bất thường', () => {

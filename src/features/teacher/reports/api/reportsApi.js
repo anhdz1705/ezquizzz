@@ -23,6 +23,14 @@ export const invalidateQuizAttempt = (quizId, attemptId, reason = '') => req(
         body: JSON.stringify({ reason }),
     }
 );
+export const getExamRoomMonitor = (quizId) => req(`${API}/reports/${quizId}/monitor`);
+export const executeProctorAttemptAction = (quizId, attemptId, payload = {}) => req(
+    `${API}/reports/${quizId}/attempts/${attemptId}/proctor-action`,
+    {
+        method: 'POST',
+        body: JSON.stringify(payload || {}),
+    }
+);
 export const streamExamRoomMonitor = (quizId, options) => consumeSse(
     `${API}/reports/${quizId}/monitor/stream`,
     options

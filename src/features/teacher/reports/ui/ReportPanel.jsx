@@ -494,6 +494,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
 
                 <div className="teacher-report-tabs">
                     <button type="button" className={reportView === 'results' ? 'is-active' : ''} onClick={() => setReportView('results')}>
+                        <Users size={15} />
                         Kết quả sinh viên
                     </button>
                     <button type="button" className={reportView === 'security' ? 'is-active' : ''} onClick={() => setReportView('security')}>
@@ -517,17 +518,32 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                 {reportView === 'results' ? (
                     <div className="teacher-report-results-layout">
                         <div className="teacher-report-stat-bar" aria-label="Tổng quan kết quả bài thi">
-                            <div>
-                                <strong>{studentCount}</strong>
-                                <span>Sinh viên làm bài</span>
+                            <div className="teacher-report-stat-card is-blue">
+                                <span className="teacher-report-stat-card__icon" aria-hidden="true">
+                                    <Users size={18} />
+                                </span>
+                                <div className="teacher-report-stat-card__copy">
+                                    <strong>{studentCount}</strong>
+                                    <span>Sinh viên làm bài</span>
+                                </div>
                             </div>
-                            <div>
-                                <strong>{formatScoreScale10(averageScore, { decimals: 2 })}</strong>
-                                <span>Điểm trung bình</span>
+                            <div className="teacher-report-stat-card is-indigo">
+                                <span className="teacher-report-stat-card__icon" aria-hidden="true">
+                                    <BarChart3 size={18} />
+                                </span>
+                                <div className="teacher-report-stat-card__copy">
+                                    <strong>{formatScoreScale10(averageScore, { decimals: 2 })}</strong>
+                                    <span>Điểm trung bình</span>
+                                </div>
                             </div>
-                            <div>
-                                <strong>{passRate}%</strong>
-                                <span>Tỷ lệ đạt</span>
+                            <div className="teacher-report-stat-card is-emerald">
+                                <span className="teacher-report-stat-card__icon" aria-hidden="true">
+                                    <Target size={18} />
+                                </span>
+                                <div className="teacher-report-stat-card__copy">
+                                    <strong>{passRate}%</strong>
+                                    <span>Tỷ lệ đạt</span>
+                                </div>
                             </div>
                         </div>
 
@@ -538,11 +554,23 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
                                 </div>
                                 {attemptVersions.length > 0 ? (
                                     <div className="teacher-version-list">
-                                        {attemptVersions.map((version) => (
-                                            <span className="teacher-quiz-chip is-private" key={version.version}>
-                                                {version.label} — {version.attemptCount} lượt
-                                            </span>
-                                        ))}
+                                        {attemptVersions.map((version) => {
+                                            const totalVersionAttempts = attemptVersions.reduce((sum, item) => sum + (Number(item.attemptCount) || 0), 0) || 1;
+                                            const sharePercent = Math.round(((Number(version.attemptCount) || 0) / totalVersionAttempts) * 100);
+                                            return (
+                                                <div className="teacher-version-row" key={version.version}>
+                                                    <div className="teacher-version-row__top">
+                                                        <span className="teacher-quiz-chip is-private">
+                                                            {version.label} — {version.attemptCount} lượt
+                                                        </span>
+                                                        <b className="teacher-version-row__pct">{sharePercent}%</b>
+                                                    </div>
+                                                    <div className="teacher-version-row__bar" aria-hidden="true">
+                                                        <i style={{ width: `${sharePercent}%` }} />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 ) : (
                                     <div className="teacher-report-compact-empty">Chưa có dữ liệu phiên bản đề.</div>

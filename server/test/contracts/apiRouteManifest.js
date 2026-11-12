@@ -143,6 +143,7 @@ module.exports = Object.freeze([
     'POST /api/teacher/quizzes/blueprint/availability',
     'POST /api/teacher/quizzes/blueprint/sample-preview',
     'POST /api/teacher/reports/:quizId/attempts/:attemptId/invalidate',
+    'POST /api/teacher/reports/:quizId/attempts/:attemptId/proctor-action',
     'PUT /api/teacher/courses/:courseId/clos/order',
     'PUT /api/teacher/quizzes/:id/questions',
     'PUT /api/teacher/quizzes/:id/release-results',

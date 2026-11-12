@@ -125,7 +125,7 @@ test('createApp preserves environment anchoring, middleware order, and all API r
         ['router', null, [], '^\\/api\\/admin\\/?(?=\\/|$)', false, 2, 27],
         ['router', null, [], '^\\/api\\/join\\/?(?=\\/|$)', false, 0, 1],
         ['router', null, [], '^\\/api\\/student-dashboard\\/?(?=\\/|$)', false, 2, 21],
-        ['router', null, [], '^\\/api\\/teacher\\/?(?=\\/|$)', false, 2, 75],
+        ['router', null, [], '^\\/api\\/teacher\\/?(?=\\/|$)', false, 2, 76],
         ['errorHandler', null, [], '^\\/?(?=\\/|$)', true, 0, 0],
     ]);
     assert.deepEqual(getApiRouteManifest(app), EXPECTED_API_ROUTES);

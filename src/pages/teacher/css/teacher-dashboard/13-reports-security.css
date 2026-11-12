@@ -225,41 +225,90 @@
     overflow-x: auto;
 }
 
+.teacher-security-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
 .teacher-security-table th,
 .teacher-security-table td {
-    padding: 13px 16px;
-    font-size: 13px;
+    padding: 10px 8px;
+    font-size: 12px;
+    vertical-align: middle;
     white-space: nowrap;
+}
+
+.teacher-security-table th:first-child,
+.teacher-security-table td:first-child {
+    padding-left: 14px;
+}
+
+.teacher-security-table th:last-child,
+.teacher-security-table td:last-child {
+    padding-right: 14px;
+}
+
+.teacher-security-table th.is-center,
+.teacher-security-table td.is-center {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.teacher-security-table th.is-right,
+.teacher-security-table td.is-right {
+    text-align: right;
+    width: 1%;
+}
+
+.teacher-security-score {
+    font-weight: 750;
+    color: #0f172a;
+}
+
+.teacher-security-duration {
+    color: #475569;
+    font-weight: 600;
 }
 
 .teacher-security-table td strong {
     display: block;
     color: #0f172a;
     font-size: 13px;
-    font-weight: 800;
+    font-weight: 750;
 }
 
 .teacher-security-table td small {
     display: block;
-    margin-top: 3px;
+    margin-top: 2px;
     color: #64748b;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 550;
 }
 
 .teacher-security-link {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 7px 10px;
+    justify-content: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
     border: 1px solid #bfdbfe;
-    border-radius: 8px;
+    border-radius: 7px;
     background: #eff6ff;
     color: #1d4ed8;
-    font-size: 12px;
-    font-weight: 800;
+    font-size: 11.5px;
+    font-weight: 750;
     cursor: pointer;
     font-family: inherit;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+
+.teacher-security-link:hover {
+    background: #dbeafe;
+    border-color: #93c5fd;
+    color: #1e40af;
 }
 
 .teacher-security-modal {

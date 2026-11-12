@@ -324,7 +324,7 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
     }
     for (const clo of evaluatedClos) {
         if (clo.questionCount < 3) {
-            warnings.push(`Chuẩn đầu ra ${clo.code} chỉ có ${clo.questionCount} câu hỏi trong đề (khuyến nghị $\\ge 3$ câu để đo tin cậy).`);
+            warnings.push(`Chuẩn đầu ra ${clo.code} chỉ có ${clo.questionCount} câu hỏi trong đề (khuyến nghị ≥ 3 câu để đo tin cậy).`);
         }
         if (!clo.isMet) {
             warnings.push(`Chuẩn đầu ra ${clo.code} chưa đạt chỉ tiêu lớp (Đạt ${clo.passRate}% / Chỉ tiêu ${clo.target}%).`);
@@ -837,7 +837,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
 
     const unmetClos = closSummary.filter((c) => c.status === 'not_met');
     if (unmetClos.length > 0) {
-        warnings.push(`Có ${unmetClos.length} CLO chưa đạt chỉ tiêu lớp: ${unmetClos.map((c) => `${c.code} (${c.passRate}% / $\\tau$ ${c.target}%)`).join(', ')}.`);
+        warnings.push(`Có ${unmetClos.length} CLO chưa đạt chỉ tiêu lớp: ${unmetClos.map((c) => `${c.code} (${c.passRate}% / τ ${c.target}%)`).join(', ')}.`);
     }
 
     return {

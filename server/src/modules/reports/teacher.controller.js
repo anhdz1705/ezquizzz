@@ -1,6 +1,16 @@
+const crypto = require('crypto');
 const ExcelJS = require('exceljs');
 const db = require('../../infrastructure/database/pool');
 const attemptStateService = require('../attempts/attemptState');
+const {
+    finalizeLockedAttempt,
+    notifyAttemptSubmitted,
+} = require('../attempts/attempts.service');
+const {
+    appendEvent,
+    ensureSession,
+} = require('../attempts/attemptSecurity.repository');
+const { logActivity } = require('../../shared/activityLog');
 const {
     buildSecuritySummary,
     calculateViolationLevel,
@@ -582,6 +592,349 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
             invalidatedBy: teacherId,
             invalidationReason: invalidatedAttempt.invalidation_reason,
         });
+    } catch (error) {
+        if (connection && transactionOpen) await connection.rollback();
+        if (error.statusCode && error.code) {
+            return res.status(error.statusCode).json({ code: error.code, message: error.message });
+        }
+        return next(error);
+    } finally {
+        if (connection) connection.release();
+    }
+};
+
+exports.proctorAttemptAction = async (req, res, next) => {
+    let connection;
+    let transactionOpen = false;
+
+    try {
+        const teacherId = req.user.id;
+        const quizId = Number(req.params.quizId);
+        const attemptId = Number(req.params.attemptId);
+        const action = String(req.body?.action || '').trim();
+        const reason = String(req.body?.reason || '').trim().slice(0, 500);
+
+        if (!Number.isInteger(quizId) || quizId <= 0 || !Number.isInteger(attemptId) || attemptId <= 0) {
+            return res.status(400).json({ message: 'Mã bài thi hoặc lượt thi không hợp lệ.' });
+        }
+
+        const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
+        if (!quiz) {
+            return res.status(404).json({ message: 'Không tìm thấy bài thi hoặc bạn không có quyền giám sát.' });
+        }
+
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        transactionOpen = true;
+
+        const [attemptRows] = await connection.query(
+            `SELECT a.id, a.quiz_id, a.user_id, a.started_at, a.quiz_version,
+                    a.status, a.score, a.total_questions, a.correct_answers,
+                    a.time_taken_seconds, a.result, a.submitted_at, a.submission_reason,
+                    COALESCE(acs.quiz_title, q.title) AS "quizTitle",
+                    COALESCE(acs.duration_minutes, q.duration, 0) AS duration,
+                    COALESCE(acs.passing_score, q.passing_score, 60) AS passing_score,
+                    COALESCE(acs.scoring_policy, 'equal_weight_percent') AS scoring_policy,
+                    COALESCE(acs.negative_marking_rate, 0) AS negative_marking_rate,
+                    GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
+                    u.name AS student_name,
+                    u.email AS student_email,
+                    COALESCE(
+                        u.student_code,
+                        (SELECT ce.student_code
+                         FROM class_enrollments ce
+                         WHERE (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+                           AND ce.student_code IS NOT NULL
+                         ORDER BY CASE WHEN ce.class_id = q.class_id THEN 0 ELSE 1 END, ce.id DESC
+                         LIMIT 1)
+                    ) AS student_code
+             FROM quiz_attempts a
+             JOIN quizzes q ON q.id = a.quiz_id
+             JOIN users u ON u.id = a.user_id
+             LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
+             WHERE a.id = ? AND a.quiz_id = ?
+             LIMIT 1
+             FOR UPDATE OF a`,
+            [attemptId, quizId]
+        );
+
+        if (!attemptRows.length) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(404).json({ message: 'Không tìm thấy lượt thi của sinh viên.' });
+        }
+
+        const attempt = attemptRows[0];
+        await ensureSession(connection, attempt);
+
+        if (action === 'unlock_resume') {
+            const elapsedMinutes = Math.ceil(Number(attempt.elapsed_seconds || 0) / 60);
+            const currentDuration = Number(attempt.duration || 0);
+            const requestedExtra = Number.isInteger(Number(req.body?.extraMinutes)) && Number(req.body?.extraMinutes) > 0
+                ? Math.min(Number(req.body.extraMinutes), 180)
+                : 0;
+            let newDuration = currentDuration;
+            if (currentDuration > 0) {
+                if (requestedExtra > 0) {
+                    newDuration = Math.max(currentDuration + requestedExtra, elapsedMinutes + requestedExtra);
+                } else if (currentDuration <= elapsedMinutes + 2) {
+                    newDuration = elapsedMinutes + 5;
+                }
+            }
+
+            await connection.query(
+                `UPDATE quiz_attempts
+                 SET status = 'in_progress',
+                     submitted_at = NULL,
+                     submission_reason = NULL,
+                     invalidated_at = NULL,
+                     invalidated_by = NULL,
+                     invalidation_reason = NULL,
+                     expired_at = NULL,
+                     expiration_reason = NULL
+                 WHERE id = ?`,
+                [attempt.id]
+            );
+
+            if (newDuration !== currentDuration) {
+                const addedMinutes = Math.max(newDuration - currentDuration, requestedExtra || 5);
+                await connection.query(
+                    `UPDATE attempt_config_snapshots
+                     SET duration_minutes = ?,
+                         close_at = CASE
+                             WHEN close_at IS NOT NULL THEN GREATEST(close_at, NOW() + (? * INTERVAL '1 minute'))
+                             ELSE NULL
+                         END
+                     WHERE attempt_id = ?`,
+                    [newDuration, addedMinutes, attempt.id]
+                );
+            }
+
+            await connection.query(
+                `UPDATE exam_sessions
+                 SET tab_switch_count = 0,
+                     violation_level = 'none',
+                     is_auto_submitted = FALSE,
+                     device_token = NULL,
+                     last_heartbeat_at = NOW(3),
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE attempt_id = ?`,
+                [attempt.id]
+            );
+
+            await connection.query(
+                `UPDATE quiz_participants
+                 SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP
+                 WHERE quiz_id = ? AND student_id = ?`,
+                [attempt.quiz_id, attempt.user_id]
+            );
+
+            await appendEvent(connection, attempt.id, 'proctor_unlock', {
+                actorId: teacherId,
+                previousStatus: attempt.status,
+                durationMinutes: newDuration,
+                reason: reason || 'Giám thị mở khóa cho phép tiếp tục làm bài',
+            }, false);
+
+            await connection.commit();
+            transactionOpen = false;
+
+            await logActivity(req, 'proctor_unlock_attempt', 'attempt', attempt.id, {
+                quiz_id: quizId,
+                student_id: attempt.user_id,
+                previous_status: attempt.status,
+                duration_minutes: newDuration,
+            });
+
+            return res.json({
+                success: true,
+                action: 'unlock_resume',
+                attemptId: attempt.id,
+                previousStatus: attempt.status,
+                status: 'in_progress',
+                durationMinutes: newDuration,
+                message: `Đã mở khóa phiên thi và đặt lại bộ đếm vi phạm cho sinh viên ${attempt.student_name}.`,
+            });
+        }
+
+        if (action === 'extend_time') {
+            const extraMinutes = Math.min(Math.max(Number(req.body?.extraMinutes || 5), 1), 180);
+            const elapsedMinutes = Math.ceil(Number(attempt.elapsed_seconds || 0) / 60);
+            const currentDuration = Number(attempt.duration || 0);
+            const baseDuration = attempt.status === 'in_progress'
+                ? currentDuration
+                : Math.max(currentDuration, elapsedMinutes);
+            const newDuration = baseDuration + extraMinutes;
+
+            await connection.query(
+                `UPDATE attempt_config_snapshots
+                 SET duration_minutes = ?,
+                     close_at = CASE
+                         WHEN close_at IS NOT NULL THEN GREATEST(close_at, NOW() + (? * INTERVAL '1 minute'))
+                         ELSE NULL
+                     END
+                 WHERE attempt_id = ?`,
+                [newDuration, extraMinutes, attempt.id]
+            );
+
+            let nextStatus = attempt.status;
+            if (
+                attempt.status === 'expired'
+                || (attempt.status === 'submitted' && attempt.submission_reason === 'duration_elapsed')
+            ) {
+                await connection.query(
+                    `UPDATE quiz_attempts
+                     SET status = 'in_progress',
+                         submitted_at = NULL,
+                         submission_reason = NULL,
+                         expired_at = NULL,
+                         expiration_reason = NULL
+                     WHERE id = ?`,
+                    [attempt.id]
+                );
+                await connection.query(
+                    `UPDATE quiz_participants
+                     SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP
+                     WHERE quiz_id = ? AND student_id = ?`,
+                    [attempt.quiz_id, attempt.user_id]
+                );
+                nextStatus = 'in_progress';
+            }
+
+            await appendEvent(connection, attempt.id, 'proctor_extend_time', {
+                actorId: teacherId,
+                extraMinutes,
+                newDurationMinutes: newDuration,
+                reason: reason || `Giám thị cộng bù +${extraMinutes} phút`,
+            }, false);
+
+            await connection.commit();
+            transactionOpen = false;
+
+            await logActivity(req, 'proctor_extend_time', 'attempt', attempt.id, {
+                quiz_id: quizId,
+                student_id: attempt.user_id,
+                extra_minutes: extraMinutes,
+                new_duration_minutes: newDuration,
+            });
+
+            return res.json({
+                success: true,
+                action: 'extend_time',
+                attemptId: attempt.id,
+                extraMinutes,
+                durationMinutes: newDuration,
+                status: nextStatus,
+                message: `Đã cộng bù +${extraMinutes} phút làm bài cho sinh viên ${attempt.student_name} (tổng thời lượng: ${newDuration} phút).`,
+            });
+        }
+
+        if (action === 'force_submit') {
+            if (attempt.status !== 'in_progress') {
+                await connection.rollback();
+                transactionOpen = false;
+                return res.status(409).json({
+                    code: 'ATTEMPT_NOT_IN_PROGRESS',
+                    message: 'Lượt thi không còn ở trạng thái đang làm bài để thu bài cưỡng chế.',
+                });
+            }
+
+            const finalized = await finalizeLockedAttempt(connection, attempt, {
+                answers: [],
+                submissionReason: 'proctor_force_submit',
+                autoSubmitted: true,
+            });
+
+            await appendEvent(connection, attempt.id, 'proctor_force_submit', {
+                actorId: teacherId,
+                score: finalized.score,
+                reason: reason || 'Giám thị thu bài cưỡng chế tại phòng thi',
+            }, false);
+
+            await notifyAttemptSubmitted(
+                { user: { email: attempt.student_email } },
+                finalized,
+                connection
+            );
+
+            await connection.commit();
+            transactionOpen = false;
+
+            await logActivity(req, 'proctor_force_submit', 'attempt', attempt.id, {
+                quiz_id: quizId,
+                student_id: attempt.user_id,
+                score: finalized.score,
+            });
+
+            return res.json({
+                success: true,
+                action: 'force_submit',
+                attemptId: attempt.id,
+                status: 'submitted',
+                score: finalized.score,
+                correctAnswers: finalized.correct_answers,
+                totalQuestions: finalized.total_questions,
+                message: `Đã thu bài cưỡng chế và chấm điểm tức thì cho sinh viên ${attempt.student_name}.`,
+            });
+        }
+
+        if (action === 'issue_bypass_code') {
+            const bypassCode = String(crypto.randomInt(100000, 1000000));
+            const codeHash = crypto.createHash('sha256').update(bypassCode).digest('hex');
+            const expiresInMinutes = 15;
+            const expiresAtMs = Date.now() + expiresInMinutes * 60 * 1000;
+            const bypassPayload = JSON.stringify({
+                h: codeHash,
+                exp: expiresAtMs,
+                cid: Number(quiz.class_id || 0),
+                by: Number(teacherId),
+            });
+
+            await connection.query(
+                `UPDATE users
+                 SET reset_token = ?,
+                     status = 'active',
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE id = ?`,
+                [bypassPayload, attempt.user_id]
+            );
+
+            await connection.query(
+                `UPDATE exam_sessions
+                 SET device_token = NULL,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE attempt_id = ?`,
+                [attempt.id]
+            );
+
+            await appendEvent(connection, attempt.id, 'proctor_bypass_code', {
+                actorId: teacherId,
+                expiresInMinutes,
+                reason: reason || 'Giám thị cấp Mã cứu hộ 1 lần để đổi máy / đăng nhập lại',
+            }, false);
+
+            await connection.commit();
+            transactionOpen = false;
+
+            return res.json({
+                success: true,
+                action: 'issue_bypass_code',
+                attemptId: attempt.id,
+                student: {
+                    studentId: attempt.user_id,
+                    studentName: attempt.student_name,
+                    studentCode: attempt.student_code,
+                    studentEmail: attempt.student_email,
+                    bypassCode,
+                    expiresInMinutes,
+                },
+                message: `Đã cấp Mã cứu hộ phòng thi 1 lần (15 phút) và mở khóa thiết bị cho sinh viên ${attempt.student_name}.`,
+            });
+        }
+
+        await connection.rollback();
+        transactionOpen = false;
+        return res.status(400).json({ message: 'Hành động giám thị không hợp lệ.' });
     } catch (error) {
         if (connection && transactionOpen) await connection.rollback();
         if (error.statusCode && error.code) {

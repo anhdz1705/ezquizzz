@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
     AlertCircle,
     AlertTriangle,
+    Calculator,
     CheckCircle2,
     GraduationCap,
     Loader2,
@@ -20,6 +21,7 @@ import {
     YAxis,
 } from 'recharts';
 import * as api from '@/features/teacher/api';
+import ObeMethodologyModal from '@/features/teacher/course-outcomes/ui/ObeMethodologyModal';
 import { formatScoreScale10 } from '../lib/scoreFormat';
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 
@@ -28,6 +30,7 @@ export default function QuizCloReportSection({ quizId }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
+    const [showMethodologyModal, setShowMethodologyModal] = useState(false);
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -127,6 +130,13 @@ export default function QuizCloReportSection({ quizId }) {
                         <span>Ngưỡng đạt cá nhân (θ)</span>
                         <strong className="is-indigo">≥ {data.threshold}%</strong>
                     </div>
+                    <button
+                        type="button"
+                        className="clo-btn-compact-secondary clo-btn-methodology"
+                        onClick={() => setShowMethodologyModal(true)}
+                    >
+                        <Calculator size={13} /> Công thức OBE
+                    </button>
                     <button type="button" className="clo-btn-compact-secondary" onClick={loadData}>
                         <RefreshCw size={13} /> Làm mới
                     </button>
@@ -334,6 +344,17 @@ export default function QuizCloReportSection({ quizId }) {
                     </table>
                 </div>
             </div>
+
+            <ObeMethodologyModal
+                open={showMethodologyModal}
+                onClose={() => setShowMethodologyModal(false)}
+                course={{
+                    code: data.quiz.courseCode,
+                    name: data.quiz.courseName,
+                    student_threshold: data.threshold,
+                    class_target: data.target,
+                }}
+            />
         </div>
     );
 }

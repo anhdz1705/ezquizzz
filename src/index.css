@@ -518,20 +518,25 @@ body {
 
 .katex-display-wrapper {
     display: block;
-    margin: 0.75em 0;
+    margin: 0.5em 0;
     overflow-x: auto;
     overflow-y: hidden;
     max-width: 100%;
     text-align: center;
     padding: 2px 0;
-    scrollbar-width: thin;
+    scrollbar-width: none;
+}
+
+.katex-display-wrapper::-webkit-scrollbar {
+    display: none;
 }
 
 .katex-inline-wrapper {
-    display: inline-block;
-    vertical-align: middle;
-    line-height: 1;
+    display: inline;
+    vertical-align: baseline;
+    line-height: normal;
     margin: 0 1px;
+    overflow: visible !important;
 }
 
 /* KaTeX font & color integration with current theme */

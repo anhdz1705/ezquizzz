@@ -153,8 +153,8 @@ export default function MathRenderer({
                         key={index}
                         className={
                             displayMode
-                                ? 'katex-display-wrapper block my-2 max-w-full overflow-x-auto'
-                                : 'katex-inline-wrapper inline-block max-w-full overflow-x-auto align-middle'
+                                ? 'katex-display-wrapper block my-1.5 max-w-full'
+                                : 'katex-inline-wrapper inline'
                         }
                         dangerouslySetInnerHTML={{ __html: html }}
                     />

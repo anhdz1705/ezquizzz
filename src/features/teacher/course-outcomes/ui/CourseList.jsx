@@ -16,38 +16,24 @@ import {
     SlidersHorizontal,
     Target,
     Trash2,
-    UserCheck,
     X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 
-function getCourseRoleMeta(course) {
-    const isLead = course.can_manage_syllabus !== false
-        && (course.assignment_role === 'course_lead' || Number(course.is_owner) === 1 || course.can_manage_syllabus === true);
-    if (isLead) {
-        return {
-            key: 'course_lead',
-            label: 'Chủ nhiệm HP',
-            fullLabel: 'Chủ nhiệm học phần',
-            bg: '#eef2ff',
-            color: '#4338ca',
-            border: '#c7d2fe',
-        };
-    }
+function getCourseRoleMeta() {
     return {
         key: 'instructor',
-        label: 'GV Giảng dạy',
-        fullLabel: 'Giảng viên giảng dạy',
-        bg: '#f0fdf4',
-        color: '#15803d',
-        border: '#bbf7d0',
+        label: 'GV phụ trách',
+        fullLabel: 'Giảng viên phụ trách học phần',
+        bg: '#eef2ff',
+        color: '#4338ca',
+        border: '#c7d2fe',
     };
 }
 
 export default function CourseList({ courses, onSelectCourse, onEditCourse, onDeleted, onAddCourse }) {
     const [search, setSearch] = useState('');
-    const [roleFilter, setRoleFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [deletingId, setDeletingId] = useState(null);
     const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
@@ -71,19 +57,16 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                 c.name.toLowerCase().includes(search.toLowerCase()) ||
                 (c.name_en && c.name_en.toLowerCase().includes(search.toLowerCase()));
 
-            const roleKey = getCourseRoleMeta(c).key;
-            const matchesRole = !roleFilter || roleKey === roleFilter;
             const matchesStatus = !statusFilter || c.status === statusFilter;
 
-            return matchesSearch && matchesRole && matchesStatus;
+            return matchesSearch && matchesStatus;
         });
-    }, [courses, search, roleFilter, statusFilter]);
+    }, [courses, search, statusFilter]);
 
-    const hasActiveFilters = Boolean(search.trim() || roleFilter || statusFilter);
+    const hasActiveFilters = Boolean(search.trim() || statusFilter);
 
     const clearFilters = () => {
         setSearch('');
-        setRoleFilter('');
         setStatusFilter('');
     };
 
@@ -118,7 +101,7 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                     <p>
                         {onAddCourse
                             ? 'Quản lý danh mục học phần chuẩn của trường, chuẩn đầu ra (CLO) và ma trận thành phần đánh giá.'
-                            : 'Tra cứu đề cương học phần được phân công, thiết lập chuẩn đầu ra CLO (đối với Chủ nhiệm học phần) và theo dõi mức độ đạt chuẩn OBE.'}
+                            : 'Tra cứu đề cương học phần được phân công, thiết lập chuẩn đầu ra CLO, ma trận đánh giá và theo dõi mức độ đạt chuẩn OBE.'}
                     </p>
                 </div>
                 {onAddCourse && (
@@ -177,20 +160,6 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                 aria-label="Tìm kiếm theo mã hoặc tên học phần"
                             />
                         </label>
-
-                        {!onAddCourse && (
-                            <select
-                                className="qbank-select"
-                                style={{ width: '165px' }}
-                                value={roleFilter}
-                                onChange={(e) => setRoleFilter(e.target.value)}
-                                aria-label="Lọc theo vai trò phụ trách"
-                            >
-                                <option value="">Tất cả vai trò</option>
-                                <option value="course_lead">Chủ nhiệm học phần</option>
-                                <option value="instructor">GV Giảng dạy</option>
-                            </select>
-                        )}
 
                         <select
                             className="qbank-select"
@@ -322,7 +291,7 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                                         }}
                                                         title={roleMeta.fullLabel}
                                                     >
-                                                        {roleMeta.key === 'course_lead' ? <ShieldCheck size={12} /> : <UserCheck size={12} />}
+                                                        <ShieldCheck size={12} />
                                                         {roleMeta.label}
                                                     </span>
                                                 </td>

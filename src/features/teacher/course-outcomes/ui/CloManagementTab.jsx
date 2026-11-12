@@ -141,7 +141,7 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
                     <p>
                         {canManageSyllabus
                             ? 'Hãy định nghĩa các CLO (CLO1, CLO2, CLO3...) theo đề cương chi tiết học phần.'
-                            : 'Chủ nhiệm học phần hiện chưa ban hành danh sách chuẩn đầu ra (CLO) cho học phần này.'}
+                            : 'Giảng viên phụ trách học phần hiện chưa ban hành danh sách chuẩn đầu ra (CLO) cho học phần này.'}
                     </p>
                     {canManageSyllabus && (
                         <button type="button" className="clo-empty-cta-btn" onClick={handleAdd}>

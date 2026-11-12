@@ -1580,7 +1580,7 @@ export default function TeacherQuizWizard({
                                             </div>
                                         </div>
 
-                                        {selectedCourse && (selectedCourse.assignment_role === 'course_lead' || (!selectedCourse.assignment_role && selectedCourse.is_owner)) && (
+                                        {selectedCourse && (
                                             <div style={{ marginBottom: '16px', padding: '14px 16px', background: '#faf5ff', border: '1px solid #ddd6fe', borderRadius: '10px' }}>
                                                 <div style={{ color: '#5b21b6', fontWeight: 700, fontSize: '13.5px', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                     <span>Phạm vi áp dụng của đề thi</span>
@@ -1614,7 +1614,7 @@ export default function TeacherQuizWizard({
                                                                 ⭐ Đề thi chung của môn
                                                             </div>
                                                             <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px', lineHeight: 1.35 }}>
-                                                                GV Soạn đề tạo cho tất cả lớp học phần
+                                                                Áp dụng chung cho tất cả các lớp thuộc học phần
                                                             </div>
                                                         </div>
                                                     </div>

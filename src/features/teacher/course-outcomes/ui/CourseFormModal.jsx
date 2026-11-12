@@ -135,7 +135,7 @@ export default function CourseFormModal({ course, onClose, onSaved }) {
                             >
                                 <Lock size={14} style={{ color: '#64748b', flexShrink: 0 }} />
                                 <span>
-                                    Mã học phần, tên học phần và số tín chỉ thuộc danh mục chuẩn của trường. Chủ nhiệm học phần có thể hiệu chỉnh mô tả đề cương và tham số đo lường OBE bên dưới.
+                                    Mã học phần, tên học phần và số tín chỉ thuộc danh mục chuẩn của trường. Giảng viên phụ trách học phần có thể hiệu chỉnh mô tả đề cương và tham số đo lường OBE bên dưới.
                                 </span>
                             </div>
                         )}

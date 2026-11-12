@@ -10,8 +10,6 @@ export {
     importQuestionsExcel,
     updateQuestion,
     deleteQuestion,
-    approveQuestion,
-    rejectQuestion,
     generateQuestionsWithAI,
 } from './question-bank/api/questionsApi';
 export {

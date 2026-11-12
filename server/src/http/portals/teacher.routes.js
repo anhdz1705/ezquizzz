@@ -27,8 +27,6 @@ router.get('/questions', questionsController.getQuestions);
 router.get('/questions/import-template', questionsController.downloadQuestionImportTemplate);
 router.get('/questions/:id', questionsController.getQuestion);
 router.post('/questions', validate(schemas.question), questionsController.createQuestion);
-router.post('/questions/:id/approve', validate(schemas.empty), questionsController.approveQuestion);
-router.post('/questions/:id/reject', validate(schemas.rejectQuestion), questionsController.rejectQuestion);
 router.post(
     '/questions/import-excel',
     validate(schemas.empty, {

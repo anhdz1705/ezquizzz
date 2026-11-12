@@ -86,7 +86,8 @@ async function listTeacherAssignments(teacherId, semesterId = null) {
 /**
  * Phân công giảng viên cho học phần trong học kỳ.
  */
-async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role = 'primary_instructor' }) {
+async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role = 'instructor' }) {
+    const normalizedRole = role || 'instructor';
     // 1. Kiểm tra học phần
     const [courses] = await db.query('SELECT id, name, code FROM courses WHERE id = ?', [course_id]);
     if (!courses.length) {
@@ -119,32 +120,29 @@ async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role 
         [course_id, teacher_id, semester_id]
     );
 
-    if (existingRows.length > 0 && existingRows[0].role === role) {
-        const roleLabel = role === 'course_lead'
-            ? 'Chủ nhiệm học phần (course_lead)'
-            : 'Giảng viên giảng dạy (instructor)';
+    if (existingRows.length > 0) {
         const error = new Error(
-            `Giảng viên "${teachers[0].name}" đã được phân công vai trò ${roleLabel} cho học phần [${courses[0].code}] trong học kỳ "${semesters[0].name}".`
+            `Giảng viên "${teachers[0].name}" đã được phân công phụ trách học phần [${courses[0].code}] trong học kỳ "${semesters[0].name}".`
         );
         error.statusCode = 409;
         error.code = 'ASSIGNMENT_ALREADY_EXISTS';
         throw error;
     }
 
-    // 5. Upsert phân công (cho phép đổi vai trò nếu khác vai trò cũ)
+    // 5. Lưu phân công giảng viên phụ trách học phần
     const [result] = await db.query(
         `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
          VALUES (?, ?, ?, ?)
          ON CONFLICT (course_id, teacher_id, semester_id)
          DO UPDATE SET role = EXCLUDED.role
          RETURNING *`,
-        [course_id, teacher_id, semester_id, role]
+        [course_id, teacher_id, semester_id, normalizedRole]
     );
 
     const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };
     return {
         ...inserted,
-        updatedRole: existingRows.length > 0,
+        updatedRole: false,
         teacher: teachers[0],
         course: courses[0],
         semester: semesters[0],

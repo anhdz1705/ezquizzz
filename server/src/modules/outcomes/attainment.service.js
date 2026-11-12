@@ -28,7 +28,6 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
                    SELECT 1 FROM course_teacher_assignments cta
                    WHERE cta.course_id = q.course_id
                      AND cta.teacher_id = ?
-                     AND cta.role IN ('course_lead', 'primary_instructor')
                )
                OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
            )
@@ -1217,9 +1216,8 @@ async function calculateClassCloAttainment(classId, teacherId) {
         if (!isClassTeacher && !isCourseOwner) {
             const [assignment] = await db.query(
                 `SELECT 1 FROM course_teacher_assignments
-                 WHERE course_id = ? AND teacher_id = ?
-                   AND (semester_id = ? OR role IN ('course_lead', 'primary_instructor'))`,
-                [classRecord.course_id, teacherId, classRecord.semester_id]
+                 WHERE course_id = ? AND teacher_id = ?`,
+                [classRecord.course_id, teacherId]
             );
             if (!assignment.length) {
                 const error = new Error('Bạn không có quyền xem báo cáo của lớp học phần này.');

@@ -598,18 +598,8 @@ async function importQuestionsFromExcel(teacherId, fileBuffer, { courseId = null
             throw error;
         }
 
-        const { getTeacherCourseRole } = require('./questions.service');
-        let draftCount = 0;
-
         for (const question of questions) {
-            let status = 'active';
-            if (question.courseId) {
-                const role = await getTeacherCourseRole(teacherId, question.courseId, connection);
-                if (role === 'instructor') {
-                    status = 'draft';
-                    draftCount += 1;
-                }
-            }
+            const status = 'active';
 
             const [result] = await connection.query(
                 `INSERT INTO questions
@@ -657,8 +647,8 @@ async function importQuestionsFromExcel(teacherId, fileBuffer, { courseId = null
         await connection.commit();
         return {
             createdCount: questions.length,
-            draftCount,
-            activeCount: questions.length - draftCount,
+            draftCount: 0,
+            activeCount: questions.length,
         };
     } catch (error) {
         await connection.rollback();

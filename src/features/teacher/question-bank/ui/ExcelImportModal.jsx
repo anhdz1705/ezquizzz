@@ -109,15 +109,8 @@ export default function ExcelImportModal({
         setImporting(true);
         try {
             const result = await api.importQuestionsExcel(file, { courseId: Number(courseId) });
-            const draftCount = Number(result?.draftCount || 0);
             const createdCount = Number(result?.createdCount || 0);
-            if (draftCount > 0) {
-                toast.success(
-                    `Đã nhập ${createdCount} câu hỏi từ Excel (${draftCount} câu chuyển vào hàng đợi chờ Chủ nhiệm học phần duyệt).`
-                );
-            } else {
-                toast.success(result?.message || `Đã nhập thành công ${createdCount} câu hỏi từ file Excel.`);
-            }
+            toast.success(result?.message || `Đã nhập thành công ${createdCount} câu hỏi từ file Excel.`);
             if (onImported) onImported(result);
         } catch (error) {
             toast.error(error.message || 'Không thể nhập câu hỏi từ file Excel.');
@@ -125,9 +118,6 @@ export default function ExcelImportModal({
             setImporting(false);
         }
     };
-
-    const selectedCourse = courses.find((c) => String(c.id) === String(courseId));
-    const isInstructorProposal = selectedCourse?.assignment_role === 'instructor';
 
     return (
         <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && !importing && onClose()}>
@@ -179,9 +169,7 @@ export default function ExcelImportModal({
                                     </select>
                                 </div>
                                 <span className="qcsv-card__hint">
-                                    {isInstructorProposal
-                                        ? 'Bạn đang là GV Giảng dạy ở học phần này — câu hỏi nhập lên sẽ vào Hàng đợi đề xuất chờ Chủ nhiệm học phần duyệt.'
-                                        : 'Áp dụng cho toàn bộ dòng trong sheet Excel (trừ khi dòng có chỉ định cột course_code riêng).'}
+                                    Áp dụng cho toàn bộ dòng trong sheet Excel (trừ khi dòng có chỉ định cột course_code riêng).
                                 </span>
                             </div>
 

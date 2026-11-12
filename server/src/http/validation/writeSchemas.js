@@ -520,9 +520,6 @@ const schemas = Object.freeze({
         exam_type: Joi.string().valid('quiz', 'midterm', 'final', 'practice').optional(),
         is_strict_roster: Joi.boolean().optional(),
     }).unknown(false),
-    rejectQuestion: Joi.object({
-        reason: Joi.string().trim().max(1000).allow('', null).optional(),
-    }).unknown(false),
     batchStudentImportExecute: Joi.object({
         rows: Joi.array().items(Joi.object({
             student_code: Joi.string().trim().max(100).allow('', null).optional(),

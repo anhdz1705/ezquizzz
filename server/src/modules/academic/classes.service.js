@@ -72,7 +72,7 @@ async function listClasses({ teacherId = null, userRole = 'teacher', semester_id
             sql += ` AND (cc.teacher_id = ? OR cc.course_id IN (
                 SELECT c.id FROM courses c
                 LEFT JOIN course_teacher_assignments cta ON cta.course_id = c.id
-                WHERE c.id = ? AND (c.created_by = ? OR (cta.teacher_id = ? AND cta.role = 'course_lead'))
+                WHERE c.id = ? AND (c.created_by = ? OR cta.teacher_id = ?)
             ))`;
             params.push(teacherId, course_id, teacherId, teacherId);
         } else if (teacherId) {

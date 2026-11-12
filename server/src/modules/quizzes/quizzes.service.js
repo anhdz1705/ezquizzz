@@ -1410,7 +1410,6 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                        SELECT 1 FROM course_teacher_assignments cta
                        WHERE cta.course_id = cc.course_id
                          AND cta.teacher_id = ?
-                         AND cta.role IN ('course_lead', 'primary_instructor')
                    )
                    OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                )

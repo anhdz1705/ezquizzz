@@ -271,11 +271,11 @@ export default function ObeMethodologyModal({
                                     </div>
                                     <div className="obe-method-step__content">
                                         <p className="obe-method-step__desc">
-                                            Trong mỗi thành phần đánh giá <MathRenderer text="$k$" /> (Chuyên cần, Giữa kỳ, Cuối kỳ...), hệ thống xác định tập câu hỏi <MathRenderer text="$Q_k$" /> có gắn với chuẩn đầu ra <MathRenderer text="$c$" />. Gọi <MathRenderer text="$p_i$" /> là điểm tối đa của câu hỏi <MathRenderer text="$i$" /> và <MathRenderer text="$\gamma_{i,c} \in (0, 1]$" /> là tỷ trọng đóng góp của câu hỏi đó cho CLO <MathRenderer text="$c$" />:
+                                            Trong mỗi thành phần đánh giá <MathRenderer text="$k$" /> (Chuyên cần, Giữa kỳ, Cuối kỳ...), hệ thống xác định tập câu hỏi <MathRenderer text="$Q_k$" /> có gắn với chuẩn đầu ra <MathRenderer text="$c$" />. Gọi <MathRenderer text="$p_i$" /> là điểm tối đa của câu hỏi <MathRenderer text="$i$" />, <MathRenderer text="$\gamma_{i,c} \in (0, 1]$" /> là tỷ trọng đóng góp cho CLO <MathRenderer text="$c$" />, và <MathRenderer text="$\delta_{s,i} \in \{0, 1\}$" /> là biến chỉ thị sinh viên <MathRenderer text="$s$" /> trả lời đúng câu <MathRenderer text="$i$" />:
                                         </p>
                                         <div className="obe-method-formula-box">
                                             <MathRenderer
-                                                text="$$M_{c,k} = \sum_{i \in Q_k} p_i \cdot \gamma_{i,c}, \qquad E_{s,c,k} = \sum_{i \in Q_k} \mathbb{I}(s \text{ trả lời đúng } i) \cdot p_i \cdot \gamma_{i,c}$$"
+                                                text="$$M_{c,k} = \sum_{i \in Q_k} p_i \cdot \gamma_{i,c}, \qquad E_{s,c,k} = \sum_{i \in Q_k} \delta_{s,i} \cdot p_i \cdot \gamma_{i,c}$$"
                                             />
                                             <MathRenderer
                                                 text="$$A_{s,c,k} = \frac{E_{s,c,k}}{M_{c,k}} \times 100\%$$"
@@ -313,11 +313,11 @@ export default function ObeMethodologyModal({
                                     </div>
                                     <div className="obe-method-step__content">
                                         <p className="obe-method-step__desc">
-                                            Mức đạt tổng hợp <MathRenderer text="$A_{s,c}$" /> của sinh viên <MathRenderer text="$s$" /> trên chuẩn đầu ra <MathRenderer text="$c$" /> được tính bằng trung bình cộng có trọng số qua tất cả các thành phần <MathRenderer text="$k \in \mathcal{K}_{s,c}$" /> mà sinh viên đã dự thi. Sinh viên được công nhận <strong>Đạt chuẩn cá nhân</strong> khi đạt từ ngưỡng <MathRenderer text="$\theta_c$" /> trở lên:
+                                            Mức đạt tổng hợp <MathRenderer text="$A_{s,c}$" /> của sinh viên <MathRenderer text="$s$" /> trên chuẩn đầu ra <MathRenderer text="$c$" /> được tính bằng trung bình cộng có trọng số qua tất cả các thành phần <MathRenderer text="$k \in \mathcal{K}_{s,c}$" /> mà sinh viên đã dự thi. Sinh viên được công nhận <strong>Đạt chuẩn cá nhân</strong> khi đạt từ ngưỡng <MathRenderer text="$\theta_c$" /> (mặc định <MathRenderer text="$\theta_c = 50\%$" />) trở lên:
                                         </p>
                                         <div className="obe-method-formula-box">
                                             <MathRenderer
-                                                text="$$A_{s,c} = \frac{\sum_{k \in \mathcal{K}_{s,c}} w_{c,k} \cdot A_{s,c,k}}{\sum_{k \in \mathcal{K}_{s,c}} w_{c,k}} \ge \theta_c \quad (\text{mặc định } \theta_c = 50\%)$$"
+                                                text="$$A_{s,c} = \frac{\sum_{k \in \mathcal{K}_{s,c}} w_{c,k} \cdot A_{s,c,k}}{\sum_{k \in \mathcal{K}_{s,c}} w_{c,k}} \ge \theta_c$$"
                                             />
                                         </div>
                                     </div>
@@ -331,11 +331,11 @@ export default function ObeMethodologyModal({
                                     </div>
                                     <div className="obe-method-step__content">
                                         <p className="obe-method-step__desc">
-                                            Trên tập <MathRenderer text="$N_c$" /> sinh viên có dữ liệu đánh giá chuẩn đầu ra <MathRenderer text="$c$" />, hệ thống thống kê tỷ lệ sinh viên đạt chuẩn <MathRenderer text="$R_c$" /> và đối chiếu với chỉ tiêu mục tiêu lớp học phần <MathRenderer text="$\tau_c$" />:
+                                            Trên tập <MathRenderer text="$N_c$" /> sinh viên có dữ liệu đánh giá chuẩn đầu ra <MathRenderer text="$c$" />, hệ thống thống kê tỷ lệ sinh viên đạt chuẩn <MathRenderer text="$R_c$" /> và đối chiếu với chỉ tiêu mục tiêu lớp học phần <MathRenderer text="$\tau_c$" /> (mặc định <MathRenderer text="$\tau_c = 70\%$" />):
                                         </p>
                                         <div className="obe-method-formula-box">
                                             <MathRenderer
-                                                text="$$R_c = \frac{\sum_{s=1}^{N_c} \mathbb{I}(A_{s,c} \ge \theta_c)}{N_c} \times 100\% \ge \tau_c \quad (\text{mặc định } \tau_c = 70\%)$$"
+                                                text="$$R_c = \frac{\sum_{s=1}^{N_c} \mathbb{I}(A_{s,c} \ge \theta_c)}{N_c} \times 100\% \ge \tau_c$$"
                                             />
                                         </div>
                                     </div>
@@ -404,7 +404,9 @@ export default function ObeMethodologyModal({
                                 <table className="obe-sim-table">
                                     <thead>
                                         <tr>
-                                            <th>Thành phần đánh giá ($k$)</th>
+                                            <th>
+                                                Thành phần đánh giá (<MathRenderer text="$k$" />)
+                                            </th>
                                             <th style={{ textAlign: 'center' }}>Tham gia</th>
                                             <th style={{ textAlign: 'center' }}>
                                                 Trọng số <MathRenderer text="$W_k$" /> (%)

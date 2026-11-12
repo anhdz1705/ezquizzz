@@ -24,6 +24,7 @@ import SvgRenderer from '@/shared/ui/SvgRenderer';
  */
 export default function MathRenderer({
     content,
+    text,
     children,
     svgDiagram,
     imageUrl,
@@ -33,7 +34,7 @@ export default function MathRenderer({
     inline = false,
     ...rest
 }) {
-    const rawText = content !== undefined ? content : children;
+    const rawText = content !== undefined ? content : text !== undefined ? text : children;
 
     const segments = useMemo(() => {
         if (typeof rawText !== 'string') return null;

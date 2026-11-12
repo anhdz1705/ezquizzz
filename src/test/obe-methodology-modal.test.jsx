@@ -29,6 +29,7 @@ describe('ObeMethodologyModal (Hạng mục 4 — Minh bạch hóa công thức 
         expect(
             screen.getByText(/Bảng giải trình ký hiệu toán học trong báo cáo OBE/i)
         ).toBeInTheDocument();
+        expect(document.body.querySelectorAll('.katex').length).toBeGreaterThan(15);
     });
 
     it('cho phép chuyển sang tab Mô phỏng & Kiểm chứng số liệu trực tiếp và tự động tính toán lại', () => {

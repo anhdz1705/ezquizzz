@@ -149,7 +149,7 @@ test('Hồ sơ sinh viên khóa thông tin định danh học vụ và chỉ g�
     expect(JSON.parse(patchCall[1].body)).toEqual({ phone: '0901234567' });
 });
 
-test('Ôn tập thông minh hiển thị mã học phần, CLO và tự chấm ngay khi chọn một đáp án', async () => {
+test('Ôn tập thông minh hiển thị mã học phần, ẩn mã CLO nội bộ và tự chấm ngay khi chọn một đáp án', async () => {
     const fetchMock = mockApi([
         {
             url: '/api/student-dashboard/smart-review',
@@ -185,8 +185,8 @@ test('Ôn tập thông minh hiển thị mã học phần, CLO và tự chấm n
     const { container } = render(<SmartReviewPanel onExit={onExit} />);
     expect(await screen.findByText('Phương thức nào phù hợp?')).toBeInTheDocument();
     expect(screen.getByText('IT001')).toBeInTheDocument();
-    expect(screen.getByText('CLO1')).toHaveClass('smart-review-meta__clo');
-    expect(screen.getByText('CLO2')).toHaveClass('smart-review-meta__clo');
+    expect(screen.queryByText('CLO1')).not.toBeInTheDocument();
+    expect(screen.queryByText('CLO2')).not.toBeInTheDocument();
     expect(screen.getByText('Trung bình')).toHaveClass('smart-review-meta__difficulty');
     expect(screen.getByLabelText('Câu 1 trên 1')).toBeInTheDocument();
 

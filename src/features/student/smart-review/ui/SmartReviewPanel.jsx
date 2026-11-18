@@ -135,20 +135,9 @@ export default function SmartReviewPanel({ onExit }) {
         if (!activeFeedback) return '';
         if (activeFeedback.explanation) return activeFeedback.explanation;
         return activeFeedback.correct
-            ? 'Bạn đã chọn đúng. Hệ thống lặp lại ngắt quãng sẽ giãn chu kỳ ôn cho chuẩn đầu ra này.'
+            ? 'Bạn đã chọn đúng. Hệ thống lặp lại ngắt quãng sẽ giãn chu kỳ ôn tập cho câu hỏi này.'
             : 'Đáp án đúng đã được đánh dấu để củng cố kiến thức trước phiên ôn tập tiếp theo.';
     }, [activeFeedback]);
-
-    const cloCodes = useMemo(() => {
-        if (!activeCard) return [];
-        if (Array.isArray(activeCard.cloCodes) && activeCard.cloCodes.length > 0) {
-            return activeCard.cloCodes;
-        }
-        if (Array.isArray(activeCard.clos) && activeCard.clos.length > 0) {
-            return activeCard.clos.map((item) => item?.code).filter(Boolean);
-        }
-        return [];
-    }, [activeCard]);
 
     return (
         <div className="smart-review-session">
@@ -209,7 +198,7 @@ export default function SmartReviewPanel({ onExit }) {
                                 aria-labelledby={`smart-review-question-${activeCard.id}`}
                             >
                                 <div className="smart-review-card__meta">
-                                    <div className="smart-review-meta" aria-label="Phân loại học phần và chuẩn đầu ra">
+                                    <div className="smart-review-meta" aria-label="Phân loại học phần và mức độ khó">
                                         {activeCard.courseCode ? (
                                             <span className="clo-code-pill" title={activeCard.courseName || ''}>
                                                 {activeCard.courseCode}
@@ -219,11 +208,6 @@ export default function SmartReviewPanel({ onExit }) {
                                                 {activeCard.categoryName || activeCard.topic || 'Học phần chung'}
                                             </span>
                                         )}
-                                        {cloCodes.map((code) => (
-                                            <span key={code} className="smart-review-meta__clo">
-                                                {code}
-                                            </span>
-                                        ))}
                                         <span className="smart-review-meta__difficulty">
                                             {difficultyLabel[activeCard.difficulty] || activeCard.difficulty || 'Trung bình'}
                                         </span>

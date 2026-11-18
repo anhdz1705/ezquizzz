@@ -13,6 +13,7 @@ import {
     Sliders,
     Target,
 } from 'lucide-react';
+import { useAuth } from '@/features/auth';
 import * as api from '@/features/teacher/api';
 import CloManagementTab from './CloManagementTab';
 import ComponentsTab from './ComponentsTab';
@@ -20,7 +21,8 @@ import AlignmentMatrixTab from './AlignmentMatrixTab';
 import CourseAttainmentTab from './CourseAttainmentTab';
 import CourseFormModal from './CourseFormModal';
 
-export default function CourseDetailView({ courseId, onBack }) {
+export default function CourseDetailView({ courseId, onBack, isAdminView = false }) {
+    const { user } = useAuth();
     const [course, setCourse] = useState(null);
     const [clos, setClos] = useState([]);
     const [components, setComponents] = useState([]);
@@ -74,6 +76,12 @@ export default function CourseDetailView({ courseId, onBack }) {
     }
 
     const canManageSyllabus = course.can_manage_syllabus !== false;
+    const isAdmin = Boolean(
+        isAdminView
+        || user?.role === 'admin'
+        || course.user_system_role === 'admin'
+        || course.assignment_role === 'admin'
+    );
 
     return (
         <div className="teacher-question-bank clo-section">
@@ -106,7 +114,7 @@ export default function CourseDetailView({ courseId, onBack }) {
                     <div className="clo-unified-hero__actions">
                         <span className="clo-role-pill clo-role-pill--lead">
                             <ShieldCheck size={13} />
-                            Giảng viên phụ trách
+                            {isAdmin ? 'Quản trị học vụ' : 'Giảng viên phụ trách'}
                         </span>
 
                         {canManageSyllabus && (

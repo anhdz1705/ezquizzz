@@ -1,10 +1,11 @@
 const db = require('../../infrastructure/database/pool');
 
 function computeEffectiveCourseRole(row, teacherId) {
+    if (row.user_system_role === 'admin' || Number(row.is_admin) === 1) {
+        return 'admin';
+    }
     if (
-        row.user_system_role === 'admin'
-        || Number(row.is_admin) === 1
-        || Boolean(row.assignment_role)
+        Boolean(row.assignment_role)
         || Number(row.created_by) === Number(teacherId)
     ) {
         return 'instructor';

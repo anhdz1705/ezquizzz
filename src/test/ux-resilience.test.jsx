@@ -245,7 +245,7 @@ test('ca thi chính thức trên trang kết quả ẩn danh điểm lớp học
     expect(screen.getByText('9.5/10')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Làm lại/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Ôn tập câu sai/i })).toBeInTheDocument();
-    expect(screen.getByText('CLO2')).toBeInTheDocument();
+    expect(screen.queryByText('CLO2')).not.toBeInTheDocument();
     expect(screen.getAllByText('SELECT').length).toBeGreaterThanOrEqual(2);
 });
 

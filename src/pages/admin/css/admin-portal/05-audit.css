@@ -85,6 +85,7 @@
 .admin-audit-workspace > .admin-loading,
 .admin-audit-workspace > .admin-error,
 .admin-audit-workspace > .admin-empty {
+    min-height: 440px;
     border: 0;
     border-radius: 0;
     box-shadow: none;

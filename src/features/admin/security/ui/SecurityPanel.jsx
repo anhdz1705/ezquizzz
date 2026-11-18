@@ -10,20 +10,24 @@ import {
     setupTwoFactor,
 } from '../api/securityApi';
 
-export default function SecurityPanel() {
-    const [enabled, setEnabled] = useState(false);
+export default function SecurityPanel({ cachedData = null, onCacheUpdate = null }) {
+    const [enabled, setEnabled] = useState(() => cachedData?.enabled ?? false);
     const [setup, setSetup] = useState(null);
     const [code, setCode] = useState('');
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => cachedData === null);
     const [busy, setBusy] = useState(false);
     const actionInFlightRef = useRef(false);
 
     useEffect(() => {
         getTwoFactorStatus()
-            .then((response) => setEnabled(!!response.enabled))
+            .then((response) => {
+                const nextEnabled = !!response.enabled;
+                setEnabled(nextEnabled);
+                onCacheUpdate?.({ enabled: nextEnabled });
+            })
             .catch((error) => toast.error(error.message))
             .finally(() => setLoading(false));
-    }, []);
+    }, [onCacheUpdate]);
 
     const beginSetup = async () => {
         if (actionInFlightRef.current) return;
@@ -48,10 +52,12 @@ export default function SecurityPanel() {
             if (enabled) {
                 await disableTwoFactor(code);
                 setEnabled(false);
+                onCacheUpdate?.({ enabled: false });
                 toast.success('Đã tắt xác thực hai lớp.');
             } else {
                 await enableTwoFactor(code);
                 setEnabled(true);
+                onCacheUpdate?.({ enabled: true });
                 setSetup(null);
                 toast.success('Đã bật xác thực hai lớp.');
             }

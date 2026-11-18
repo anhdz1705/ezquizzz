@@ -42,7 +42,7 @@ import ConfirmModal from '@/shared/ui/ConfirmModal';
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 import './AdminAcademic.css';
 
-export default function AdminAcademicPanel({ mode = 'semesters' }) {
+export default function AdminAcademicPanel({ mode = 'semesters', cachedData = null, onCacheUpdate = null, dashboardStats = null }) {
     const subTab = mode; // 'semesters' | 'courses' | 'classes' | 'assignments'
     const [selectedCourseId, setSelectedCourseId] = useState(null);
     const [courseModalOpen, setCourseModalOpen] = useState(false);
@@ -55,11 +55,11 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
     }, [mode]);
 
 
-    const [semesters, setSemesters] = useState([]);
-    const [courses, setCourses] = useState([]);
-    const [assignments, setAssignments] = useState([]);
-    const [masterClasses, setMasterClasses] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [semesters, setSemesters] = useState(() => cachedData?.semesters || []);
+    const [courses, setCourses] = useState(() => cachedData?.courses || []);
+    const [assignments, setAssignments] = useState(() => cachedData?.assignments || []);
+    const [masterClasses, setMasterClasses] = useState(() => cachedData?.masterClasses || []);
+    const [loading, setLoading] = useState(() => !cachedData);
     const [assignmentsLoading, setAssignmentsLoading] = useState(false);
     const [classesLoading, setClassesLoading] = useState(false);
 
@@ -78,7 +78,9 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
     const [searchClass, setSearchClass] = useState('');
 
     // Filter states for Assignments
-    const [selectedAssignmentCourseId, setSelectedAssignmentCourseId] = useState('');
+    const [selectedAssignmentCourseId, setSelectedAssignmentCourseId] = useState(
+        () => cachedData?.selectedAssignmentCourseId || (cachedData?.courses?.[0]?.id ? String(cachedData.courses[0].id) : '')
+    );
     const [selectedAssignmentSemesterId, setSelectedAssignmentSemesterId] = useState('');
     const [searchAssignment, setSearchAssignment] = useState('');
 
@@ -122,15 +124,22 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
             setCourses(courseList);
             setMasterClasses(classList);
 
+            const nextAssignmentCourseId = selectedAssignmentCourseId || (courseList.length > 0 ? String(courseList[0].id) : '');
             if (courseList.length > 0 && !selectedAssignmentCourseId) {
-                setSelectedAssignmentCourseId(String(courseList[0].id));
+                setSelectedAssignmentCourseId(nextAssignmentCourseId);
             }
+            onCacheUpdate?.({
+                semesters: semList,
+                courses: courseList,
+                masterClasses: classList,
+                selectedAssignmentCourseId: nextAssignmentCourseId,
+            });
         } catch (err) {
             toast.error(err.message || 'Không thể tải dữ liệu đào tạo.');
         } finally {
             setLoading(false);
         }
-    }, [selectedAssignmentCourseId]);
+    }, [onCacheUpdate, selectedAssignmentCourseId]);
 
     useEffect(() => {
         loadCoreData();
@@ -145,13 +154,15 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                 course_id: selectedClassCourseId || undefined,
                 search: searchClass.trim() || undefined,
             });
-            setMasterClasses(res.classes || res || []);
+            const nextClasses = res.classes || res || [];
+            setMasterClasses(nextClasses);
+            onCacheUpdate?.({ masterClasses: nextClasses });
         } catch (err) {
             console.error('Failed to load master classes:', err);
         } finally {
             setClassesLoading(false);
         }
-    }, [selectedClassSemesterId, selectedClassCourseId, searchClass]);
+    }, [onCacheUpdate, selectedClassSemesterId, selectedClassCourseId, searchClass]);
 
     useEffect(() => {
         if (subTab === 'classes') {
@@ -168,13 +179,18 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                 selectedAssignmentCourseId,
                 selectedAssignmentSemesterId || null
             );
-            setAssignments(res.assignments || res || []);
+            const nextAssignments = res.assignments || res || [];
+            setAssignments(nextAssignments);
+            onCacheUpdate?.({
+                assignments: nextAssignments,
+                selectedAssignmentCourseId,
+            });
         } catch (err) {
             console.error('Failed to load assignments:', err);
         } finally {
             setAssignmentsLoading(false);
         }
-    }, [selectedAssignmentCourseId, selectedAssignmentSemesterId]);
+    }, [onCacheUpdate, selectedAssignmentCourseId, selectedAssignmentSemesterId]);
 
     useEffect(() => {
         if (subTab === 'assignments') {
@@ -352,20 +368,28 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
     const assignedCourseClassesCount = assignments.reduce((sum, a) => sum + Number(a.classes_count || 0), 0);
 
     const kpiCards = useMemo(() => {
+        const displayTotalCourses = courses.length || dashboardStats?.totalCourses || 0;
+        const displayActiveCourses = courses.length ? activeCoursesCount : (dashboardStats?.activeCourses || 0);
+        const displayCoursesWithClo = courses.length ? coursesWithCloCount : (dashboardStats?.coursesWithClos || 0);
+        const displayTotalClasses = (totalClassesCount || masterClasses.length) || dashboardStats?.totalClasses || 0;
+        const displayActiveClasses = masterClasses.length ? activeClassesCount : (dashboardStats?.activeClasses || 0);
+        const displayEnrolledStudents = masterClasses.length ? totalEnrolledStudentsCount : (dashboardStats?.totalEnrollments || 0);
+        const displayClassesWithTeacher = masterClasses.length ? classesWithTeacherCount : (dashboardStats?.classesWithTeacher || 0);
+
         if (subTab === 'semesters') {
             return [
                 { label: 'Tổng số học kỳ', value: formatNumber(semesters.length), icon: Calendar, tone: 'blue' },
                 { label: 'Học kỳ đang mở', value: formatNumber(activeSemestersCount), icon: CheckCircle2, tone: 'green' },
-                { label: 'Lớp học phần các kỳ', value: formatNumber(totalClassesFromSemesters || masterClasses.length), icon: Layers, tone: 'violet' },
+                { label: 'Lớp học phần các kỳ', value: formatNumber(totalClassesFromSemesters || displayTotalClasses), icon: Layers, tone: 'violet' },
                 { label: 'Lượt phân công GV', value: formatNumber(totalAssignmentsFromSemesters), icon: UserCheck, tone: 'amber' },
             ];
         }
         if (subTab === 'courses') {
             return [
-                { label: 'Tổng học phần', value: formatNumber(courses.length), icon: BookOpen, tone: 'violet' },
-                { label: 'Học phần đang mở', value: formatNumber(activeCoursesCount), icon: CheckCircle2, tone: 'green' },
+                { label: 'Tổng học phần', value: formatNumber(displayTotalCourses), icon: BookOpen, tone: 'violet' },
+                { label: 'Học phần đang mở', value: formatNumber(displayActiveCourses), icon: CheckCircle2, tone: 'green' },
                 { label: 'Chuẩn đầu ra CLO', value: formatNumber(totalClosCount), icon: Target, tone: 'amber' },
-                { label: 'Môn đã có CLO', value: `${formatNumber(coursesWithCloCount)} / ${formatNumber(courses.length)}`, icon: GraduationCap, tone: 'blue' },
+                { label: 'Môn đã có CLO', value: `${formatNumber(displayCoursesWithClo)} / ${formatNumber(displayTotalCourses)}`, icon: GraduationCap, tone: 'blue' },
             ];
         }
         if (subTab === 'assignments') {
@@ -373,14 +397,14 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                 { label: 'Phân công của môn', value: formatNumber(assignments.length), icon: UserCheck, tone: 'blue' },
                 { label: 'Giảng viên tham gia', value: formatNumber(uniqueAssignedTeachersCount), icon: Users, tone: 'green' },
                 { label: 'Lớp đang phụ trách', value: formatNumber(assignedCourseClassesCount), icon: Layers, tone: 'amber' },
-                { label: 'Tổng học phần toàn trường', value: formatNumber(courses.length), icon: BookOpen, tone: 'violet' },
+                { label: 'Tổng học phần toàn trường', value: formatNumber(displayTotalCourses), icon: BookOpen, tone: 'violet' },
             ];
         }
         return [
-            { label: 'Tổng lớp học phần', value: formatNumber(totalClassesCount || masterClasses.length), icon: Layers, tone: 'blue' },
-            { label: 'Lớp đang vận hành', value: formatNumber(activeClassesCount), icon: CheckCircle2, tone: 'green' },
-            { label: 'Tổng SV ghi danh', value: formatNumber(totalEnrolledStudentsCount), icon: Users, tone: 'violet' },
-            { label: 'Lớp đã có GV', value: `${formatNumber(classesWithTeacherCount)} / ${formatNumber(masterClasses.length)}`, icon: UserCheck, tone: 'amber' },
+            { label: 'Tổng lớp học phần', value: formatNumber(displayTotalClasses), icon: Layers, tone: 'blue' },
+            { label: 'Lớp đang vận hành', value: formatNumber(displayActiveClasses), icon: CheckCircle2, tone: 'green' },
+            { label: 'Tổng SV ghi danh', value: formatNumber(displayEnrolledStudents), icon: Users, tone: 'violet' },
+            { label: 'Lớp đã có GV', value: `${formatNumber(displayClassesWithTeacher)} / ${formatNumber(displayTotalClasses)}`, icon: UserCheck, tone: 'amber' },
         ];
     }, [
         subTab,
@@ -400,6 +424,7 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
         activeClassesCount,
         totalEnrolledStudentsCount,
         classesWithTeacherCount,
+        dashboardStats,
     ]);
 
     return (
@@ -430,6 +455,7 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                     <div className="admin-academic-detail-box">
                         <CourseDetailView
                             courseId={selectedCourseId}
+                            isAdminView
                             breadcrumbParent="Danh mục học phần"
                             onBack={() => {
                                 setSelectedCourseId(null);
@@ -514,7 +540,7 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                             </div>
                         </header>
 
-                        {loading ? (
+                        {loading && !courses.length ? (
                             <LoadingBlock
                                 label="Đang tải danh mục học phần chuẩn..."
                                 subLabel="Đang kiểm tra số tín chỉ, chuẩn đầu ra CLO và học kỳ áp dụng..."
@@ -723,7 +749,7 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                         </div>
                     </header>
 
-                    {loading ? (
+                    {loading && !semesters.length ? (
                         <LoadingBlock
                             label="Đang tải danh sách học kỳ & năm học..."
                             subLabel="Đang tổng hợp thông tin năm học và số lớp đào tạo..."
@@ -892,7 +918,7 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                         </div>
                     </header>
 
-                    {classesLoading ? (
+                    {(classesLoading || loading) && !masterClasses.length ? (
                         <LoadingBlock
                             label="Đang tải danh sách lớp học phần..."
                             subLabel="Đang tổng hợp sĩ số sinh viên và giảng viên phụ trách..."
@@ -1097,7 +1123,7 @@ export default function AdminAcademicPanel({ mode = 'semesters' }) {
                         </div>
                     </header>
 
-                    {assignmentsLoading ? (
+                    {(assignmentsLoading || loading) && !assignments.length ? (
                         <LoadingBlock
                             label="Đang tải danh sách phân công giảng viên..."
                             subLabel="Đang tra cứu quyền trưởng môn và giảng viên phụ trách..."

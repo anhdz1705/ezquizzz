@@ -6,7 +6,7 @@
 .admin-overview--academic {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     width: 100%;
 }
 
@@ -18,6 +18,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px;
+    min-height: 62px;
     padding: 12px 14px;
     background: #fbfcfe;
     border: 1px solid #e5eaf0;
@@ -161,7 +162,7 @@
 .admin-overview__metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
+    gap: 12px;
     width: 100%;
 }
 
@@ -215,21 +216,23 @@
 
 .admin-overview__metric-label {
     display: block;
-    color: #6b7280;
-    font-size: 11.5px;
+    color: #64748b;
+    font-size: 12px;
     font-weight: 600;
+    line-height: 1.3;
 }
 
 .admin-overview__metric-value {
     display: flex;
     align-items: baseline;
     gap: 5px;
-    margin-top: 4px;
-    color: #172033;
+    margin-top: 3px;
+    color: #0f172a;
     font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
+    font-weight: 750;
+    letter-spacing: -0.02em;
     line-height: 1.15;
+    font-variant-numeric: tabular-nums;
 }
 
 .admin-overview__metric-unit {

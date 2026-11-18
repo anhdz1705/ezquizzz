@@ -1033,9 +1033,10 @@ exports.reviewAttempt = async (req, res, next) => {
 
         // Lời giải chỉ đi kèm khi bài đã nộp, đã được phép xem đáp án, và giảng
         // viên bật show_explanation cho lượt thi này (giá trị lấy từ snapshot).
+        // Không trả nhãn mã CLO trên từng câu hỏi cho phía Sinh viên để bảo mật ma trận đặc tả đề.
         let questions = await loadSnapshotQuestions(db, attempt.id, {
             includeExplanation: !!attempt.show_explanation,
-            includeCloSnapshot: true,
+            includeCloSnapshot: false,
         });
         if (questions.length > 0) {
             const [answerRows] = await db.query(
@@ -1053,18 +1054,8 @@ exports.reviewAttempt = async (req, res, next) => {
             );
             questions = questions.map((question) => {
                 const answer = answersByQuestion.get(Number(question.id)) || {};
-                let cloCodes = [];
-                if (question.cloSnapshot) {
-                    const parsedClos = typeof question.cloSnapshot === 'string'
-                        ? (() => { try { return JSON.parse(question.cloSnapshot); } catch { return []; } })()
-                        : question.cloSnapshot;
-                    if (Array.isArray(parsedClos)) {
-                        cloCodes = parsedClos.map((item) => item?.code || item?.clo_code).filter(Boolean);
-                    }
-                }
                 return {
                     ...question,
-                    cloCodes,
                     selected_option_id: answer.selectedOptionId ?? null,
                     selected_option_ids: Array.isArray(answer.selectedOptionIds)
                         ? answer.selectedOptionIds.map(Number)

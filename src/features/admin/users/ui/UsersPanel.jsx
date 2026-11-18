@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { EllipsisVertical, FileSpreadsheet, GraduationCap, KeyRound, Lock, Search, ShieldCheck, SlidersHorizontal, Unlock, UserCheck, UserPlus, Users } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
@@ -9,38 +9,64 @@ import CreateUserModal from './CreateUserModal';
 import ResetPasswordModal from './ResetPasswordModal';
 import ImportStudentsModal from './ImportStudentsModal';
 
-export default function UsersPanel({ onChanged }) {
-    const [filters, setFilters] = useState({ search: '', role: 'all', status: 'all', page: 1 });
-    const [users, setUsers] = useState([]);
-    const [summary, setSummary] = useState({});
-    const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
-    const [loading, setLoading] = useState(true);
+export default function UsersPanel({ onChanged, cachedData = null, onCacheUpdate = null, initialSummary = null }) {
+    const [filters, setFilters] = useState(() => cachedData?.filters || { search: '', cohort_class: '', role: 'all', status: 'all', page: 1 });
+    const [users, setUsers] = useState(() => cachedData?.users || []);
+    const [summary, setSummary] = useState(() => cachedData?.summary || initialSummary || {});
+    const [pagination, setPagination] = useState(() => cachedData?.pagination || { page: 1, totalPages: 1, total: initialSummary?.all || 0 });
+    const [loading, setLoading] = useState(() => !cachedData);
     const [error, setError] = useState('');
     const [actionId, setActionId] = useState(null);
     const [openActionId, setOpenActionId] = useState(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
     const [resetTargetUser, setResetTargetUser] = useState(null);
+    const prevTextFilterRef = useRef({
+        search: filters.search || '',
+        cohort_class: filters.cohort_class || '',
+    });
 
     const loadUsers = useCallback(async () => {
         setLoading(true);
         try {
             const result = await adminApi.getAdminUsers({ ...filters, limit: 12 });
-            setUsers(result.data || []);
-            setSummary(result.summary || {});
-            setPagination(result.pagination || { page: 1, totalPages: 1, total: 0 });
+            const nextUsers = result.data || [];
+            const nextSummary = result.summary || {};
+            const nextPagination = result.pagination || { page: 1, totalPages: 1, total: 0 };
+            setUsers(nextUsers);
+            setSummary(nextSummary);
+            setPagination(nextPagination);
             setError('');
+            onCacheUpdate?.({
+                filters,
+                users: nextUsers,
+                summary: nextSummary,
+                pagination: nextPagination,
+            });
         } catch (err) {
             setError(err.message);
         } finally {
             setLoading(false);
         }
-    }, [filters]);
+    }, [filters, onCacheUpdate]);
 
     useEffect(() => {
-        const timer = setTimeout(loadUsers, 220);
-        return () => clearTimeout(timer);
-    }, [loadUsers]);
+        const textChanged = (
+            prevTextFilterRef.current.search !== (filters.search || '')
+            || prevTextFilterRef.current.cohort_class !== (filters.cohort_class || '')
+        );
+        prevTextFilterRef.current = {
+            search: filters.search || '',
+            cohort_class: filters.cohort_class || '',
+        };
+
+        if (textChanged) {
+            const timer = setTimeout(loadUsers, 200);
+            return () => clearTimeout(timer);
+        }
+        loadUsers();
+        return undefined;
+    }, [filters.cohort_class, filters.search, loadUsers]);
 
     useEffect(() => {
         if (openActionId === null) return undefined;
@@ -81,14 +107,21 @@ export default function UsersPanel({ onChanged }) {
         }
     };
 
+    const displaySummary = {
+        all: summary.all ?? initialSummary?.all ?? 0,
+        student: summary.student ?? initialSummary?.student ?? 0,
+        teacher: summary.teacher ?? initialSummary?.teacher ?? 0,
+        locked: summary.locked ?? initialSummary?.locked ?? 0,
+    };
+
     return (
         <section className="admin-section admin-users-panel">
             <div className="admin-stat-grid">
                 {[
-                    { label: 'Tất cả', value: summary.all, icon: Users, tone: 'tone-blue' },
-                    { label: 'Sinh viên', value: summary.student, icon: UserCheck, tone: 'tone-green' },
-                    { label: 'Giảng viên', value: summary.teacher, icon: GraduationCap, tone: 'tone-violet' },
-                    { label: 'Đã khóa', value: summary.locked, icon: Lock, tone: 'tone-rose' },
+                    { label: 'Tất cả', value: displaySummary.all, icon: Users, tone: 'tone-blue' },
+                    { label: 'Sinh viên', value: displaySummary.student, icon: UserCheck, tone: 'tone-green' },
+                    { label: 'Giảng viên', value: displaySummary.teacher, icon: GraduationCap, tone: 'tone-violet' },
+                    { label: 'Đã khóa', value: displaySummary.locked, icon: Lock, tone: 'tone-rose' },
                 ].map((item) => {
                     const Icon = item.icon;
                     return (
@@ -99,7 +132,7 @@ export default function UsersPanel({ onChanged }) {
                                     <div className="admin-stat__value">{formatNumber(item.value)}</div>
                                 </div>
                                 <div className={`admin-stat__icon ${item.tone}`}>
-                                    <Icon size={22} />
+                                    <Icon size={18} />
                                 </div>
                             </div>
                         </div>
@@ -190,7 +223,7 @@ export default function UsersPanel({ onChanged }) {
 
                 {error ? (
                     <ErrorBlock message={error} onRetry={loadUsers} />
-                ) : loading ? (
+                ) : loading && !users.length ? (
                     <LoadingBlock
                         label="Đang tải danh sách người dùng..."
                         subLabel="Đang nạp thông tin tài khoản, vai trò và trạng thái hoạt động..."

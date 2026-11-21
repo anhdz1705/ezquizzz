@@ -8,7 +8,7 @@ const TEACHER_TAB_LABELS = [
     'Học phần & CLO',
     'Lớp học phần',
     'Ngân hàng câu hỏi',
-    'Quản lý bài thi',
+    'Phản biện câu hỏi',
     'Báo cáo thống kê',
     'Hồ sơ giảng viên',
 ];

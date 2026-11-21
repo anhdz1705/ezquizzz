@@ -7,7 +7,7 @@
                     display: flex;
                     align-items: center;
                     justify-content: space-between;
-                    height: 72px;
+                    height: 60px;
                 }
                 .nav-logo-link {
                     display: flex;
@@ -16,20 +16,26 @@
                     text-decoration: none;
                 }
                 .nav-shell--portal {
-                    padding: 0 32px;
+                    max-width: 100% !important;
+                    padding: 0 20px 0 0 !important;
                 }
                 .nav-shell--portal.nav-shell--teacher {
-                    max-width: 1520px;
-                    padding: 0 24px;
+                    max-width: 100% !important;
+                    padding: 0 20px 0 0 !important;
                 }
                 .nav-shell--portal .nav-shell__inner {
                     display: grid;
-                    grid-template-columns: 260px minmax(0, 1fr) auto;
-                    gap: 24px;
+                    grid-template-columns: 256px minmax(0, 1fr) auto;
+                    gap: 16px;
+                    height: 60px;
                 }
                 .nav-shell--portal .nav-logo-link {
-                    width: 260px;
+                    width: 256px;
+                    height: 60px;
+                    padding: 0 16px;
                     justify-content: center;
+                    border-right: 1px solid #e2e8f0;
+                    background: #ffffff;
                 }
                 .teacher-credit-pill {
                     display: inline-flex;

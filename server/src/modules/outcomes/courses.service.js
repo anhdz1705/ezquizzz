@@ -1,13 +1,79 @@
 const db = require('../../infrastructure/database/pool');
 
+const DEFAULT_RUBRIC_FALLBACK = [
+    { level: 1, code: 'L1', label: 'Mức 1 - Chưa đạt', min_percent: 0, max_percent: 39.99, tone: 'danger', description: 'Chưa nắm vững kiến thức nền tảng và chưa đáp ứng yêu cầu tối thiểu của chuẩn đầu ra.' },
+    { level: 2, code: 'L2', label: 'Mức 2 - Đạt tối thiểu', min_percent: 40, max_percent: 54.99, tone: 'warning', description: 'Nhận biết được kiến thức cơ bản nhưng vận dụng vào bài toán thực tế còn hạn chế.' },
+    { level: 3, code: 'L3', label: 'Mức 3 - Đạt chuẩn', min_percent: 55, max_percent: 79.99, tone: 'info', description: 'Hiểu rõ và vận dụng tốt kiến thức của chuẩn đầu ra để giải quyết các bài toán chuẩn.' },
+    { level: 4, code: 'L4', label: 'Mức 4 - Xuất sắc', min_percent: 80, max_percent: 100, tone: 'success', description: 'Làm chủ hoàn toàn chuẩn đầu ra, phân tích và giải quyết chính xác các tình huống vận dụng cao.' },
+];
+
+function parseRubricLevels(rawLevels) {
+    let parsed = rawLevels;
+    if (typeof parsed === 'string') {
+        try { parsed = JSON.parse(parsed); } catch { parsed = null; }
+    }
+    return Array.isArray(parsed) && parsed.length >= 2 ? parsed : DEFAULT_RUBRIC_FALLBACK;
+}
+
+function parseAssignedRoles(row, teacherId) {
+    if (row.user_system_role === 'admin' || Number(row.is_admin) === 1) {
+        return ['admin', 'instructor', 'author', 'reviewer'];
+    }
+    const rolesSet = new Set();
+    if (row.assigned_roles_csv) {
+        String(row.assigned_roles_csv)
+            .split(',')
+            .map((r) => r.trim())
+            .filter(Boolean)
+            .forEach((r) => rolesSet.add(r));
+    } else if (row.assignment_role) {
+        rolesSet.add(String(row.assignment_role).trim());
+    }
+    if (Number(row.teaches_class_count || 0) > 0) {
+        rolesSet.add('instructor');
+    }
+    if (rolesSet.size === 0 && Number(row.created_by) === Number(teacherId)) {
+        rolesSet.add('instructor');
+        rolesSet.add('author');
+    }
+    return Array.from(rolesSet);
+}
+
+function computeCoursePermissionsFromRoles(row, teacherId) {
+    const isAdmin = row.user_system_role === 'admin' || Number(row.is_admin) === 1;
+    const assignedRoles = parseAssignedRoles(row, teacherId);
+    const canAuthor = isAdmin
+        || assignedRoles.includes('author')
+        || assignedRoles.includes('course_lead')
+        || assignedRoles.includes('primary_instructor');
+    const canReview = isAdmin || assignedRoles.includes('reviewer');
+    const isInstructor = isAdmin
+        || assignedRoles.includes('instructor')
+        || assignedRoles.includes('course_lead')
+        || assignedRoles.includes('primary_instructor')
+        || Number(row.teaches_class_count || 0) > 0;
+    return {
+        isAdmin,
+        assignedRoles,
+        canAuthor,
+        canReview,
+        isInstructor,
+        canManageSyllabus: isAdmin,
+    };
+}
+
 function computeEffectiveCourseRole(row, teacherId) {
     if (row.user_system_role === 'admin' || Number(row.is_admin) === 1) {
         return 'admin';
     }
-    if (
-        Boolean(row.assignment_role)
-        || Number(row.created_by) === Number(teacherId)
-    ) {
+    const roles = parseAssignedRoles(row, teacherId);
+    if (roles.includes('reviewer') && !roles.includes('author') && !roles.includes('instructor')) {
+        return 'reviewer';
+    }
+    if (roles.includes('author') && !roles.includes('instructor')) {
+        return 'author';
+    }
+    if (roles.length > 0 || Number(row.created_by) === Number(teacherId)) {
         return 'instructor';
     }
     return null;
@@ -21,7 +87,14 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
                 (SELECT cta.role
                  FROM course_teacher_assignments cta
                  WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                 ORDER BY CASE cta.role WHEN 'author' THEN 1 WHEN 'reviewer' THEN 2 ELSE 3 END
                  LIMIT 1) AS assignment_role,
+                (SELECT STRING_AGG(DISTINCT cta.role, ',')
+                 FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?) AS assigned_roles_csv,
+                (SELECT COUNT(*)
+                 FROM course_classes cc
+                 WHERE cc.course_id = c.id AND cc.teacher_id = ?) AS teaches_class_count,
                 COALESCE(
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
@@ -49,9 +122,13 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
                  SELECT 1 FROM course_teacher_assignments cta
                  WHERE cta.course_id = c.id AND cta.teacher_id = ?
              )
+             OR EXISTS (
+                 SELECT 1 FROM course_classes cc
+                 WHERE cc.course_id = c.id AND cc.teacher_id = ?
+             )
          )
          LIMIT 1`,
-        [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, courseId, teacherId, teacherId]
+        [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, courseId, teacherId, teacherId, teacherId]
     );
     if (!rows.length) {
         const error = new Error('Học phần không tồn tại hoặc bạn không có quyền truy cập.');
@@ -61,10 +138,15 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
     }
     const row = rows[0];
     const effectiveRole = computeEffectiveCourseRole(row, teacherId);
+    const perms = computeCoursePermissionsFromRoles(row, teacherId);
     return {
         ...row,
         assignment_role: effectiveRole || 'instructor',
-        can_manage_syllabus: true,
+        assigned_roles: perms.assignedRoles,
+        can_author_questions: perms.canAuthor,
+        can_review_questions: perms.canReview,
+        is_instructor: perms.isInstructor,
+        can_manage_syllabus: perms.canManageSyllabus,
     };
 }
 
@@ -79,7 +161,14 @@ async function listTeacherCourses(teacherId, filters = {}) {
                 (SELECT cta.role
                  FROM course_teacher_assignments cta
                  WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                 ORDER BY CASE cta.role WHEN 'author' THEN 1 WHEN 'reviewer' THEN 2 ELSE 3 END
                  LIMIT 1) AS assignment_role,
+                (SELECT STRING_AGG(DISTINCT cta.role, ',')
+                 FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?) AS assigned_roles_csv,
+                (SELECT COUNT(*)
+                 FROM course_classes cc
+                 WHERE cc.course_id = c.id AND cc.teacher_id = ?) AS teaches_class_count,
                 COALESCE(
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id AND cta.teacher_id = ? ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
                     (SELECT s.code FROM academic_semesters s JOIN course_teacher_assignments cta ON cta.semester_id = s.id WHERE cta.course_id = c.id ORDER BY s.is_active DESC, s.academic_year DESC LIMIT 1),
@@ -113,8 +202,12 @@ async function listTeacherCourses(teacherId, filters = {}) {
                  SELECT 1 FROM course_teacher_assignments cta
                  WHERE cta.course_id = c.id AND cta.teacher_id = ?
              )
+             OR EXISTS (
+                 SELECT 1 FROM course_classes cc
+                 WHERE cc.course_id = c.id AND cc.teacher_id = ?
+             )
          )`;
-    const params = [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId];
+    const params = [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId];
 
     if (filters && filters.status) {
         sql += ` AND c.status = ?`;
@@ -127,10 +220,15 @@ async function listTeacherCourses(teacherId, filters = {}) {
 
     return rows.map((row) => {
         const effectiveRole = computeEffectiveCourseRole(row, teacherId);
+        const perms = computeCoursePermissionsFromRoles(row, teacherId);
         return {
             ...row,
             assignment_role: effectiveRole || 'instructor',
-            can_manage_syllabus: true,
+            assigned_roles: perms.assignedRoles,
+            can_author_questions: perms.canAuthor,
+            can_review_questions: perms.canReview,
+            is_instructor: perms.isInstructor,
+            can_manage_syllabus: perms.canManageSyllabus,
             credits: Number(row.credits || 3),
             student_threshold: Number(row.student_threshold || 50),
             class_target: Number(row.class_target || 70),
@@ -149,7 +247,7 @@ async function getCourseById(teacherId, courseId) {
     const course = await ensureTeacherOwnsCourse(teacherId, courseId);
     const [clos] = await db.query(
         `SELECT id, course_id, code, description, domain, bloom_level, level_text,
-                is_core, threshold, target, sort_order, is_active, created_at, updated_at
+                is_core, threshold, target, rubric_levels, sort_order, is_active, created_at, updated_at
          FROM course_clos
          WHERE course_id = ?
          ORDER BY sort_order ASC, code ASC`,
@@ -205,6 +303,7 @@ async function getCourseById(teacherId, courseId) {
             is_active: Boolean(clo.is_active),
             threshold: clo.threshold !== null ? Number(clo.threshold) : null,
             target: clo.target !== null ? Number(clo.target) : null,
+            rubric_levels: parseRubricLevels(clo.rubric_levels),
             sort_order: Number(clo.sort_order || 0),
         })),
         components: components.map((cmp) => ({

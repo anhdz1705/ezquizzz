@@ -10,6 +10,9 @@ import UsersPanel from '@/features/admin/users/ui/UsersPanel';
 import AdminAcademicPanel from '@/features/admin/academic/ui/AdminAcademicPanel';
 import AuditLogPanel from '@/features/admin/security/ui/AuditLogPanel';
 import SecurityPanel from '@/features/admin/security/ui/SecurityPanel';
+import QuizPanel from '@/features/teacher/quiz-management/ui/QuizPanel';
+import ReportPanel from '@/features/teacher/reports/ui/ReportPanel';
+import '@/pages/teacher/TeacherDashboard.css';
 // Giao ước chuyển tiếp: stylesheet hợp nhất của Admin Portal vẫn nạp tại page
 // (mọi feature admin phụ thuộc cascade này) — tách partial ở PR css-carve cuối chuỗi.
 import './AdminPortal.css';
@@ -131,6 +134,12 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     onCacheUpdate={updateAcademicCache}
                     dashboardStats={dashboard.stats}
                 />
+            )}
+            {activeTab === 'quizzes' && (
+                <QuizPanel />
+            )}
+            {activeTab === 'results' && (
+                <ReportPanel />
             )}
             {activeTab === 'audit' && (
                 <AuditLogPanel

@@ -11,6 +11,10 @@ export {
     updateQuestion,
     deleteQuestion,
     generateQuestionsWithAI,
+    getMyAssignments,
+    getCourseCloBanks,
+    reviewQuestion,
+    bulkReviewQuestions,
 } from './question-bank/api/questionsApi';
 export {
     getQuizzes,

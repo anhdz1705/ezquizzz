@@ -68,3 +68,7 @@ export const importQuestionsExcel = async (file, options = {}) => {
 export const updateQuestion = (id, data) => req(`${API}/questions/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
 export const deleteQuestion = (id) => req(`${API}/questions/${id}`, { method: 'DELETE' });
 export const generateQuestionsWithAI = (data) => req(`${API}/ai/generate-questions`, { method: 'POST', body: JSON.stringify(data) });
+export const getMyAssignments = () => req(`${API}/my-assignments`);
+export const getCourseCloBanks = (courseId) => req(`${API}/courses/${courseId}/clo-banks`);
+export const reviewQuestion = (id, data) => req(`${API}/questions/${id}/review`, { method: 'POST', body: JSON.stringify(data) });
+export const bulkReviewQuestions = (data) => req(`${API}/questions/bulk-review`, { method: 'POST', body: JSON.stringify(data) });

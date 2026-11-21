@@ -600,11 +600,14 @@ async function importQuestionsFromExcel(teacherId, fileBuffer, { courseId = null
 
         for (const question of questions) {
             const status = 'active';
+            const [uRows] = await connection.query('SELECT role FROM users WHERE id = ? LIMIT 1', [teacherId]);
+            const isAdmin = uRows[0]?.role === 'admin';
+            const reviewStatus = isAdmin ? 'approved' : 'pending_review';
 
             const [result] = await connection.query(
                 `INSERT INTO questions
-                    (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status, review_status, submitted_for_review_at, reviewed_by, reviewed_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)`,
                 [
                     question.content,
                     question.categoryId || null,
@@ -616,6 +619,9 @@ async function importQuestionsFromExcel(teacherId, fileBuffer, { courseId = null
                     question.courseId,
                     question.bloomLevel || null,
                     status,
+                    reviewStatus,
+                    isAdmin ? teacherId : null,
+                    isAdmin ? new Date() : null,
                 ]
             );
 

@@ -1228,6 +1228,7 @@ async function checkBlueprintAvailability(teacherId, { courseId = null, category
                ${scopeCondition}
                ${difficultyCondition}
                AND q.status = 'active'
+               AND COALESCE(q.review_status, 'approved') = 'approved'
                ${topicCondition}
                ${bloomCondition}`,
             parameters
@@ -1296,6 +1297,7 @@ async function generateBlueprintSamplePreview(teacherId, { courseId = null, cate
                ${scopeCondition}
                ${difficultyCondition}
                AND q.status = 'active'
+               AND COALESCE(q.review_status, 'approved') = 'approved'
                ${topicCondition}
                ${bloomCondition}
                ${exclusions}

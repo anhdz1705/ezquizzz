@@ -1,9 +1,94 @@
+import {
+    BarChart3,
+    BookOpen,
+    ClipboardCheck,
+    Database,
+    FileEdit,
+    GraduationCap,
+    LayoutDashboard,
+    UserCircle,
+    Users,
+} from 'lucide-react';
+
 export const tabs = [
-    { id: 'overview', label: 'Tổng quan', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0h4' },
-    { id: 'courses', label: 'Học phần & CLO', icon: 'M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z' },
-    { id: 'classes', label: 'Lớp học phần', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z' },
-    { id: 'questions', label: 'Ngân hàng câu hỏi', icon: 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
-    { id: 'quizzes', label: 'Quản lý bài thi', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
-    { id: 'results', label: 'Báo cáo thống kê', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6m14 0v-10a2 2 0 00-2-2h-2a2 2 0 00-2 2v10m-6 0h12' },
-    { id: 'profile', label: 'Hồ sơ giảng viên', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' },
+    {
+        id: 'overview',
+        label: 'Tổng quan',
+        iconComponent: LayoutDashboard,
+        description: 'Tổng hợp nhiệm vụ chuyên môn được phân công, tiến độ ngân hàng câu hỏi CLO và lớp học phần phụ trách.',
+    },
+    {
+        id: 'courses',
+        label: 'Học phần & CLO',
+        iconComponent: BookOpen,
+        group: 'academic',
+        description: 'Tra cứu đề cương học phần được phân công, danh mục chuẩn đầu ra (CLO), thang đánh giá Rubric 4 mức và cấu trúc bài thi.',
+    },
+    {
+        id: 'classes',
+        label: 'Lớp học phần',
+        iconComponent: Users,
+        group: 'academic',
+        description: 'Theo dõi danh sách sinh viên các lớp học phần phụ trách giảng dạy và hỗ trợ cấp mã vào phòng thi.',
+    },
+    {
+        id: 'questions',
+        label: 'Ngân hàng câu hỏi',
+        iconComponent: FileEdit,
+        group: 'question_bank',
+        description: 'Biên soạn câu hỏi trắc nghiệm theo từng Kho Ngân hàng CLO riêng biệt (dành cho giảng viên được phân công làm Người tạo ngân hàng).',
+    },
+    {
+        id: 'question-review',
+        label: 'Phản biện câu hỏi',
+        iconComponent: ClipboardCheck,
+        group: 'question_bank',
+        description: 'Thẩm định, duyệt, từ chối hoặc gửi gợi ý chỉnh sửa câu hỏi theo chuẩn đầu ra CLO & Rubric (dành cho Người phản biện).',
+    },
+    {
+        id: 'results',
+        label: 'Báo cáo thống kê',
+        iconComponent: BarChart3,
+        group: 'assessment',
+        description: 'Xem bảng điểm các ca thi của lớp phụ trách, phân tích câu hỏi và đánh giá mức độ đạt chuẩn đầu ra CLO theo thang Rubric.',
+    },
+    {
+        id: 'profile',
+        label: 'Hồ sơ giảng viên',
+        iconComponent: UserCircle,
+        group: 'account',
+        description: 'Quản lý thông tin hồ sơ giảng viên, đơn vị khoa/bộ môn và cài đặt bảo mật tài khoản.',
+    },
+];
+
+export const TEACHER_TREE_GROUPS = [
+    {
+        id: 'academic',
+        title: 'Học phần & Lớp dạy',
+        icon: GraduationCap,
+        defaultOpen: true,
+        items: ['courses', 'classes'],
+    },
+    {
+        id: 'question_bank',
+        title: 'Ngân hàng Câu hỏi',
+        icon: Database,
+        defaultOpen: true,
+        items: ['questions', 'question-review'],
+    },
+    {
+        id: 'assessment',
+        title: 'Kết quả & Đánh giá OBE',
+        icon: BarChart3,
+        defaultOpen: true,
+        items: ['results'],
+    },
+    {
+        id: 'account',
+        title: 'Tài khoản Cá nhân',
+        sectionLabel: 'TIỆN ÍCH CÁ NHÂN',
+        icon: UserCircle,
+        defaultOpen: true,
+        items: ['profile'],
+    },
 ];

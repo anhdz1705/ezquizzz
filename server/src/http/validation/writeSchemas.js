@@ -400,6 +400,14 @@ const schemas = Object.freeze({
         is_core: Joi.boolean().default(false),
         threshold: Joi.number().min(0).max(100).allow(null).optional(),
         target: Joi.number().min(0).max(100).allow(null).optional(),
+        rubric_levels: Joi.array().items(Joi.object({
+            level: Joi.number().integer().min(1).max(10).required(),
+            code: Joi.string().trim().max(20).optional(),
+            label: Joi.string().trim().min(1).max(120).required(),
+            min_percent: Joi.number().min(0).max(100).required(),
+            max_percent: Joi.number().min(0).max(100).required(),
+            description: Joi.string().trim().max(1000).allow('', null).optional(),
+        }).unknown(true)).min(2).max(6).allow(null).optional(),
         sort_order: Joi.number().integer().min(0).optional(),
         is_active: Joi.boolean().optional(),
     }).unknown(false),
@@ -412,6 +420,14 @@ const schemas = Object.freeze({
         is_core: Joi.boolean().optional(),
         threshold: Joi.number().min(0).max(100).allow(null).optional(),
         target: Joi.number().min(0).max(100).allow(null).optional(),
+        rubric_levels: Joi.array().items(Joi.object({
+            level: Joi.number().integer().min(1).max(10).required(),
+            code: Joi.string().trim().max(20).optional(),
+            label: Joi.string().trim().min(1).max(120).required(),
+            min_percent: Joi.number().min(0).max(100).required(),
+            max_percent: Joi.number().min(0).max(100).required(),
+            description: Joi.string().trim().max(1000).allow('', null).optional(),
+        }).unknown(true)).min(2).max(6).allow(null).optional(),
         sort_order: Joi.number().integer().min(0).optional(),
         is_active: Joi.boolean().optional(),
     }).min(1).unknown(false),
@@ -473,7 +489,19 @@ const schemas = Object.freeze({
         course_id: id.optional(),
         teacher_id: id.required(),
         semester_id: id.required(),
-        role: Joi.string().valid('course_lead', 'instructor', 'primary_instructor', 'lecturer', 'teaching_assistant').default('instructor'),
+        role: Joi.string().valid('author', 'reviewer', 'instructor', 'course_lead', 'primary_instructor', 'lecturer', 'teaching_assistant').default('instructor'),
+        roles: Joi.array().items(
+            Joi.string().valid('author', 'reviewer', 'instructor', 'course_lead', 'primary_instructor', 'teaching_assistant')
+        ).min(1).max(5).optional(),
+    }).unknown(false),
+    reviewQuestion: Joi.object({
+        action: Joi.string().valid('approve', 'request_revision', 'reject').required(),
+        comment: Joi.string().trim().max(2000).allow('', null).optional(),
+    }).unknown(false),
+    bulkReviewQuestions: Joi.object({
+        question_ids: Joi.array().items(id).min(1).max(200).required(),
+        action: Joi.string().valid('approve', 'request_revision', 'reject').required(),
+        comment: Joi.string().trim().max(2000).allow('', null).optional(),
     }).unknown(false),
     reassignClassTeacher: Joi.object({
         teacher_id: id.required(),

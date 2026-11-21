@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Database, ScrollText, Search } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/features/admin/shared/ui/blocks';
@@ -14,34 +14,50 @@ import {
     getAuditTarget,
 } from '../lib/auditDisplay';
 
-export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = false }) {
-    const [logs, setLogs] = useState([]);
-    const [actions, setActions] = useState([]);
-    const [filters, setFilters] = useState({ search: '', action: '', page: 1 });
-    const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
-    const [loading, setLoading] = useState(true);
+export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = false, cachedData = null, onCacheUpdate = null }) {
+    const [logs, setLogs] = useState(() => cachedData?.logs || []);
+    const [actions, setActions] = useState(() => cachedData?.actions || []);
+    const [filters, setFilters] = useState(() => cachedData?.filters || { search: '', action: '', page: 1 });
+    const [pagination, setPagination] = useState(() => cachedData?.pagination || { page: 1, totalPages: 1, total: 0 });
+    const [loading, setLoading] = useState(() => !cachedData);
     const [error, setError] = useState('');
+    const prevSearchRef = useRef(filters.search || '');
 
     const load = useCallback(async () => {
         setLoading(true);
         setError('');
         try {
             const response = await getActivityLogs({ ...filters, limit: 30 });
-            setLogs(response.data || []);
-            setActions(response.actions || []);
-            setPagination(response.pagination || { page: filters.page, totalPages: 1, total: (response.data || []).length });
+            const nextLogs = response.data || [];
+            const nextActions = response.actions || [];
+            const nextPagination = response.pagination || { page: filters.page, totalPages: 1, total: nextLogs.length };
+            setLogs(nextLogs);
+            setActions(nextActions);
+            setPagination(nextPagination);
+            onCacheUpdate?.({
+                logs: nextLogs,
+                actions: nextActions,
+                filters,
+                pagination: nextPagination,
+            });
         } catch (loadError) {
             setError(loadError.message);
             toast.error(loadError.message);
         } finally {
             setLoading(false);
         }
-    }, [filters]);
+    }, [filters, onCacheUpdate]);
 
     useEffect(() => {
-        const timer = window.setTimeout(load, 250);
-        return () => window.clearTimeout(timer);
-    }, [load]);
+        const searchChanged = prevSearchRef.current !== (filters.search || '');
+        prevSearchRef.current = filters.search || '';
+        if (searchChanged) {
+            const timer = window.setTimeout(load, 200);
+            return () => window.clearTimeout(timer);
+        }
+        load();
+        return undefined;
+    }, [filters.search, load]);
 
     const refreshAll = async () => {
         await Promise.all([load(), onRefreshDashboard?.()]);
@@ -92,7 +108,7 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
 
                 {error ? (
                     <ErrorBlock message={error} onRetry={load} />
-                ) : loading ? (
+                ) : loading && !logs.length ? (
                     <LoadingBlock
                         label="Đang tải nhật ký kiểm toán hệ thống..."
                         subLabel="Đang truy xuất các hoạt động bảo mật, đăng nhập và phân quyền..."

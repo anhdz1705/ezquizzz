@@ -1,22 +1,22 @@
 const { Pool, types } = require('pg');
 require('../../config/env');
 const { preparePostgresQuery, formatPostgresResult } = require('./sqlConverter');
+const { buildPgClientOptions, resolvePgConnectionConfig } = require('./connectionConfig');
 
 // Parse BIGINT (oid 20) as Number for backward compatibility with mysql2
 types.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)));
 // Parse NUMERIC/DECIMAL (oid 1700) as Float if valid
 types.setTypeParser(1700, (val) => (val === null ? null : parseFloat(val)));
 
+const resolvedDbConfig = resolvePgConnectionConfig(process.env);
 const rawPool = new Pool({
-    host: process.env.DB_HOST || 'localhost',
-    port: Number(process.env.DB_PORT || 5432),
-    user: process.env.DB_USER || 'postgres',
-    password: process.env.DB_PASSWORD ?? '',
-    database: process.env.DB_NAME || 'ezquizz',
+    ...buildPgClientOptions({
+        ...resolvedDbConfig,
+        database: resolvedDbConfig.database || 'ezquizz',
+    }, process.env),
     max: 10,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-    options: '-c timezone=UTC',
+    connectionTimeoutMillis: 10000,
 });
 
 function wrapClient(rawClient) {

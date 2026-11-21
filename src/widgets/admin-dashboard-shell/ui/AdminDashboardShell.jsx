@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Menu, Shield, X } from 'lucide-react';
-import { formatNumber } from '@/features/admin/shared/lib/format';
 import { TABS } from '../model/tabs';
 
-/** Khung layout Admin Portal (sidebar + topbar). JSX giữ nguyên từ AdminDashboard cũ;
- *  khác biệt: handleTabChange→onTabChange, pendingCommunityContributions→pendingBadge,
- *  khối nút topbar trở thành prop topbarActions do phụ thuộc state của page. */
-export default function AdminDashboardShell({ user, activeTab, onTabChange, pendingBadge = 0, topbarActions = null, children }) {
+/** Khung layout Admin Portal (sidebar + topbar). */
+export default function AdminDashboardShell({ user, activeTab, onTabChange, topbarActions = null, children }) {
     const currentTab = TABS.find((tab) => tab.key === activeTab) || TABS[0];
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -67,7 +64,6 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                     <nav className="admin-nav portal-sidebar__nav" aria-label="Admin portal">
                         {TABS.map((tab) => {
                             const Icon = tab.icon;
-                            const badge = tab.key === 'community' ? pendingBadge : 0;
                             return (
                                 <button
                                     key={tab.key}
@@ -80,7 +76,6 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                                         <Icon size={18} />
                                         {tab.label}
                                     </span>
-                                    {badge > 0 && <span className="admin-nav__badge">{formatNumber(badge)}</span>}
                                 </button>
                             );
                         })}
@@ -93,23 +88,31 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, pend
                 </aside>
 
                 <div className="admin-main">
-                    {activeTab !== 'overview' && (
-                        <div className="admin-topbar admin-topbar--compact">
-                            <div>
-                                <h2>{currentTab.label}</h2>
-                                <p>
-                                    {activeTab === 'users' && 'Quản lý tài khoản Giảng viên, Sinh viên và nạp danh sách cấp tài khoản từ Excel.'}
-                                    {activeTab === 'semesters' && 'Thiết lập niên khóa học kỳ, thời gian bắt đầu – kết thúc và trạng thái kích hoạt vận hành.'}
-                                    {activeTab === 'courses' && 'Quản lý danh mục học phần toàn trường, số tín chỉ, chuẩn đầu ra (CLO), thành phần đánh giá và ma trận OBE.'}
-                                    {activeTab === 'assignments' && 'Phân công giảng viên phụ trách giảng dạy, biên soạn ngân hàng câu hỏi và quản lý chuẩn đầu ra theo từng học kỳ.'}
-                                    {activeTab === 'classes' && 'Giám sát lớp học phần toàn trường, sĩ số sinh viên ghi danh và điều chuyển giảng viên phụ trách.'}
-                                    {activeTab === 'audit' && 'Theo dõi hoạt động quản trị và các thay đổi quan trọng trong hệ thống.'}
-                                    {activeTab === 'security' && 'Bảo vệ tài khoản quản trị và kiểm soát các phiên đăng nhập đang hoạt động.'}
-                                </p>
+                    {activeTab !== 'overview' && (() => {
+                        const CurrentTabIcon = currentTab.icon || Shield;
+                        return (
+                            <div className="admin-topbar admin-topbar--compact">
+                                <div className="admin-topbar__intro">
+                                    <span className="admin-topbar__intro-icon" aria-hidden="true">
+                                        <CurrentTabIcon size={16} />
+                                    </span>
+                                    <div>
+                                        <h2>{currentTab.label}</h2>
+                                        <p>
+                                            {activeTab === 'users' && 'Quản lý tài khoản Giảng viên, Sinh viên và nạp danh sách cấp tài khoản từ Excel.'}
+                                            {activeTab === 'semesters' && 'Thiết lập niên khóa học kỳ, thời gian bắt đầu – kết thúc và trạng thái kích hoạt vận hành.'}
+                                            {activeTab === 'courses' && 'Quản lý danh mục học phần toàn trường, số tín chỉ, chuẩn đầu ra (CLO), thành phần đánh giá và ma trận OBE.'}
+                                            {activeTab === 'assignments' && 'Phân công giảng viên phụ trách giảng dạy, biên soạn ngân hàng câu hỏi và quản lý chuẩn đầu ra theo từng học kỳ.'}
+                                            {activeTab === 'classes' && 'Giám sát lớp học phần toàn trường, sĩ số sinh viên ghi danh và điều chuyển giảng viên phụ trách.'}
+                                            {activeTab === 'audit' && 'Theo dõi hoạt động quản trị và các thay đổi quan trọng trong hệ thống.'}
+                                            {activeTab === 'security' && 'Bảo vệ tài khoản quản trị và kiểm soát các phiên đăng nhập đang hoạt động.'}
+                                        </p>
+                                    </div>
+                                </div>
+                                {topbarActions}
                             </div>
-                            {topbarActions}
-                        </div>
-                    )}
+                        );
+                    })()}
 
                     {children}
                 </div>

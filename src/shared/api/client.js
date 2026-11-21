@@ -99,7 +99,6 @@ export async function request(url, {
         error.code = data.code;
         error.data = data;
         error.response = data;
-        error.subscription = data.subscription;
         error.limitType = data.limitType;
         throw error;
     }

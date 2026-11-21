@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
 import * as adminApi from '@/features/admin/api';
@@ -23,10 +23,51 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
         if (tab === 'academic') return 'courses';
         return TABS.some((item) => item.key === tab) ? tab : null;
     }, []);
-    const [activeTab, setActiveTab] = useState(() => getValidTab(searchParams.get('tab')) || initialTab);
+    const rawTabParam = searchParams.get('tab');
+    const activeTab = getValidTab(rawTabParam) || (rawTabParam ? 'overview' : (getValidTab(initialTab) || 'overview'));
+
     const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
     const [dashboardLoading, setDashboardLoading] = useState(true);
     const [dashboardError, setDashboardError] = useState('');
+
+    // Lưu đệm dữ liệu các tab đã mở trong phiên để chuyển tab mượt tức thì, không nhấp nháy về 0
+    const [panelCache, setPanelCache] = useState({
+        users: null,
+        academic: null,
+        audit: null,
+        security: null,
+    });
+
+    const updateUsersCache = useCallback((nextUsersCache) => {
+        setPanelCache((prev) => ({ ...prev, users: nextUsersCache }));
+    }, []);
+
+    const updateAcademicCache = useCallback((patch) => {
+        setPanelCache((prev) => ({
+            ...prev,
+            academic: { ...(prev.academic || {}), ...patch },
+        }));
+    }, []);
+
+    const updateAuditCache = useCallback((nextAuditCache) => {
+        setPanelCache((prev) => ({ ...prev, audit: nextAuditCache }));
+    }, []);
+
+    const updateSecurityCache = useCallback((nextSecurityCache) => {
+        setPanelCache((prev) => ({ ...prev, security: nextSecurityCache }));
+    }, []);
+
+    const userSummaryFallback = useMemo(() => ({
+        all: dashboard.stats?.totalUsers ?? 0,
+        student: dashboard.stats?.totalStudents ?? 0,
+        teacher: dashboard.stats?.totalTeachers ?? 0,
+        locked: dashboard.stats?.lockedUsers ?? 0,
+    }), [
+        dashboard.stats?.lockedUsers,
+        dashboard.stats?.totalStudents,
+        dashboard.stats?.totalTeachers,
+        dashboard.stats?.totalUsers,
+    ]);
 
     const loadDashboard = useCallback(async () => {
         setDashboardLoading(true);
@@ -46,26 +87,19 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
     }, [loadDashboard]);
 
     useEffect(() => {
-        const tabFromUrl = getValidTab(searchParams.get('tab'));
-        if (searchParams.get('tab') && !tabFromUrl) {
+        if (rawTabParam && !getValidTab(rawTabParam)) {
             const nextParams = new URLSearchParams(searchParams);
             nextParams.set('tab', 'overview');
             setSearchParams(nextParams, { replace: true });
-            return;
         }
-        if (tabFromUrl && tabFromUrl !== activeTab) {
-            setActiveTab(tabFromUrl);
-        }
-    }, [activeTab, getValidTab, searchParams, setSearchParams]);
+    }, [getValidTab, rawTabParam, searchParams, setSearchParams]);
 
     const handleTabChange = useCallback((tab) => {
         const validTab = getValidTab(tab) || 'overview';
-        setActiveTab(validTab);
         const nextParams = new URLSearchParams(searchParams);
         nextParams.set('tab', validTab);
         setSearchParams(nextParams, { replace: true });
     }, [getValidTab, searchParams, setSearchParams]);
-
 
     return (
         <AdminDashboardShell
@@ -73,24 +107,45 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
             activeTab={activeTab}
             onTabChange={handleTabChange}
         >
-                    {activeTab === 'overview' && (
-                        <OverviewPanel
-                            dashboard={dashboard}
-                            loading={dashboardLoading}
-                            error={dashboardError}
-                            onRefresh={loadDashboard}
-                            onNavigateTab={handleTabChange}
-                        />
-                    )}
-                    {activeTab === 'users' && <UsersPanel onChanged={loadDashboard} />}
-                    {ACADEMIC_TABS.has(activeTab) && <AdminAcademicPanel mode={activeTab} />}
-                    {activeTab === 'audit' && (
-                        <AuditLogPanel
-                            onRefreshDashboard={loadDashboard}
-                            dashboardLoading={dashboardLoading}
-                        />
-                    )}
-                    {activeTab === 'security' && <SecurityPanel />}
+            {activeTab === 'overview' && (
+                <OverviewPanel
+                    dashboard={dashboard}
+                    loading={dashboardLoading}
+                    error={dashboardError}
+                    onRefresh={loadDashboard}
+                    onNavigateTab={handleTabChange}
+                />
+            )}
+            {activeTab === 'users' && (
+                <UsersPanel
+                    onChanged={loadDashboard}
+                    cachedData={panelCache.users}
+                    onCacheUpdate={updateUsersCache}
+                    initialSummary={userSummaryFallback}
+                />
+            )}
+            {ACADEMIC_TABS.has(activeTab) && (
+                <AdminAcademicPanel
+                    mode={activeTab}
+                    cachedData={panelCache.academic}
+                    onCacheUpdate={updateAcademicCache}
+                    dashboardStats={dashboard.stats}
+                />
+            )}
+            {activeTab === 'audit' && (
+                <AuditLogPanel
+                    onRefreshDashboard={loadDashboard}
+                    dashboardLoading={dashboardLoading}
+                    cachedData={panelCache.audit}
+                    onCacheUpdate={updateAuditCache}
+                />
+            )}
+            {activeTab === 'security' && (
+                <SecurityPanel
+                    cachedData={panelCache.security}
+                    onCacheUpdate={updateSecurityCache}
+                />
+            )}
         </AdminDashboardShell>
     );
 }

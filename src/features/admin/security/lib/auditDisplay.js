@@ -11,17 +11,24 @@ const ACTION_META = {
     category_deleted: { label: 'Xóa danh mục', tone: 'danger' },
     quiz_created: { label: 'Tạo bài thi', tone: 'success' },
     attempt_submitted: { label: 'Nộp bài thi', tone: 'info' },
-    community_quiz_submitted: { label: 'Gửi duyệt quiz cộng đồng', tone: 'info' },
-    community_quiz_withdrawn: { label: 'Rút quiz cộng đồng', tone: 'danger' },
-    community_quiz_approved: { label: 'Duyệt quiz cộng đồng', tone: 'success' },
-    community_quiz_rejected: { label: 'Từ chối quiz cộng đồng', tone: 'danger' },
+    admin_course_created: { label: 'Tạo học phần', tone: 'success' },
+    admin_semester_created: { label: 'Tạo học kỳ', tone: 'success' },
+    admin_assignment_created: { label: 'Phân công giảng dạy', tone: 'info' },
+    admin_class_reassigned: { label: 'Điều chuyển giảng viên lớp', tone: 'info' },
+    proctor_unlock_resume: { label: 'Mở khóa máy thí sinh', tone: 'info' },
+    proctor_extend_time: { label: 'Cộng thêm giờ thi', tone: 'info' },
+    proctor_force_submit: { label: 'Thu bài cưỡng bức', tone: 'danger' },
+    proctor_issue_bypass_code: { label: 'Cấp mã cứu hộ phòng thi', tone: 'info' },
 };
 
 const TARGET_TYPE_LABELS = {
     user: 'Người dùng',
-    quiz: 'Quiz',
+    quiz: 'Bài thi',
     category: 'Danh mục',
     attempt: 'Lượt thi',
+    course: 'Học phần',
+    semester: 'Học kỳ',
+    class: 'Lớp học phần',
 };
 
 const ROLE_META = {

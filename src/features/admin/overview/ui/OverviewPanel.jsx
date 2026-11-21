@@ -14,7 +14,7 @@ import {
     Users,
 } from 'lucide-react';
 import { formatNumber, formatDate } from '@/features/admin/shared/lib/format';
-import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
+import { ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import { buildTrend, getActivityIcon, getActivityTitle } from '../lib/charts';
 import './OverviewPanel.css';
 
@@ -39,14 +39,6 @@ export default function OverviewPanel({
         bloomDistribution.reduce((acc, item) => acc + Number(item.count || 0), 0)
     ), [bloomDistribution]);
 
-    if (loading) {
-        return (
-            <LoadingBlock
-                label="Đang tải dữ liệu tổng quan..."
-                subLabel="Tổng hợp số liệu học kỳ, học phần, chuẩn đầu ra và tiến độ thi cử."
-            />
-        );
-    }
     if (error) return <ErrorBlock message={error} onRetry={onRefresh} />;
 
     const statCards = [
@@ -127,6 +119,7 @@ export default function OverviewPanel({
                         type="button"
                         className="admin-overview__refresh-btn"
                         onClick={onRefresh}
+                        disabled={loading}
                         title="Cập nhật lại số liệu"
                     >
                         <RefreshCw size={13} />
@@ -235,6 +228,7 @@ export default function OverviewPanel({
                                         strokeWidth={2}
                                         fillOpacity={1}
                                         fill="url(#colorAttempts)"
+                                        isAnimationActive={false}
                                         activeDot={{ r: 4, strokeWidth: 0, fill: '#4338ca' }}
                                     />
                                 </AreaChart>

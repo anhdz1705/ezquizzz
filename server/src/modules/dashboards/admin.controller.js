@@ -267,9 +267,6 @@ exports.getDashboard = async (req, res, next) => {
                 attemptsYesterday,
                 attemptsTodayDelta: attemptsToday - attemptsYesterday,
                 avgScore: toNumber(assessmentStats.avgScore),
-                // Fallback legacy properties
-                activeCategories: 0,
-                pendingCommunityContributions: 0,
             },
             bloomDistribution,
             topClasses,
@@ -295,9 +292,6 @@ exports.getDashboard = async (req, res, next) => {
                 subtitle: act.subtitle,
                 createdAt: act.createdAt || act.createdat,
             })),
-            // Legacy fallbacks so old consumers don't break
-            categoryStats: [],
-            revenueTrend: [],
         });
     } catch (error) {
         next(error);

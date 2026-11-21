@@ -39,8 +39,6 @@ services:
       EMAIL_USER: ${EMAIL_USER:-}
       EMAIL_PASS: ${EMAIL_PASS:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      ZALOPAY_KEY1: ${ZALOPAY_KEY1:-}
-      ZALOPAY_KEY2: ${ZALOPAY_KEY2:-}
     command:
       - /bin/sh
       - -c

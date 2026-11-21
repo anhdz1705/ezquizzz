@@ -75,8 +75,6 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
         UPLOADS_DIR: uploadsDirectory,
         SHUTDOWN_TIMEOUT_MS: '3000',
-        // Key giả cố định cho test HMAC callback ZaloPay (không phải key thật).
-        ZALOPAY_KEY2: process.env.TEST_ZALOPAY_KEY2 || 'ezquizz_integration_zalopay_key2',
         // Test không được gọi AI provider thật — ép đường fallback cục bộ.
         AI_PROVIDER: 'local',
         GEMINI_API_KEY: '',
@@ -91,7 +89,6 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         RATE_LIMIT_REGISTER_LIMIT: '10000',
         RATE_LIMIT_CONTACT_LIMIT: '10000',
         RATE_LIMIT_AI_GENERATION_LIMIT: '10000',
-        RATE_LIMIT_PAYMENT_POLL_LIMIT: '10000',
         RATE_LIMIT_GLOBAL_API_LIMIT: '100000',
         RATE_LIMIT_JOIN_LOOKUP_LIMIT: '5',
     };

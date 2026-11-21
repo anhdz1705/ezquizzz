@@ -11,15 +11,9 @@ async function autoMigrate(logger = console) {
     if (process.env.NODE_ENV === 'test') return;
     try {
         const { up } = require('./infrastructure/database/migrator');
-        const database = String(process.env.DB_NAME || '').trim();
-        if (!database) return;
-        const config = {
-            host: process.env.DB_HOST || '127.0.0.1',
-            port: Number(process.env.DB_PORT || 5432),
-            user: process.env.DB_USER || 'postgres',
-            password: process.env.DB_PASSWORD ?? '',
-            database,
-        };
+        const { resolvePgConnectionConfig } = require('./infrastructure/database/connectionConfig');
+        const config = resolvePgConnectionConfig(process.env);
+        if (!config.database) return;
         const result = await up(config, { logger: null });
         if (result.applied.length > 0) {
             logger.log(`[Database] Đã tự động áp dụng ${result.applied.length} migration: ${result.applied.join(', ')}`);

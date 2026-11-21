@@ -86,9 +86,6 @@ export function getActivityTitle(activity) {
     if (action === 'admin_course_created') return `Học phần mới: ${activity.title}`;
     if (action === 'admin_assignment_created') return `Phân công học phần: ${activity.title}`;
     if (action === 'admin_class_reassigned') return `Điều chuyển giảng viên: ${activity.title}`;
-
-    if (action === 'community_quiz_submitted') return `Quiz cộng đồng chờ duyệt: ${activity.title}`;
-    if (action === 'community_quiz_approved') return `Đã duyệt quiz cộng đồng: ${activity.title}`;
     return activity.title || 'Hoạt động hệ thống';
 }
 

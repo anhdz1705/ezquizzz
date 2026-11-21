@@ -20,6 +20,7 @@ const crypto = require('node:crypto');
 const mysql = require('mysql2/promise');
 const { Client } = require('pg');
 const { preparePostgresQuery, formatPostgresResult } = require('./sqlConverter');
+const { buildPgClientOptions } = require('./connectionConfig');
 const {
     MIGRATIONS,
     MIGRATIONS_DIRECTORY,
@@ -108,13 +109,7 @@ async function assertManifestIntegrity() {
 
 async function withConnection(config, work) {
     if (isPostgresConfig(config)) {
-        const client = new Client({
-            host: config.host,
-            port: config.port,
-            user: config.user,
-            password: config.password,
-            database: config.database,
-        });
+        const client = new Client(buildPgClientOptions(config, process.env));
         await client.connect();
         const connection = {
             isPostgres: true,

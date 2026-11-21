@@ -563,9 +563,6 @@ export default function ResultPage() {
                                             <div>
                                                 <div className="review-question-card__eyebrow">
                                                     <span>Câu {qIndex + 1}</span>
-                                                    {Array.isArray(question.cloCodes) && question.cloCodes.map((clo) => (
-                                                        <em key={clo} className="review-question-clo-pill">{clo}</em>
-                                                    ))}
                                                 </div>
                                                 <h2><MathRenderer content={question.content} /></h2>
                                             </div>

@@ -116,10 +116,16 @@ async function deliverEmailVerification(email, token) {
 }
 
 function getRefreshCookieOptions() {
+    const requestedSameSite = String(process.env.COOKIE_SAME_SITE || '').trim().toLowerCase();
+    const sameSite = ['lax', 'strict', 'none'].includes(requestedSameSite)
+        ? requestedSameSite
+        : 'lax';
+    const secure = process.env.NODE_ENV === 'production' || sameSite === 'none';
+
     return {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
+        secure,
+        sameSite,
         maxAge: authSessionService.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
         path: '/api/auth',
     };

@@ -46,7 +46,78 @@ const DEFAULT_CLO_RUBRIC_LEVELS = Object.freeze([
     },
 ]);
 
-function normalizeRubricLevels(rawLevels) {
+const GENERIC_RUBRIC_DESCRIPTIONS = new Set(DEFAULT_CLO_RUBRIC_LEVELS.map((l) => l.description));
+
+function buildContextualRubricDescriptions(cloDescription = '', bloomLevel = 'understand') {
+    const cleanTopic = String(cloDescription || '')
+        .trim()
+        .replace(/[.!?]+$/, '');
+    if (!cleanTopic) {
+        return DEFAULT_CLO_RUBRIC_LEVELS.map((l) => l.description);
+    }
+
+    const topicLower = cleanTopic.toLowerCase();
+    if (topicLower.includes('mô hình dữ liệu quan hệ') || topicLower.includes('quan hệ')) {
+        return [
+            'Chưa phân biệt được các khái niệm bảng (quan hệ), bộ (tuple), thuộc tính và khóa trong mô hình dữ liệu quan hệ.',
+            'Nhận biết được khái niệm bảng, khóa chính (Primary Key) và khóa ngoại (Foreign Key), nhưng còn nhầm lẫn khi xác định ràng buộc toàn vẹn.',
+            'Hiểu rõ bản chất mô hình quan hệ, xác định đúng khóa chính, khóa ngoại, các ràng buộc toàn vẹn thực thể và tham chiếu trên lược đồ CSDL.',
+            'Làm chủ hoàn toàn lý thuyết mô hình quan hệ và đại số quan hệ; chuyển đổi chuẩn xác từ mô hình thực thể liên kết (ERD) sang lược đồ quan hệ tối ưu.',
+        ];
+    }
+    if (topicLower.includes('sql') || topicLower.includes('truy vấn')) {
+        return [
+            'Chưa viết đúng cú pháp lệnh SELECT - FROM - WHERE cơ bản; câu lệnh lỗi cú pháp hoặc không lấy được dữ liệu trên bảng đơn.',
+            'Viết được câu lệnh truy vấn, lọc điều kiện và sắp xếp dữ liệu trên 1 bảng đơn, nhưng còn sai sót khi kết nối nhiều bảng (JOIN).',
+            'Vận dụng thành thạo INNER/LEFT JOIN nhiều bảng, gom nhóm GROUP BY - HAVING và các hàm tổng hợp (COUNT, SUM, AVG) để giải quyết bài toán truy vấn chuẩn.',
+            'Làm chủ các truy vấn lồng nhau (Subquery, EXISTS), phép chia quan hệ và tối ưu hóa câu lệnh SQL cho các yêu cầu thống kê dữ liệu phức tạp.',
+        ];
+    }
+    if (topicLower.includes('3nf') || topicLower.includes('chuẩn hóa')) {
+        return [
+            'Chưa xác định được phụ thuộc hàm (Functional Dependency) và chưa nhận diện được hiện tượng dư thừa hay dị thường dữ liệu.',
+            'Xác định được phụ thuộc hàm cơ bản và đưa được lược đồ về dạng chuẩn 1NF, 2NF nhưng còn sót phụ thuộc bắc cầu khi lên 3NF.',
+            'Phân tích đúng bao đóng thuộc tính, tìm khóa tối tiểu và chuẩn hóa lược đồ cơ sở dữ liệu đạt chuẩn 3NF bảo toàn thông tin.',
+            'Phân tích toàn diện các phụ thuộc hàm phức tạp, chuẩn hóa đạt 3NF/BCNF, bảo toàn phụ thuộc hàm và thiết kế lược đồ CSDL tối ưu cho hệ thống thực tế.',
+        ];
+    }
+
+    switch (bloomLevel) {
+        case 'remember':
+            return [
+                `Chưa nhớ hoặc nhận diện sai các thuật ngữ, định nghĩa cốt lõi thuộc phạm vi "${cleanTopic}".`,
+                `Nhận biết và liệt kê được một phần khái niệm cơ bản về "${cleanTopic}", nhưng còn thiếu chính xác ở các chi tiết quan trọng.`,
+                `Trình bày đúng, đầy đủ các khái niệm, quy tắc và thuật ngữ chuẩn thuộc nội dung "${cleanTopic}".`,
+                `Nắm vững toàn diện hệ thống lý thuyết và liên kết chính xác các khái niệm thuộc phạm vi "${cleanTopic}".`,
+            ];
+        case 'apply':
+            return [
+                `Chưa áp dụng được quy trình, công thức hoặc cú pháp cơ bản để giải quyết yêu cầu "${cleanTopic}".`,
+                `Thực hiện được các bước cơ bản theo mẫu có sẵn đối với "${cleanTopic}", nhưng còn lúng túng khi bài toán thay đổi tham số.`,
+                `Vận dụng đúng phương pháp, công cụ để giải quyết chính xác các bài toán thực hành chuẩn thuộc nội dung "${cleanTopic}".`,
+                `Vận dụng linh hoạt, tối ưu hóa cách giải quyết và xử lý chính xác các tình huống thực tế nâng cao của "${cleanTopic}".`,
+            ];
+        case 'analyze':
+        case 'evaluate':
+        case 'create':
+            return [
+                `Chưa phân tích được cấu trúc bài toán và chưa xác định được các thành phần cốt lõi trong "${cleanTopic}".`,
+                `Bước đầu nhận diện được các yếu tố chính của "${cleanTopic}", nhưng phân tích mối quan hệ/ràng buộc còn thiếu chặt chẽ.`,
+                `Phân tích đúng bản chất, đánh giá chính xác các ràng buộc kỹ thuật và giải quyết trọn vẹn yêu cầu "${cleanTopic}".`,
+                `Phân tích sâu sắc các trường hợp biên phức tạp, phát hiện điểm nghẽn và đề xuất giải pháp thiết kế tối ưu cho "${cleanTopic}".`,
+            ];
+        case 'understand':
+        default:
+            return [
+                `Chưa nắm được khái niệm nền tảng và chưa giải thích được nguyên lý cơ bản của "${cleanTopic}".`,
+                `Nhận diện và mô tả lại được các ý chính về "${cleanTopic}", nhưng giải thích bản chất hoặc lấy ví dụ minh họa còn hạn chế.`,
+                `Hiểu rõ bản chất, giải thích chính xác nguyên lý hoạt động và phân biệt được các trường hợp áp dụng của "${cleanTopic}".`,
+                `Hiểu sâu sắc, tổng hợp và liên hệ linh hoạt kiến thức "${cleanTopic}" để lý giải chính xác các bài toán mở rộng.`,
+            ];
+    }
+}
+
+function normalizeRubricLevels(rawLevels, cloContext = null) {
     let parsed = rawLevels;
     if (typeof parsed === 'string') {
         try {
@@ -55,13 +126,28 @@ function normalizeRubricLevels(rawLevels) {
             parsed = null;
         }
     }
+    const contextualDescriptions = cloContext
+        ? buildContextualRubricDescriptions(cloContext.description, cloContext.bloom_level)
+        : null;
+
     if (!Array.isArray(parsed) || parsed.length < 2) {
-        return DEFAULT_CLO_RUBRIC_LEVELS.map((item) => ({ ...item }));
+        return DEFAULT_CLO_RUBRIC_LEVELS.map((item, idx) => ({
+            ...item,
+            description: contextualDescriptions ? contextualDescriptions[idx] : item.description,
+        }));
     }
+
+    const isAllGeneric = parsed.every(
+        (item) => !item?.description || GENERIC_RUBRIC_DESCRIPTIONS.has(String(item.description).trim())
+    );
     const tones = ['danger', 'warning', 'info', 'success'];
     return parsed
         .map((item, idx) => {
             const levelNum = Number(item?.level || idx + 1);
+            const description =
+                isAllGeneric && contextualDescriptions
+                    ? contextualDescriptions[Math.min(idx, contextualDescriptions.length - 1)]
+                    : String(item?.description || '').trim();
             return {
                 level: levelNum,
                 code: String(item?.code || `L${levelNum}`).trim(),
@@ -69,7 +155,7 @@ function normalizeRubricLevels(rawLevels) {
                 min_percent: Math.max(0, Math.min(100, Number(item?.min_percent ?? 0))),
                 max_percent: Math.max(0, Math.min(100, Number(item?.max_percent ?? 100))),
                 tone: item?.tone || tones[Math.min(idx, tones.length - 1)],
-                description: String(item?.description || '').trim(),
+                description,
             };
         })
         .sort((a, b) => a.level - b.level);
@@ -145,7 +231,7 @@ async function listCourseClos(teacherId, courseId, { includeInactive = true } = 
         is_active: Boolean(row.is_active),
         threshold: row.threshold !== null ? Number(row.threshold) : null,
         target: row.target !== null ? Number(row.target) : null,
-        rubric_levels: normalizeRubricLevels(row.rubric_levels),
+        rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
         sort_order: Number(row.sort_order || 0),
         question_count: Number(row.question_count || 0),
         approved_question_count: Number(row.approved_question_count || 0),
@@ -184,7 +270,7 @@ async function getCloById(teacherId, cloId, { requireManageSyllabus = false } = 
         is_active: Boolean(row.is_active),
         threshold: row.threshold !== null ? Number(row.threshold) : null,
         target: row.target !== null ? Number(row.target) : null,
-        rubric_levels: normalizeRubricLevels(row.rubric_levels),
+        rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
         sort_order: Number(row.sort_order || 0),
     };
 }
@@ -224,7 +310,9 @@ async function createClo(teacherId, courseId, data) {
     const isCore = Boolean(data.is_core);
     const threshold = data.threshold != null ? Math.max(0, Math.min(100, Number(data.threshold))) : null;
     const target = data.target != null ? Math.max(0, Math.min(100, Number(data.target))) : null;
-    const rubricLevelsJson = JSON.stringify(normalizeRubricLevels(data.rubric_levels));
+    const rubricLevelsJson = JSON.stringify(
+        normalizeRubricLevels(data.rubric_levels, { description, bloom_level: bloomLevel })
+    );
 
     // Get next sort_order
     const [maxOrderRows] = await db.query(

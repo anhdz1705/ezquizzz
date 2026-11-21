@@ -86,20 +86,6 @@
     display: none;
 }
 
-/* Ẩn dòng mô tả phụ dưới tiêu đề trang để giao diện gọn, thoáng và đồng bộ */
-.admin-topbar--compact p,
-.teacher-heading-text--portal-page p,
-.teacher-heading--reports p,
-.teacher-heading--question-bank p {
-    display: none !important;
-}
-
-.admin-topbar--compact {
-    min-height: 48px !important;
-    padding: 8px 14px !important;
-    margin-bottom: 12px !important;
-}
-
 /* ─── Collapsible Tree Accordion Sidebar Navigation ─── */
 .portal-tree-nav {
     display: flex !important;

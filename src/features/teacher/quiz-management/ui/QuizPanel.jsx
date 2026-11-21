@@ -55,7 +55,7 @@ const generateQuizCode = (quiz) => {
 };
 
 /* ════════════════ QUIZ PANEL ════════════════ */
-export default function QuizPanel({ initialQuizId = '', initialAction = '', onInitialActionHandled }) {
+export default function QuizPanel({ initialQuizId = '', initialAction = '', onInitialActionHandled, isAdminView = false }) {
     const [quizzes, setQuizzes] = useState([]);
     const [categories, setCategories] = useState([]);
     const [courses, setCourses] = useState([]);
@@ -269,24 +269,26 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
     return (
         <>
             <div className="qm-panel teacher-question-bank">
-                {/* ── Section heading ── */}
-                <div className="teacher-heading teacher-heading--question-bank">
-                    <div className="teacher-heading-text teacher-heading-text--portal-page">
-                        <h2>Quản lý bài thi</h2>
-                        <p>Tổ chức đề thi chung của học phần, bài kiểm tra theo lớp học phần và ca thi trực tuyến.</p>
+                {/* ── Section heading (ẩn khi nhúng trong Admin vì AdminDashboardShell đã có topbar Đề thi & Ca thi) ── */}
+                {!isAdminView && (
+                    <div className="teacher-heading teacher-heading--question-bank">
+                        <div className="teacher-heading-text teacher-heading-text--portal-page">
+                            <h2>Quản lý bài thi</h2>
+                            <p>Tổ chức đề thi chung của học phần, bài kiểm tra theo lớp học phần và ca thi trực tuyến.</p>
+                        </div>
+                        <div className="teacher-question-actions">
+                            <button
+                                type="button"
+                                className="teacher-btn-primary"
+                                onClick={() => { setEditData(null); setWizardStep(0); setShowForm(true); }}
+                                id="quiz-create-btn"
+                            >
+                                <Plus size={17} />
+                                Tạo bài thi mới
+                            </button>
+                        </div>
                     </div>
-                    <div className="teacher-question-actions">
-                        <button
-                            type="button"
-                            className="teacher-btn-primary"
-                            onClick={() => { setEditData(null); setWizardStep(0); setShowForm(true); }}
-                            id="quiz-create-btn"
-                        >
-                            <Plus size={17} />
-                            Tạo bài thi mới
-                        </button>
-                    </div>
-                </div>
+                )}
 
                 {/* ── Summary Metrics Strip ── */}
                 <section className="qbank-summary" aria-label="Tóm tắt quản lý bài thi">
@@ -354,6 +356,17 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                     >
                                         <X size={14} />
                                         <span>Xóa lọc</span>
+                                    </button>
+                                )}
+                                {isAdminView && (
+                                    <button
+                                        type="button"
+                                        className="teacher-btn-primary"
+                                        onClick={() => { setEditData(null); setWizardStep(0); setShowForm(true); }}
+                                        id="quiz-create-btn"
+                                    >
+                                        <Plus size={16} />
+                                        <span>Tạo đề thi &amp; Ca thi mới</span>
                                     </button>
                                 )}
                             </div>

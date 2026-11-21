@@ -92,7 +92,7 @@ const QuizAxisTick = ({ x, y, payload }) => {
     );
 };
 
-export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }) {
+export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, isAdminView = false }) {
     const [reports, setReports] = useState([]);
     const [teacherCourses, setTeacherCourses] = useState([]);
     const [teacherClasses, setTeacherClasses] = useState([]);
@@ -717,12 +717,14 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled }
 
     return (
         <div className="teacher-reports-overview">
-            <div className="teacher-heading teacher-heading--reports">
-                <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>Báo cáo & Thống kê</h2>
-                    <p>Theo dõi kết quả thang 10, tỷ lệ đạt chuẩn và mức độ hoàn thành của các bài thi học phần.</p>
+            {!isAdminView && (
+                <div className="teacher-heading teacher-heading--reports">
+                    <div className="teacher-heading-text teacher-heading-text--portal-page">
+                        <h2>Báo cáo & Thống kê</h2>
+                        <p>Theo dõi kết quả thang 10, tỷ lệ đạt chuẩn và mức độ hoàn thành của các bài thi học phần.</p>
+                    </div>
                 </div>
-            </div>
+            )}
 
             <section className="teacher-report-summary-grid" aria-label="Tóm tắt báo cáo">
                 {summaryCards.map((card) => (

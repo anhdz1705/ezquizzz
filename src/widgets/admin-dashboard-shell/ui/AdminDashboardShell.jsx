@@ -183,7 +183,7 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, topb
                 </aside>
 
                 <div className="admin-main">
-                    {!['overview', 'quizzes', 'results'].includes(activeTab) && (() => {
+                    {activeTab !== 'overview' && (() => {
                         const CurrentTabIcon = currentTab.icon || Shield;
                         return (
                             <div className="admin-topbar admin-topbar--compact">
@@ -193,6 +193,7 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, topb
                                     </span>
                                     <div>
                                         <h2>{currentTab.label}</h2>
+                                        <p>{currentTab.description}</p>
                                     </div>
                                 </div>
                                 {topbarActions}

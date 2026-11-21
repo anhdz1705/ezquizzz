@@ -1,7 +1,37 @@
 import { useState, useEffect } from 'react';
-import { X, UserCheck } from 'lucide-react';
+import { X, UserCheck, FileEdit, ClipboardCheck, GraduationCap } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { assignTeacherToCourse, getAvailableTeachers, formatSemesterLabel } from '../api/adminAcademicApi';
+
+const SPECIALIZED_ROLES = [
+    {
+        key: 'author',
+        label: 'Người tạo ngân hàng câu hỏi',
+        icon: FileEdit,
+        color: '#1d4ed8',
+        bg: '#eff6ff',
+        border: '#bfdbfe',
+        description: 'Xem đề cương CLO & Rubric để biên soạn câu hỏi vào từng Kho Ngân hàng CLO, nạp Excel / AI và gửi phản biện.',
+    },
+    {
+        key: 'reviewer',
+        label: 'Người phản biện ngân hàng',
+        icon: ClipboardCheck,
+        color: '#b45309',
+        bg: '#fffbeb',
+        border: '#fde68a',
+        description: 'Thẩm định chất lượng câu hỏi theo từng CLO & Rubric: thực hiện Duyệt, Từ chối hoặc Gợi ý chỉnh sửa.',
+    },
+    {
+        key: 'instructor',
+        label: 'Giảng viên phụ trách giảng dạy',
+        icon: GraduationCap,
+        color: '#047857',
+        bg: '#ecfdf5',
+        border: '#a7f3d0',
+        description: 'Giảng dạy lớp học phần, theo dõi danh sách sinh viên, xem bảng điểm ca thi và báo cáo mức đạt CLO / Rubric.',
+    },
+];
 
 export default function AssignTeacherModal({
     isOpen,
@@ -20,7 +50,7 @@ export default function AssignTeacherModal({
         course_id: '',
         semester_id: '',
         teacher_id: '',
-        role: 'instructor',
+        selectedRoles: ['author'],
     });
 
     useEffect(() => {
@@ -29,7 +59,7 @@ export default function AssignTeacherModal({
                 course_id: defaultCourseId ? String(defaultCourseId) : (courses[0]?.id ? String(courses[0].id) : ''),
                 semester_id: defaultSemesterId ? String(defaultSemesterId) : (semesters[0]?.id ? String(semesters[0].id) : ''),
                 teacher_id: '',
-                role: 'instructor',
+                selectedRoles: ['author'],
             });
 
             const fetchTeachers = async () => {
@@ -53,13 +83,31 @@ export default function AssignTeacherModal({
 
     if (!isOpen) return null;
 
-    const matchedAssignment = existingAssignments.find(
-        (a) =>
-            String(a.course_id) === String(formData.course_id)
-            && String(a.semester_id) === String(formData.semester_id)
-            && String(a.teacher_id) === String(formData.teacher_id)
-    );
-    const isDuplicate = Boolean(matchedAssignment);
+    const existingTeacherRoles = existingAssignments
+        .filter(
+            (a) =>
+                String(a.course_id) === String(formData.course_id)
+                && String(a.semester_id) === String(formData.semester_id)
+                && String(a.teacher_id) === String(formData.teacher_id)
+        )
+        .map((a) => a.role);
+
+    const toggleRole = (roleKey) => {
+        setFormData((prev) => {
+            const exists = prev.selectedRoles.includes(roleKey);
+            if (exists && prev.selectedRoles.length === 1) {
+                return prev;
+            }
+            const nextRoles = exists
+                ? prev.selectedRoles.filter((r) => r !== roleKey)
+                : [...prev.selectedRoles, roleKey];
+            return { ...prev, selectedRoles: nextRoles };
+        });
+    };
+
+    const allSelectedAlreadyExist =
+        formData.selectedRoles.length > 0
+        && formData.selectedRoles.every((r) => existingTeacherRoles.includes(r));
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -75,8 +123,12 @@ export default function AssignTeacherModal({
             toast.error('Vui lòng chọn Giảng viên.');
             return;
         }
-        if (isDuplicate) {
-            toast.error('Giảng viên này đã được phân công phụ trách học phần trong học kỳ đã chọn.');
+        if (!formData.selectedRoles.length) {
+            toast.error('Vui lòng chọn ít nhất một vai trò chuyên môn.');
+            return;
+        }
+        if (allSelectedAlreadyExist) {
+            toast.error('Giảng viên này đã được phân công các nhiệm vụ đã chọn trong học kỳ này.');
             return;
         }
 
@@ -85,9 +137,10 @@ export default function AssignTeacherModal({
             await assignTeacherToCourse(Number(formData.course_id), {
                 teacher_id: Number(formData.teacher_id),
                 semester_id: Number(formData.semester_id),
-                role: 'instructor',
+                role: formData.selectedRoles[0],
+                roles: formData.selectedRoles,
             });
-            toast.success('Phân công giảng viên phụ trách học phần thành công!');
+            toast.success('Đã phân công nhiệm vụ chuyên môn cho giảng viên thành công!');
             onSuccess();
             onClose();
         } catch (err) {
@@ -99,11 +152,11 @@ export default function AssignTeacherModal({
 
     return (
         <div className="admin-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-            <form className="admin-modal" onSubmit={handleSubmit}>
+            <form className="admin-modal" style={{ maxWidth: 580 }} onSubmit={handleSubmit}>
                 <div className="admin-modal__head">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <UserCheck size={18} style={{ color: '#2563eb' }} />
-                        <h3>Phân công Giảng viên phụ trách Học phần</h3>
+                        <h3>Phân công Nhiệm vụ Chuyên môn Học phần</h3>
                     </div>
                     <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
                         <X size={17} />
@@ -111,38 +164,40 @@ export default function AssignTeacherModal({
                 </div>
 
                 <div className="admin-modal__body">
-                    <div className="admin-field">
-                        <label>Học phần phân công <span style={{ color: '#ef4444' }}>*</span></label>
-                        <select
-                            className="admin-select"
-                            value={formData.course_id}
-                            onChange={(e) => setFormData({ ...formData, course_id: e.target.value })}
-                            required
-                        >
-                            <option value="">-- Chọn học phần --</option>
-                            {courses.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    [{c.code}] {c.name} ({c.credits || 3} tín chỉ)
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                    <div className="admin-form-grid">
+                        <div className="admin-field">
+                            <label>Học phần phân công <span style={{ color: '#ef4444' }}>*</span></label>
+                            <select
+                                className="admin-select"
+                                value={formData.course_id}
+                                onChange={(e) => setFormData({ ...formData, course_id: e.target.value })}
+                                required
+                            >
+                                <option value="">-- Chọn học phần --</option>
+                                {courses.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        [{c.code}] {c.name} ({c.credits || 3} TC)
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
 
-                    <div className="admin-field">
-                        <label>Học kỳ áp dụng <span style={{ color: '#ef4444' }}>*</span></label>
-                        <select
-                            className="admin-select"
-                            value={formData.semester_id}
-                            onChange={(e) => setFormData({ ...formData, semester_id: e.target.value })}
-                            required
-                        >
-                            <option value="">-- Chọn học kỳ --</option>
-                            {semesters.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                    {formatSemesterLabel(s)}
-                                </option>
-                            ))}
-                        </select>
+                        <div className="admin-field">
+                            <label>Học kỳ áp dụng <span style={{ color: '#ef4444' }}>*</span></label>
+                            <select
+                                className="admin-select"
+                                value={formData.semester_id}
+                                onChange={(e) => setFormData({ ...formData, semester_id: e.target.value })}
+                                required
+                            >
+                                <option value="">-- Chọn học kỳ --</option>
+                                {semesters.map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                        {formatSemesterLabel(s)}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
 
                     <div className="admin-field">
@@ -165,7 +220,7 @@ export default function AssignTeacherModal({
                                 <option value="">-- Chọn giảng viên --</option>
                                 {teachers.map((t) => (
                                     <option key={t.id} value={t.id}>
-                                        {t.name} ({t.email}) {t.school ? `- ${t.school}` : ''}
+                                        {t.name} ({t.email}) {t.department ? `- ${t.department}` : ''}
                                     </option>
                                 ))}
                             </select>
@@ -173,35 +228,68 @@ export default function AssignTeacherModal({
                     </div>
 
                     <div className="admin-field">
-                        <div
-                            style={{
-                                padding: '10px 12px',
-                                borderRadius: 8,
-                                fontSize: 12.5,
-                                lineHeight: 1.5,
-                                background: '#f8fafc',
-                                border: '1px solid #e2e8f0',
-                                color: '#334155',
-                            }}
-                        >
-                            <strong style={{ color: '#0f172a', display: 'block', marginBottom: 2 }}>
-                                👨‍🏫 Quyền hạn Giảng viên phụ trách học phần:
-                            </strong>
-                            Giảng viên được phân công có toàn quyền mở lớp học phần, quản lý đề cương chuẩn đầu ra (CLO), xây dựng ngân hàng câu hỏi và tổ chức kỳ thi cho học phần trong học kỳ được giao.
+                        <label>Chọn nhiệm vụ chuyên môn giao cho giảng viên <span style={{ color: '#ef4444' }}>*</span></label>
+                        <div style={{ display: 'grid', gap: 8, marginTop: 4 }}>
+                            {SPECIALIZED_ROLES.map((roleOpt) => {
+                                const RoleIcon = roleOpt.icon;
+                                const isChecked = formData.selectedRoles.includes(roleOpt.key);
+                                const alreadyAssigned = existingTeacherRoles.includes(roleOpt.key);
+
+                                return (
+                                    <label
+                                        key={roleOpt.key}
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'flex-start',
+                                            gap: 10,
+                                            padding: '10px 12px',
+                                            borderRadius: 9,
+                                            border: `1.5px solid ${isChecked ? roleOpt.color : '#e2e8f0'}`,
+                                            background: isChecked ? roleOpt.bg : '#ffffff',
+                                            cursor: 'pointer',
+                                            transition: 'all 0.15s ease',
+                                        }}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={isChecked}
+                                            onChange={() => toggleRole(roleOpt.key)}
+                                            style={{ marginTop: 3 }}
+                                        />
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: roleOpt.color }}>
+                                                    <RoleIcon size={14} />
+                                                    <span>{roleOpt.label}</span>
+                                                </strong>
+                                                {alreadyAssigned && (
+                                                    <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', background: '#dcfce7', padding: '1px 7px', borderRadius: 999 }}>
+                                                        Đã phân công
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p style={{ margin: '3px 0 0', fontSize: 12, color: '#475569', lineHeight: 1.4 }}>
+                                                {roleOpt.description}
+                                            </p>
+                                        </div>
+                                    </label>
+                                );
+                            })}
                         </div>
-                        {isDuplicate && (
+
+                        {formData.selectedRoles.includes('author') && formData.selectedRoles.includes('reviewer') && (
                             <div
                                 style={{
                                     marginTop: 8,
                                     padding: '8px 10px',
-                                    borderRadius: 6,
+                                    borderRadius: 7,
                                     fontSize: 12,
-                                    background: '#fef2f2',
-                                    border: '1px solid #fecaca',
-                                    color: '#b91c1c',
+                                    background: '#fffbeb',
+                                    border: '1px solid #fde68a',
+                                    color: '#92400e',
                                 }}
                             >
-                                ⚠️ Giảng viên này đã được phân công phụ trách học phần trong học kỳ hiện tại.
+                                ℹ️ <strong>Quy tắc khảo thí độc lập:</strong> Dù giảng viên có cả quyền biên soạn và phản biện, hệ thống vẫn tự động chặn không cho tự duyệt câu hỏi do chính mình tạo.
                             </div>
                         )}
                     </div>
@@ -214,7 +302,7 @@ export default function AssignTeacherModal({
                     <button
                         type="submit"
                         className="admin-btn admin-btn--primary"
-                        disabled={submitting || loadingTeachers || teachers.length === 0 || isDuplicate}
+                        disabled={submitting || loadingTeachers || teachers.length === 0 || allSelectedAlreadyExist}
                     >
                         {submitting ? 'Đang lưu...' : 'Xác nhận phân công'}
                     </button>

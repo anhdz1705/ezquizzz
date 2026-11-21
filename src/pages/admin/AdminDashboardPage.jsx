@@ -136,10 +136,10 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                 />
             )}
             {activeTab === 'quizzes' && (
-                <QuizPanel />
+                <QuizPanel isAdminView />
             )}
             {activeTab === 'results' && (
-                <ReportPanel />
+                <ReportPanel isAdminView />
             )}
             {activeTab === 'audit' && (
                 <AuditLogPanel

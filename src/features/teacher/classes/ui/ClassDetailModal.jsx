@@ -39,7 +39,7 @@ import RosterImportModal from './RosterImportModal';
 import ManualStudentModal from './ManualStudentModal';
 import ResetStudentPasswordModal from './ResetStudentPasswordModal';
 
-export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpdated }) {
+export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpdated, canManageRoster = true }) {
     const [activeTab, setActiveTab] = useState('students'); // 'students' | 'gradebook'
     const [classData, setClassData] = useState(null);
     const [students, setStudents] = useState([]);
@@ -330,16 +330,18 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                 </div>
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                    <button
-                                        type="button"
-                                        className="class-btn class-btn--cancel"
-                                        style={{ height: 32, padding: '0 10px', fontSize: 12 }}
-                                        onClick={handleDownloadTemplate}
-                                        disabled={downloadingTemplate}
-                                    >
-                                        <Download size={13} />
-                                        <span>{downloadingTemplate ? 'Đang tải...' : 'File mẫu Excel'}</span>
-                                    </button>
+                                    {canManageRoster && (
+                                        <button
+                                            type="button"
+                                            className="class-btn class-btn--cancel"
+                                            style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                                            onClick={handleDownloadTemplate}
+                                            disabled={downloadingTemplate}
+                                        >
+                                            <Download size={13} />
+                                            <span>{downloadingTemplate ? 'Đang tải...' : 'File mẫu Excel'}</span>
+                                        </button>
+                                    )}
 
                                     <button
                                         type="button"
@@ -353,26 +355,29 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                         <span>{downloadingCredentials ? 'Đang xuất...' : 'Phiếu bàn giao tài khoản'}</span>
                                     </button>
 
-                                    <button
-                                        type="button"
-                                        className="class-btn class-btn--cancel"
-                                        style={{ height: 32, padding: '0 10px', fontSize: 12, color: '#059669', borderColor: '#a7f3d0', background: '#ecfdf5' }}
-                                        onClick={() => setIsImportModalOpen(true)}
-                                    >
-                                        <UploadCloud size={13} />
-                                        <span>Nạp từ Excel</span>
-                                    </button>
+                                    {canManageRoster && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="class-btn class-btn--cancel"
+                                                style={{ height: 32, padding: '0 10px', fontSize: 12, color: '#059669', borderColor: '#a7f3d0', background: '#ecfdf5' }}
+                                                onClick={() => setIsImportModalOpen(true)}
+                                            >
+                                                <UploadCloud size={13} />
+                                                <span>Nạp từ Excel</span>
+                                            </button>
 
-
-                                    <button
-                                        type="button"
-                                        className="class-btn class-btn--primary"
-                                        style={{ height: 32, padding: '0 10px', fontSize: 12 }}
-                                        onClick={() => setManualStudentModal({ isOpen: true, student: null })}
-                                    >
-                                        <UserPlus size={13} />
-                                        <span>Thêm sinh viên</span>
-                                    </button>
+                                            <button
+                                                type="button"
+                                                className="class-btn class-btn--primary"
+                                                style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                                                onClick={() => setManualStudentModal({ isOpen: true, student: null })}
+                                            >
+                                                <UserPlus size={13} />
+                                                <span>Thêm sinh viên</span>
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
                             </div>
 
@@ -472,24 +477,28 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                             >
                                                                 <KeyRound size={13} />
                                                             </button>
-                                                            <button
-                                                                type="button"
-                                                                className="class-btn-icon"
-                                                                style={{ width: 26, height: 26 }}
-                                                                title="Sửa thông tin"
-                                                                onClick={() => setManualStudentModal({ isOpen: true, student: st })}
-                                                            >
-                                                                <Edit2 size={13} />
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="class-btn-icon class-btn-icon--danger"
-                                                                style={{ width: 26, height: 26 }}
-                                                                title="Xóa sinh viên"
-                                                                onClick={() => handleDeleteStudent(st)}
-                                                            >
-                                                                <Trash2 size={13} />
-                                                            </button>
+                                                            {canManageRoster && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="class-btn-icon"
+                                                                        style={{ width: 26, height: 26 }}
+                                                                        title="Sửa thông tin"
+                                                                        onClick={() => setManualStudentModal({ isOpen: true, student: st })}
+                                                                    >
+                                                                        <Edit2 size={13} />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="class-btn-icon class-btn-icon--danger"
+                                                                        style={{ width: 26, height: 26 }}
+                                                                        title="Xóa sinh viên"
+                                                                        onClick={() => handleDeleteStudent(st)}
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                    </button>
+                                                                </>
+                                                            )}
                                                         </div>
                                                     </td>
                                                 </tr>

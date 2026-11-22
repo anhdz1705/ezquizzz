@@ -23,7 +23,9 @@ beforeEach(async () => {
 afterEach(async () => {
     if (pool) {
         try {
-            await pool.query("DELETE FROM users WHERE email IN ('test_academic_teacher@university.edu.vn', 'test_academic_student@university.edu.vn')");
+            await pool.query(
+                "DELETE FROM users WHERE email IN ('test_academic_teacher@university.edu.vn', 'test_academic_student@university.edu.vn', 'an.nv@dau.edu.vn', 'binh.tt@dau.edu.vn', 'cuong.lm@dau.edu.vn')"
+            );
         } catch (_err) {
             // best effort
         }
@@ -177,4 +179,89 @@ test('Phase 2: Admin creates teacher and student, MSSV login, password change & 
     });
     assert.equal(studentLoginAfterReset.status, 200);
     assert.equal(studentLoginAfterReset.body.user.must_change_password, true);
+});
+
+test('Admin batch imports teachers from Excel template, previews, executes, exports vouchers & verifies login', async () => {
+    // 1. Download official teacher Excel template (.xlsx)
+    const templateRes = await fetch(`${API_BASE_URL}/api/admin/users/teachers/template`, {
+        headers: { Authorization: `Bearer ${fixture.adminToken}` },
+    });
+    assert.equal(templateRes.status, 200);
+    const templateBuffer = Buffer.from(await templateRes.arrayBuffer());
+    assert.ok(templateBuffer.length > 500, 'Template Excel buffer must not be empty');
+
+    // 2. Upload the downloaded template directly to preview endpoint (contains 3 valid sample teachers)
+    const previewRes = await fetch(`${API_BASE_URL}/api/admin/users/teachers/import-preview`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${fixture.adminToken}`,
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+        body: templateBuffer,
+    });
+    const previewJson = await previewRes.json();
+    assert.equal(previewRes.status, 200, JSON.stringify(previewJson));
+    assert.equal(previewJson.summary.total, 3);
+    assert.equal(previewJson.summary.valid, 3);
+    assert.equal(previewJson.summary.invalid, 0);
+
+    // 3. Execute batch import
+    const execRes = await api('/api/admin/users/teachers/import-execute', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            rows: previewJson.rows,
+            onConflict: 'skip',
+            defaultDepartment: 'Khoa Công nghệ Thông tin',
+        },
+    });
+    assert.equal(execRes.status, 200, JSON.stringify(execRes.body));
+    assert.equal(execRes.body.stats.createdCount, 3);
+    assert.equal(execRes.body.credentials.length, 3);
+
+    const firstCred = execRes.body.credentials[0];
+    assert.ok(firstCred.temporary_password.startsWith('GV@'));
+
+    // 4. Verify newly imported teacher can log in with issued temporary password
+    const loginRes = await api('/api/auth/login', {
+        method: 'POST',
+        body: {
+            email: firstCred.email,
+            password: firstCred.temporary_password,
+            role: 'teacher',
+        },
+    });
+    assert.equal(loginRes.status, 200, JSON.stringify(loginRes.body));
+    assert.equal(loginRes.body.user.role, 'teacher');
+    assert.equal(loginRes.body.user.must_change_password, true);
+
+    // 5. Re-preview same workbook -> all 3 should now be detected as conflict_email (existing teachers)
+    const secondPreviewRes = await fetch(`${API_BASE_URL}/api/admin/users/teachers/import-preview`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${fixture.adminToken}`,
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+        body: templateBuffer,
+    });
+    const secondPreviewJson = await secondPreviewRes.json();
+    assert.equal(secondPreviewRes.status, 200);
+    assert.equal(secondPreviewJson.summary.conflict, 3);
+
+    // 6. Export handover vouchers Excel (.xlsx)
+    const voucherRes = await fetch(`${API_BASE_URL}/api/admin/users/teachers/export-vouchers`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${fixture.adminToken}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            credentials: execRes.body.credentials,
+            title: 'PHIẾU BÀN GIAO TÀI KHOẢN GIẢNG VIÊN',
+            department: 'Khoa Công nghệ Thông tin',
+        }),
+    });
+    assert.equal(voucherRes.status, 200);
+    const voucherBuffer = Buffer.from(await voucherRes.arrayBuffer());
+    assert.ok(voucherBuffer.length > 500, 'Voucher Excel buffer must not be empty');
 });

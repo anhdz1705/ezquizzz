@@ -63,11 +63,20 @@ export const TABS = [
         description: 'Giám sát phòng thi trực tuyến, xem bảng điểm, phân tích chất lượng câu hỏi (CTT) và báo cáo mức đạt chuẩn đầu ra CLO / Rubric.',
     },
     {
-        key: 'users',
-        label: 'Người dùng',
-        icon: Users,
+        key: 'users-teachers',
+        label: 'Giảng viên',
+        icon: GraduationCap,
         group: 'system',
-        description: 'Quản lý tài khoản Giảng viên, Sinh viên và nạp danh sách cấp phát tài khoản hàng loạt từ Excel.',
+        branch: 'users-branch',
+        description: 'Quản lý hồ sơ Giảng viên, khoa/bộ môn, nhiệm vụ chuyên môn (Biên soạn, Phản biện, Giảng dạy) và trạng thái tài khoản.',
+    },
+    {
+        key: 'users-students',
+        label: 'Sinh viên',
+        icon: UserCheck,
+        group: 'system',
+        branch: 'users-branch',
+        description: 'Quản lý danh sách Sinh viên theo MSSV, lớp sinh hoạt, tình trạng kích hoạt mật khẩu và nạp hàng loạt từ Excel.',
     },
     {
         key: 'audit',
@@ -106,6 +115,16 @@ export const ADMIN_TREE_GROUPS = [
         sectionLabel: 'QUẢN TRỊ HỆ THỐNG',
         icon: ShieldCheck,
         defaultOpen: true,
-        items: ['users', 'audit', 'security'],
+        items: [
+            {
+                id: 'users-branch',
+                label: 'Người dùng',
+                icon: Users,
+                defaultOpen: true,
+                children: ['users-teachers', 'users-students'],
+            },
+            'audit',
+            'security',
+        ],
     },
 ];

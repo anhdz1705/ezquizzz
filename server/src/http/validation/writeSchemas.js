@@ -585,6 +585,30 @@ const schemas = Object.freeze({
         title: Joi.string().trim().max(255).allow('', null).optional(),
         cohortClass: Joi.string().trim().max(100).allow('', null).optional(),
     }).unknown(false),
+    batchTeacherImportExecute: Joi.object({
+        rows: Joi.array().items(Joi.object({
+            name: Joi.string().trim().max(255).allow('', null).optional(),
+            email: Joi.string().trim().max(255).allow('', null).optional(),
+            department: Joi.string().trim().max(255).allow('', null).optional(),
+            phone: Joi.string().trim().max(50).allow('', null).optional(),
+            note: Joi.string().trim().max(500).allow('', null).optional(),
+            status: Joi.string().trim().allow('', null).optional(),
+            message: Joi.string().trim().allow('', null).optional(),
+        }).unknown(true)).min(1).required(),
+        onConflict: Joi.string().valid('skip', 'update').default('skip'),
+        defaultDepartment: Joi.string().trim().max(255).allow('', null).optional(),
+    }).unknown(false),
+    batchTeacherExportVouchers: Joi.object({
+        credentials: Joi.array().items(Joi.object({
+            name: Joi.string().trim().max(255).allow('', null).optional(),
+            department: Joi.string().trim().max(255).allow('', null).optional(),
+            email: Joi.string().trim().max(255).allow('', null).optional(),
+            temporary_password: Joi.string().trim().max(255).allow('', null).optional(),
+            status: Joi.string().trim().max(50).allow('', null).optional(),
+        }).unknown(true)).min(1).required(),
+        title: Joi.string().trim().max(255).allow('', null).optional(),
+        department: Joi.string().trim().max(255).allow('', null).optional(),
+    }).unknown(false),
 });
 
 module.exports = {

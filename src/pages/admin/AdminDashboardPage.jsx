@@ -24,6 +24,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
     const [searchParams, setSearchParams] = useSearchParams();
     const getValidTab = useCallback((tab) => {
         if (tab === 'academic') return 'courses';
+        if (tab === 'users') return 'users-teachers';
         return TABS.some((item) => item.key === tab) ? tab : null;
     }, []);
     const rawTabParam = searchParams.get('tab');
@@ -35,14 +36,19 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
 
     // Lưu đệm dữ liệu các tab đã mở trong phiên để chuyển tab mượt tức thì, không nhấp nháy về 0
     const [panelCache, setPanelCache] = useState({
-        users: null,
+        teachers: null,
+        students: null,
         academic: null,
         audit: null,
         security: null,
     });
 
-    const updateUsersCache = useCallback((nextUsersCache) => {
-        setPanelCache((prev) => ({ ...prev, users: nextUsersCache }));
+    const updateTeachersCache = useCallback((nextCache) => {
+        setPanelCache((prev) => ({ ...prev, teachers: nextCache }));
+    }, []);
+
+    const updateStudentsCache = useCallback((nextCache) => {
+        setPanelCache((prev) => ({ ...prev, students: nextCache }));
     }, []);
 
     const updateAcademicCache = useCallback((patch) => {
@@ -119,11 +125,23 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     onNavigateTab={handleTabChange}
                 />
             )}
-            {activeTab === 'users' && (
+            {activeTab === 'users-teachers' && (
                 <UsersPanel
+                    key="users-teachers"
+                    userType="teacher"
                     onChanged={loadDashboard}
-                    cachedData={panelCache.users}
-                    onCacheUpdate={updateUsersCache}
+                    cachedData={panelCache.teachers}
+                    onCacheUpdate={updateTeachersCache}
+                    initialSummary={userSummaryFallback}
+                />
+            )}
+            {activeTab === 'users-students' && (
+                <UsersPanel
+                    key="users-students"
+                    userType="student"
+                    onChanged={loadDashboard}
+                    cachedData={panelCache.students}
+                    onCacheUpdate={updateStudentsCache}
                     initialSummary={userSummaryFallback}
                 />
             )}

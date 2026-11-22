@@ -2,6 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, LayoutDashboard, Menu, Shield, X } from 'lucide-react';
 import { ADMIN_TREE_GROUPS, TABS } from '../model/tabs';
 
+function groupContainsTab(group, tabKey) {
+    return group.items.some((entry) => (
+        typeof entry === 'string'
+            ? entry === tabKey
+            : Array.isArray(entry.children) && entry.children.includes(tabKey)
+    ));
+}
+
 /** Khung layout Admin Portal (Sidebar hình cây sát biên trên & trái + Topbar gọn). */
 export default function AdminDashboardShell({ user, activeTab, onTabChange, topbarActions = null, children }) {
     const currentTab = TABS.find((tab) => tab.key === activeTab) || TABS[0];
@@ -17,16 +25,32 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, topb
         const init = {};
         ADMIN_TREE_GROUPS.forEach((g) => {
             init[g.id] = g.defaultOpen !== false;
+            g.items.forEach((entry) => {
+                if (typeof entry === 'object' && entry?.id) {
+                    init[entry.id] = entry.defaultOpen !== false;
+                }
+            });
         });
         return init;
     });
 
-    // Tự động mở nhóm cha khi activeTab nằm trong nhóm đó
+    // Tự động mở nhóm cha và nhánh nhị phân khi activeTab nằm bên trong
     useEffect(() => {
-        const matchedGroup = ADMIN_TREE_GROUPS.find((g) => g.items.includes(activeTab));
-        if (matchedGroup) {
-            setOpenGroups((prev) => (prev[matchedGroup.id] ? prev : { ...prev, [matchedGroup.id]: true }));
-        }
+        const matchedGroup = ADMIN_TREE_GROUPS.find((g) => groupContainsTab(g, activeTab));
+        if (!matchedGroup) return;
+        const matchedBranch = matchedGroup.items.find(
+            (entry) => typeof entry === 'object' && Array.isArray(entry.children) && entry.children.includes(activeTab)
+        );
+        setOpenGroups((prev) => {
+            const needGroup = !prev[matchedGroup.id];
+            const needBranch = matchedBranch && !prev[matchedBranch.id];
+            if (!needGroup && !needBranch) return prev;
+            return {
+                ...prev,
+                [matchedGroup.id]: true,
+                ...(matchedBranch ? { [matchedBranch.id]: true } : {}),
+            };
+        });
     }, [activeTab]);
 
     useEffect(() => {
@@ -114,7 +138,7 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, topb
                         {ADMIN_TREE_GROUPS.map((group) => {
                             const GroupIcon = group.icon;
                             const isOpen = Boolean(openGroups[group.id]);
-                            const hasActiveChild = group.items.includes(activeTab);
+                            const hasActiveChild = groupContainsTab(group, activeTab);
 
                             return (
                                 <div
@@ -145,8 +169,64 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, topb
 
                                     {isOpen && (
                                         <div className="portal-tree-group__children" role="group" aria-label={group.title}>
-                                            {group.items.map((itemKey) => {
-                                                const item = tabsByKey.get(itemKey);
+                                            {group.items.map((entry) => {
+                                                // Nhánh nhị phân con (VD: Người dùng ▾ → Giảng viên | Sinh viên)
+                                                if (typeof entry === 'object' && Array.isArray(entry.children)) {
+                                                    const BranchIcon = entry.icon;
+                                                    const isBranchOpen = Boolean(openGroups[entry.id]);
+                                                    const hasBranchActive = entry.children.includes(activeTab);
+
+                                                    return (
+                                                        <div
+                                                            key={entry.id}
+                                                            className={`portal-tree-subbranch${isBranchOpen ? ' is-open' : ''}${hasBranchActive ? ' has-active-child' : ''}`}
+                                                        >
+                                                            <button
+                                                                type="button"
+                                                                className={`portal-tree-child-item portal-tree-subbranch__trigger${hasBranchActive ? ' is-branch-active' : ''}`}
+                                                                onClick={() => toggleGroup(entry.id)}
+                                                                aria-expanded={isBranchOpen}
+                                                            >
+                                                                <span className="portal-tree-child-item__label">
+                                                                    <BranchIcon size={15} className="portal-tree-child-item__icon" />
+                                                                    <span>{entry.label}</span>
+                                                                </span>
+                                                                <ChevronDown
+                                                                    size={14}
+                                                                    className={`portal-tree-group__chevron${isBranchOpen ? ' is-rotated' : ''}`}
+                                                                />
+                                                            </button>
+
+                                                            {isBranchOpen && (
+                                                                <div className="portal-tree-subbranch__children" role="group" aria-label={entry.label}>
+                                                                    {entry.children.map((childKey) => {
+                                                                        const childItem = tabsByKey.get(childKey);
+                                                                        if (!childItem) return null;
+                                                                        const ChildIcon = childItem.icon;
+                                                                        const isChildActive = activeTab === childItem.key;
+
+                                                                        return (
+                                                                            <button
+                                                                                key={childItem.key}
+                                                                                type="button"
+                                                                                className={`portal-tree-leaf-item${isChildActive ? ' is-active' : ''}`}
+                                                                                onClick={() => handleTabSelect(childItem.key)}
+                                                                                aria-current={isChildActive ? 'page' : undefined}
+                                                                            >
+                                                                                <span className="portal-tree-leaf-item__label">
+                                                                                    <ChildIcon size={14} className="portal-tree-leaf-item__icon" />
+                                                                                    <span>{childItem.label}</span>
+                                                                                </span>
+                                                                            </button>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                }
+
+                                                const item = tabsByKey.get(entry);
                                                 if (!item) return null;
                                                 const ItemIcon = item.icon;
                                                 const isItemActive = activeTab === item.key;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { UserPlus, X, RefreshCw, Copy, Check, GraduationCap, UserCheck } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
@@ -28,8 +28,8 @@ function buildStudentDauEmail(fullName = '', studentCode = '') {
     return '';
 }
 
-export default function CreateUserModal({ isOpen, onClose, onCreated }) {
-    const [role, setRole] = useState('teacher');
+export default function CreateUserModal({ isOpen, onClose, onCreated, defaultRole = 'teacher', lockRole = false }) {
+    const [role, setRole] = useState(defaultRole);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [studentCode, setStudentCode] = useState('');
@@ -39,6 +39,12 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
     const [loading, setLoading] = useState(false);
     const [createdResult, setCreatedResult] = useState(null);
     const [copied, setCopied] = useState(false);
+
+    useEffect(() => {
+        if (isOpen) {
+            setRole(defaultRole);
+        }
+    }, [isOpen, defaultRole]);
 
     if (!isOpen) return null;
 
@@ -148,10 +154,16 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
                         </div>
                         <div>
                             <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
-                                Thêm tài khoản mới
+                                {lockRole
+                                    ? (role === 'teacher' ? 'Thêm tài khoản Giảng viên' : 'Thêm tài khoản Sinh viên')
+                                    : 'Thêm tài khoản mới'}
                             </h3>
                             <span style={{ fontSize: 12.5, color: '#64748b' }}>
-                                Cấp tài khoản nội bộ cho Giảng viên hoặc Sinh viên
+                                {lockRole
+                                    ? (role === 'teacher'
+                                        ? 'Cấp tài khoản giảng dạy, biên soạn và phản biện ngân hàng câu hỏi'
+                                        : 'Cấp tài khoản nội bộ theo MSSV và lớp sinh hoạt cho sinh viên')
+                                    : 'Cấp tài khoản nội bộ cho Giảng viên hoặc Sinh viên'}
                             </span>
                         </div>
                     </div>
@@ -281,7 +293,8 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
                         </div>
                     ) : (
                         <form onSubmit={handleSubmit}>
-                            {/* Role tabs */}
+                            {/* Role tabs (ẩn khi mở từ nhánh chuyên biệt Giảng viên / Sinh viên) */}
+                            {!lockRole && (
                             <div style={{
                                 display: 'flex',
                                 backgroundColor: '#f1f5f9',
@@ -338,6 +351,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }) {
                                     <span>Sinh viên</span>
                                 </button>
                             </div>
+                            )}
 
                             {/* Full name */}
                             <div style={{ marginBottom: 14 }}>

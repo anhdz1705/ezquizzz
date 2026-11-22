@@ -262,6 +262,95 @@
     color: #2563eb;
 }
 
+/* ─── Nhánh nhị phân lồng nhau (VD: Người dùng ▾ → Giảng viên | Sinh viên) ─── */
+.portal-tree-subbranch {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.portal-tree-subbranch__trigger.is-branch-active {
+    color: #1e40af !important;
+    background: #f8fafc !important;
+    font-weight: 700 !important;
+}
+
+.portal-tree-subbranch__trigger.is-branch-active .portal-tree-child-item__icon {
+    color: #2563eb;
+}
+
+.portal-tree-subbranch__children {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 4px 16px;
+    padding-left: 11px;
+    border-left: 1.5px dashed #cbd5e1;
+}
+
+.portal-tree-leaf-item {
+    position: relative;
+    width: 100%;
+    min-height: 32px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 7px !important;
+    background: transparent;
+    color: #475569;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+}
+
+.portal-tree-leaf-item::before {
+    content: '';
+    position: absolute;
+    left: -11px;
+    top: 50%;
+    width: 8px;
+    height: 1.5px;
+    background: #cbd5e1;
+}
+
+.portal-tree-leaf-item:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.portal-tree-leaf-item.is-active {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    font-weight: 700 !important;
+    box-shadow: inset 3px 0 0 #2563eb !important;
+}
+
+.portal-tree-leaf-item.is-active::before {
+    background: #2563eb;
+}
+
+.portal-tree-leaf-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.portal-tree-leaf-item__icon {
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.portal-tree-leaf-item.is-active .portal-tree-leaf-item__icon {
+    color: #2563eb;
+}
+
 .portal-sidebar__foot-row {
     display: flex;
     align-items: center;

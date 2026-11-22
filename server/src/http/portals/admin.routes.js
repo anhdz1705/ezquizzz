@@ -20,6 +20,10 @@ router.get('/users/students/template', usersAdminController.downloadStudentTempl
 router.post('/users/students/import-preview', validate(schemas.empty, { skipContentTypes: ['application/', 'multipart/'] }), usersAdminController.previewStudentImport);
 router.post('/users/students/import-execute', validate(schemas.batchStudentImportExecute), usersAdminController.executeStudentImport);
 router.post('/users/students/export-vouchers', validate(schemas.batchStudentExportVouchers), usersAdminController.exportStudentVouchers);
+router.get('/users/teachers/template', usersAdminController.downloadTeacherTemplate);
+router.post('/users/teachers/import-preview', validate(schemas.empty, { skipContentTypes: ['application/', 'multipart/'] }), usersAdminController.previewTeacherImport);
+router.post('/users/teachers/import-execute', validate(schemas.batchTeacherImportExecute), usersAdminController.executeTeacherImport);
+router.post('/users/teachers/export-vouchers', validate(schemas.batchTeacherExportVouchers), usersAdminController.exportTeacherVouchers);
 router.post('/users', validate(schemas.createAdminUser), usersAdminController.createUser);
 router.post('/users/:id/reset-password', validate(schemas.adminResetPassword), usersAdminController.resetUserPassword);
 router.get('/activity-logs', activityController.getActivityLogs);

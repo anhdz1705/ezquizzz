@@ -6,6 +6,8 @@ import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
 const ADMIN_TAB_LABELS = [
     'Tổng quan',
     'Người dùng',
+    'Giảng viên',
+    'Sinh viên',
     'Học kỳ & Năm học',
     'Học phần & CLO',
     'Phân công Giảng viên',

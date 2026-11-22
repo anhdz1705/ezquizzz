@@ -360,14 +360,23 @@ async function listQuestions(
 
     if (rows.length > 0) {
         const questionIds = rows.map((r) => r.id);
-        const [cloRows] = await db.query(
-            `SELECT qc.question_id, qc.clo_id, qc.weight, cc.code, cc.description, cc.bloom_level
-             FROM question_clos qc
-             JOIN course_clos cc ON cc.id = qc.clo_id
-             WHERE qc.question_id IN (?)
-             ORDER BY cc.sort_order ASC, cc.id ASC`,
-            [questionIds]
-        );
+        const [[cloRows], [optRows]] = await Promise.all([
+            db.query(
+                `SELECT qc.question_id, qc.clo_id, qc.weight, cc.code, cc.description, cc.bloom_level
+                 FROM question_clos qc
+                 JOIN course_clos cc ON cc.id = qc.clo_id
+                 WHERE qc.question_id IN (?)
+                 ORDER BY cc.sort_order ASC, cc.id ASC`,
+                [questionIds]
+            ),
+            db.query(
+                `SELECT id, question_id, option_text, is_correct
+                 FROM question_options
+                 WHERE question_id IN (?)
+                 ORDER BY id ASC`,
+                [questionIds]
+            ),
+        ]);
         const cloMap = new Map();
         cloRows.forEach((item) => {
             if (!cloMap.has(item.question_id)) cloMap.set(item.question_id, []);
@@ -379,9 +388,19 @@ async function listQuestions(
                 bloom_level: item.bloom_level,
             });
         });
+        const optMap = new Map();
+        optRows.forEach((opt) => {
+            if (!optMap.has(opt.question_id)) optMap.set(opt.question_id, []);
+            optMap.get(opt.question_id).push({
+                id: opt.id,
+                option_text: opt.option_text,
+                is_correct: Boolean(opt.is_correct),
+            });
+        });
         rows.forEach((r) => {
             r.clos = cloMap.get(r.id) || [];
             r.clo = r.clos[0] || null;
+            r.options = optMap.get(r.id) || [];
             r.is_own = Number(r.created_by) === Number(teacherId);
             r.can_edit = coursePerms ? coursePerms.canAuthor : true;
             r.can_review = coursePerms
@@ -1127,7 +1146,7 @@ async function getCourseCloBanksSummary(userId, courseId) {
             is_core: Boolean(row.is_core),
             threshold: row.threshold !== null ? Number(row.threshold) : Number(courseRows[0].student_threshold || 50),
             target: row.target !== null ? Number(row.target) : Number(courseRows[0].class_target || 70),
-            rubric_levels: normalizeRubricLevels(row.rubric_levels),
+            rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
             sort_order: Number(row.sort_order || 0),
             total_questions: Number(row.total_questions || 0),
             approved_count: Number(row.approved_count || 0),

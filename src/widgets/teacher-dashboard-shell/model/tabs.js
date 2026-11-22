@@ -36,14 +36,14 @@ export const tabs = [
         label: 'Ngân hàng câu hỏi',
         iconComponent: FileEdit,
         group: 'question_bank',
-        description: 'Biên soạn câu hỏi trắc nghiệm theo từng Kho Ngân hàng CLO riêng biệt (dành cho giảng viên được phân công làm Người tạo ngân hàng).',
+        description: 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần (CLO).',
     },
     {
         id: 'question-review',
         label: 'Phản biện câu hỏi',
         iconComponent: ClipboardCheck,
         group: 'question_bank',
-        description: 'Thẩm định, duyệt, từ chối hoặc gửi gợi ý chỉnh sửa câu hỏi theo chuẩn đầu ra CLO & Rubric (dành cho Người phản biện).',
+        description: 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.',
     },
     {
         id: 'results',

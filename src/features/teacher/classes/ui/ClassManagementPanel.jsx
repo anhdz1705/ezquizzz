@@ -1,14 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-    Plus,
     Search,
     BookOpen,
     Users,
     CheckCircle2,
     SlidersHorizontal,
     X,
-    Trash2,
-    Edit3,
     GraduationCap,
     Loader2,
     AlertTriangle,
@@ -19,11 +16,9 @@ import {
     MapPin,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { getTeacherClasses, getActiveSemesters, deleteClass, formatSemesterLabel } from '../api/classesApi';
+import { getTeacherClasses, getActiveSemesters, formatSemesterLabel } from '../api/classesApi';
 import { getCourses } from '@/features/teacher/course-outcomes/api/outcomesApi';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
-import ConfirmModal from '@/shared/ui/ConfirmModal';
-import CreateClassModal from './CreateClassModal';
 import ClassDetailModal from './ClassDetailModal';
 import './ClassManagement.css';
 
@@ -40,10 +35,7 @@ export default function ClassManagementPanel() {
     const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
 
     // Modals
-    const [createModal, setCreateModal] = useState({ isOpen: false, editingClass: null });
     const [detailModal, setDetailModal] = useState({ isOpen: false, classId: null });
-    const [deleteTargetClass, setDeleteTargetClass] = useState(null);
-    const [deleting, setDeleting] = useState(false);
 
     // Initial load: Semesters & Courses
     useEffect(() => {
@@ -90,25 +82,6 @@ export default function ClassManagementPanel() {
         loadClasses();
     }, [loadClasses]);
 
-    const handleDeleteClassClick = (cls) => {
-        setDeleteTargetClass(cls);
-    };
-
-    const handleConfirmDeleteClass = async () => {
-        if (!deleteTargetClass) return;
-        setDeleting(true);
-        try {
-            await deleteClass(deleteTargetClass.id);
-            toast.success(`Đã xóa lớp học phần ${deleteTargetClass.class_code} thành công.`);
-            setDeleteTargetClass(null);
-            loadClasses();
-        } catch (err) {
-            toast.error(err.message || 'Không thể xóa lớp học phần này.');
-        } finally {
-            setDeleting(false);
-        }
-    };
-
     const hasActiveFilters = Boolean(
         searchQuery.trim() ||
         selectedCourse ||
@@ -139,18 +112,8 @@ export default function ClassManagementPanel() {
             {/* Header matching Course List tab */}
             <div className="teacher-heading teacher-heading--question-bank">
                 <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>Lớp học phần phụ trách &amp; Quản lý sinh viên</h2>
-                    <p>Chủ động mở lớp học phần theo môn được phân công, nạp danh sách sinh viên từ file Excel (.xlsx) và kiểm soát quyền dự thi.</p>
-                </div>
-                <div className="teacher-question-actions">
-                    <button
-                        type="button"
-                        className="teacher-btn-primary"
-                        onClick={() => setCreateModal({ isOpen: true, editingClass: null })}
-                    >
-                        <Plus size={16} />
-                        Tạo lớp học phần mới
-                    </button>
+                    <h2>Lớp học phần phụ trách &amp; Theo dõi sinh viên</h2>
+                    <p>Tra cứu danh sách sinh viên các lớp học phần được phân công giảng dạy, theo dõi bảng điểm quá trình và mức đạt chuẩn đầu ra CLO.</p>
                 </div>
             </div>
 
@@ -319,25 +282,16 @@ export default function ClassManagementPanel() {
                 ) : classes.length === 0 ? (
                     <div className="portal-empty-state clo-empty-state">
                         <GraduationCap size={40} className="clo-empty-icon" />
-                        <h4>{hasActiveFilters ? 'Không tìm thấy lớp học phần phù hợp' : 'Chưa mở lớp học phần nào'}</h4>
+                        <h4>{hasActiveFilters ? 'Không tìm thấy lớp học phần phù hợp' : 'Chưa được phân công lớp học phần giảng dạy'}</h4>
                         <p>
                             {hasActiveFilters
                                 ? 'Thử xóa các điều kiện tìm kiếm hoặc đổi học kỳ / học phần đang lọc.'
-                                : 'Bạn chưa tạo lớp học phần nào trong học kỳ này. Hãy chủ động mở lớp giảng dạy từ học phần được phân công và nạp danh sách sinh viên bằng file Excel (.xlsx).'}
+                                : 'Tài khoản của bạn hiện chưa được Phòng Đào tạo & Khảo thí phân công phụ trách giảng dạy lớp học phần nào trong học kỳ này.'}
                         </p>
-                        {hasActiveFilters ? (
+                        {hasActiveFilters && (
                             <button type="button" className="teacher-btn-secondary" onClick={handleClearFilters}>
                                 <X size={14} />
                                 <span>Xóa các bộ lọc</span>
-                            </button>
-                        ) : (
-                            <button
-                                type="button"
-                                className="teacher-btn-primary"
-                                onClick={() => setCreateModal({ isOpen: true, editingClass: null })}
-                            >
-                                <Plus size={15} />
-                                <span>Tạo lớp học phần đầu tiên</span>
                             </button>
                         )}
                     </div>
@@ -417,27 +371,10 @@ export default function ClassManagementPanel() {
                                                         type="button"
                                                         className="clo-btn-detail"
                                                         onClick={() => setDetailModal({ isOpen: true, classId: cls.id })}
-                                                        title="Xem danh sách sinh viên và nạp Excel"
+                                                        title="Xem danh sách sinh viên và bảng điểm CLO"
                                                     >
-                                                        DS Sinh viên
+                                                        DS Sinh viên &amp; Điểm
                                                         <ArrowRight size={13} />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setCreateModal({ isOpen: true, editingClass: cls })}
-                                                        title="Chỉnh sửa lớp học phần"
-                                                        aria-label={`Sửa ${cls.class_code}`}
-                                                    >
-                                                        <Edit3 size={15} />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="is-danger"
-                                                        onClick={() => handleDeleteClassClick(cls)}
-                                                        title="Xóa lớp học phần"
-                                                        aria-label={`Xóa ${cls.class_code}`}
-                                                    >
-                                                        <Trash2 size={15} />
                                                     </button>
                                                 </div>
                                             </td>
@@ -496,32 +433,16 @@ export default function ClassManagementPanel() {
                                     </div>
 
                                     <div className="clo-card-compact__footer">
-                                        <div className="qbank-actions">
-                                            <button
-                                                type="button"
-                                                onClick={() => setCreateModal({ isOpen: true, editingClass: cls })}
-                                                title="Sửa lớp học phần"
-                                                aria-label={`Sửa ${cls.class_code}`}
-                                            >
-                                                <Edit3 size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="is-danger"
-                                                onClick={() => handleDeleteClassClick(cls)}
-                                                title="Xóa lớp học phần"
-                                                aria-label={`Xóa ${cls.class_code}`}
-                                            >
-                                                <Trash2 size={15} />
-                                            </button>
-                                        </div>
+                                        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 500 }}>
+                                            Giảng viên phụ trách
+                                        </span>
 
                                         <button
                                             type="button"
                                             className="clo-btn-detail"
                                             onClick={() => setDetailModal({ isOpen: true, classId: cls.id })}
                                         >
-                                            DS Sinh viên
+                                            DS Sinh viên &amp; Điểm
                                             <ArrowRight size={13} />
                                         </button>
                                     </div>
@@ -532,99 +453,12 @@ export default function ClassManagementPanel() {
                 )}
             </section>
 
-            {/* Modals */}
-            <CreateClassModal
-                isOpen={createModal.isOpen}
-                editingClass={createModal.editingClass}
-                courses={courses}
-                semesters={semesters}
-                activeSemesterId={selectedSemester}
-                onClose={() => setCreateModal({ isOpen: false, editingClass: null })}
-                onSuccess={loadClasses}
-            />
-
             <ClassDetailModal
                 isOpen={detailModal.isOpen}
                 classId={detailModal.classId}
+                canManageRoster={false}
                 onClose={() => setDetailModal({ isOpen: false, classId: null })}
                 onClassUpdated={loadClasses}
-            />
-
-            {/* Custom Modal for deleting class */}
-            <ConfirmModal
-                isOpen={Boolean(deleteTargetClass)}
-                title="Xác nhận xóa Lớp học phần"
-                message={
-                    deleteTargetClass && (
-                        <div className="class-delete-confirm-body">
-                            <p style={{ margin: 0, color: '#1e293b', fontSize: '13.5px', lineHeight: 1.5 }}>
-                                Bạn có chắc chắn muốn xóa lớp học phần{' '}
-                                <strong style={{ color: '#0f172a', fontWeight: 700 }}>
-                                    [{deleteTargetClass.class_code}] {deleteTargetClass.class_name}
-                                </strong>?
-                            </p>
-
-                            <div
-                                style={{
-                                    marginTop: '12px',
-                                    padding: '10px 12px',
-                                    borderRadius: '6px',
-                                    background: '#f8fafc',
-                                    border: '1px solid #e2e8f0',
-                                    fontSize: '12.5px',
-                                    color: '#475569',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: '4px',
-                                }}
-                            >
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Học phần: </span>
-                                    <strong>{deleteTargetClass.course_name} ({deleteTargetClass.course_code})</strong>
-                                </div>
-                                <div>
-                                    <span style={{ color: '#64748b' }}>Học kỳ: </span>
-                                    <strong>{deleteTargetClass.semester_name}</strong>
-                                </div>
-                                {deleteTargetClass.room && (
-                                    <div>
-                                        <span style={{ color: '#64748b' }}>Phòng học: </span>
-                                        <strong>{deleteTargetClass.room}</strong>
-                                    </div>
-                                )}
-                            </div>
-
-                            {deleteTargetClass.student_count > 0 ? (
-                                <div
-                                    style={{
-                                        marginTop: '12px',
-                                        padding: '10px 12px',
-                                        borderRadius: '6px',
-                                        background: '#fef2f2',
-                                        border: '1px solid #fecaca',
-                                        color: '#991b1b',
-                                        fontSize: '12px',
-                                        lineHeight: 1.45,
-                                    }}
-                                >
-                                    <strong>Cảnh báo mất dữ liệu sinh viên:</strong> Lớp học phần này đang có{' '}
-                                    <strong>{deleteTargetClass.student_count}</strong> sinh viên ghi danh. Nếu xóa,
-                                    toàn bộ danh sách ghi danh và liên kết tài khoản thi của sinh viên trong lớp này sẽ bị xóa khỏi hệ thống.
-                                </div>
-                            ) : (
-                                <p style={{ margin: '10px 0 0', fontSize: '12px', color: '#64748b' }}>
-                                    Lớp học phần này hiện chưa có sinh viên ghi danh. Hành động xóa này không thể hoàn tác.
-                                </p>
-                            )}
-                        </div>
-                    )
-                }
-                confirmText="Xác nhận xóa lớp"
-                cancelText="Hủy bỏ"
-                variant="danger"
-                loading={deleting}
-                onConfirm={handleConfirmDeleteClass}
-                onClose={() => !deleting && setDeleteTargetClass(null)}
             />
         </section>
     );

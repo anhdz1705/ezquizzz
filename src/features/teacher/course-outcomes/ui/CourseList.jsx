@@ -21,15 +21,52 @@ import {
 import * as api from '@/features/teacher/api';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 
-function getCourseRoleMeta() {
-    return {
-        key: 'instructor',
-        label: 'GV phụ trách',
-        fullLabel: 'Giảng viên phụ trách học phần',
-        bg: '#eef2ff',
-        color: '#4338ca',
-        border: '#c7d2fe',
-    };
+function getCourseRoleBadges(course = {}) {
+    const roles = Array.isArray(course.assigned_roles) && course.assigned_roles.length > 0
+        ? course.assigned_roles
+        : [course.assignment_role || 'instructor'];
+    const badges = [];
+    if (roles.includes('author') || course.can_author_questions) {
+        badges.push({
+            key: 'author',
+            label: '✍️ Tạo ngân hàng',
+            fullLabel: 'Người tạo ngân hàng câu hỏi theo CLO',
+            bg: '#eff6ff',
+            color: '#1d4ed8',
+            border: '#bfdbfe',
+        });
+    }
+    if (roles.includes('reviewer') || course.can_review_questions) {
+        badges.push({
+            key: 'reviewer',
+            label: '🔍 Phản biện',
+            fullLabel: 'Người phản biện & thẩm định ngân hàng câu hỏi',
+            bg: '#fffbeb',
+            color: '#b45309',
+            border: '#fde68a',
+        });
+    }
+    if (roles.includes('instructor') || roles.includes('course_lead') || roles.includes('primary_instructor') || course.is_instructor) {
+        badges.push({
+            key: 'instructor',
+            label: '🏫 Giảng dạy',
+            fullLabel: 'Giảng viên phụ trách giảng dạy lớp học phần',
+            bg: '#ecfdf5',
+            color: '#047857',
+            border: '#a7f3d0',
+        });
+    }
+    if (badges.length === 0) {
+        badges.push({
+            key: 'instructor',
+            label: 'GV phụ trách',
+            fullLabel: 'Giảng viên phụ trách học phần',
+            bg: '#eef2ff',
+            color: '#4338ca',
+            border: '#c7d2fe',
+        });
+    }
+    return badges;
 }
 
 export default function CourseList({ courses, onSelectCourse, onEditCourse, onDeleted, onAddCourse }) {
@@ -250,7 +287,7 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                             </thead>
                             <tbody>
                                 {filteredCourses.map((c) => {
-                                    const roleMeta = getCourseRoleMeta(c);
+                                    const roleBadges = getCourseRoleBadges(c);
                                     return (
                                         <tr key={c.id} className="qbank-question-row clo-row-interactive">
                                             <td style={{ textAlign: 'left' }}>
@@ -276,24 +313,29 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                             </td>
                                             {!onAddCourse && (
                                                 <td style={{ textAlign: 'center' }}>
-                                                    <span
-                                                        style={{
-                                                            display: 'inline-flex',
-                                                            alignItems: 'center',
-                                                            gap: 5,
-                                                            padding: '3px 9px',
-                                                            borderRadius: 999,
-                                                            fontSize: '11.5px',
-                                                            fontWeight: 650,
-                                                            background: roleMeta.bg,
-                                                            color: roleMeta.color,
-                                                            border: `1px solid ${roleMeta.border}`,
-                                                        }}
-                                                        title={roleMeta.fullLabel}
-                                                    >
-                                                        <ShieldCheck size={12} />
-                                                        {roleMeta.label}
-                                                    </span>
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 4 }}>
+                                                        {roleBadges.map((roleMeta) => (
+                                                            <span
+                                                                key={roleMeta.key}
+                                                                style={{
+                                                                    display: 'inline-flex',
+                                                                    alignItems: 'center',
+                                                                    gap: 4,
+                                                                    padding: '2px 8px',
+                                                                    borderRadius: 999,
+                                                                    fontSize: '11px',
+                                                                    fontWeight: 650,
+                                                                    background: roleMeta.bg,
+                                                                    color: roleMeta.color,
+                                                                    border: `1px solid ${roleMeta.border}`,
+                                                                    whiteSpace: 'nowrap',
+                                                                }}
+                                                                title={roleMeta.fullLabel}
+                                                            >
+                                                                {roleMeta.label}
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 </td>
                                             )}
                                             <td style={{ textAlign: 'center' }}>
@@ -363,14 +405,15 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                 ) : (
                     <div className="clo-course-grid-compact">
                         {filteredCourses.map((course) => {
-                            const roleMeta = getCourseRoleMeta(course);
+                            const roleBadges = getCourseRoleBadges(course);
                             return (
                                 <div key={course.id} className="clo-card-compact">
                                     <div className="clo-card-compact__head">
                                         <span className="clo-code-pill">{course.code}</span>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                            {!onAddCourse && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                            {!onAddCourse && roleBadges.map((roleMeta) => (
                                                 <span
+                                                    key={roleMeta.key}
                                                     style={{
                                                         display: 'inline-flex',
                                                         alignItems: 'center',
@@ -383,10 +426,11 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                                         color: roleMeta.color,
                                                         border: `1px solid ${roleMeta.border}`,
                                                     }}
+                                                    title={roleMeta.fullLabel}
                                                 >
                                                     {roleMeta.label}
                                                 </span>
-                                            )}
+                                            ))}
                                             <span className={`clo-status-tag ${course.status === 'active' ? 'is-active' : 'is-archived'}`}>
                                                 {course.status === 'active' ? 'Hoạt động' : 'Lưu trữ'}
                                             </span>

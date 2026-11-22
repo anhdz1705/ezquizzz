@@ -1,5 +1,5 @@
 export const AI_CONTENT_LIMIT = 250000;
-export const AI_QUESTION_MAX = 50;
+export const AI_QUESTION_MAX = 10;
 
 export const VALID_QUESTION_TYPES = ['single_choice', 'multiple_choice', 'true_false', 'fill_blank'];
 

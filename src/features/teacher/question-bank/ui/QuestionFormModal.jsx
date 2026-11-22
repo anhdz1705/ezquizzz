@@ -18,6 +18,8 @@ export default function QuestionFormModal({
     categories = [],
     courses: initialCourses = [],
     defaultCourseId = '',
+    defaultCloId = '',
+    defaultClo = null,
     onClose,
     onSaved,
 }) {
@@ -38,8 +40,10 @@ export default function QuestionFormModal({
                 : (initialCourses[0]?.id ? String(initialCourses[0].id) : '')),
         clo_id: editData?.clos?.[0]?.clo_id
             ? String(editData.clos[0].clo_id)
-            : (editData?.clo_id ? String(editData.clo_id) : ''),
-        bloom_level: editData?.bloom_level || '',
+            : (editData?.clo_id
+                ? String(editData.clo_id)
+                : (defaultCloId && defaultCloId !== 'all' && defaultCloId !== 'unassigned' ? String(defaultCloId) : '')),
+        bloom_level: editData?.bloom_level || defaultClo?.bloom_level || '',
     });
     const [options, setOptions] = useState(
         editData?.options?.length

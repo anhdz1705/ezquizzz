@@ -12,11 +12,9 @@ import {
     Copy,
     FileSpreadsheet,
     Minus,
-    Pencil,
     Target,
     TrendingUp,
     Users,
-    Zap,
 } from 'lucide-react';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 
@@ -84,7 +82,6 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     const visibleQuizzes = safeRecentQuizzes.slice(0, 5);
     const openQuizzes = Number(s.published ?? safeRecentQuizzes.filter((quiz) => quiz.status === 'published').length);
     const draftQuizzes = Number(s.drafts ?? safeRecentQuizzes.filter((quiz) => quiz.status === 'draft').length);
-    const hasQuestions = questions > 0;
     const questionAnalysis = s.questionAnalysis || {};
     const difficultyDistribution = Array.isArray(questionAnalysis.difficultyDistribution)
         ? questionAnalysis.difficultyDistribution
@@ -97,9 +94,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
         .slice(0, 4);
     const hasQuestionAnalysis = difficultyDistribution.length > 0 || topicBreakdown.length > 0;
     const showQuestionAnalysis = questions > 0 || hasQuestionAnalysis;
-    const primaryAction = hasQuestions
-        ? { label: 'Tạo bài thi', tab: 'quizzes', Icon: Zap }
-        : { label: 'Thêm câu hỏi', tab: 'questions', Icon: FileSpreadsheet };
+    const primaryAction = { label: 'Ngân hàng câu hỏi', tab: 'questions', Icon: FileSpreadsheet };
     const PrimaryActionIcon = primaryAction.Icon;
     const difficultySeries = DIFFICULTY_META.map((meta) => {
         const source = difficultyDistribution.find((item) => item.difficulty === meta.key);
@@ -218,9 +213,9 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                         {primaryAction.label}
                         <ArrowRight size={15} />
                     </button>
-                    <button type="button" className="teacher-overview-action" onClick={() => onNavigate('questions')}>
-                        <FileSpreadsheet size={15} />
-                        Câu hỏi
+                    <button type="button" className="teacher-overview-action" onClick={() => onNavigate('question-review')}>
+                        <ClipboardCheck size={15} />
+                        Phản biện
                     </button>
                     <button type="button" className="teacher-overview-action" onClick={() => onNavigate('results')}>
                         <BarChart3 size={15} />
@@ -268,10 +263,10 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                 <section className="teacher-overview-panel teacher-overview-panel--wide">
                     <div className="teacher-overview-panel__head">
                         <div>
-                            <h3>Bài thi gần đây</h3>
+                            <h3>Ca thi các lớp phụ trách</h3>
                         </div>
-                        <button type="button" onClick={() => onNavigate('quizzes')}>
-                            Xem tất cả
+                        <button type="button" onClick={() => onNavigate('results')}>
+                            Xem báo cáo
                             <ArrowRight size={15} />
                         </button>
                     </div>
@@ -312,14 +307,6 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                                                     title={canCopyLink ? 'Sao chép link tham gia' : 'Bài thi chưa bật link tham gia'}
                                                 >
                                                     <Copy size={14} />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onQuizAction?.('edit', quiz)}
-                                                    aria-label={`Chỉnh sửa ${quiz.title}`}
-                                                    title="Chỉnh sửa bài thi"
-                                                >
-                                                    <Pencil size={14} />
                                                 </button>
                                                 <button
                                                     type="button"

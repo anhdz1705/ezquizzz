@@ -68,7 +68,7 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, topb
                         aria-expanded={mobileNavOpen}
                     >
                         <Menu size={18} />
-                        <span>Danh mục</span>
+                        <span>Menu</span>
                     </button>
                 </div>
 

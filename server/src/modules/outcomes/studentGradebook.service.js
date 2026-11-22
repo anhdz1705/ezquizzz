@@ -304,7 +304,7 @@ async function getStudentGradebook(studentId) {
 
                 const isMet = cloScorePercent !== null ? cloScorePercent >= cloThreshold : false;
                 if (isMet) courseMetClos++;
-                const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
+                const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
                 const rubricEvaluation = evaluateRubricLevel(cloScorePercent, rubricLevels);
 
                 return {
@@ -513,7 +513,7 @@ async function getStudentCourseCloRadar(studentId, courseId) {
             }
         }
 
-        const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
+        const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
         const rubricEvaluation = (scoreObj && scoreObj.max > 0)
             ? evaluateRubricLevel(studentScore, rubricLevels)
             : null;

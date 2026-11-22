@@ -734,7 +734,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
             const overallA = sumDenominator > 0 ? sumNumerator / sumDenominator : 0;
             const finalPercent = roundOne(overallA);
             const isPassed = sumDenominator > 0 && finalPercent >= cloThreshold;
-            const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
+            const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
             const rubricEvaluation = sumDenominator > 0 ? evaluateRubricLevel(finalPercent, rubricLevels) : null;
 
             closAttainment[clo.code] = {
@@ -794,7 +794,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
             ? roundOne((passCount / assessedStudentsCount) * 100)
             : 0;
         const isMet = assessedStudentsCount > 0 && passRate >= cloTarget;
-        const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
+        const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
         const rubricDistribution = computeRubricDistribution(assessedStudentPercents, rubricLevels);
         const averageRubricEvaluation = assessedStudentsCount > 0
             ? evaluateRubricLevel(averageAttainment, rubricLevels)

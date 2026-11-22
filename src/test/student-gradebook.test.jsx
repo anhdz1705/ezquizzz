@@ -163,8 +163,8 @@ test('CourseGradebookDetailModal chuyển đổi mượt mà giữa Bảng đi�
         />
     );
 
-    // Click chuyển sang subtab Radar CLO
-    const radarTabBtn = screen.getByRole('button', { name: /Đa giác Năng lực CLO/i });
+    // Click chuyển sang subtab Năng lực CLO & Đánh giá Rubric (4 mức)
+    const radarTabBtn = screen.getByRole('button', { name: /Năng lực CLO/i });
     fireEvent.click(radarTabBtn);
 
     // Chờ loading biến mất

@@ -132,7 +132,7 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                         onClick={() => setSubTab('radar')}
                     >
                         <TrendingUp size={16} />
-                        Đa giác Năng lực CLO (Radar Chart)
+                        Năng lực CLO &amp; Đánh giá Rubric (4 mức)
                     </button>
                 </div>
 
@@ -256,10 +256,12 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                                         code: c.code,
                                         fullDescription: c.description,
                                         bloomLevel: c.bloomLevel,
-                                        studentScore: c.scorePercent || 70,
+                                        studentScore: c.scorePercent ?? 0,
                                         threshold: c.threshold || 50,
                                         target: c.target || 70,
-                                        status: c.status || 'met',
+                                        status: c.status || 'pending',
+                                        rubricEvaluation: c.rubricEvaluation || null,
+                                        rubricLevels: c.rubricLevels || [],
                                     }))}
                                     summary={radarPayload?.summary || course.cloSummary}
                                 />

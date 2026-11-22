@@ -67,7 +67,7 @@ export default function TeacherDashboardShell({ user, activeTab, onTabChange, ch
                         aria-expanded={mobileNavOpen}
                     >
                         <Menu size={18} />
-                        <span>Danh mục</span>
+                        <span>Menu</span>
                     </button>
                 </div>
 

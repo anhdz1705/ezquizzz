@@ -1,7 +1,10 @@
 const quizzesService = require('./quizzes.service');
 const { generateUniqueJoinCode } = require('./joinCode.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
-const { ensureTeacherQuestions } = require('../questions/questions.service');
+const {
+    ensureTeacherQuestions,
+    validateApprovedQuizQuestions,
+} = require('../questions/questions.service');
 
 function getFrontendBaseUrl() {
     return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
@@ -155,7 +158,10 @@ exports.createQuiz = async (req, res, next) => {
         res.status(201).json({ success: true, message: 'Tạo bài thi thành công.', quizId });
     } catch (error) {
         if (error.statusCode) {
-            return res.status(error.statusCode).json({ message: error.message });
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
         }
         next(error);
     }
@@ -254,9 +260,10 @@ exports.updateQuizQuestions = async (req, res, next) => {
 
         const quiz = await quizzesService.findOwnQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
-        if (!await ensureTeacherQuestions(teacherId, questionIds)) {
+        if (!await ensureTeacherQuestions(teacherId, questionIds, undefined, quiz.course_id)) {
             return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng học phần của bạn.' });
         }
+        await validateApprovedQuizQuestions(questionIds, quiz.course_id);
 
         await quizzesService.setQuizQuestions(quizId, questionIds, {
             questions: req.body.questions,
@@ -265,6 +272,12 @@ exports.updateQuizQuestions = async (req, res, next) => {
 
         res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
     } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         next(error);
     }
 };
@@ -329,7 +342,10 @@ exports.scheduleCommonQuizForClass = async (req, res, next) => {
         res.status(201).json(result);
     } catch (error) {
         if (error.statusCode) {
-            return res.status(error.statusCode).json({ message: error.message });
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
         }
         next(error);
     }

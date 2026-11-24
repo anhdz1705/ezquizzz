@@ -412,7 +412,7 @@ export default function ImportStudentsModal({ isOpen, onClose, onImportSuccess }
                             <div
                                 style={{
                                     display: 'grid',
-                                    gridTemplateColumns: 'repeat(4, 1fr)',
+                                    gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
                                     gap: 10,
                                     marginBottom: 16,
                                 }}
@@ -555,8 +555,8 @@ export default function ImportStudentsModal({ isOpen, onClose, onImportSuccess }
                             </div>
 
                             {/* Table */}
-                            <div style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                            <div style={{ maxHeight: 320, overflowY: 'auto', overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                                <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', fontSize: 12.5 }}>
                                     <thead>
                                         <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                                             <th style={{ padding: '8px 10px', textAlign: 'center', width: 50, color: '#475569' }}>Dòng</th>

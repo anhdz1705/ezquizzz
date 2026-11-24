@@ -41,21 +41,21 @@ test('Teacher Overview có việc tiếp theo và hiển thị đủ các bài t
     );
 
     expect(screen.getByRole('navigation', { name: 'Thao tác nhanh' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tổng quan' })).toBeInTheDocument();
-    expect(screen.getByText('Theo dõi bài thi, lớp học phần, sinh viên và chất lượng ngân hàng câu hỏi.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tổng quan Học vụ & Khảo thí' })).toBeInTheDocument();
+    expect(screen.getByText('Theo dõi nhiệm vụ chuyên môn học kỳ, tiến độ ca thi các lớp phụ trách và chất lượng ngân hàng câu hỏi CLO.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Học phần & Nhiệm vụ chuyên môn' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ca thi các lớp phụ trách' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Hoạt động' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Phân tích ngân hàng' })).toBeInTheDocument();
-    expect(screen.getByText('Độ khó câu hỏi')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Phân tích Ngân hàng Câu hỏi & Cấu trúc Độ khó' })).toBeInTheDocument();
+    expect(screen.getByText('Tỷ trọng độ khó câu hỏi')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Dễ: 20/ })).toBeInTheDocument();
     expect(screen.getByText('/10')).toBeInTheDocument();
-    expect(screen.getByText('Tăng 2 so với 7 ngày trước')).toBeInTheDocument();
+    expect(screen.getByText('2 ca đang mở · 1 bản nháp')).toBeInTheDocument();
     expect(screen.getByText('Đề kiểm tra chương 3')).toBeInTheDocument();
     expect(screen.getByText('Đề không hiển thị')).toBeInTheDocument();
     expect(screen.queryByText('Sẵn sàng ra đề từ ngân hàng hiện có')).not.toBeInTheDocument();
     expect(screen.queryByText('CẦN XỬ LÝ')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ngân hàng câu hỏi' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ngân hàng câu hỏi/i }));
     expect(onNavigate).toHaveBeenCalledWith('questions');
 
     fireEvent.click(screen.getByRole('button', { name: 'Xem kết quả Đề kiểm tra chương 1' }));

@@ -10,6 +10,7 @@ const { normalizeViolationAction } = require('../../shared/antiCheatUtils');
 const RESULT_VISIBILITY_VALUES = new Set(['immediately', 'after_close', 'never']);
 
 function normalizeResultVisibility(value, showExplanation = true) {
+    if (value === 'manual') return 'never';
     if (RESULT_VISIBILITY_VALUES.has(value)) return value;
     return showExplanation ? 'immediately' : 'never';
 }
@@ -61,10 +62,10 @@ async function ensureTeacherOwnsQuiz(teacherId, quizId, connection = db) {
          FROM quizzes q
          WHERE q.id = ? AND (
              q.created_by = ?
+             OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
              OR (q.scope = 'common' AND (
                  EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
                  OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
-                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
              ))
              OR (q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?))
          )
@@ -110,10 +111,10 @@ async function listQuizzes(teacherId, {
 
     const conds = [`(
         q.created_by = ?
+        OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
         OR (q.scope = 'common' AND (
             EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
             OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
-            OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
         ))
         OR (q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?))
     )`];
@@ -212,10 +213,10 @@ async function getQuizDetail(teacherId, quizId) {
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          WHERE q.id = ? AND (
              q.created_by = ?
+             OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
              OR (q.scope = 'common' AND (
                  EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
                  OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
-                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
              ))
              OR (q.class_id IN (SELECT cc2.id FROM course_classes cc2 WHERE cc2.teacher_id = ?))
          )`,
@@ -299,9 +300,10 @@ async function enableJoinCode(teacherId, quizId, {
          WHERE id = ?
            AND (
                created_by = ?
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                OR class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
            )`,
-        [joinCode, normalizedExpiry, normalizedMaxUses, quizId, teacherId, teacherId]
+        [joinCode, normalizedExpiry, normalizedMaxUses, quizId, teacherId, teacherId, teacherId]
     );
 }
 
@@ -313,10 +315,71 @@ async function disableJoinCode(teacherId, quizId) {
          WHERE id = ?
            AND (
                created_by = ?
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                OR class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
            )`,
-        [quizId, teacherId, teacherId]
+        [quizId, teacherId, teacherId, teacherId]
     );
+}
+
+async function ensureTeacherCanManageQuizTarget(teacherId, { course_id, class_id } = {}, connection = db) {
+    if (!course_id && !class_id) return;
+
+    const [userRows] = await connection.query('SELECT role FROM users WHERE id = ? LIMIT 1', [teacherId]);
+    if (userRows[0]?.role === 'admin') return;
+
+    if (course_id) {
+        const [courseAccess] = await connection.query(
+            `SELECT c.id
+             FROM courses c
+             WHERE c.id = ?
+               AND (
+                   c.created_by = ?
+                   OR EXISTS (
+                       SELECT 1 FROM course_teacher_assignments cta
+                       WHERE cta.course_id = c.id
+                         AND cta.teacher_id = ?
+                         AND cta.role IN ('instructor', 'primary_instructor', 'course_lead', 'author')
+                   )
+                   OR EXISTS (
+                       SELECT 1 FROM course_classes cc
+                       WHERE cc.course_id = c.id AND cc.teacher_id = ?
+                   )
+               )
+             LIMIT 1`,
+            [course_id, teacherId, teacherId, teacherId]
+        );
+        if (!courseAccess.length) {
+            const error = new Error('Bạn không có quyền tạo hoặc gán đề thi cho học phần này.');
+            error.statusCode = 403;
+            error.code = 'QUIZ_COURSE_FORBIDDEN';
+            throw error;
+        }
+    }
+
+    if (class_id) {
+        const [classAccess] = await connection.query(
+            `SELECT cc.id, cc.course_id
+             FROM course_classes cc
+             JOIN courses c ON c.id = cc.course_id
+             WHERE cc.id = ?
+               AND (cc.teacher_id = ? OR c.created_by = ?)
+             LIMIT 1`,
+            [class_id, teacherId, teacherId]
+        );
+        if (!classAccess.length) {
+            const error = new Error('Bạn không có quyền tạo hoặc gán đề thi cho lớp học phần này.');
+            error.statusCode = 403;
+            error.code = 'QUIZ_CLASS_FORBIDDEN';
+            throw error;
+        }
+        if (course_id && Number(classAccess[0].course_id) !== Number(course_id)) {
+            const error = new Error('Lớp học phần đã chọn không thuộc học phần của đề thi.');
+            error.statusCode = 400;
+            error.code = 'QUIZ_CLASS_COURSE_MISMATCH';
+            throw error;
+        }
+    }
 }
 
 async function createQuiz(teacherId, {
@@ -342,6 +405,7 @@ async function createQuiz(teacherId, {
     const openTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
     const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
     validateSchedule(openTime, closeTime);
+    await ensureTeacherCanManageQuizTarget(teacherId, { course_id, class_id });
 
     let resolvedCategoryId = category_id ? Number(category_id) : null;
     if (!resolvedCategoryId) {
@@ -367,7 +431,7 @@ async function createQuiz(teacherId, {
         resolvedCategoryId,
         difficulty || 'medium',
         duration || 20,
-        passing_score ?? 50,
+        passing_score ?? 40,
         status || 'draft',
         teacherId,
         course_id || null,
@@ -459,9 +523,10 @@ async function findOwnQuiz(teacherId, quizId, connection = db) {
          WHERE id = ?
            AND (
                created_by = ?
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                OR class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
            )`,
-        [quizId, teacherId, teacherId]
+        [quizId, teacherId, teacherId, teacherId]
     );
     return existing[0] || null;
 }
@@ -495,6 +560,13 @@ async function updateQuiz(teacherId, quizId, {
             resolvedOpen ? new Date(resolvedOpen) : null,
             resolvedClose ? new Date(resolvedClose) : null
         );
+    }
+
+    if (course_id !== undefined || class_id !== undefined) {
+        await ensureTeacherCanManageQuizTarget(teacherId, {
+            course_id: course_id !== undefined ? course_id : previousQuiz?.course_id,
+            class_id: class_id !== undefined ? class_id : previousQuiz?.class_id,
+        });
     }
 
     let connection;
@@ -684,6 +756,17 @@ async function releaseQuizResults(quizId, quizTitle) {
          ON CONFLICT (quiz_id) DO UPDATE SET
             show_result_after = 'immediately',
             show_explanation = TRUE`,
+        [quizId]
+    );
+
+    // Đồng bộ mở khóa luôn bản snapshot cấu hình của mọi lượt đã làm để reviewAttempt trả điểm & đáp án ngay.
+    await db.query(
+        `UPDATE attempt_config_snapshots
+         SET show_result_after = 'immediately',
+             show_explanation = TRUE
+         WHERE attempt_id IN (
+             SELECT id FROM quiz_attempts WHERE quiz_id = ?
+         )`,
         [quizId]
     );
 
@@ -1506,26 +1589,26 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
             [newQuizId, commonQuiz.id]
         );
 
-        if (commonQuiz.quiz_type === 'dynamic') {
-            await connection.query(
-                `INSERT INTO quiz_blueprint_rules (
-                    quiz_id, category_id, clo_id, bloom_level, difficulty, question_count, points_per_question
-                )
-                SELECT ?, category_id, clo_id, bloom_level, difficulty, question_count, points_per_question
-                FROM quiz_blueprint_rules
-                WHERE quiz_id = ?`,
-                [newQuizId, commonQuiz.id]
-            );
-        }
+        await connection.query(
+            `INSERT INTO quiz_blueprint_rules (
+                quiz_id, topic, clo_id, bloom_level, difficulty, question_count, points, sort_order
+            )
+            SELECT ?, topic, clo_id, bloom_level, difficulty, question_count, points, sort_order
+            FROM quiz_blueprint_rules
+            WHERE quiz_id = ?
+            ORDER BY sort_order ASC, id ASC`,
+            [newQuizId, commonQuiz.id]
+        );
 
         await connection.query(
             `UPDATE quizzes
              SET question_count = COALESCE(
                  NULLIF((SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = ?), 0),
+                 NULLIF((SELECT COALESCE(SUM(question_count), 0) FROM quiz_blueprint_rules WHERE quiz_id = ?), 0),
                  ?
              )
              WHERE id = ?`,
-            [newQuizId, commonQuiz.question_count || 0, newQuizId]
+            [newQuizId, newQuizId, commonQuiz.question_count || 0, newQuizId]
         );
 
         await connection.commit();

@@ -30,7 +30,7 @@ export default function ContactPage() {
         try {
             const result = await submitContactMessage({
                 ...form,
-                subject: 'Tư vấn liên hệ từ website',
+                subject: 'Yêu cầu hỗ trợ học vụ & khảo thí từ cổng thông tin',
             });
             toast.success(result.message || 'Đã gửi liên hệ.');
             setSubmitted(true);

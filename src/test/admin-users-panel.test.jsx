@@ -55,7 +55,7 @@ test('bảng người dùng đặt hành động khóa trong menu ba chấm', as
     expect(onChanged).toHaveBeenCalledOnce();
 });
 
-test('nhánh Giảng viên hiển thị nhiệm vụ chuyên môn (Biên soạn/Phản biện/Giảng dạy), nút Thêm Giảng viên và Nạp giảng viên từ Excel', async () => {
+test('nhánh Giảng viên hiển thị Hồ sơ phân công, đóng góp học liệu, nút Thêm Giảng viên và Nạp giảng viên từ Excel', async () => {
     mockApi([
         {
             url: '/api/admin/users',
@@ -70,7 +70,17 @@ test('nhánh Giảng viên hiển thị nhiệm vụ chuyên môn (Biên soạn/
                     department: 'Khoa Công nghệ Thông tin',
                     assigned_courses_count: 2,
                     classes_count: 3,
+                    question_count: 18,
+                    quiz_count: 4,
                     assigned_roles: ['author', 'reviewer', 'instructor'],
+                    course_assignments_detail: [{
+                        course_id: 1,
+                        course_code: 'DBS201',
+                        course_name: 'Hệ cơ sở dữ liệu',
+                        credits: 3,
+                        semester_name: 'Học kỳ 1 (2026-2027)',
+                        roles: ['author', 'reviewer', 'instructor'],
+                    }],
                     last_login_at: '2026-10-01T08:00:00.000Z',
                 }],
                 summary: { all: 20, student: 15, teacher: 5, locked: 0 },
@@ -82,11 +92,20 @@ test('nhánh Giảng viên hiển thị nhiệm vụ chuyên môn (Biên soạn/
 
     render(<UsersPanel userType="teacher" onChanged={vi.fn()} />);
     expect(await screen.findByText('TS. Trần Minh Quân')).toBeInTheDocument();
-    expect(screen.getByText('Khoa Công nghệ Thông tin')).toBeInTheDocument();
+    expect(screen.getByText('Đã kích hoạt')).toBeInTheDocument();
+    expect(screen.getByText('18 câu hỏi')).toBeInTheDocument();
+    expect(screen.getByText('4 đề thi')).toBeInTheDocument();
+
+    const portfolioBtn = screen.getByRole('button', { name: /2 học phần · 3 lớp/i });
+    expect(portfolioBtn).toBeInTheDocument();
+    fireEvent.click(portfolioBtn);
+    expect(screen.getByRole('dialog', { name: /Hồ sơ phân công giảng viên TS\. Trần Minh Quân/i })).toBeInTheDocument();
+    expect(screen.getByText(/Khoa Công nghệ Thông tin/i)).toBeInTheDocument();
     expect(screen.getByText('Biên soạn NH')).toBeInTheDocument();
     expect(screen.getByText('Phản biện')).toBeInTheDocument();
     expect(screen.getByText('Giảng dạy')).toBeInTheDocument();
-    expect(screen.getByText('2 học phần')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+
     expect(screen.getByRole('button', { name: /Thêm Giảng viên/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Nạp sinh viên từ Excel/i })).not.toBeInTheDocument();
 

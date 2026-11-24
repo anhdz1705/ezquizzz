@@ -152,12 +152,10 @@ function convertSqlDialect(sql) {
         }
     }
 
-    // Convert ON DUPLICATE KEY UPDATE for user_subscriptions and general patterns
+    // Convert ON DUPLICATE KEY UPDATE for general PostgreSQL patterns
     if (/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/i.test(s)) {
         s = s.replace(/\bVALUES\s*\(\s*([a-zA-Z0-9_]+)\s*\)/gi, 'EXCLUDED.$1');
-        if (/INSERT\s+INTO\s+user_subscriptions\b/i.test(s)) {
-            s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (user_id) DO UPDATE SET');
-        } else if (/INSERT\s+INTO\s+(?:student|teacher)_profiles\b/i.test(s)) {
+        if (/INSERT\s+INTO\s+(?:student|teacher)_profiles\b/i.test(s)) {
             s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (user_id) DO UPDATE SET');
         } else if (/INSERT\s+INTO\s+users\b/i.test(s)) {
             s = s.replace(/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/gi, 'ON CONFLICT (email) DO UPDATE SET');

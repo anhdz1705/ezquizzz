@@ -16,7 +16,9 @@ exports.getSemesters = async (req, res, next) => {
 exports.getClasses = async (req, res, next) => {
     try {
         const classes = await classesService.listClasses({
-            teacherId: req.user.id,
+            teacherId: req.user.role === 'admin'
+                ? (req.query.teacher_id ? Number(req.query.teacher_id) : null)
+                : req.user.id,
             userRole: req.user.role,
             semester_id: req.query.semester_id,
             course_id: req.query.course_id,

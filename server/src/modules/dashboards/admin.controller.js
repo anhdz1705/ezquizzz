@@ -16,6 +16,14 @@ const BLOOM_LEVELS_META = [
     { level: 'create', code: 'C6', name: 'Sáng tạo', fullName: 'Sáng tạo (Create)', color: '#db2777' },
 ];
 
+const SCORE_BANDS_META = [
+    { band: 'F', label: 'F (< 4.0)', gradeName: 'Chưa đạt (F)', rangeText: '0.0 – 3.9 đ', color: '#ef4444' },
+    { band: 'D', label: 'D / D+', gradeName: 'Trung bình yếu (D, D+)', rangeText: '4.0 – 5.4 đ', color: '#f59e0b' },
+    { band: 'C', label: 'C / C+', gradeName: 'Trung bình (C, C+)', rangeText: '5.5 – 6.9 đ', color: '#8b5cf6' },
+    { band: 'B', label: 'B / B+', gradeName: 'Khá (B, B+)', rangeText: '7.0 – 8.4 đ', color: '#3b82f6' },
+    { band: 'A', label: 'A / A+', gradeName: 'Giỏi & Xuất sắc (A, A+)', rangeText: '8.5 – 10 đ', color: '#10b981' },
+];
+
 exports.getDashboard = async (req, res, next) => {
     try {
         const [
@@ -29,6 +37,8 @@ exports.getDashboard = async (req, res, next) => {
             [statusRows],
             [trendRows],
             [activityRows],
+            [courseBankRows],
+            [scoreBandRows],
         ] = await Promise.all([
             // 1. User metrics
             db.query(`
@@ -63,7 +73,7 @@ exports.getDashboard = async (req, res, next) => {
                     (SELECT COUNT(*) FROM quiz_attempts WHERE status = 'submitted') AS submittedAttempts,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = CURDATE()) AS attemptsToday,
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)) AS attemptsYesterday,
-                    (SELECT COALESCE(ROUND(AVG(score), 1), 0) FROM quiz_attempts WHERE status = 'submitted') AS avgScore
+                    (SELECT COALESCE(ROUND(AVG(CASE WHEN score > 10 THEN score / 10.0 ELSE score END), 1), 0) FROM quiz_attempts WHERE status = 'submitted' AND score IS NOT NULL) AS avgScore
             `),
             // 4. Current active semester
             db.query(`
@@ -175,6 +185,49 @@ exports.getDashboard = async (req, res, next) => {
                 ORDER BY createdAt DESC
                 LIMIT 10
             `),
+            // 11. Course Question Bank & Published Exam Scale by Course
+            db.query(`
+                SELECT
+                    c.id,
+                    c.code,
+                    c.name,
+                    COUNT(DISTINCT CASE WHEN q.status = 'active' AND q.review_status = 'approved' THEN q.id END) AS approved_questions,
+                    COUNT(DISTINCT CASE WHEN q.status = 'active' AND (q.review_status IS NULL OR q.review_status != 'approved') THEN q.id END) AS pending_questions,
+                    COUNT(DISTINCT CASE WHEN q.status = 'active' THEN q.id END) AS total_questions,
+                    COUNT(DISTINCT qz.id) AS total_quizzes,
+                    COUNT(DISTINCT CASE WHEN qz.status = 'published' THEN qz.id END) AS published_quizzes
+                FROM courses c
+                LEFT JOIN questions q ON q.course_id = c.id
+                LEFT JOIN quizzes qz ON qz.course_id = c.id
+                GROUP BY c.id, c.code, c.name
+                ORDER BY COUNT(DISTINCT q.id) DESC, COUNT(DISTINCT qz.id) DESC, c.code ASC
+                LIMIT 8
+            `),
+            // 12. Credit Score Distribution (Thang điểm tín chỉ đại học 10 -> 5 nhóm chữ F, D/D+, C/C+, B/B+, A/A+)
+            db.query(`
+                SELECT
+                    CASE
+                        WHEN s10 < 4.0 THEN 'F'
+                        WHEN s10 < 5.5 THEN 'D'
+                        WHEN s10 < 7.0 THEN 'C'
+                        WHEN s10 < 8.5 THEN 'B'
+                        ELSE 'A'
+                    END AS band,
+                    COUNT(*) AS count
+                FROM (
+                    SELECT CASE WHEN score > 10 THEN ROUND(score / 10.0, 1) ELSE ROUND(score, 1) END AS s10
+                    FROM quiz_attempts
+                    WHERE status = 'submitted' AND score IS NOT NULL
+                ) scored
+                GROUP BY
+                    CASE
+                        WHEN s10 < 4.0 THEN 'F'
+                        WHEN s10 < 5.5 THEN 'D'
+                        WHEN s10 < 7.0 THEN 'C'
+                        WHEN s10 < 8.5 THEN 'B'
+                        ELSE 'A'
+                    END
+            `),
         ]);
 
         const userStats = userRows[0] || {};
@@ -234,6 +287,35 @@ exports.getDashboard = async (req, res, next) => {
             studentCount: toNumber(c.student_count),
         }));
 
+        const courseBankDistribution = (courseBankRows || []).map((row) => ({
+            courseId: row.id,
+            courseCode: row.code,
+            courseName: row.name,
+            approvedQuestions: toNumber(row.approved_questions),
+            pendingQuestions: toNumber(row.pending_questions),
+            totalQuestions: toNumber(row.total_questions),
+            totalQuizzes: toNumber(row.total_quizzes),
+            publishedQuizzes: toNumber(row.published_quizzes),
+        }));
+
+        const scoreBandMap = new Map();
+        let totalScoredAttempts = 0;
+        (scoreBandRows || []).forEach((row) => {
+            const count = toNumber(row.count);
+            scoreBandMap.set(String(row.band || '').toUpperCase(), count);
+            totalScoredAttempts += count;
+        });
+
+        const scoreDistribution = SCORE_BANDS_META.map((meta) => {
+            const count = scoreBandMap.get(meta.band) || 0;
+            const percent = totalScoredAttempts > 0 ? Math.round((count / totalScoredAttempts) * 100) : 0;
+            return {
+                ...meta,
+                count,
+                percent,
+            };
+        });
+
         res.json({
             success: true,
             generatedAt: new Date().toISOString(),
@@ -269,6 +351,8 @@ exports.getDashboard = async (req, res, next) => {
                 avgScore: toNumber(assessmentStats.avgScore),
             },
             bloomDistribution,
+            courseBankDistribution,
+            scoreDistribution,
             topClasses,
             attemptTrend: (trendRows || []).map((row) => ({
                 date: row.date,

@@ -54,7 +54,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreated, defaultRol
 
     const handleCopyCredentials = () => {
         if (!createdResult) return;
-        const text = `Hệ thống EzQuizzz - Thông tin tài khoản được cấp:\n` +
+        const text = `Hệ thống EZQuizz - Thông tin tài khoản được cấp:\n` +
             `- Vai trò: ${createdResult.user.role === 'teacher' ? 'Giảng viên' : 'Sinh viên'}\n` +
             `- Họ và tên: ${createdResult.user.name}\n` +
             `- Email: ${createdResult.user.email}\n` +
@@ -411,7 +411,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreated, defaultRol
 
                             {/* Student specific fields */}
                             {role === 'student' && (
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 14 }}>
                                     <div>
                                         <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                                             Mã số sinh viên (MSSV)

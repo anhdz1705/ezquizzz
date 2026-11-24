@@ -4,14 +4,18 @@ import {
     ArrowLeft,
     Award,
     BarChart3,
+    BookOpen,
     Calendar,
     Edit3,
     Grid,
     Layers,
     Loader2,
+    PenTool,
+    School,
     ShieldCheck,
     Sliders,
     Target,
+    Users,
 } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import * as api from '@/features/teacher/api';
@@ -212,6 +216,18 @@ export default function CourseDetailView({ courseId, onBack, isAdminView = false
                         <BarChart3 size={15} />
                         <span>Kết quả OBE</span>
                     </button>
+
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeSubTab === 'faculty'}
+                        className={`clo-tab-item ${activeSubTab === 'faculty' ? 'is-active' : ''}`}
+                        onClick={() => setActiveSubTab('faculty')}
+                    >
+                        <Users size={15} />
+                        <span>Giảng viên &amp; Lớp HP</span>
+                        <span className="clo-tab-count">{(course.teacher_team || []).length}</span>
+                    </button>
                 </div>
             </header>
 
@@ -238,6 +254,7 @@ export default function CourseDetailView({ courseId, onBack, isAdminView = false
                 {activeSubTab === 'matrix' && (
                     <AlignmentMatrixTab
                         course={course}
+                        canManageSyllabus={canManageSyllabus}
                         onSwitchTab={setActiveSubTab}
                     />
                 )}
@@ -250,6 +267,111 @@ export default function CourseDetailView({ courseId, onBack, isAdminView = false
                         componentsList={components}
                         onSwitchTab={setActiveSubTab}
                     />
+                )}
+
+                {activeSubTab === 'faculty' && (
+                    <div className="clo-faculty-pane">
+                        <div className="clo-faculty-grid">
+                            {/* Khối 1: Đội ngũ Giảng viên & Phân công Nhiệm vụ Chuyên môn */}
+                            <section className="clo-faculty-card">
+                                <header className="clo-faculty-card__head">
+                                    <div>
+                                        <h3><Users size={16} /> Đội ngũ Giảng viên &amp; Nhiệm vụ trên Học phần</h3>
+                                        <p>Phân định rõ ai giảng dạy lớp học phần, ai biên soạn ngân hàng câu hỏi CLO và ai phản biện độc lập.</p>
+                                    </div>
+                                    <span className="clo-slim-pill">{(course.teacher_team || []).length} giảng viên</span>
+                                </header>
+                                {(course.teacher_team || []).length > 0 ? (
+                                    <div className="clo-faculty-list">
+                                        {(course.teacher_team || []).map((t) => {
+                                            const roles = Array.isArray(t.roles) ? t.roles : [];
+                                            const canAuthor = roles.includes('author') || roles.includes('course_lead') || roles.includes('primary_instructor');
+                                            const canReview = roles.includes('reviewer');
+                                            const isInstructor = roles.includes('instructor') || roles.includes('course_lead') || roles.includes('primary_instructor') || (t.classes || []).length > 0;
+                                            return (
+                                                <div key={t.teacher_id} className="clo-faculty-item">
+                                                    <div className="clo-faculty-item__identity">
+                                                        <div className="clo-faculty-item__avatar">
+                                                            {String(t.teacher_name || 'G').trim().charAt(0).toUpperCase()}
+                                                        </div>
+                                                        <div>
+                                                            <strong>{t.teacher_name}</strong>
+                                                            <span>{t.teacher_email}{t.teacher_department ? ` · ${t.teacher_department}` : ''}</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="clo-faculty-item__roles">
+                                                        {isInstructor && (
+                                                            <span className="clo-faculty-role-badge is-instructor">
+                                                                <BookOpen size={11} />
+                                                                Giảng dạy{(t.classes || []).length > 0 ? ` (${t.classes.join(', ')})` : ''}
+                                                            </span>
+                                                        )}
+                                                        {canAuthor && (
+                                                            <span className="clo-faculty-role-badge is-author">
+                                                                <PenTool size={11} />
+                                                                Biên soạn ngân hàng đề
+                                                            </span>
+                                                        )}
+                                                        {canReview && (
+                                                            <span className="clo-faculty-role-badge is-reviewer">
+                                                                <ShieldCheck size={11} />
+                                                                Phản biện câu hỏi
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <div className="clo-empty-state" style={{ minHeight: '180px' }}>
+                                        <Users size={28} className="clo-empty-icon" />
+                                        <h4>Chưa có giảng viên được phân công</h4>
+                                        <p>Phòng Đào tạo có thể phân công giảng viên phụ trách học phần này tại mục Phân công Giảng viên.</p>
+                                    </div>
+                                )}
+                            </section>
+
+                            {/* Khối 2: Danh sách Lớp học phần của môn này */}
+                            <section className="clo-faculty-card">
+                                <header className="clo-faculty-card__head">
+                                    <div>
+                                        <h3><School size={16} /> Các Lớp học phần đang mở của môn [{course.code}]</h3>
+                                        <p>Danh sách các lớp học phần triển khai giảng dạy và tổ chức khảo thí theo đề cương môn học.</p>
+                                    </div>
+                                    <span className="clo-slim-pill">{(course.course_classes || []).length} lớp</span>
+                                </header>
+                                {(course.course_classes || []).length > 0 ? (
+                                    <div className="clo-faculty-classes-list">
+                                        {(course.course_classes || []).map((cls) => (
+                                            <div key={cls.id} className="clo-faculty-class-row">
+                                                <div className="clo-faculty-class-row__main">
+                                                    <span className="clo-code-pill">{cls.class_code}</span>
+                                                    <div>
+                                                        <strong>{cls.class_name || course.name}</strong>
+                                                        <span>
+                                                            GV đứng lớp: <b>{cls.teacher_name || 'Chưa gán'}</b>
+                                                            {cls.semester_name ? ` · ${cls.semester_name}` : ''}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <div className="clo-faculty-class-row__count">
+                                                    <strong>{cls.student_count || 0}</strong>
+                                                    <small>sinh viên</small>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="clo-empty-state" style={{ minHeight: '180px' }}>
+                                        <School size={28} className="clo-empty-icon" />
+                                        <h4>Chưa có lớp học phần nào</h4>
+                                        <p>Học phần này hiện chưa mở lớp giảng dạy trong học kỳ.</p>
+                                    </div>
+                                )}
+                            </section>
+                        </div>
+                    </div>
                 )}
             </div>
 

@@ -151,7 +151,18 @@ async function ensureTeacherOwnsCourse(teacherId, courseId, connection = db) {
 }
 
 async function ensureTeacherCanManageCourseSyllabus(teacherId, courseId, connection = db) {
-    return ensureTeacherOwnsCourse(teacherId, courseId, connection);
+    const course = await ensureTeacherOwnsCourse(teacherId, courseId, connection);
+    const isAdmin = course.user_system_role === 'admin' || Number(course.is_admin) === 1;
+    const isCatalogCreator = Number(course.created_by) === Number(teacherId);
+    if (!isAdmin && !isCatalogCreator) {
+        const error = new Error(
+            'Chỉ Phòng Đào tạo & Khảo thí (Quản trị viên) mới có quyền thiết lập hoặc chỉnh sửa đề cương, Chuẩn đầu ra (CLO) và trọng số học phần.'
+        );
+        error.statusCode = 403;
+        error.code = 'SYLLABUS_MANAGEMENT_FORBIDDEN';
+        throw error;
+    }
+    return course;
 }
 
 async function listTeacherCourses(teacherId, filters = {}) {
@@ -291,12 +302,88 @@ async function getCourseById(teacherId, courseId) {
         });
     }
 
+    // Lấy danh sách giảng viên tham gia học phần (Biên soạn, Phản biện, Giảng dạy) và các lớp học phần
+    const [assignmentRows] = await db.query(
+        `SELECT cta.id, cta.teacher_id, cta.role, cta.semester_id,
+                u.name AS teacher_name, u.email AS teacher_email, u.avatar AS teacher_avatar,
+                tp.department AS teacher_department,
+                s.code AS semester_code, s.name AS semester_name
+         FROM course_teacher_assignments cta
+         JOIN users u ON u.id = cta.teacher_id
+         LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
+         LEFT JOIN academic_semesters s ON s.id = cta.semester_id
+         WHERE cta.course_id = ?
+         ORDER BY u.name ASC, cta.role ASC`,
+        [courseId]
+    );
+
+    const [classRows] = await db.query(
+        `SELECT cc.id, cc.class_code, cc.class_name, cc.status, cc.teacher_id, cc.semester_id,
+                u.name AS teacher_name, u.email AS teacher_email,
+                s.code AS semester_code, s.name AS semester_name,
+                (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = cc.id AND ce.status = 'enrolled') AS student_count
+         FROM course_classes cc
+         LEFT JOIN users u ON u.id = cc.teacher_id
+         LEFT JOIN academic_semesters s ON s.id = cc.semester_id
+         WHERE cc.course_id = ?
+         ORDER BY cc.class_code ASC`,
+        [courseId]
+    );
+
+    const teacherTeamMap = new Map();
+    for (const a of assignmentRows) {
+        const tId = Number(a.teacher_id);
+        if (!teacherTeamMap.has(tId)) {
+            teacherTeamMap.set(tId, {
+                teacher_id: tId,
+                teacher_name: a.teacher_name,
+                teacher_email: a.teacher_email,
+                teacher_department: a.teacher_department || '',
+                semester_name: a.semester_name || a.semester_code || '',
+                roles: [],
+                classes: [],
+            });
+        }
+        const entry = teacherTeamMap.get(tId);
+        if (a.role && !entry.roles.includes(a.role)) {
+            entry.roles.push(a.role);
+        }
+    }
+
+    for (const cls of classRows) {
+        if (!cls.teacher_id) continue;
+        const tId = Number(cls.teacher_id);
+        if (!teacherTeamMap.has(tId)) {
+            teacherTeamMap.set(tId, {
+                teacher_id: tId,
+                teacher_name: cls.teacher_name || 'Giảng viên',
+                teacher_email: cls.teacher_email || '',
+                teacher_department: '',
+                semester_name: cls.semester_name || cls.semester_code || '',
+                roles: ['instructor'],
+                classes: [],
+            });
+        }
+        const entry = teacherTeamMap.get(tId);
+        if (!entry.roles.includes('instructor')) {
+            entry.roles.push('instructor');
+        }
+        if (cls.class_code && !entry.classes.includes(cls.class_code)) {
+            entry.classes.push(cls.class_code);
+        }
+    }
+
     return {
         ...course,
         credits: Number(course.credits || 3),
         student_threshold: Number(course.student_threshold || 50),
         class_target: Number(course.class_target || 70),
-        show_clo_to_students: Boolean(course.show_clo_to_students),
+        show_clo_to_students: course.show_clo_to_students !== false,
+        teacher_team: Array.from(teacherTeamMap.values()),
+        course_classes: classRows.map((cls) => ({
+            ...cls,
+            student_count: Number(cls.student_count || 0),
+        })),
         clos: clos.map((clo) => ({
             ...clo,
             is_core: Boolean(clo.is_core),
@@ -334,7 +421,7 @@ async function createCourse(teacherId, data) {
     const classTarget = data.class_target != null ? Math.max(0, Math.min(100, Number(data.class_target))) : 70;
     const aggregationMethod = ['effective_weight', 'equal_components'].includes(data.aggregation_method) ? data.aggregation_method : 'effective_weight';
     const attemptPolicy = ['latest', 'best'].includes(data.attempt_policy) ? data.attempt_policy : 'latest';
-    const showCloToStudents = Boolean(data.show_clo_to_students);
+    const showCloToStudents = data.show_clo_to_students !== undefined ? Boolean(data.show_clo_to_students) : true;
 
     // Check duplicate code across institution
     const [existing] = await db.query(

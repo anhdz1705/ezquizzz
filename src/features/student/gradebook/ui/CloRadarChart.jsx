@@ -126,7 +126,7 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                 {summary && (
                     <div className="clo-radar-metric-pill">
                         <span>Mức đạt CLO:</span>
-                        <strong>{summary.metCount || 0}/{summary.totalClos || radarData.length} CLO</strong>
+                        <strong>{summary.metCount ?? summary.metClos ?? 0}/{summary.totalClos || radarData.length} CLO</strong>
                         <span className="clo-radar-metric-pct">({summary.attainmentRate || 0}%)</span>
                     </div>
                 )}

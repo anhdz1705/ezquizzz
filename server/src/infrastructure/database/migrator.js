@@ -196,7 +196,14 @@ async function up(config, { baselineFromSchema = false, logger = console } = {})
             const existing = ledger.get(entry.name);
 
             if (existing) {
-                if (existing.checksum && existing.checksum !== checksum) {
+                const rawExistingChecksum = String(existing.checksum || '').trim();
+                const isPlaceholderChecksum = !rawExistingChecksum || !/^[a-f0-9]{64}$/i.test(rawExistingChecksum);
+                if (isPlaceholderChecksum) {
+                    await connection.query(
+                        `UPDATE ${LEDGER_TABLE} SET checksum = ? WHERE name = ?`,
+                        [checksum, entry.name]
+                    );
+                } else if (rawExistingChecksum !== checksum) {
                     const warning = `${entry.name}: file changed after it was recorded (${existing.status}).`;
                     result.driftWarnings.push(warning);
                     log(`WARNING ${warning}`);
@@ -284,7 +291,12 @@ async function status(config, { logger = console } = {}) {
                 inSchemaSnapshot: entry.inSchemaSnapshot,
                 status: recorded ? recorded.status : 'pending',
                 appliedAt: recorded ? recorded.applied_at : null,
-                checksumDrift: Boolean(recorded && recorded.checksum && recorded.checksum !== checksum),
+                checksumDrift: Boolean(
+                    recorded
+                    && recorded.checksum
+                    && /^[a-f0-9]{64}$/i.test(String(recorded.checksum).trim())
+                    && String(recorded.checksum).trim() !== checksum
+                ),
             });
         }
 

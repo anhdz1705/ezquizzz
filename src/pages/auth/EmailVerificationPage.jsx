@@ -55,7 +55,7 @@ export default function EmailVerificationPage() {
         verifying: {
             icon: <RefreshCw size={30} className="verify-email-spin" />,
             title: 'Đang xác minh email',
-            description: 'Vui lòng đợi trong giây lát. EZQuizzz đang kiểm tra liên kết của bạn.',
+            description: 'Vui lòng đợi trong giây lát. EZQuizz đang kiểm tra liên kết của bạn.',
         },
         verified: {
             icon: <CheckCircle2 size={32} />,
@@ -70,7 +70,7 @@ export default function EmailVerificationPage() {
         waiting: {
             icon: <MailCheck size={32} />,
             title: 'Kiểm tra hộp thư của bạn',
-            description: 'Mở email từ EZQuizzz và nhấn vào liên kết xác minh để kích hoạt Teacher Portal.',
+            description: 'Mở email từ EZQuizz và nhấn vào liên kết xác minh để kích hoạt Teacher Portal.',
         },
     }[status];
 

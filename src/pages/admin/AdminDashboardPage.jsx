@@ -33,6 +33,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
     const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
     const [dashboardLoading, setDashboardLoading] = useState(true);
     const [dashboardError, setDashboardError] = useState('');
+    const [isReportDetailOpen, setIsReportDetailOpen] = useState(false);
 
     // Lưu đệm dữ liệu các tab đã mở trong phiên để chuyển tab mượt tức thì, không nhấp nháy về 0
     const [panelCache, setPanelCache] = useState({
@@ -115,6 +116,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
             user={user}
             activeTab={activeTab}
             onTabChange={handleTabChange}
+            hideTopbar={activeTab === 'results' && isReportDetailOpen}
         >
             {activeTab === 'overview' && (
                 <OverviewPanel
@@ -157,7 +159,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                 <QuizPanel isAdminView />
             )}
             {activeTab === 'results' && (
-                <ReportPanel isAdminView />
+                <ReportPanel isAdminView onDetailViewChange={setIsReportDetailOpen} />
             )}
             {activeTab === 'audit' && (
                 <AuditLogPanel

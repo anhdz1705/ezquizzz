@@ -158,14 +158,22 @@ exports.getQuizInfo = async (req, res, next) => {
             completed: 'Đã hoàn thành',
         }[personalStatus];
 
+        const feedbackGate = buildFeedbackGate({
+            ...settings,
+            close_at: settings.close_at || quiz.close_time || null,
+        });
+        const canRevealScore = feedbackGate.canReviewAnswers;
+
         const attemptHistory = attemptHistoryRows.map((attempt) => ({
             ...attempt,
-            score: Number(attempt.score || 0),
-            correctAnswers: Number(attempt.correctAnswers || 0),
+            score: canRevealScore ? Number(attempt.score || 0) : null,
+            correctAnswers: canRevealScore ? Number(attempt.correctAnswers || 0) : null,
             totalQuestions: Number(attempt.totalQuestions || 0),
             timeTakenSeconds: Number(attempt.timeTakenSeconds || 0),
             duration: formatReadableDuration(Number(attempt.timeTakenSeconds || 0)),
-            statusLabel: attempt.result === 'passed' ? 'Đạt' : 'Chưa đạt',
+            result: canRevealScore ? attempt.result : null,
+            statusLabel: canRevealScore ? (attempt.result === 'passed' ? 'Đạt' : 'Chưa đạt') : 'Chờ công bố',
+            canReviewAnswers: canRevealScore,
         }));
         const latestSubmittedAttempt = attemptHistory[0] || null;
         const effectiveOpen = quiz.open_time || settings.open_at || null;
@@ -195,8 +203,11 @@ exports.getQuizInfo = async (req, res, next) => {
                 personalStatusLabel,
                 remainingAttempts,
                 latestSubmittedAttemptId: latestSubmittedAttempt?.attemptId || null,
-                latestScore: latestSubmittedAttempt?.score ?? null,
-                bestScore: attemptHistory.reduce((best, attempt) => Math.max(best, attempt.score), 0),
+                latestScore: canRevealScore ? (latestSubmittedAttempt?.score ?? null) : null,
+                bestScore: canRevealScore
+                    ? attemptHistory.reduce((best, attempt) => Math.max(best, Number(attempt.score || 0)), 0)
+                    : null,
+                canReviewAnswers: canRevealScore,
                 attemptHistory,
                 settings: {
                     maxAttempts: maxAttempts,
@@ -382,13 +393,15 @@ exports.startQuiz = async (req, res, next) => {
             finalizedExistingAttempt = true;
         }
 
+        const isOfficialExam = ['midterm', 'final'].includes(String(quiz.exam_type || '').toLowerCase());
         const [attemptRows] = await connection.query(
             `SELECT a.id, a.status
              FROM quiz_attempts a
-             WHERE a.user_id = ? AND a.quiz_id = ? AND a.quiz_version = ?
+             WHERE a.user_id = ? AND a.quiz_id = ?
+               AND (a.quiz_version = ? OR ? = 1)
              ORDER BY FIELD(a.status, 'in_progress', 'submitted', 'expired', 'invalidated'), a.started_at DESC
              FOR UPDATE`,
-            [studentId, quizId, quizVersion]
+            [studentId, quizId, quizVersion, isOfficialExam ? 1 : 0]
         );
 
         if (Number(quiz.before_open || 0) === 1) {

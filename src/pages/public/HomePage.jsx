@@ -204,28 +204,18 @@ export default function LandingPage() {
 
                         <Reveal delay={0.1}>
                             <h1 style={{ fontSize: 'clamp(28px, 3.8vw, 44px)', fontWeight: 800, lineHeight: 1.18, margin: '22px 0 0' }}>
-                                Chuẩn mực & thông minh trong
-                            </h1>
-                        </Reveal>
-
-                        <Reveal delay={0.15}>
-                            <h1
-                                style={{
-                                    fontSize: 'clamp(28px, 3.8vw, 44px)',
-                                    fontWeight: 800,
-                                    lineHeight: 1.18,
-                                    margin: '4px 0',
-                                    ...grad,
-                                    minHeight: 'clamp(34px, 4.4vw, 52px)',
-                                }}
-                            >
-                                <TypedText words={['đánh giá chuẩn đầu ra CLO', 'tổ chức thi trực tuyến an toàn', 'tối ưu ngân hàng câu hỏi AI']} />
-                            </h1>
-                        </Reveal>
-
-                        <Reveal delay={0.2}>
-                            <h1 style={{ fontSize: 'clamp(28px, 3.8vw, 44px)', fontWeight: 800, lineHeight: 1.18, margin: 0 }}>
-                                giáo dục đại học
+                                <span style={{ display: 'block' }}>Chuẩn mực & thông minh trong</span>
+                                <span
+                                    style={{
+                                        display: 'block',
+                                        margin: '4px 0',
+                                        ...grad,
+                                        minHeight: 'clamp(34px, 4.4vw, 52px)',
+                                    }}
+                                >
+                                    <TypedText words={['đánh giá chuẩn đầu ra CLO', 'tổ chức thi trực tuyến an toàn', 'tối ưu ngân hàng câu hỏi AI']} />
+                                </span>
+                                <span style={{ display: 'block' }}>giáo dục đại học</span>
                             </h1>
                         </Reveal>
 
@@ -375,7 +365,7 @@ export default function LandingPage() {
                                         }}
                                     >
                                         <span className="live-pulse-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-                                        ezquizzz.edu.vn/exam-portal
+                                        ezquizz.edu.vn/exam-portal
                                     </span>
                                 </div>
 
@@ -559,10 +549,10 @@ export default function LandingPage() {
                             },
                             {
                                 icon: School,
-                                title: 'Khoa & Phòng Khảo thí',
+                                title: 'Phòng Đào tạo & Khảo thí',
                                 desc: 'Quản trị tập trung danh mục học phần, chuẩn đầu ra và ngân hàng câu hỏi cấp bộ môn. Nạp danh sách sinh viên hàng loạt từ Excel và xuất báo cáo kiểm định OBE.',
-                                link: '/features',
-                                cta: 'Xem quy chuẩn khảo thí',
+                                link: '/admin/login',
+                                cta: 'Vào cổng quản trị',
                                 tone: '#059669',
                                 bg: '#ecfdf5',
                             },

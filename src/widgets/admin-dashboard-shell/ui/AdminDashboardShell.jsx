@@ -11,7 +11,7 @@ function groupContainsTab(group, tabKey) {
 }
 
 /** Khung layout Admin Portal (Sidebar hình cây sát biên trên & trái + Topbar gọn). */
-export default function AdminDashboardShell({ user, activeTab, onTabChange, topbarActions = null, children }) {
+export default function AdminDashboardShell({ user, activeTab, onTabChange, topbarActions = null, hideTopbar = false, children }) {
     const currentTab = TABS.find((tab) => tab.key === activeTab) || TABS[0];
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -263,7 +263,7 @@ export default function AdminDashboardShell({ user, activeTab, onTabChange, topb
                 </aside>
 
                 <div className="admin-main">
-                    {activeTab !== 'overview' && (() => {
+                    {activeTab !== 'overview' && !hideTopbar && (() => {
                         const CurrentTabIcon = currentTab.icon || Shield;
                         return (
                             <div className="admin-topbar admin-topbar--compact">

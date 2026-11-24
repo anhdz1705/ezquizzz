@@ -1,5 +1,5 @@
 -- ============================================================
--- EZQuizzz Database Schema for PostgreSQL 16
+-- EZQuizz Database Schema for PostgreSQL 16
 -- Clean, normalized, JSONB-first architecture
 -- ============================================================
 
@@ -187,7 +187,6 @@ CREATE TABLE users (
     status                        VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','locked','inactive')),
     avatar                        VARCHAR(500) DEFAULT NULL,
     provider                      VARCHAR(20) NOT NULL DEFAULT 'local' CHECK (provider IN ('local','google')),
-    google_id                     VARCHAR(100) DEFAULT NULL UNIQUE,
     token_version                 INT NOT NULL DEFAULT 0,
     student_code                  VARCHAR(30) DEFAULT NULL UNIQUE,
     cohort_class                  VARCHAR(50) DEFAULT NULL,
@@ -203,7 +202,8 @@ CREATE TABLE users (
     created_at                    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at                    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX idx_users_email ON users (email);
+CREATE INDEX idx_users_lower_email ON users (LOWER(email));
+CREATE INDEX idx_users_upper_student_code ON users (UPPER(student_code)) WHERE student_code IS NOT NULL;
 CREATE INDEX idx_users_student_code ON users (student_code);
 CREATE INDEX idx_users_cohort_class ON users (cohort_class);
 CREATE INDEX idx_users_created_by ON users (created_by);
@@ -214,9 +214,6 @@ CREATE INDEX idx_users_status ON users (status);
 CREATE TABLE student_profiles (
     user_id    INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     phone      VARCHAR(20) DEFAULT NULL,
-    school     VARCHAR(255) DEFAULT NULL,
-    major      VARCHAR(255) DEFAULT NULL,
-    bio        TEXT DEFAULT NULL,
     join_date  DATE DEFAULT NULL,
     avatar_url VARCHAR(500) DEFAULT NULL
 );
@@ -246,8 +243,7 @@ CREATE TABLE teacher_profiles (
     user_id    INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     phone      VARCHAR(20) DEFAULT NULL,
     bio        TEXT DEFAULT NULL,
-    department VARCHAR(150) DEFAULT NULL,
-    avatar_url VARCHAR(500) DEFAULT NULL
+    department VARCHAR(150) DEFAULT NULL
 );
 
 -- 5. CONTACT_MESSAGES
@@ -294,7 +290,7 @@ CREATE INDEX idx_cat_parent ON quiz_categories (parent_id);
 CREATE TABLE questions (
     id            SERIAL PRIMARY KEY,
     content       TEXT NOT NULL,
-    category_id   INT NOT NULL REFERENCES quiz_categories(id) ON DELETE RESTRICT,
+    category_id   INT DEFAULT NULL REFERENCES quiz_categories(id) ON DELETE RESTRICT,
     topic         VARCHAR(255) DEFAULT NULL,
     difficulty    VARCHAR(20) NOT NULL DEFAULT 'medium' CHECK (difficulty IN ('easy','medium','hard')),
     question_type VARCHAR(30) NOT NULL DEFAULT 'single_choice' CHECK (question_type IN ('single_choice','multiple_choice','true_false','fill_blank')),
@@ -324,7 +320,7 @@ CREATE TABLE quizzes (
     id                           SERIAL PRIMARY KEY,
     title                        VARCHAR(255) NOT NULL,
     description                  TEXT DEFAULT NULL,
-    category_id                  INT NOT NULL REFERENCES quiz_categories(id) ON DELETE RESTRICT,
+    category_id                  INT DEFAULT NULL REFERENCES quiz_categories(id) ON DELETE RESTRICT,
     difficulty                   VARCHAR(20) NOT NULL DEFAULT 'medium' CHECK (difficulty IN ('easy','medium','hard')),
     question_count               INT NOT NULL DEFAULT 10,
     duration                     INT NOT NULL DEFAULT 20,
@@ -517,19 +513,6 @@ CREATE INDEX idx_attempt_option_snapshot_order ON attempt_option_snapshots (atte
 CREATE INDEX idx_attempt_option_snapshot_display_order ON attempt_option_snapshots (attempt_question_snapshot_id, display_order);
 CREATE INDEX idx_attempt_option_snapshot_option ON attempt_option_snapshots (option_id);
 
--- 19. QUIZ_VERSIONS (JSONB SNAPSHOTS)
-CREATE TABLE quiz_versions (
-    id                       SERIAL PRIMARY KEY,
-    quiz_id                  INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
-    version_number           INT NOT NULL,
-    snapshot                 JSONB NOT NULL,
-    review_count_at_snapshot INT NOT NULL DEFAULT 0,
-    created_by               INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
-    created_at               TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_quiz_version UNIQUE (quiz_id, version_number)
-);
-CREATE INDEX idx_quiz_versions_created ON quiz_versions (quiz_id, created_at);
-
 -- 20. ATTEMPT_ANSWERS
 CREATE TABLE attempt_answers (
     id                           SERIAL PRIMARY KEY,
@@ -587,31 +570,6 @@ CREATE TABLE exam_session_events (
 CREATE INDEX idx_exam_events_attempt_time ON exam_session_events (attempt_id, event_time, id);
 CREATE INDEX idx_exam_events_type ON exam_session_events (event_type, event_time);
 
--- 23. QUESTION_REPORTS
-CREATE TABLE question_reports (
-    id          SERIAL PRIMARY KEY,
-    question_id INT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
-    reported_by INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    report_type VARCHAR(30) NOT NULL CHECK (report_type IN ('wrong_answer','unclear','typo','duplicate','other')),
-    description TEXT DEFAULT NULL,
-    status      VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','reviewed','resolved','dismissed')),
-    reviewed_by INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
-    review_note TEXT DEFAULT NULL,
-    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    resolved_at TIMESTAMPTZ DEFAULT NULL
-);
-CREATE INDEX idx_qr_question ON question_reports (question_id);
-CREATE INDEX idx_qr_status ON question_reports (status);
-
--- 24. BOOKMARKS
-CREATE TABLE bookmarks (
-    id         SERIAL PRIMARY KEY,
-    user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    quiz_id    INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_user_quiz_bookmark UNIQUE (user_id, quiz_id)
-);
-
 -- 25. NOTIFICATIONS
 CREATE TABLE notifications (
     id         SERIAL PRIMARY KEY,
@@ -662,23 +620,6 @@ CREATE TABLE ai_question_generations (
 CREATE INDEX idx_aiq_teacher ON ai_question_generations (teacher_id);
 CREATE INDEX idx_aiq_category ON ai_question_generations (category_id);
 CREATE INDEX idx_aiq_created ON ai_question_generations (created_at);
-
--- 28. AI_FEEDBACKS
-CREATE TABLE ai_feedbacks (
-    id              SERIAL PRIMARY KEY,
-    user_id         INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    attempt_id      INT DEFAULT NULL REFERENCES quiz_attempts(id) ON DELETE SET NULL,
-    feedback_type   VARCHAR(30) NOT NULL CHECK (feedback_type IN ('attempt_analysis','learning_path','question_review')),
-    summary         TEXT DEFAULT NULL,
-    strengths       JSONB DEFAULT NULL,
-    weaknesses      JSONB DEFAULT NULL,
-    recommendations JSONB DEFAULT NULL,
-    raw_response    JSONB DEFAULT NULL,
-    created_at      TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX idx_ai_user ON ai_feedbacks (user_id);
-CREATE INDEX idx_ai_attempt ON ai_feedbacks (attempt_id);
-
 
 -- 35. ADMIN_TWO_FACTOR
 CREATE TABLE admin_two_factor (
@@ -731,8 +672,8 @@ INSERT INTO users (name, email, password, role, status, email_verified_at) VALUE
 INSERT INTO teacher_profiles (user_id)
 SELECT id FROM users WHERE email = 'minh@university.edu.vn';
 
-INSERT INTO student_profiles (user_id, phone, school, major, bio, join_date)
-SELECT id, '0905123456', 'ĐH Kiến trúc Đà Nẵng', 'Công nghệ thông tin', 'Học viên luyện tập bài kiểm tra nền tảng.', '2025-09-15'
+INSERT INTO student_profiles (user_id, phone, join_date)
+SELECT id, '0905123456', '2025-09-15'
 FROM users WHERE email = 'student@ezquizzz.vn';
 
 -- 3. Categories
@@ -951,7 +892,10 @@ INSERT INTO schema_migrations (name, checksum, status, execution_ms) VALUES
 ('migrate_clo_outcomes.sql', 'migration', 'applied', 10),
 ('migrate_academic_classes.sql', 'migration', 'applied', 10),
 ('migrate_quiz_academic_targeting.sql', 'migration', 'applied', 10),
-('migrate_remove_saas_and_academic_schema_v2.sql', 'migration', 'applied', 10)
+('migrate_remove_saas_and_academic_schema_v2.sql', 'migration', 'applied', 10),
+('migrate_teacher_department.sql', 'migration', 'applied', 10),
+('migrate_university_exam_workflow_v3.sql', 'migration', 'applied', 10),
+('migrate_schema_cleanup_and_indexes_v4.sql', 'migration', 'applied', 10)
 ON CONFLICT (name) DO NOTHING;
 
 -- ============================================================================
@@ -972,13 +916,12 @@ CREATE TABLE IF NOT EXISTS courses (
     attempt_policy       VARCHAR(20)  NOT NULL DEFAULT 'latest' CHECK (attempt_policy IN ('latest','best')),
     show_clo_to_students BOOLEAN      NOT NULL DEFAULT FALSE,
     status               VARCHAR(20)  NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
-    created_by           INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_by           INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
     created_at           TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at           TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_courses_code UNIQUE (code)
 );
 CREATE INDEX IF NOT EXISTS idx_courses_owner ON courses (created_by);
-CREATE INDEX IF NOT EXISTS idx_courses_code ON courses (code);
 CREATE INDEX IF NOT EXISTS idx_courses_status ON courses (status);
 
 CREATE TABLE IF NOT EXISTS course_clos (
@@ -1129,7 +1072,9 @@ CREATE INDEX IF NOT EXISTS idx_class_enrollments_class ON class_enrollments (cla
 CREATE INDEX IF NOT EXISTS idx_class_enrollments_student ON class_enrollments (student_id);
 CREATE INDEX IF NOT EXISTS idx_class_enrollments_code ON class_enrollments (student_code);
 CREATE INDEX IF NOT EXISTS idx_class_enrollments_email ON class_enrollments (email);
+CREATE INDEX IF NOT EXISTS idx_class_enrollments_lower_email ON class_enrollments (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_class_enrollments_status ON class_enrollments (status);
+CREATE INDEX IF NOT EXISTS idx_qbr_clo_id ON quiz_blueprint_rules (clo_id) WHERE clo_id IS NOT NULL;
 
 -- 40. ACADEMIC EXAM TARGETING & ACCESS CONTROL (PHASE 2)
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS class_id INT DEFAULT NULL REFERENCES course_classes(id) ON DELETE SET NULL;

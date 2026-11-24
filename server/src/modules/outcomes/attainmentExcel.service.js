@@ -21,7 +21,7 @@ const BLOOM_LABELS = {
  */
 async function generateCourseAttainmentExcel(data) {
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizzz Examination & Accreditation Platform';
+    workbook.creator = 'EZQuizz Examination & Accreditation Platform';
     workbook.created = new Date();
     workbook.modified = new Date();
 
@@ -324,7 +324,7 @@ async function generateCourseAttainmentExcel(data) {
         });
     }
 
-    recommendationLines.push('• Báo cáo này được kết xuất tự động từ Hệ thống Khảo thí & Đánh giá năng lực EZQuizzz theo chuẩn AUN-QA.');
+    recommendationLines.push('• Báo cáo này được kết xuất tự động từ Hệ thống Khảo thí & Đánh giá năng lực EZQuizz theo chuẩn AUN-QA.');
 
     recommendationLines.forEach((line) => {
         const r = ws1.getRow(currentRow1);
@@ -529,7 +529,7 @@ function getColLetter(colIdx) {
  */
 async function generateClassGradebookExcel(data) {
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizzz Examination & Accreditation Platform';
+    workbook.creator = 'EZQuizz Examination & Accreditation Platform';
     workbook.created = new Date();
     workbook.modified = new Date();
 
@@ -788,13 +788,13 @@ async function generateClassGradebookExcel(data) {
         const cLetter = row.getCell(colIdx++);
         cLetter.value = s.letterGrade || '—';
         cLetter.alignment = { horizontal: 'center', vertical: 'middle' };
-        if (s.letterGrade === 'A') {
+        if (s.letterGrade === 'A' || s.letterGrade === 'B+') {
             cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF166534' } };
             cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
         } else if (s.letterGrade === 'F') {
             cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
             cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
-        } else if (s.letterGrade === 'D') {
+        } else if (s.letterGrade === 'D+' || s.letterGrade === 'D') {
             cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FFB45309' } };
             cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
         } else {
@@ -920,12 +920,12 @@ async function generateClassGradebookExcel(data) {
 
     currentRow += 2;
 
-    // PHẦN THỐNG KÊ PHỔ ĐIỂM (Grade Distribution)
+    // PHẦN THỐNG KÊ PHỔ ĐIỂM (Grade Distribution — 8 bậc chữ chuẩn tín chỉ VN)
     const distRowTitle = ws1.getRow(currentRow);
     distRowTitle.height = 24;
-    ws1.mergeCells(`A${currentRow}:G${currentRow}`);
+    ws1.mergeCells(`A${currentRow}:J${currentRow}`);
     const distTitle = ws1.getCell(`A${currentRow}`);
-    distTitle.value = 'THỐNG KÊ PHÂN BỐ PHỔ ĐIỂM HỌC PHẦN (GRADE DISTRIBUTION)';
+    distTitle.value = 'THỐNG KÊ PHÂN BỐ PHỔ ĐIỂM HỌC PHẦN (8 BẬC TÍN CHỈ ĐẠI HỌC)';
     distTitle.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
     distTitle.alignment = { vertical: 'middle', indent: 1 };
     distTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
@@ -933,20 +933,31 @@ async function generateClassGradebookExcel(data) {
 
     // Row header phổ điểm
     const distHeaderRow = ws1.getRow(currentRow);
-    distHeaderRow.height = 22;
-    const distCols = ['Thang điểm', 'Điểm A (8.5 - 10)', 'Điểm B (7.0 - 8.4)', 'Điểm C (5.5 - 6.9)', 'Điểm D (4.0 - 5.4)', 'Điểm F (< 4.0)', 'Tổng số SV'];
+    distHeaderRow.height = 24;
+    const distCols = [
+        'Thang điểm',
+        'A (8.5–10)',
+        'B+ (8.0–8.4)',
+        'B (7.0–7.9)',
+        'C+ (6.5–6.9)',
+        'C (5.5–6.4)',
+        'D+ (5.0–5.4)',
+        'D (4.0–4.9)',
+        'F (< 4.0)',
+        'Tổng SV',
+    ];
     distCols.forEach((dh, idx) => {
         const cell = distHeaderRow.getCell(idx + 1);
         cell.value = dh;
-        cell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E293B' } };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: 'FF1E293B' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
         cell.border = thinBorder;
     });
     currentRow++;
 
     // Row dữ liệu phổ điểm (Số lượng)
-    const dist = summary.gradeDistribution || { A: 0, B: 0, C: 0, D: 0, F: 0 };
+    const dist = summary.gradeDistribution || { A: 0, 'B+': 0, B: 0, 'C+': 0, C: 0, 'D+': 0, D: 0, F: 0 };
     const totalAssessed = summary.totalAssessed || 1;
     const distCountRow = ws1.getRow(currentRow);
     distCountRow.height = 20;
@@ -954,8 +965,11 @@ async function generateClassGradebookExcel(data) {
     const countVals = [
         'Số sinh viên (SV)',
         dist.A || 0,
+        dist['B+'] || 0,
         dist.B || 0,
+        dist['C+'] || 0,
         dist.C || 0,
+        dist['D+'] || 0,
         dist.D || 0,
         dist.F || 0,
         summary.totalAssessed || 0,
@@ -976,8 +990,11 @@ async function generateClassGradebookExcel(data) {
     const rateVals = [
         'Tỷ lệ phần trăm (%)',
         `${Math.round(((dist.A || 0) / totalAssessed) * 100)}%`,
+        `${Math.round(((dist['B+'] || 0) / totalAssessed) * 100)}%`,
         `${Math.round(((dist.B || 0) / totalAssessed) * 100)}%`,
+        `${Math.round(((dist['C+'] || 0) / totalAssessed) * 100)}%`,
         `${Math.round(((dist.C || 0) / totalAssessed) * 100)}%`,
+        `${Math.round(((dist['D+'] || 0) / totalAssessed) * 100)}%`,
         `${Math.round(((dist.D || 0) / totalAssessed) * 100)}%`,
         `${Math.round(((dist.F || 0) / totalAssessed) * 100)}%`,
         '100%',

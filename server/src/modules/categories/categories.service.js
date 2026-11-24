@@ -26,9 +26,13 @@ async function ensureTeacherCanUseCategory(teacherId, categoryId, connection = d
         `SELECT id FROM quiz_categories
          WHERE id = ?
            AND is_active = TRUE
-           AND (scope = 'system' OR (scope = 'teacher' AND created_by = ?))
+           AND (
+               scope = 'system'
+               OR (scope = 'teacher' AND created_by = ?)
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+           )
          LIMIT 1`,
-        [categoryId, teacherId]
+        [categoryId, teacherId, teacherId]
     );
 
     return rows.length > 0;

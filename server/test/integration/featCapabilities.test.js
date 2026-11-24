@@ -62,7 +62,7 @@ test('new question types evaluate exact answer sets and normalized fill text', (
     );
 });
 
-test('weighted scoring, negative marking, monitor, item analysis and smart review work together', async () => {
+test('weighted scoring, negative marking, monitor and item analysis work together without smart-review leak', async () => {
     const questionIds = fixture.questions.map((question) => question.questionId);
     const settings = await call(`/api/teacher/quizzes/${fixture.quizId}`, fixture.teacherToken, {
         method: 'PATCH',
@@ -182,20 +182,142 @@ test('weighted scoring, negative marking, monitor, item analysis and smart revie
     assert.equal(analysis.response.status, 200);
     assert.equal(analysis.body.data.length, 2);
 
-    const due = await call('/api/student-dashboard/smart-review', fixture.token);
-    assert.equal(due.response.status, 200);
-    assert.equal(due.body.dueCount, 1);
-    const reviewAnswer = await call(
-        `/api/student-dashboard/smart-review/${due.body.data[0].id}/answer`,
-        fixture.token,
-        {
-            method: 'POST',
-            body: JSON.stringify({ selectedOptionId: fixture.questions[1].correctOptionId }),
-        }
-    );
-    assert.equal(reviewAnswer.response.status, 200);
-    assert.equal(reviewAnswer.body.correct, true);
-    assert.equal(reviewAnswer.body.explanation, 'Explanation 2');
+    // Smart Review đã được gỡ bỏ khỏi hệ thống khảo thí chính quy
+    const removedSmartReview = await fetch(`${API_BASE_URL}/api/student-dashboard/smart-review`, {
+        headers: { Authorization: `Bearer ${fixture.token}` },
+    });
+    assert.equal(removedSmartReview.status, 404);
+});
+
+test('blueprint pulls course-bank approved questions across authors, rejects unapproved manual attach, and release-results unlocks review', async () => {
+    // 1. Tạo đề thi ma trận do Admin lập (khác created_by với Giảng viên biên soạn câu hỏi)
+    const adminCreate = await call('/api/teacher/quizzes', fixture.adminToken, {
+        method: 'POST',
+        body: JSON.stringify({
+            title: 'Đề Ma trận do Phòng Khảo thí lập',
+            course_id: fixture.courseId,
+            category_id: fixture.categoryId,
+            duration: 30,
+            status: 'published',
+            settings: {
+                show_explanation: false,
+                show_result_after: 'manual',
+            },
+        }),
+    });
+    assert.equal(adminCreate.response.status, 201, JSON.stringify(adminCreate.body));
+    const adminQuizId = adminCreate.body.quizId;
+
+    try {
+        // Đánh dấu câu 1 là approved, câu 2 là pending_review để kiểm chứng lọc thẩm định
+        const q1Id = fixture.questions[0].questionId;
+        const q2Id = fixture.questions[1].questionId;
+        await pool.query("UPDATE questions SET review_status = 'approved' WHERE id = ?", [q1Id]);
+        await pool.query("UPDATE questions SET review_status = 'pending_review' WHERE id = ?", [q2Id]);
+
+        // Gán thủ công câu hỏi chưa duyệt phải bị chặn 400
+        const manualUnapproved = await call(
+            `/api/teacher/quizzes/${adminQuizId}/questions`,
+            fixture.adminToken,
+            {
+                method: 'PUT',
+                body: JSON.stringify({
+                    questionIds: [q1Id, q2Id],
+                    questions: [{ id: q1Id, score: 1 }, { id: q2Id, score: 1 }],
+                    blueprintRules: [],
+                }),
+            }
+        );
+        assert.equal(manualUnapproved.response.status, 400, JSON.stringify(manualUnapproved.body));
+        assert.equal(manualUnapproved.body.code, 'UNAPPROVED_QUESTION_IN_QUIZ');
+
+        // Cấu hình Blueprint rút 1 câu easy từ ngân hàng học phần (do GV soạn, Admin không phải created_by)
+        const configureBp = await call(
+            `/api/teacher/quizzes/${adminQuizId}/questions`,
+            fixture.adminToken,
+            {
+                method: 'PUT',
+                body: JSON.stringify({
+                    questionIds: [],
+                    questions: [],
+                    blueprintRules: [{
+                        difficulty: 'easy',
+                        questionCount: 1,
+                        points: 2,
+                    }],
+                }),
+            }
+        );
+        assert.equal(configureBp.response.status, 200, JSON.stringify(configureBp.body));
+
+        // Ghi danh sinh viên vào đề để có quyền làm bài
+        await pool.query(
+            'INSERT INTO quiz_participants (quiz_id, student_id, status, joined_by) VALUES (?, ?, ?, ?)',
+            [adminQuizId, fixture.studentId, 'joined', 'assigned']
+        );
+
+        const started = await call(
+            `/api/student-dashboard/quiz/${adminQuizId}/start`,
+            fixture.token,
+            { method: 'POST', body: '{}' }
+        );
+        assert.equal(started.response.status, 200, JSON.stringify(started.body));
+        assert.equal(started.body.questions.length, 1);
+
+        // Xác minh câu bốc được CHẮC CHẮN là q1 (đã duyệt), không bao giờ là q2 (pending_review)
+        const [[pickedRow]] = await pool.query(
+            'SELECT original_question_id FROM attempt_question_snapshots WHERE attempt_id = ? LIMIT 1',
+            [started.body.attemptId]
+        );
+        assert.equal(Number(pickedRow.original_question_id), q1Id);
+
+        // Sinh viên nộp bài -> show_result_after = 'manual' nên reviewAttempt phải ẩn điểm & đáp án
+        const submitted = await call(
+            `/api/student-dashboard/quiz/${adminQuizId}/submit`,
+            fixture.token,
+            {
+                method: 'POST',
+                body: JSON.stringify({
+                    attemptId: started.body.attemptId,
+                    answers: [{
+                        questionId: started.body.questions[0].id,
+                        selectedOptionId: started.body.questions[0].options[0].id,
+                    }],
+                }),
+            }
+        );
+        assert.equal(submitted.response.status, 200, JSON.stringify(submitted.body));
+        assert.equal(submitted.body.canReviewAnswers, false);
+
+        const beforeRelease = await call(
+            `/api/student-dashboard/quiz/review/${started.body.attemptId}`,
+            fixture.token
+        );
+        assert.equal(beforeRelease.response.status, 200);
+        assert.equal(beforeRelease.body.canReviewAnswers, false);
+        assert.equal(beforeRelease.body.attempt.score, null);
+
+        // Admin bấm "Trả điểm & mở đáp án" -> attempt_config_snapshots được đồng bộ mở khóa ngay
+        const released = await call(
+            `/api/teacher/quizzes/${adminQuizId}/release-results`,
+            fixture.adminToken,
+            { method: 'PUT', body: '{}' }
+        );
+        assert.equal(released.response.status, 200, JSON.stringify(released.body));
+
+        const afterRelease = await call(
+            `/api/student-dashboard/quiz/review/${started.body.attemptId}`,
+            fixture.token
+        );
+        assert.equal(afterRelease.response.status, 200);
+        assert.equal(afterRelease.body.canReviewAnswers, true);
+        assert.equal(typeof afterRelease.body.attempt.score, 'number');
+        assert.equal(afterRelease.body.questions.length, 1);
+    } finally {
+        await pool.query('DELETE FROM quiz_attempts WHERE quiz_id = ?', [adminQuizId]);
+        await pool.query('DELETE FROM quiz_participants WHERE quiz_id = ?', [adminQuizId]);
+        await pool.query('DELETE FROM quizzes WHERE id = ?', [adminQuizId]);
+    }
 });
 
 test('quiz blueprint selects an isolated random set with configured points', async () => {

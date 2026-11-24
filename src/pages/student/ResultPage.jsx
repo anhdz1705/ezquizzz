@@ -5,7 +5,6 @@ import {
     ArrowLeft,
     Award,
     BarChart3,
-    Brain,
     CheckCircle2,
     Clock3,
     Lightbulb,
@@ -139,9 +138,8 @@ export default function ResultPage() {
     const score = safeNumber(stateData?.score ?? attempt?.score, 0);
     const total = safeNumber(stateData?.totalQuestions ?? attempt?.totalQuestions, 0);
     const correctAnswers = safeNumber(stateData?.correctAnswers ?? attempt?.correctAnswers, 0);
-    const wrong = Math.max(total - correctAnswers, 0);
     const timeTaken = safeNumber(stateData?.timeTakenSeconds ?? attempt?.timeTakenSeconds, 0);
-    const passingScore = safeNumber(stateData?.passingScore ?? attempt?.passingScore, 60);
+    const passingScore = safeNumber(stateData?.passingScore ?? attempt?.passingScore, 40);
     const passed = (stateData?.result ?? attempt?.result) === 'passed';
     const feedback = buildResultFeedback(score, passingScore, passed, canRetake);
 
@@ -328,10 +326,6 @@ export default function ResultPage() {
                                 <Link to={`/quiz/${id}/play`} className="result-action result-action--primary">
                                     <RotateCcw size={15} />
                                     {retakePolicy?.isPracticeMode ? 'Luyện lại đề này' : 'Làm lại bài'}
-                                </Link>
-                            ) : wrong > 0 ? (
-                                <Link to="/dashboard?tab=smart-review" className="result-action result-action--primary">
-                                    <Brain size={15} /> Ôn tập câu sai
                                 </Link>
                             ) : (
                                 <Link to="/dashboard?tab=gradebook" className="result-action result-action--primary">

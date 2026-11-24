@@ -96,6 +96,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
     const [classDetailModal, setClassDetailModal] = useState({ isOpen: false, classId: null });
     const [assignModal, setAssignModal] = useState({ isOpen: false });
     const [reassignModal, setReassignModal] = useState({ isOpen: false, targetClass: null });
+    const [facultyModalCourse, setFacultyModalCourse] = useState(null);
 
     // Confirm Delete Modals
     const [deleteTargetCourse, setDeleteTargetCourse] = useState(null);
@@ -573,28 +574,52 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 <table className="admin-academic-table" aria-label="Bảng danh mục học phần">
                                     <thead>
                                         <tr>
-                                            <th style={{ width: '130px' }}>Mã học phần</th>
+                                            <th style={{ width: '125px' }}>Mã học phần</th>
                                             <th>Tên học phần</th>
-                                            <th style={{ width: '100px', textAlign: 'center' }}>Số tín chỉ</th>
-                                            <th style={{ width: '170px' }}>Học kỳ áp dụng</th>
-                                            <th style={{ width: '140px', textAlign: 'center' }}>Chuẩn đầu ra</th>
-                                            <th style={{ width: '120px', textAlign: 'center' }}>Trạng thái</th>
-                                            <th style={{ width: '110px', textAlign: 'center' }}>Thao tác</th>
+                                            <th style={{ width: '92px', textAlign: 'center' }}>Số tín chỉ</th>
+                                            <th style={{ width: '155px' }}>Học kỳ áp dụng</th>
+                                            <th style={{ width: '250px' }}>Đội ngũ Giảng viên &amp; Vai trò</th>
+                                            <th style={{ width: '130px', textAlign: 'center' }}>Đề cương &amp; CLO</th>
+                                            <th style={{ width: '115px', textAlign: 'center' }}>Trạng thái</th>
+                                            <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {filteredCourses.map((c) => (
+                                        {filteredCourses.map((c) => {
+                                            const teacherList = Array.isArray(c.teachers_summary) ? c.teachers_summary : [];
+                                            return (
                                             <tr key={c.id}>
                                                 <td>
-                                                    <span className="admin-academic-code-pill">{c.code}</span>
+                                                    <button
+                                                        type="button"
+                                                        className="admin-academic-code-pill"
+                                                        style={{ cursor: 'pointer', border: '1px solid #bfdbfe' }}
+                                                        onClick={() => setSelectedCourseId(c.id)}
+                                                        title="Mở chi tiết học phần, CLO và đội ngũ giảng viên"
+                                                    >
+                                                        {c.code}
+                                                    </button>
                                                 </td>
                                                 <td>
-                                                    <strong style={{ color: '#0f172a', fontWeight: 650 }}>{c.name}</strong>
-                                                    {c.name_en && (
-                                                        <span style={{ display: 'block', fontSize: '11.5px', color: '#64748b' }}>
-                                                            {c.name_en}
-                                                        </span>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedCourseId(c.id)}
+                                                        style={{
+                                                            border: 0,
+                                                            background: 'none',
+                                                            padding: 0,
+                                                            textAlign: 'left',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                        title="Bấm để xem chi tiết chuẩn đầu ra, ma trận điểm và giảng viên phụ trách"
+                                                    >
+                                                        <strong style={{ color: '#0f172a', fontWeight: 650 }}>{c.name}</strong>
+                                                        {c.name_en && (
+                                                            <span style={{ display: 'block', fontSize: '11.5px', color: '#64748b' }}>
+                                                                {c.name_en}
+                                                            </span>
+                                                        )}
+                                                    </button>
                                                 </td>
                                                 <td style={{ textAlign: 'center' }}>
                                                     <span className="admin-academic-badge admin-academic-badge--neutral">
@@ -617,13 +642,107 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                         <span style={{ color: '#94a3b8' }}>Chưa thiết lập</span>
                                                     )}
                                                 </td>
+                                                <td>
+                                                    {teacherList.length > 0 ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFacultyModalCourse(c)}
+                                                            title="Bấm để xem chi tiết Hội đồng Giảng viên, Email định danh và Vai trò chuyên môn của học phần này"
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '8px',
+                                                                height: '32px',
+                                                                padding: '0 11px 0 6px',
+                                                                borderRadius: '999px',
+                                                                border: '1px solid #cbd5e1',
+                                                                background: '#f8fafc',
+                                                                color: '#0f172a',
+                                                                cursor: 'pointer',
+                                                                transition: 'all 0.16s ease',
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                            onMouseEnter={(e) => {
+                                                                e.currentTarget.style.borderColor = '#93c5fd';
+                                                                e.currentTarget.style.background = '#eff6ff';
+                                                            }}
+                                                            onMouseLeave={(e) => {
+                                                                e.currentTarget.style.borderColor = '#cbd5e1';
+                                                                e.currentTarget.style.background = '#f8fafc';
+                                                            }}
+                                                        >
+                                                            <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+                                                                {teacherList.slice(0, 3).map((t, idx) => {
+                                                                    const palette = [
+                                                                        { bg: '#dbeafe', fg: '#1d4ed8' },
+                                                                        { bg: '#e0e7ff', fg: '#4338ca' },
+                                                                        { bg: '#d1fae5', fg: '#047857' },
+                                                                    ][idx % 3];
+                                                                    return (
+                                                                        <span
+                                                                            key={t.teacher_id}
+                                                                            style={{
+                                                                                width: '22px',
+                                                                                height: '22px',
+                                                                                borderRadius: '50%',
+                                                                                background: palette.bg,
+                                                                                color: palette.fg,
+                                                                                border: '2px solid #ffffff',
+                                                                                marginLeft: idx === 0 ? 0 : '-6px',
+                                                                                display: 'inline-flex',
+                                                                                alignItems: 'center',
+                                                                                justifyContent: 'center',
+                                                                                fontSize: '10px',
+                                                                                fontWeight: 800,
+                                                                                boxShadow: '0 1px 2px rgba(15,23,42,0.08)',
+                                                                            }}
+                                                                        >
+                                                                            {getInitial(t.teacher_name)}
+                                                                        </span>
+                                                                    );
+                                                                })}
+                                                            </span>
+                                                            <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>
+                                                                {teacherList.length} giảng viên
+                                                            </span>
+                                                            <span
+                                                                style={{
+                                                                    fontSize: '11px',
+                                                                    fontWeight: 700,
+                                                                    color: '#2563eb',
+                                                                    paddingLeft: '6px',
+                                                                    borderLeft: '1px solid #cbd5e1',
+                                                                }}
+                                                            >
+                                                                Vai trò &raquo;
+                                                            </span>
+                                                        </button>
+                                                    ) : (
+                                                        <span
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                height: '26px',
+                                                                padding: '0 10px',
+                                                                borderRadius: '999px',
+                                                                background: '#f8fafc',
+                                                                border: '1px dashed #cbd5e1',
+                                                                color: '#94a3b8',
+                                                                fontSize: '11.5px',
+                                                                fontWeight: 600,
+                                                            }}
+                                                        >
+                                                            Chưa phân công GV
+                                                        </span>
+                                                    )}
+                                                </td>
                                                 <td style={{ textAlign: 'center' }}>
                                                     <button
                                                         type="button"
                                                         className="admin-academic-badge admin-academic-badge--primary"
                                                         style={{ cursor: 'pointer', border: '1px solid #bfdbfe' }}
                                                         onClick={() => setSelectedCourseId(c.id)}
-                                                        title="Bấm để xem và quản lý các chuẩn đầu ra CLO của học phần này"
+                                                        title="Bấm để xem Chuẩn đầu ra CLO, Rubric và Đội ngũ Giảng viên của học phần này"
                                                     >
                                                         <strong>{Number(c.clos_count ?? c.active_clo_count ?? 0)}</strong> CLO &raquo;
                                                     </button>
@@ -638,16 +757,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                         <button
                                                             type="button"
                                                             className="admin-academic-icon-btn"
-                                                            title="Quản lý Chuẩn đầu ra CLO & Đánh giá"
-                                                            onClick={() => setSelectedCourseId(c.id)}
-                                                            aria-label={`Chuẩn đầu ra ${c.code}`}
-                                                        >
-                                                            <Target size={14} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="admin-academic-icon-btn"
-                                                            title="Chỉnh sửa học phần"
+                                                            title="Chỉnh sửa thông tin học phần"
                                                             onClick={() => handleEditCourse(c)}
                                                             aria-label={`Sửa học phần ${c.code}`}
                                                         >
@@ -694,7 +804,8 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                     </div>
                                                 </td>
                                             </tr>
-                                        ))}
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
@@ -1565,6 +1676,210 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                 onConfirm={handleConfirmRemoveAssignment}
                 onClose={() => !deleting && setDeleteTargetAssignment(null)}
             />
+
+            {/* Modal: Hội đồng Giảng viên & Vai trò chuyên môn của Học phần */}
+            {facultyModalCourse && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Đội ngũ giảng viên học phần ${facultyModalCourse.name}`}
+                    onMouseDown={(e) => e.target === e.currentTarget && setFacultyModalCourse(null)}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        zIndex: 1350,
+                        background: 'rgba(15, 23, 42, 0.48)',
+                        backdropFilter: 'blur(3px)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        padding: '16px',
+                    }}
+                >
+                    <div
+                        style={{
+                            width: 'min(720px, calc(100vw - 32px))',
+                            maxHeight: '84vh',
+                            background: '#ffffff',
+                            borderRadius: '14px',
+                            border: '1px solid #e2e8f0',
+                            boxShadow: '0 24px 60px rgba(15, 23, 42, 0.22)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            overflow: 'hidden',
+                        }}
+                    >
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '12px',
+                                padding: '16px 20px',
+                                borderBottom: '1px solid #e2e8f0',
+                                background: '#f8fafc',
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <span
+                                    style={{
+                                        padding: '4px 10px',
+                                        borderRadius: '8px',
+                                        background: '#dbeafe',
+                                        color: '#1d4ed8',
+                                        fontWeight: 800,
+                                        fontSize: '12.5px',
+                                        fontFamily: 'monospace',
+                                    }}
+                                >
+                                    {facultyModalCourse.code}
+                                </span>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 750, color: '#0f172a' }}>
+                                        Đội ngũ Giảng viên &amp; Vai trò — {facultyModalCourse.name}
+                                    </h3>
+                                    <span style={{ fontSize: '12px', color: '#64748b' }}>
+                                        {facultyModalCourse.credits || 3} tín chỉ · {facultyModalCourse.academic_term_name || facultyModalCourse.academic_term || 'Học kỳ hiện tại'} · {(facultyModalCourse.teachers_summary || []).length} giảng viên tham gia
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="admin-academic-icon-btn"
+                                onClick={() => setFacultyModalCourse(null)}
+                                aria-label="Đóng cửa sổ"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div style={{ padding: '16px 20px', overflowY: 'auto' }}>
+                            {(facultyModalCourse.teachers_summary || []).length > 0 ? (
+                                <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                                        <thead>
+                                            <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>
+                                                <th style={{ padding: '10px 12px', textAlign: 'left', width: '44px' }}>STT</th>
+                                                <th style={{ padding: '10px 12px', textAlign: 'left' }}>Giảng viên &amp; Định danh</th>
+                                                <th style={{ padding: '10px 12px', textAlign: 'left' }}>Vai trò chuyên môn</th>
+                                                <th style={{ padding: '10px 12px', textAlign: 'left' }}>Lớp phụ trách</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {(facultyModalCourse.teachers_summary || []).map((t, index) => {
+                                                const rolesArr = Array.isArray(t.roles) ? t.roles : [];
+                                                const uniqueRoles = Array.from(new Set(rolesArr));
+                                                const teacherClasses = masterClasses.filter(
+                                                    (cls) =>
+                                                        String(cls.course_id) === String(facultyModalCourse.id) &&
+                                                        String(cls.teacher_id) === String(t.teacher_id)
+                                                );
+                                                return (
+                                                    <tr key={t.teacher_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                                        <td style={{ padding: '11px 12px', fontWeight: 700, color: '#64748b' }}>
+                                                            {index + 1}
+                                                        </td>
+                                                        <td style={{ padding: '11px 12px' }}>
+                                                            <div className="admin-academic-user-cell">
+                                                                <div className="admin-academic-avatar" style={{ width: 32, height: 32, fontSize: 12 }}>
+                                                                    {getInitial(t.teacher_name)}
+                                                                </div>
+                                                                <div className="admin-academic-user-meta">
+                                                                    <strong className="admin-academic-user-name">{t.teacher_name}</strong>
+                                                                    <span className="admin-academic-user-email">
+                                                                        {t.teacher_email || '—'}
+                                                                        {t.teacher_department ? ` · ${t.teacher_department}` : ''}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td style={{ padding: '11px 12px' }}>
+                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                                                                {uniqueRoles.map((roleKey) => {
+                                                                    const isAuthor = roleKey === 'author';
+                                                                    const isReviewer = roleKey === 'reviewer';
+                                                                    const label = isAuthor
+                                                                        ? '✍️ Biên soạn đề'
+                                                                        : isReviewer
+                                                                            ? '🔍 Phản biện đề'
+                                                                            : '🏫 Giảng dạy';
+                                                                    return (
+                                                                        <span
+                                                                            key={roleKey}
+                                                                            style={{
+                                                                                padding: '3px 8px',
+                                                                                borderRadius: '999px',
+                                                                                fontSize: '11px',
+                                                                                fontWeight: 700,
+                                                                                background: isAuthor ? '#eef2ff' : isReviewer ? '#fffbeb' : '#ecfdf5',
+                                                                                color: isAuthor ? '#4338ca' : isReviewer ? '#b45309' : '#047857',
+                                                                                border: `1px solid ${isAuthor ? '#c7d2fe' : isReviewer ? '#fde68a' : '#a7f3d0'}`,
+                                                                            }}
+                                                                        >
+                                                                            {label}
+                                                                        </span>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </td>
+                                                        <td style={{ padding: '11px 12px' }}>
+                                                            {teacherClasses.length > 0 ? (
+                                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                                                    {teacherClasses.map((cls) => (
+                                                                        <span key={cls.id} className="admin-academic-code-pill" style={{ fontSize: '11px' }}>
+                                                                            {cls.class_code}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            ) : (
+                                                                <span style={{ color: '#94a3b8', fontSize: '11.5px' }}>Hội đồng chuyên môn</span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <div style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>
+                                    Học phần này chưa có giảng viên nào được phân công.
+                                </div>
+                            )}
+                        </div>
+
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '12px 20px',
+                                borderTop: '1px solid #e2e8f0',
+                                background: '#f8fafc',
+                            }}
+                        >
+                            <button
+                                type="button"
+                                className="admin-academic-btn-primary"
+                                onClick={() => {
+                                    const targetId = facultyModalCourse.id;
+                                    setFacultyModalCourse(null);
+                                    setSelectedCourseId(targetId);
+                                }}
+                            >
+                                <BookOpen size={14} />
+                                <span>Mở chi tiết Đề cương &amp; Lớp học phần</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="admin-academic-clear-btn"
+                                onClick={() => setFacultyModalCourse(null)}
+                            >
+                                <span>Đóng</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </section>
     );
 }

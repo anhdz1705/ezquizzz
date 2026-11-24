@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { toast } from 'react-toastify';
 import { useAuth } from '@/features/auth';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import {
     getDashboardHistory,
     getDashboardSummary,
-    joinQuizByCode,
 } from '@/features/student/dashboard-overview/api/summaryApi';
 import { getMyQuizzes } from '@/features/student/my-quizzes/api/myQuizzesApi';
-import { normalizeCode } from '@/features/student/shared/lib/utils';
 import {
     isFullscreenSupported,
     requestFullscreen,
@@ -20,23 +17,23 @@ import OverviewPanel from '@/features/student/dashboard-overview/ui/OverviewPane
 import MyQuizzesPanel from '@/features/student/my-quizzes/ui/MyQuizzesPanel';
 import HistoryPanel from '@/features/student/history/ui/HistoryPanel';
 import ProfilePanel from '@/features/student/profile/ui/ProfilePanel';
-import SmartReviewPanel from '@/features/student/smart-review/ui/SmartReviewPanel';
 import GradebookPanel from '@/features/student/gradebook/ui/GradebookPanel';
 import './DashboardPage.css';
+
+const VALID_STUDENT_TABS = new Set(['overview', 'quizzes', 'gradebook', 'history', 'profile']);
 
 export default function DashboardPage() {
     const { user, updateUser } = useAuth();
     const navigate = useGuardedNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const rawTab = searchParams.get('tab') || 'overview';
-    const activeTab = rawTab === 'practice' ? 'quizzes' : rawTab;
+    const mappedTab = rawTab === 'practice' ? 'quizzes' : rawTab;
+    const activeTab = VALID_STUDENT_TABS.has(mappedTab) ? mappedTab : 'overview';
 
     const [summary, setSummary] = useState(null);
     const [history, setHistory] = useState(null);
     const [myQuizResponse, setMyQuizResponse] = useState({ data: [], stats: {} });
     const [loadingMyQuizzes, setLoadingMyQuizzes] = useState(true);
-    const [joinCode, setJoinCode] = useState('');
-    const [joining, setJoining] = useState(false);
     const [myQuizFilter, setMyQuizFilter] = useState('all');
     const [pendingStartQuiz, setPendingStartQuiz] = useState(null);
 
@@ -77,28 +74,6 @@ export default function DashboardPage() {
             ignore = true;
         };
     }, [loadMyQuizzes, user?.id]);
-
-    const handleJoinSubmit = useCallback(async (event) => {
-        event.preventDefault();
-        const code = normalizeCode(joinCode);
-        if (!code) {
-            toast.error('Vui lòng nhập mã tham gia ca thi hoặc bài kiểm tra.');
-            return;
-        }
-
-        setJoining(true);
-        try {
-            const result = await joinQuizByCode(code);
-            toast.success(result.message || 'Đã tham gia bài kiểm tra.');
-            setJoinCode('');
-            await loadMyQuizzes();
-            setActiveTab('quizzes');
-        } catch (error) {
-            toast.error(error.message || 'Không thể tham gia bài kiểm tra.');
-        } finally {
-            setJoining(false);
-        }
-    }, [joinCode, loadMyQuizzes, setActiveTab]);
 
     const handleProfileUpdated = useCallback((profile) => {
         setSummary((current) => ({ ...(current || {}), profile }));
@@ -155,11 +130,9 @@ export default function DashboardPage() {
                     />
                 );
             case 'gradebook':
-                return <GradebookPanel />;
+                return <GradebookPanel user={displayUser} />;
             case 'history':
                 return <HistoryPanel history={history} navigate={navigate} />;
-            case 'smart-review':
-                return <SmartReviewPanel onExit={() => setActiveTab('overview')} />;
             case 'profile':
                 return <ProfilePanel user={user} profile={summary?.profile} onProfileUpdated={handleProfileUpdated} />;
             default:
@@ -167,10 +140,6 @@ export default function DashboardPage() {
                     <OverviewPanel
                         user={displayUser}
                         summary={summary}
-                        joinCode={joinCode}
-                        setJoinCode={setJoinCode}
-                        onJoin={handleJoinSubmit}
-                        joining={joining}
                         myQuizzes={myQuizzes}
                         history={history}
                         onNavigate={setActiveTab}
@@ -181,11 +150,8 @@ export default function DashboardPage() {
     }, [
         activeTab,
         displayUser,
-        handleJoinSubmit,
         handleProfileUpdated,
         history,
-        joinCode,
-        joining,
         loadingMyQuizzes,
         myQuizFilter,
         myQuizResponse,

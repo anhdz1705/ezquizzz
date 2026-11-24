@@ -93,10 +93,10 @@ export default function TeacherLoginPage() {
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                             {[
-                                { icon: <Sparkles size={20} color="#fbbf24" strokeWidth={2.5} />, text: 'Tạo đề thi nhanh với AI', desc: 'Nhập tài liệu, AI tạo đề' },
-                                { icon: <Users size={20} color="#60a5fa" strokeWidth={2.5} />, text: 'Quản lý lớp Học', desc: 'Tạo lớp, giao bài tập' },
-                                { icon: <BarChart3 size={20} color="#34d399" strokeWidth={2.5} />, text: 'Theo dõi kết quả sinh viên', desc: 'Biểu đồ & thống kê chi tiết' },
-                                { icon: <Target size={20} color="#f87171" strokeWidth={2.5} />, text: 'Chấm điểm tự động', desc: 'Kết quả real-time' },
+                                { icon: <Sparkles size={20} color="#fbbf24" strokeWidth={2.5} />, text: 'Biên soạn câu hỏi theo CLO & AI', desc: 'Bóc tách tài liệu, gợi ý câu hỏi theo thang Bloom' },
+                                { icon: <Target size={20} color="#f87171" strokeWidth={2.5} />, text: 'Phản biện & Thẩm định ngân hàng đề', desc: 'Quy trình duyệt chéo câu hỏi chuẩn học thuật' },
+                                { icon: <Users size={20} color="#60a5fa" strokeWidth={2.5} />, text: 'Quản lý Lớp học phần', desc: 'Theo dõi danh sách sinh viên và tiến độ dự thi' },
+                                { icon: <BarChart3 size={20} color="#34d399" strokeWidth={2.5} />, text: 'Phân tích kết quả & Chuẩn đầu ra OBE', desc: 'Thống kê phổ điểm thang 10 và mức đạt CLO' },
                             ].map((item, i) => (
                                 <div key={i} style={{
                                     display: 'flex', alignItems: 'center', gap: 14,
@@ -117,7 +117,7 @@ export default function TeacherLoginPage() {
                     </div>
                     <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 8 }}>Không gian Giảng viên</h2>
                     <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 1.6 }}>
-                        Nền tảng hỗ trợ giảng viên tạo đề thi, quản lý lớp học và đánh giá sinh viên hiệu quả
+                        Nền tảng hỗ trợ giảng viên biên soạn, phản biện ngân hàng câu hỏi theo CLO và theo dõi kết quả lớp học phần
                     </p>
                 </div>
             </div>

@@ -38,7 +38,7 @@ function getCellValueAsString(cell) {
  */
 async function generateTeacherTemplateWorkbook() {
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizzz Examination Platform';
+    workbook.creator = 'EZQuizz Examination Platform';
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Danh sách giảng viên', {
@@ -500,7 +500,7 @@ async function executeTeacherBatchImport({ rows = [], onConflict = 'skip', defau
  */
 async function generateTeacherVouchersWorkbook(credentials = [], options = {}) {
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizzz Examination Platform';
+    workbook.creator = 'EZQuizz Examination Platform';
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Phiếu cấp tài khoản GV', {

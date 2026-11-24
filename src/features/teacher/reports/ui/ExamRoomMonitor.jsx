@@ -99,6 +99,9 @@ export default function ExamRoomMonitor({ quizId }) {
     const [connectionState, setConnectionState] = useState('connecting');
     const [statusFilter, setStatusFilter] = useState('all');
     const [searchKeyword, setSearchKeyword] = useState('');
+    const [sortBy, setSortBy] = useState('priority'); // 'priority' | 'name' | 'progress'
+    const [pageSize, setPageSize] = useState(25);
+    const [currentPage, setCurrentPage] = useState(1);
     const [refreshing, setRefreshing] = useState(false);
 
     // Modal state for interactive proctor actions
@@ -182,7 +185,7 @@ export default function ExamRoomMonitor({ quizId }) {
 
     const filteredStudents = useMemo(() => {
         const kw = searchKeyword.trim().toLowerCase();
-        return students.filter((student) => {
+        const matched = students.filter((student) => {
             if (statusFilter === 'in_progress' && student.status !== 'in_progress') return false;
             if (statusFilter === 'attention') {
                 const needsAttention = student.isLockedOrAutoSubmitted
@@ -207,7 +210,42 @@ export default function ExamRoomMonitor({ quizId }) {
             ].filter(Boolean).map((v) => String(v).toLowerCase());
             return haystacks.some((h) => h.includes(kw));
         });
-    }, [students, statusFilter, searchKeyword]);
+
+        const getPriorityScore = (s) => {
+            let score = 0;
+            if (s.status === 'invalidated') score += 100;
+            if (s.status === 'in_progress' && (s.heartbeatGapSeconds == null || s.heartbeatGapSeconds > 30)) score += 80;
+            if (s.violationLevel === 'high') score += 60;
+            else if (s.violationLevel === 'medium') score += 40;
+            if (s.isLockedOrAutoSubmitted) score += 30;
+            if (Number(s.tabSwitchCount || 0) > 0) score += 20;
+            if (s.status === 'in_progress') score += 10;
+            return score;
+        };
+
+        return [...matched].sort((a, b) => {
+            if (sortBy === 'name') {
+                return String(a.studentName || '').localeCompare(String(b.studentName || ''), 'vi');
+            }
+            if (sortBy === 'progress') {
+                return Number(b.progress || 0) - Number(a.progress || 0);
+            }
+            const diff = getPriorityScore(b) - getPriorityScore(a);
+            if (diff !== 0) return diff;
+            return String(a.studentName || '').localeCompare(String(b.studentName || ''), 'vi');
+        });
+    }, [students, statusFilter, searchKeyword, sortBy]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [statusFilter, searchKeyword, sortBy, pageSize]);
+
+    const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedStudents = useMemo(() => {
+        const start = (safePage - 1) * pageSize;
+        return filteredStudents.slice(start, start + pageSize);
+    }, [filteredStudents, pageSize, safePage]);
 
     const openActionModal = (action, student) => {
         setProctorModal({ isOpen: true, action, student });
@@ -332,15 +370,15 @@ export default function ExamRoomMonitor({ quizId }) {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 10,
+                        gap: 8,
                         flexWrap: 'wrap',
-                        padding: '8px 10px',
+                        padding: '6px 10px',
                         background: '#f8fafc',
                         border: '1px solid #e2e8f0',
                         borderRadius: 10,
                     }}
                 >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                         {[
                             { id: 'all', label: `Tất cả (${students.length})` },
                             { id: 'in_progress', label: `Đang thi (${snapshot?.activeCount ?? 0})` },
@@ -352,7 +390,8 @@ export default function ExamRoomMonitor({ quizId }) {
                                 type="button"
                                 onClick={() => setStatusFilter(tab.id)}
                                 style={{
-                                    padding: '5px 11px',
+                                    height: 30,
+                                    padding: '0 10px',
                                     borderRadius: 7,
                                     border: statusFilter === tab.id ? '1px solid #2563eb' : '1px solid #cbd5e1',
                                     background: statusFilter === tab.id ? '#eff6ff' : '#ffffff',
@@ -360,6 +399,7 @@ export default function ExamRoomMonitor({ quizId }) {
                                     fontSize: 11.5,
                                     fontWeight: 700,
                                     cursor: 'pointer',
+                                    whiteSpace: 'nowrap',
                                 }}
                             >
                                 {tab.label}
@@ -367,34 +407,74 @@ export default function ExamRoomMonitor({ quizId }) {
                         ))}
                     </div>
 
-                    <div style={{ position: 'relative', minWidth: 220, flex: '0 1 260px' }}>
-                        <Search
-                            size={14}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap' }}>
+                        <select
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value)}
+                            aria-label="Sắp xếp danh sách phòng thi"
                             style={{
-                                position: 'absolute',
-                                left: 10,
-                                top: '50%',
-                                transform: 'translateY(-50%)',
-                                color: '#94a3b8',
-                            }}
-                        />
-                        <input
-                            type="text"
-                            value={searchKeyword}
-                            onChange={(e) => setSearchKeyword(e.target.value)}
-                            placeholder="Tìm tên, MSSV, lớp..."
-                            style={{
-                                width: '100%',
-                                height: 32,
-                                padding: '0 10px 0 30px',
+                                height: 30,
+                                padding: '0 8px',
                                 borderRadius: 7,
                                 border: '1px solid #cbd5e1',
                                 background: '#ffffff',
-                                fontSize: 12,
                                 color: '#0f172a',
-                                boxSizing: 'border-box',
+                                fontSize: 11.5,
+                                fontWeight: 600,
                             }}
-                        />
+                        >
+                            <option value="priority">Ưu tiên: Cảnh báo lên đầu</option>
+                            <option value="name">Sắp xếp: Họ tên (A → Z)</option>
+                            <option value="progress">Sắp xếp: Tiến độ làm bài</option>
+                        </select>
+                        <select
+                            value={pageSize}
+                            onChange={(e) => setPageSize(Number(e.target.value))}
+                            aria-label="Số sinh viên mỗi trang"
+                            style={{
+                                height: 30,
+                                padding: '0 8px',
+                                borderRadius: 7,
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#0f172a',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                            }}
+                        >
+                            <option value={25}>25 SV/trang</option>
+                            <option value={50}>50 SV/trang</option>
+                            <option value={100}>100 SV/trang</option>
+                        </select>
+                        <div style={{ position: 'relative', width: 205 }}>
+                            <Search
+                                size={13}
+                                style={{
+                                    position: 'absolute',
+                                    left: 9,
+                                    top: '50%',
+                                    transform: 'translateY(-50%)',
+                                    color: '#94a3b8',
+                                }}
+                            />
+                            <input
+                                type="text"
+                                value={searchKeyword}
+                                onChange={(e) => setSearchKeyword(e.target.value)}
+                                placeholder="Tìm tên, MSSV, email..."
+                                style={{
+                                    width: '100%',
+                                    height: 30,
+                                    padding: '0 8px 0 28px',
+                                    borderRadius: 7,
+                                    border: '1px solid #cbd5e1',
+                                    background: '#ffffff',
+                                    fontSize: 11.5,
+                                    color: '#0f172a',
+                                    boxSizing: 'border-box',
+                                }}
+                            />
+                        </div>
                     </div>
                 </div>
             )}
@@ -409,11 +489,13 @@ export default function ExamRoomMonitor({ quizId }) {
                         <p>Danh sách và tiến độ làm bài sẽ tự động xuất hiện tại đây.</p>
                     </div>
                 ) : (
+                    <>
                     <table className="qbank-table teacher-live-table">
                         <thead>
                             <tr>
-                                <th>Sinh viên & Trạng thái</th>
-                                <th>Tiến độ & Thời gian</th>
+                                <th style={{ width: '48px', textAlign: 'center' }}>STT</th>
+                                <th>Sinh viên &amp; Trạng thái</th>
+                                <th>Tiến độ &amp; Thời gian</th>
                                 <th className="is-center">Rời tab</th>
                                 <th className="is-center">Mức vi phạm</th>
                                 <th className="is-center">Tín hiệu</th>
@@ -423,12 +505,12 @@ export default function ExamRoomMonitor({ quizId }) {
                         <tbody>
                             {filteredStudents.length === 0 ? (
                                 <tr>
-                                    <td colSpan={6} style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b' }}>
+                                    <td colSpan={7} style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b' }}>
                                         Không có sinh viên nào khớp với bộ lọc hiện tại.
                                     </td>
                                 </tr>
                             ) : (
-                                filteredStudents.map((student) => {
+                                paginatedStudents.map((student, index) => {
                                     const statusMeta = getAttemptStatusMeta(student);
                                     const remainingStr = formatRemainingTime(student.remainingSeconds);
                                     const isSignalLost = student.status === 'in_progress'
@@ -438,9 +520,13 @@ export default function ExamRoomMonitor({ quizId }) {
                                         || student.status === 'expired'
                                         || (student.status === 'submitted' && student.submissionReason !== 'student_submit')
                                         || (student.status === 'in_progress' && (student.tabSwitchCount > 0 || isSignalLost));
+                                    const stt = (safePage - 1) * pageSize + index + 1;
 
                                     return (
                                         <tr key={student.attemptId}>
+                                            <td style={{ textAlign: 'center', fontWeight: 700, color: '#64748b' }}>
+                                                {stt}
+                                            </td>
                                             <td className="teacher-live-student-cell">
                                                 <div className="teacher-live-student-head">
                                                     <strong>{student.studentName}</strong>
@@ -451,9 +537,6 @@ export default function ExamRoomMonitor({ quizId }) {
                                                 <div className="teacher-live-student-meta">
                                                     {student.studentCode && (
                                                         <span className="teacher-live-meta-pill">MSSV: {student.studentCode}</span>
-                                                    )}
-                                                    {student.cohortClass && (
-                                                        <span className="teacher-live-meta-pill is-cohort">{student.cohortClass}</span>
                                                     )}
                                                     {student.studentEmail && (
                                                         <span className="teacher-live-meta-email">{student.studentEmail}</span>
@@ -545,6 +628,45 @@ export default function ExamRoomMonitor({ quizId }) {
                             )}
                         </tbody>
                     </table>
+                    {filteredStudents.length > 0 && (
+                        <div
+                            className="qbank-pagination"
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '10px 14px',
+                                borderTop: '1px solid #e2e8f0',
+                                background: '#f8fafc',
+                                fontSize: '12px',
+                                color: '#475569',
+                            }}
+                        >
+                            <span>
+                                Hiển thị <strong>{(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredStudents.length)}</strong> / Tổng <strong>{filteredStudents.length}</strong> sinh viên trong phòng thi
+                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <button
+                                    type="button"
+                                    disabled={safePage <= 1}
+                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                >
+                                    Trước
+                                </button>
+                                <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                                    Trang {safePage} / {totalPages}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={safePage >= totalPages}
+                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                >
+                                    Sau
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                    </>
                 )}
                 {!snapshot && (
                     <div className="teacher-live-loading">

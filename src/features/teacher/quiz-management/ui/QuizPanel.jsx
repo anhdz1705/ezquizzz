@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
-    AlertTriangle, Archive, CalendarPlus, CheckCircle2, ClipboardList, Clock3, Copy,
-    Edit3, GraduationCap, Link2, Loader2, Plus, School, Search, ShieldCheck, Trash2, SlidersHorizontal, Users, X,
+    AlertTriangle, Archive, BookOpen, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3,
+    Edit3, FolderOpen, Layers, Loader2, Plus, School, Search, ShieldCheck, Trash2, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import TeacherQuizWizard from '@/features/teacher/quiz-builder/ui/TeacherQuizWizard';
-import ShareQuizModal from './ShareQuizModal';
 import ScheduleCommonQuizModal from './ScheduleCommonQuizModal';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 
@@ -40,29 +39,16 @@ const getEffectiveQuizStatus = (quiz) => {
 
 const getAttemptCount = (quiz) => Number(quiz?.attemptCount ?? quiz?.attempts ?? 0);
 
-const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text).then(
-        () => toast.success('Đã sao chép!'),
-        () => toast.error('Không thể sao chép.'),
-    );
-};
-
-const generateQuizCode = (quiz) => {
-    if (quiz.join_code) return quiz.join_code;
-    const id = quiz.id;
-    const raw = typeof id === 'number' ? id.toString(36) : String(id).slice(0, 6);
-    return raw.toUpperCase().padStart(4, '0');
-};
-
 /* ════════════════ QUIZ PANEL ════════════════ */
 export default function QuizPanel({ initialQuizId = '', initialAction = '', onInitialActionHandled, isAdminView = false }) {
     const [quizzes, setQuizzes] = useState([]);
     const [categories, setCategories] = useState([]);
     const [courses, setCourses] = useState([]);
     const [classes, setClasses] = useState([]);
-    const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
+    const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, totalPages: 1 });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [collapsedCourses, setCollapsedCourses] = useState({});
 
     /* ── Toolbar filters ── */
     const [searchTerm, setSearchTerm] = useState('');
@@ -76,7 +62,6 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
     const [showForm, setShowForm] = useState(false);
     const [editData, setEditData] = useState(null);
     const [wizardStep, setWizardStep] = useState(0);
-    const [shareQuiz, setShareQuiz] = useState(null);
     const [scheduleTargetQuiz, setScheduleTargetQuiz] = useState(null);
     const [deleteTargetQuiz, setDeleteTargetQuiz] = useState(null);
     const [deletingQuiz, setDeletingQuiz] = useState(false);
@@ -239,31 +224,72 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
         if (searchTerm.trim() && searchTerm.trim() !== debouncedSearch) {
             const q = searchTerm.toLowerCase();
             list = list.filter((quiz) =>
-                quiz.title?.toLowerCase().includes(q) ||
-                generateQuizCode(quiz).toLowerCase().includes(q),
+                quiz.title?.toLowerCase().includes(q)
+                || quiz.courseCode?.toLowerCase().includes(q)
+                || quiz.classCode?.toLowerCase().includes(q),
             );
         }
         return list;
     }, [quizzes, searchTerm, debouncedSearch]);
 
-    const deleteTargetAttempts = getAttemptCount(deleteTargetQuiz);
+    /* ── Phân tầng đề thi & ca thi theo từng Học phần ── */
+    const groupedQuizzesByCourse = useMemo(() => {
+        const groups = [];
+        const map = new Map();
+        filteredQuizzes.forEach((quiz) => {
+            const courseKey = quiz.course_id
+                ? String(quiz.course_id)
+                : (quiz.courseCode || 'UNASSIGNED');
+            if (!map.has(courseKey)) {
+                const group = {
+                    key: courseKey,
+                    courseId: quiz.course_id ? String(quiz.course_id) : '',
+                    courseCode: quiz.courseCode || 'CHUNG',
+                    courseName: quiz.courseName || quiz.categoryName || 'Đề thi học phần',
+                    items: [],
+                    openCount: 0,
+                    commonCount: 0,
+                    totalAttempts: 0,
+                    classesSet: new Set(),
+                };
+                map.set(courseKey, group);
+                groups.push(group);
+            }
+            const g = map.get(courseKey);
+            g.items.push(quiz);
+            if (getEffectiveQuizStatus(quiz) === 'published') g.openCount += 1;
+            if (quiz.scope === 'common') g.commonCount += 1;
+            g.totalAttempts += getAttemptCount(quiz);
+            if (quiz.classCode) g.classesSet.add(quiz.classCode);
+        });
+        return groups;
+    }, [filteredQuizzes]);
 
-    const quizMetrics = useMemo(() => {
-        const total = Number(pagination.total || filteredQuizzes.length || 0);
-        const activeOpen = filteredQuizzes.filter((q) => getEffectiveQuizStatus(q) === 'published').length;
-        const commonCount = filteredQuizzes.filter((q) => q.scope === 'common').length;
-        const totalAttempts = filteredQuizzes.reduce((sum, q) => sum + getAttemptCount(q), 0);
-        const publishedRatio = filteredQuizzes.length
-            ? Math.round((activeOpen / filteredQuizzes.length) * 100)
-            : 0;
-        return {
-            total,
-            activeOpen,
-            commonCount,
-            totalAttempts,
-            publishedRatio,
-        };
-    }, [filteredQuizzes, pagination.total]);
+    const toggleCourseCollapse = useCallback((courseKey) => {
+        setCollapsedCourses((prev) => ({
+            ...prev,
+            [courseKey]: !prev[courseKey],
+        }));
+    }, []);
+
+    const allCoursesCollapsed = useMemo(() => {
+        if (!groupedQuizzesByCourse.length) return false;
+        return groupedQuizzesByCourse.every((g) => Boolean(collapsedCourses[g.key]));
+    }, [collapsedCourses, groupedQuizzesByCourse]);
+
+    const toggleAllCoursesCollapse = useCallback(() => {
+        if (allCoursesCollapsed) {
+            setCollapsedCourses({});
+            return;
+        }
+        const next = {};
+        groupedQuizzesByCourse.forEach((g) => {
+            next[g.key] = true;
+        });
+        setCollapsedCourses(next);
+    }, [allCoursesCollapsed, groupedQuizzesByCourse]);
+
+    const deleteTargetAttempts = getAttemptCount(deleteTargetQuiz);
 
     /* ════════════════ RENDER ════════════════ */
     return (
@@ -290,41 +316,8 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                     </div>
                 )}
 
-                {/* ── Summary Metrics Strip ── */}
-                <section className="qbank-summary" aria-label="Tóm tắt quản lý bài thi">
-                    <article className="qbank-summary__metric qbank-summary__metric--blue">
-                        <span className="qbank-summary__icon" aria-hidden="true"><ClipboardList size={18} /></span>
-                        <div><span>Tổng bài thi</span><strong>{quizMetrics.total}</strong></div>
-                    </article>
-                    <article className="qbank-summary__metric qbank-summary__metric--green">
-                        <span className="qbank-summary__icon" aria-hidden="true"><CheckCircle2 size={18} /></span>
-                        <div><span>Đang mở thi</span><strong>{quizMetrics.activeOpen}</strong></div>
-                    </article>
-                    <article className="qbank-summary__metric qbank-summary__metric--amber">
-                        <span className="qbank-summary__icon" aria-hidden="true"><GraduationCap size={18} /></span>
-                        <div><span>Đề chung học phần</span><strong>{quizMetrics.commonCount}</strong></div>
-                    </article>
-                    <div className="qbank-summary__readiness">
-                        <div>
-                            <span><Users size={14} /> Tổng lượt nộp bài</span>
-                            <strong>{quizMetrics.totalAttempts} lượt</strong>
-                        </div>
-                        <div
-                            className="qbank-summary__track"
-                            role="progressbar"
-                            aria-label="Tỷ lệ bài thi đang mở"
-                            aria-valuemin="0"
-                            aria-valuemax="100"
-                            aria-valuenow={quizMetrics.publishedRatio}
-                        >
-                            <span style={{ width: `${quizMetrics.publishedRatio}%` }} />
-                        </div>
-                        <small>{quizMetrics.activeOpen}/{filteredQuizzes.length || 0} bài thi trên trang đang mở</small>
-                    </div>
-                </section>
-
                 {/* ── Workspace (Toolbar + Table + Pagination) ── */}
-                <section className="qbank-workspace" aria-label="Danh sách và bộ lọc bài thi">
+                <section className="qbank-workspace qm-workspace--compact" aria-label="Danh sách và bộ lọc bài thi">
                     <header className="qbank-toolbar">
                         <div className="qbank-toolbar__top">
                             <div className="qbank-toolbar__intro">
@@ -340,7 +333,7 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                     <Search size={16} aria-hidden="true" />
                                     <input
                                         type="search"
-                                        placeholder="Tìm tên hoặc mã bài thi..."
+                                        placeholder="Tìm tên bài thi, học phần hoặc lớp..."
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
                                         id="quiz-search-input"
@@ -439,116 +432,204 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                 </select>
                             </label>
                         </div>
+
+                        {/* Dải chọn nhanh Học phần & Đóng/Mở phân nhóm khi dữ liệu nhiều lớp/môn */}
+                        {courses.length > 0 && (
+                            <div className="qm-course-ribbon" role="group" aria-label="Điều hướng nhanh theo học phần">
+                                <div className="qm-course-ribbon__pills">
+                                    <span className="qm-course-ribbon__label">
+                                        <FolderOpen size={13} />
+                                        <span>Kho đề theo môn:</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className={`qm-course-pill ${!filterCourse ? 'is-active' : ''}`}
+                                        onClick={() => {
+                                            setFilterCourse('');
+                                            setFilterClass('');
+                                        }}
+                                    >
+                                        Tất cả môn ({courses.length})
+                                    </button>
+                                    {courses.slice(0, 8).map((c) => {
+                                        const active = String(filterCourse) === String(c.id);
+                                        return (
+                                            <button
+                                                key={c.id}
+                                                type="button"
+                                                className={`qm-course-pill ${active ? 'is-active' : ''}`}
+                                                onClick={() => {
+                                                    const next = active ? '' : String(c.id);
+                                                    setFilterCourse(next);
+                                                    setFilterClass('');
+                                                }}
+                                                title={c.name}
+                                            >
+                                                <strong>{c.code}</strong>
+                                                <span>{c.name}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {groupedQuizzesByCourse.length > 1 && (
+                                    <button
+                                        type="button"
+                                        className="qm-collapse-all-btn"
+                                        onClick={toggleAllCoursesCollapse}
+                                    >
+                                        <Layers size={13} />
+                                        <span>{allCoursesCollapsed ? 'Mở rộng tất cả môn' : 'Thu gọn theo môn'}</span>
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </header>
 
-                    {/* ── Data Table ── */}
+                    {/* ── Hierarchical Data Table (Nhóm theo Học phần -> Lớp & Thành phần điểm) ── */}
                     <div className="qm-table-wrap">
-                    <table className="qm-table">
+                    <table className="qm-table qm-table--hierarchical">
                         <thead>
                             <tr>
-                                <th>Tên bài thi</th>
-                                <th style={{ textAlign: 'center' }}>Trạng thái</th>
-                                <th style={{ textAlign: 'center' }}>Thời gian</th>
-                                <th style={{ textAlign: 'center' }}>Câu hỏi</th>
-                                <th style={{ textAlign: 'center' }}>Thao tác</th>
+                                <th style={{ minWidth: '250px' }}>Đề thi &amp; Ca thi</th>
+                                <th style={{ width: '175px' }}>Lớp học phần / Phạm vi</th>
+                                <th style={{ width: '145px', textAlign: 'center' }}>Thành phần điểm</th>
+                                <th style={{ width: '140px', textAlign: 'center' }}>Cấu trúc &amp; Giờ</th>
+                                <th style={{ width: '130px', textAlign: 'center' }}>Trạng thái</th>
+                                <th style={{ width: '120px', textAlign: 'center' }}>Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải bài thi..." spinning /></td></tr>
+                                <tr><td colSpan="6"><TeacherState icon={Loader2} title="Đang tải bài thi..." spinning /></td></tr>
                             ) : error ? (
-                                <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được danh sách bài thi" description={error} tone="danger" /></td></tr>
-                            ) : filteredQuizzes.length === 0 ? (
-                                <tr><td colSpan="5"><TeacherState icon={ClipboardList} title="Chưa có bài thi phù hợp" description="Thử đổi bộ lọc hoặc bấm Tạo bài thi mới để khởi tạo đề thi cho lớp học phần." /></td></tr>
+                                <tr><td colSpan="6"><TeacherState icon={AlertTriangle} title="Không tải được danh sách bài thi" description={error} tone="danger" /></td></tr>
+                            ) : groupedQuizzesByCourse.length === 0 ? (
+                                <tr><td colSpan="6"><TeacherState icon={ClipboardList} title="Chưa có bài thi phù hợp" description="Thử đổi bộ lọc hoặc bấm Tạo bài thi mới để khởi tạo đề thi cho lớp học phần." /></td></tr>
                             ) : (
-                                filteredQuizzes.map((q) => {
-                                    const isCodeQuiz = q.access_type === 'code' || Boolean(q.join_code && q.join_enabled);
-                                    const quizCode = generateQuizCode(q);
-                                    const attemptCount = getAttemptCount(q);
-
+                                groupedQuizzesByCourse.map((group) => {
+                                    const isCollapsed = Boolean(collapsedCourses[group.key]);
                                     return (
-                                        <tr key={q.id}>
-                                            {/* ── Tên bài thi ── */}
-                                            <td className="qm-cell-name">
-                                                <div className="qm-cell-name__title">{q.title}</div>
-                                                <div className="qm-cell-name__id">
-                                                    <span>Mã: {quizCode}</span>
-                                                    <button
-                                                        className="qm-copy-id-btn"
-                                                        onClick={() => copyToClipboard(quizCode)}
-                                                        title="Sao chép mã"
-                                                    >
-                                                        <Copy size={10} />
-                                                    </button>
-                                                </div>
-                                                <div className="qm-cell-name__tags">
-                                                    {q.courseCode ? (
-                                                        <span className="teacher-quiz-chip is-course" title={`Học phần: ${q.courseName || q.courseCode}`}>
-                                                            <GraduationCap size={10} /> [{q.courseCode}] {q.courseName}
-                                                        </span>
-                                                    ) : q.categoryName ? (
-                                                        <span className="qm-cell-name__category-tag">
-                                                            {q.categoryName}
-                                                        </span>
-                                                    ) : null}
-                                                    {q.scope === 'common' && (
-                                                        <span className="teacher-quiz-chip" style={{ background: '#ede9fe', color: '#6d28d9', borderColor: '#ddd6fe', fontWeight: 650 }}>
-                                                            ⭐ Đề chung của môn
-                                                        </span>
-                                                    )}
-                                                    {q.parent_quiz_id && (
-                                                        <span className="teacher-quiz-chip" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }}>
-                                                            Ca thi từ đề chung
-                                                        </span>
-                                                    )}
-                                                    {q.scope === 'common' && (
-                                                        <span className="teacher-quiz-chip" style={{ background: '#f8fafc', color: '#475569', borderColor: '#e2e8f0', fontSize: '11px' }}>
-                                                            {Number(q.scheduled_classes_count || 0) > 0
-                                                                ? `${q.scheduled_classes_count} lớp đã xếp lịch`
-                                                                : 'Chưa xếp lịch'}
-                                                        </span>
-                                                    )}
-                                                    {q.classCode && (
-                                                        <span className="teacher-quiz-chip is-academic" title={`Lớp: ${q.className || q.classCode}`}>
-                                                            <School size={10} /> {q.classCode}
-                                                        </span>
-                                                    )}
-                                                    {q.assessmentComponentName ? (
-                                                        <span className="teacher-quiz-chip is-exam-type" title={`Thành phần đánh giá: ${q.assessmentComponentName}`}>
-                                                            {q.assessmentComponentName}
-                                                        </span>
-                                                    ) : q.exam_type && q.exam_type !== 'quiz' ? (
-                                                        <span className="teacher-quiz-chip is-exam-type">
-                                                            {q.exam_type === 'midterm' ? 'Giữa kỳ' : q.exam_type === 'final' ? 'Cuối kỳ' : 'Ôn tập'}
-                                                        </span>
-                                                    ) : null}
-                                                    {q.is_strict_roster && q.class_id && (
-                                                        <span className="teacher-quiz-chip is-strict" title="Kiểm soát danh sách sinh viên lớp nghiêm ngặt">
-                                                            <ShieldCheck size={10} /> Roster lớp
-                                                        </span>
-                                                    )}
-                                                    {isCodeQuiz ? (
-                                                        <span className="teacher-quiz-chip is-code">Thi bằng mã</span>
-                                                    ) : q.quiz_type === 'practice' ? (
-                                                        <span className="teacher-quiz-chip is-private">Ôn tập lớp</span>
-                                                    ) : (
-                                                        <span className="teacher-quiz-chip is-private">Bài kiểm tra</span>
-                                                    )}
-                                                    {q.join_code && (
-                                                        <span className={`teacher-join-chip ${q.join_enabled ? 'is-on' : 'is-off'}`}>
-                                                            {q.join_enabled ? 'Mã bật' : 'Mã tắt'} · {q.join_code}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
+                                        <Fragment key={group.key}>
+                                            <tr className="qm-course-group-row">
+                                                <td colSpan="6">
+                                                    <div className="qm-course-group-banner">
+                                                        <button
+                                                            type="button"
+                                                            className="qm-course-group-banner__toggle"
+                                                            onClick={() => toggleCourseCollapse(group.key)}
+                                                            aria-expanded={!isCollapsed}
+                                                        >
+                                                            <span className="qm-course-group-banner__chevron">
+                                                                {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                                                            </span>
+                                                            <span className="qm-course-group-banner__code">{group.courseCode}</span>
+                                                            <strong className="qm-course-group-banner__name">{group.courseName}</strong>
+                                                        </button>
+                                                        <div className="qm-course-group-banner__meta">
+                                                            <span className="qm-course-group-stat">
+                                                                <BookOpen size={12} />
+                                                                <b>{group.items.length}</b> đề thi
+                                                            </span>
+                                                            {group.classesSet.size > 0 && (
+                                                                <span className="qm-course-group-stat">
+                                                                    <School size={12} />
+                                                                    <b>{group.classesSet.size}</b> lớp ({Array.from(group.classesSet).slice(0, 3).join(', ')})
+                                                                </span>
+                                                            )}
+                                                            <span className={`qm-course-group-stat ${group.openCount > 0 ? 'is-live' : ''}`}>
+                                                                <CheckCircle2 size={12} />
+                                                                <b>{group.openCount}</b> đang mở
+                                                            </span>
+                                                            <span className="qm-course-group-stat">
+                                                                <Users size={12} />
+                                                                <b>{group.totalAttempts}</b> lượt nộp
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
 
-                                            {/* ── Trạng thái ── */}
-                                            <td className="qm-cell-status">
-                                                {(() => {
-                                                    const effectiveStatus = getEffectiveQuizStatus(q);
-                                                    const expired = isQuizExpired(q);
-                                                    return (
-                                                        <>
+                                            {!isCollapsed && group.items.map((q) => {
+                                                const attemptCount = getAttemptCount(q);
+                                                const effectiveStatus = getEffectiveQuizStatus(q);
+                                                const expired = isQuizExpired(q);
+                                                const componentLabel = q.assessmentComponentName
+                                                    || (q.exam_type === 'midterm'
+                                                        ? 'Giữa kỳ'
+                                                        : q.exam_type === 'final'
+                                                            ? 'Cuối kỳ'
+                                                            : q.quiz_type === 'practice'
+                                                                ? 'Tự luyện'
+                                                                : 'Thường xuyên');
+
+                                                return (
+                                                    <tr key={q.id} className="qm-exam-row">
+                                                        {/* ── 1. Tên bài thi & Hình thức ── */}
+                                                        <td className="qm-cell-name">
+                                                            <div className="qm-cell-name__title">{q.title}</div>
+                                                            <div className="qm-cell-name__subline">
+                                                                <span className={`qm-exam-kind-tag ${q.quiz_type === 'practice' ? 'is-practice' : 'is-official'}`}>
+                                                                    {q.quiz_type === 'practice' ? 'Bài tự luyện lớp' : 'Ca thi / Kiểm tra chính thức'}
+                                                                </span>
+                                                                {q.parent_quiz_id && (
+                                                                    <span className="qm-exam-kind-tag is-derived">
+                                                                        Sinh từ đề chung
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </td>
+
+                                                        {/* ── 2. Lớp học phần / Phạm vi ── */}
+                                                        <td>
+                                                            {q.scope === 'common' ? (
+                                                                <div className="qm-scope-cell">
+                                                                    <span className="qm-scope-badge is-common">
+                                                                        ⭐ Đề chung học phần
+                                                                    </span>
+                                                                    <small>
+                                                                        {Number(q.scheduled_classes_count || 0) > 0
+                                                                            ? `${q.scheduled_classes_count} lớp đã xếp lịch`
+                                                                            : 'Chưa xếp lịch lớp'}
+                                                                    </small>
+                                                                </div>
+                                                            ) : q.classCode ? (
+                                                                <div className="qm-scope-cell">
+                                                                    <span className="qm-scope-badge is-class" title={q.className || q.classCode}>
+                                                                        <School size={12} />
+                                                                        Lớp {q.classCode}
+                                                                    </span>
+                                                                    {q.is_strict_roster && (
+                                                                        <small className="is-strict-note">
+                                                                            <ShieldCheck size={11} /> Theo danh sách lớp
+                                                                        </small>
+                                                                    )}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="qm-scope-badge is-neutral">Toàn học phần</span>
+                                                            )}
+                                                        </td>
+
+                                                        {/* ── 3. Thành phần điểm ── */}
+                                                        <td style={{ textAlign: 'center' }}>
+                                                            <span className="qm-component-pill">
+                                                                {componentLabel}
+                                                            </span>
+                                                        </td>
+
+                                                        {/* ── 4. Cấu trúc & Thời lượng ── */}
+                                                        <td style={{ textAlign: 'center' }}>
+                                                            <div className="qm-structure-cell">
+                                                                <strong>
+                                                                    <ClipboardList size={13} /> {q.question_count || 0} câu
+                                                                </strong>
+                                                                <span>
+                                                                    <Clock3 size={12} /> {q.duration || 0} phút
+                                                                </span>
+                                                            </div>
+                                                        </td>
+
+                                                        {/* ── 5. Trạng thái & Lượt nộp ── */}
+                                                        <td className="qm-cell-status">
                                                             <span className={`qm-badge qm-badge--${effectiveStatus}`}>
                                                                 {statusLabel(effectiveStatus)}
                                                             </span>
@@ -557,59 +638,41 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                             ) : (
                                                                 <small>{attemptCount} lượt nộp</small>
                                                             )}
-                                                        </>
-                                                    );
-                                                })()}
-                                            </td>
+                                                        </td>
 
-                                            {/* ── Thời gian ── */}
-                                            <td className="qm-cell-info">
-                                                <span><Clock3 size={14} /> {q.duration || 0} phút</span>
-                                            </td>
-
-                                            {/* ── Câu hỏi ── */}
-                                            <td className="qm-cell-count">
-                                                <span><ClipboardList size={15} /> {q.question_count || 0}</span>
-                                                <small>câu hỏi</small>
-                                            </td>
-
-                                            {/* ── Thao tác (Icon Buttons) ── */}
-                                            <td className="qm-col-actions">
-                                                <div className="qm-actions">
-                                                    {q.scope === 'common' && (
-                                                        <button
-                                                            className="qm-icon-btn"
-                                                            style={{ color: '#6d28d9', background: '#f5f3ff', borderColor: '#ddd6fe' }}
-                                                            onClick={() => setScheduleTargetQuiz(q)}
-                                                            title="Lên lịch thi cho Lớp học phần"
-                                                        >
-                                                            <CalendarPlus size={14} />
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        className="qm-icon-btn qm-icon-btn--link"
-                                                        onClick={() => setShareQuiz(q)}
-                                                        title="Chia sẻ / Mã tham gia"
-                                                    >
-                                                        <Link2 size={14} />
-                                                    </button>
-                                                    <button
-                                                        className="qm-icon-btn qm-icon-btn--edit"
-                                                        onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}
-                                                        title="Chỉnh sửa"
-                                                    >
-                                                        <Edit3 size={14} />
-                                                    </button>
-                                                    <button
-                                                        className="qm-icon-btn qm-icon-btn--danger"
-                                                        onClick={() => handleDelete(q)}
-                                                        title={attemptCount > 0 ? 'Lưu trữ' : 'Xóa'}
-                                                    >
-                                                        {attemptCount > 0 ? <Archive size={14} /> : <Trash2 size={14} />}
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
+                                                        {/* ── 6. Thao tác ── */}
+                                                        <td className="qm-col-actions">
+                                                            <div className="qm-actions">
+                                                                {q.scope === 'common' && (
+                                                                    <button
+                                                                        className="qm-icon-btn"
+                                                                        style={{ color: '#6d28d9', background: '#f5f3ff', borderColor: '#ddd6fe' }}
+                                                                        onClick={() => setScheduleTargetQuiz(q)}
+                                                                        title="Lên lịch thi cho Lớp học phần"
+                                                                    >
+                                                                        <CalendarPlus size={14} />
+                                                                    </button>
+                                                                )}
+                                                                <button
+                                                                    className="qm-icon-btn qm-icon-btn--edit"
+                                                                    onClick={() => { setEditData(q); setWizardStep(0); setShowForm(true); }}
+                                                                    title="Chỉnh sửa"
+                                                                >
+                                                                    <Edit3 size={14} />
+                                                                </button>
+                                                                <button
+                                                                    className="qm-icon-btn qm-icon-btn--danger"
+                                                                    onClick={() => handleDelete(q)}
+                                                                    title={attemptCount > 0 ? 'Lưu trữ' : 'Xóa'}
+                                                                >
+                                                                    {attemptCount > 0 ? <Archive size={14} /> : <Trash2 size={14} />}
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </Fragment>
                                     );
                                 })
                             )}
@@ -637,16 +700,8 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                     courses={courses}
                     defaultCourseId={filterCourse}
                     initialStep={wizardStep}
-                    onClose={() => setShowForm(false)}
+                    onClose={() => { setShowForm(false); setEditData(null); }}
                     onSaved={() => { setShowForm(false); setEditData(null); loadData(pagination.page); }}
-                />
-            )}
-
-            {shareQuiz && (
-                <ShareQuizModal
-                    quiz={shareQuiz}
-                    onClose={() => setShareQuiz(null)}
-                    onChanged={() => loadData(pagination.page)}
                 />
             )}
 

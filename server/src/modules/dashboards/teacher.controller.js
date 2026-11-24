@@ -30,6 +30,7 @@ exports.getDashboardStats = async (req, res, next) => {
             [quizWeeklyRows],
             [questionWeeklyRows],
             [attemptWeeklyRows],
+            [assignedCoursesRows],
         ] = await Promise.all([
             db.query(
                 `SELECT COUNT(*) AS total,
@@ -40,7 +41,9 @@ exports.getDashboardStats = async (req, res, next) => {
                 quizScopeParams
             ),
             db.query(
-                `SELECT COUNT(*) AS total
+                `SELECT COUNT(*) AS total,
+                        SUM(CASE WHEN COALESCE(q.review_status, 'approved') = 'approved' THEN 1 ELSE 0 END) AS approved,
+                        SUM(CASE WHEN q.review_status = 'pending' THEN 1 ELSE 0 END) AS pending
                  FROM questions q
                  WHERE ${questionScopeWhere}
                    AND q.status = 'active'`,
@@ -189,6 +192,51 @@ exports.getDashboardStats = async (req, res, next) => {
                  WHERE ${quizScopeWhere}`,
                 quizScopeParams
             ),
+            db.query(
+                `SELECT
+                    c.id AS "courseId",
+                    c.code AS "courseCode",
+                    c.name AS "courseName",
+                    c.credits AS credits,
+                    COALESCE(
+                        (SELECT MAX(s.name)
+                         FROM course_teacher_assignments cta_s
+                         JOIN academic_semesters s ON s.id = cta_s.semester_id
+                         WHERE cta_s.course_id = c.id),
+                        'Học kỳ hiện tại'
+                    ) AS "semesterName",
+                    COALESCE(
+                        (SELECT ARRAY_REMOVE(ARRAY_AGG(DISTINCT cta.role), NULL)
+                         FROM course_teacher_assignments cta
+                         WHERE cta.course_id = c.id AND cta.teacher_id = ?),
+                        ARRAY[]::text[]
+                    ) AS roles,
+                    COALESCE(
+                        (SELECT ARRAY_REMOVE(ARRAY_AGG(DISTINCT cc.class_code), NULL)
+                         FROM course_classes cc
+                         WHERE cc.course_id = c.id AND cc.teacher_id = ? AND cc.status = 'active'),
+                        ARRAY[]::text[]
+                    ) AS "classCodes",
+                    (SELECT COUNT(*) FROM course_clos clo WHERE clo.course_id = c.id AND clo.is_active = TRUE) AS "cloCount",
+                    (SELECT COUNT(*) FROM questions qn WHERE qn.course_id = c.id AND qn.status = 'active') AS "questionCount",
+                    (SELECT COUNT(*) FROM quizzes qz WHERE qz.course_id = c.id) AS "quizCount"
+                 FROM courses c
+                 WHERE c.status = 'active'
+                   AND (
+                       c.created_by = ?
+                       OR EXISTS (
+                           SELECT 1 FROM course_teacher_assignments cta2
+                           WHERE cta2.course_id = c.id AND cta2.teacher_id = ?
+                       )
+                       OR EXISTS (
+                           SELECT 1 FROM course_classes cc2
+                           WHERE cc2.course_id = c.id AND cc2.teacher_id = ? AND cc2.status = 'active'
+                       )
+                   )
+                 ORDER BY c.code ASC
+                 LIMIT 8`,
+                [teacherId, teacherId, teacherId, teacherId, teacherId]
+            ),
         ]);
 
         const qs = quizStats[0] || {};
@@ -281,11 +329,25 @@ exports.getDashboardStats = async (req, res, next) => {
                 published: Number(qs.published || 0),
                 drafts: Number(qs.draft || 0),
                 questions: totalQuestions,
+                approvedQuestions: Number(qn.approved || 0),
+                pendingQuestions: Number(qn.pending || 0),
                 attempts: Number(at.total || 0),
                 avgScore: Number(at.avgScore || 0),
                 students: Number(at.uniqueStudents || 0),
                 coursesCount: Number(coursesCountRows[0]?.total || 0),
                 classesCount: Number(classesCountRows[0]?.total || 0),
+                assignedCourses: (assignedCoursesRows || []).map((row) => ({
+                    courseId: row.courseId,
+                    courseCode: row.courseCode,
+                    courseName: row.courseName,
+                    credits: Number(row.credits || 3),
+                    semesterName: row.semesterName || 'Học kỳ hiện tại',
+                    roles: Array.isArray(row.roles) && row.roles.length > 0 ? row.roles : ['instructor'],
+                    classCodes: Array.isArray(row.classCodes) ? row.classCodes : [],
+                    cloCount: Number(row.cloCount || 0),
+                    questionCount: Number(row.questionCount || 0),
+                    quizCount: Number(row.quizCount || 0),
+                })),
                 weeklyComparison: {
                     quizzes: {
                         current: Number(quizWeekly.currentValue || 0),

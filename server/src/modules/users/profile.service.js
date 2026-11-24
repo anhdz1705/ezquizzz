@@ -41,7 +41,17 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
         ),
         db.query(
             `SELECT c.id, c.code, c.name, c.credits,
-                    'instructor' AS role,
+                    COALESCE(
+                        (SELECT cta.role
+                         FROM course_teacher_assignments cta
+                         WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                         ORDER BY CASE cta.role WHEN 'author' THEN 1 WHEN 'reviewer' THEN 2 ELSE 3 END
+                         LIMIT 1),
+                        'instructor'
+                    ) AS role,
+                    (SELECT STRING_AGG(DISTINCT cta.role, ',')
+                     FROM course_teacher_assignments cta
+                     WHERE cta.course_id = c.id AND cta.teacher_id = ?) AS "assignedRolesCsv",
                     COALESCE(
                         (SELECT s.code
                          FROM academic_semesters s
@@ -64,9 +74,13 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
                        SELECT 1 FROM course_teacher_assignments cta
                        WHERE cta.course_id = c.id AND cta.teacher_id = ?
                    )
+                   OR EXISTS (
+                       SELECT 1 FROM course_classes cc
+                       WHERE cc.course_id = c.id AND cc.teacher_id = ?
+                   )
                )
              ORDER BY c.code ASC`,
-            [teacherId, teacherId, teacherId, teacherId]
+            [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId]
         ),
         db.query(
             `SELECT
@@ -87,15 +101,24 @@ async function getTeacherProfileData(teacherId, fallback = {}, req = null) {
         avatar: fallback.avatar || null,
     };
     const stats = teachingStatsRows[0] || {};
-    const normalizedCourses = (assignedCourses || []).map((course) => ({
-        id: Number(course.id),
-        code: course.code,
-        name: course.name,
-        credits: Number(course.credits || 3),
-        role: 'instructor',
-        semesterCode: course.semesterCode || null,
-        classesCount: Number(course.classesCount || 0),
-    }));
+    const normalizedCourses = (assignedCourses || []).map((course) => {
+        const assignedRoles = course.assignedRolesCsv
+            ? String(course.assignedRolesCsv).split(',').map((r) => r.trim()).filter(Boolean)
+            : [course.role || 'instructor'];
+        if (Number(course.classesCount || 0) > 0 && !assignedRoles.includes('instructor')) {
+            assignedRoles.push('instructor');
+        }
+        return {
+            id: Number(course.id),
+            code: course.code,
+            name: course.name,
+            credits: Number(course.credits || 3),
+            role: course.role || 'instructor',
+            assignedRoles,
+            semesterCode: course.semesterCode || null,
+            classesCount: Number(course.classesCount || 0),
+        };
+    });
 
     return {
         ...row,
@@ -278,6 +301,10 @@ async function changeStudentPassword(studentId, { currentPassword, newPassword }
         await connection.query(
             'UPDATE users SET password = ?, must_change_password = FALSE WHERE id = ?',
             [hashedPassword, studentId]
+        );
+        await connection.query(
+            'UPDATE class_enrollments SET initial_password = NULL WHERE student_id = ?',
+            [studentId]
         );
         if (currentSessionId) {
             await authSessionService.revokeOtherSessions(studentId, currentSessionId, connection);

@@ -11,11 +11,11 @@ async function ensureTeacherQuiz(teacherId, quizId) {
          WHERE q.id = ?
            AND (
                q.created_by = ?
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                OR q.class_id IN (SELECT cc2.id FROM course_classes cc2 WHERE cc2.teacher_id = ?)
                OR (q.scope = 'common' AND (
                    EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
                    OR EXISTS (SELECT 1 FROM courses c2 WHERE c2.id = q.course_id AND c2.created_by = ?)
-                   OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
                ))
            )
          LIMIT 1`,

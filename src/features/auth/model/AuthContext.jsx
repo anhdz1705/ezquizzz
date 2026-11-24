@@ -107,7 +107,7 @@ export function AuthProvider({ children }) {
 
     const changePassword = async (currentPassword, newPassword) => {
         const result = await authService.changePassword(currentPassword, newPassword);
-        updateUser({ must_change_password: false });
+        updateUser({ must_change_password: false, mustChangePassword: false });
         return result;
     };
 

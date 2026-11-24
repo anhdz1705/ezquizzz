@@ -756,7 +756,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                             <div
                                 style={{
                                     display: 'grid',
-                                    gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+                                    gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))',
                                     gap: 14,
                                 }}
                             >
@@ -2126,8 +2126,11 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                             <p style={{ margin: 0, color: '#334155' }}>
                                 Bạn có chắc chắn muốn xóa câu hỏi{' '}
                                 <strong style={{ color: '#0f172a' }}>
-                                    "{deleteTargetQuestion.plainText?.slice(0, 85) || 'này'}
-                                    {deleteTargetQuestion.plainText?.length > 85 ? '...' : ''}"
+                                    "{(() => {
+                                        const text = String(deleteTargetQuestion.plainText || deleteTargetQuestion.content || '').replace(/<[^>]+>/g, '').trim();
+                                        if (!text) return 'này';
+                                        return text.length > 85 ? `${text.slice(0, 85)}...` : text;
+                                    })()}"
                                 </strong>{' '}
                                 khỏi ngân hàng câu hỏi?
                             </p>

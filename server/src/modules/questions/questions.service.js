@@ -110,9 +110,11 @@ async function ensureTeacherQuestions(teacherId, questionIds = [], connection = 
          FROM questions q
          WHERE q.id IN (?)
            AND q.status != 'inactive'
+           AND (? IS NULL OR q.course_id IS NULL OR q.course_id = ?)
            AND (
                q.created_by = ?
-               OR (? IS NOT NULL AND EXISTS (
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+               OR (? IS NOT NULL AND q.course_id = ? AND EXISTS (
                    SELECT 1 FROM course_teacher_assignments cta_target
                    WHERE cta_target.course_id = ? AND cta_target.teacher_id = ?
                ))
@@ -122,16 +124,62 @@ async function ensureTeacherQuestions(teacherId, questionIds = [], connection = 
                )
                OR EXISTS (
                    SELECT 1 FROM courses c
-                   WHERE (c.id = q.course_id OR c.id = ?) AND (
-                       c.created_by = ?
-                       OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
-                   )
+                   WHERE c.id = q.course_id AND c.created_by = ?
                )
            )`,
-        [questionIds, teacherId, targetCourseId, targetCourseId, teacherId, teacherId, targetCourseId, teacherId, teacherId]
+        [
+            questionIds,
+            targetCourseId,
+            targetCourseId,
+            teacherId,
+            teacherId,
+            targetCourseId,
+            targetCourseId,
+            targetCourseId,
+            teacherId,
+            teacherId,
+            teacherId,
+        ]
     );
 
     return Number(rows[0]?.total || 0) === questionIds.length;
+}
+
+async function validateApprovedQuizQuestions(questionIds = [], targetCourseId = null, connection = db) {
+    if (!questionIds.length) return;
+
+    const [unapprovedRows] = await connection.query(
+        `SELECT id, review_status
+         FROM questions
+         WHERE id IN (?)
+           AND COALESCE(review_status, 'approved') != 'approved'
+         LIMIT 1`,
+        [questionIds]
+    );
+    if (unapprovedRows.length > 0) {
+        const error = new Error('Chỉ được phép đưa các câu hỏi đã thẩm định (Đã duyệt) vào đề thi.');
+        error.statusCode = 400;
+        error.code = 'UNAPPROVED_QUESTION_IN_QUIZ';
+        throw error;
+    }
+
+    if (targetCourseId) {
+        const [crossCourseRows] = await connection.query(
+            `SELECT id, course_id
+             FROM questions
+             WHERE id IN (?)
+               AND course_id IS NOT NULL
+               AND course_id != ?
+             LIMIT 1`,
+            [questionIds, targetCourseId]
+        );
+        if (crossCourseRows.length > 0) {
+            const error = new Error('Danh sách câu hỏi chứa câu hỏi không thuộc học phần của đề thi này.');
+            error.statusCode = 400;
+            error.code = 'CROSS_COURSE_QUESTION_IN_QUIZ';
+            throw error;
+        }
+    }
 }
 
 async function validateQuestionCloIntegrity(teacherId, courseId, cloList, connection = db) {
@@ -223,6 +271,12 @@ async function listQuestions(
         if (!coursePerms.canView) {
             const err = new Error('Bạn không được phân công phụ trách học phần này.');
             err.statusCode = 403;
+            throw err;
+        }
+        if (!coursePerms.isAdmin && !coursePerms.canAuthor && !coursePerms.canReview) {
+            const err = new Error('Giảng viên giảng dạy lớp học phần (không thuộc tổ biên soạn hoặc phản biện) không có quyền truy cập ngân hàng câu hỏi và đáp án.');
+            err.statusCode = 403;
+            err.code = 'QUESTION_BANK_ACCESS_FORBIDDEN';
             throw err;
         }
         courseRole = coursePerms.isAdmin
@@ -449,8 +503,8 @@ async function getQuestionWithOptions(teacherId, questionId, reqContext = {}) {
     if (Number(q.created_by) === Number(teacherId)) {
         authorized = true;
     } else if (q.course_id) {
-        const role = await getTeacherCourseRole(teacherId, q.course_id);
-        if (role) {
+        const perms = await getTeacherCoursePermissions(teacherId, q.course_id);
+        if (perms.isAdmin || perms.canAuthor || perms.canReview) {
             authorized = true;
         }
     } else {
@@ -783,8 +837,8 @@ async function updateQuestion(teacherId, questionId, {
         );
 
         const finalCategoryId = category_id ? Number(category_id) : access.question.category_id;
-        const shouldResubmitForReview = !access.isAdmin && ['needs_revision', 'rejected'].includes(access.question.review_status);
-        const nextReviewStatus = shouldResubmitForReview ? 'pending_review' : (access.question.review_status || 'approved');
+        const shouldResubmitForReview = !access.isAdmin && ['approved', 'needs_revision', 'rejected'].includes(access.question.review_status);
+        const nextReviewStatus = shouldResubmitForReview ? 'pending_review' : (access.question.review_status || 'pending_review');
         const hasCourseOrOutcomeChange = (
             course_id !== undefined
             || bloom_level !== undefined
@@ -962,6 +1016,22 @@ async function deleteQuestion(teacherId, questionId) {
             const err = new Error(access.message);
             err.statusCode = access.statusCode || 403;
             throw err;
+        }
+
+        if (!access.isAdmin) {
+            const [pubQuizRows] = await connection.query(
+                `SELECT COUNT(*) AS cnt
+                 FROM quiz_questions qq
+                 JOIN quizzes q ON q.id = qq.quiz_id
+                 WHERE qq.question_id = ? AND q.status = 'published'`,
+                [questionId]
+            );
+            if (Number(pubQuizRows[0]?.cnt || 0) > 0) {
+                const err = new Error('Không thể xóa câu hỏi đang nằm trong đề thi đã phát hành. Vui lòng gỡ câu hỏi khỏi đề thi hoặc chuyển đề về bản nháp trước.');
+                err.statusCode = 409;
+                err.code = 'QUESTION_IN_PUBLISHED_QUIZ';
+                throw err;
+            }
         }
 
         const affectedQuizIds = await getQuestionQuizIds(
@@ -1164,6 +1234,7 @@ async function getCourseCloBanksSummary(userId, courseId) {
 
 module.exports = {
     ensureTeacherQuestions,
+    validateApprovedQuizQuestions,
     listQuestions,
     getQuestionWithOptions,
     createQuestion,

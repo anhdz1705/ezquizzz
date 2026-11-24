@@ -1,5 +1,6 @@
 const db = require('../../infrastructure/database/pool');
 const { getStudentProfile: getProfile } = require('../users/profile.service');
+const { isQuizResultReleased } = require('../outcomes/gradingPolicy');
 const {
     sortMap,
     formatDuration,
@@ -242,6 +243,14 @@ exports.getSummary = async (req, res, next) => {
         )`;
         const accessibleQuizParams = [studentId, userEmail, studentId, studentId];
 
+        const releasedQuizSql = `(
+            COALESCE(qs.show_explanation, TRUE) = TRUE
+            AND (
+                COALESCE(qs.show_result_after, 'immediately') = 'immediately'
+                OR (qs.show_result_after = 'after_close' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= NOW())
+            )
+        )`;
+
         const [
             [quizStatsRows],
             [attemptStatsRows],
@@ -253,7 +262,6 @@ exports.getSummary = async (req, res, next) => {
             [streakRows],
             [quickQuizRows],
             [enrolledClassesRows],
-            [smartReviewRows],
         ] = await Promise.all([
             db.query(
                 `SELECT COUNT(*) AS totalQuizzes,
@@ -264,10 +272,13 @@ exports.getSummary = async (req, res, next) => {
             ),
             db.query(
                 `SELECT COUNT(*) AS totalAttempts,
-                        COALESCE(ROUND(AVG(score)), 0) AS averageScore,
-                        SUM(CASE WHEN result = 'passed' THEN 1 ELSE 0 END) AS passedAttempts
-                 FROM quiz_attempts
-                 WHERE user_id = ? AND status = 'submitted'`,
+                        SUM(CASE WHEN ${releasedQuizSql} THEN 1 ELSE 0 END) AS releasedAttempts,
+                        COALESCE(ROUND(AVG(CASE WHEN ${releasedQuizSql} THEN qa.score END)), 0) AS averageScore,
+                        SUM(CASE WHEN ${releasedQuizSql} AND qa.result = 'passed' THEN 1 ELSE 0 END) AS passedAttempts
+                 FROM quiz_attempts qa
+                 JOIN quizzes q ON q.id = qa.quiz_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+                 WHERE qa.user_id = ? AND qa.status = 'submitted'`,
                 [studentId]
             ),
             db.query(
@@ -275,23 +286,28 @@ exports.getSummary = async (req, res, next) => {
                         c.name AS categoryName, c.slug AS categorySlug,
                         q.question_count AS questions, q.duration, q.difficulty,
                         q.passing_score AS passRate, q.accent,
+                        qs.show_result_after, qs.show_explanation, COALESCE(q.close_time, qs.close_at) AS close_at,
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                         COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
                  LEFT JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
                  WHERE ${accessibleQuizSql}
                  ORDER BY participants DESC, q.created_at DESC
                  LIMIT 1`,
                 accessibleQuizParams
             ),
             db.query(
-                `SELECT CONCAT('T', MONTH(MIN(submitted_at))) AS month,
-                        ROUND(AVG(score)) AS score,
+                `SELECT CONCAT('T', MONTH(MIN(qa.submitted_at))) AS month,
+                        ROUND(AVG(qa.score)) AS score,
                         LEAST(85, 56 + COUNT(*) * 4) AS target,
-                        MIN(submitted_at) AS firstDate
-                 FROM quiz_attempts
-                 WHERE user_id = ? AND status = 'submitted'
-                 GROUP BY YEAR(submitted_at), MONTH(submitted_at)
+                        MIN(qa.submitted_at) AS firstDate
+                 FROM quiz_attempts qa
+                 JOIN quizzes q ON q.id = qa.quiz_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+                 WHERE qa.user_id = ? AND qa.status = 'submitted'
+                   AND ${releasedQuizSql}
+                 GROUP BY YEAR(qa.submitted_at), MONTH(qa.submitted_at)
                  ORDER BY firstDate ASC`,
                 [studentId]
             ),
@@ -299,9 +315,11 @@ exports.getSummary = async (req, res, next) => {
                 `SELECT a.quiz_id AS id, q.title,
                         DATE_FORMAT(a.submitted_at, '%d/%m/%Y') AS date,
                         a.score,
-                        CASE WHEN a.result = 'passed' THEN 'Đạt' ELSE 'Chưa đạt' END AS status
+                        CASE WHEN a.result = 'passed' THEN 'Đạt' ELSE 'Chưa đạt' END AS status,
+                        qs.show_result_after, qs.show_explanation, COALESCE(q.close_time, qs.close_at) AS close_at
                  FROM quiz_attempts a
                  JOIN quizzes q ON q.id = a.quiz_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
                  WHERE a.user_id = ? AND a.status = 'submitted'
                  ORDER BY a.submitted_at DESC
                  LIMIT 4`,
@@ -329,11 +347,13 @@ exports.getSummary = async (req, res, next) => {
                         c.name AS categoryName, c.slug AS categorySlug,
                         q.question_count AS questions, q.duration, q.difficulty,
                         q.passing_score AS passRate, q.accent,
+                        qs.show_result_after, qs.show_explanation, COALESCE(q.close_time, qs.close_at) AS close_at,
                         ${getQuizStatusSelect()},
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS participants,
                         COALESCE((SELECT ROUND(AVG(qa.score)/20, 1) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted'), 4.0) AS rating
                  FROM quizzes q
                  LEFT JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
                  WHERE ${accessibleQuizSql}
                  ORDER BY
                     CASE
@@ -353,26 +373,28 @@ exports.getSummary = async (req, res, next) => {
                    AND ce.status = 'enrolled'`,
                 [studentId, userEmail]
             ),
-            db.query(
-                `SELECT COUNT(*) AS dueSmartReviewCount
-                 FROM smart_review_cards src
-                 JOIN questions q ON q.id = src.original_question_id
-                 WHERE src.user_id = ?
-                   AND src.due_at <= NOW()
-                   AND q.status = 'active'`,
-                [studentId]
-            ),
         ]);
 
         const quizStats = quizStatsRows[0] || {};
         const attemptStats = attemptStatsRows[0] || {};
         const progressStats = progressStatsRows[0] || {};
         const enrolledClassesCount = Number(enrolledClassesRows[0]?.enrolledClassesCount || 0);
-        const dueSmartReviewCount = Number(smartReviewRows[0]?.dueSmartReviewCount || 0);
-        const averageScore = Number(attemptStats.averageScore || 0);
+        const dueSmartReviewCount = 0;
+        const releasedAttempts = Number(attemptStats.releasedAttempts || 0);
+        const averageScore = releasedAttempts > 0 ? Number(attemptStats.averageScore || 0) : 0;
         const averageScore10 = Number((averageScore / 10).toFixed(1));
-        const totalAttempts = Number(attemptStats.totalAttempts || 0);
         const passedAttempts = Number(attemptStats.passedAttempts || 0);
+        const sanitizedActivities = activityRows.map((row) => {
+            const released = isQuizResultReleased(row);
+            return {
+                id: row.id,
+                title: row.title,
+                date: row.date,
+                score: released ? Number(row.score) : null,
+                status: released ? row.status : 'Chờ công bố',
+                canReviewAnswers: released,
+            };
+        });
         const totalQuizzes = Number(quizStats.totalQuizzes || 0);
         const completedQuizzes = Number(progressStats.completedQuizzes || 0);
         const inProgressQuizzes = Number(progressStats.inProgressQuizzes || 0);
@@ -390,7 +412,7 @@ exports.getSummary = async (req, res, next) => {
             || quickLanes.todo[0]
             || quickLanes.completed[0]
             || (recommendedRows[0] ? mapQuiz(recommendedRows[0]) : null);
-        const passRate = totalAttempts > 0 ? Math.round((passedAttempts / totalAttempts) * 100) : 0;
+        const passRate = releasedAttempts > 0 ? Math.round((passedAttempts / releasedAttempts) * 100) : 0;
 
         const dashboardStats = [
             {
@@ -403,15 +425,15 @@ exports.getSummary = async (req, res, next) => {
             {
                 icon: 'score',
                 label: 'Điểm trung bình',
-                value: totalAttempts > 0 ? `${averageScore10}/10` : '-',
-                detail: totalAttempts > 0 ? `${totalAttempts} lượt làm đã ghi nhận` : 'Chưa có lượt làm',
+                value: releasedAttempts > 0 ? `${averageScore10}/10` : '-',
+                detail: releasedAttempts > 0 ? `${releasedAttempts} lượt đã công bố điểm` : 'Chưa có lượt công bố',
                 tone: 'green',
             },
             {
                 icon: 'time',
                 label: 'Thời gian làm bài',
                 value: formatStudyTime(totalStudySeconds),
-                detail: passedAttempts > 0 ? `${passedAttempts}/${totalAttempts} bài đạt yêu cầu` : `${Number(quizStats.totalDuration || 0)} phút nội dung`,
+                detail: passedAttempts > 0 ? `${passedAttempts}/${releasedAttempts} bài đạt yêu cầu` : `${Number(quizStats.totalDuration || 0)} phút nội dung`,
                 tone: 'violet',
             },
             {
@@ -440,22 +462,22 @@ exports.getSummary = async (req, res, next) => {
                 {
                     icon: 'score',
                     label: 'Điểm trung bình',
-                    value: totalAttempts > 0 ? `${averageScore10}/10` : '-',
-                    detail: totalAttempts > 0 ? `${totalAttempts} lượt làm đã ghi nhận` : 'Chưa có lượt làm',
+                    value: releasedAttempts > 0 ? `${averageScore10}/10` : '-',
+                    detail: releasedAttempts > 0 ? `${releasedAttempts} lượt đã công bố điểm` : 'Chưa có lượt công bố',
                     tone: 'green',
                 },
                 {
                     icon: 'streak',
                     label: 'Bài đã đạt',
                     value: passedAttempts,
-                    detail: totalAttempts > 0 ? `${passedAttempts}/${totalAttempts} bài đạt yêu cầu` : 'Chưa có bài đạt',
+                    detail: releasedAttempts > 0 ? `${passedAttempts}/${releasedAttempts} bài đạt yêu cầu` : 'Chưa có bài đạt',
                     tone: 'orange',
                 },
                 {
                     icon: 'rank',
                     label: 'Mức sẵn sàng',
                     value: `${passRate}%`,
-                    detail: 'Tỷ lệ đạt trên tổng bài đã làm',
+                    detail: 'Tỷ lệ đạt trên tổng bài đã công bố',
                     tone: 'violet',
                 },
             ],
@@ -465,7 +487,7 @@ exports.getSummary = async (req, res, next) => {
                 score: Number(row.score),
                 target: Number(row.target),
             })),
-            recentActivities: activityRows,
+            recentActivities: sanitizedActivities,
             profile: profileRows || null,
             studentStats: dashboardStats,
             smartRecommendedQuiz: recommendedQuiz,
@@ -569,6 +591,7 @@ exports.getQuizzes = async (req, res, next) => {
                         q.class_id, q.semester_id, q.exam_type,
                         COALESCE(q.open_time, qs.open_at) AS open_time,
                         COALESCE(q.close_time, qs.close_at) AS close_time,
+                        qs.show_result_after, qs.show_explanation, COALESCE(q.close_time, qs.close_at) AS close_at,
                         q.is_strict_roster,
                         cc.class_code AS classCode, cc.class_name AS className,
                         sem.code AS semesterCode, sem.name AS semesterName,

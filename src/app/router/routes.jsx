@@ -21,8 +21,6 @@ const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const TeacherLoginPage = lazy(() => import('@/pages/auth/TeacherLoginPage'));
 const AdminLoginPage = lazy(() => import('@/pages/auth/AdminLoginPage'));
 
-
-const EmailVerificationPage = lazy(() => import('@/pages/auth/EmailVerificationPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const QuizPlayPage = lazy(() => import('@/pages/student/QuizPlayPage'));
@@ -110,7 +108,7 @@ export function AppRoutes() {
       <Route path="/admin/login" element={<GuestRoute><LazyPage><AdminLoginPage /></LazyPage></GuestRoute>} />
       <Route path="/register" element={<Navigate to="/login" replace />} />
       <Route path="/teacher/register" element={<Navigate to="/teacher/login" replace />} />
-      <Route path="/verify-email" element={<LazyPage><EmailVerificationPage /></LazyPage>} />
+      <Route path="/verify-email" element={<Navigate to="/teacher/login" replace />} />
       <Route path="/forgot-password" element={<LazyPage><ForgotPasswordPage /></LazyPage>} />
       <Route path="/reset-password" element={<LazyPage><ResetPasswordPage /></LazyPage>} />
 

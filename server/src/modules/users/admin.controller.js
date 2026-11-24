@@ -56,12 +56,19 @@ exports.getUsers = async (req, res, next) => {
             data: users.map((user) => ({
                 ...user,
                 quiz_count: toNumber(user.quiz_count),
+                question_count: toNumber(user.question_count),
                 attempt_count: toNumber(user.attempt_count),
                 assigned_courses_count: toNumber(user.assigned_courses_count),
                 classes_count: toNumber(user.classes_count),
                 enrollment_count: toNumber(user.enrollment_count),
                 assigned_roles: typeof user.assigned_roles === 'string' && user.assigned_roles.trim()
                     ? user.assigned_roles.split(',').filter(Boolean)
+                    : [],
+                course_assignments_detail: Array.isArray(user.course_assignments_detail)
+                    ? user.course_assignments_detail
+                    : [],
+                teaching_classes_detail: Array.isArray(user.teaching_classes_detail)
+                    ? user.teaching_classes_detail
                     : [],
             })),
             summary,

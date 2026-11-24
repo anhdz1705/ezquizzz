@@ -68,6 +68,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                 <table className="qbank-table teacher-security-table">
                     <thead>
                         <tr>
+                            <th style={{ width: '48px', textAlign: 'center' }}>STT</th>
                             <th>Sinh viên</th>
                             <th className="is-center">Điểm</th>
                             <th className="is-center">Thời gian</th>
@@ -82,8 +83,11 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                         </tr>
                     </thead>
                     <tbody>
-                        {filteredAttempts.map((attempt) => (
+                        {filteredAttempts.map((attempt, index) => (
                             <tr key={attempt.attemptId}>
+                                <td className="is-center" style={{ fontWeight: 700, color: '#64748b' }}>
+                                    {index + 1}
+                                </td>
                                 <td className="teacher-security-student-cell">
                                     <strong>{attempt.studentName}</strong>
                                     <small>
@@ -115,7 +119,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                         ))}
                         {filteredAttempts.length === 0 && (
                             <tr>
-                                <td colSpan="11">
+                                <td colSpan="12">
                                     <TeacherState icon={ShieldAlert} title="Chưa có dữ liệu phù hợp" description="Thử đổi bộ lọc hoặc chờ sinh viên nộp bài." />
                                 </td>
                             </tr>

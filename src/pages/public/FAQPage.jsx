@@ -9,7 +9,7 @@ const faqGroups = [
         items: [
             {
                 question: 'Làm thế nào để tham gia phòng thi trực tuyến?',
-                answer: 'Sinh viên đăng nhập bằng tài khoản do Nhà trường cấp (hoặc MSSV và mật khẩu). Tại Cổng Sinh viên, bạn chỉ cần nhập Mã phòng thi (Join Code) do Giảng viên cung cấp hoặc chọn trực tiếp bài thi đang mở trong danh sách Lớp học phần để vào thi.',
+                answer: 'Sinh viên đăng nhập bằng tài khoản hoặc Mã số sinh viên (MSSV) do Nhà trường cấp. Tại Cổng Sinh viên, hệ thống tự động hiển thị đúng các ca thi thuộc Lớp học phần mà sinh viên đã đăng ký để vào làm bài trực tiếp.',
             },
             {
                 question: 'Đang làm bài nếu mất mạng hoặc tắt nhầm trình duyệt có bị mất bài không?',
@@ -30,11 +30,11 @@ const faqGroups = [
         items: [
             {
                 question: 'Hệ thống hỗ trợ những định dạng câu hỏi nào trong đề thi?',
-                answer: 'EzQuizzz hỗ trợ 4 định dạng khảo thí chuẩn mực: (1) Trắc nghiệm 1 đáp án đúng (Single Choice), (2) Trắc nghiệm nhiều đáp án đúng (Multiple Choice), (3) Câu hỏi Đúng / Sai (True / False), và (4) Điền vào chỗ trống (Fill-in-the-Blank). Hỗ trợ công thức toán học KaTeX, hình ảnh minh họa và giải thích chi tiết.',
+                answer: 'EZQuizz hỗ trợ 4 định dạng khảo thí chuẩn mực: (1) Trắc nghiệm 1 đáp án đúng (Single Choice), (2) Trắc nghiệm nhiều đáp án đúng (Multiple Choice), (3) Câu hỏi Đúng / Sai (True / False), và (4) Điền vào chỗ trống (Fill-in-the-Blank). Hỗ trợ công thức toán học KaTeX, hình ảnh minh họa và giải thích chi tiết.',
             },
             {
-                question: 'Làm thế nào để tạo đề thi theo Chuẩn đầu ra (CLO / OBE) và Ma trận đề?',
-                answer: 'Giảng viên có thể khai báo danh mục CLO theo đề cương môn học, sau đó gắn CLO và mức độ nhận thức Bloom (Nhớ, Hiểu, Vận dụng, Phân tích) cho từng câu hỏi. Khi tạo đề thi, hệ thống cho phép cấu hình Ma trận đề để tự động trích xuất số lượng câu hỏi chính xác theo từng CLO.',
+                question: 'Quy trình biên soạn, phản biện ngân hàng câu hỏi và tổ chức đề thi theo CLO / OBE diễn ra như thế nào?',
+                answer: 'Phòng Đào tạo & Khảo thí ban hành danh mục Chuẩn đầu ra (CLO) kèm tiêu chí Rubric 4 mức và phân công Giảng viên theo 3 vai trò chuyên biệt: Người biên soạn ngân hàng câu hỏi theo CLO & bậc nhận thức Bloom, Người phản biện thẩm định chéo câu hỏi, và Giảng viên giảng dạy lớp học phần. Khi tổ chức kỳ thi tập trung, hệ thống chỉ trích xuất các câu hỏi đã được duyệt vào Ma trận đề thi.',
             },
             {
                 question: 'Tôi có thể nhập câu hỏi nhanh từ file Word (.docx) hoặc Excel không?',
@@ -67,16 +67,16 @@ const faqGroups = [
         title: 'Hệ thống & Hỗ trợ kỹ thuật',
         items: [
             {
-                question: 'Nền tảng EzQuizzz có yêu cầu cài đặt phần mềm phụ trợ không?',
-                answer: 'Không. EzQuizzz hoạt động 100% trên nền tảng web hiện đại, tương thích với Google Chrome, Microsoft Edge, Cốc Cốc, Safari trên máy tính, laptop, máy tính bảng và smartphone mà không cần cài đặt thêm bất kỳ extension hay phần mềm nào.',
+                question: 'Nền tảng EZQuizz có yêu cầu cài đặt phần mềm phụ trợ không?',
+                answer: 'Không. EZQuizz hoạt động 100% trên nền tảng web hiện đại, tương thích với Google Chrome, Microsoft Edge, Cốc Cốc, Safari trên máy tính, laptop, máy tính bảng và smartphone mà không cần cài đặt thêm bất kỳ extension hay phần mềm nào.',
             },
             {
                 question: 'Làm thế nào để xuất dữ liệu bảng điểm và báo cáo khảo thí?',
-                answer: 'Giảng viên và Quản trị viên có thể xuất bảng điểm toàn diện ra định dạng Excel (.xlsx) gồm: thông tin sinh viên, điểm số thang 10, điểm chữ (A-F), thời gian làm bài, số lần vi phạm và tỷ lệ đạt từng chuẩn CLO.',
+                answer: 'Giảng viên và Quản trị viên có thể xuất bảng điểm toàn diện ra định dạng Excel (.xlsx) gồm: thông tin sinh viên, điểm số thang 10, điểm chữ tín chỉ (A, B+, B, C+, C, D+, D, F), thời gian làm bài, số lần vi phạm và tỷ lệ đạt từng chuẩn CLO.',
             },
             {
                 question: 'Khi gặp sự cố kỹ thuật trong phòng thi, liên hệ hỗ trợ bằng cách nào?',
-                answer: 'Sinh viên và Giảng viên có thể gửi tin nhắn hỗ trợ trực tiếp qua trang Liên hệ (/contact) hoặc liên hệ Phòng Khảo thí & Đảm bảo chất lượng của Nhà trường để được hỗ trợ kỹ thuật tức thì.',
+                answer: 'Sinh viên và Giảng viên có thể gửi tin nhắn hỗ trợ trực tiếp qua trang Liên hệ (/contact) hoặc liên hệ Phòng Đào tạo & Khảo thí của Nhà trường để được hỗ trợ kỹ thuật tức thì.',
             },
         ],
     },
@@ -131,7 +131,7 @@ export default function FAQPage() {
             <section className="faq-cta">
                 <div>
                     <strong>Bạn cần hỗ trợ thêm về quy chế hoặc kỹ thuật khảo thí?</strong>
-                    <p>Gửi yêu cầu hỗ trợ hoặc phản hồi, ban quản trị EzQuizzz sẽ kiểm tra và giải đáp nhanh chóng.</p>
+                    <p>Gửi yêu cầu hỗ trợ hoặc phản hồi, ban quản trị EZQuizz sẽ kiểm tra và giải đáp nhanh chóng.</p>
                 </div>
                 <Link to="/contact">Gửi yêu cầu hỗ trợ</Link>
             </section>

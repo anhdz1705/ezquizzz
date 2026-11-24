@@ -71,7 +71,7 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
                         <span className="admin-audit-toolbar__icon" aria-hidden="true"><ScrollText size={17} /></span>
                         <div>
                             <strong>Dòng sự kiện</strong>
-                            <span>{formatNumber(logs.length)} sự kiện đang hiển thị</span>
+                            <span>{formatNumber(pagination.total || logs.length)} sự kiện được ghi nhận</span>
                         </div>
                     </div>
                     <div className="admin-audit-toolbar__controls">

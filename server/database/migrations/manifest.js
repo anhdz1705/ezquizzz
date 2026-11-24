@@ -63,6 +63,7 @@ const MIGRATIONS = [
     { name: 'migrate_remove_saas_and_academic_schema_v2.sql', inSchemaSnapshot: false },
     { name: 'migrate_teacher_department.sql', inSchemaSnapshot: false },
     { name: 'migrate_university_exam_workflow_v3.sql', inSchemaSnapshot: false },
+    { name: 'migrate_schema_cleanup_and_indexes_v4.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

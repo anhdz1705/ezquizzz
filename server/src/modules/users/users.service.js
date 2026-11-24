@@ -24,8 +24,8 @@ async function listUsers({
 
     if (search && search.trim()) {
         const keyword = `%${search.trim()}%`;
-        conditions.push('(u.name LIKE ? OR u.email LIKE ? OR sp.school LIKE ? OR tp.department LIKE ? OR u.student_code LIKE ? OR u.cohort_class LIKE ?)');
-        values.push(keyword, keyword, keyword, keyword, keyword, keyword);
+        conditions.push('(u.name LIKE ? OR u.email LIKE ? OR tp.department LIKE ? OR u.student_code LIKE ? OR u.cohort_class LIKE ?)');
+        values.push(keyword, keyword, keyword, keyword, keyword);
     }
 
     if (role && role !== 'all' && USER_ROLES.includes(role)) {
@@ -70,13 +70,49 @@ async function listUsers({
                    u.created_at, u.last_login_at,
                    COALESCE(tp.phone, sp.phone) AS phone,
                    tp.department,
-                   sp.school, sp.major,
                    (SELECT COUNT(*) FROM quizzes q WHERE q.created_by = u.id) AS quiz_count,
+                   (SELECT COUNT(*) FROM questions qn WHERE qn.created_by = u.id AND qn.status = 'active') AS question_count,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.user_id = u.id) AS attempt_count,
                    (SELECT COUNT(DISTINCT cta.course_id) FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id) AS assigned_courses_count,
                    (SELECT COALESCE(STRING_AGG(DISTINCT cta.role, ','), '') FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id) AS assigned_roles,
                    (SELECT COUNT(*) FROM course_classes cc WHERE cc.teacher_id = u.id) AS classes_count,
-                   (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.student_id = u.id AND ce.status = 'enrolled') AS enrollment_count
+                   (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.student_id = u.id AND ce.status = 'enrolled') AS enrollment_count,
+                   COALESCE(
+                       (SELECT json_agg(ca_item ORDER BY ca_item.course_code ASC)
+                        FROM (
+                            SELECT
+                                c.id AS course_id,
+                                c.code AS course_code,
+                                c.name AS course_name,
+                                c.credits AS credits,
+                                MAX(s.name) AS semester_name,
+                                ARRAY_REMOVE(ARRAY_AGG(DISTINCT cta.role), NULL) AS roles
+                            FROM course_teacher_assignments cta
+                            JOIN courses c ON c.id = cta.course_id
+                            LEFT JOIN academic_semesters s ON s.id = cta.semester_id
+                            WHERE cta.teacher_id = u.id
+                            GROUP BY c.id, c.code, c.name, c.credits
+                        ) ca_item),
+                       '[]'::json
+                   ) AS course_assignments_detail,
+                   COALESCE(
+                       (SELECT json_agg(cc_item ORDER BY cc_item.class_code ASC)
+                        FROM (
+                            SELECT
+                                cc.id AS class_id,
+                                cc.class_code,
+                                cc.class_name,
+                                c.code AS course_code,
+                                c.name AS course_name,
+                                s.name AS semester_name,
+                                (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = cc.id AND ce.status = 'enrolled') AS student_count
+                            FROM course_classes cc
+                            JOIN courses c ON c.id = cc.course_id
+                            LEFT JOIN academic_semesters s ON s.id = cc.semester_id
+                            WHERE cc.teacher_id = u.id
+                        ) cc_item),
+                       '[]'::json
+                   ) AS teaching_classes_detail
             FROM users u
             LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
             LEFT JOIN student_profiles sp ON sp.user_id = u.id

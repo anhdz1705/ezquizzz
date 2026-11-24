@@ -3,14 +3,11 @@ import {
     ArrowRight,
     Award,
     BookOpen,
-    Brain,
     CheckCircle2,
     ClipboardCheck,
     Clock,
     GraduationCap,
     IdCard,
-    KeyRound,
-    Loader2,
     School,
     Target,
 } from 'lucide-react';
@@ -18,20 +15,16 @@ import {
     formatScore10,
     formatScore10WithMax,
     getGreetingParams,
-    normalizeCode,
     safeNumber,
 } from '@/features/student/shared/lib/utils';
 import { examTypeLabel } from '@/features/student/shared/lib/labels';
 import ExamTimelineSection from '@/features/student/my-quizzes/ui/ExamTimelineSection';
 import OverviewMetric from './OverviewMetric';
+import OverviewAcademicWidgets from './OverviewAcademicWidgets';
 
 export default function OverviewPanel({
     user,
     summary,
-    joinCode = '',
-    setJoinCode,
-    onJoin,
-    joining = false,
     myQuizzes = [],
     history,
     onNavigate,
@@ -48,10 +41,6 @@ export default function OverviewPanel({
 
     const enrolledClassesCount = safeNumber(
         summary?.enrolledClassesCount ?? summary?.stats?.enrolledClassesCount,
-        0
-    );
-    const dueSmartReviewCount = safeNumber(
-        summary?.dueSmartReviewCount ?? summary?.stats?.dueSmartReviewCount,
         0
     );
 
@@ -111,23 +100,6 @@ export default function OverviewPanel({
                     </div>
                     <time dateTime={now.toISOString().slice(0, 10)}>{todayLabel}</time>
                 </div>
-                <form className="student-quick-join" onSubmit={onJoin}>
-                    <div className="student-quick-join__header">
-                        <KeyRound size={15} />
-                        <span>Tham gia bằng mã</span>
-                    </div>
-                    <div className="student-quick-join__body">
-                        <input
-                            value={joinCode}
-                            onChange={(event) => setJoinCode(normalizeCode(event.target.value))}
-                            placeholder="Nhập mã ca thi / bài tập"
-                            aria-label="Mã bài kiểm tra"
-                        />
-                        <button type="submit" disabled={joining || !joinCode.trim()}>
-                            {joining ? <Loader2 className="student-spin" size={16} /> : <><KeyRound size={16} /> Tham gia</>}
-                        </button>
-                    </div>
-                </form>
             </header>
 
             <section className="student-overview-metrics" aria-label="Chỉ số học vụ">
@@ -148,12 +120,12 @@ export default function OverviewPanel({
                     onAction={() => onNavigate('gradebook')}
                 />
                 <OverviewMetric
-                    icon={Brain}
-                    label="Câu cần ôn tập"
-                    value={dueSmartReviewCount}
+                    icon={ClipboardCheck}
+                    label="Lượt nộp bài"
+                    value={totalAttempts}
                     tone="violet"
-                    actionLabel={dueSmartReviewCount > 0 ? 'Ôn tập khắc phục ngay' : 'Mở thẻ ghi nhớ CLO'}
-                    onAction={() => onNavigate('smart-review')}
+                    actionLabel={pendingAttempts > 0 ? `${pendingAttempts} bài chờ công bố` : 'Xem lịch sử nộp bài'}
+                    onAction={() => onNavigate('history')}
                 />
                 <OverviewMetric
                     icon={Target}
@@ -166,6 +138,8 @@ export default function OverviewPanel({
             </section>
 
             <ExamTimelineSection onStartQuiz={onStartQuiz} />
+
+            <OverviewAcademicWidgets onNavigate={onNavigate} />
 
             <section className="student-overview-columns">
                 <article className="student-panel student-overview-list-card">
@@ -224,7 +198,7 @@ export default function OverviewPanel({
                             </span>
                             <strong>Đã hoàn thành tất cả bài kiểm tra</strong>
                             <p className="student-muted">
-                                Bạn đã hoàn thành toàn bộ bài kiểm tra hiện có. Nhập mã ca thi mới ở trên hoặc mở Bảng điểm & CLO để theo dõi chuẩn đầu ra.
+                                Các ca thi mới của lớp học phần sẽ tự động hiển thị tại đây. Mở Bảng điểm & CLO để theo dõi kết quả học tập và chuẩn đầu ra.
                             </p>
                         </div>
                     )}

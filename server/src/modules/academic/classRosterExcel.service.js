@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const ExcelJS = require('exceljs');
 const bcrypt = require('bcryptjs');
 const db = require('../../infrastructure/database/pool');
@@ -105,7 +106,7 @@ function normalizeGender(raw) {
 async function generateTemplateWorkbook({ classCode = '' } = {}) {
     const defaultClass = String(classCode || '').trim() || '22CT1';
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizzz Examination Platform';
+    workbook.creator = 'EZQuizz Examination Platform';
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Danh sách sinh viên', {
@@ -432,8 +433,8 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
             let initialPassword = null;
 
             if (!studentId) {
-                // Tự động cấp tài khoản sinh viên mới với mật khẩu tạm ngẫu nhiên
-                const tempPassword = `Sv@${Math.floor(100000 + Math.random() * 900000)}`;
+                // Tự động cấp tài khoản sinh viên mới với mật khẩu tạm ngẫu nhiên (CSPRNG)
+                const tempPassword = `Sv@${crypto.randomInt(100000, 1000000)}`;
                 const hashedPassword = await bcrypt.hash(tempPassword, 10);
                 const [userResult] = await connection.query(
                     `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
@@ -543,7 +544,7 @@ async function generateCredentialsHandoutWorkbook(classId, userId, userRole) {
     );
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizzz Examination Platform';
+    workbook.creator = 'EZQuizz Examination Platform';
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Bàn giao tài khoản SV', {

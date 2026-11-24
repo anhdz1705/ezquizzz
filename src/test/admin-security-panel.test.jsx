@@ -36,7 +36,7 @@ test('admin security presents 2FA warning and sessions as a unified list', async
 
     expect(await screen.findByText('Chưa bật')).toHaveClass('is-off');
     expect(await screen.findByText(/Thiết bị cục bộ/)).toBeInTheDocument();
-    expect(screen.getByText('Hiện tại')).toBeInTheDocument();
+    expect(screen.getByText('Phiên hiện tại')).toBeInTheDocument();
     expect(screen.getByText(/192\.168\.1\.20/)).toBeInTheDocument();
 
     const sessionList = container.querySelector('.auth-session-manager__list');

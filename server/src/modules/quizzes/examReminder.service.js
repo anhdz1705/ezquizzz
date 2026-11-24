@@ -1,4 +1,5 @@
 const db = require('../../infrastructure/database/pool');
+const { isQuizResultReleased } = require('../outcomes/gradingPolicy');
 
 let lastScanTimestamp = 0;
 const SCAN_THROTTLE_MS = 5 * 60 * 1000; // Tối đa quét 1 lần mỗi 5 phút
@@ -116,13 +117,15 @@ async function getUpcomingExamsTimeline(studentId) {
                 cc.id AS class_id, cc.class_code, cc.class_name,
                 ac.name AS component_name,
                 u.name AS teacher_name,
+                qs.show_result_after, qs.show_explanation, qs.close_at,
                 qa.id AS attempt_id, qa.status AS attempt_status, qa.score AS attempt_score,
-                qa.submitted_at
+                qa.submitted_at, qa.started_at
          FROM quizzes q
          LEFT JOIN courses c ON c.id = q.course_id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          LEFT JOIN users u ON u.id = q.created_by
+         LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.user_id = ?
          WHERE (
              q.class_id IN (SELECT ce.class_id FROM class_enrollments ce WHERE ce.student_id = ? AND ce.status = 'enrolled')
@@ -136,15 +139,35 @@ async function getUpcomingExamsTimeline(studentId) {
                 WHEN q.open_time IS NOT NULL AND q.open_time > NOW() THEN 1
                 ELSE 2
             END,
-            COALESCE(q.open_time, q.created_at) ASC`,
+            COALESCE(q.open_time, q.created_at) ASC,
+            CASE
+                WHEN qa.status = 'in_progress' THEN 0
+                WHEN qa.status = 'submitted' THEN 1
+                ELSE 2
+            END,
+            COALESCE(qa.submitted_at, qa.started_at) DESC`,
         [studentId, studentId, studentId]
     );
 
+    // Khử trùng lặp bài thi khi sinh viên có nhiều lượt làm trên cùng 1 quiz
+    const uniqueQuizzes = [];
+    const seenQuizIds = new Set();
+    for (const row of quizzes) {
+        if (seenQuizIds.has(row.id)) continue;
+        seenQuizIds.add(row.id);
+        uniqueQuizzes.push(row);
+    }
+
     const now = new Date();
 
-    const timeline = quizzes.map((q) => {
+    const timeline = uniqueQuizzes.map((q) => {
         const openTime = q.open_time ? new Date(q.open_time) : null;
         const closeTime = q.close_time ? new Date(q.close_time) : null;
+        const canRevealScore = isQuizResultReleased({
+            show_result_after: q.show_result_after,
+            show_explanation: q.show_explanation,
+            close_at: q.close_at || q.close_time,
+        });
 
         let examStatus = 'open'; // Mặc định mở nếu không cài thời gian
         let countdownSeconds = 0;
@@ -184,7 +207,8 @@ async function getUpcomingExamsTimeline(studentId) {
             isLive: examStatus === 'open',
             attemptId: q.attempt_id,
             attemptStatus: q.attempt_status,
-            attemptScore: q.attempt_score,
+            attemptScore: canRevealScore ? q.attempt_score : null,
+            canReviewAnswers: canRevealScore,
             submittedAt: q.submitted_at,
         };
     });

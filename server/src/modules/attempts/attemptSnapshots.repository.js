@@ -80,7 +80,7 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             quiz.access_type || 'private',
             quiz.community_status || 'none',
             Number(quiz.duration || 0),
-            Number(quiz.passing_score || 60),
+            quiz.passing_score !== undefined && quiz.passing_score !== null ? Number(quiz.passing_score) : 40,
             quiz.show_result_after || 'immediately',
             quiz.show_explanation === undefined || quiz.show_explanation === null
                 ? 1
@@ -140,6 +140,7 @@ async function loadSourceQuestionRows(connection, quizId) {
              JOIN questions q ON q.id = qq.question_id
              WHERE qq.quiz_id = ?
                AND q.status = 'active'
+               AND COALESCE(q.review_status, 'approved') = 'approved'
              ORDER BY qq.order_number ASC, qq.id ASC`,
             [quizId]
         );
@@ -154,15 +155,16 @@ async function loadSourceQuestionRows(connection, quizId) {
         const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
         const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
         const difficultyCondition = rule.difficulty && rule.difficulty !== 'all' ? 'AND q.difficulty = ?' : '';
+        // Khi đề thi gắn với Học phần (course_id), bốc câu hỏi từ toàn bộ ngân hàng đã thẩm định của Học phần đó
+        // (không giới hạn q.created_by = Admin tạo đề để Admin lập đề ma trận lấy được câu hỏi do GV biên soạn).
         const scopeCondition = rule.course_id
-            ? 'AND (q.course_id = ? OR (q.course_id IS NULL AND q.category_id = ?))'
-            : 'AND q.category_id = ?';
+            ? 'q.course_id = ?'
+            : 'q.created_by = ? AND q.category_id = ?';
 
         const parameters = [
             Number(rule.points || 1),
             ...(rule.clo_id ? [rule.clo_id] : []),
-            rule.created_by,
-            ...(rule.course_id ? [rule.course_id, rule.category_id] : [rule.category_id]),
+            ...(rule.course_id ? [rule.course_id] : [rule.created_by, rule.category_id]),
             ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
             ...(rule.topic ? [rule.topic] : []),
             ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),
@@ -177,10 +179,10 @@ async function loadSourceQuestionRows(connection, quizId) {
                     ? AS points
              FROM questions q
              ${cloJoin}
-             WHERE q.created_by = ?
-               ${scopeCondition}
+             WHERE ${scopeCondition}
                ${difficultyCondition}
                AND q.status = 'active'
+               AND COALESCE(q.review_status, 'approved') = 'approved'
                ${topicCondition}
                ${bloomCondition}
                ${exclusions}

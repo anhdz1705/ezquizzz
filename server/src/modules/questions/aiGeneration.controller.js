@@ -3,6 +3,7 @@ const db = require('../../infrastructure/database/pool');
 const aiQuestionService = require('../../infrastructure/ai/aiQuestionService');
 const duplicateDetector = require('../../infrastructure/ai/duplicateDetector');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
+const { getTeacherCoursePermissions } = require('./questions.service');
 const { logAIQuestionGeneration } = require('./aiGeneration.service');
 
 // Sinh câu hỏi bằng AI cho giảng viên
@@ -68,6 +69,13 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
 
         let courseClos = [];
         if (value.courseId) {
+            const perms = await getTeacherCoursePermissions(teacherId, value.courseId);
+            if (!perms.canAuthor) {
+                return res.status(403).json({
+                    code: 'QUESTION_AUTHOR_REQUIRED',
+                    message: 'Bạn chưa được phân công nhiệm vụ biên soạn ngân hàng câu hỏi cho học phần này.',
+                });
+            }
             const [closRows] = await db.query(
                 `SELECT id, code, description, bloom_level
                  FROM course_clos

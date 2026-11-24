@@ -178,9 +178,16 @@ function formatAuthUser(user, extras = {}) {
     };
 }
 
+function isPublicRegistrationAllowed() {
+    if (process.env.ALLOW_PUBLIC_REGISTRATION === 'false') return false;
+    if (process.env.ALLOW_PUBLIC_REGISTRATION === 'true') return true;
+    return process.env.NODE_ENV === 'test';
+}
+
 async function respondWithSession(req, res, user, options = {}) {
     const session = await authSessionService.issueAuthSession(user, {
         requestMetadata: authSessionService.getRequestMetadata(req),
+        isExamBypass: Boolean(options.userExtras?.is_exam_bypass_session),
     });
     setRefreshCookie(res, session.refreshToken);
     return res.status(options.statusCode || 200).json({
@@ -414,6 +421,12 @@ exports.revokeOtherSessions = async (req, res, next) => {
 };
 
 exports.register = async (req, res, next) => {
+    if (!isPublicRegistrationAllowed()) {
+        return res.status(403).json({
+            code: 'PUBLIC_REGISTRATION_DISABLED',
+            message: 'Hệ thống khảo thí đại học không mở đăng ký tự do. Tài khoản giảng viên và sinh viên do Phòng Đào tạo & Khảo thí cấp phát.',
+        });
+    }
     const { password } = req.body || {};
     const name = String(req.body?.name || '').trim();
     const email = normalizeEmail(req.body?.email);
@@ -472,7 +485,7 @@ exports.register = async (req, res, next) => {
         });
     } catch (error) {
         if (connection) await connection.rollback();
-        if (error.code === 'ER_DUP_ENTRY') {
+        if (error.code === 'ER_DUP_ENTRY' || error.code === '23505') {
             return res.status(409).json({ message: 'Email này đã được sử dụng.' });
         }
         next(error);
@@ -482,6 +495,12 @@ exports.register = async (req, res, next) => {
 };
 
 exports.registerTeacher = async (req, res, next) => {
+    if (!isPublicRegistrationAllowed()) {
+        return res.status(403).json({
+            code: 'PUBLIC_REGISTRATION_DISABLED',
+            message: 'Hệ thống khảo thí đại học không mở đăng ký tự do. Tài khoản giảng viên do Phòng Đào tạo & Khảo thí cấp phát.',
+        });
+    }
     const { password } = req.body || {};
     const name = String(req.body?.name || '').trim();
     const email = normalizeEmail(req.body?.email);
@@ -534,7 +553,7 @@ exports.registerTeacher = async (req, res, next) => {
         });
     } catch (error) {
         if (connection) await connection.rollback();
-        if (error.code === 'ER_DUP_ENTRY') {
+        if (error.code === 'ER_DUP_ENTRY' || error.code === '23505') {
             return res.status(409).json({ message: 'Email này đã được sử dụng.' });
         }
         next(error);

@@ -7,12 +7,11 @@ const STUDENT_TAB_LABELS = [
     'Tổng quan',
     'Bài thi & Tự luyện',
     'Bảng điểm & CLO',
-    'Ôn tập thông minh',
     'Lịch sử nộp bài',
     'Hồ sơ sinh viên',
 ];
 
-test('Student Dashboard render đủ 6 tab học vụ và không còn tab ôn tập cộng đồng cũ', async () => {
+test('Student Dashboard render đủ 5 tab học vụ và không còn Smart Review hay Quiz công khai', async () => {
     seedAuth('student');
     renderWithProviders(<AppRoutes />, {
         route: '/dashboard',
@@ -23,5 +22,6 @@ test('Student Dashboard render đủ 6 tab học vụ và không còn tab ôn t�
         expect((await screen.findAllByText(label, {}, { timeout: 15000 })).length).toBeGreaterThan(0);
     }
 
+    expect(screen.queryByText('Ôn tập thông minh')).not.toBeInTheDocument();
     expect(screen.queryByText('Quiz công khai')).not.toBeInTheDocument();
 }, 30000);

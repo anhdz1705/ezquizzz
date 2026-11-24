@@ -7,7 +7,6 @@ import {
     GraduationCap,
     Loader2,
     RefreshCw,
-    Search,
 } from 'lucide-react';
 import {
     Bar,
@@ -22,14 +21,12 @@ import {
 } from 'recharts';
 import * as api from '@/features/teacher/api';
 import ObeMethodologyModal from '@/features/teacher/course-outcomes/ui/ObeMethodologyModal';
-import { formatScoreScale10 } from '../lib/scoreFormat';
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
 
-export default function QuizCloReportSection({ quizId }) {
+export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [searchQuery, setSearchQuery] = useState('');
     const [showMethodologyModal, setShowMethodologyModal] = useState(false);
 
     const loadData = useCallback(async () => {
@@ -37,14 +34,16 @@ export default function QuizCloReportSection({ quizId }) {
         setError('');
         try {
             const res = await api.getQuizCloAttainment(quizId);
-            setData(res.report || res.data || null);
+            const reportPayload = res.report || res.data || null;
+            setData(reportPayload);
+            onCloDataLoaded?.(reportPayload);
         } catch (err) {
             console.error('Lỗi tải báo cáo CLO bài thi:', err);
             setError(err.message || 'Không thể tải báo cáo chuẩn đầu ra của bài thi.');
         } finally {
             setLoading(false);
         }
-    }, [quizId]);
+    }, [quizId, onCloDataLoaded]);
 
     useEffect(() => {
         if (quizId) {
@@ -88,18 +87,9 @@ export default function QuizCloReportSection({ quizId }) {
     }
 
     const clos = data?.clos || [];
-    const students = data?.studentResults || [];
     const metClosCount = clos.filter((c) => c.isMet).length;
     const lowQuestionClos = clos.filter((c) => Number(c.questionCount || 0) < 3);
     const unmetClos = clos.filter((c) => !c.isMet);
-
-    const filteredStudents = students.filter((s) => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.trim().toLowerCase();
-        return (s.studentName && s.studentName.toLowerCase().includes(q)) ||
-               (s.studentCode && s.studentCode.toLowerCase().includes(q)) ||
-               (s.studentEmail && s.studentEmail.toLowerCase().includes(q));
-    });
 
     return (
         <div className="clo-quiz-report-section">
@@ -261,87 +251,6 @@ export default function QuizCloReportSection({ quizId }) {
                             </tbody>
                         </table>
                     </div>
-                </div>
-            </div>
-
-            {/* Students table */}
-            <div className="clo-card">
-                <div className="clo-card-header" style={{ padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                    <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700, color: '#1e293b' }}>
-                        Điểm đạt CLO của từng sinh viên trong bài thi
-                    </h4>
-
-                    <div style={{ position: 'relative' }}>
-                        <Search size={13} style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                        <input
-                            type="text"
-                            placeholder="Tìm sinh viên, MSSV..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            style={{ padding: '4px 8px 4px 26px', fontSize: '0.75rem', borderRadius: '5px', border: '1px solid #cbd5e1' }}
-                        />
-                    </div>
-                </div>
-
-                <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
-                    <table className="clo-table" style={{ width: '100%', fontSize: '0.78rem', borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #cbd5e1' }}>
-                                <th style={{ padding: '8px 12px' }}>Sinh viên</th>
-                                <th style={{ padding: '8px 12px', textAlign: 'center' }}>Điểm bài thi (Hệ 10)</th>
-                                {clos.map((c) => (
-                                    <th key={c.id} style={{ padding: '8px 12px', textAlign: 'center' }}>{c.code}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filteredStudents.length === 0 ? (
-                                <tr>
-                                    <td colSpan={2 + clos.length} style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
-                                        Chưa có dữ liệu sinh viên.
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredStudents.map((s) => (
-                                    <tr key={s.userId} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                        <td style={{ padding: '8px 12px' }}>
-                                            <strong style={{ color: '#1e293b', display: 'block' }}>{s.studentName}</strong>
-                                            <small style={{ color: '#64748b' }}>
-                                                {s.studentCode ? `MSSV: ${s.studentCode} • ` : ''}
-                                                {s.studentEmail}
-                                            </small>
-                                        </td>
-                                        <td style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 700, color: '#4338ca' }}>
-                                            {formatScoreScale10(s.quizPercentage, { decimals: 2 })} ({s.quizScore}đ)
-                                        </td>
-                                        {clos.map((c) => {
-                                            const sc = s.clos ? s.clos[c.code] : null;
-                                            if (!sc || sc.unassessed) {
-                                                return <td key={c.id} style={{ padding: '8px 12px', textAlign: 'center', color: '#cbd5e1' }}>—</td>;
-                                            }
-                                            return (
-                                                <td key={c.id} style={{ padding: '8px 12px', textAlign: 'center' }}>
-                                                    <span
-                                                        style={{
-                                                            display: 'inline-block',
-                                                            padding: '2px 6px',
-                                                            borderRadius: '10px',
-                                                            fontWeight: 700,
-                                                            fontSize: '0.72rem',
-                                                            background: sc.isPassed ? '#dcfce7' : '#fee2e2',
-                                                            color: sc.isPassed ? '#15803d' : '#b91c1c',
-                                                        }}
-                                                    >
-                                                        {sc.percent}% ({sc.earned}/{sc.max}đ)
-                                                    </span>
-                                                </td>
-                                            );
-                                        })}
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
                 </div>
             </div>
 

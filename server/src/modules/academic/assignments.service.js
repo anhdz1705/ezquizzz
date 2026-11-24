@@ -277,17 +277,19 @@ async function removeTeacherAssignment(assignmentId) {
     }
     const assignment = rows[0];
 
-    // Kiểm tra xem giảng viên có lớp nào đang hoạt động trong học kỳ này của môn này không
-    const [classes] = await db.query(
-        `SELECT COUNT(*) as count FROM course_classes
-         WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
-        [assignment.course_id, assignment.teacher_id, assignment.semester_id]
-    );
+    // Chỉ chặn hủy phân công giảng dạy (instructor) khi giảng viên đang trực tiếp phụ trách lớp học phần trong học kỳ này
+    if (['instructor', 'primary_instructor', 'course_lead'].includes(assignment.role)) {
+        const [classes] = await db.query(
+            `SELECT COUNT(*) as count FROM course_classes
+             WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
+            [assignment.course_id, assignment.teacher_id, assignment.semester_id]
+        );
 
-    if (Number(classes[0]?.count || 0) > 0) {
-        const error = new Error('Không thể hủy phân công vì giảng viên đang trực tiếp phụ trách các lớp học phần trong học kỳ này.');
-        error.statusCode = 400;
-        throw error;
+        if (Number(classes[0]?.count || 0) > 0) {
+            const error = new Error('Không thể hủy phân công giảng dạy vì giảng viên đang trực tiếp phụ trách các lớp học phần trong học kỳ này.');
+            error.statusCode = 400;
+            throw error;
+        }
     }
 
     await db.query('DELETE FROM course_teacher_assignments WHERE id = ?', [assignmentId]);
@@ -316,7 +318,25 @@ async function listAllCourses(filters = {}) {
             (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id AND is_active = TRUE) AS active_clo_count,
             (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS components_count,
             (SELECT COUNT(*) FROM course_classes WHERE course_id = c.id) AS classes_count,
-            (SELECT COUNT(DISTINCT teacher_id) FROM course_teacher_assignments WHERE course_id = c.id) AS teachers_count
+            (SELECT COUNT(DISTINCT teacher_id) FROM course_teacher_assignments WHERE course_id = c.id) AS teachers_count,
+            COALESCE(
+                (SELECT json_agg(t_info ORDER BY t_info.teacher_name ASC)
+                 FROM (
+                     SELECT
+                         u.id AS teacher_id,
+                         u.name AS teacher_name,
+                         u.email AS teacher_email,
+                         tp.department AS teacher_department,
+                         ARRAY_REMOVE(ARRAY_AGG(DISTINCT cta.role), NULL) AS roles,
+                         (SELECT COUNT(*) FROM course_classes cc WHERE cc.course_id = c.id AND cc.teacher_id = u.id) AS class_count
+                     FROM course_teacher_assignments cta
+                     JOIN users u ON u.id = cta.teacher_id
+                     LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
+                     WHERE cta.course_id = c.id
+                     GROUP BY u.id, u.name, u.email, tp.department
+                 ) t_info),
+                '[]'::json
+            ) AS teachers_summary
         FROM courses c
     `;
     const params = [];
@@ -335,6 +355,7 @@ async function listAllCourses(filters = {}) {
         components_count: Number(r.components_count || 0),
         classes_count: Number(r.classes_count || 0),
         teachers_count: Number(r.teachers_count || 0),
+        teachers_summary: Array.isArray(r.teachers_summary) ? r.teachers_summary : [],
     }));
 }
 

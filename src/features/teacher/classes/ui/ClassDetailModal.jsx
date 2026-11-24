@@ -407,7 +407,9 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                         ) : students.length === 0 ? (
                                             <tr>
                                                 <td colSpan={8} style={{ textAlign: 'center', padding: '28px 0', color: '#64748b', fontSize: 12.5 }}>
-                                                    Chưa có sinh viên nào trong danh sách lớp. Bấm &quot;Nạp từ Excel&quot; hoặc &quot;Thêm sinh viên&quot; để bổ sung.
+                                                    {canManageRoster
+                                                        ? 'Chưa có sinh viên nào trong danh sách lớp. Bấm "Nạp từ Excel" hoặc "Thêm sinh viên" để bổ sung.'
+                                                        : 'Lớp học phần hiện chưa được Phòng Đào tạo & Khảo thí cập nhật danh sách sinh viên.'}
                                                 </td>
                                             </tr>
                                         ) : (
@@ -454,7 +456,7 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                             )
                                                         ) : (
                                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#d97706', fontSize: 11.5 }}>
-                                                                <Clock size={13} /> Chờ đăng ký
+                                                                <Clock size={13} /> Chờ cấp tài khoản
                                                             </span>
                                                         )}
                                                     </td>

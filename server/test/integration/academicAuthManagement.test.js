@@ -131,6 +131,14 @@ test('Phase 2: Admin creates teacher and student, MSSV login, password change & 
 
     const studentToken = studentLoginMssvRes.body.token;
 
+    // 4b. Before changing temporary password, student portal endpoints are blocked with 403 PASSWORD_CHANGE_REQUIRED
+    const blockedPortalRes = await api('/api/student-dashboard/summary', {
+        method: 'GET',
+        token: studentToken,
+    });
+    assert.equal(blockedPortalRes.status, 403, JSON.stringify(blockedPortalRes.body));
+    assert.equal(blockedPortalRes.body.code, 'PASSWORD_CHANGE_REQUIRED');
+
     // 5. Student changes password for the first time
     const newStudentPassword = 'NewStudentSecurePassword123!';
     const changePassRes = await api('/api/auth/change-password', {
@@ -264,4 +272,182 @@ test('Admin batch imports teachers from Excel template, previews, executes, expo
     assert.equal(voucherRes.status, 200);
     const voucherBuffer = Buffer.from(await voucherRes.arrayBuffer());
     assert.ok(voucherBuffer.length > 500, 'Voucher Excel buffer must not be empty');
+});
+
+test('Goi 2 RBAC hardening: syllabus lock, author/reviewer/instructor separation, cross-course IDOR & locked student protection', async () => {
+    let adminCourseId = null;
+    let semesterId = null;
+    let classId = null;
+    try {
+        // 1. Admin creates an active semester and an official course
+        const [semRows] = await pool.query(
+            `INSERT INTO academic_semesters (code, name, academic_year, is_active)
+             VALUES ('HK_RBAC_G2', 'Học kỳ RBAC Gói 2', '2025-2026', TRUE)
+             RETURNING id`
+        );
+        semesterId = semRows[0]?.id || semRows.insertId;
+
+        const createCourseRes = await api('/api/teacher/courses', {
+            method: 'POST',
+            token: fixture.adminToken,
+            body: {
+                code: 'RBAC202',
+                name: 'An toàn Hệ thống Khảo thí',
+                credits: 3,
+            },
+        });
+        assert.equal(createCourseRes.status, 201, JSON.stringify(createCourseRes.body));
+        adminCourseId = createCourseRes.body.course.id;
+
+        // 2. Admin assigns teacher as 'author' + 'instructor', and otherTeacher as 'reviewer'
+        const assignAuthor = await api(`/api/admin/courses/${adminCourseId}/assignments`, {
+            method: 'POST',
+            token: fixture.adminToken,
+            body: {
+                teacher_id: fixture.teacherId,
+                semester_id: semesterId,
+                role: 'author',
+            },
+        });
+        assert.equal(assignAuthor.status, 201, JSON.stringify(assignAuthor.body));
+        const authorAssignmentId = assignAuthor.body.data.id;
+
+        const assignInstructor = await api(`/api/admin/courses/${adminCourseId}/assignments`, {
+            method: 'POST',
+            token: fixture.adminToken,
+            body: {
+                teacher_id: fixture.teacherId,
+                semester_id: semesterId,
+                role: 'instructor',
+            },
+        });
+        assert.equal(assignInstructor.status, 201, JSON.stringify(assignInstructor.body));
+
+        const assignReviewer = await api(`/api/admin/courses/${adminCourseId}/assignments`, {
+            method: 'POST',
+            token: fixture.adminToken,
+            body: {
+                teacher_id: fixture.otherTeacherId,
+                semester_id: semesterId,
+                role: 'reviewer',
+            },
+        });
+        assert.equal(assignReviewer.status, 201, JSON.stringify(assignReviewer.body));
+
+        // 3. Neither assigned author nor reviewer can mutate Admin-created course syllabus/CLOs
+        const authorMutateClo = await api(`/api/teacher/courses/${adminCourseId}/clos`, {
+            method: 'POST',
+            token: fixture.teacherToken,
+            body: {
+                code: 'CLO1',
+                description: 'Attempted unauthorized CLO creation',
+                bloom_level: 'understand',
+            },
+        });
+        assert.equal(authorMutateClo.status, 403, JSON.stringify(authorMutateClo.body));
+        assert.equal(authorMutateClo.body.code, 'SYLLABUS_MANAGEMENT_FORBIDDEN');
+
+        // 4. Pure reviewer cannot open a class or create a quiz for the course
+        const reviewerCreateClass = await api('/api/teacher/classes', {
+            method: 'POST',
+            token: fixture.otherTeacherToken,
+            body: {
+                course_id: adminCourseId,
+                semester_id: semesterId,
+                class_code: 'RBAC202_REV',
+                class_name: 'Lớp trái quyền',
+            },
+        });
+        assert.equal(reviewerCreateClass.status, 403, JSON.stringify(reviewerCreateClass.body));
+
+        const reviewerCreateQuiz = await api('/api/teacher/quizzes', {
+            method: 'POST',
+            token: fixture.otherTeacherToken,
+            body: {
+                title: 'Đề thi trái quyền Reviewer',
+                course_id: adminCourseId,
+                duration: 30,
+            },
+        });
+        assert.equal(reviewerCreateQuiz.status, 403, JSON.stringify(reviewerCreateQuiz.body));
+        assert.equal(reviewerCreateQuiz.body.code, 'QUIZ_COURSE_FORBIDDEN');
+
+        // 5. Cross-course question takeover via bulk-assign-clo is blocked (IDOR prevention)
+        const crossCourseHijack = await api('/api/teacher/questions/bulk-assign-clo', {
+            method: 'POST',
+            token: fixture.otherTeacherToken,
+            body: {
+                question_ids: [fixture.questions[0].questionId],
+                course_id: adminCourseId,
+            },
+        });
+        assert.equal(crossCourseHijack.status, 403, JSON.stringify(crossCourseHijack.body));
+
+        // 6. Instructor opens an official class, and Admin can still revoke the 'author' assignment freely
+        const createClassRes = await api('/api/teacher/classes', {
+            method: 'POST',
+            token: fixture.teacherToken,
+            body: {
+                course_id: adminCourseId,
+                semester_id: semesterId,
+                class_code: 'RBAC202_01',
+                class_name: 'Lớp An toàn Hệ thống 01',
+            },
+        });
+        assert.equal(createClassRes.status, 201, JSON.stringify(createClassRes.body));
+        classId = createClassRes.body.data.id;
+
+        const revokeAuthorRes = await api(`/api/admin/academic/assignments/${authorAssignmentId}`, {
+            method: 'DELETE',
+            token: fixture.adminToken,
+        });
+        assert.equal(revokeAuthorRes.status, 200, JSON.stringify(revokeAuthorRes.body));
+
+        // 7. After 'author' role is revoked, pure instructor cannot read the course question bank answers
+        const instructorReadBank = await api(`/api/teacher/questions?course_id=${adminCourseId}`, {
+            method: 'GET',
+            token: fixture.teacherToken,
+        });
+        assert.equal(instructorReadBank.status, 403, JSON.stringify(instructorReadBank.body));
+        assert.equal(instructorReadBank.body.code, 'QUESTION_BANK_ACCESS_FORBIDDEN');
+
+        // 8. Teacher enrolls a student, Admin locks the student account, and teacher cannot unlock via reset-password
+        const addStudentRes = await api(`/api/teacher/classes/${classId}/students`, {
+            method: 'POST',
+            token: fixture.teacherToken,
+            body: {
+                student_code: '2251220988',
+                full_name: 'Phạm Văn Khóa',
+                email: 'khoa_2251220988@dau.edu.vn',
+                cohort_class: '22CT2',
+            },
+        });
+        assert.equal(addStudentRes.status, 201, JSON.stringify(addStudentRes.body));
+        const enrollmentId = addStudentRes.body.data.id;
+        const enrolledUserId = addStudentRes.body.data.student_id;
+
+        await pool.query("UPDATE users SET status = 'locked' WHERE id = ?", [enrolledUserId]);
+
+        const unlockAttemptRes = await api(
+            `/api/teacher/classes/${classId}/students/${enrollmentId}/reset-password`,
+            {
+                method: 'POST',
+                token: fixture.teacherToken,
+                body: { mode: 'bypass_code' },
+            }
+        );
+        assert.equal(unlockAttemptRes.status, 403, JSON.stringify(unlockAttemptRes.body));
+        assert.equal(unlockAttemptRes.body.code, 'ACCOUNT_LOCKED_BY_ADMIN');
+    } finally {
+        if (classId) {
+            await pool.query("DELETE FROM users WHERE student_code = '2251220988'");
+            await pool.query('DELETE FROM course_classes WHERE id = ?', [classId]);
+        }
+        if (adminCourseId) {
+            await pool.query('DELETE FROM courses WHERE id = ?', [adminCourseId]);
+        }
+        if (semesterId) {
+            await pool.query('DELETE FROM academic_semesters WHERE id = ?', [semesterId]);
+        }
+    }
 });

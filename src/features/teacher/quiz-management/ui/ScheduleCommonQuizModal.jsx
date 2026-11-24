@@ -152,7 +152,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                             <div style={{ padding: '8px 12px', color: '#64748b', fontSize: '13px' }}>Đang nạp danh sách lớp...</div>
                         ) : classes.length === 0 ? (
                             <div style={{ padding: '12px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', color: '#b45309', fontSize: '13px' }}>
-                                Bạn chưa mở lớp học phần nào cho môn học này. Hãy sang mục <strong>Lớp học phần</strong> để tạo lớp mới và nạp danh sách sinh viên trước khi xếp lịch thi.
+                                Học phần này hiện chưa có lớp học phần nào được khởi tạo. Vui lòng tạo lớp học phần và nạp danh sách sinh viên trước khi xếp lịch thi.
                             </div>
                         ) : (
                             <select
@@ -183,7 +183,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                         />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '16px' }}>
                         <div className="twizard-field">
                             <label><Clock3 size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời lượng (phút) *</label>
                             <input
@@ -211,7 +211,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                         </div>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '16px' }}>
                         <div className="twizard-field">
                             <label><Calendar size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời gian mở đề</label>
                             <input

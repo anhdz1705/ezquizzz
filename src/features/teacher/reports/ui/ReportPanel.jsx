@@ -1,21 +1,25 @@
-import { createElement, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
     Activity,
-    AlertTriangle,
     ArrowLeft,
     ArrowRight,
     Award,
     BarChart3,
+    BookOpen,
     CalendarDays,
     CheckCircle2,
+    ChevronDown,
+    ChevronRight,
     Clock,
+    Eye,
     FileSpreadsheet,
-    FlaskConical,
     GraduationCap,
+    Layers,
     Loader2,
     PieChart as PieChartIcon,
     RotateCcw,
+    School,
     Search,
     ShieldAlert,
     Sparkles,
@@ -23,6 +27,7 @@ import {
     TrendingDown,
     TrendingUp,
     Users,
+    X,
 } from 'lucide-react';
 import {
     Bar,
@@ -44,7 +49,6 @@ import ViolationBadge from './ViolationBadge';
 import SecurityReportSection from './SecurityReportSection';
 import SecurityEventsModal from './SecurityEventsModal';
 import ExamRoomMonitor from './ExamRoomMonitor';
-import ItemAnalysisSection from './ItemAnalysisSection';
 import QuizCloReportSection from './QuizCloReportSection';
 import { formatScoreOutOf100, formatScoreScale10 } from '../lib/scoreFormat';
 
@@ -63,7 +67,7 @@ const dateFromNow = (offset) => {
 
 const scoreTone = (score) => {
     if (score >= 80) return 'high';
-    if (score >= 50) return 'medium';
+    if (score >= 40) return 'medium';
     return 'low';
 };
 
@@ -83,11 +87,24 @@ const academicGradeMeta = (scorePercent) => {
     return { label: 'Chưa đạt · F', tone: 'is-fail' };
 };
 
+const convertScorePercentToUniversityScale = (scorePercent) => {
+    const score10 = Math.round((Number(scorePercent || 0) / 10) * 100) / 100;
+    if (score10 >= 9.0) return { score10: score10.toFixed(2), gpa4: '4.00', letter: 'A+', classification: 'Xuất sắc', bg: '#dcfce7', fg: '#15803d', border: '#86efac' };
+    if (score10 >= 8.5) return { score10: score10.toFixed(2), gpa4: '4.00', letter: 'A', classification: 'Giỏi', bg: '#dcfce7', fg: '#15803d', border: '#86efac' };
+    if (score10 >= 8.0) return { score10: score10.toFixed(2), gpa4: '3.50', letter: 'B+', classification: 'Khá giỏi', bg: '#dbeafe', fg: '#1d4ed8', border: '#93c5fd' };
+    if (score10 >= 7.0) return { score10: score10.toFixed(2), gpa4: '3.00', letter: 'B', classification: 'Khá', bg: '#dbeafe', fg: '#1d4ed8', border: '#93c5fd' };
+    if (score10 >= 6.5) return { score10: score10.toFixed(2), gpa4: '2.50', letter: 'C+', classification: 'Trung bình khá', bg: '#e0e7ff', fg: '#4338ca', border: '#a5b4fc' };
+    if (score10 >= 5.5) return { score10: score10.toFixed(2), gpa4: '2.00', letter: 'C', classification: 'Trung bình', bg: '#fef3c7', fg: '#b45309', border: '#fcd34d' };
+    if (score10 >= 5.0) return { score10: score10.toFixed(2), gpa4: '1.50', letter: 'D+', classification: 'Trung bình yếu', bg: '#ffedd5', fg: '#c2410c', border: '#fdba74' };
+    if (score10 >= 4.0) return { score10: score10.toFixed(2), gpa4: '1.00', letter: 'D', classification: 'Đạt tối thiểu', bg: '#ffedd5', fg: '#c2410c', border: '#fdba74' };
+    return { score10: score10.toFixed(2), gpa4: '0.00', letter: 'F', classification: 'Không đạt', bg: '#fee2e2', fg: '#b91c1c', border: '#fca5a5' };
+};
+
 const GRADE_TIERS = [
-    { key: 'excellent', label: 'Giỏi / Xuất sắc (≥ 8.0)', shortLabel: 'Giỏi / XS', color: '#10b981' },
-    { key: 'good', label: 'Khá (6.5 – 7.9)', shortLabel: 'Khá', color: '#3b82f6' },
-    { key: 'average', label: 'Trung bình (5.0 – 6.4)', shortLabel: 'Trung bình', color: '#f59e0b' },
-    { key: 'fail', label: 'Chưa đạt (< 5.0)', shortLabel: 'Chưa đạt', color: '#ef4444' },
+    { key: 'excellent', label: 'Giỏi / Xuất sắc (A, A+ · ≥ 8.5)', shortLabel: 'Giỏi / XS', color: '#10b981' },
+    { key: 'good', label: 'Khá (B, B+ · 7.0 – 8.4)', shortLabel: 'Khá', color: '#3b82f6' },
+    { key: 'average', label: 'Trung bình (C, D · 4.0 – 6.9)', shortLabel: 'Trung bình', color: '#f59e0b' },
+    { key: 'fail', label: 'Chưa đạt (F · < 4.0)', shortLabel: 'Chưa đạt', color: '#ef4444' },
 ];
 
 const splitQuizAxisLabel = (title) => {
@@ -116,7 +133,7 @@ const QuizAxisTick = ({ x, y, payload }) => {
     );
 };
 
-export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, isAdminView = false }) {
+export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, isAdminView = false, onDetailViewChange }) {
     const [reports, setReports] = useState([]);
     const [teacherCourses, setTeacherCourses] = useState([]);
     const [teacherClasses, setTeacherClasses] = useState([]);
@@ -128,18 +145,19 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
     const [customEnd, setCustomEnd] = useState(() => dateFromNow(0));
     const [courseFilter, setCourseFilter] = useState('all');
     const [classFilter, setClassFilter] = useState('all');
+    const [reportStatusFilter, setReportStatusFilter] = useState('all');
     const [reportSearch, setReportSearch] = useState('');
+    const [collapsedReportCourses, setCollapsedReportCourses] = useState({});
     const [chartMetric, setChartMetric] = useState('submissions'); // 'submissions' | 'performance'
     const [selectedQuiz, setSelectedQuiz] = useState(null);
     const [attempts, setAttempts] = useState([]);
-    const [attemptVersions, setAttemptVersions] = useState([]);
     const [attemptPagination, setAttemptPagination] = useState({
         page: 1, limit: 50, total: 0, totalPages: 1,
     });
     const [loadingAttempts, setLoadingAttempts] = useState(false);
-    const [questionStats, setQuestionStats] = useState([]);
-    const [loadingQuestionStats, setLoadingQuestionStats] = useState(false);
     const [reportView, setReportView] = useState('results');
+    const [cloReportData, setCloReportData] = useState(null);
+    const [detailAttemptModal, setDetailAttemptModal] = useState(null);
     const [securityReport, setSecurityReport] = useState(null);
     const [loadingSecurity, setLoadingSecurity] = useState(false);
     const [securityFilter, setSecurityFilter] = useState('all');
@@ -151,14 +169,23 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
     const handledInitialQuizRef = useRef('');
 
     useEffect(() => {
+        onDetailViewChange?.(Boolean(selectedQuiz));
+        return () => {
+            onDetailViewChange?.(false);
+        };
+    }, [selectedQuiz, onDetailViewChange]);
+
+    useEffect(() => {
         let active = true;
         Promise.all([
             typeof api.getCourses === 'function' ? api.getCourses().catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
             typeof api.getTeacherClasses === 'function' ? api.getTeacherClasses().catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
         ]).then(([coursesRes, classesRes]) => {
             if (!active) return;
-            setTeacherCourses(Array.isArray(coursesRes?.data) ? coursesRes.data : []);
-            setTeacherClasses(Array.isArray(classesRes?.data) ? classesRes.data : []);
+            const courseList = coursesRes?.courses || coursesRes?.data || (Array.isArray(coursesRes) ? coursesRes : []);
+            const classList = classesRes?.classes || classesRes?.data || (Array.isArray(classesRes) ? classesRes : []);
+            setTeacherCourses(Array.isArray(courseList) ? courseList : []);
+            setTeacherClasses(Array.isArray(classList) ? classList : []);
         });
         return () => { active = false; };
     }, []);
@@ -214,6 +241,17 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         return reports.filter((item) => {
             if (courseFilter !== 'all' && String(item.course_id) !== courseFilter) return false;
             if (classFilter !== 'all' && String(item.class_id) !== classFilter) return false;
+            if (reportStatusFilter === 'published' && item.status !== 'published') return false;
+            if (reportStatusFilter === 'closed' && item.status === 'published') return false;
+            if (reportStatusFilter === 'released') {
+                const isRel = item.results_released === true || item.results_released === 1 || item.results_released === '1';
+                if (!isRel) return false;
+            }
+            if (reportStatusFilter === 'unreleased') {
+                const isRel = item.results_released === true || item.results_released === 1 || item.results_released === '1';
+                if (isRel || Number(item.total_attempts || 0) === 0) return false;
+            }
+            if (reportStatusFilter === 'violations' && Number(item.high_violation_count || 0) <= 0) return false;
             if (!normalizedSearch) return true;
             const haystack = [
                 item.title,
@@ -227,7 +265,71 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                 .toLocaleLowerCase('vi');
             return haystack.includes(normalizedSearch);
         });
-    }, [classFilter, courseFilter, reportSearch, reports]);
+    }, [classFilter, courseFilter, reportSearch, reportStatusFilter, reports]);
+
+    /* ── Nhóm danh sách báo cáo theo Học phần để quản lý quy mô toàn trường ── */
+    const groupedReportsByCourse = useMemo(() => {
+        const groups = [];
+        const map = new Map();
+        filteredReports.forEach((report) => {
+            const key = report.course_id != null
+                ? String(report.course_id)
+                : (report.course_code || 'UNASSIGNED');
+            if (!map.has(key)) {
+                const group = {
+                    key,
+                    courseId: report.course_id != null ? String(report.course_id) : '',
+                    courseCode: report.course_code || 'HP',
+                    courseName: report.course_name || 'Học phần chung',
+                    items: [],
+                    totalAttempts: 0,
+                    passedAttempts: 0,
+                    weightedScoreSum: 0,
+                    classesSet: new Set(),
+                };
+                map.set(key, group);
+                groups.push(group);
+            }
+            const g = map.get(key);
+            g.items.push(report);
+            const att = Number(report.total_attempts || 0);
+            const pass = Number(report.passed_attempts || 0);
+            const avg = Number(report.average_score || 0);
+            g.totalAttempts += att;
+            g.passedAttempts += pass;
+            g.weightedScoreSum += avg * att;
+            if (report.class_code) g.classesSet.add(report.class_code);
+        });
+        return groups.map((g) => ({
+            ...g,
+            avgScorePercent: g.totalAttempts > 0 ? Math.round((g.weightedScoreSum / g.totalAttempts) * 10) / 10 : 0,
+            passRate: g.totalAttempts > 0 ? Math.round((g.passedAttempts / g.totalAttempts) * 100) : 0,
+        }));
+    }, [filteredReports]);
+
+    const toggleReportCourseCollapse = useCallback((courseKey) => {
+        setCollapsedReportCourses((prev) => ({
+            ...prev,
+            [courseKey]: !prev[courseKey],
+        }));
+    }, []);
+
+    const allReportCoursesCollapsed = useMemo(() => {
+        if (!groupedReportsByCourse.length) return false;
+        return groupedReportsByCourse.every((g) => Boolean(collapsedReportCourses[g.key]));
+    }, [collapsedReportCourses, groupedReportsByCourse]);
+
+    const toggleAllReportCourses = useCallback(() => {
+        if (allReportCoursesCollapsed) {
+            setCollapsedReportCourses({});
+            return;
+        }
+        const next = {};
+        groupedReportsByCourse.forEach((g) => {
+            next[g.key] = true;
+        });
+        setCollapsedReportCourses(next);
+    }, [allReportCoursesCollapsed, groupedReportsByCourse]);
 
     const reportSummary = useMemo(() => {
         const attemptsCount = filteredReports.reduce((sum, item) => sum + Number(item.total_attempts || 0), 0);
@@ -300,11 +402,12 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         };
     }, [filteredReports]);
 
-    const hasLocalFilters = courseFilter !== 'all' || classFilter !== 'all' || reportSearch.trim().length > 0;
+    const hasLocalFilters = courseFilter !== 'all' || classFilter !== 'all' || reportStatusFilter !== 'all' || reportSearch.trim().length > 0;
 
     const resetLocalFilters = () => {
         setCourseFilter('all');
         setClassFilter('all');
+        setReportStatusFilter('all');
         setReportSearch('');
     };
 
@@ -350,16 +453,16 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
     const loadAttempts = (quizId, page = 1, loadRelated = true) => {
         setLoadingAttempts(true);
         if (loadRelated) {
-            setLoadingQuestionStats(true);
             setReportView('results');
             setSecurityFilter('all');
             setSecurityKeyword('');
             setSecurityDetail(null);
+            setCloReportData(null);
+            setDetailAttemptModal(null);
         }
         api.getQuizAttempts(quizId, { page, limit: attemptPagination.limit })
             .then(res => {
                 setAttempts(res.data || []);
-                setAttemptVersions(res.versions || []);
                 setAttemptPagination(res.pagination || {
                     page: 1, limit: 50, total: 0, totalPages: 1,
                 });
@@ -367,10 +470,6 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
             .catch(e => toast.error(e.message))
             .finally(() => setLoadingAttempts(false));
         if (!loadRelated) return;
-        api.getQuizQuestionStats(quizId)
-            .then(res => setQuestionStats(res.data || []))
-            .catch(() => setQuestionStats([]))
-            .finally(() => setLoadingQuestionStats(false));
         loadSecurityReport(quizId);
     };
 
@@ -479,7 +578,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
             value: `${reportSummary.passRate}%`,
             icon: Target,
             tone: reportSummary.attemptsCount > 0 && reportSummary.passRate < 50 ? 'danger' : 'green',
-            trend: getTrend('passRate', ' điểm'),
+            trend: getTrend('passRate', ' điểm %'),
         },
     ];
 
@@ -574,24 +673,16 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
 
                 <div className="teacher-report-tabs">
                     <button type="button" className={reportView === 'results' ? 'is-active' : ''} onClick={() => setReportView('results')}>
-                        <Users size={15} />
-                        Kết quả sinh viên
-                    </button>
-                    <button type="button" className={reportView === 'security' ? 'is-active' : ''} onClick={() => setReportView('security')}>
-                        <ShieldAlert size={15} />
-                        Chống gian lận
+                        <GraduationCap size={15} />
+                        Kết quả &amp; Chuẩn đầu ra (CLO)
                     </button>
                     <button type="button" className={reportView === 'monitor' ? 'is-active' : ''} onClick={() => setReportView('monitor')}>
                         <Activity size={15} />
                         Phòng thi realtime
                     </button>
-                    <button type="button" className={reportView === 'analysis' ? 'is-active' : ''} onClick={() => setReportView('analysis')}>
-                        <FlaskConical size={15} />
-                        Phân tích câu hỏi
-                    </button>
-                    <button type="button" className={reportView === 'clo' ? 'is-active' : ''} onClick={() => setReportView('clo')}>
-                        <GraduationCap size={15} />
-                        Chuẩn đầu ra (CLO)
+                    <button type="button" className={reportView === 'security' ? 'is-active' : ''} onClick={() => setReportView('security')}>
+                        <ShieldAlert size={15} />
+                        Chống gian lận
                     </button>
                 </div>
 
@@ -627,72 +718,11 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                             </div>
                         </div>
 
-                        <div className="teacher-report-results-analytics">
-                            <section className="teacher-panel teacher-version-insights">
-                                <div className="teacher-panel__head">
-                                    <h3>Lượt làm theo phiên bản đề</h3>
-                                </div>
-                                {attemptVersions.length > 0 ? (
-                                    <div className="teacher-version-list">
-                                        {attemptVersions.map((version) => {
-                                            const totalVersionAttempts = attemptVersions.reduce((sum, item) => sum + (Number(item.attemptCount) || 0), 0) || 1;
-                                            const sharePercent = Math.round(((Number(version.attemptCount) || 0) / totalVersionAttempts) * 100);
-                                            return (
-                                                <div className="teacher-version-row" key={version.version}>
-                                                    <div className="teacher-version-row__top">
-                                                        <span className="teacher-quiz-chip is-private">
-                                                            {version.label} — {version.attemptCount} lượt
-                                                        </span>
-                                                        <b className="teacher-version-row__pct">{sharePercent}%</b>
-                                                    </div>
-                                                    <div className="teacher-version-row__bar" aria-hidden="true">
-                                                        <i style={{ width: `${sharePercent}%` }} />
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                ) : (
-                                    <div className="teacher-report-compact-empty">Chưa có dữ liệu phiên bản đề.</div>
-                                )}
-                            </section>
-
-                            <section className="teacher-panel teacher-question-insights">
-                                <div className="teacher-panel__head">
-                                    <h3>Câu sai nhiều nhất</h3>
-                                </div>
-                                {loadingQuestionStats ? (
-                                    <TeacherState icon={Loader2} title="Đang phân tích câu hỏi..." spinning />
-                                ) : questionStats.length === 0 ? (
-                                    <TeacherState icon={AlertTriangle} title="Chưa có dữ liệu câu sai" description="Dữ liệu sẽ xuất hiện sau khi sinh viên nộp bài." />
-                                ) : (
-                                    <div className="teacher-wrong-list">
-                                        {questionStats.map((question, index) => {
-                                            const wrongRate = Math.min(100, Math.max(0, Number(question.wrong_rate) || 0));
-                                            return (
-                                                <div className="teacher-wrong-item" key={question.id}>
-                                                    <span>{index + 1}</span>
-                                                    <div className="teacher-wrong-item__copy">
-                                                        <strong title={question.content}>{question.content}</strong>
-                                                        <small>{question.wrong_count} sai / {question.answered_count} lượt trả lời</small>
-                                                        <div className="teacher-wrong-progress" aria-label={`Tỷ lệ trả lời sai ${wrongRate}%`}>
-                                                            <i style={{ width: `${wrongRate}%` }} />
-                                                        </div>
-                                                    </div>
-                                                    <b>{wrongRate}%</b>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </section>
-                        </div>
-
                         <section className="teacher-panel teacher-results-table-panel">
                             <div className="teacher-panel__head teacher-results-table-panel__head">
                                 <div>
                                     <h3>Danh sách sinh viên</h3>
-                                    <p>Kết quả thang 10, thời gian làm bài và mức vi phạm của từng lượt nộp.</p>
+                                    <p>Kết quả bài thi và đánh giá Chuẩn đầu ra (CLO). Bấm &ldquo;Chi tiết&rdquo; để xem điểm Hệ 10, Hệ 4, Điểm chữ và mức đạt từng CLO.</p>
                                 </div>
                                 <span>{attemptPagination.total || attempts.length} lượt</span>
                             </div>
@@ -703,32 +733,36 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                 <table className="qbank-table teacher-attempts-table">
                                     <thead>
                                         <tr>
+                                            <th style={{ width: '52px', textAlign: 'center' }}>STT</th>
                                             <th>Sinh viên</th>
-                                            <th>MSSV / Lớp</th>
+                                            <th>MSSV</th>
                                             <th>Email</th>
                                             <th className="teacher-attempts-table__numeric">Điểm số</th>
                                             <th className="teacher-attempts-table__numeric">Thời gian</th>
                                             <th>Kết quả</th>
                                             <th>Vi phạm</th>
                                             <th className="teacher-attempts-table__submitted">Nộp bài lúc</th>
+                                            <th style={{ width: '96px', textAlign: 'right' }}>Chi tiết</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {attempts.map(a => {
-                                            const classBadge = a.class_code || selectedQuiz.class_code || a.cohort_class || '';
+                                        {attempts.map((a, index) => {
+                                            const stt = (attemptPagination.page - 1) * (attemptPagination.limit || 50) + index + 1;
                                             return (
                                                 <tr key={a.id}>
+                                                    <td style={{ textAlign: 'center', fontWeight: 650, color: '#64748b' }}>{stt}</td>
                                                     <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
                                                     <td className="teacher-attempts-table__student-meta">
                                                         <span>{a.student_code || '—'}</span>
-                                                        {classBadge && <small>{classBadge}</small>}
                                                     </td>
                                                     <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
                                                     <td className="teacher-attempts-table__numeric teacher-attempts-table__score">
                                                         {formatScoreOutOf100(a.score)}
                                                     </td>
                                                     <td className="teacher-attempts-table__numeric teacher-attempts-table__duration">
-                                                        {Math.floor(a.time_taken_seconds / 60)}p {a.time_taken_seconds % 60}s
+                                                        {a.time_taken_seconds != null && Number.isFinite(Number(a.time_taken_seconds))
+                                                            ? `${Math.floor(Number(a.time_taken_seconds) / 60)}p ${Number(a.time_taken_seconds) % 60}s`
+                                                            : '—'}
                                                     </td>
                                                     <td>
                                                         <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
@@ -737,10 +771,21 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                                     </td>
                                                     <td><ViolationBadge level={a.violation_level} /></td>
                                                     <td className="teacher-attempts-table__submitted">{formatDateTime(a.submitted_at)}</td>
+                                                    <td style={{ textAlign: 'right' }}>
+                                                        <button
+                                                            type="button"
+                                                            className="teacher-security-link"
+                                                            onClick={() => setDetailAttemptModal(a)}
+                                                            aria-label={`Xem chi tiết điểm và CLO của ${a.name}`}
+                                                        >
+                                                            <Eye size={14} />
+                                                            <span>Chi tiết</span>
+                                                        </button>
+                                                    </td>
                                                 </tr>
                                             );
                                         })}
-                                        {attempts.length === 0 && <tr><td colSpan="8" style={{ textAlign: 'center', padding: 20 }}>Chưa có sinh viên nào nộp bài.</td></tr>}
+                                        {attempts.length === 0 && <tr><td colSpan="10" style={{ textAlign: 'center', padding: 20 }}>Chưa có sinh viên nào nộp bài.</td></tr>}
                                     </tbody>
                                 </table>
                             )}
@@ -768,6 +813,8 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                             )}
                             </div>
                         </section>
+
+                        <QuizCloReportSection quizId={selectedQuiz.id} onCloDataLoaded={setCloReportData} />
                     </div>
                 ) : reportView === 'security' ? (
                     <SecurityReportSection
@@ -779,18 +826,248 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                         setKeyword={setSecurityKeyword}
                         onOpenEvents={openSecurityEvents}
                     />
-                ) : reportView === 'monitor' ? (
-                    <ExamRoomMonitor quizId={selectedQuiz.id} />
-                ) : reportView === 'analysis' ? (
-                    <ItemAnalysisSection quizId={selectedQuiz.id} />
                 ) : (
-                    <QuizCloReportSection quizId={selectedQuiz.id} />
+                    <ExamRoomMonitor quizId={selectedQuiz.id} />
                 )}
                 <SecurityEventsModal
                     detail={securityDetail}
                     loading={loadingSecurityDetail}
                     onClose={() => setSecurityDetail(null)}
                 />
+
+                {detailAttemptModal && (() => {
+                    const gradeScale = convertScorePercentToUniversityScale(detailAttemptModal.score);
+                    const closList = Array.isArray(cloReportData?.clos) ? cloReportData.clos : [];
+                    const studentResults = Array.isArray(cloReportData?.studentResults) ? cloReportData.studentResults : [];
+                    const matchedCloStudent = studentResults.find(
+                        (s) =>
+                            (detailAttemptModal.user_id && String(s.userId) === String(detailAttemptModal.user_id)) ||
+                            (detailAttemptModal.email && s.studentEmail === detailAttemptModal.email) ||
+                            (detailAttemptModal.student_code && s.studentCode === detailAttemptModal.student_code) ||
+                            s.studentName === detailAttemptModal.name
+                    );
+                    const durationText =
+                        detailAttemptModal.time_taken_seconds != null && Number.isFinite(Number(detailAttemptModal.time_taken_seconds))
+                            ? `${Math.floor(Number(detailAttemptModal.time_taken_seconds) / 60)}p ${Number(detailAttemptModal.time_taken_seconds) % 60}s`
+                            : '—';
+
+                    return (
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={`Chi tiết kết quả bài thi của ${detailAttemptModal.name}`}
+                            onMouseDown={(e) => e.target === e.currentTarget && setDetailAttemptModal(null)}
+                            style={{
+                                position: 'fixed',
+                                inset: 0,
+                                zIndex: 1350,
+                                background: 'rgba(15, 23, 42, 0.48)',
+                                backdropFilter: 'blur(3px)',
+                                display: 'grid',
+                                placeItems: 'center',
+                                padding: '16px',
+                            }}
+                        >
+                            <div
+                                style={{
+                                    width: 'min(740px, calc(100vw - 32px))',
+                                    maxHeight: '86vh',
+                                    background: '#ffffff',
+                                    borderRadius: '14px',
+                                    border: '1px solid #e2e8f0',
+                                    boxShadow: '0 24px 60px rgba(15, 23, 42, 0.22)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    overflow: 'hidden',
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '12px',
+                                        padding: '15px 20px',
+                                        borderBottom: '1px solid #e2e8f0',
+                                        background: '#f8fafc',
+                                    }}
+                                >
+                                    <div>
+                                        <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 750, color: '#0f172a' }}>
+                                            Chi tiết Kết quả Bài thi &amp; Mức đạt CLO — {detailAttemptModal.name}
+                                        </h3>
+                                        <span style={{ fontSize: '12px', color: '#64748b' }}>
+                                            {detailAttemptModal.student_code ? `MSSV: ${detailAttemptModal.student_code} · ` : ''}
+                                            {detailAttemptModal.email} · Nộp lúc {formatDateTime(detailAttemptModal.submitted_at)}
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDetailAttemptModal(null)}
+                                        aria-label="Đóng chi tiết kết quả"
+                                        style={{
+                                            width: 30,
+                                            height: 30,
+                                            borderRadius: 8,
+                                            border: '1px solid #cbd5e1',
+                                            background: '#ffffff',
+                                            color: '#475569',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <X size={15} />
+                                    </button>
+                                </div>
+
+                                <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'grid', gap: '16px' }}>
+                                    {/* 4 Thẻ Quy đổi Điểm Học vụ (Hệ 10, Hệ 4, Điểm Chữ, Thời gian & Kết quả) */}
+                                    <div
+                                        style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                                            gap: '10px',
+                                        }}
+                                    >
+                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: '1px solid #bfdbfe', background: '#eff6ff' }}>
+                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: '#1e40af', textTransform: 'uppercase' }}>
+                                                Điểm Hệ 10
+                                            </span>
+                                            <strong style={{ display: 'block', marginTop: 3, fontSize: 20, fontWeight: 800, color: '#1d4ed8' }}>
+                                                {gradeScale.score10}<small style={{ fontSize: 12, fontWeight: 600 }}>/10</small>
+                                            </strong>
+                                        </div>
+
+                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: '1px solid #c7d2fe', background: '#eef2ff' }}>
+                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: '#3730a3', textTransform: 'uppercase' }}>
+                                                Thang Điểm 4
+                                            </span>
+                                            <strong style={{ display: 'block', marginTop: 3, fontSize: 20, fontWeight: 800, color: '#4338ca' }}>
+                                                {gradeScale.gpa4}<small style={{ fontSize: 12, fontWeight: 600 }}>/4.0</small>
+                                            </strong>
+                                        </div>
+
+                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: `1px solid ${gradeScale.border}`, background: gradeScale.bg }}>
+                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: gradeScale.fg, textTransform: 'uppercase' }}>
+                                                Điểm Chữ &amp; Xếp loại
+                                            </span>
+                                            <strong style={{ display: 'block', marginTop: 3, fontSize: 18, fontWeight: 800, color: gradeScale.fg }}>
+                                                {gradeScale.letter} <small style={{ fontSize: 12, fontWeight: 650 }}>({gradeScale.classification})</small>
+                                            </strong>
+                                        </div>
+
+                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: '#475569', textTransform: 'uppercase' }}>
+                                                Thời gian &amp; Kết quả
+                                            </span>
+                                            <strong style={{ display: 'block', marginTop: 4, fontSize: 14, fontWeight: 750, color: '#0f172a' }}>
+                                                {durationText} · {detailAttemptModal.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
+                                            </strong>
+                                        </div>
+                                    </div>
+
+                                    {/* Bảng Mức đạt từng Chuẩn đầu ra (CLO) của Sinh viên */}
+                                    <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                                            <strong style={{ fontSize: 13, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <GraduationCap size={15} style={{ color: '#2563eb' }} />
+                                                Chi tiết Mức đạt Chuẩn đầu ra (CLO) của Sinh viên trong Bài thi
+                                            </strong>
+                                            {cloReportData?.threshold && (
+                                                <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                                                    Ngưỡng đạt cá nhân θ ≥ {cloReportData.threshold}%
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {closList.length > 0 ? (
+                                            <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+                                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                                                    <thead>
+                                                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '11px', textTransform: 'uppercase' }}>
+                                                            <th style={{ padding: '9px 12px', textAlign: 'left', width: '80px' }}>Mã CLO</th>
+                                                            <th style={{ padding: '9px 12px', textAlign: 'left' }}>Nội dung chuẩn đầu ra</th>
+                                                            <th style={{ padding: '9px 12px', textAlign: 'center', width: '115px' }}>Điểm CLO</th>
+                                                            <th style={{ padding: '9px 12px', textAlign: 'center', width: '110px' }}>Tỷ lệ đạt</th>
+                                                            <th style={{ padding: '9px 12px', textAlign: 'center', width: '120px' }}>Đánh giá</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {closList.map((clo) => {
+                                                            const sc = matchedCloStudent?.clos ? matchedCloStudent.clos[clo.code] : null;
+                                                            const isUnassessed = !sc || sc.unassessed;
+                                                            return (
+                                                                <tr key={clo.id || clo.code} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                                                    <td style={{ padding: '10px 12px', fontWeight: 800, color: '#4338ca' }}>
+                                                                        {clo.code}
+                                                                    </td>
+                                                                    <td style={{ padding: '10px 12px', color: '#334155' }}>
+                                                                        {clo.description}
+                                                                    </td>
+                                                                    <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+                                                                        {isUnassessed ? '—' : `${sc.earned}/${sc.max} đ`}
+                                                                    </td>
+                                                                    <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 800, color: isUnassessed ? '#94a3b8' : sc.isPassed ? '#059669' : '#dc2626' }}>
+                                                                        {isUnassessed ? '—' : `${sc.percent}%`}
+                                                                    </td>
+                                                                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                                                                        {isUnassessed ? (
+                                                                            <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>
+                                                                                Không gắn câu
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span
+                                                                                style={{
+                                                                                    display: 'inline-block',
+                                                                                    padding: '2px 8px',
+                                                                                    borderRadius: 999,
+                                                                                    fontSize: 11,
+                                                                                    fontWeight: 700,
+                                                                                    background: sc.isPassed ? '#dcfce7' : '#fee2e2',
+                                                                                    color: sc.isPassed ? '#15803d' : '#b91c1c',
+                                                                                }}
+                                                                            >
+                                                                                {sc.isPassed ? 'Đạt chuẩn' : 'Chưa đạt'}
+                                                                            </span>
+                                                                        )}
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        ) : (
+                                            <div style={{ padding: '16px', borderRadius: 10, background: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: 12.5, textAlign: 'center' }}>
+                                                Đề thi này chưa gắn câu hỏi với Chuẩn đầu ra (CLO) của học phần.
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        justifyContent: 'flex-end',
+                                        padding: '12px 20px',
+                                        borderTop: '1px solid #e2e8f0',
+                                        background: '#f8fafc',
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        className="teacher-report-export-btn"
+                                        onClick={() => setDetailAttemptModal(null)}
+                                    >
+                                        Đóng
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })()}
             </div>
         );
     }
@@ -864,6 +1141,21 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                             {classOptions.map((cls) => (
                                 <option value={cls.id} key={cls.id}>{cls.name}</option>
                             ))}
+                        </select>
+                    </label>
+                    <label className="teacher-report-filter-field">
+                        <span>Trạng thái ca thi</span>
+                        <select
+                            value={reportStatusFilter}
+                            onChange={(event) => setReportStatusFilter(event.target.value)}
+                            aria-label="Lọc báo cáo theo trạng thái ca thi"
+                        >
+                            <option value="all">Tất cả trạng thái</option>
+                            <option value="published">Đang mở thi</option>
+                            <option value="closed">Đã đóng ca thi</option>
+                            <option value="released">Đã công bố điểm</option>
+                            <option value="unreleased">Chờ trả điểm</option>
+                            <option value="violations">Có cảnh báo gian lận</option>
                         </select>
                     </label>
                     <label className="teacher-report-filter-field teacher-report-filter-field--search">
@@ -991,7 +1283,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                     />
                                     <YAxis type="category" dataKey="fullName" width={178} axisLine={false} tickLine={false} tick={<QuizAxisTick />} interval={0} />
                                     <Tooltip
-                                        cursor={{ fill: 'rgba(37, 99, 235, 0.04)' }}
+                                        cursor={false}
                                         labelFormatter={(label, payload) => payload?.[0]?.payload?.fullName || label}
                                         formatter={(value, _name, entry) => {
                                             const row = entry?.payload;
@@ -1091,19 +1383,33 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                 </section>
             </div>
 
-            {/* Tầng 4: Bảng theo dõi chi tiết từng bài thi & ca thi (hỗ trợ card mobile) */}
+            {/* Tầng 4: Bảng theo dõi chi tiết từng bài thi & ca thi phân tầng theo Học phần */}
             <div className="qbank-table-container teacher-report-table-card">
                 <div className="teacher-report-table-headbar">
                     <div>
                         <h3>Danh sách bài thi &amp; Ca thi học phần</h3>
-                        <p>Nhấn vào từng bài thi để xem bảng điểm chi tiết, chống gian lận, phân tích CTT và mức đạt CLO/Rubric.</p>
+                        <p>Được phân tầng theo từng Học phần và Lớp học phần. Nhấn vào từng ca thi để xem bảng điểm, chống gian lận, phân tích CTT và chuẩn đầu ra CLO.</p>
                     </div>
-                    <span className="teacher-report-table-count">{filteredReports.length} bài thi</span>
+                    <div className="teacher-report-table-headbar__actions">
+                        {groupedReportsByCourse.length > 1 && (
+                            <button
+                                type="button"
+                                className="qm-collapse-all-btn"
+                                onClick={toggleAllReportCourses}
+                            >
+                                <Layers size={13} />
+                                <span>{allReportCoursesCollapsed ? 'Mở rộng tất cả môn' : 'Thu gọn theo môn'}</span>
+                            </button>
+                        )}
+                        <span className="teacher-report-table-count">
+                            {groupedReportsByCourse.length} học phần · {filteredReports.length} bài thi
+                        </span>
+                    </div>
                 </div>
                 <table className="qbank-table teacher-report-table" aria-label="Báo cáo theo bài thi">
                     <thead>
                         <tr>
-                            <th>Bài thi &amp; Học phần</th>
+                            <th>Bài thi &amp; Lớp học phần</th>
                             <th>Trạng thái</th>
                             <th>Lượt nộp</th>
                             <th>Điểm TB (/10)</th>
@@ -1112,80 +1418,130 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                         </tr>
                     </thead>
                     <tbody>
-                        {filteredReports.map((report) => {
-                            const totalAttempts = Number(report.total_attempts || 0);
-                            const rate = totalAttempts > 0
-                                ? Math.round((Number(report.passed_attempts || 0) / totalAttempts) * 100)
-                                : 0;
-                            const average = Number(report.average_score || 0);
-                            const rateTone = passTone(rate);
-                            const reportCourseLabel = report.course_code
-                                ? `[${report.course_code}] ${report.course_name || ''}`.trim()
-                                : (report.course_name || 'Chưa gắn học phần');
-                            const reportClassLabel = report.class_code ? ` · Lớp ${report.class_code}` : '';
-                            const isReleased = report.results_released === true
-                                || report.results_released === 1
-                                || report.results_released === '1';
-                            const highViolations = Number(report.high_violation_count || 0);
+                        {groupedReportsByCourse.map((group) => {
+                            const isCollapsed = Boolean(collapsedReportCourses[group.key]);
                             return (
-                                <tr key={report.id}>
-                                    <td data-label="Bài thi">
-                                        <div className="teacher-report-table__quiz">
-                                            <strong>{report.title}</strong>
-                                            <span>{reportCourseLabel}{reportClassLabel}</span>
-                                            <div className="teacher-report-table__pills">
-                                                {totalAttempts > 0 && (
-                                                    <em className={`teacher-report-mini-pill ${isReleased ? 'is-released' : 'is-pending'}`}>
-                                                        {isReleased ? <CheckCircle2 size={11} /> : <Clock size={11} />}
-                                                        {isReleased ? 'Đã công bố điểm' : 'Chưa trả điểm'}
-                                                    </em>
-                                                )}
-                                                {highViolations > 0 && (
-                                                    <em className="teacher-report-mini-pill is-warning">
-                                                        <ShieldAlert size={11} />
-                                                        {highViolations} cảnh báo gian lận
-                                                    </em>
-                                                )}
+                                <Fragment key={group.key}>
+                                    <tr className="qm-course-group-row teacher-report-course-group-row">
+                                        <td colSpan="6">
+                                            <div className="qm-course-group-banner">
+                                                <button
+                                                    type="button"
+                                                    className="qm-course-group-banner__toggle"
+                                                    onClick={() => toggleReportCourseCollapse(group.key)}
+                                                    aria-expanded={!isCollapsed}
+                                                >
+                                                    <span className="qm-course-group-banner__chevron">
+                                                        {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                                                    </span>
+                                                    <span className="qm-course-group-banner__code">{group.courseCode}</span>
+                                                    <strong className="qm-course-group-banner__name">{group.courseName}</strong>
+                                                </button>
+                                                <div className="qm-course-group-banner__meta">
+                                                    <span className="qm-course-group-stat">
+                                                        <BookOpen size={12} />
+                                                        <b>{group.items.length}</b> ca thi
+                                                    </span>
+                                                    {group.classesSet.size > 0 && (
+                                                        <span className="qm-course-group-stat">
+                                                            <School size={12} />
+                                                            <b>{group.classesSet.size}</b> lớp ({Array.from(group.classesSet).slice(0, 3).join(', ')})
+                                                        </span>
+                                                    )}
+                                                    <span className="qm-course-group-stat">
+                                                        <Users size={12} />
+                                                        <b>{group.totalAttempts}</b> lượt nộp
+                                                    </span>
+                                                    {group.totalAttempts > 0 && (
+                                                        <span className="qm-course-group-stat is-live">
+                                                            <Target size={12} />
+                                                            TB môn: <b>{(group.avgScorePercent / 10).toFixed(1)} đ</b> ({group.passRate}% đạt)
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
-                                        </div>
-                                    </td>
-                                    <td data-label="Trạng thái">
-                                        <span className={`teacher-status teacher-status--${report.status}`}>
-                                            {report.status === 'published' ? 'Đang mở' : report.status === 'draft' ? 'Bản nháp' : 'Đã đóng'}
-                                        </span>
-                                    </td>
-                                    <td data-label="Lượt nộp">
-                                        <div className="teacher-report-attempt-cell">
-                                            <span className="teacher-report-attempt-count">{totalAttempts} lượt</span>
-                                            {Number(report.unique_students || 0) > 0 && (
-                                                <small>{report.unique_students} sinh viên</small>
-                                            )}
-                                        </div>
-                                    </td>
-                                    <td data-label="Điểm TB">
-                                        <span className={`teacher-report-score teacher-report-score--${scoreTone(average)}`}>
-                                            {formatScoreScale10(average, { decimals: 2 })}
-                                        </span>
-                                    </td>
-                                    <td data-label="Tỷ lệ đạt">
-                                        <div className="teacher-report-pass-rate">
-                                            <div className="teacher-report-pass-rate__track" aria-hidden="true">
-                                                <div className={`teacher-report-pass-rate__fill is-${rateTone}`} style={{ width: `${rate}%` }} />
-                                            </div>
-                                            <span>{rate}%</span>
-                                        </div>
-                                    </td>
-                                    <td data-label="Thao tác">
-                                        <button
-                                            type="button"
-                                            className="teacher-report-action"
-                                            aria-label={`Xem chi tiết báo cáo ${report.title}`}
-                                            onClick={() => { setSelectedQuiz(report); loadAttempts(report.id); }}
-                                        >
-                                            Phân tích <ArrowRight size={14} aria-hidden="true" />
-                                        </button>
-                                    </td>
-                                </tr>
+                                        </td>
+                                    </tr>
+
+                                    {!isCollapsed && group.items.map((report) => {
+                                        const totalAttempts = Number(report.total_attempts || 0);
+                                        const rate = totalAttempts > 0
+                                            ? Math.round((Number(report.passed_attempts || 0) / totalAttempts) * 100)
+                                            : 0;
+                                        const average = Number(report.average_score || 0);
+                                        const rateTone = passTone(rate);
+                                        const reportCourseLabel = report.course_code
+                                            ? `[${report.course_code}] ${report.course_name || ''}`.trim()
+                                            : (report.course_name || 'Chưa gắn học phần');
+                                        const reportClassLabel = report.class_code ? ` · Lớp ${report.class_code}` : '';
+                                        const isReleased = report.results_released === true
+                                            || report.results_released === 1
+                                            || report.results_released === '1';
+                                        const highViolations = Number(report.high_violation_count || 0);
+                                        return (
+                                            <tr key={report.id}>
+                                                <td data-label="Bài thi">
+                                                    <div className="teacher-report-table__quiz">
+                                                        <strong>{report.title}</strong>
+                                                        <span>{reportCourseLabel}{reportClassLabel}</span>
+                                                        {(totalAttempts > 0 || highViolations > 0) && (
+                                                            <div className="teacher-report-table__pills">
+                                                                {totalAttempts > 0 && (
+                                                                    <em className={`teacher-report-mini-pill ${isReleased ? 'is-released' : 'is-pending'}`}>
+                                                                        {isReleased ? <CheckCircle2 size={11} /> : <Clock size={11} />}
+                                                                        {isReleased ? 'Đã công bố điểm' : 'Chưa trả điểm'}
+                                                                    </em>
+                                                                )}
+                                                                {highViolations > 0 && (
+                                                                    <em className="teacher-report-mini-pill is-warning">
+                                                                        <ShieldAlert size={11} />
+                                                                        {highViolations} cảnh báo gian lận
+                                                                    </em>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td data-label="Trạng thái">
+                                                    <span className={`teacher-status teacher-status--${report.status}`}>
+                                                        {report.status === 'published' ? 'Đang mở' : report.status === 'draft' ? 'Bản nháp' : 'Đã đóng'}
+                                                    </span>
+                                                </td>
+                                                <td data-label="Lượt nộp">
+                                                    <div className="teacher-report-attempt-cell">
+                                                        <span className="teacher-report-attempt-count">{totalAttempts} lượt</span>
+                                                        {Number(report.unique_students || 0) > 0 && (
+                                                            <small>{report.unique_students} sinh viên</small>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td data-label="Điểm TB">
+                                                    <span className={`teacher-report-score teacher-report-score--${scoreTone(average)}`}>
+                                                        {formatScoreScale10(average, { decimals: 2 })}
+                                                    </span>
+                                                </td>
+                                                <td data-label="Tỷ lệ đạt">
+                                                    <div className="teacher-report-pass-rate">
+                                                        <div className="teacher-report-pass-rate__track" aria-hidden="true">
+                                                            <div className={`teacher-report-pass-rate__fill is-${rateTone}`} style={{ width: `${rate}%` }} />
+                                                        </div>
+                                                        <span>{rate}%</span>
+                                                    </div>
+                                                </td>
+                                                <td data-label="Thao tác">
+                                                    <button
+                                                        type="button"
+                                                        className="teacher-report-action"
+                                                        aria-label={`Xem chi tiết báo cáo ${report.title}`}
+                                                        onClick={() => { setSelectedQuiz(report); loadAttempts(report.id); }}
+                                                    >
+                                                        Phân tích <ArrowRight size={14} aria-hidden="true" />
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </Fragment>
                             );
                         })}
                         {filteredReports.length === 0 && (

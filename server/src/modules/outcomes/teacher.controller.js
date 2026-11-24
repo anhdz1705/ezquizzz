@@ -194,7 +194,7 @@ exports.exportCourseAttainment = async (req, res, next) => {
 exports.getClassAttainment = async (req, res, next) => {
     try {
         const classId = Number(req.params.id);
-        const report = await attainmentService.calculateClassCloAttainment(classId, req.user.id);
+        const report = await attainmentService.calculateClassCloAttainment(classId, req.user.id, req.user.role);
         res.json({ success: true, report, data: report });
     } catch (err) {
         next(err);
@@ -204,7 +204,7 @@ exports.getClassAttainment = async (req, res, next) => {
 exports.exportClassGradebookExcel = async (req, res, next) => {
     try {
         const classId = Number(req.params.id);
-        const data = await attainmentService.calculateClassCloAttainment(classId, req.user.id);
+        const data = await attainmentService.calculateClassCloAttainment(classId, req.user.id, req.user.role);
         const workbook = await attainmentExcelService.generateClassGradebookExcel(data);
 
         const classCode = data.class?.classCode || 'Lop';
@@ -224,7 +224,7 @@ exports.getCourseClassesComparison = async (req, res, next) => {
     try {
         const courseId = Number(req.params.courseId);
         const semesterId = req.query.semesterId ? Number(req.query.semesterId) : null;
-        const comparison = await attainmentService.compareCourseClassesAttainment(courseId, req.user.id, semesterId);
+        const comparison = await attainmentService.compareCourseClassesAttainment(courseId, req.user.id, semesterId, req.user.role);
         res.json({ success: true, comparison, data: comparison });
     } catch (err) {
         next(err);

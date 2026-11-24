@@ -5,6 +5,7 @@ import EmptyState from '@/features/student/shared/ui/EmptyState';
 import { matchesMyQuizFilter, myQuizFilters } from '../lib/filters';
 import MyQuizRow from './MyQuizRow';
 import ExamTimelineSection from './ExamTimelineSection';
+import ExamReadinessCard from './ExamReadinessCard';
 
 export default function MyQuizzesPanel({ quizzes = [], stats, loading, filter, setFilter, navigate, onStartQuiz }) {
     const [keyword, setKeyword] = useState('');
@@ -54,6 +55,8 @@ export default function MyQuizzesPanel({ quizzes = [], stats, loading, filter, s
             </header>
 
             <ExamTimelineSection onStartQuiz={onStartQuiz} />
+
+            <ExamReadinessCard />
 
             <div className="student-stat-strip">
                 {statItems.map((item) => {

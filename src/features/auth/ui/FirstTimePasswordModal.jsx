@@ -13,7 +13,8 @@ export default function FirstTimePasswordModal() {
     const [showConfirm, setShowConfirm] = useState(false);
     const [loading, setLoading] = useState(false);
 
-    if (!user || !user.must_change_password) {
+    const mustChange = Boolean(user?.must_change_password || user?.mustChangePassword);
+    if (!user || !mustChange) {
         return null;
     }
 
@@ -84,7 +85,7 @@ export default function FirstTimePasswordModal() {
                         Thiết lập mật khẩu mới lần đầu
                     </h2>
                     <p style={{ margin: '6px 0 0', fontSize: 13, color: 'rgba(255, 255, 255, 0.85)', lineHeight: 1.5 }}>
-                        Tài khoản <strong>{user.name}</strong> ({user.student_code || user.email}) đang sử dụng mật khẩu tạm do Nhà trường cấp. Vui lòng đổi mật khẩu để bảo vệ thông tin học tập và thi cử.
+                        Tài khoản <strong>{user.name}</strong> ({user.studentCode || user.student_code || user.email}) đang sử dụng mật khẩu tạm do Nhà trường cấp. Vui lòng đổi mật khẩu để bảo vệ thông tin học tập và thi cử.
                     </p>
                 </div>
 

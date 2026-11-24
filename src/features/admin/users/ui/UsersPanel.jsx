@@ -107,6 +107,7 @@ export default function UsersPanel({
     const [showImportModal, setShowImportModal] = useState(false);
     const [showTeacherImportModal, setShowTeacherImportModal] = useState(false);
     const [resetTargetUser, setResetTargetUser] = useState(null);
+    const [detailTeacherUser, setDetailTeacherUser] = useState(null);
     const prevTextFilterRef = useRef({
         search: filters.search || '',
         cohort_class: filters.cohort_class || '',
@@ -605,7 +606,7 @@ export default function UsersPanel({
                             </label>
                         )}
 
-                        {isStudentView && (
+                        {(isStudentView || isTeacherView) && (
                             <label className="admin-users-filter">
                                 <span>Kích hoạt mật khẩu</span>
                                 <select
@@ -672,20 +673,35 @@ export default function UsersPanel({
                                 <table className="admin-table admin-users-responsive-table" aria-label="Bảng danh sách Giảng viên">
                                     <thead>
                                         <tr>
+                                            <th style={{ width: '48px', textAlign: 'center' }}>STT</th>
                                             <th>Giảng viên</th>
-                                            <th>Nhiệm vụ chuyên môn</th>
-                                            <th className="admin-users-table__numeric">Phụ trách</th>
+                                            <th>Kích hoạt TK</th>
+                                            <th style={{ textAlign: 'center' }}>Hồ sơ phân công</th>
+                                            <th className="admin-users-table__numeric">Đóng góp học liệu</th>
                                             <th>Trạng thái</th>
                                             <th className="admin-users-table__datetime">Đăng nhập cuối</th>
                                             <th className="admin-users-table__actions">Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {users.map((user) => {
+                                        {users.map((user, index) => {
                                             const avatarUrl = getAvatarUrl(user.avatar);
-                                            const roles = getNormalizedRoles(user.assigned_roles);
+                                            const isPending = Boolean(user.must_change_password);
+                                            const courseDetails = Array.isArray(user.course_assignments_detail)
+                                                ? user.course_assignments_detail
+                                                : [];
+                                            const classDetails = Array.isArray(user.teaching_classes_detail)
+                                                ? user.teaching_classes_detail
+                                                : [];
+                                            const totalCoursesCount = Math.max(courseDetails.length, Number(user.assigned_courses_count || 0));
+                                            const totalClassesCount = Math.max(classDetails.length, Number(user.classes_count || 0));
+                                            const stt = (pagination.page - 1) * (pagination.limit || 12) + index + 1;
+
                                             return (
                                                 <tr key={user.id}>
+                                                    <td data-label="STT" style={{ textAlign: 'center', fontWeight: 650, color: '#64748b' }}>
+                                                        {stt}
+                                                    </td>
                                                     <td data-label="Giảng viên">
                                                         <div className="admin-user">
                                                             <div className="admin-avatar admin-avatar--teacher">
@@ -694,42 +710,54 @@ export default function UsersPanel({
                                                             <div className="admin-user__info">
                                                                 <div className="admin-user__name-row">
                                                                     <strong>{user.name}</strong>
-                                                                    {user.must_change_password && (
-                                                                        <span className="admin-user__temp-pill">Mật khẩu tạm</span>
-                                                                    )}
                                                                 </div>
                                                                 <span className="admin-user__email">{user.email}</span>
-                                                                {user.department && (
-                                                                    <span className="admin-user__dept-tag">
-                                                                        <Building2 size={11} aria-hidden="true" />
-                                                                        {user.department}
-                                                                    </span>
-                                                                )}
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td data-label="Nhiệm vụ">
-                                                        {roles.length > 0 ? (
-                                                            <div className="admin-role-chips">
-                                                                {roles.map((roleKey) => {
-                                                                    const meta = ASSIGNMENT_ROLE_META[roleKey];
-                                                                    const RoleIcon = meta.Icon;
-                                                                    return (
-                                                                        <span key={roleKey} className={`admin-role-chip ${meta.tone}`}>
-                                                                            <RoleIcon size={11} aria-hidden="true" />
-                                                                            <span>{meta.label}</span>
-                                                                        </span>
-                                                                    );
-                                                                })}
-                                                            </div>
+                                                    <td data-label="Kích hoạt TK">
+                                                        {isPending ? (
+                                                            <span className="admin-activation-pill is-pending">
+                                                                <Clock size={11} aria-hidden="true" />
+                                                                <span>Chưa đổi MK tạm</span>
+                                                            </span>
                                                         ) : (
-                                                            <span className="admin-role-chip is-unassigned">Chưa phân công</span>
+                                                            <span className="admin-activation-pill is-activated">
+                                                                <CheckCircle2 size={11} aria-hidden="true" />
+                                                                <span>Đã kích hoạt</span>
+                                                            </span>
                                                         )}
                                                     </td>
-                                                    <td className="admin-users-table__numeric" data-label="Phụ trách">
+                                                    <td data-label="Hồ sơ phân công" style={{ textAlign: 'center' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDetailTeacherUser(user)}
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '6px',
+                                                                height: '28px',
+                                                                padding: '0 11px',
+                                                                borderRadius: '999px',
+                                                                border: totalCoursesCount > 0 || totalClassesCount > 0 ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                                                                background: totalCoursesCount > 0 || totalClassesCount > 0 ? '#eff6ff' : '#f8fafc',
+                                                                color: totalCoursesCount > 0 || totalClassesCount > 0 ? '#1d4ed8' : '#64748b',
+                                                                fontSize: '11.5px',
+                                                                fontWeight: 700,
+                                                                cursor: 'pointer',
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                            title="Bấm để mở Hồ sơ phân công học phần, vai trò chuyên môn và lớp giảng dạy"
+                                                        >
+                                                            <span>
+                                                                {formatNumber(totalCoursesCount)} học phần · {formatNumber(totalClassesCount)} lớp &raquo;
+                                                            </span>
+                                                        </button>
+                                                    </td>
+                                                    <td className="admin-users-table__numeric" data-label="Đóng góp học liệu">
                                                         <div className="admin-academic-load">
-                                                            <strong>{formatNumber(user.assigned_courses_count || 0)} học phần</strong>
-                                                            <small>{formatNumber(user.classes_count || 0)} lớp giảng dạy</small>
+                                                            <strong>{formatNumber(user.question_count || 0)} câu hỏi</strong>
+                                                            <small>{formatNumber(user.quiz_count || 0)} đề thi</small>
                                                         </div>
                                                     </td>
                                                     <td data-label="Trạng thái"><StatusBadge status={user.status} /></td>
@@ -938,6 +966,187 @@ export default function UsersPanel({
                     if (onChanged) onChanged();
                 }}
             />
+
+            {detailTeacherUser && (
+                <div
+                    className="gradebook-modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Hồ sơ phân công giảng viên ${detailTeacherUser.name}`}
+                    onMouseDown={(e) => e.target === e.currentTarget && setDetailTeacherUser(null)}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        zIndex: 1300,
+                        background: 'rgba(15, 23, 42, 0.48)',
+                        backdropFilter: 'blur(3px)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        padding: '16px',
+                    }}
+                >
+                    <div
+                        style={{
+                            width: 'min(760px, calc(100vw - 32px))',
+                            maxHeight: '86vh',
+                            background: '#ffffff',
+                            borderRadius: '14px',
+                            border: '1px solid #e2e8f0',
+                            boxShadow: '0 24px 60px rgba(15, 23, 42, 0.22)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            overflow: 'hidden',
+                        }}
+                    >
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '12px',
+                                padding: '16px 20px',
+                                borderBottom: '1px solid #e2e8f0',
+                                background: '#f8fafc',
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <div className="admin-avatar admin-avatar--teacher" style={{ width: 42, height: 42, fontSize: 16 }}>
+                                    {getInitial(detailTeacherUser.name)}
+                                </div>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 750, color: '#0f172a' }}>
+                                        Hồ sơ Phân công Chuyên môn — {detailTeacherUser.name}
+                                    </h3>
+                                    <span style={{ fontSize: '12px', color: '#64748b' }}>
+                                        {detailTeacherUser.email}
+                                        {detailTeacherUser.department ? ` · ${detailTeacherUser.department}` : ''}
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="admin-btn admin-btn--secondary"
+                                onClick={() => setDetailTeacherUser(null)}
+                                style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+                            >
+                                Đóng
+                            </button>
+                        </div>
+
+                        <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'grid', gap: '18px' }}>
+                            {/* Phần 1: Các học phần và vai trò chuyên môn */}
+                            <div>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                    <strong style={{ fontSize: '13px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <BookOpen size={15} style={{ color: '#2563eb' }} />
+                                        1. Học phần &amp; Nhiệm vụ Chuyên môn ({(detailTeacherUser.course_assignments_detail || []).length} học phần)
+                                    </strong>
+                                </div>
+                                {(detailTeacherUser.course_assignments_detail || []).length > 0 ? (
+                                    <div style={{ border: '1px solid #e2e8f0', borderRadius: '9px', overflow: 'hidden' }}>
+                                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                                            <thead>
+                                                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left', width: '105px' }}>Mã HP</th>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left' }}>Tên học phần</th>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left', width: '140px' }}>Học kỳ</th>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left' }}>Vai trò đảm nhiệm</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {(detailTeacherUser.course_assignments_detail || []).map((cd) => {
+                                                    const courseRoles = getNormalizedRoles(cd.roles);
+                                                    return (
+                                                        <tr key={cd.course_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                                            <td style={{ padding: '10px 12px', fontWeight: 800, fontFamily: 'monospace', color: '#1d4ed8' }}>
+                                                                {cd.course_code}
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px', fontWeight: 650, color: '#0f172a' }}>
+                                                                {cd.course_name} ({cd.credits || 3} TC)
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px', color: '#64748b' }}>
+                                                                {cd.semester_name || 'Học kỳ hiện tại'}
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px' }}>
+                                                                <div className="admin-role-chips">
+                                                                    {courseRoles.map((roleKey) => {
+                                                                        const meta = ASSIGNMENT_ROLE_META[roleKey];
+                                                                        const RoleIcon = meta.Icon;
+                                                                        return (
+                                                                            <span key={roleKey} className={`admin-role-chip ${meta.tone}`}>
+                                                                                <RoleIcon size={11} />
+                                                                                <span>{meta.label}</span>
+                                                                            </span>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <div style={{ padding: '16px', borderRadius: '8px', background: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '12.5px', textAlign: 'center' }}>
+                                        Giảng viên này hiện chưa được phân công nhiệm vụ trên học phần nào.
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Phần 2: Các lớp học phần trực tiếp giảng dạy */}
+                            <div>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                    <strong style={{ fontSize: '13px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <Layers size={15} style={{ color: '#059669' }} />
+                                        2. Lớp học phần trực tiếp đứng lớp ({(detailTeacherUser.teaching_classes_detail || []).length} lớp)
+                                    </strong>
+                                </div>
+                                {(detailTeacherUser.teaching_classes_detail || []).length > 0 ? (
+                                    <div style={{ border: '1px solid #e2e8f0', borderRadius: '9px', overflow: 'hidden' }}>
+                                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                                            <thead>
+                                                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left', width: '105px' }}>Mã lớp</th>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left' }}>Tên lớp học phần</th>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left' }}>Học phần</th>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'left', width: '140px' }}>Học kỳ</th>
+                                                    <th style={{ padding: '9px 12px', textAlign: 'center', width: '90px' }}>Sĩ số</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {(detailTeacherUser.teaching_classes_detail || []).map((cls) => (
+                                                    <tr key={cls.class_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                                        <td style={{ padding: '10px 12px', fontWeight: 800, color: '#047857' }}>
+                                                            {cls.class_code}
+                                                        </td>
+                                                        <td style={{ padding: '10px 12px', fontWeight: 650, color: '#0f172a' }}>
+                                                            {cls.class_name || cls.course_name}
+                                                        </td>
+                                                        <td style={{ padding: '10px 12px', color: '#334155' }}>
+                                                            [{cls.course_code}] {cls.course_name}
+                                                        </td>
+                                                        <td style={{ padding: '10px 12px', color: '#64748b' }}>
+                                                            {cls.semester_name || '—'}
+                                                        </td>
+                                                        <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+                                                            {cls.student_count || 0} SV
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <div style={{ padding: '16px', borderRadius: '8px', background: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '12.5px', textAlign: 'center' }}>
+                                        Giảng viên này hiện chỉ tham gia công tác học thuật (Biên soạn / Phản biện đề) và chưa trực tiếp đứng lớp học phần nào.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {renderFloatingActionMenu()}
         </section>

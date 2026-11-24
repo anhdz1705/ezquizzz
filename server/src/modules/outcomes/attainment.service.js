@@ -5,6 +5,11 @@ const {
     evaluateRubricLevel,
     computeRubricDistribution,
 } = require('./clos.service');
+const {
+    getLetterGrade,
+    isCoursePassed,
+    createEmptyGradeDistribution,
+} = require('./gradingPolicy');
 
 function roundOne(val) {
     return Math.round((Number(val) || 0) * 10) / 10;
@@ -653,8 +658,8 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
     }
 
     // 7. Tính trọng số hiệu dụng (Effective Weights) w_{c,k} cho từng (CLO c, Thành phần k)
-    // Formula: w_{c,k} = W_k * (M_{c,k} / T_k)
-    // Nếu đề cương có allocation_percent cho CLO đó trong component, ta đối chiếu để bảo đảm tính chuẩn xác
+    // Tôn trọng courses.aggregation_method ('equal_components' vs 'effective_weight').
+    const useEqualComponents = String(course.aggregation_method || 'effective_weight').toLowerCase() === 'equal_components';
     const effectiveWeights = new Map(); // key: `${cloId}_${compId}` => weight
     const cloComponentWeights = new Map(); // cloId => Map(compId => w_{c,k})
 
@@ -669,12 +674,12 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
 
             let w_ck = 0;
             if (T_k > 0 && M_ck > 0) {
-                w_ck = W_k * (M_ck / T_k);
+                w_ck = useEqualComponents ? 1 : W_k * (M_ck / T_k);
             } else {
                 // Fallback nếu không có câu hỏi thực tế trong component: dùng tỷ lệ phân bổ khai báo
                 const declaredPercent = allocationsByComponent.get(compId)?.get(clo.id) || 0;
                 if (declaredPercent > 0) {
-                    w_ck = (W_k * declaredPercent) / 100;
+                    w_ck = useEqualComponents ? 1 : (W_k * declaredPercent) / 100;
                 }
             }
 
@@ -1068,16 +1073,6 @@ function splitVietnameseName(fullName) {
     return { lastName, firstName };
 }
 
-function getLetterGrade(score10) {
-    if (score10 === null || score10 === undefined || isNaN(score10)) return '—';
-    const num = Number(score10);
-    if (num >= 8.5) return 'A';
-    if (num >= 7.0) return 'B';
-    if (num >= 5.5) return 'C';
-    if (num >= 4.0) return 'D';
-    return 'F';
-}
-
 function buildEmptyClassAttainmentResult({
     classRecord,
     threshold,
@@ -1164,7 +1159,7 @@ function buildEmptyClassAttainmentResult({
             unassessedCount: enrollments.length,
             averageScore10: 0,
             coursePassRate: 0,
-            gradeDistribution: { A: 0, B: 0, C: 0, D: 0, F: 0 },
+            gradeDistribution: createEmptyGradeDistribution(),
             totalClos: clos.length,
             metClosCount: 0,
             overallAttainmentRate: 0,
@@ -1205,12 +1200,13 @@ function buildEmptyClassAttainmentResult({
  * Bao gồm bảng điểm thành phần, điểm tổng kết (hệ 10 & chữ), tỷ lệ đạt từng CLO của mỗi SV,
  * và thống kê chuẩn đầu ra toàn lớp (R_c vs \tau).
  */
-async function calculateClassCloAttainment(classId, teacherId) {
+async function calculateClassCloAttainment(classId, teacherId, userRole = null) {
     // 1. Kiểm tra quyền truy cập và lấy thông tin lớp
     const [rows] = await db.query(
         `SELECT cc.*,
                 c.name AS course_name, c.code AS course_code, c.credits,
-                c.student_threshold, c.class_target, c.attempt_policy, c.created_by AS course_owner_id,
+                c.student_threshold, c.class_target, c.attempt_policy, c.aggregation_method,
+                c.created_by AS course_owner_id,
                 s.name AS semester_name, s.code AS semester_code, s.academic_year,
                 u.name AS teacher_name, u.email AS teacher_email
          FROM course_classes cc
@@ -1228,7 +1224,16 @@ async function calculateClassCloAttainment(classId, teacherId) {
     }
 
     const classRecord = rows[0];
-    if (teacherId && teacherId !== 'admin') {
+    let isAdminUser = userRole === 'admin' || teacherId === 'admin';
+    if (!isAdminUser && teacherId) {
+        const [adminRows] = await db.query(
+            `SELECT 1 FROM users WHERE id = ? AND role = 'admin' LIMIT 1`,
+            [teacherId]
+        );
+        isAdminUser = adminRows.length > 0;
+    }
+
+    if (teacherId && !isAdminUser) {
         const isClassTeacher = Number(classRecord.teacher_id) === Number(teacherId);
         const isCourseOwner = Number(classRecord.course_owner_id) === Number(teacherId);
         if (!isClassTeacher && !isCourseOwner) {
@@ -1466,6 +1471,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
     }
 
     // 10. Tính trọng số hiệu dụng w_{c,k} cho từng (CLO c, Thành phần k)
+    const useEqualComponents = String(classRecord.aggregation_method || 'effective_weight').toLowerCase() === 'equal_components';
     const cloComponentWeights = new Map();
     for (const clo of clos) {
         cloComponentWeights.set(clo.id, new Map());
@@ -1477,11 +1483,11 @@ async function calculateClassCloAttainment(classId, teacherId) {
 
             let w_ck = 0;
             if (T_k > 0 && M_ck > 0) {
-                w_ck = W_k * (M_ck / T_k);
+                w_ck = useEqualComponents ? 1 : W_k * (M_ck / T_k);
             } else {
                 const declaredPercent = allocationsByComponent.get(compId)?.get(clo.id) || 0;
                 if (declaredPercent > 0) {
-                    w_ck = (W_k * declaredPercent) / 100;
+                    w_ck = useEqualComponents ? 1 : (W_k * declaredPercent) / 100;
                 }
             }
             cloComponentWeights.get(clo.id).set(compId, w_ck);
@@ -1502,7 +1508,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
     }
 
     // 12. Tổng hợp bảng điểm và mức đạt CLO cho từng sinh viên trong danh sách lớp
-    const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+    const gradeDistribution = createEmptyGradeDistribution();
     let sumClassScore10 = 0;
     let assessedCountForScore = 0;
     let passedCourseCount = 0;
@@ -1554,7 +1560,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
             gradeDistribution[letterGrade] = (gradeDistribution[letterGrade] || 0) + 1;
             sumClassScore10 += finalGrade10;
             assessedCountForScore += 1;
-            if (finalGrade10 >= 4.0) {
+            if (isCoursePassed(finalGrade10)) {
                 passedCourseCount += 1;
             }
         }
@@ -1589,7 +1595,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
             const hasAssessment = sumDenominator > 0;
             const attainmentPercent = hasAssessment ? roundOne(sumNumerator / sumDenominator) : 0;
             const isPassed = hasAssessment && attainmentPercent >= cloThreshold;
-            const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
+            const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
             const rubricEvaluation = hasAssessment ? evaluateRubricLevel(attainmentPercent, rubricLevels) : null;
 
             if (hasAssessment) {
@@ -1649,7 +1655,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
     const closSummary = clos.map((clo) => {
         const cloThreshold = Number(clo.threshold || threshold);
         const cloTarget = Number(clo.target || target);
-        const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
+        const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
 
         let passCount = 0;
         let assessedStudentsCount = 0;
@@ -1783,7 +1789,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
  * So sánh mức độ đạt chuẩn đầu ra giữa các lớp học phần cùng môn học.
  * Phục vụ báo cáo đối sánh chất lượng giảng dạy.
  */
-async function compareCourseClassesAttainment(courseId, teacherId, semesterId = null) {
+async function compareCourseClassesAttainment(courseId, teacherId, semesterId = null, userRole = null) {
     await ensureTeacherOwnsCourse(teacherId, courseId);
 
     let sql = `
@@ -1807,7 +1813,7 @@ async function compareCourseClassesAttainment(courseId, teacherId, semesterId = 
     const classResults = [];
     for (const c of classRows) {
         try {
-            const report = await calculateClassCloAttainment(c.id, teacherId);
+            const report = await calculateClassCloAttainment(c.id, teacherId, userRole);
             classResults.push({
                 classId: c.id,
                 classCode: c.class_code,

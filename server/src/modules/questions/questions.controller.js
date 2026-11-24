@@ -56,7 +56,12 @@ exports.getQuestions = async (req, res, next) => {
             stats,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -114,7 +119,12 @@ exports.createQuestion = async (req, res, next) => {
             questionId,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -133,7 +143,12 @@ exports.downloadQuestionImportTemplate = async (req, res, next) => {
         await workbook.xlsx.write(res);
         return res.end();
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -153,7 +168,12 @@ exports.importQuestionsExcel = async (req, res, next) => {
             ...result,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -181,7 +201,12 @@ exports.bulkCreateQuestions = async (req, res, next) => {
             questionIds,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -196,7 +221,12 @@ exports.bulkAssignClo = async (req, res, next) => {
             ...result,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -222,7 +252,12 @@ exports.updateQuestion = async (req, res, next) => {
         await questionsService.updateQuestion(teacherId, req.params.id, req.body);
         return res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -237,7 +272,12 @@ exports.deleteQuestion = async (req, res, next) => {
         await questionsService.deleteQuestion(teacherId, req.params.id);
         return res.json({ success: true, message: 'Đã xóa câu hỏi.' });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -256,7 +296,12 @@ exports.reviewQuestion = async (req, res, next) => {
             data: result,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -270,7 +315,12 @@ exports.bulkReviewQuestions = async (req, res, next) => {
             ...result,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -284,7 +334,12 @@ exports.getCourseCloBanks = async (req, res, next) => {
             data,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };
@@ -298,7 +353,12 @@ exports.getMyAssignments = async (req, res, next) => {
             data: summary,
         });
     } catch (error) {
-        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
         return next(error);
     }
 };

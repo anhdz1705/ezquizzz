@@ -60,7 +60,7 @@ export const TABS = [
         label: 'Kết quả & Thống kê OBE',
         icon: BarChart3,
         group: 'examination',
-        description: 'Giám sát phòng thi trực tuyến, xem bảng điểm, phân tích chất lượng câu hỏi (CTT) và báo cáo mức đạt chuẩn đầu ra CLO / Rubric.',
+        description: 'Giám sát phòng thi trực tuyến, xem bảng điểm quy đổi tín chỉ và báo cáo mức đạt chuẩn đầu ra CLO / Rubric.',
     },
     {
         key: 'users-teachers',

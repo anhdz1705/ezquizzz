@@ -1,4 +1,5 @@
 const db = require('../../infrastructure/database/pool');
+const { isQuizResultReleased } = require('../outcomes/gradingPolicy');
 
 // Read-model helpers cho dashboard học viên — move nguyên văn từ
 // controllers/studentDashboardController.js (ARCH-019). formatDuration và
@@ -55,20 +56,7 @@ function calculateStudyStreak(rows = []) {
 }
 
 function canShowAttemptFeedback(settings = {}) {
-    const showExplanation = settings.show_explanation === undefined || settings.show_explanation === null
-        ? true
-        : !!settings.show_explanation;
-    if (!showExplanation) return false;
-
-    const showResultAfter = settings.show_result_after || 'immediately';
-    if (showResultAfter === 'never') return false;
-    if (showResultAfter === 'after_close') {
-        if (!settings.close_at) return false;
-        const closeAt = new Date(settings.close_at).getTime();
-        return Number.isFinite(closeAt) && closeAt <= Date.now();
-    }
-
-    return true;
+    return isQuizResultReleased(settings);
 }
 
 function buildFeedbackGate(settings = {}) {
@@ -87,8 +75,17 @@ function mapQuiz(row) {
     const savedAnswerCount = Number(row.savedAnswerCount || 0);
     const submittedAttempts = Number(row.submittedAttempts || 0);
     const inProgressAttemptId = row.inProgressAttemptId ? Number(row.inProgressAttemptId) : null;
-    const bestScore = row.bestScore !== undefined && row.bestScore !== null ? Math.round(Number(row.bestScore)) : null;
-    const latestScore = row.latestScore !== undefined && row.latestScore !== null ? Math.round(Number(row.latestScore)) : null;
+    const canRevealScore = isQuizResultReleased({
+        show_result_after: row.show_result_after,
+        show_explanation: row.show_explanation,
+        close_at: row.close_at || row.close_time,
+    });
+    const bestScore = canRevealScore && row.bestScore !== undefined && row.bestScore !== null
+        ? Math.round(Number(row.bestScore))
+        : null;
+    const latestScore = canRevealScore && row.latestScore !== undefined && row.latestScore !== null
+        ? Math.round(Number(row.latestScore))
+        : null;
     const isNew = Number(row.isNew || 0) === 1;
 
     let learningStatus = 'todo';
@@ -119,7 +116,9 @@ function mapQuiz(row) {
     const statusDescriptionMap = {
         todo: 'Sẵn sàng bắt đầu',
         in_progress: `${savedAnswerCount}/${questions} câu đã lưu`,
-        completed: `Điểm tốt nhất ${bestScore ?? latestScore ?? 0}%`,
+        completed: canRevealScore
+            ? `Điểm tốt nhất ${((bestScore ?? latestScore ?? 0) / 10).toFixed(1)}/10`
+            : 'Đã nộp — chờ công bố điểm',
         new: 'Vừa được mở',
     };
 

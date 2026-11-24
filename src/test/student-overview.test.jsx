@@ -4,20 +4,15 @@ import { expect, test, vi } from 'vitest';
 import OverviewPanel from '@/features/student/dashboard-overview/ui/OverviewPanel';
 import { mockApi } from './testUtils';
 
-test('Student Overview hiển thị định danh học vụ, điểm hệ 10 và danh sách bài lớp cần hoàn thành', () => {
+test('Student Overview hiển thị định danh học vụ, điểm hệ 10 và danh sách bài lớp cần hoàn thành (không còn ô nhập mã hay Smart Review)', () => {
     mockApi([{ url: '/api/student-dashboard/exam-timeline', body: { success: true, data: [] } }]);
-    const onJoin = vi.fn((event) => event.preventDefault());
     const onNavigate = vi.fn();
 
     render(
         <MemoryRouter>
             <OverviewPanel
                 user={{ name: 'Sinh viên Demo', studentCode: '22520001', cohortClass: 'KTPM2022' }}
-                summary={{ enrolledClassesCount: 3, dueSmartReviewCount: 5 }}
-                joinCode="ABC123"
-                setJoinCode={vi.fn()}
-                onJoin={onJoin}
-                joining={false}
+                summary={{ enrolledClassesCount: 3 }}
                 myQuizzes={Array.from({ length: 6 }, (_, index) => ({
                     id: index + 1,
                     title: `Đề kiểm tra ${index + 1}`,
@@ -44,9 +39,8 @@ test('Student Overview hiển thị định danh học vụ, điểm hệ 10 và
     expect(screen.getByRole('progressbar', { name: 'Điểm TB (Hệ 10): 82 trên 100' })).toHaveAttribute('aria-valuenow', '82');
     expect(screen.getByText('Đề kiểm tra 5')).toBeInTheDocument();
     expect(screen.queryByText('Đề kiểm tra 6')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tham gia' }));
-    expect(onJoin).toHaveBeenCalledOnce();
+    expect(screen.queryByLabelText('Mã bài kiểm tra')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ôn tập khắc phục ngay')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả' }));
     expect(onNavigate).toHaveBeenCalledWith('quizzes');
@@ -54,6 +48,6 @@ test('Student Overview hiển thị định danh học vụ, điểm hệ 10 và
     fireEvent.click(screen.getByRole('button', { name: 'Xem bảng điểm & CLO' }));
     expect(onNavigate).toHaveBeenCalledWith('gradebook');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ôn tập khắc phục ngay' }));
-    expect(onNavigate).toHaveBeenLastCalledWith('smart-review');
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lịch sử nộp bài' }));
+    expect(onNavigate).toHaveBeenLastCalledWith('history');
 });

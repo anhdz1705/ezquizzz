@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
     ArrowDown,
     ArrowUp,
     Check,
     CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     Edit3,
     Loader2,
     Plus,
@@ -303,7 +305,7 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
                     <p>
                         {canManageSyllabus
                             ? 'Hãy định nghĩa các CLO (CLO1, CLO2, CLO3...) theo đề cương chi tiết học phần.'
-                            : 'Giảng viên phụ trách học phần hiện chưa ban hành danh sách chuẩn đầu ra (CLO) cho học phần này.'}
+                            : 'Phòng Đào tạo & Khảo thí hiện chưa ban hành danh sách chuẩn đầu ra (CLO) cho học phần này.'}
                     </p>
                     {canManageSyllabus && (
                         <button type="button" className="clo-empty-cta-btn" onClick={handleAdd}>
@@ -335,188 +337,196 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
                                 {localClos.map((clo, idx) => {
                                     const bloomInfo = BLOOM_LEVELS.find((b) => b.value === clo.bloom_level);
                                     const domainInfo = DOMAINS.find((d) => d.value === clo.domain);
+                                    const isRubricOpen = expandedRubricCloId === clo.id;
+                                    const rubricLevels = getNormalizedRubricLevels(clo.rubric_levels, clo);
 
                                     return (
-                                        <tr key={clo.id} style={{ opacity: clo.is_active ? 1 : 0.6 }}>
-                                            {/* Reorder Up/Down Arrows */}
-                                            <td style={{ textAlign: 'center' }}>
-                                                {canManageSyllabus ? (
-                                                    <div className="clo-order-controls">
-                                                        <button
-                                                            type="button"
-                                                            className="clo-order-btn"
-                                                            disabled={idx === 0 || reordering}
-                                                            onClick={() => handleMove(idx, -1)}
-                                                            title={idx === 0 ? 'Đã ở vị trí đầu' : 'Chuyển lên trên'}
-                                                            aria-label={`Chuyển ${clo.code} lên trên`}
-                                                        >
-                                                            <ArrowUp size={13} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="clo-order-btn"
-                                                            disabled={idx === localClos.length - 1 || reordering}
-                                                            onClick={() => handleMove(idx, 1)}
-                                                            title={idx === localClos.length - 1 ? 'Đã ở vị trí cuối' : 'Chuyển xuống dưới'}
-                                                            aria-label={`Chuyển ${clo.code} xuống dưới`}
-                                                        >
-                                                            <ArrowDown size={13} />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <span style={{ color: '#64748b', fontSize: 12, fontWeight: 600 }}>#{idx + 1}</span>
-                                                )}
-                                            </td>
-
-                                            {/* Mã CLO & Core badge */}
-                                            <td>
-                                                <div className="clo-code-wrapper">
-                                                    <span className="clo-code-pill">{clo.code}</span>
-                                                    {clo.is_core && (
-                                                        <span className="clo-core-badge" title="Chuẩn đầu ra cốt lõi (Core CLO)">
-                                                            Cốt lõi
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-
-                                            {/* Mô tả + Thang Rubric 4 mức */}
-                                            <td style={{ textAlign: 'left' }}>
-                                                <div className="clo-desc-text">
-                                                    {clo.description}
-                                                </div>
-                                                <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setExpandedRubricCloId(expandedRubricCloId === clo.id ? null : clo.id)}
-                                                        style={{
-                                                            display: 'inline-flex',
-                                                            alignItems: 'center',
-                                                            gap: 5,
-                                                            padding: '2px 8px',
-                                                            borderRadius: 6,
-                                                            border: '1px solid #cbd5e1',
-                                                            background: expandedRubricCloId === clo.id ? '#eff6ff' : '#f8fafc',
-                                                            color: expandedRubricCloId === clo.id ? '#1d4ed8' : '#475569',
-                                                            fontSize: 11.5,
-                                                            fontWeight: 650,
-                                                            cursor: 'pointer',
-                                                        }}
-                                                    >
-                                                        <Sparkles size={11} />
-                                                        <span>{expandedRubricCloId === clo.id ? 'Ẩn tiêu chí Rubric (4 mức)' : 'Xem tiêu chí Rubric (4 mức)'}</span>
-                                                    </button>
-                                                </div>
-                                                {expandedRubricCloId === clo.id && (
-                                                    <div
-                                                        style={{
-                                                            marginTop: 8,
-                                                            padding: '10px 12px',
-                                                            borderRadius: 8,
-                                                            background: '#f8fafc',
-                                                            border: '1px solid #e2e8f0',
-                                                            display: 'grid',
-                                                            gap: 6,
-                                                        }}
-                                                    >
-                                                        {getNormalizedRubricLevels(clo.rubric_levels, clo).map((lvl) => (
-                                                            <div
-                                                                key={lvl.level}
-                                                                style={{
-                                                                    display: 'grid',
-                                                                    gridTemplateColumns: '165px 90px 1fr',
-                                                                    gap: 8,
-                                                                    alignItems: 'baseline',
-                                                                    fontSize: 12,
-                                                                    paddingBottom: lvl.level < 4 ? 5 : 0,
-                                                                    borderBottom: lvl.level < 4 ? '1px dashed #e2e8f0' : 'none',
-                                                                }}
-                                                            >
-                                                                <strong style={{ color: lvl.color }}>{lvl.label}</strong>
-                                                                <span style={{ fontWeight: 700, color: '#334155' }}>
-                                                                    {lvl.min_percent}% – {Math.round(lvl.max_percent)}%
-                                                                </span>
-                                                                <span style={{ color: '#475569' }}>{lvl.description}</span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            {/* Miền năng lực */}
-                                            <td style={{ textAlign: 'center' }}>
-                                                <span
-                                                    className="clo-domain-tag"
-                                                    style={{
-                                                        color: domainInfo?.color || '#475569',
-                                                        backgroundColor: domainInfo?.bg || '#f8fafc',
-                                                        borderColor: domainInfo?.border || '#e2e8f0',
-                                                    }}
-                                                >
-                                                    {domainInfo?.shortLabel || domainInfo?.label || 'Nhận thức'}
-                                                </span>
-                                            </td>
-
-                                            {/* Thang đo Bloom */}
-                                            <td style={{ textAlign: 'center' }}>
-                                                {bloomInfo ? (
-                                                    <span
-                                                        className="clo-bloom-tag"
-                                                        style={{
-                                                            '--clo-bloom-color': bloomInfo.color,
-                                                        }}
-                                                        title={bloomInfo.label}
-                                                    >
-                                                        <strong>{clo.level_text ? clo.level_text.split(' - ')[0] : bloomInfo.shortCode}</strong>
-                                                        <span style={{ opacity: 0.85, marginLeft: 4 }}>• {bloomInfo.shortLabel}</span>
-                                                    </span>
-                                                ) : (
-                                                    <span className="clo-bloom-tag clo-bloom-tag--default">
-                                                        {clo.level_text || 'Chưa gán'}
-                                                    </span>
-                                                )}
-                                            </td>
-
-                                            {/* Ngưỡng SV θ */}
-                                            <td style={{ textAlign: 'center' }}>
-                                                <span className="clo-threshold-badge">
-                                                    ≥ {clo.threshold !== null && clo.threshold !== undefined ? clo.threshold : (course.student_threshold || 50)}%
-                                                </span>
-                                            </td>
-
-                                            {/* Trạng thái */}
-                                            <td style={{ textAlign: 'center' }}>
-                                                <span className={`clo-status-tag ${clo.is_active ? 'is-active' : 'is-archived'}`}>
-                                                    {clo.is_active ? 'Áp dụng' : 'Tạm ngưng'}
-                                                </span>
-                                            </td>
-
-                                            {/* Thao tác */}
-                                            {canManageSyllabus && (
+                                        <Fragment key={clo.id}>
+                                            <tr
+                                                className={`clo-main-row ${isRubricOpen ? 'is-rubric-expanded' : ''}`}
+                                                style={{ opacity: clo.is_active ? 1 : 0.6 }}
+                                            >
+                                                {/* Reorder Up/Down Arrows */}
                                                 <td style={{ textAlign: 'center' }}>
-                                                    <div className="clo-actions-centered">
+                                                    {canManageSyllabus ? (
+                                                        <div className="clo-order-controls">
+                                                            <button
+                                                                type="button"
+                                                                className="clo-order-btn"
+                                                                disabled={idx === 0 || reordering}
+                                                                onClick={() => handleMove(idx, -1)}
+                                                                title={idx === 0 ? 'Đã ở vị trí đầu' : 'Chuyển lên trên'}
+                                                                aria-label={`Chuyển ${clo.code} lên trên`}
+                                                            >
+                                                                <ArrowUp size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="clo-order-btn"
+                                                                disabled={idx === localClos.length - 1 || reordering}
+                                                                onClick={() => handleMove(idx, 1)}
+                                                                title={idx === localClos.length - 1 ? 'Đã ở vị trí cuối' : 'Chuyển xuống dưới'}
+                                                                aria-label={`Chuyển ${clo.code} xuống dưới`}
+                                                            >
+                                                                <ArrowDown size={13} />
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <span style={{ color: '#64748b', fontSize: 12, fontWeight: 600 }}>#{idx + 1}</span>
+                                                    )}
+                                                </td>
+
+                                                {/* Mã CLO & Core badge */}
+                                                <td>
+                                                    <div className="clo-code-wrapper">
+                                                        <span className="clo-code-pill">{clo.code}</span>
+                                                        {clo.is_core && (
+                                                            <span className="clo-core-badge" title="Chuẩn đầu ra cốt lõi (Core CLO)">
+                                                                Cốt lõi
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+
+                                                {/* Mô tả + Nút mở ngăn kéo Rubric 4 mức tinh tế */}
+                                                <td style={{ textAlign: 'left' }}>
+                                                    <div className="clo-desc-row-inline">
+                                                        <div className="clo-desc-text">
+                                                            {clo.description}
+                                                        </div>
                                                         <button
                                                             type="button"
-                                                            className="clo-action-btn"
-                                                            onClick={() => handleEdit(clo)}
-                                                            title="Chỉnh sửa CLO"
-                                                            aria-label={`Sửa ${clo.code}`}
+                                                            className={`clo-rubric-toggle-pill ${isRubricOpen ? 'is-open' : ''}`}
+                                                            onClick={() => setExpandedRubricCloId(isRubricOpen ? null : clo.id)}
+                                                            aria-expanded={isRubricOpen}
                                                         >
-                                                            <Edit3 size={13} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="clo-action-btn clo-action-btn--danger"
-                                                            onClick={() => handleDelete(clo)}
-                                                            title="Xóa CLO"
-                                                            aria-label={`Xóa ${clo.code}`}
-                                                        >
-                                                            <Trash2 size={13} />
+                                                            <Sparkles size={11} />
+                                                            <span>{isRubricOpen ? 'Thu gọn Rubric' : 'Rubric 4 mức'}</span>
+                                                            {isRubricOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                                                         </button>
                                                     </div>
                                                 </td>
+
+                                                {/* Miền năng lực */}
+                                                <td style={{ textAlign: 'center' }}>
+                                                    <span
+                                                        className="clo-domain-tag"
+                                                        style={{
+                                                            color: domainInfo?.color || '#475569',
+                                                            backgroundColor: domainInfo?.bg || '#f8fafc',
+                                                            borderColor: domainInfo?.border || '#e2e8f0',
+                                                        }}
+                                                    >
+                                                        {domainInfo?.shortLabel || domainInfo?.label || 'Nhận thức'}
+                                                    </span>
+                                                </td>
+
+                                                {/* Thang đo Bloom */}
+                                                <td style={{ textAlign: 'center' }}>
+                                                    {bloomInfo ? (
+                                                        <span
+                                                            className="clo-bloom-tag"
+                                                            style={{
+                                                                '--clo-bloom-color': bloomInfo.color,
+                                                            }}
+                                                            title={bloomInfo.label}
+                                                        >
+                                                            <strong>{clo.level_text ? clo.level_text.split(' - ')[0] : bloomInfo.shortCode}</strong>
+                                                            <span style={{ opacity: 0.85, marginLeft: 4 }}>• {bloomInfo.shortLabel}</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="clo-bloom-tag clo-bloom-tag--default">
+                                                            {clo.level_text || 'Chưa gán'}
+                                                        </span>
+                                                    )}
+                                                </td>
+
+                                                {/* Ngưỡng SV θ */}
+                                                <td style={{ textAlign: 'center' }}>
+                                                    <span className="clo-threshold-badge">
+                                                        ≥ {clo.threshold !== null && clo.threshold !== undefined ? clo.threshold : (course.student_threshold || 50)}%
+                                                    </span>
+                                                </td>
+
+                                                {/* Trạng thái */}
+                                                <td style={{ textAlign: 'center' }}>
+                                                    <span className={`clo-status-tag ${clo.is_active ? 'is-active' : 'is-archived'}`}>
+                                                        {clo.is_active ? 'Áp dụng' : 'Tạm ngưng'}
+                                                    </span>
+                                                </td>
+
+                                                {/* Thao tác */}
+                                                {canManageSyllabus && (
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <div className="clo-actions-centered">
+                                                            <button
+                                                                type="button"
+                                                                className="clo-action-btn"
+                                                                onClick={() => handleEdit(clo)}
+                                                                title="Chỉnh sửa CLO"
+                                                                aria-label={`Sửa ${clo.code}`}
+                                                            >
+                                                                <Edit3 size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="clo-action-btn clo-action-btn--danger"
+                                                                onClick={() => handleDelete(clo)}
+                                                                title="Xóa CLO"
+                                                                aria-label={`Xóa ${clo.code}`}
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                )}
+                                            </tr>
+
+                                            {/* Ngăn kéo Rubric 4 mức trải ngang toàn bảng (không làm giãn lệch ô mô tả) */}
+                                            {isRubricOpen && (
+                                                <tr className="clo-rubric-drawer-row">
+                                                    <td colSpan={canManageSyllabus ? 8 : 7}>
+                                                        <div className="clo-rubric-drawer">
+                                                            <div className="clo-rubric-drawer__head">
+                                                                <div className="clo-rubric-drawer__title">
+                                                                    <Sparkles size={13} />
+                                                                    <strong>Thang đánh giá năng lực Rubric 4 mức — [{clo.code}] {clo.description}</strong>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    className="clo-rubric-drawer__close"
+                                                                    onClick={() => setExpandedRubricCloId(null)}
+                                                                >
+                                                                    <span>Đóng</span>
+                                                                    <X size={12} />
+                                                                </button>
+                                                            </div>
+                                                            <div className="clo-rubric-cards-grid">
+                                                                {rubricLevels.map((lvl) => (
+                                                                    <div
+                                                                        key={lvl.level}
+                                                                        className={`clo-rubric-level-card is-level-${lvl.level}`}
+                                                                        style={{
+                                                                            '--rubric-color': lvl.color,
+                                                                            '--rubric-bg': lvl.bg,
+                                                                            '--rubric-border': lvl.border,
+                                                                        }}
+                                                                    >
+                                                                        <div className="clo-rubric-level-card__top">
+                                                                            <span className="clo-rubric-level-card__badge">{lvl.label}</span>
+                                                                            <span className="clo-rubric-level-card__range">
+                                                                                {lvl.min_percent}% – {Math.round(lvl.max_percent)}%
+                                                                            </span>
+                                                                        </div>
+                                                                        <p className="clo-rubric-level-card__desc">{lvl.description}</p>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
                                             )}
-                                        </tr>
+                                        </Fragment>
                                     );
                                 })}
                             </tbody>
@@ -589,6 +599,64 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
                                     <p className="clo-mobile-item-card__desc">
                                         {clo.description}
                                     </p>
+
+                                    <div style={{ marginBottom: 8 }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setExpandedRubricCloId(expandedRubricCloId === clo.id ? null : clo.id)}
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: 5,
+                                                padding: '3px 9px',
+                                                borderRadius: 6,
+                                                border: '1px solid #cbd5e1',
+                                                background: expandedRubricCloId === clo.id ? '#eff6ff' : '#f8fafc',
+                                                color: expandedRubricCloId === clo.id ? '#1d4ed8' : '#475569',
+                                                fontSize: 11.5,
+                                                fontWeight: 650,
+                                                cursor: 'pointer',
+                                            }}
+                                        >
+                                            <Sparkles size={11} />
+                                            <span>{expandedRubricCloId === clo.id ? 'Ẩn tiêu chí Rubric (4 mức)' : 'Xem tiêu chí Rubric (4 mức)'}</span>
+                                        </button>
+                                        {expandedRubricCloId === clo.id && (
+                                            <div
+                                                style={{
+                                                    marginTop: 8,
+                                                    padding: '10px 12px',
+                                                    borderRadius: 8,
+                                                    background: '#f8fafc',
+                                                    border: '1px solid #e2e8f0',
+                                                    display: 'grid',
+                                                    gap: 6,
+                                                }}
+                                            >
+                                                {getNormalizedRubricLevels(clo.rubric_levels, clo).map((lvl) => (
+                                                    <div
+                                                        key={lvl.level}
+                                                        style={{
+                                                            display: 'flex',
+                                                            flexDirection: 'column',
+                                                            gap: 2,
+                                                            fontSize: 12,
+                                                            paddingBottom: lvl.level < 4 ? 6 : 0,
+                                                            borderBottom: lvl.level < 4 ? '1px dashed #e2e8f0' : 'none',
+                                                        }}
+                                                    >
+                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                                            <strong style={{ color: lvl.color }}>{lvl.label}</strong>
+                                                            <span style={{ fontWeight: 700, color: '#334155', fontSize: 11.5 }}>
+                                                                {lvl.min_percent}% – {Math.round(lvl.max_percent)}%
+                                                            </span>
+                                                        </div>
+                                                        <span style={{ color: '#475569' }}>{lvl.description}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
 
                                     <div className="clo-mobile-item-card__meta">
                                         <span className="clo-domain-tag">

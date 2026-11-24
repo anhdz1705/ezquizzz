@@ -280,9 +280,10 @@ export default function ProfilePanel() {
     const displayEmail = profile?.email || user?.email || '';
     const assignedCourses = Array.isArray(profile?.assignedCourses) ? profile.assignedCourses : [];
     const teachingSummary = profile?.teachingSummary || {};
-    const facultyDisplay = profile?.facultyName
-        ? [profile.facultyCode, profile.facultyName].filter(Boolean).join(' — ')
-        : 'Trường Đại học / Khoa chuyên môn';
+    const facultyDisplay = profile?.department
+        || (profile?.facultyName
+            ? [profile.facultyCode, profile.facultyName].filter(Boolean).join(' — ')
+            : 'Khoa chuyên môn / Bộ môn đào tạo');
     const summaryMetrics = [
         { key: 'courses', label: 'Học phần phụ trách', value: Number(teachingSummary.coursesCount ?? assignedCourses.length ?? 0), Icon: BookOpen, tone: 'blue' },
         { key: 'classes', label: 'Lớp học phần', value: Number(teachingSummary.classesCount ?? 0), Icon: Layers, tone: 'indigo' },
@@ -583,10 +584,22 @@ export default function ProfilePanel() {
                                                 <div className="tp-course-card__header">
                                                     <div className="tp-course-card__tags">
                                                         <span className="tp-course-card__code">{course.code}</span>
-                                                        <span className="tp-course-card__role is-lead">
-                                                            <GraduationCap size={12} aria-hidden="true" />
-                                                            Giảng viên phụ trách
-                                                        </span>
+                                                        {(Array.isArray(course.assignedRoles) && course.assignedRoles.length > 0
+                                                            ? course.assignedRoles
+                                                            : [course.role || 'instructor']
+                                                        ).map((rKey) => {
+                                                            const label = rKey === 'author'
+                                                                ? 'Biên soạn ngân hàng'
+                                                                : rKey === 'reviewer'
+                                                                ? 'Phản biện câu hỏi'
+                                                                : 'Giảng viên giảng dạy';
+                                                            return (
+                                                                <span key={rKey} className="tp-course-card__role is-lead">
+                                                                    <GraduationCap size={12} aria-hidden="true" />
+                                                                    {label}
+                                                                </span>
+                                                            );
+                                                        })}
                                                     </div>
                                                     <h4>{course.name}</h4>
                                                 </div>

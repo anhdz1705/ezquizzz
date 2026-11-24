@@ -47,16 +47,13 @@
 }
 
 .admin-layout.portal-layout,
-.teacher-shell.portal-layout {
+.teacher-shell.portal-layout,
+.student-shell.portal-layout {
     grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr);
     max-width: 100%;
     margin: 0;
     padding: 0;
     column-gap: 0;
-}
-
-.student-shell.portal-layout {
-    grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr);
 }
 
 .portal-sidebar {
@@ -69,10 +66,12 @@
 }
 
 .admin-sidebar.portal-sidebar,
-.teacher-sidebar.portal-sidebar {
+.teacher-sidebar.portal-sidebar,
+.student-sidebar.portal-sidebar {
     position: sticky;
     top: var(--portal-header-height);
     left: 0;
+    width: var(--portal-sidebar-width);
     border-top: 0;
     border-left: 0;
     border-bottom: 0;
@@ -383,11 +382,6 @@
     font-size: 11.5px;
 }
 
-.student-sidebar.portal-sidebar {
-    width: var(--portal-sidebar-width);
-    left: 24px;
-}
-
 .portal-brand__eyebrow,
 .admin-brand__eyebrow,
 .teacher-brand__eyebrow,
@@ -634,3 +628,21 @@
         transition: none;
     }
 }
+
+/* Loại bỏ hoàn toàn viền khung đen (focus outline) khi click vào mọi biểu đồ Recharts / SVG trên toàn hệ thống */
+.recharts-wrapper,
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible,
+.recharts-surface,
+.recharts-surface:focus,
+.recharts-layer,
+.recharts-layer:focus,
+.recharts-sector:focus,
+.recharts-rectangle:focus,
+svg[role="img"]:focus,
+svg[role="img"] *:focus {
+    outline: none !important;
+    box-shadow: none !important;
+    -webkit-tap-highlight-color: transparent;
+}
+

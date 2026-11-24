@@ -175,17 +175,18 @@ async function createClass(userId, userRole, data) {
         throw error;
     }
 
-    // Giảng viên được tạo lớp học phần khi là người tạo môn hoặc đã được phân công dạy môn học
+    // Giảng viên được tạo lớp học phần khi là người tạo môn hoặc đã được phân công giảng dạy môn học
     if (userRole !== 'admin' && Number(course.created_by) !== Number(userId)) {
         const [assignment] = await db.query(
             `SELECT role, semester_id FROM course_teacher_assignments
              WHERE course_id = ? AND teacher_id = ?
+               AND role IN ('instructor', 'primary_instructor', 'course_lead')
              ORDER BY CASE WHEN semester_id = ? THEN 0 ELSE 1 END ASC
              LIMIT 1`,
             [course_id, userId, semester_id]
         );
         if (!assignment.length) {
-            const error = new Error('Bạn chưa được phân công phụ trách học phần này.');
+            const error = new Error('Chỉ Quản trị viên hoặc Giảng viên được phân công giảng dạy học phần này mới có quyền mở lớp học phần.');
             error.statusCode = 403;
             error.code = 'NOT_ASSIGNED_TO_COURSE';
             throw error;
@@ -412,8 +413,8 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
     if (matchedUser.length > 0) {
         studentId = matchedUser[0].id;
     } else {
-        // Tự động tạo tài khoản sinh viên
-        const tempPassword = `Sv@${Math.floor(100000 + Math.random() * 900000)}`;
+        // Tự động tạo tài khoản sinh viên (CSPRNG)
+        const tempPassword = `Sv@${crypto.randomInt(100000, 1000000)}`;
         const hashedPassword = await bcrypt.hash(tempPassword, 10);
         const [userResult] = await db.query(
             `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
@@ -549,6 +550,7 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole, opt
                 u.id AS user_id,
                 u.email AS user_email,
                 u.name AS user_name,
+                u.status AS user_status,
                 u.must_change_password
          FROM class_enrollments ce
          LEFT JOIN users u ON u.id = ce.student_id
@@ -563,6 +565,14 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole, opt
     }
 
     const enrollment = rows[0];
+    if (enrollment.user_status === 'locked' && userRole !== 'admin') {
+        const error = new Error(
+            'Tài khoản sinh viên đang bị Quản trị viên khóa. Giảng viên không thể cấp mã cứu hộ hoặc đặt lại mật khẩu cho tài khoản bị khóa.'
+        );
+        error.statusCode = 403;
+        error.code = 'ACCOUNT_LOCKED_BY_ADMIN';
+        throw error;
+    }
     const isActivated = Boolean(enrollment.user_id && enrollment.must_change_password === false);
     const requestedMode = String(options?.mode || 'auto').trim().toLowerCase();
 
@@ -610,7 +620,7 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole, opt
         await db.query(
             `UPDATE users
              SET reset_token = ?,
-                 status = 'active',
+                 status = CASE WHEN status = 'locked' THEN 'locked' ELSE 'active' END,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = ?`,
             [bypassPayload, targetUserId]
@@ -643,7 +653,7 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole, opt
              SET password = ?,
                  must_change_password = TRUE,
                  reset_token = NULL,
-                 status = 'active',
+                 status = CASE WHEN status = 'locked' THEN 'locked' ELSE 'active' END,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = ?`,
             [hashedPassword, targetUserId]

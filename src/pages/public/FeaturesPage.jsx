@@ -385,7 +385,7 @@ export default function FeaturesPage() {
                                 heading: 'Trình soạn thảo công thức toán KaTeX & đa phương tiện',
                                 text: 'Hỗ trợ chèn công thức toán học, vật lý, hóa học bằng chuẩn LaTeX/KaTeX thời gian thực. Chèn ảnh minh họa cho câu hỏi và cấu hình xáo trộn ngẫu nhiên thứ tự câu và đáp án.',
                                 bullets: [
-                                    'Render công thức toán KaTeX sắc nét, chuẩn chuẩn mực',
+                                    'Render công thức toán KaTeX sắc nét, chuẩn mực học thuật',
                                     'Tải ảnh đính kèm câu hỏi với tối ưu nén ảnh',
                                     'Xáo trộn hoán vị đáp án ngẫu nhiên cho từng thí sinh',
                                 ],
@@ -650,7 +650,7 @@ export default function FeaturesPage() {
                                     'Tương thích hoàn toàn với hệ thống quản lý đào tạo của nhà trường',
                                 ],
                                 image: '/assets/features/feature_1.png',
-                                link: '/teacher/login',
+                                link: '/admin/login',
                                 ctaText: 'Vào cổng quản trị',
                             },
                         ]}

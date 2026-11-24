@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { GraduationCap, IdCard, Lock, Mail, Phone, UserCheck } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, IdCard, KeyRound, Lock, Mail, Phone, ShieldCheck, UserCheck } from 'lucide-react';
 import { toBackendUrl } from '@/shared/api/config';
 import {
     updateDashboardPassword,
@@ -24,11 +24,13 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
 
     const [phone, setPhone] = useState(profileSource.phone || '');
     const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    const [showPasswords, setShowPasswords] = useState(false);
     const [avatarPreview, setAvatarPreview] = useState(null);
     const [avatarDragging, setAvatarDragging] = useState(false);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [savingProfile, setSavingProfile] = useState(false);
+    const [savingPassword, setSavingPassword] = useState(false);
 
     useEffect(() => {
         setPhone(profileSource.phone || '');
@@ -136,6 +138,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
             return;
         }
 
+        setSavingPassword(true);
         try {
             const result = await updateDashboardPassword({
                 currentPassword: value.currentPassword,
@@ -143,9 +146,12 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
             });
             toast.success(result.message || 'Đổi mật khẩu thành công.');
             setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+            setShowPasswords(false);
             onProfileUpdated?.(result.profile);
         } catch (error) {
             toast.error(error.message);
+        } finally {
+            setSavingPassword(false);
         }
     };
 
@@ -160,7 +166,9 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                     <p>Định danh học vụ chính quy, thông tin liên hệ và bảo mật tài khoản khảo thí.</p>
                 </div>
             </header>
-            <div className="student-profile-grid">
+
+            {/* Hàng 1: Khối Hồ sơ & Định danh học vụ hợp nhất (Unified Full-Width Card) */}
+            <div className="student-profile-grid student-profile-unified-card">
                 <aside className="student-profile-card">
                     <div
                         className={`student-avatar-uploader ${avatarDragging ? 'is-dragging' : ''}`}
@@ -186,7 +194,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                             )}
                         </div>
                         <span>{displayEmail}</span>
-                        <small>Kích hoạt: {profileSource.joinDate || 'Chưa có dữ liệu'}</small>
+                        <small>Kích hoạt: {profileSource.joinDate || 'Tài khoản chính quy'}</small>
                         <p>Kéo thả ảnh thẻ / avatar hoặc chọn ảnh</p>
                         <em>JPG, PNG, WebP tối đa 2MB</em>
                         <label>
@@ -206,16 +214,25 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                         )}
                     </div>
                 </aside>
+
                 <div className="student-profile-forms">
                     <form className="student-form-card" onSubmit={handleProfileSubmit}>
-                        <div className="student-form-head">
-                            <h2>Định danh học vụ & Thông tin liên hệ</h2>
+                        <div className="student-form-head student-form-head--row">
+                            <div className="student-form-head__title">
+                                <span className="student-form-head__icon is-blue" aria-hidden="true">
+                                    <IdCard size={16} />
+                                </span>
+                                <div>
+                                    <h2>Định danh học vụ & Thông tin liên hệ</h2>
+                                    <small>Dữ liệu hồ sơ sinh viên đồng bộ theo danh sách lớp học phần</small>
+                                </div>
+                            </div>
                         </div>
 
                         <div className="student-academic-lock-note">
                             <Lock size={15} />
                             <span>
-                                Thông tin định danh học vụ (MSSV, Họ tên, Email, Lớp sinh hoạt) được quản lý bởi nhà trường và giảng viên để bảo đảm tính xác thực trong phòng thi. Nếu có sai sót, vui lòng liên hệ giảng viên phụ trách.
+                                Thông tin định danh học vụ (MSSV, Họ tên, Email, Lớp sinh hoạt) được quản lý tập trung bởi Phòng Đào tạo & Khảo thí để bảo đảm tính xác thực trong phòng thi.
                             </span>
                         </div>
 
@@ -263,17 +280,39 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                             {savingProfile ? 'Đang lưu...' : 'Lưu thông tin liên hệ'}
                         </button>
                     </form>
+                </div>
+            </div>
 
+            {/* Hàng 2: Bảo mật mật khẩu & Quản lý Thiết bị đăng nhập (2 cột cân đối) */}
+            <div className="student-security-grid">
+                <div className="student-profile-forms">
                     <form className="student-form-card" onSubmit={handlePasswordSubmit}>
-                        <div className="student-form-head">
-                            <h2>Đổi mật khẩu tài khoản</h2>
+                        <div className="student-form-head student-form-head--row">
+                            <div className="student-form-head__title">
+                                <span className="student-form-head__icon is-emerald" aria-hidden="true">
+                                    <ShieldCheck size={16} />
+                                </span>
+                                <div>
+                                    <h2>Đổi mật khẩu tài khoản</h2>
+                                    <small>Bảo mật tài khoản dự thi và bảng điểm cá nhân</small>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="student-password-toggle-btn"
+                                onClick={() => setShowPasswords((prev) => !prev)}
+                            >
+                                {showPasswords ? <EyeOff size={13} /> : <Eye size={13} />}
+                                <span>{showPasswords ? 'Ẩn' : 'Hiện'}</span>
+                            </button>
                         </div>
+
                         <div className="student-form-grid">
                             <label className="student-form-field--full">
                                 Mật khẩu hiện tại
                                 <input
                                     name="currentPassword"
-                                    type="password"
+                                    type={showPasswords ? 'text' : 'password'}
                                     value={passwordForm.currentPassword}
                                     onChange={handlePasswordChange}
                                     placeholder="Nhập mật khẩu hiện tại để xác thực..."
@@ -283,7 +322,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                                 Mật khẩu mới
                                 <input
                                     name="newPassword"
-                                    type="password"
+                                    type={showPasswords ? 'text' : 'password'}
                                     value={passwordForm.newPassword}
                                     onChange={handlePasswordChange}
                                     placeholder="Nhập mật khẩu mới..."
@@ -293,7 +332,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                                 Xác nhận mật khẩu
                                 <input
                                     name="confirmPassword"
-                                    type="password"
+                                    type={showPasswords ? 'text' : 'password'}
                                     value={passwordForm.confirmPassword}
                                     onChange={handlePasswordChange}
                                     placeholder="Nhập lại mật khẩu mới..."
@@ -315,12 +354,19 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                                 </div>
                             </div>
                         )}
-                        <button type="submit">Đổi mật khẩu</button>
+                        <div className="student-password-foot-note">
+                            <KeyRound size={13} />
+                            <span>Khi đổi mật khẩu, các thiết bị khác sẽ tự động đăng xuất để bảo vệ tài khoản.</span>
+                        </div>
+                        <button type="submit" disabled={savingPassword}>
+                            {savingPassword ? 'Đang cập nhật...' : 'Đổi mật khẩu'}
+                        </button>
                     </form>
                 </div>
-            </div>
-            <div className="student-session-block">
-                <SessionManager />
+
+                <div className="student-session-block">
+                    <SessionManager />
+                </div>
             </div>
         </div>
     );

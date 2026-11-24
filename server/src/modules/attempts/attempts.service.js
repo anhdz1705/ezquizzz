@@ -8,7 +8,6 @@ const {
 const {
     evaluateQuestion,
     normalizeIds,
-    recordAttemptOutcomes,
 } = require('../smart-review/smartReview.service');
 
 // Vòng đời attempt (idempotent submit, chốt điểm trong row-lock, deadline) —
@@ -264,7 +263,9 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
 
     const correctCount = outcomes.filter((outcome) => outcome.correct).length;
     const totalQuestions = snapshotQuestions.length;
-    const passingScore = Number(attempt.passing_score || 60);
+    const passingScore = attempt.passing_score !== undefined && attempt.passing_score !== null
+        ? Number(attempt.passing_score)
+        : 40;
     const weighted = attempt.scoring_policy === 'weighted_percent';
     const totalPoints = outcomes.reduce(
         (total, outcome) => total + (weighted ? outcome.points : 1),
@@ -281,8 +282,6 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
         ? Math.round(Math.max(0, Math.min(100, (earnedPoints / totalPoints) * 100)) * 100) / 100
         : 0;
     const result = scorePercent >= passingScore ? 'passed' : 'failed';
-
-    await recordAttemptOutcomes(connection, attempt.user_id, outcomes);
 
     const finalizedAttempt = await attemptStateService.markSubmitted(connection, attempt, {
         score: scorePercent,
@@ -352,9 +351,10 @@ async function finalizeDeadlineAttempt(connection, attempt) {
 async function notifyAttemptSubmitted(req, attempt, connection) {
     if (!attempt.created_by) return;
 
+    const score10 = (Math.max(0, Math.min(100, Number(attempt.score || 0))) / 10).toFixed(2);
     await safeCreateNotification(attempt.created_by, {
         title: 'Sinh viên vừa nộp bài',
-        message: `${req.user?.name || req.user?.email || 'Một sinh viên'} đã nộp bài "${attempt.quizTitle}" với điểm ${Number(attempt.score || 0)}/10.`,
+        message: `${req.user?.name || req.user?.email || 'Một sinh viên'} đã nộp bài "${attempt.quizTitle}" với điểm ${score10}/10.`,
         type: 'quiz',
         link: `/teacher/dashboard?tab=results`,
     }, connection);

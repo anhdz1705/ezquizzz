@@ -321,6 +321,9 @@ test('Phase 3: Quiz creation with assessment component, QZ-01 publish guard, 6-c
     assert.equal(q2Res.status, 201);
     const q2Id = q2Res.body.questionId;
 
+    // Phê duyệt thẩm định 2 câu hỏi trước khi đưa vào đề thi chính thức
+    await pool.query("UPDATE questions SET review_status = 'approved' WHERE id IN (?, ?)", [q1Id, q2Id]);
+
     // 4. Create Quiz in Draft linked to course and component
     const createQuizRes = await request('/api/teacher/quizzes', {
         method: 'POST',

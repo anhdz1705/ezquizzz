@@ -9,6 +9,7 @@ import {
     GraduationCap,
     Info,
     Layers,
+    Printer,
     School,
     TrendingUp,
     User,
@@ -16,14 +17,19 @@ import {
 } from 'lucide-react';
 import CloRadarChart from './CloRadarChart';
 import * as gradebookApi from '../api/gradebookApi';
+import { printCourseTranscript } from '../lib/printCourseTranscript';
 
-export default function CourseGradebookDetailModal({ course, isOpen, onClose }) {
+export default function CourseGradebookDetailModal({ course, student, isOpen, onClose }) {
     const [subTab, setSubTab] = useState('components'); // 'components' | 'radar'
     const [radarPayload, setRadarPayload] = useState(null);
     const [loadingRadar, setLoadingRadar] = useState(false);
 
     useEffect(() => {
-        if (!isOpen || !course?.courseId) return;
+        if (!isOpen || !course?.courseId || course.showCloToStudents === false) {
+            setRadarPayload(null);
+            setLoadingRadar(false);
+            return;
+        }
 
         let ignore = false;
         setLoadingRadar(true);
@@ -43,7 +49,7 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
         return () => {
             ignore = true;
         };
-    }, [isOpen, course?.courseId]);
+    }, [isOpen, course?.courseId, course?.showCloToStudents]);
 
     if (!isOpen || !course) return null;
 
@@ -72,14 +78,25 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                             </div>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        className="gradebook-modal-close-btn"
-                        onClick={onClose}
-                        aria-label="Đóng bảng điểm chi tiết"
-                    >
-                        <X size={18} />
-                    </button>
+                    <div className="gradebook-modal-header__actions">
+                        <button
+                            type="button"
+                            className="gradebook-modal-print-btn"
+                            onClick={() => printCourseTranscript(course, student, radarPayload)}
+                            title="Xuất / In Phiếu Kết quả Học phần này"
+                        >
+                            <Printer size={14} />
+                            <span>In Phiếu kết quả học phần</span>
+                        </button>
+                        <button
+                            type="button"
+                            className="gradebook-modal-close-btn"
+                            onClick={onClose}
+                            aria-label="Đóng bảng điểm chi tiết"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
                 </div>
 
                 {/* KPI Result Strip */}
@@ -87,7 +104,7 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                     <div className="gradebook-modal-kpi-item">
                         <small>Điểm tổng kết (hệ 10)</small>
                         <strong className="is-accent">
-                            {course.finalScore10 !== null ? `${course.finalScore10}` : '—'}
+                            {course.finalScore10 != null ? `${course.finalScore10}` : '—'}
                         </strong>
                         <span>/ 10.0</span>
                     </div>
@@ -96,15 +113,15 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                         <strong className="is-grade">
                             {course.letterGrade || '—'}
                         </strong>
-                        <span>GPA: {course.gpa4 !== null ? course.gpa4 : '—'}</span>
+                        <span>GPA: {course.gpa4 != null ? course.gpa4 : '—'}</span>
                     </div>
                     <div className="gradebook-modal-kpi-item">
                         <small>Xếp loại</small>
                         <strong className="is-label">
                             {course.gradeLabel || 'Đang học'}
                         </strong>
-                        <span className={`gradebook-status-tag is-${course.status || (course.isPassed ? 'passed' : course.finalScore10 === null ? 'in_progress' : 'failed')}`}>
-                            {course.isPassed ? '✓ Đạt học phần' : course.finalScore10 === null ? '⏳ Đang hoàn thành' : 'Chưa đạt'}
+                        <span className={`gradebook-status-tag is-${course.status || (course.isPassed ? 'passed' : course.finalScore10 == null ? 'in_progress' : 'failed')}`}>
+                            {course.isPassed ? '✓ Đạt học phần' : course.finalScore10 == null ? '⏳ Đang hoàn thành' : 'Chưa đạt'}
                         </span>
                     </div>
                     <div className="gradebook-modal-kpi-item">
@@ -157,7 +174,7 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                                         {components.map((comp, idx) => {
                                             const weightPercent = Number(comp.weight || 0);
                                             const score = comp.score10;
-                                            const weightedContribution = score !== null ? Math.round(score * (weightPercent / 100) * 100) / 100 : null;
+                                            const weightedContribution = score != null ? Math.round(Number(score) * (weightPercent / 100) * 100) / 100 : null;
 
                                             return (
                                                 <tr key={comp.componentId || idx} className="gradebook-subtable-row">
@@ -184,16 +201,16 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                                                         )}
                                                     </td>
                                                     <td style={{ textAlign: 'center' }}>
-                                                        {score !== null ? (
-                                                            <strong className={`gradebook-score-num ${score >= 5 ? 'is-pass' : 'is-fail'}`}>
-                                                                {score.toFixed(1)}
+                                                        {score != null ? (
+                                                            <strong className={`gradebook-score-num ${Number(score) >= 4 ? 'is-pass' : 'is-fail'}`}>
+                                                                {Number(score).toFixed(1)}
                                                             </strong>
                                                         ) : (
                                                             <span className="gradebook-null">—</span>
                                                         )}
                                                     </td>
                                                     <td style={{ textAlign: 'center' }}>
-                                                        {weightedContribution !== null ? (
+                                                        {weightedContribution != null ? (
                                                             <span className="gradebook-contrib-pill">
                                                                 +{weightedContribution} đ
                                                             </span>
@@ -202,7 +219,7 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                                                         )}
                                                     </td>
                                                     <td style={{ textAlign: 'center' }}>
-                                                        {score !== null ? (
+                                                        {score != null ? (
                                                             <span className="gradebook-status-tag is-passed">
                                                                 <CheckCircle2 size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
                                                                 Đã chấm
@@ -240,7 +257,11 @@ export default function CourseGradebookDetailModal({ course, isOpen, onClose }) 
                         </div>
                     ) : (
                         <div className="gradebook-radar-view">
-                            {loadingRadar ? (
+                            {course.showCloToStudents === false ? (
+                                <div style={{ textAlign: 'center', padding: '3rem 1rem', color: '#64748b' }}>
+                                    Học phần này hiện chưa công bố phân tích chuẩn đầu ra CLO cho sinh viên.
+                                </div>
+                            ) : loadingRadar ? (
                                 <div style={{ textAlign: 'center', padding: '3rem 1rem', color: '#64748b' }}>
                                     Đang nạp phân tích đa giác năng lực chuẩn đầu ra...
                                 </div>

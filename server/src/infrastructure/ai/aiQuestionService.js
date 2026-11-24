@@ -320,7 +320,7 @@ function buildEnglishContextualPrompt(input = {}) {
     const topic = normalized.topic || 'Provided lesson material';
     const context = compactText(input.context || normalized.content);
 
-    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizzz examination platform.
+    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizz examination platform.
 
 Create ${normalized.questionCount} high-quality examination questions in English based on the lesson material provided below.
 
@@ -377,7 +377,7 @@ function buildEnglishQuestionGenerationPrompt(input = {}) {
     const normalized = normalizeInput(input);
     const topic = normalized.topic || 'Provided lesson material';
 
-    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizzz examination platform.
+    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizz examination platform.
 
 Create ${normalized.questionCount} high-quality examination questions in English based on the lesson material provided below.
 
@@ -434,7 +434,7 @@ function buildQuestionGenerationPrompt(input = {}) {
     }
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
 
-    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizzz.
+    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizz.
 
 Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên nội dung bài học được cung cấp.
 
@@ -492,7 +492,7 @@ function buildContextualPrompt(input = {}) {
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
     const context = compactText(input.context || normalized.content);
 
-    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizzz.
+    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizz.
 
 Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên nội dung tài liệu bài học được cung cấp.
 

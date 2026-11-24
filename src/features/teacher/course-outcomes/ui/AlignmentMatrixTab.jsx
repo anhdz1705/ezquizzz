@@ -13,8 +13,9 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 
-export default function AlignmentMatrixTab({ course, onSwitchTab }) {
+export default function AlignmentMatrixTab({ course, canManageSyllabus, onSwitchTab }) {
     const courseId = course?.id;
+    const canManage = canManageSyllabus !== undefined ? Boolean(canManageSyllabus) : course?.can_manage_syllabus !== false;
     const [loading, setLoading] = useState(true);
     const [alignment, setAlignment] = useState(null);
     const [error, setError] = useState('');
@@ -153,7 +154,7 @@ export default function AlignmentMatrixTab({ course, onSwitchTab }) {
                             <strong>Cần hoàn thiện:</strong> {friendlyNotices.join(' • ')}.
                         </span>
                     </div>
-                    {onSwitchTab && (
+                    {onSwitchTab && canManage && (
                         <button
                             type="button"
                             className="clo-inline-link-btn"

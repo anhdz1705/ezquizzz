@@ -125,7 +125,7 @@ export default function ForgotPasswordPage() {
                                 <div style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}>
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                                 </div>
-                                <input type="email" placeholder="Ví dụ: name@gmail.com"
+                                <input type="email" placeholder="Ví dụ: giangvien@dau.edu.vn"
                                     value={email} onChange={e => setEmail(e.target.value)}
                                     style={inputStyle}
                                     onFocus={e => { e.target.style.borderColor = '#3E65FE'; e.target.style.boxShadow = '0 0 0 4px rgba(62,101,254,0.1)'; }}

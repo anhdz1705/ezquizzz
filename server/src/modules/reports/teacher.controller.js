@@ -28,11 +28,11 @@ const { keepAlive, prepareStream, writeEvent } = require('../../shared/sse');
 
 const QUIZ_ACCESS_WHERE = `(
     q.created_by = ?
+    OR EXISTS (SELECT 1 FROM users u_adm WHERE u_adm.id = ? AND u_adm.role = 'admin')
     OR q.class_id IN (SELECT cc_own.id FROM course_classes cc_own WHERE cc_own.teacher_id = ?)
     OR (q.scope = 'common' AND (
         EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
         OR EXISTS (SELECT 1 FROM courses c_own WHERE c_own.id = q.course_id AND c_own.created_by = ?)
-        OR EXISTS (SELECT 1 FROM users u_adm WHERE u_adm.id = ? AND u_adm.role = 'admin')
     ))
 )`;
 
@@ -105,8 +105,8 @@ exports.getReports = async (req, res, next) => {
                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts,
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 80 THEN 1 ELSE 0 END) AS tier_excellent,
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 65 AND a.score < 80 THEN 1 ELSE 0 END) AS tier_good,
-                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 50 AND a.score < 65 THEN 1 ELSE 0 END) AS tier_average,
-                   SUM(CASE WHEN a.id IS NOT NULL AND a.score < 50 THEN 1 ELSE 0 END) AS tier_fail,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 40 AND a.score < 65 THEN 1 ELSE 0 END) AS tier_average,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score < 40 THEN 1 ELSE 0 END) AS tier_fail,
                    SUM(CASE WHEN es.violation_level = 'high' THEN 1 ELSE 0 END) AS high_violation_count
             FROM quizzes q
             LEFT JOIN courses co ON co.id = q.course_id
@@ -236,6 +236,7 @@ exports.exportQuizReport = async (req, res, next) => {
             `SELECT a.id AS attempt_id,
                     u.name AS student_name,
                     u.email AS student_email,
+                    u.status AS student_status,
                     COALESCE(
                         u.student_code,
                         (SELECT ce.student_code
@@ -270,7 +271,7 @@ exports.exportQuizReport = async (req, res, next) => {
         );
 
         const workbook = new ExcelJS.Workbook();
-        workbook.creator = 'EzQuizzz Academic Platform';
+        workbook.creator = 'EZQuizz Academic Platform';
         workbook.created = new Date();
 
         const ws = workbook.addWorksheet('Bảng điểm bài thi', {
@@ -535,11 +536,12 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
              WHERE a.id = ? AND a.quiz_id = ?
                AND (
                    q.created_by = ?
+                   OR EXISTS (SELECT 1 FROM users u_adm WHERE u_adm.id = ? AND u_adm.role = 'admin')
                    OR q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
                )
              LIMIT 1
              FOR UPDATE`,
-            [attemptId, quizId, teacherId, teacherId]
+            [attemptId, quizId, teacherId, teacherId, teacherId]
         );
         if (!attemptRows.length) {
             await connection.rollback();
@@ -645,6 +647,7 @@ exports.proctorAttemptAction = async (req, res, next) => {
                     GREATEST(TIMESTAMPDIFF(SECOND, a.started_at, NOW()), 0) AS elapsed_seconds,
                     u.name AS student_name,
                     u.email AS student_email,
+                    u.status AS student_status,
                     COALESCE(
                         u.student_code,
                         (SELECT ce.student_code
@@ -674,6 +677,17 @@ exports.proctorAttemptAction = async (req, res, next) => {
         await ensureSession(connection, attempt);
 
         if (action === 'unlock_resume') {
+            if (
+                attempt.status === 'submitted'
+                && (!attempt.submission_reason || attempt.submission_reason === 'student_submit')
+            ) {
+                await connection.rollback();
+                transactionOpen = false;
+                return res.status(409).json({
+                    code: 'ATTEMPT_ALREADY_SUBMITTED',
+                    message: 'Sinh viên đã chủ động nộp bài hoàn tất. Chỉ có thể mở khóa đối với bài đang làm hoặc bị khóa/thu tự động do sự cố/vi phạm.',
+                });
+            }
             const elapsedMinutes = Math.ceil(Number(attempt.elapsed_seconds || 0) / 60);
             const currentDuration = Number(attempt.duration || 0);
             const requestedExtra = Number.isInteger(Number(req.body?.extraMinutes)) && Number(req.body?.extraMinutes) > 0
@@ -885,6 +899,14 @@ exports.proctorAttemptAction = async (req, res, next) => {
         }
 
         if (action === 'issue_bypass_code') {
+            if (attempt.student_status === 'locked' && req.user.role !== 'admin') {
+                await connection.rollback();
+                transactionOpen = false;
+                return res.status(403).json({
+                    code: 'ACCOUNT_LOCKED_BY_ADMIN',
+                    message: 'Tài khoản sinh viên đang bị Quản trị viên khóa. Không thể cấp mã cứu hộ 1 lần cho tài khoản bị khóa.',
+                });
+            }
             const bypassCode = String(crypto.randomInt(100000, 1000000));
             const codeHash = crypto.createHash('sha256').update(bypassCode).digest('hex');
             const expiresInMinutes = 15;
@@ -899,7 +921,7 @@ exports.proctorAttemptAction = async (req, res, next) => {
             await connection.query(
                 `UPDATE users
                  SET reset_token = ?,
-                     status = 'active',
+                     status = CASE WHEN status = 'locked' THEN 'locked' ELSE 'active' END,
                      updated_at = CURRENT_TIMESTAMP
                  WHERE id = ?`,
                 [bypassPayload, attempt.user_id]

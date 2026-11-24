@@ -107,6 +107,7 @@ const componentGroupLabels = {
 const resultVisibilityValues = new Set(['immediately', 'after_close', 'never']);
 
 function normalizeResultVisibility(value, showExplanation) {
+    if (value === 'manual') return 'never';
     if (resultVisibilityValues.has(value)) return value;
     return showExplanation ? 'immediately' : 'never';
 }
@@ -530,7 +531,7 @@ export default function TeacherQuizWizard({
         category_id: editData?.category_id || initialCategories[0]?.id || '',
         difficulty: editData?.difficulty || 'medium',
         duration: editData?.duration || 20,
-        passing_score: editData?.passing_score || 60,
+        passing_score: editData?.passing_score ?? 40,
         status: editData?.status || 'draft',
         course_id: resolvedInitialCourseId ? String(resolvedInitialCourseId) : '',
         scope: editData?.scope || 'class',
@@ -887,7 +888,7 @@ export default function TeacherQuizWizard({
                     category_id: quiz.category_id || (categories || [])[0]?.id || '',
                     difficulty: quiz.difficulty || 'medium',
                     duration: quiz.duration || 20,
-                    passing_score: quiz.passing_score || 60,
+                    passing_score: quiz.passing_score ?? 40,
                     status: quiz.status || 'draft',
                     course_id: quiz.course_id ? String(quiz.course_id) : '',
                     scope: quiz.scope || (quiz.class_id ? 'class' : 'common'),
@@ -1217,7 +1218,8 @@ export default function TeacherQuizWizard({
                 close_time: closeTimeIso,
                 is_strict_roster: form.is_strict_roster !== undefined ? !!form.is_strict_roster : true,
                 duration: Number(form.duration) || 20,
-                passing_score: Number(form.passing_score) || 60,
+                passing_score: 40,
+                difficulty: form.difficulty || 'medium',
                 settings: {
                     ...settings,
                     show_result_after: normalizeResultVisibility(settings.show_result_after, settings.show_explanation),
@@ -1449,33 +1451,6 @@ export default function TeacherQuizWizard({
                                             />
                                         </div>
                                         <div className="twizard-field">
-                                            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                                <span>Điểm đạt chuẩn (%)</span>
-                                                <span className="twizard-score-equiv-pill">
-                                                    ≈ {((Math.max(0, Math.min(100, Number(form.passing_score || 0))) / 100) * 10).toFixed(1)}/10
-                                                </span>
-                                            </label>
-                                            <input
-                                                type="number"
-                                                name="passing_score"
-                                                min="0"
-                                                max="100"
-                                                value={form.passing_score}
-                                                onChange={updateForm}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="twizard-two-cols">
-                                        <div className="twizard-field">
-                                            <label>Độ khó đề thi</label>
-                                            <select name="difficulty" value={form.difficulty} onChange={updateForm}>
-                                                <option value="easy">Dễ</option>
-                                                <option value="medium">Trung bình</option>
-                                                <option value="hard">Khó</option>
-                                            </select>
-                                        </div>
-                                        <div className="twizard-field">
                                             <label>Trạng thái đề thi</label>
                                             <select name="status" value={form.status} onChange={updateForm}>
                                                 <option value="draft">Bản nháp</option>
@@ -1483,6 +1458,13 @@ export default function TeacherQuizWizard({
                                                 <option value="archived">Đã đóng</option>
                                             </select>
                                         </div>
+                                    </div>
+
+                                    <div className="twizard-field-hint-card" style={{ marginTop: 4 }}>
+                                        <span className="twizard-field-hint-badge">Quy chế tín chỉ</span>
+                                        <span>
+                                            Đạt học phần ≥ 4.0/10 theo thang 8 bậc chữ (A–F). Độ khó và bậc Bloom được phân bổ chi tiết ở từng câu hỏi &amp; ma trận đề.
+                                        </span>
                                     </div>
                                 </div>
 
@@ -1576,7 +1558,7 @@ export default function TeacherQuizWizard({
                                                 </div>
                                             ) : (
                                                 <select name="class_id" value={form.class_id} onChange={handleClassChange}>
-                                                    <option value="">-- Mở tự do / Không gán lớp --</option>
+                                                    <option value="">-- Chọn lớp học phần --</option>
                                                     {filteredClasses.map((cls) => (
                                                         <option key={cls.id} value={cls.id}>
                                                             {cls.class_code} - {cls.class_name} ({cls.student_count || 0} SV)

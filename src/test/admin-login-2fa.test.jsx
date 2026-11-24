@@ -33,7 +33,7 @@ test('Admin login unlocks the TOTP step after the password challenge', async () 
         ],
     });
     const user = userEvent.setup();
-    await user.type(await screen.findByPlaceholderText('admin@gmail.com', {}, { timeout: 15000 }), 'admin@example.com');
+    await user.type(await screen.findByPlaceholderText('admin@dau.edu.vn', {}, { timeout: 15000 }), 'admin@example.com');
     await user.type(screen.getByPlaceholderText('Nhập mật khẩu'), 'StrongPassword123!');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 

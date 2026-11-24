@@ -160,10 +160,8 @@ test('Chi tiết báo cáo phân biệt trạng thái với hành động, hỗ 
     expect(screen.getByText('minh.anh.long.email@example.com')).toBeInTheDocument();
     expect(screen.getByText('22520001')).toBeInTheDocument();
     expect(screen.getByText('7.50/10')).toHaveClass('teacher-attempts-table__score');
-    expect(container.querySelector('.teacher-report-results-analytics')).toBeInTheDocument();
     expect(container.querySelector('.teacher-report-stat-bar')).toBeInTheDocument();
     expect(container.querySelector('.teacher-results-table-panel')).toBeInTheDocument();
-    expect(container.querySelector('.teacher-wrong-progress i')).toHaveStyle({ width: '67%' });
 
     await user.click(screen.getByRole('button', { name: /Chống gian lận/i }));
     expect(await screen.findByText('Tổng phiên')).toBeInTheDocument();

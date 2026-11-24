@@ -26,19 +26,23 @@ function getRefreshExpiry() {
     return new Date(Date.now() + REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000);
 }
 
-function buildAccessTokenPayload(user, sessionId) {
-    return {
+function buildAccessTokenPayload(user, sessionId, options = {}) {
+    const payload = {
         id: user.id,
         email: user.email,
         role: user.role,
         sessionId,
         tokenVersion: Number(user.token_version || 0),
     };
+    if (options.isExamBypass) {
+        payload.isExamBypass = true;
+    }
+    return payload;
 }
 
-function signAccessToken(user, sessionId) {
+function signAccessToken(user, sessionId, options = {}) {
     return jwt.sign(
-        buildAccessTokenPayload(user, sessionId),
+        buildAccessTokenPayload(user, sessionId, options),
         process.env.JWT_SECRET,
         { expiresIn: ACCESS_TOKEN_TTL }
     );
@@ -91,7 +95,7 @@ async function issueAuthSession(user, options = {}) {
     );
 
     return {
-        accessToken: signAccessToken(user, sessionId),
+        accessToken: signAccessToken(user, sessionId, options),
         refreshToken: refresh.token,
         refreshExpiresAt: expiresAt,
     };

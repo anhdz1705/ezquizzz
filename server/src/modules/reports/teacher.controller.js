@@ -102,7 +102,12 @@ exports.getReports = async (req, res, next) => {
                    COUNT(a.id) AS total_attempts,
                    COUNT(DISTINCT a.user_id) AS unique_students,
                    COALESCE(ROUND(AVG(a.score), 1), 0) AS average_score,
-                   SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts
+                   SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 80 THEN 1 ELSE 0 END) AS tier_excellent,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 65 AND a.score < 80 THEN 1 ELSE 0 END) AS tier_good,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 50 AND a.score < 65 THEN 1 ELSE 0 END) AS tier_average,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score < 50 THEN 1 ELSE 0 END) AS tier_fail,
+                   SUM(CASE WHEN es.violation_level = 'high' THEN 1 ELSE 0 END) AS high_violation_count
             FROM quizzes q
             LEFT JOIN courses co ON co.id = q.course_id
             LEFT JOIN course_classes cc ON cc.id = q.class_id
@@ -111,6 +116,7 @@ exports.getReports = async (req, res, next) => {
                 AND a.status = 'submitted'
                 AND a.submitted_at >= ?
                 AND a.submitted_at < ?
+            LEFT JOIN exam_sessions es ON es.attempt_id = a.id
             WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
             GROUP BY q.id, qs.show_explanation, qs.show_result_after, qs.close_at
             ORDER BY q.created_at DESC

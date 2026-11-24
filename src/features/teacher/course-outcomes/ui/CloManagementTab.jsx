@@ -31,6 +31,167 @@ const DOMAINS = [
     { value: 'attitude', label: 'Thái độ (Attitude)', shortLabel: 'Thái độ', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
 ];
 
+const DEFAULT_RUBRIC_LEVELS = [
+    {
+        level: 1,
+        code: 'L1',
+        label: 'Mức 1 - Chưa đạt',
+        min_percent: 0,
+        max_percent: 39.99,
+        tone: 'danger',
+        color: '#dc2626',
+        bg: '#fef2f2',
+        border: '#fecaca',
+        description: 'Chưa nắm vững kiến thức nền tảng và chưa đáp ứng yêu cầu tối thiểu của chuẩn đầu ra.',
+    },
+    {
+        level: 2,
+        code: 'L2',
+        label: 'Mức 2 - Đạt tối thiểu',
+        min_percent: 40,
+        max_percent: 54.99,
+        tone: 'warning',
+        color: '#d97706',
+        bg: '#fffbeb',
+        border: '#fde68a',
+        description: 'Nhận biết được kiến thức cơ bản nhưng vận dụng vào bài toán thực tế còn hạn chế.',
+    },
+    {
+        level: 3,
+        code: 'L3',
+        label: 'Mức 3 - Đạt chuẩn',
+        min_percent: 55,
+        max_percent: 79.99,
+        tone: 'info',
+        color: '#2563eb',
+        bg: '#eff6ff',
+        border: '#bfdbfe',
+        description: 'Hiểu rõ và vận dụng tốt kiến thức của chuẩn đầu ra để giải quyết các bài toán chuẩn.',
+    },
+    {
+        level: 4,
+        code: 'L4',
+        label: 'Mức 4 - Xuất sắc',
+        min_percent: 80,
+        max_percent: 100,
+        tone: 'success',
+        color: '#059669',
+        bg: '#ecfdf5',
+        border: '#a7f3d0',
+        description: 'Làm chủ hoàn toàn chuẩn đầu ra, phân tích và giải quyết chính xác các tình huống vận dụng cao.',
+    },
+];
+
+const GENERIC_RUBRIC_DESCRIPTIONS = new Set(DEFAULT_RUBRIC_LEVELS.map((l) => l.description));
+
+function buildContextualRubricDescriptions(cloDescription = '', bloomLevel = 'understand') {
+    const cleanTopic = String(cloDescription || '')
+        .trim()
+        .replace(/[.!?]+$/, '');
+    if (!cleanTopic) {
+        return DEFAULT_RUBRIC_LEVELS.map((l) => l.description);
+    }
+
+    const topicLower = cleanTopic.toLowerCase();
+    // Đặc thù hóa cho các CLO phổ biến về Cơ sở dữ liệu / Công nghệ thông tin
+    if (topicLower.includes('mô hình dữ liệu quan hệ') || topicLower.includes('quan hệ')) {
+        return [
+            'Chưa phân biệt được các khái niệm bảng (quan hệ), bộ (tuple), thuộc tính và khóa trong mô hình dữ liệu quan hệ.',
+            'Nhận biết được khái niệm bảng, khóa chính (Primary Key) và khóa ngoại (Foreign Key), nhưng còn nhầm lẫn khi xác định ràng buộc toàn vẹn.',
+            'Hiểu rõ bản chất mô hình quan hệ, xác định đúng khóa chính, khóa ngoại, các ràng buộc toàn vẹn thực thể và tham chiếu trên lược đồ CSDL.',
+            'Làm chủ hoàn toàn lý thuyết mô hình quan hệ và đại số quan hệ; chuyển đổi chuẩn xác từ mô hình thực thể liên kết (ERD) sang lược đồ quan hệ tối ưu.',
+        ];
+    }
+    if (topicLower.includes('sql') || topicLower.includes('truy vấn')) {
+        return [
+            'Chưa viết đúng cú pháp lệnh SELECT - FROM - WHERE cơ bản; câu lệnh lỗi cú pháp hoặc không lấy được dữ liệu trên bảng đơn.',
+            'Viết được câu lệnh truy vấn, lọc điều kiện và sắp xếp dữ liệu trên 1 bảng đơn, nhưng còn sai sót khi kết nối nhiều bảng (JOIN).',
+            'Vận dụng thành thạo INNER/LEFT JOIN nhiều bảng, gom nhóm GROUP BY - HAVING và các hàm tổng hợp (COUNT, SUM, AVG) để giải quyết bài toán truy vấn chuẩn.',
+            'Làm chủ các truy vấn lồng nhau (Subquery, EXISTS), phép chia quan hệ và tối ưu hóa câu lệnh SQL cho các yêu cầu thống kê dữ liệu phức tạp.',
+        ];
+    }
+    if (topicLower.includes('3nf') || topicLower.includes('chuẩn hóa')) {
+        return [
+            'Chưa xác định được phụ thuộc hàm (Functional Dependency) và chưa nhận diện được hiện tượng dư thừa hay dị thường dữ liệu.',
+            'Xác định được phụ thuộc hàm cơ bản và đưa được lược đồ về dạng chuẩn 1NF, 2NF nhưng còn sót phụ thuộc bắc cầu khi lên 3NF.',
+            'Phân tích đúng bao đóng thuộc tính, tìm khóa tối tiểu và chuẩn hóa lược đồ cơ sở dữ liệu đạt chuẩn 3NF bảo toàn thông tin.',
+            'Phân tích toàn diện các phụ thuộc hàm phức tạp, chuẩn hóa đạt 3NF/BCNF, bảo toàn phụ thuộc hàm và thiết kế lược đồ CSDL tối ưu cho hệ thống thực tế.',
+        ];
+    }
+
+    // Sinh mô tả chuyên biệt theo Bậc nhận thức Bloom + Nội dung CLO
+    switch (bloomLevel) {
+        case 'remember':
+            return [
+                `Chưa nhớ hoặc nhận diện sai các thuật ngữ, định nghĩa cốt lõi thuộc phạm vi "${cleanTopic}".`,
+                `Nhận biết và liệt kê được một phần khái niệm cơ bản về "${cleanTopic}", nhưng còn thiếu chính xác ở các chi tiết quan trọng.`,
+                `Trình bày đúng, đầy đủ các khái niệm, quy tắc và thuật ngữ chuẩn thuộc nội dung "${cleanTopic}".`,
+                `Nắm vững toàn diện hệ thống lý thuyết và liên kết chính xác các khái niệm thuộc phạm vi "${cleanTopic}".`,
+            ];
+        case 'apply':
+            return [
+                `Chưa áp dụng được quy trình, công thức hoặc cú pháp cơ bản để giải quyết yêu cầu "${cleanTopic}".`,
+                `Thực hiện được các bước cơ bản theo mẫu có sẵn đối với "${cleanTopic}", nhưng còn lúng túng khi bài toán thay đổi tham số.`,
+                `Vận dụng đúng phương pháp, công cụ để giải quyết chính xác các bài toán thực hành chuẩn thuộc nội dung "${cleanTopic}".`,
+                `Vận dụng linh hoạt, tối ưu hóa cách giải quyết và xử lý chính xác các tình huống thực tế nâng cao của "${cleanTopic}".`,
+            ];
+        case 'analyze':
+        case 'evaluate':
+        case 'create':
+            return [
+                `Chưa phân tích được cấu trúc bài toán và chưa xác định được các thành phần cốt lõi trong "${cleanTopic}".`,
+                `Bước đầu nhận diện được các yếu tố chính của "${cleanTopic}", nhưng phân tích mối quan hệ/ràng buộc còn thiếu chặt chẽ.`,
+                `Phân tích đúng bản chất, đánh giá chính xác các ràng buộc kỹ thuật và giải quyết trọn vẹn yêu cầu "${cleanTopic}".`,
+                `Phân tích sâu sắc các trường hợp biên phức tạp, phát hiện điểm nghẽn và đề xuất giải pháp thiết kế tối ưu cho "${cleanTopic}".`,
+            ];
+        case 'understand':
+        default:
+            return [
+                `Chưa nắm được khái niệm nền tảng và chưa giải thích được nguyên lý cơ bản của "${cleanTopic}".`,
+                `Nhận diện và mô tả lại được các ý chính về "${cleanTopic}", nhưng giải thích bản chất hoặc lấy ví dụ minh họa còn hạn chế.`,
+                `Hiểu rõ bản chất, giải thích chính xác nguyên lý hoạt động và phân biệt được các trường hợp áp dụng của "${cleanTopic}".`,
+                `Hiểu sâu sắc, tổng hợp và liên hệ linh hoạt kiến thức "${cleanTopic}" để lý giải chính xác các bài toán mở rộng.`,
+            ];
+    }
+}
+
+function getNormalizedRubricLevels(rawLevels, cloContext = null) {
+    const contextualDescriptions = cloContext
+        ? buildContextualRubricDescriptions(cloContext.description, cloContext.bloom_level)
+        : null;
+
+    if (!Array.isArray(rawLevels) || rawLevels.length < 2) {
+        return DEFAULT_RUBRIC_LEVELS.map((item, idx) => ({
+            ...item,
+            description: contextualDescriptions ? contextualDescriptions[idx] : item.description,
+        }));
+    }
+
+    const isAllGeneric = rawLevels.every(
+        (item) => !item?.description || GENERIC_RUBRIC_DESCRIPTIONS.has(String(item.description).trim())
+    );
+
+    return rawLevels.map((item, idx) => {
+        const fallback = DEFAULT_RUBRIC_LEVELS[Math.min(idx, DEFAULT_RUBRIC_LEVELS.length - 1)];
+        const description =
+            isAllGeneric && contextualDescriptions
+                ? contextualDescriptions[Math.min(idx, contextualDescriptions.length - 1)]
+                : (item.description ?? fallback.description);
+        return {
+            level: Number(item.level || idx + 1),
+            code: item.code || fallback.code,
+            label: item.label || fallback.label,
+            min_percent: Number(item.min_percent ?? fallback.min_percent),
+            max_percent: Number(item.max_percent ?? fallback.max_percent),
+            tone: item.tone || fallback.tone,
+            color: fallback.color,
+            bg: fallback.bg,
+            border: fallback.border,
+            description,
+        };
+    });
+}
+
 export default function CloManagementTab({ course, clos, canManageSyllabus: canManageProp, onRefresh }) {
     const canManageSyllabus = canManageProp !== undefined ? canManageProp : course?.can_manage_syllabus !== false;
     const [localClos, setLocalClos] = useState(clos || []);
@@ -39,6 +200,7 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
     const [reordering, setReordering] = useState(false);
     const [deleteTargetClo, setDeleteTargetClo] = useState(null);
     const [deletingClo, setDeletingClo] = useState(false);
+    const [expandedRubricCloId, setExpandedRubricCloId] = useState(null);
 
     // Keep localClos in sync when parent clos prop updates
     useEffect(() => {
@@ -218,11 +380,67 @@ export default function CloManagementTab({ course, clos, canManageSyllabus: canM
                                                 </div>
                                             </td>
 
-                                            {/* Mô tả */}
+                                            {/* Mô tả + Thang Rubric 4 mức */}
                                             <td style={{ textAlign: 'left' }}>
                                                 <div className="clo-desc-text">
                                                     {clo.description}
                                                 </div>
+                                                <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setExpandedRubricCloId(expandedRubricCloId === clo.id ? null : clo.id)}
+                                                        style={{
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 5,
+                                                            padding: '2px 8px',
+                                                            borderRadius: 6,
+                                                            border: '1px solid #cbd5e1',
+                                                            background: expandedRubricCloId === clo.id ? '#eff6ff' : '#f8fafc',
+                                                            color: expandedRubricCloId === clo.id ? '#1d4ed8' : '#475569',
+                                                            fontSize: 11.5,
+                                                            fontWeight: 650,
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <Sparkles size={11} />
+                                                        <span>{expandedRubricCloId === clo.id ? 'Ẩn tiêu chí Rubric (4 mức)' : 'Xem tiêu chí Rubric (4 mức)'}</span>
+                                                    </button>
+                                                </div>
+                                                {expandedRubricCloId === clo.id && (
+                                                    <div
+                                                        style={{
+                                                            marginTop: 8,
+                                                            padding: '10px 12px',
+                                                            borderRadius: 8,
+                                                            background: '#f8fafc',
+                                                            border: '1px solid #e2e8f0',
+                                                            display: 'grid',
+                                                            gap: 6,
+                                                        }}
+                                                    >
+                                                        {getNormalizedRubricLevels(clo.rubric_levels, clo).map((lvl) => (
+                                                            <div
+                                                                key={lvl.level}
+                                                                style={{
+                                                                    display: 'grid',
+                                                                    gridTemplateColumns: '165px 90px 1fr',
+                                                                    gap: 8,
+                                                                    alignItems: 'baseline',
+                                                                    fontSize: 12,
+                                                                    paddingBottom: lvl.level < 4 ? 5 : 0,
+                                                                    borderBottom: lvl.level < 4 ? '1px dashed #e2e8f0' : 'none',
+                                                                }}
+                                                            >
+                                                                <strong style={{ color: lvl.color }}>{lvl.label}</strong>
+                                                                <span style={{ fontWeight: 700, color: '#334155' }}>
+                                                                    {lvl.min_percent}% – {Math.round(lvl.max_percent)}%
+                                                                </span>
+                                                                <span style={{ color: '#475569' }}>{lvl.description}</span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </td>
 
                                             {/* Miền năng lực */}
@@ -453,7 +671,31 @@ function CloModal({ course, clo, onClose, onSaved }) {
         threshold: clo?.threshold !== null && clo?.threshold !== undefined ? clo.threshold : '',
         target: clo?.target !== null && clo?.target !== undefined ? clo.target : '',
         is_active: clo?.is_active !== undefined ? Boolean(clo.is_active) : true,
+        rubric_levels: getNormalizedRubricLevels(clo?.rubric_levels, clo),
     });
+
+    const handleRubricLevelChange = (index, field, value) => {
+        setForm((prev) => {
+            const nextLevels = prev.rubric_levels.map((lvl, idx) =>
+                idx === index ? { ...lvl, [field]: value } : lvl
+            );
+            return { ...prev, rubric_levels: nextLevels };
+        });
+    };
+
+    const handleResetDefaultRubric = () => {
+        setForm((prev) => {
+            const descriptions = buildContextualRubricDescriptions(prev.description, prev.bloom_level);
+            return {
+                ...prev,
+                rubric_levels: DEFAULT_RUBRIC_LEVELS.map((item, idx) => ({
+                    ...item,
+                    description: descriptions[idx] || item.description,
+                })),
+            };
+        });
+        toast.info('Đã tạo tiêu chí Rubric 4 mức theo đúng nội dung và bậc Bloom của CLO.');
+    };
 
     const handleBloomChange = (e) => {
         const val = e.target.value;
@@ -496,6 +738,14 @@ function CloModal({ course, clo, onClose, onSaved }) {
                 threshold: form.threshold === '' ? null : Number(form.threshold),
                 target: form.target === '' ? null : Number(form.target),
                 is_active: Boolean(form.is_active),
+                rubric_levels: (form.rubric_levels || []).map((lvl, idx) => ({
+                    level: Number(lvl.level || idx + 1),
+                    code: String(lvl.code || `L${idx + 1}`).trim(),
+                    label: String(lvl.label || `Mức ${idx + 1}`).trim(),
+                    min_percent: Number(lvl.min_percent ?? 0),
+                    max_percent: Number(lvl.max_percent ?? 100),
+                    description: String(lvl.description || '').trim(),
+                })),
             };
 
             if (isEdit) {
@@ -655,6 +905,112 @@ function CloModal({ course, clo, onClose, onSaved }) {
                                 <span className="clo-micro-help">
                                     Tỷ lệ SV lớp cần đạt (Mặc định: {course.class_target ?? 70}%)
                                 </span>
+                            </div>
+                        </div>
+
+                        {/* Hàng 3.5: Khung cấu hình Rubric 4 mức đánh giá mức đạt CLO */}
+                        <div
+                            className="qform-field clo-field"
+                            style={{
+                                padding: '12px',
+                                borderRadius: 10,
+                                border: '1px solid #dbeafe',
+                                background: '#f8fafc',
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
+                                <div>
+                                    <label style={{ margin: 0, color: '#1e3a8a', fontWeight: 750, fontSize: 13 }}>
+                                        Thang tiêu chí Rubric đánh giá mức đạt CLO (4 mức chuẩn OBE)
+                                    </label>
+                                    <span style={{ display: 'block', fontSize: 11.5, color: '#64748b' }}>
+                                        Dùng để đối chiếu khi biên soạn/phản biện câu hỏi và tự động xếp loại năng lực sinh viên sau khi chấm bài.
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleResetDefaultRubric}
+                                    style={{
+                                        padding: '4px 10px',
+                                        borderRadius: 6,
+                                        border: '1px solid #bfdbfe',
+                                        background: '#eff6ff',
+                                        color: '#1d4ed8',
+                                        fontSize: 11.5,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        whiteSpace: 'nowrap',
+                                    }}
+                                >
+                                    Gợi ý Rubric theo nội dung CLO
+                                </button>
+                            </div>
+
+                            <div style={{ display: 'grid', gap: 8 }}>
+                                {(form.rubric_levels || []).map((lvl, idx) => (
+                                    <div
+                                        key={lvl.level || idx}
+                                        style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: '155px 72px 72px 1fr',
+                                            gap: 8,
+                                            alignItems: 'center',
+                                            padding: '7px 9px',
+                                            borderRadius: 8,
+                                            background: '#ffffff',
+                                            border: `1px solid ${lvl.border || '#e2e8f0'}`,
+                                        }}
+                                    >
+                                        <input
+                                            type="text"
+                                            value={lvl.label}
+                                            onChange={(e) => handleRubricLevelChange(idx, 'label', e.target.value)}
+                                            className="clo-input-text"
+                                            style={{ fontWeight: 700, color: lvl.color || '#0f172a', fontSize: 12, height: 32 }}
+                                            placeholder={`Mức ${idx + 1}`}
+                                            aria-label={`Tên mức Rubric ${idx + 1}`}
+                                        />
+                                        <div className="clo-input-suffix-wrapper">
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                max="100"
+                                                step="1"
+                                                value={lvl.min_percent}
+                                                onChange={(e) => handleRubricLevelChange(idx, 'min_percent', e.target.value)}
+                                                className="clo-input-text"
+                                                style={{ fontSize: 12, height: 32, paddingRight: 18 }}
+                                                title="Từ %"
+                                                aria-label={`Ngưỡng dưới mức ${idx + 1}`}
+                                            />
+                                            <span className="clo-input-suffix" style={{ fontSize: 10.5 }}>%</span>
+                                        </div>
+                                        <div className="clo-input-suffix-wrapper">
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                max="100"
+                                                step="1"
+                                                value={Math.round(lvl.max_percent)}
+                                                onChange={(e) => handleRubricLevelChange(idx, 'max_percent', e.target.value)}
+                                                className="clo-input-text"
+                                                style={{ fontSize: 12, height: 32, paddingRight: 18 }}
+                                                title="Đến %"
+                                                aria-label={`Ngưỡng trên mức ${idx + 1}`}
+                                            />
+                                            <span className="clo-input-suffix" style={{ fontSize: 10.5 }}>%</span>
+                                        </div>
+                                        <input
+                                            type="text"
+                                            value={lvl.description}
+                                            onChange={(e) => handleRubricLevelChange(idx, 'description', e.target.value)}
+                                            className="clo-input-text"
+                                            style={{ fontSize: 12, height: 32 }}
+                                            placeholder="Mô tả tiêu chí đạt được của sinh viên ở mức này..."
+                                            aria-label={`Mô tả mức Rubric ${idx + 1}`}
+                                        />
+                                    </div>
+                                ))}
                             </div>
                         </div>
 

@@ -41,7 +41,7 @@ export default function GradebookPanel() {
     }, [loadGradebook]);
 
     const summary = gradebookData?.summary || {};
-    const courses = gradebookData?.courses || [];
+    const courses = useMemo(() => gradebookData?.courses || [], [gradebookData]);
 
     const filteredCourses = useMemo(() => {
         return courses.filter((c) => {

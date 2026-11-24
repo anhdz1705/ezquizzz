@@ -7,6 +7,200 @@ const {
 const VALID_DOMAINS = ['cognitive', 'skill', 'attitude'];
 const VALID_BLOOMS = ['remember', 'understand', 'apply', 'analyze', 'evaluate', 'create'];
 
+const DEFAULT_CLO_RUBRIC_LEVELS = Object.freeze([
+    {
+        level: 1,
+        code: 'L1',
+        label: 'Mức 1 - Chưa đạt',
+        min_percent: 0,
+        max_percent: 39.99,
+        tone: 'danger',
+        description: 'Chưa nắm vững kiến thức nền tảng và chưa đáp ứng yêu cầu tối thiểu của chuẩn đầu ra.',
+    },
+    {
+        level: 2,
+        code: 'L2',
+        label: 'Mức 2 - Đạt tối thiểu',
+        min_percent: 40,
+        max_percent: 54.99,
+        tone: 'warning',
+        description: 'Nhận biết được kiến thức cơ bản nhưng vận dụng vào bài toán thực tế còn hạn chế.',
+    },
+    {
+        level: 3,
+        code: 'L3',
+        label: 'Mức 3 - Đạt chuẩn',
+        min_percent: 55,
+        max_percent: 79.99,
+        tone: 'info',
+        description: 'Hiểu rõ và vận dụng tốt kiến thức của chuẩn đầu ra để giải quyết các bài toán chuẩn.',
+    },
+    {
+        level: 4,
+        code: 'L4',
+        label: 'Mức 4 - Xuất sắc',
+        min_percent: 80,
+        max_percent: 100,
+        tone: 'success',
+        description: 'Làm chủ hoàn toàn chuẩn đầu ra, phân tích và giải quyết chính xác các tình huống vận dụng cao.',
+    },
+]);
+
+const GENERIC_RUBRIC_DESCRIPTIONS = new Set(DEFAULT_CLO_RUBRIC_LEVELS.map((l) => l.description));
+
+function buildContextualRubricDescriptions(cloDescription = '', bloomLevel = 'understand') {
+    const cleanTopic = String(cloDescription || '')
+        .trim()
+        .replace(/[.!?]+$/, '');
+    if (!cleanTopic) {
+        return DEFAULT_CLO_RUBRIC_LEVELS.map((l) => l.description);
+    }
+
+    const topicLower = cleanTopic.toLowerCase();
+    if (topicLower.includes('mô hình dữ liệu quan hệ') || topicLower.includes('quan hệ')) {
+        return [
+            'Chưa phân biệt được các khái niệm bảng (quan hệ), bộ (tuple), thuộc tính và khóa trong mô hình dữ liệu quan hệ.',
+            'Nhận biết được khái niệm bảng, khóa chính (Primary Key) và khóa ngoại (Foreign Key), nhưng còn nhầm lẫn khi xác định ràng buộc toàn vẹn.',
+            'Hiểu rõ bản chất mô hình quan hệ, xác định đúng khóa chính, khóa ngoại, các ràng buộc toàn vẹn thực thể và tham chiếu trên lược đồ CSDL.',
+            'Làm chủ hoàn toàn lý thuyết mô hình quan hệ và đại số quan hệ; chuyển đổi chuẩn xác từ mô hình thực thể liên kết (ERD) sang lược đồ quan hệ tối ưu.',
+        ];
+    }
+    if (topicLower.includes('sql') || topicLower.includes('truy vấn')) {
+        return [
+            'Chưa viết đúng cú pháp lệnh SELECT - FROM - WHERE cơ bản; câu lệnh lỗi cú pháp hoặc không lấy được dữ liệu trên bảng đơn.',
+            'Viết được câu lệnh truy vấn, lọc điều kiện và sắp xếp dữ liệu trên 1 bảng đơn, nhưng còn sai sót khi kết nối nhiều bảng (JOIN).',
+            'Vận dụng thành thạo INNER/LEFT JOIN nhiều bảng, gom nhóm GROUP BY - HAVING và các hàm tổng hợp (COUNT, SUM, AVG) để giải quyết bài toán truy vấn chuẩn.',
+            'Làm chủ các truy vấn lồng nhau (Subquery, EXISTS), phép chia quan hệ và tối ưu hóa câu lệnh SQL cho các yêu cầu thống kê dữ liệu phức tạp.',
+        ];
+    }
+    if (topicLower.includes('3nf') || topicLower.includes('chuẩn hóa')) {
+        return [
+            'Chưa xác định được phụ thuộc hàm (Functional Dependency) và chưa nhận diện được hiện tượng dư thừa hay dị thường dữ liệu.',
+            'Xác định được phụ thuộc hàm cơ bản và đưa được lược đồ về dạng chuẩn 1NF, 2NF nhưng còn sót phụ thuộc bắc cầu khi lên 3NF.',
+            'Phân tích đúng bao đóng thuộc tính, tìm khóa tối tiểu và chuẩn hóa lược đồ cơ sở dữ liệu đạt chuẩn 3NF bảo toàn thông tin.',
+            'Phân tích toàn diện các phụ thuộc hàm phức tạp, chuẩn hóa đạt 3NF/BCNF, bảo toàn phụ thuộc hàm và thiết kế lược đồ CSDL tối ưu cho hệ thống thực tế.',
+        ];
+    }
+
+    switch (bloomLevel) {
+        case 'remember':
+            return [
+                `Chưa nhớ hoặc nhận diện sai các thuật ngữ, định nghĩa cốt lõi thuộc phạm vi "${cleanTopic}".`,
+                `Nhận biết và liệt kê được một phần khái niệm cơ bản về "${cleanTopic}", nhưng còn thiếu chính xác ở các chi tiết quan trọng.`,
+                `Trình bày đúng, đầy đủ các khái niệm, quy tắc và thuật ngữ chuẩn thuộc nội dung "${cleanTopic}".`,
+                `Nắm vững toàn diện hệ thống lý thuyết và liên kết chính xác các khái niệm thuộc phạm vi "${cleanTopic}".`,
+            ];
+        case 'apply':
+            return [
+                `Chưa áp dụng được quy trình, công thức hoặc cú pháp cơ bản để giải quyết yêu cầu "${cleanTopic}".`,
+                `Thực hiện được các bước cơ bản theo mẫu có sẵn đối với "${cleanTopic}", nhưng còn lúng túng khi bài toán thay đổi tham số.`,
+                `Vận dụng đúng phương pháp, công cụ để giải quyết chính xác các bài toán thực hành chuẩn thuộc nội dung "${cleanTopic}".`,
+                `Vận dụng linh hoạt, tối ưu hóa cách giải quyết và xử lý chính xác các tình huống thực tế nâng cao của "${cleanTopic}".`,
+            ];
+        case 'analyze':
+        case 'evaluate':
+        case 'create':
+            return [
+                `Chưa phân tích được cấu trúc bài toán và chưa xác định được các thành phần cốt lõi trong "${cleanTopic}".`,
+                `Bước đầu nhận diện được các yếu tố chính của "${cleanTopic}", nhưng phân tích mối quan hệ/ràng buộc còn thiếu chặt chẽ.`,
+                `Phân tích đúng bản chất, đánh giá chính xác các ràng buộc kỹ thuật và giải quyết trọn vẹn yêu cầu "${cleanTopic}".`,
+                `Phân tích sâu sắc các trường hợp biên phức tạp, phát hiện điểm nghẽn và đề xuất giải pháp thiết kế tối ưu cho "${cleanTopic}".`,
+            ];
+        case 'understand':
+        default:
+            return [
+                `Chưa nắm được khái niệm nền tảng và chưa giải thích được nguyên lý cơ bản của "${cleanTopic}".`,
+                `Nhận diện và mô tả lại được các ý chính về "${cleanTopic}", nhưng giải thích bản chất hoặc lấy ví dụ minh họa còn hạn chế.`,
+                `Hiểu rõ bản chất, giải thích chính xác nguyên lý hoạt động và phân biệt được các trường hợp áp dụng của "${cleanTopic}".`,
+                `Hiểu sâu sắc, tổng hợp và liên hệ linh hoạt kiến thức "${cleanTopic}" để lý giải chính xác các bài toán mở rộng.`,
+            ];
+    }
+}
+
+function normalizeRubricLevels(rawLevels, cloContext = null) {
+    let parsed = rawLevels;
+    if (typeof parsed === 'string') {
+        try {
+            parsed = JSON.parse(parsed);
+        } catch {
+            parsed = null;
+        }
+    }
+    const contextualDescriptions = cloContext
+        ? buildContextualRubricDescriptions(cloContext.description, cloContext.bloom_level)
+        : null;
+
+    if (!Array.isArray(parsed) || parsed.length < 2) {
+        return DEFAULT_CLO_RUBRIC_LEVELS.map((item, idx) => ({
+            ...item,
+            description: contextualDescriptions ? contextualDescriptions[idx] : item.description,
+        }));
+    }
+
+    const isAllGeneric = parsed.every(
+        (item) => !item?.description || GENERIC_RUBRIC_DESCRIPTIONS.has(String(item.description).trim())
+    );
+    const tones = ['danger', 'warning', 'info', 'success'];
+    return parsed
+        .map((item, idx) => {
+            const levelNum = Number(item?.level || idx + 1);
+            const description =
+                isAllGeneric && contextualDescriptions
+                    ? contextualDescriptions[Math.min(idx, contextualDescriptions.length - 1)]
+                    : String(item?.description || '').trim();
+            return {
+                level: levelNum,
+                code: String(item?.code || `L${levelNum}`).trim(),
+                label: String(item?.label || `Mức ${levelNum}`).trim(),
+                min_percent: Math.max(0, Math.min(100, Number(item?.min_percent ?? 0))),
+                max_percent: Math.max(0, Math.min(100, Number(item?.max_percent ?? 100))),
+                tone: item?.tone || tones[Math.min(idx, tones.length - 1)],
+                description,
+            };
+        })
+        .sort((a, b) => a.level - b.level);
+}
+
+function evaluateRubricLevel(percent, rawLevels = null) {
+    if (percent === null || percent === undefined || Number.isNaN(Number(percent))) {
+        return null;
+    }
+    const numeric = Math.max(0, Math.min(100, Number(percent)));
+    const levels = normalizeRubricLevels(rawLevels);
+    for (let i = levels.length - 1; i >= 0; i -= 1) {
+        const lvl = levels[i];
+        if (numeric >= lvl.min_percent) {
+            return { ...lvl };
+        }
+    }
+    return { ...levels[0] };
+}
+
+function computeRubricDistribution(studentPercents = [], rawLevels = null) {
+    const levels = normalizeRubricLevels(rawLevels);
+    const validPercents = studentPercents.filter(
+        (p) => p !== null && p !== undefined && !Number.isNaN(Number(p))
+    );
+    const total = validPercents.length;
+    const counts = new Map(levels.map((l) => [l.level, 0]));
+
+    for (const p of validPercents) {
+        const matched = evaluateRubricLevel(p, levels);
+        if (matched) {
+            counts.set(matched.level, (counts.get(matched.level) || 0) + 1);
+        }
+    }
+
+    return levels.map((l) => {
+        const count = counts.get(l.level) || 0;
+        return {
+            ...l,
+            student_count: count,
+            rate_percent: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
+        };
+    });
+}
+
 async function listCourseClos(teacherId, courseId, { includeInactive = true } = {}) {
     await ensureTeacherOwnsCourse(teacherId, courseId);
 
@@ -19,8 +213,11 @@ async function listCourseClos(teacherId, courseId, { includeInactive = true } = 
 
     const [rows] = await db.query(
         `SELECT id, course_id, code, description, domain, bloom_level, level_text,
-                is_core, threshold, target, sort_order, is_active, created_at, updated_at,
-                (SELECT COUNT(*) FROM question_clos WHERE clo_id = course_clos.id) AS question_count,
+                is_core, threshold, target, rubric_levels, sort_order, is_active, created_at, updated_at,
+                (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive') AS question_count,
+                (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND COALESCE(q.review_status, 'approved') = 'approved') AS approved_question_count,
+                (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND q.review_status = 'pending_review') AS pending_question_count,
+                (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND q.review_status = 'needs_revision') AS revision_question_count,
                 (SELECT COUNT(*) FROM component_clo_allocations WHERE clo_id = course_clos.id) AS component_count
          FROM course_clos
          WHERE ${conds.join(' AND ')}
@@ -34,8 +231,12 @@ async function listCourseClos(teacherId, courseId, { includeInactive = true } = 
         is_active: Boolean(row.is_active),
         threshold: row.threshold !== null ? Number(row.threshold) : null,
         target: row.target !== null ? Number(row.target) : null,
+        rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
         sort_order: Number(row.sort_order || 0),
         question_count: Number(row.question_count || 0),
+        approved_question_count: Number(row.approved_question_count || 0),
+        pending_question_count: Number(row.pending_question_count || 0),
+        revision_question_count: Number(row.revision_question_count || 0),
         component_count: Number(row.component_count || 0),
     }));
 }
@@ -69,6 +270,7 @@ async function getCloById(teacherId, cloId, { requireManageSyllabus = false } = 
         is_active: Boolean(row.is_active),
         threshold: row.threshold !== null ? Number(row.threshold) : null,
         target: row.target !== null ? Number(row.target) : null,
+        rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
         sort_order: Number(row.sort_order || 0),
     };
 }
@@ -108,6 +310,9 @@ async function createClo(teacherId, courseId, data) {
     const isCore = Boolean(data.is_core);
     const threshold = data.threshold != null ? Math.max(0, Math.min(100, Number(data.threshold))) : null;
     const target = data.target != null ? Math.max(0, Math.min(100, Number(data.target))) : null;
+    const rubricLevelsJson = JSON.stringify(
+        normalizeRubricLevels(data.rubric_levels, { description, bloom_level: bloomLevel })
+    );
 
     // Get next sort_order
     const [maxOrderRows] = await db.query(
@@ -119,8 +324,8 @@ async function createClo(teacherId, courseId, data) {
     const [result] = await db.query(
         `INSERT INTO course_clos (
             course_id, code, description, domain, bloom_level, level_text,
-            is_core, threshold, target, sort_order, is_active
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+            is_core, threshold, target, rubric_levels, sort_order, is_active
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, TRUE)`,
         [
             courseId,
             code,
@@ -131,6 +336,7 @@ async function createClo(teacherId, courseId, data) {
             isCore,
             threshold,
             target,
+            rubricLevelsJson,
             sortOrder,
         ]
     );
@@ -232,6 +438,11 @@ async function updateClo(teacherId, cloId, data) {
         values.push(Boolean(data.is_active));
     }
 
+    if (data.rubric_levels !== undefined) {
+        updates.push('rubric_levels = ?::jsonb');
+        values.push(JSON.stringify(normalizeRubricLevels(data.rubric_levels)));
+    }
+
     if (!updates.length) {
         return existing;
     }
@@ -291,6 +502,10 @@ async function updateClosOrder(teacherId, courseId, orderedIds = []) {
 }
 
 module.exports = {
+    DEFAULT_CLO_RUBRIC_LEVELS,
+    normalizeRubricLevels,
+    evaluateRubricLevel,
+    computeRubricDistribution,
     listCourseClos,
     getCloById,
     createClo,

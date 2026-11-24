@@ -5,39 +5,89 @@ const {
     getQuestionQuizIds,
     incrementQuizContentVersions,
 } = require('../quizzes/versioning.service');
+const { normalizeRubricLevels } = require('../outcomes/clos.service');
+const { safeCreateNotifications } = require('../notifications/notifications.service');
 
 /**
- * Questions module service — Course-level Question Bank.
+ * Questions module service — Course-level & CLO-level Question Bank with Peer Review.
  */
 
 function compactText(value = '') {
     return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
-async function getTeacherCourseRole(teacherId, courseId, connection = db) {
-    if (!courseId) return null;
+async function getTeacherCoursePermissions(teacherId, courseId, connection = db) {
+    if (!courseId) {
+        return { isAdmin: false, roles: [], canAuthor: false, canReview: false, canView: false };
+    }
     const [rows] = await connection.query(
-        `SELECT c.id, c.created_by,
+        `SELECT c.id, c.code, c.name, c.created_by,
                 u.role AS user_system_role,
-                (SELECT cta.role FROM course_teacher_assignments cta
-                 WHERE cta.course_id = c.id AND cta.teacher_id = ?
-                 LIMIT 1) AS assignment_role
+                (SELECT STRING_AGG(DISTINCT cta.role, ',')
+                 FROM course_teacher_assignments cta
+                 WHERE cta.course_id = c.id AND cta.teacher_id = ?) AS assigned_roles_csv,
+                (SELECT COUNT(*)
+                 FROM course_classes cc
+                 WHERE cc.course_id = c.id AND cc.teacher_id = ?) AS teaches_class_count
          FROM courses c
          LEFT JOIN users u ON u.id = ?
          WHERE c.id = ?
          LIMIT 1`,
-        [teacherId, teacherId, courseId]
+        [teacherId, teacherId, teacherId, courseId]
     );
-    if (!rows.length) return null;
-    const row = rows[0];
-    if (
-        row.user_system_role === 'admin'
-        || Boolean(row.assignment_role)
-        || Number(row.created_by) === Number(teacherId)
-    ) {
-        return 'instructor';
+    if (!rows.length) {
+        return { isAdmin: false, roles: [], canAuthor: false, canReview: false, canView: false };
     }
-    return null;
+    const row = rows[0];
+    const isAdmin = row.user_system_role === 'admin';
+    const rolesSet = new Set();
+    if (isAdmin) {
+        rolesSet.add('admin');
+        rolesSet.add('author');
+        rolesSet.add('reviewer');
+        rolesSet.add('instructor');
+    }
+    if (row.assigned_roles_csv) {
+        String(row.assigned_roles_csv)
+            .split(',')
+            .map((r) => r.trim())
+            .filter(Boolean)
+            .forEach((r) => rolesSet.add(r));
+    }
+    if (Number(row.teaches_class_count || 0) > 0) {
+        rolesSet.add('instructor');
+    }
+    const isCourseCreator = Number(row.created_by) === Number(teacherId);
+    if (rolesSet.size === 0 && isCourseCreator) {
+        rolesSet.add('author');
+        rolesSet.add('instructor');
+    }
+    const roles = Array.from(rolesSet);
+    const canAuthor = isAdmin
+        || roles.includes('author')
+        || roles.includes('course_lead')
+        || roles.includes('primary_instructor');
+    const canReview = isAdmin || roles.includes('reviewer');
+    const canView = isAdmin || roles.length > 0 || isCourseCreator;
+
+    return {
+        isAdmin,
+        roles,
+        canAuthor,
+        canReview,
+        canView,
+        courseCode: row.code,
+        courseName: row.name,
+    };
+}
+
+async function getTeacherCourseRole(teacherId, courseId, connection = db) {
+    const perms = await getTeacherCoursePermissions(teacherId, courseId, connection);
+    if (!perms.canView) return null;
+    if (perms.isAdmin) return 'admin';
+    if (perms.canReview && !perms.canAuthor) return 'reviewer';
+    if (perms.canAuthor) return 'author';
+    return 'instructor';
 }
 
 async function logQuestionAccess(teacherId, courseId, action, ip = null, userAgent = null, connection = db) {
@@ -147,7 +197,16 @@ function normalizeClosPayload(payload = {}) {
 
 async function listQuestions(
     teacherId,
-    { search = '', category = 'all', difficulty = 'all', status = 'active', course_id = 'all', clo_id = 'all', bloom_level = 'all' },
+    {
+        search = '',
+        category = 'all',
+        difficulty = 'all',
+        status = 'active',
+        review_status = 'all',
+        course_id = 'all',
+        clo_id = 'all',
+        bloom_level = 'all',
+    },
     { limit, offset },
     reqContext = {}
 ) {
@@ -156,15 +215,19 @@ async function listQuestions(
 
     let isCourseLevel = false;
     let courseRole = null;
+    let coursePerms = null;
 
     if (course_id && course_id !== 'all' && course_id !== 'unassigned') {
         const courseIdNum = Number(course_id);
-        courseRole = await getTeacherCourseRole(teacherId, courseIdNum);
-        if (!courseRole) {
+        coursePerms = await getTeacherCoursePermissions(teacherId, courseIdNum);
+        if (!coursePerms.canView) {
             const err = new Error('Bạn không được phân công phụ trách học phần này.');
             err.statusCode = 403;
             throw err;
         }
+        courseRole = coursePerms.isAdmin
+            ? 'admin'
+            : (coursePerms.canReview && !coursePerms.canAuthor ? 'reviewer' : (coursePerms.canAuthor ? 'author' : 'instructor'));
 
         isCourseLevel = true;
         conds.push('q.course_id = ?');
@@ -190,14 +253,20 @@ async function listQuestions(
                 SELECT cta.course_id FROM course_teacher_assignments cta WHERE cta.teacher_id = ?
             ))
             OR (q.course_id IN (SELECT c.id FROM courses c WHERE c.created_by = ?))
+            OR (q.course_id IN (SELECT cc.course_id FROM course_classes cc WHERE cc.teacher_id = ?))
             OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
         )`);
-        vals.push(teacherId, teacherId, teacherId, teacherId);
+        vals.push(teacherId, teacherId, teacherId, teacherId, teacherId);
 
         if (status && status !== 'all' && status !== 'active') {
             conds.push('q.status = ?');
             vals.push(status);
         }
+    }
+
+    if (review_status && review_status !== 'all') {
+        conds.push("COALESCE(q.review_status, 'approved') = ?");
+        vals.push(review_status);
     }
 
     if (search.trim()) { const kw = `%${search.trim()}%`; conds.push('q.content LIKE ?'); vals.push(kw); }
@@ -224,6 +293,10 @@ async function listQuestions(
                 COUNT(DISTINCT q.course_id) AS categoryCount,
                 COUNT(CASE WHEN q.status = 'draft' THEN 1 END) AS draftCount,
                 COUNT(CASE WHEN q.status = 'draft' AND q.created_by = ? THEN 1 END) AS myDraftCount,
+                COUNT(CASE WHEN COALESCE(q.review_status, 'approved') = 'approved' THEN 1 END) AS approvedCount,
+                COUNT(CASE WHEN q.review_status = 'pending_review' THEN 1 END) AS pendingReviewCount,
+                COUNT(CASE WHEN q.review_status = 'needs_revision' THEN 1 END) AS needsRevisionCount,
+                COUNT(CASE WHEN q.review_status = 'rejected' THEN 1 END) AS rejectedCount,
                 COALESCE(SUM(CASE
                     WHEN (
                         q.question_type = 'fill_blank'
@@ -259,9 +332,12 @@ async function listQuestions(
         ),
         db.query(`SELECT q.id, q.content, q.category_id, c.name AS categoryName,
                          c.color AS categoryColor, q.topic, q.difficulty, q.question_type, q.explanation,
-                         q.status, q.created_at, q.course_id, q.bloom_level, q.created_by,
+                         q.status, COALESCE(q.review_status, 'approved') AS review_status,
+                         q.reviewed_by, q.review_comment, q.reviewed_at, q.submitted_for_review_at,
+                         q.created_at, q.course_id, q.bloom_level, q.created_by,
                          cr.code AS "courseCode", cr.name AS "courseName",
                          u.name AS "creatorName",
+                         rev.name AS "reviewerName",
                          (SELECT COUNT(*) FROM question_options WHERE question_id = q.id) AS optionCount,
                          (SELECT COUNT(*) FROM question_options WHERE question_id = q.id AND is_correct = TRUE) AS correctCount,
                          (SELECT COUNT(*)
@@ -273,6 +349,7 @@ async function listQuestions(
                   LEFT JOIN quiz_categories c ON c.id = q.category_id
                   LEFT JOIN courses cr ON cr.id = q.course_id
                   LEFT JOIN users u ON u.id = q.created_by
+                  LEFT JOIN users rev ON rev.id = q.reviewed_by
                   WHERE ${where}
                   ORDER BY q.created_at DESC
                   LIMIT ? OFFSET ?`, [...vals, limit, offset]),
@@ -283,14 +360,23 @@ async function listQuestions(
 
     if (rows.length > 0) {
         const questionIds = rows.map((r) => r.id);
-        const [cloRows] = await db.query(
-            `SELECT qc.question_id, qc.clo_id, qc.weight, cc.code, cc.description, cc.bloom_level
-             FROM question_clos qc
-             JOIN course_clos cc ON cc.id = qc.clo_id
-             WHERE qc.question_id IN (?)
-             ORDER BY cc.sort_order ASC, cc.id ASC`,
-            [questionIds]
-        );
+        const [[cloRows], [optRows]] = await Promise.all([
+            db.query(
+                `SELECT qc.question_id, qc.clo_id, qc.weight, cc.code, cc.description, cc.bloom_level
+                 FROM question_clos qc
+                 JOIN course_clos cc ON cc.id = qc.clo_id
+                 WHERE qc.question_id IN (?)
+                 ORDER BY cc.sort_order ASC, cc.id ASC`,
+                [questionIds]
+            ),
+            db.query(
+                `SELECT id, question_id, option_text, is_correct
+                 FROM question_options
+                 WHERE question_id IN (?)
+                 ORDER BY id ASC`,
+                [questionIds]
+            ),
+        ]);
         const cloMap = new Map();
         cloRows.forEach((item) => {
             if (!cloMap.has(item.question_id)) cloMap.set(item.question_id, []);
@@ -302,11 +388,24 @@ async function listQuestions(
                 bloom_level: item.bloom_level,
             });
         });
+        const optMap = new Map();
+        optRows.forEach((opt) => {
+            if (!optMap.has(opt.question_id)) optMap.set(opt.question_id, []);
+            optMap.get(opt.question_id).push({
+                id: opt.id,
+                option_text: opt.option_text,
+                is_correct: Boolean(opt.is_correct),
+            });
+        });
         rows.forEach((r) => {
             r.clos = cloMap.get(r.id) || [];
             r.clo = r.clos[0] || null;
+            r.options = optMap.get(r.id) || [];
             r.is_own = Number(r.created_by) === Number(teacherId);
-            r.can_edit = true;
+            r.can_edit = coursePerms ? coursePerms.canAuthor : true;
+            r.can_review = coursePerms
+                ? (coursePerms.canReview && (coursePerms.isAdmin || Number(r.created_by) !== Number(teacherId)))
+                : false;
         });
     }
 
@@ -319,7 +418,14 @@ async function listQuestions(
             needsCompletion: Number(statsRow.needsCompletion || 0),
             draftCount: 0,
             myDraftCount: 0,
+            approvedCount: Number(statsRow.approvedCount || 0),
+            pendingReviewCount: Number(statsRow.pendingReviewCount || 0),
+            needsRevisionCount: Number(statsRow.needsRevisionCount || 0),
+            rejectedCount: Number(statsRow.rejectedCount || 0),
             courseRole: courseRole || (isCourseLevel ? 'instructor' : null),
+            canAuthor: coursePerms ? coursePerms.canAuthor : true,
+            canReview: coursePerms ? coursePerms.canReview : false,
+            assignedRoles: coursePerms ? coursePerms.roles : [],
         },
     };
 }
@@ -407,13 +513,19 @@ async function createQuestion(teacherId, {
         const normalizedBloomLevel = bloom_level || null;
         const cloList = normalizeClosPayload({ clo_id, clos, weight });
 
-        const role = await getTeacherCourseRole(teacherId, normalizedCourseId, connection);
-        if (!role) {
+        const perms = await getTeacherCoursePermissions(teacherId, normalizedCourseId, connection);
+        if (!perms.canView) {
             const err = new Error('Bạn không được phân công phụ trách học phần này.');
             err.statusCode = 403;
             throw err;
         }
+        if (!perms.canAuthor) {
+            const err = new Error('Bạn chưa được phân công nhiệm vụ biên soạn ngân hàng câu hỏi cho học phần này.');
+            err.statusCode = 403;
+            throw err;
+        }
         const initialStatus = 'active';
+        const initialReviewStatus = perms.isAdmin ? 'approved' : 'pending_review';
 
         await validateQuestionCloIntegrity(teacherId, normalizedCourseId, cloList, connection);
 
@@ -425,8 +537,8 @@ async function createQuestion(teacherId, {
 
         const [result] = await connection.query(
             `INSERT INTO questions
-                (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status, review_status, submitted_for_review_at, reviewed_by, reviewed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)`,
             [
                 content.trim(),
                 finalCategoryId,
@@ -438,6 +550,9 @@ async function createQuestion(teacherId, {
                 normalizedCourseId,
                 normalizedBloomLevel,
                 initialStatus,
+                initialReviewStatus,
+                perms.isAdmin ? teacherId : null,
+                perms.isAdmin ? new Date() : null,
             ]
         );
         const questionId = result.insertId;
@@ -485,20 +600,25 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
         await connection.beginTransaction();
 
         const normalizedCourseId = courseId ? Number(courseId) : null;
-        const roleCache = new Map();
+        const permCache = new Map();
 
-        const resolveCourseRole = async (cId) => {
+        const resolveCoursePerms = async (cId) => {
             if (!cId) return null;
-            if (roleCache.has(cId)) return roleCache.get(cId);
-            const r = await getTeacherCourseRole(teacherId, cId, connection);
-            roleCache.set(cId, r);
-            return r;
+            if (permCache.has(cId)) return permCache.get(cId);
+            const p = await getTeacherCoursePermissions(teacherId, cId, connection);
+            permCache.set(cId, p);
+            return p;
         };
 
         if (normalizedCourseId) {
-            const role = await resolveCourseRole(normalizedCourseId);
-            if (!role) {
+            const perms = await resolveCoursePerms(normalizedCourseId);
+            if (!perms?.canView) {
                 const err = new Error('Không tìm thấy học phần hoặc bạn không được phân công giảng dạy học phần này.');
+                err.statusCode = 403;
+                throw err;
+            }
+            if (!perms.canAuthor) {
+                const err = new Error('Bạn chưa được phân công nhiệm vụ biên soạn ngân hàng câu hỏi cho học phần này.');
                 err.statusCode = 403;
                 throw err;
             }
@@ -528,18 +648,24 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
                 throw err;
             }
 
-            const qRole = await resolveCourseRole(qCourseId);
-            if (!qRole) {
+            const qPerms = await resolveCoursePerms(qCourseId);
+            if (!qPerms?.canView) {
                 const err = new Error('Không tìm thấy học phần hoặc bạn không được phân công phụ trách học phần này.');
                 err.statusCode = 403;
                 throw err;
             }
+            if (!qPerms.canAuthor) {
+                const err = new Error('Bạn chưa được phân công nhiệm vụ biên soạn ngân hàng câu hỏi cho học phần này.');
+                err.statusCode = 403;
+                throw err;
+            }
             const initialStatus = 'active';
+            const initialReviewStatus = qPerms.isAdmin ? 'approved' : 'pending_review';
             const bloomLevel = question.bloomLevel || question.bloom_level || null;
 
             const [result] = await connection.query(
-                `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status, review_status, submitted_for_review_at, reviewed_by, reviewed_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)`,
                 [
                     finalContent,
                     finalCatId,
@@ -551,6 +677,9 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
                     qCourseId,
                     bloomLevel,
                     initialStatus,
+                    initialReviewStatus,
+                    qPerms.isAdmin ? teacherId : null,
+                    qPerms.isAdmin ? new Date() : null,
                 ]
             );
 
@@ -593,7 +722,7 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
 
 async function canTeacherEditQuestion(teacherId, questionId, connection = db) {
     const [rows] = await connection.query(
-        `SELECT q.id, q.created_by, q.course_id, q.status, q.category_id, q.bloom_level
+        `SELECT q.id, q.created_by, q.course_id, q.status, q.review_status, q.category_id, q.bloom_level
          FROM questions q
          WHERE q.id = ?`,
         [questionId]
@@ -602,17 +731,20 @@ async function canTeacherEditQuestion(teacherId, questionId, connection = db) {
     const q = rows[0];
 
     const [uRows] = await connection.query(`SELECT role FROM users WHERE id = ?`, [teacherId]);
-    if (uRows[0]?.role === 'admin') return { allowed: true, question: q };
+    if (uRows[0]?.role === 'admin') return { allowed: true, isAdmin: true, question: q };
 
     if (q.course_id) {
-        const role = await getTeacherCourseRole(teacherId, q.course_id, connection);
-        if (role) {
-            return { allowed: true, question: q };
+        const perms = await getTeacherCoursePermissions(teacherId, q.course_id, connection);
+        if (perms.canAuthor) {
+            return { allowed: true, isAdmin: false, question: q };
+        }
+        if (perms.canView) {
+            return { allowed: false, statusCode: 403, message: 'Bạn không có quyền chỉnh sửa câu hỏi (chỉ Người tạo ngân hàng câu hỏi mới được phép sửa).' };
         }
         return { allowed: false, statusCode: 403, message: 'Bạn không được phân công phụ trách học phần này.' };
     }
 
-    if (Number(q.created_by) === Number(teacherId)) return { allowed: true, question: q };
+    if (Number(q.created_by) === Number(teacherId)) return { allowed: true, isAdmin: false, question: q };
     return { allowed: false, statusCode: 403, message: 'Bạn không có quyền thao tác trên câu hỏi này.' };
 }
 
@@ -651,6 +783,8 @@ async function updateQuestion(teacherId, questionId, {
         );
 
         const finalCategoryId = category_id ? Number(category_id) : access.question.category_id;
+        const shouldResubmitForReview = !access.isAdmin && ['needs_revision', 'rejected'].includes(access.question.review_status);
+        const nextReviewStatus = shouldResubmitForReview ? 'pending_review' : (access.question.review_status || 'approved');
         const hasCourseOrOutcomeChange = (
             course_id !== undefined
             || bloom_level !== undefined
@@ -673,7 +807,9 @@ async function updateQuestion(teacherId, questionId, {
             await connection.query(
                 `UPDATE questions
                  SET content = ?, category_id = ?, topic = ?, difficulty = ?, question_type = ?, explanation = ?,
-                     course_id = ?, bloom_level = ?
+                     course_id = ?, bloom_level = ?, review_status = ?,
+                     submitted_for_review_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE submitted_for_review_at END,
+                     updated_at = CURRENT_TIMESTAMP
                  WHERE id = ?`,
                 [
                     content?.trim(),
@@ -684,6 +820,8 @@ async function updateQuestion(teacherId, questionId, {
                     explanation?.trim() || null,
                     normalizedCourseId,
                     normalizedBloomLevel,
+                    nextReviewStatus,
+                    shouldResubmitForReview,
                     questionId,
                 ]
             );
@@ -704,7 +842,10 @@ async function updateQuestion(teacherId, questionId, {
         } else {
             await connection.query(
                 `UPDATE questions
-                 SET content = ?, category_id = ?, topic = ?, difficulty = ?, question_type = ?, explanation = ?
+                 SET content = ?, category_id = ?, topic = ?, difficulty = ?, question_type = ?, explanation = ?,
+                     review_status = ?,
+                     submitted_for_review_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE submitted_for_review_at END,
+                     updated_at = CURRENT_TIMESTAMP
                  WHERE id = ?`,
                 [
                     content?.trim(),
@@ -713,6 +854,8 @@ async function updateQuestion(teacherId, questionId, {
                     difficulty || 'medium',
                     question_type || 'single_choice',
                     explanation?.trim() || null,
+                    nextReviewStatus,
+                    shouldResubmitForReview,
                     questionId,
                 ]
             );
@@ -838,6 +981,187 @@ async function deleteQuestion(teacherId, questionId) {
     }
 }
 
+async function reviewQuestion(reviewerId, questionId, { action, comment = '' }) {
+    const cleanComment = String(comment || '').trim();
+    if (['request_revision', 'reject'].includes(action) && cleanComment.length < 3) {
+        const err = new Error(
+            action === 'request_revision'
+                ? 'Vui lòng nhập nội dung gợi ý chỉnh sửa (tối thiểu 3 ký tự) để người tạo ngân hàng cập nhật.'
+                : 'Vui lòng nhập lý do từ chối câu hỏi (tối thiểu 3 ký tự).'
+        );
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const [rows] = await db.query(
+        `SELECT q.id, q.content, q.course_id, q.created_by, q.review_status,
+                c.code AS course_code, c.name AS course_name
+         FROM questions q
+         LEFT JOIN courses c ON c.id = q.course_id
+         WHERE q.id = ? AND q.status != 'inactive'
+         LIMIT 1`,
+        [questionId]
+    );
+    if (!rows.length) {
+        const err = new Error('Không tìm thấy câu hỏi cần phản biện.');
+        err.statusCode = 404;
+        throw err;
+    }
+    const q = rows[0];
+    const perms = await getTeacherCoursePermissions(reviewerId, q.course_id);
+    if (!perms.canReview) {
+        const err = new Error('Bạn chưa được phân công nhiệm vụ phản biện ngân hàng câu hỏi cho học phần này.');
+        err.statusCode = 403;
+        throw err;
+    }
+    if (!perms.isAdmin && Number(q.created_by) === Number(reviewerId)) {
+        const err = new Error('Người biên soạn không được tự phản biện câu hỏi do chính mình tạo.');
+        err.statusCode = 403;
+        throw err;
+    }
+
+    const nextStatusMap = {
+        approve: 'approved',
+        request_revision: 'needs_revision',
+        reject: 'rejected',
+    };
+    const nextReviewStatus = nextStatusMap[action];
+    if (!nextReviewStatus) {
+        const err = new Error('Hành động phản biện không hợp lệ.');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    await db.query(
+        `UPDATE questions
+         SET review_status = ?,
+             reviewed_by = ?,
+             review_comment = ?,
+             reviewed_at = CURRENT_TIMESTAMP,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [nextReviewStatus, reviewerId, cleanComment || null, questionId]
+    );
+
+    if (q.created_by && Number(q.created_by) !== Number(reviewerId)) {
+        const actionLabels = {
+            approved: 'đã được DUYỆT vào ngân hàng đề thi chính thức',
+            needs_revision: `cần chỉnh sửa theo góp ý phản biện: "${cleanComment}"`,
+            rejected: `đã bị TỪ CHỐI: "${cleanComment}"`,
+        };
+        const preview = String(q.content || '').replace(/\s+/g, ' ').slice(0, 80);
+        await safeCreateNotifications([{
+            userId: q.created_by,
+            title: `Kết quả phản biện câu hỏi [${q.course_code || 'Học phần'}]`,
+            message: `Câu hỏi "${preview}..." ${actionLabels[nextReviewStatus]}.`,
+            type: nextReviewStatus === 'approved' ? 'success' : (nextReviewStatus === 'needs_revision' ? 'warning' : 'error'),
+            link: '/teacher/dashboard?tab=question-authoring',
+        }]);
+    }
+
+    return {
+        questionId: Number(questionId),
+        review_status: nextReviewStatus,
+        review_comment: cleanComment || null,
+        reviewed_by: reviewerId,
+    };
+}
+
+async function bulkReviewQuestions(reviewerId, { question_ids = [], action, comment = '' }) {
+    if (!Array.isArray(question_ids) || !question_ids.length) {
+        const err = new Error('Danh sách câu hỏi phản biện không được để trống.');
+        err.statusCode = 400;
+        throw err;
+    }
+    const results = [];
+    for (const qId of question_ids) {
+        const res = await reviewQuestion(reviewerId, qId, { action, comment });
+        results.push(res);
+    }
+    return {
+        reviewedCount: results.length,
+        results,
+    };
+}
+
+async function getCourseCloBanksSummary(userId, courseId) {
+    const perms = await getTeacherCoursePermissions(userId, courseId);
+    if (!perms.canView) {
+        const err = new Error('Bạn không có quyền truy cập học phần này.');
+        err.statusCode = 403;
+        throw err;
+    }
+
+    const [courseRows] = await db.query(
+        `SELECT id, code, name, name_en, credits, student_threshold, class_target, status
+         FROM courses WHERE id = ? LIMIT 1`,
+        [courseId]
+    );
+    if (!courseRows.length) {
+        const err = new Error('Không tìm thấy học phần.');
+        err.statusCode = 404;
+        throw err;
+    }
+
+    const [clos] = await db.query(
+        `SELECT cc.id, cc.course_id, cc.code, cc.description, cc.domain, cc.bloom_level, cc.level_text,
+                cc.is_core, cc.threshold, cc.target, cc.rubric_levels, cc.sort_order, cc.is_active,
+                COUNT(q.id) AS total_questions,
+                COUNT(CASE WHEN q.id IS NOT NULL AND COALESCE(q.review_status, 'approved') = 'approved' THEN 1 END) AS approved_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND q.review_status = 'pending_review' THEN 1 END) AS pending_review_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND q.review_status = 'needs_revision' THEN 1 END) AS needs_revision_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND q.review_status = 'rejected' THEN 1 END) AS rejected_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND q.difficulty = 'easy' THEN 1 END) AS easy_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND q.difficulty = 'medium' THEN 1 END) AS medium_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND q.difficulty = 'hard' THEN 1 END) AS hard_count
+         FROM course_clos cc
+         LEFT JOIN question_clos qc ON qc.clo_id = cc.id
+         LEFT JOIN questions q ON q.id = qc.question_id AND q.status != 'inactive' AND q.course_id = cc.course_id
+         WHERE cc.course_id = ? AND cc.is_active = TRUE
+         GROUP BY cc.id
+         ORDER BY cc.sort_order ASC, cc.code ASC`,
+        [courseId]
+    );
+
+    const [unassignedRows] = await db.query(
+        `SELECT COUNT(*) AS count
+         FROM questions q
+         WHERE q.course_id = ? AND q.status != 'inactive'
+           AND NOT EXISTS (SELECT 1 FROM question_clos qc WHERE qc.question_id = q.id)`,
+        [courseId]
+    );
+
+    return {
+        course: courseRows[0],
+        permissions: perms,
+        unassignedCount: Number(unassignedRows[0]?.count || 0),
+        cloBanks: clos.map((row) => ({
+            id: row.id,
+            course_id: row.course_id,
+            code: row.code,
+            description: row.description,
+            domain: row.domain,
+            bloom_level: row.bloom_level,
+            level_text: row.level_text,
+            is_core: Boolean(row.is_core),
+            threshold: row.threshold !== null ? Number(row.threshold) : Number(courseRows[0].student_threshold || 50),
+            target: row.target !== null ? Number(row.target) : Number(courseRows[0].class_target || 70),
+            rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
+            sort_order: Number(row.sort_order || 0),
+            total_questions: Number(row.total_questions || 0),
+            approved_count: Number(row.approved_count || 0),
+            pending_review_count: Number(row.pending_review_count || 0),
+            needs_revision_count: Number(row.needs_revision_count || 0),
+            rejected_count: Number(row.rejected_count || 0),
+            difficulty_breakdown: {
+                easy: Number(row.easy_count || 0),
+                medium: Number(row.medium_count || 0),
+                hard: Number(row.hard_count || 0),
+            },
+        })),
+    };
+}
+
 module.exports = {
     ensureTeacherQuestions,
     listQuestions,
@@ -852,5 +1176,9 @@ module.exports = {
     updateQuestion,
     deleteQuestion,
     getTeacherCourseRole,
+    getTeacherCoursePermissions,
+    reviewQuestion,
+    bulkReviewQuestions,
+    getCourseCloBanksSummary,
     logQuestionAccess,
 };

@@ -31,7 +31,10 @@ import {
 } from '../api/adminAcademicApi';
 // eslint-disable-next-line no-restricted-imports
 import CourseDetailView from '@/features/teacher/course-outcomes/ui/CourseDetailView';
+// eslint-disable-next-line no-restricted-imports
+import ClassDetailModal from '@/features/teacher/classes/ui/ClassDetailModal';
 import AdminCourseModal from './AdminCourseModal';
+import AdminClassModal from './AdminClassModal';
 import SemesterModal from './SemesterModal';
 import AssignTeacherModal from './AssignTeacherModal';
 import ReassignTeacherModal from './ReassignTeacherModal';
@@ -40,6 +43,8 @@ import { LoadingBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 // eslint-disable-next-line no-restricted-imports
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
+// eslint-disable-next-line no-restricted-imports
+import '@/features/teacher/classes/ui/ClassManagement.css';
 import './AdminAcademic.css';
 
 export default function AdminAcademicPanel({ mode = 'semesters', cachedData = null, onCacheUpdate = null, dashboardStats = null }) {
@@ -82,10 +87,13 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         () => cachedData?.selectedAssignmentCourseId || (cachedData?.courses?.[0]?.id ? String(cachedData.courses[0].id) : '')
     );
     const [selectedAssignmentSemesterId, setSelectedAssignmentSemesterId] = useState('');
+    const [assignmentRoleFilter, setAssignmentRoleFilter] = useState('all');
     const [searchAssignment, setSearchAssignment] = useState('');
 
     // Modals
     const [semesterModal, setSemesterModal] = useState({ isOpen: false, editingSemester: null });
+    const [classModal, setClassModal] = useState({ isOpen: false, editingClass: null });
+    const [classDetailModal, setClassDetailModal] = useState({ isOpen: false, classId: null });
     const [assignModal, setAssignModal] = useState({ isOpen: false });
     const [reassignModal, setReassignModal] = useState({ isOpen: false, targetClass: null });
 
@@ -336,21 +344,30 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
 
     // Filtered data for Assignments
     const filteredAssignments = useMemo(() => {
-        if (!searchAssignment.trim()) return assignments;
-        const q = searchAssignment.toLowerCase();
-        return assignments.filter(
-            (a) =>
+        return assignments.filter((a) => {
+            const matchRole =
+                assignmentRoleFilter === 'all' ||
+                (assignmentRoleFilter === 'instructor' &&
+                    ['instructor', 'course_lead', 'primary_instructor'].includes(a.role)) ||
+                a.role === assignmentRoleFilter;
+            if (!matchRole) return false;
+            if (!searchAssignment.trim()) return true;
+            const q = searchAssignment.toLowerCase();
+            return (
                 a.teacher_name.toLowerCase().includes(q) ||
                 (a.teacher_email && a.teacher_email.toLowerCase().includes(q)) ||
                 (a.semester_code && a.semester_code.toLowerCase().includes(q))
-        );
-    }, [assignments, searchAssignment]);
+            );
+        });
+    }, [assignments, searchAssignment, assignmentRoleFilter]);
 
     // Filter active flags
     const hasCourseFilters = Boolean(searchCourse.trim() || courseTermFilter || courseStatusFilter !== 'all');
     const hasSemesterFilters = Boolean(searchSemester.trim() || semesterStatusFilter !== 'all');
     const hasClassFilters = Boolean(searchClass.trim() || selectedClassSemesterId || selectedClassCourseId);
-    const hasAssignmentFilters = Boolean(searchAssignment.trim() || selectedAssignmentSemesterId);
+    const hasAssignmentFilters = Boolean(
+        searchAssignment.trim() || selectedAssignmentSemesterId || assignmentRoleFilter !== 'all'
+    );
 
     // Aggregated stats per tab
     const totalClassesFromSemesters = semesters.reduce((sum, s) => sum + (Number(s.classes_count ?? s.class_count) || 0), 0);
@@ -915,6 +932,15 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                     <span>Xóa lọc</span>
                                 </button>
                             )}
+
+                            <button
+                                type="button"
+                                className="admin-academic-btn-primary"
+                                onClick={() => setClassModal({ isOpen: true, editingClass: null })}
+                            >
+                                <Plus size={15} />
+                                <span>Tạo lớp học phần</span>
+                            </button>
                         </div>
                     </header>
 
@@ -927,7 +953,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                         <EmptyBlock
                             icon={Layers}
                             title="Chưa có lớp học phần nào"
-                            description={hasClassFilters ? 'Không tìm thấy lớp học phần phù hợp với bộ lọc.' : 'Chưa có lớp học phần nào được khởi tạo bởi Giảng viên trong hệ thống.'}
+                            description={hasClassFilters ? 'Không tìm thấy lớp học phần phù hợp với bộ lọc.' : 'Bấm nút "Tạo lớp học phần" để khởi tạo lớp mới và nạp danh sách sinh viên từ Excel.'}
                         />
                     ) : (
                         <div className="admin-academic-table-wrap">
@@ -939,9 +965,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                         <th style={{ width: '220px' }}>Học phần</th>
                                         <th style={{ width: '150px' }}>Học kỳ</th>
                                         <th style={{ width: '220px' }}>Giảng viên phụ trách</th>
-                                        <th style={{ width: '110px', textAlign: 'center' }}>Sĩ số SV</th>
+                                        <th style={{ width: '120px', textAlign: 'center' }}>Sĩ số SV</th>
                                         <th style={{ width: '100px', textAlign: 'center' }}>Trạng thái</th>
-                                        <th style={{ width: '110px', textAlign: 'center' }}>Thao tác</th>
+                                        <th style={{ width: '150px', textAlign: 'center' }}>Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -998,9 +1024,15 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                     )}
                                                 </td>
                                                 <td style={{ textAlign: 'center' }}>
-                                                    <span className="admin-academic-badge admin-academic-badge--neutral">
-                                                        <strong>{formatNumber(c.student_count || 0)}</strong> SV
-                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        className="admin-academic-badge admin-academic-badge--primary"
+                                                        style={{ cursor: 'pointer', border: '1px solid #bfdbfe' }}
+                                                        onClick={() => setClassDetailModal({ isOpen: true, classId: c.id })}
+                                                        title="Bấm để quản lý danh sách sinh viên và nạp từ Excel"
+                                                    >
+                                                        <strong>{formatNumber(c.student_count || 0)}</strong> SV &raquo;
+                                                    </button>
                                                     {c.student_count > 0 && (
                                                         <span style={{ display: 'block', fontSize: '10.5px', color: '#64748b', marginTop: '2px' }}>
                                                             {linkPercent}% đã nối
@@ -1014,6 +1046,24 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                 </td>
                                                 <td style={{ textAlign: 'center' }}>
                                                     <div className="admin-academic-actions">
+                                                        <button
+                                                            type="button"
+                                                            className="admin-academic-icon-btn"
+                                                            title="Danh sách sinh viên & Nạp Excel"
+                                                            onClick={() => setClassDetailModal({ isOpen: true, classId: c.id })}
+                                                            aria-label={`Quản lý sinh viên lớp ${c.class_code}`}
+                                                        >
+                                                            <Users size={14} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="admin-academic-icon-btn"
+                                                            title="Chỉnh sửa thông tin lớp học phần"
+                                                            onClick={() => setClassModal({ isOpen: true, editingClass: c })}
+                                                            aria-label={`Sửa lớp ${c.class_code}`}
+                                                        >
+                                                            <Edit3 size={14} />
+                                                        </button>
                                                         <button
                                                             type="button"
                                                             className="admin-academic-icon-btn"
@@ -1086,6 +1136,18 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 ))}
                             </select>
 
+                            <select
+                                className="admin-academic-select admin-academic-select--status"
+                                value={assignmentRoleFilter}
+                                onChange={(e) => setAssignmentRoleFilter(e.target.value)}
+                                aria-label="Lọc theo vai trò chuyên môn"
+                            >
+                                <option value="all">Tất cả vai trò</option>
+                                <option value="author">Người tạo ngân hàng</option>
+                                <option value="reviewer">Người phản biện</option>
+                                <option value="instructor">Giảng viên giảng dạy</option>
+                            </select>
+
                             <div className="admin-academic-search">
                                 <Search size={14} aria-hidden="true" />
                                 <input
@@ -1104,6 +1166,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                     onClick={() => {
                                         setSearchAssignment('');
                                         setSelectedAssignmentSemesterId('');
+                                        setAssignmentRoleFilter('all');
                                     }}
                                     title="Xóa bộ lọc"
                                 >
@@ -1174,9 +1237,40 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                 </span>
                                             </td>
                                             <td>
-                                                <span className="admin-academic-role admin-academic-role--primary">
-                                                    👨‍🏫 Giảng viên phụ trách
-                                                </span>
+                                                {a.role === 'author' ? (
+                                                    <span
+                                                        className="admin-academic-role"
+                                                        style={{
+                                                            background: '#eff6ff',
+                                                            color: '#1d4ed8',
+                                                            border: '1px solid #bfdbfe',
+                                                        }}
+                                                    >
+                                                        ✍️ Người tạo ngân hàng câu hỏi
+                                                    </span>
+                                                ) : a.role === 'reviewer' ? (
+                                                    <span
+                                                        className="admin-academic-role"
+                                                        style={{
+                                                            background: '#fffbeb',
+                                                            color: '#b45309',
+                                                            border: '1px solid #fde68a',
+                                                        }}
+                                                    >
+                                                        🔍 Người phản biện ngân hàng
+                                                    </span>
+                                                ) : (
+                                                    <span
+                                                        className="admin-academic-role admin-academic-role--primary"
+                                                        style={{
+                                                            background: '#ecfdf5',
+                                                            color: '#047857',
+                                                            border: '1px solid #a7f3d0',
+                                                        }}
+                                                    >
+                                                        🏫 Giảng viên phụ trách giảng dạy
+                                                    </span>
+                                                )}
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
                                                 <span className="admin-academic-badge admin-academic-badge--neutral">
@@ -1244,6 +1338,33 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                 targetClass={reassignModal.targetClass}
                 onClose={() => setReassignModal({ isOpen: false, targetClass: null })}
                 onSuccess={() => {
+                    loadMasterClasses();
+                    loadCoreData();
+                }}
+            />
+
+            {/* Modal: Tạo / Chỉnh sửa lớp học phần (Admin) */}
+            <AdminClassModal
+                isOpen={classModal.isOpen}
+                editingClass={classModal.editingClass}
+                courses={courses}
+                semesters={semesters}
+                defaultCourseId={selectedClassCourseId}
+                defaultSemesterId={selectedClassSemesterId}
+                onClose={() => setClassModal({ isOpen: false, editingClass: null })}
+                onSuccess={() => {
+                    loadMasterClasses();
+                    loadCoreData();
+                }}
+            />
+
+            {/* Modal: Chi tiết lớp học phần, Quản lý Sinh viên & Nạp Excel (Admin) */}
+            <ClassDetailModal
+                isOpen={classDetailModal.isOpen}
+                classId={classDetailModal.classId}
+                canManageRoster
+                onClose={() => setClassDetailModal({ isOpen: false, classId: null })}
+                onClassUpdated={() => {
                     loadMasterClasses();
                     loadCoreData();
                 }}
@@ -1422,6 +1543,16 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 }}
                             >
                                 <div>Giảng viên: <strong>{deleteTargetAssignment.teacher_name} ({deleteTargetAssignment.teacher_email})</strong></div>
+                                <div>
+                                    Vai trò hủy:{' '}
+                                    <strong>
+                                        {deleteTargetAssignment.role === 'author'
+                                            ? 'Người tạo ngân hàng câu hỏi'
+                                            : deleteTargetAssignment.role === 'reviewer'
+                                                ? 'Người phản biện ngân hàng'
+                                                : 'Giảng viên phụ trách giảng dạy'}
+                                    </strong>
+                                </div>
                                 <div>Học kỳ: <strong>{deleteTargetAssignment.semester_code} - {deleteTargetAssignment.semester_name}</strong></div>
                             </div>
                         </div>

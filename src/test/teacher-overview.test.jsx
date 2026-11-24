@@ -43,7 +43,7 @@ test('Teacher Overview có việc tiếp theo và hiển thị đủ các bài t
     expect(screen.getByRole('navigation', { name: 'Thao tác nhanh' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tổng quan' })).toBeInTheDocument();
     expect(screen.getByText('Theo dõi bài thi, lớp học phần, sinh viên và chất lượng ngân hàng câu hỏi.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Bài thi gần đây' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ca thi các lớp phụ trách' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Hoạt động' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Phân tích ngân hàng' })).toBeInTheDocument();
     expect(screen.getByText('Độ khó câu hỏi')).toBeInTheDocument();
@@ -55,9 +55,9 @@ test('Teacher Overview có việc tiếp theo và hiển thị đủ các bài t
     expect(screen.queryByText('Sẵn sàng ra đề từ ngân hàng hiện có')).not.toBeInTheDocument();
     expect(screen.queryByText('CẦN XỬ LÝ')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo bài thi' }));
-    expect(onNavigate).toHaveBeenCalledWith('quizzes');
+    fireEvent.click(screen.getByRole('button', { name: 'Ngân hàng câu hỏi' }));
+    expect(onNavigate).toHaveBeenCalledWith('questions');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa Đề kiểm tra chương 1' }));
-    expect(onQuizAction).toHaveBeenCalledWith('edit', recentQuizzes[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem kết quả Đề kiểm tra chương 1' }));
+    expect(onQuizAction).toHaveBeenCalledWith('results', recentQuizzes[0]);
 });

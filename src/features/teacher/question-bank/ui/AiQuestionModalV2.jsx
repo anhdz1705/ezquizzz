@@ -44,6 +44,8 @@ export default function AiQuestionModalV2({
     categories = [],
     courses: initialCourses = [],
     defaultCourseId = '',
+    defaultCloId = '',
+    defaultClo = null,
     onClose,
     onSaved,
 }) {
@@ -60,12 +62,13 @@ export default function AiQuestionModalV2({
                 ...initialSaved.form,
                 category_id: initialSaved.form.category_id || categories[0]?.id || '',
                 course_id: initialSaved.form.course_id || resolvedDefaultCourseId,
+                topic: initialSaved.form.topic || (defaultClo ? `${defaultClo.code}: ${defaultClo.description}` : ''),
             };
         }
         return {
             category_id: categories[0]?.id || '',
             course_id: resolvedDefaultCourseId,
-            topic: '',
+            topic: defaultClo ? `${defaultClo.code}: ${defaultClo.description}` : '',
             difficulty: 'medium',
             questionType: 'auto',
             language: 'auto',
@@ -108,6 +111,17 @@ export default function AiQuestionModalV2({
     const [saving, setSaving] = useState(false);
     const [mediaEditors, setMediaEditors] = useState({});
     const documentInputRef = useRef(null);
+    const generateAbortRef = useRef(null);
+    const extractCancelRef = useRef(false);
+
+    useEffect(() => {
+        return () => {
+            if (generateAbortRef.current) {
+                generateAbortRef.current.abort();
+            }
+            extractCancelRef.current = true;
+        };
+    }, []);
 
     // Tự động lưu bản nháp vào localStorage khi có thay đổi trong drafts
     useEffect(() => {
@@ -182,7 +196,7 @@ export default function AiQuestionModalV2({
         return errors;
     }, [drafts]);
 
-    const allowedMaxPerRequest = AI_QUESTION_MAX || 20;
+    const allowedMaxPerRequest = Math.min(AI_QUESTION_MAX || 10, 10);
 
     useEffect(() => {
         if (allowedMaxPerRequest > 0 && form.count > allowedMaxPerRequest) {
@@ -241,11 +255,17 @@ export default function AiQuestionModalV2({
     };
 
     const updateDistribution = (level, value) => {
-        const num = Math.max(0, parseInt(value, 10) || 0);
+        const rawNum = Math.max(0, parseInt(value, 10) || 0);
         setForm((current) => {
+            const curDist = current.distribution || { easy: 0, medium: 0, hard: 0 };
+            const otherSum = Object.entries(curDist)
+                .filter(([k]) => k !== level)
+                .reduce((acc, [, v]) => acc + (Number(v) || 0), 0);
+            const maxForThisLevel = Math.max(0, allowedMaxPerRequest - otherSum);
+            const clampedNum = Math.min(rawNum, maxForThisLevel);
             const newDist = {
-                ...(current.distribution || { easy: 0, medium: 0, hard: 0 }),
-                [level]: num,
+                ...curDist,
+                [level]: clampedNum,
             };
             const newTotal = (newDist.easy || 0) + (newDist.medium || 0) + (newDist.hard || 0);
             return {
@@ -256,14 +276,29 @@ export default function AiQuestionModalV2({
         });
     };
 
+    const handleCancelGenerate = () => {
+        if (generateAbortRef.current) {
+            generateAbortRef.current.abort();
+            generateAbortRef.current = null;
+        }
+        setGenerating(false);
+        toast.info('Đã dừng tiến trình tạo câu hỏi AI.');
+    };
+
+    const handleCancelExtract = (event) => {
+        event?.stopPropagation();
+        extractCancelRef.current = true;
+        setExtracting(false);
+        if (documentInputRef.current) documentInputRef.current.value = '';
+        toast.info('Đã hủy trích xuất tệp tài liệu.');
+    };
+
     const handleOverlayClick = (event) => {
         if (event.target !== event.currentTarget) return;
         if (generating) {
-            toast.info('AI đang tạo câu hỏi, vui lòng đợi trong giây lát...');
             return;
         }
         if (reviewStep) {
-            // Ngăn chặn tắt popup làm mất câu hỏi AI khi lỡ tay bấm ra ngoài
             setShowCloseConfirm(true);
             return;
         }
@@ -272,7 +307,11 @@ export default function AiQuestionModalV2({
 
     const handleCloseButton = () => {
         if (generating) {
-            toast.info('AI đang tạo câu hỏi, vui lòng đợi trong giây lát...');
+            handleCancelGenerate();
+            return;
+        }
+        if (extracting) {
+            handleCancelExtract();
             return;
         }
         if (reviewStep) {
@@ -427,11 +466,13 @@ export default function AiQuestionModalV2({
             return;
         }
 
+        extractCancelRef.current = false;
         setExtracting(true);
         try {
             const extractedText = await extractTextFromDocument(file);
-            if (extractedText.length < 80) {
-                throw new Error('Không trích xuất đủ nội dung. PDF dạng ảnh cần OCR trước khi tải lên.');
+            if (extractCancelRef.current) return;
+            if (extractedText.length < 50) {
+                throw new Error('Không trích xuất đủ nội dung (tối thiểu 50 ký tự). PDF dạng ảnh cần OCR trước khi tải lên.');
             }
             const limitedText = extractedText.slice(0, AI_CONTENT_LIMIT);
             setSourceFile({ name: file.name, size: file.size, characters: limitedText.length });
@@ -442,10 +483,13 @@ export default function AiQuestionModalV2({
                 toast.success(`Đã trích xuất ${formatNumber(limitedText.length)} ký tự từ ${file.name}.`);
             }
         } catch (error) {
+            if (extractCancelRef.current) return;
             setSourceFile(null);
             toast.error(error.message || 'Không thể đọc tài liệu này.');
         } finally {
-            setExtracting(false);
+            if (!extractCancelRef.current) {
+                setExtracting(false);
+            }
             if (documentInputRef.current) documentInputRef.current.value = '';
         }
     };
@@ -456,25 +500,36 @@ export default function AiQuestionModalV2({
             toast.error('Vui lòng chọn học phần đào tạo trước khi sinh câu hỏi.');
             return;
         }
-        if (form.sourceText.trim().length < 80) {
-            toast.error('Nội dung bài học quá ngắn. Vui lòng cung cấp thêm thông tin để AI tạo câu hỏi chất lượng hơn.');
+        if (form.sourceText.trim().length < 50) {
+            toast.error('Nội dung tài liệu cần tối thiểu 50 ký tự để AI tạo câu hỏi.');
             return;
         }
+
+        if (generateAbortRef.current) {
+            generateAbortRef.current.abort();
+        }
+        const controller = new AbortController();
+        generateAbortRef.current = controller;
 
         setGenerating(true);
         setProviderInfo(null);
         try {
-            const result = await api.generateQuestionsWithAI({
-                categoryId: form.category_id ? Number(form.category_id) : undefined,
-                courseId: Number(form.course_id),
-                topic: form.topic.trim(),
-                difficulty: form.difficulty,
-                distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
-                questionType: form.questionType || 'auto',
-                language: form.language || 'auto',
-                questionCount: Number(form.count) || 5,
-                content: form.sourceText.trim(),
-            });
+            const safeCount = Math.max(1, Math.min(Number(form.count) || 5, allowedMaxPerRequest));
+            const result = await api.generateQuestionsWithAI(
+                {
+                    categoryId: form.category_id ? Number(form.category_id) : undefined,
+                    courseId: Number(form.course_id),
+                    topic: form.topic.trim(),
+                    difficulty: form.difficulty,
+                    distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
+                    questionType: form.questionType || 'auto',
+                    language: form.language || 'auto',
+                    questionCount: safeCount,
+                    content: form.sourceText.trim(),
+                },
+                { signal: controller.signal }
+            );
+            if (controller.signal.aborted) return;
             const generated = result.questions || result.data || [];
             if (!generated.length) {
                 setDrafts([]);
@@ -501,9 +556,15 @@ export default function AiQuestionModalV2({
                 toast.success(result.message || `Đã sinh ${generated.length} câu hỏi AI thành công từ tài liệu.`);
             }
         } catch (error) {
+            if (error?.name === 'AbortError' || controller.signal.aborted) {
+                return;
+            }
             toast.error(error.message || 'Không thể sinh câu hỏi bằng AI lúc này. Vui lòng thử lại sau.');
         } finally {
-            setGenerating(false);
+            if (generateAbortRef.current === controller) {
+                generateAbortRef.current = null;
+                setGenerating(false);
+            }
         }
     };
 
@@ -550,8 +611,8 @@ export default function AiQuestionModalV2({
                         svgDiagram: draft.svgDiagram || null,
                         imageUrl: draft.imageUrl || null,
                         courseId: draft.courseId || Number(form.course_id),
-                        cloId: draft.cloId || undefined,
-                        bloomLevel: draft.bloomLevel || undefined,
+                        cloId: draft.cloId || (defaultCloId && defaultCloId !== 'all' ? Number(defaultCloId) : undefined),
+                        bloomLevel: draft.bloomLevel || defaultClo?.bloom_level || undefined,
                         options: draft.options.map((option) => ({
                             optionText: option.optionText.trim(),
                             isCorrect: !!option.isCorrect,
@@ -800,8 +861,25 @@ export default function AiQuestionModalV2({
                                     {extracting ? (
                                         <>
                                             <Loader2 size={24} className="teacher-spin" />
-                                            <strong>Đang trích xuất...</strong>
-                                            <span>Vui lòng giữ cửa sổ này</span>
+                                            <strong>Đang trích xuất tài liệu...</strong>
+                                            <span>Đang tách văn bản từ tệp đã chọn</span>
+                                            <button
+                                                type="button"
+                                                onClick={handleCancelExtract}
+                                                style={{
+                                                    marginTop: 6,
+                                                    padding: '4px 12px',
+                                                    borderRadius: 6,
+                                                    border: '1px solid #fecaca',
+                                                    background: '#fef2f2',
+                                                    color: '#dc2626',
+                                                    fontSize: 12,
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                Dừng trích xuất
+                                            </button>
                                         </>
                                     ) : sourceFile ? (
                                         <>
@@ -1406,11 +1484,37 @@ export default function AiQuestionModalV2({
 
                 {!reviewStep ? (
                     <div className="qform-actions aiq-footer aiq-footer--generate">
-                        <span style={{ fontSize: '13px', color: '#64748b' }}>Tối thiểu 50 ký tự · tối đa {formatNumber(allowedMaxPerRequest)} câu/lần</span>
-                        <button type="submit" form="aiq-generate-form" className="qform-btn qform-btn--save" disabled={!canGenerate} style={{ minWidth: '160px' }}>
-                            {generating ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
-                            {generating ? 'AI đang soạn câu hỏi...' : 'Tạo câu hỏi'}
-                        </button>
+                        <span style={{ fontSize: '13px', color: '#64748b' }}>
+                            Tối thiểu 50 ký tự · tối đa {formatNumber(allowedMaxPerRequest)} câu/lần
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {(generating || extracting) && (
+                                <button
+                                    type="button"
+                                    className="qform-btn qform-btn--cancel"
+                                    onClick={generating ? handleCancelGenerate : handleCancelExtract}
+                                    style={{
+                                        borderColor: '#fecaca',
+                                        background: '#fef2f2',
+                                        color: '#dc2626',
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    <X size={15} />
+                                    <span>{generating ? 'Dừng tạo câu hỏi' : 'Dừng trích xuất'}</span>
+                                </button>
+                            )}
+                            <button
+                                type="submit"
+                                form="aiq-generate-form"
+                                className="qform-btn qform-btn--save"
+                                disabled={!canGenerate}
+                                style={{ minWidth: '160px' }}
+                            >
+                                {generating ? <Loader2 size={16} className="teacher-spin" /> : <Sparkles size={16} />}
+                                {generating ? 'AI đang soạn câu hỏi...' : 'Tạo câu hỏi'}
+                            </button>
+                        </div>
                     </div>
                 ) : (
                     <div className="qform-actions aiq-footer aiq-footer--review">

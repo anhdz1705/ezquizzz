@@ -1,4 +1,8 @@
 const db = require('../../infrastructure/database/pool');
+const {
+    normalizeRubricLevels,
+    evaluateRubricLevel,
+} = require('./clos.service');
 
 /**
  * Tính điểm chữ và điểm thang 4 theo chuẩn đào tạo tín chỉ Việt Nam
@@ -203,7 +207,7 @@ async function getStudentGradebook(studentId) {
 
         // 4. Lấy mức độ đạt CLO của học phần này cho sinh viên (tính từ kết quả câu hỏi thực tế)
         const [clos] = await db.query(
-            `SELECT id, code, description, domain, bloom_level, threshold, target
+            `SELECT id, code, description, domain, bloom_level, threshold, target, rubric_levels
              FROM course_clos
              WHERE course_id = ? AND is_active = TRUE
              ORDER BY sort_order ASC, code ASC`,
@@ -300,6 +304,8 @@ async function getStudentGradebook(studentId) {
 
                 const isMet = cloScorePercent !== null ? cloScorePercent >= cloThreshold : false;
                 if (isMet) courseMetClos++;
+                const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
+                const rubricEvaluation = evaluateRubricLevel(cloScorePercent, rubricLevels);
 
                 return {
                     id: clo.id,
@@ -310,6 +316,8 @@ async function getStudentGradebook(studentId) {
                     target: cloTarget,
                     scorePercent: cloScorePercent,
                     isMet,
+                    rubricLevels,
+                    rubricEvaluation,
                     status: cloScorePercent === null ? 'pending' : cloScorePercent >= cloTarget ? 'exceeded' : cloScorePercent >= cloThreshold ? 'met' : 'unmet',
                 };
             });
@@ -393,7 +401,7 @@ async function getStudentCourseCloRadar(studentId, courseId) {
     const target = Number(course.class_target || 70);
 
     const [clos] = await db.query(
-        `SELECT id, code, description, domain, bloom_level, level_text, threshold, target
+        `SELECT id, code, description, domain, bloom_level, level_text, threshold, target, rubric_levels
          FROM course_clos
          WHERE course_id = ? AND is_active = TRUE
          ORDER BY sort_order ASC, code ASC`,
@@ -505,6 +513,11 @@ async function getStudentCourseCloRadar(studentId, courseId) {
             }
         }
 
+        const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
+        const rubricEvaluation = (scoreObj && scoreObj.max > 0)
+            ? evaluateRubricLevel(studentScore, rubricLevels)
+            : null;
+
         return {
             cloId: clo.id,
             code: clo.code,
@@ -517,6 +530,8 @@ async function getStudentCourseCloRadar(studentId, courseId) {
             threshold: cloThreshold,
             target: cloTarget,
             status,
+            rubricLevels,
+            rubricEvaluation,
         };
     });
 

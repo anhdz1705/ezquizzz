@@ -19,6 +19,7 @@ router.use(protect);
 router.use(restrictTo('teacher', 'admin'));
 
 router.get('/dashboard', dashboardsTeacherController.getDashboardStats);
+router.get('/my-assignments', questionsController.getMyAssignments);
 router.get('/categories', categoriesTeacherController.getCategories);
 router.post('/categories', validate(schemas.teacherCategory), categoriesTeacherController.createCategory);
 router.post('/ai/generate-questions', aiGenerationLimiter, validate(schemas.aiGenerate), aiGenerationController.generateQuestionsWithAI);
@@ -40,6 +41,8 @@ router.post(
 );
 router.post('/questions/bulk-create', validate(schemas.bulkQuestions), questionsController.bulkCreateQuestions);
 router.post('/questions/bulk-assign-clo', validate(schemas.bulkAssignClo), questionsController.bulkAssignClo);
+router.post('/questions/bulk-review', validate(schemas.bulkReviewQuestions), questionsController.bulkReviewQuestions);
+router.post('/questions/:id/review', validate(schemas.reviewQuestion), questionsController.reviewQuestion);
 router.patch('/questions/:id', validate(schemas.question), questionsController.updateQuestion);
 router.delete('/questions/:id', validate(schemas.empty), questionsController.deleteQuestion);
 
@@ -84,6 +87,7 @@ router.patch('/courses/:id', validate(schemas.updateCourse), teacherOutcomesCont
 router.delete('/courses/:id', validate(schemas.empty), teacherOutcomesController.deleteCourse);
 
 router.get('/courses/:courseId/clos', teacherOutcomesController.getCourseClos);
+router.get('/courses/:courseId/clo-banks', questionsController.getCourseCloBanks);
 router.post('/courses/:courseId/clos', validate(schemas.createClo), teacherOutcomesController.createClo);
 router.patch('/clos/:id', validate(schemas.updateClo), teacherOutcomesController.updateClo);
 router.delete('/clos/:id', validate(schemas.empty), teacherOutcomesController.deleteClo);

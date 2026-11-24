@@ -994,6 +994,7 @@ CREATE TABLE IF NOT EXISTS course_clos (
     is_core       BOOLEAN NOT NULL DEFAULT FALSE,
     threshold     DECIMAL(5,2) DEFAULT NULL CHECK (threshold IS NULL OR (threshold BETWEEN 0 AND 100)),
     target        DECIMAL(5,2) DEFAULT NULL CHECK (target IS NULL OR (target BETWEEN 0 AND 100)),
+    rubric_levels JSONB DEFAULT NULL,
     sort_order    SMALLINT NOT NULL DEFAULT 0,
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
@@ -1033,6 +1034,11 @@ CREATE INDEX IF NOT EXISTS idx_question_clos_clo ON question_clos (clo_id);
 
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE CASCADE;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS bloom_level VARCHAR(20) DEFAULT NULL CHECK (bloom_level IS NULL OR bloom_level IN ('remember','understand','apply','analyze','evaluate','create'));
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS review_status VARCHAR(25) NOT NULL DEFAULT 'approved' CHECK (review_status IN ('draft','pending_review','needs_revision','approved','rejected'));
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS reviewed_by INT DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS review_comment TEXT DEFAULT NULL;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ DEFAULT NULL;
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS submitted_for_review_at TIMESTAMPTZ DEFAULT NULL;
 
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS course_id INT DEFAULT NULL REFERENCES courses(id) ON DELETE SET NULL;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS assessment_component_id INT DEFAULT NULL REFERENCES assessment_components(id) ON DELETE SET NULL;
@@ -1072,9 +1078,9 @@ CREATE TABLE IF NOT EXISTS course_teacher_assignments (
     teacher_id  INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     semester_id INT NOT NULL REFERENCES academic_semesters(id) ON DELETE CASCADE,
     role        VARCHAR(30) NOT NULL DEFAULT 'instructor'
-                CHECK (role IN ('course_lead', 'instructor', 'primary_instructor', 'teaching_assistant')),
+                CHECK (role IN ('author', 'reviewer', 'instructor', 'course_lead', 'primary_instructor', 'teaching_assistant')),
     created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_course_teacher_semester UNIQUE (course_id, teacher_id, semester_id)
+    CONSTRAINT uq_course_teacher_semester_role UNIQUE (course_id, teacher_id, semester_id, role)
 );
 CREATE INDEX IF NOT EXISTS idx_course_assignments_teacher ON course_teacher_assignments (teacher_id);
 CREATE INDEX IF NOT EXISTS idx_course_assignments_course ON course_teacher_assignments (course_id);

@@ -17,12 +17,12 @@
     --portal-primary-strong: #1d4ed8;
     --portal-primary-subtle: #eff6ff;
     --portal-focus: rgba(37, 99, 235, 0.28);
-    --portal-radius-control: 6px;
-    --portal-radius-panel: 8px;
+    --portal-radius-control: 8px;
+    --portal-radius-panel: 10px;
     --portal-radius-overlay: 12px;
     --portal-shadow-raised: 0 10px 24px rgba(15, 23, 42, 0.05);
-    --portal-sidebar-width: 248px;
-    --portal-header-height: 72px;
+    --portal-sidebar-width: 256px;
+    --portal-header-height: 60px;
     --portal-space-1: 4px;
     --portal-space-2: 8px;
     --portal-space-3: 12px;
@@ -37,30 +37,350 @@
 .portal-brand__description {
     margin: 0;
     color: var(--portal-text-secondary);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 .portal-layout {
-    column-gap: var(--portal-space-6);
+    column-gap: 0;
 }
 
 .admin-layout.portal-layout,
-.teacher-shell.portal-layout,
+.teacher-shell.portal-layout {
+    grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr);
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    column-gap: 0;
+}
+
 .student-shell.portal-layout {
     grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr);
 }
 
 .portal-sidebar {
     min-height: 0;
-    height: calc(100dvh - 120px);
-    max-height: calc(100dvh - 120px);
-    padding: var(--portal-space-4);
-    gap: var(--portal-space-4);
+    height: calc(100dvh - var(--portal-header-height));
+    max-height: calc(100dvh - var(--portal-header-height));
+    padding: 12px;
+    gap: 10px;
     border-color: var(--portal-border);
-    border-radius: var(--portal-radius-panel);
-    box-shadow: var(--portal-shadow-raised);
+}
+
+.admin-sidebar.portal-sidebar,
+.teacher-sidebar.portal-sidebar {
+    position: sticky;
+    top: var(--portal-header-height);
+    left: 0;
+    border-top: 0;
+    border-left: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--portal-border);
+    border-radius: 0;
+    box-shadow: none;
+    background: #ffffff;
+}
+
+.portal-sidebar__brand {
+    display: none;
+}
+
+/* ─── Collapsible Tree Accordion Sidebar Navigation ─── */
+.portal-tree-nav {
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px !important;
+    padding: 4px 0 !important;
+}
+
+.portal-tree-root-item {
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 10px !important;
+    border: 1px solid transparent;
+    background: #f8fafc;
+    color: #1e293b;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.portal-tree-root-item:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.portal-tree-root-item.is-active {
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22) !important;
+}
+
+.portal-tree-root-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.portal-tree-section-heading {
+    margin: 10px 0 4px;
+    padding: 6px 10px 2px;
+    border-top: 1px solid #f1f5f9;
+    color: #64748b;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.portal-tree-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.portal-tree-group__trigger {
+    width: 100%;
+    min-height: 38px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    background: transparent;
+    color: #334155;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.portal-tree-group__trigger:hover {
+    background: #f8fafc;
+    color: #0f172a;
+}
+
+.portal-tree-group__trigger.is-group-active {
+    color: #1e40af;
+    background: #f8fafc;
+}
+
+.portal-tree-group__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.portal-tree-group__icon {
+    color: #64748b;
+    flex-shrink: 0;
+    transition: color 0.15s ease;
+}
+
+.portal-tree-group__trigger.is-group-active .portal-tree-group__icon,
+.portal-tree-group__trigger:hover .portal-tree-group__icon {
+    color: #2563eb;
+}
+
+.portal-tree-group__chevron {
+    color: #94a3b8;
+    flex-shrink: 0;
+    transition: transform 0.2s ease, color 0.15s ease;
+}
+
+.portal-tree-group__chevron.is-rotated {
+    transform: rotate(180deg);
+    color: #475569;
+}
+
+.portal-tree-group__children {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-left: 18px;
+    padding-left: 10px;
+    border-left: 1.5px solid #e2e8f0;
+}
+
+.portal-tree-child-item {
+    width: 100%;
+    min-height: 35px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 7px !important;
+    background: transparent;
+    color: #475569;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+}
+
+.portal-tree-child-item:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.portal-tree-child-item.is-active {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    font-weight: 700 !important;
+    box-shadow: inset 3px 0 0 #2563eb !important;
+}
+
+.portal-tree-child-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.portal-tree-child-item__icon {
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.portal-tree-child-item.is-active .portal-tree-child-item__icon {
+    color: #2563eb;
+}
+
+/* ─── Nhánh nhị phân lồng nhau (VD: Người dùng ▾ → Giảng viên | Sinh viên) ─── */
+.portal-tree-subbranch {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.portal-tree-subbranch__trigger.is-branch-active {
+    color: #1e40af !important;
+    background: #f8fafc !important;
+    font-weight: 700 !important;
+}
+
+.portal-tree-subbranch__trigger.is-branch-active .portal-tree-child-item__icon {
+    color: #2563eb;
+}
+
+.portal-tree-subbranch__children {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 4px 16px;
+    padding-left: 11px;
+    border-left: 1.5px dashed #cbd5e1;
+}
+
+.portal-tree-leaf-item {
+    position: relative;
+    width: 100%;
+    min-height: 32px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 7px !important;
+    background: transparent;
+    color: #475569;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+}
+
+.portal-tree-leaf-item::before {
+    content: '';
+    position: absolute;
+    left: -11px;
+    top: 50%;
+    width: 8px;
+    height: 1.5px;
+    background: #cbd5e1;
+}
+
+.portal-tree-leaf-item:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.portal-tree-leaf-item.is-active {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    font-weight: 700 !important;
+    box-shadow: inset 3px 0 0 #2563eb !important;
+}
+
+.portal-tree-leaf-item.is-active::before {
+    background: #2563eb;
+}
+
+.portal-tree-leaf-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.portal-tree-leaf-item__icon {
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.portal-tree-leaf-item.is-active .portal-tree-leaf-item__icon {
+    color: #2563eb;
+}
+
+.portal-sidebar__foot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.portal-sidebar__role-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    color: #3730a3;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.portal-sidebar__role-pill--teacher {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+}
+
+.portal-sidebar__foot-sub {
+    display: block;
+    margin-top: 2px;
+    color: #64748b;
+    font-size: 11.5px;
 }
 
 .student-sidebar.portal-sidebar {

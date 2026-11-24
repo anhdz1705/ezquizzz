@@ -10,4 +10,8 @@ export {
     previewStudentImportExcel,
     executeStudentImport,
     downloadStudentVouchersExcel,
+    downloadTeacherTemplateExcel,
+    previewTeacherImportExcel,
+    executeTeacherImport,
+    downloadTeacherVouchersExcel,
 } from './users/api/usersApi';

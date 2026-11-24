@@ -195,7 +195,7 @@ async function createClass(userId, userRole, data) {
             await db.query(
                 `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
                  VALUES (?, ?, ?, ?)
-                 ON CONFLICT (course_id, teacher_id, semester_id) DO NOTHING`,
+                 ON CONFLICT (course_id, teacher_id, semester_id, role) DO NOTHING`,
                 [course_id, assignedTeacherId, semester_id, assignment[0].role || 'instructor']
             );
         }
@@ -719,7 +719,7 @@ async function reassignClassTeacher(classId, newTeacherId) {
     await db.query(
         `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
          VALUES (?, ?, ?, 'instructor')
-         ON CONFLICT (course_id, teacher_id, semester_id) DO NOTHING`,
+         ON CONFLICT (course_id, teacher_id, semester_id, role) DO NOTHING`,
         [classRecord.course_id, newTeacherId, classRecord.semester_id]
     );
 

@@ -114,7 +114,8 @@ export default function TeacherDashboardPage() {
             )}
             {activeTab === 'courses' && <CourseOutcomesPanel />}
             {activeTab === 'classes' && <ClassManagementPanel />}
-            {activeTab === 'questions' && <QuestionBankPanel />}
+            {activeTab === 'questions' && <QuestionBankPanel mode="author" />}
+            {activeTab === 'question-review' && <QuestionBankPanel mode="review" />}
             {activeTab === 'quizzes' && (
                 <QuizPanel
                     initialQuizId={requestedQuizId}

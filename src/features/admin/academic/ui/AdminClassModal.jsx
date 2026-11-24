@@ -20,7 +20,6 @@ export default function AdminClassModal({
 }) {
     const isEditing = Boolean(editingClass);
     const [teachers, setTeachers] = useState([]);
-    const [loadingTeachers, setLoadingTeachers] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
     const [formData, setFormData] = useState({
@@ -37,20 +36,16 @@ export default function AdminClassModal({
     // Fetch teachers list
     useEffect(() => {
         if (isOpen) {
-            setLoadingTeachers(true);
             getAvailableTeachers()
                 .then((res) => {
                     const list = res.teachers || res || [];
                     setTeachers(list);
-                    if (!editingClass && list.length > 0 && !formData.teacher_id) {
-                        setFormData((prev) => ({ ...prev, teacher_id: String(list[0].id) }));
+                    if (!editingClass && list.length > 0) {
+                        setFormData((prev) => (prev.teacher_id ? prev : { ...prev, teacher_id: String(list[0].id) }));
                     }
                 })
                 .catch((err) => {
                     console.error('Failed to load teachers:', err);
-                })
-                .finally(() => {
-                    setLoadingTeachers(false);
                 });
         }
     }, [isOpen, editingClass]);

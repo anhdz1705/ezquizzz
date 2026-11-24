@@ -1,5 +1,6 @@
 const questionsService = require('./questions.service');
 const questionExcelImportService = require('./questionExcelImport.service');
+const assignmentsService = require('../academic/assignments.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
 
 function validateQuestionOptions(questionType, options) {
@@ -28,6 +29,7 @@ exports.getQuestions = async (req, res, next) => {
             category = 'all',
             difficulty = 'all',
             status = 'active',
+            review_status = 'all',
             course_id = 'all',
             clo_id = 'all',
             bloom_level = 'all',
@@ -38,7 +40,7 @@ exports.getQuestions = async (req, res, next) => {
         const reqContext = { ip: req.ip, userAgent: req.get('user-agent') };
         const { rows, total, stats } = await questionsService.listQuestions(
             teacherId,
-            { search, category, difficulty, status, course_id, clo_id, bloom_level },
+            { search, category, difficulty, status, review_status, course_id, clo_id, bloom_level },
             { page, limit, offset },
             reqContext
         );
@@ -234,6 +236,67 @@ exports.deleteQuestion = async (req, res, next) => {
         }
         await questionsService.deleteQuestion(teacherId, req.params.id);
         return res.json({ success: true, message: 'Đã xóa câu hỏi.' });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.reviewQuestion = async (req, res, next) => {
+    try {
+        const result = await questionsService.reviewQuestion(req.user.id, req.params.id, req.body);
+        const actionMsg = {
+            approved: 'Đã duyệt câu hỏi vào ngân hàng đề thi chuẩn.',
+            needs_revision: 'Đã gửi gợi ý chỉnh sửa cho người biên soạn.',
+            rejected: 'Đã từ chối câu hỏi.',
+        };
+        return res.json({
+            success: true,
+            message: actionMsg[result.review_status] || 'Đã cập nhật kết quả phản biện.',
+            data: result,
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.bulkReviewQuestions = async (req, res, next) => {
+    try {
+        const result = await questionsService.bulkReviewQuestions(req.user.id, req.body);
+        return res.json({
+            success: true,
+            message: `Đã xử lý phản biện cho ${result.reviewedCount} câu hỏi.`,
+            ...result,
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.getCourseCloBanks = async (req, res, next) => {
+    try {
+        const data = await questionsService.getCourseCloBanksSummary(req.user.id, Number(req.params.courseId));
+        return res.json({
+            success: true,
+            ...data,
+            data,
+        });
+    } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+        return next(error);
+    }
+};
+
+exports.getMyAssignments = async (req, res, next) => {
+    try {
+        const summary = await assignmentsService.getTeacherAcademicAssignmentsSummary(req.user.id, req.user.role);
+        return res.json({
+            success: true,
+            ...summary,
+            data: summary,
+        });
     } catch (error) {
         if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
         return next(error);

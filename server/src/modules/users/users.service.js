@@ -9,14 +9,23 @@ const authSessionService = require('../auth/session.service');
 const USER_STATUSES = ['active', 'locked', 'inactive'];
 const USER_ROLES = ['admin', 'teacher', 'student'];
 
-async function listUsers({ search, role, status, cohort_class, limit, offset }) {
+async function listUsers({
+    search,
+    role,
+    status,
+    cohort_class,
+    activation_status = 'all',
+    assignment_status = 'all',
+    limit,
+    offset,
+}) {
     const conditions = [];
     const values = [];
 
     if (search && search.trim()) {
         const keyword = `%${search.trim()}%`;
-        conditions.push('(u.name LIKE ? OR u.email LIKE ? OR sp.school LIKE ? OR u.student_code LIKE ? OR u.cohort_class LIKE ?)');
-        values.push(keyword, keyword, keyword, keyword, keyword);
+        conditions.push('(u.name LIKE ? OR u.email LIKE ? OR sp.school LIKE ? OR tp.department LIKE ? OR u.student_code LIKE ? OR u.cohort_class LIKE ?)');
+        values.push(keyword, keyword, keyword, keyword, keyword, keyword);
     }
 
     if (role && role !== 'all' && USER_ROLES.includes(role)) {
@@ -34,8 +43,20 @@ async function listUsers({ search, role, status, cohort_class, limit, offset }) 
         values.push(cohort_class.trim().toUpperCase());
     }
 
+    if (activation_status === 'pending') {
+        conditions.push('u.must_change_password = TRUE');
+    } else if (activation_status === 'activated') {
+        conditions.push('(u.must_change_password IS NULL OR u.must_change_password = FALSE)');
+    }
+
+    if (assignment_status === 'assigned') {
+        conditions.push('EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id)');
+    } else if (assignment_status === 'unassigned') {
+        conditions.push('NOT EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id)');
+    }
+
     const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const [countRows, userRows, summaryRows] = await Promise.all([
+    const [countRows, userRows, summaryRows, roleDetailRows, cohortRows] = await Promise.all([
         db.query(`
             SELECT COUNT(*) AS total
             FROM users u
@@ -51,7 +72,11 @@ async function listUsers({ search, role, status, cohort_class, limit, offset }) 
                    tp.department,
                    sp.school, sp.major,
                    (SELECT COUNT(*) FROM quizzes q WHERE q.created_by = u.id) AS quiz_count,
-                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.user_id = u.id) AS attempt_count
+                   (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.user_id = u.id) AS attempt_count,
+                   (SELECT COUNT(DISTINCT cta.course_id) FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id) AS assigned_courses_count,
+                   (SELECT COALESCE(STRING_AGG(DISTINCT cta.role, ','), '') FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id) AS assigned_roles,
+                   (SELECT COUNT(*) FROM course_classes cc WHERE cc.teacher_id = u.id) AS classes_count,
+                   (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.student_id = u.id AND ce.status = 'enrolled') AS enrollment_count
             FROM users u
             LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
             LEFT JOIN student_profiles sp ON sp.user_id = u.id
@@ -64,12 +89,51 @@ async function listUsers({ search, role, status, cohort_class, limit, offset }) 
             FROM users
             GROUP BY role, status
         `),
+        db.query(`
+            SELECT
+                COUNT(*) FILTER (WHERE u.role = 'teacher') AS teacher_total,
+                COUNT(*) FILTER (WHERE u.role = 'teacher' AND u.status = 'active') AS teacher_active,
+                COUNT(*) FILTER (WHERE u.role = 'teacher' AND u.status = 'locked') AS teacher_locked,
+                COUNT(*) FILTER (WHERE u.role = 'teacher' AND EXISTS (
+                    SELECT 1 FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id
+                )) AS teacher_assigned,
+                COUNT(*) FILTER (WHERE u.role = 'student') AS student_total,
+                COUNT(*) FILTER (WHERE u.role = 'student' AND u.status = 'active') AS student_active,
+                COUNT(*) FILTER (WHERE u.role = 'student' AND u.status = 'locked') AS student_locked,
+                COUNT(*) FILTER (WHERE u.role = 'student' AND u.must_change_password = TRUE) AS student_pending_activation,
+                COUNT(*) FILTER (WHERE u.role = 'student' AND (u.must_change_password IS NULL OR u.must_change_password = FALSE)) AS student_activated
+            FROM users u
+        `),
+        db.query(`
+            SELECT UPPER(TRIM(cohort_class)) AS cohort_class, COUNT(*) AS total
+            FROM users
+            WHERE role = 'student' AND cohort_class IS NOT NULL AND TRIM(cohort_class) <> ''
+            GROUP BY UPPER(TRIM(cohort_class))
+            ORDER BY total DESC, cohort_class ASC
+            LIMIT 12
+        `),
     ]);
 
+    const detail = roleDetailRows[0]?.[0] || {};
     return {
         total: Number(countRows[0][0]?.total || 0),
         users: userRows[0],
         summaryRows: summaryRows[0],
+        roleSummary: {
+            teacherTotal: Number(detail.teacher_total || 0),
+            teacherActive: Number(detail.teacher_active || 0),
+            teacherLocked: Number(detail.teacher_locked || 0),
+            teacherAssigned: Number(detail.teacher_assigned || 0),
+            studentTotal: Number(detail.student_total || 0),
+            studentActive: Number(detail.student_active || 0),
+            studentLocked: Number(detail.student_locked || 0),
+            studentPendingActivation: Number(detail.student_pending_activation || 0),
+            studentActivated: Number(detail.student_activated || 0),
+        },
+        cohorts: (cohortRows[0] || []).map((row) => ({
+            code: row.cohort_class,
+            count: Number(row.total || 0),
+        })),
     };
 }
 

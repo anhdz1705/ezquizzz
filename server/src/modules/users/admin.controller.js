@@ -7,6 +7,7 @@ const authSessionService = require('../auth/session.service');
 const { logActivity } = require('../../shared/activityLog');
 const { safeCreateNotification } = require('../notifications/notifications.service');
 const studentBatchExcelService = require('./studentBatchExcel.service');
+const teacherBatchExcelService = require('./teacherBatchExcel.service');
 
 // HTTP shell quản lý người dùng (Admin) — flow, status code và message tiếng
 // Việt giữ nguyên văn từ adminController cũ.
@@ -23,6 +24,8 @@ exports.getUsers = async (req, res, next) => {
             status = 'all',
             cohort_class = '',
             cohortClass = '',
+            activation_status = 'all',
+            assignment_status = 'all',
         } = req.query;
         const page = Math.max(Number(req.query.page) || 1, 1);
         const limit = Math.min(Math.max(Number(req.query.limit) || 12, 1), 100);
@@ -30,8 +33,15 @@ exports.getUsers = async (req, res, next) => {
 
         const effectiveCohortClass = cohort_class || cohortClass || '';
 
-        const { total, users, summaryRows } = await usersService.listUsers({
-            search, role, status, cohort_class: effectiveCohortClass, limit, offset,
+        const { total, users, summaryRows, roleSummary, cohorts } = await usersService.listUsers({
+            search,
+            role,
+            status,
+            cohort_class: effectiveCohortClass,
+            activation_status,
+            assignment_status,
+            limit,
+            offset,
         });
 
         const summary = summaryRows.reduce((acc, row) => {
@@ -47,8 +57,16 @@ exports.getUsers = async (req, res, next) => {
                 ...user,
                 quiz_count: toNumber(user.quiz_count),
                 attempt_count: toNumber(user.attempt_count),
+                assigned_courses_count: toNumber(user.assigned_courses_count),
+                classes_count: toNumber(user.classes_count),
+                enrollment_count: toNumber(user.enrollment_count),
+                assigned_roles: typeof user.assigned_roles === 'string' && user.assigned_roles.trim()
+                    ? user.assigned_roles.split(',').filter(Boolean)
+                    : [],
             })),
             summary,
+            roleSummary,
+            cohorts,
             pagination: {
                 page,
                 limit,
@@ -288,6 +306,63 @@ exports.exportStudentVouchers = async (req, res, next) => {
         });
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', 'attachment; filename="Phieu_cap_tai_khoan_sinh_vien.xlsx"');
+        await workbook.xlsx.write(res);
+        res.end();
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.downloadTeacherTemplate = async (req, res, next) => {
+    try {
+        const workbook = await teacherBatchExcelService.generateTeacherTemplateWorkbook();
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', 'attachment; filename="Mau_Admin_Cap_Tai_Khoan_Giang_Vien_DAU.xlsx"');
+        await workbook.xlsx.write(res);
+        res.end();
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.previewTeacherImport = async (req, res, next) => {
+    try {
+        const fileBuffer = await teacherBatchExcelService.readBatchBuffer(req);
+        const result = await teacherBatchExcelService.parseAndPreviewTeachers(fileBuffer);
+        res.json(result);
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.executeTeacherImport = async (req, res, next) => {
+    try {
+        const { rows, onConflict, defaultDepartment } = req.body;
+        const result = await teacherBatchExcelService.executeTeacherBatchImport(
+            { rows, onConflict, defaultDepartment },
+            req.user.id
+        );
+        await logActivity(req, 'admin_batch_import_teachers', 'users', req.user.id, {
+            createdCount: result.stats.createdCount,
+            updatedCount: result.stats.updatedCount,
+            total: result.stats.total,
+        });
+        res.json(result);
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.exportTeacherVouchers = async (req, res, next) => {
+    try {
+        const { credentials, title, department } = req.body;
+        const workbook = await teacherBatchExcelService.generateTeacherVouchersWorkbook(credentials, {
+            title,
+            adminName: req.user.name,
+            department,
+        });
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', 'attachment; filename="Phieu_cap_tai_khoan_giang_vien.xlsx"');
         await workbook.xlsx.write(res);
         res.end();
     } catch (err) {

@@ -1,5 +1,10 @@
 const db = require('../../infrastructure/database/pool');
 const { ensureTeacherOwnsCourse } = require('./courses.service');
+const {
+    normalizeRubricLevels,
+    evaluateRubricLevel,
+    computeRubricDistribution,
+} = require('./clos.service');
 
 function roundOne(val) {
     return Math.round((Number(val) || 0) * 10) / 10;
@@ -365,7 +370,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
 
     // 1. Lấy danh sách CLO của học phần
     const [clos] = await db.query(
-        `SELECT id, code, description, domain, bloom_level, threshold, target, is_core, sort_order
+        `SELECT id, code, description, domain, bloom_level, threshold, target, rubric_levels, is_core, sort_order
          FROM course_clos
          WHERE course_id = ? AND is_active = TRUE
          ORDER BY sort_order ASC, code ASC`,
@@ -729,6 +734,8 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
             const overallA = sumDenominator > 0 ? sumNumerator / sumDenominator : 0;
             const finalPercent = roundOne(overallA);
             const isPassed = sumDenominator > 0 && finalPercent >= cloThreshold;
+            const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
+            const rubricEvaluation = sumDenominator > 0 ? evaluateRubricLevel(finalPercent, rubricLevels) : null;
 
             closAttainment[clo.code] = {
                 cloId: clo.id,
@@ -737,6 +744,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
                 isPassed,
                 threshold: cloThreshold,
                 assessed: sumDenominator > 0,
+                rubricEvaluation,
                 components: compBreakdown,
             };
 
@@ -765,12 +773,14 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
         let passCount = 0;
         let assessedStudentsCount = 0;
         let sumAttainment = 0;
+        const assessedStudentPercents = [];
 
         for (const s of studentsReport) {
             const data = s.clos[clo.code];
             if (data && data.assessed) {
                 assessedStudentsCount += 1;
                 sumAttainment += data.percent;
+                assessedStudentPercents.push(data.percent);
                 if (data.isPassed) {
                     passCount += 1;
                 }
@@ -784,6 +794,11 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
             ? roundOne((passCount / assessedStudentsCount) * 100)
             : 0;
         const isMet = assessedStudentsCount > 0 && passRate >= cloTarget;
+        const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
+        const rubricDistribution = computeRubricDistribution(assessedStudentPercents, rubricLevels);
+        const averageRubricEvaluation = assessedStudentsCount > 0
+            ? evaluateRubricLevel(averageAttainment, rubricLevels)
+            : null;
 
         let status = 'met';
         if (assessedStudentsCount === 0) status = 'unassessed';
@@ -804,6 +819,9 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
             isCore: clo.is_core,
             threshold: cloThreshold,
             target: cloTarget,
+            rubricLevels,
+            rubricDistribution,
+            averageRubricEvaluation,
             totalStudents: assessedStudentsCount,
             passCount,
             passRate,
@@ -1247,7 +1265,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
 
     // 3. Lấy danh sách CLO của học phần
     const [clos] = await db.query(
-        `SELECT id, code, description, domain, bloom_level, threshold, target, is_core, sort_order
+        `SELECT id, code, description, domain, bloom_level, threshold, target, rubric_levels, is_core, sort_order
          FROM course_clos
          WHERE course_id = ? AND is_active = TRUE
          ORDER BY sort_order ASC, code ASC`,
@@ -1571,6 +1589,8 @@ async function calculateClassCloAttainment(classId, teacherId) {
             const hasAssessment = sumDenominator > 0;
             const attainmentPercent = hasAssessment ? roundOne(sumNumerator / sumDenominator) : 0;
             const isPassed = hasAssessment && attainmentPercent >= cloThreshold;
+            const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
+            const rubricEvaluation = hasAssessment ? evaluateRubricLevel(attainmentPercent, rubricLevels) : null;
 
             if (hasAssessment) {
                 assessedCloCount += 1;
@@ -1587,6 +1607,7 @@ async function calculateClassCloAttainment(classId, teacherId) {
                 isPassed,
                 threshold: cloThreshold,
                 assessed: hasAssessment,
+                rubricEvaluation,
             };
         }
 
@@ -1628,16 +1649,19 @@ async function calculateClassCloAttainment(classId, teacherId) {
     const closSummary = clos.map((clo) => {
         const cloThreshold = Number(clo.threshold || threshold);
         const cloTarget = Number(clo.target || target);
+        const rubricLevels = normalizeRubricLevels(clo.rubric_levels);
 
         let passCount = 0;
         let assessedStudentsCount = 0;
         let sumAttainment = 0;
+        const assessedStudentPercents = [];
 
         for (const s of studentsGradebook) {
             const data = s.clos[clo.code];
             if (data && data.assessed) {
                 assessedStudentsCount += 1;
                 sumAttainment += data.percent;
+                assessedStudentPercents.push(data.percent);
                 if (data.isPassed) {
                     passCount += 1;
                 }
@@ -1651,6 +1675,10 @@ async function calculateClassCloAttainment(classId, teacherId) {
             ? roundOne((passCount / assessedStudentsCount) * 100)
             : 0;
         const isMet = assessedStudentsCount > 0 && passRate >= cloTarget;
+        const rubricDistribution = computeRubricDistribution(assessedStudentPercents, rubricLevels);
+        const averageRubricEvaluation = assessedStudentsCount > 0
+            ? evaluateRubricLevel(averageAttainment, rubricLevels)
+            : null;
 
         let status = 'met';
         if (assessedStudentsCount === 0) status = 'unassessed';
@@ -1665,6 +1693,9 @@ async function calculateClassCloAttainment(classId, teacherId) {
             isCore: clo.is_core,
             threshold: cloThreshold,
             target: cloTarget,
+            rubricLevels,
+            rubricDistribution,
+            averageRubricEvaluation,
             totalStudents: assessedStudentsCount,
             passCount,
             passRate,

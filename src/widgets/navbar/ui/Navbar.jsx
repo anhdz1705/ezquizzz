@@ -113,7 +113,7 @@ export default function Navbar() {
                         <img
                             src={myLogo}
                             alt="EzQuizzz Logo"
-                            style={{ height: '70px', width: 'auto', objectFit: 'contain' }}
+                            style={{ height: '46px', maxHeight: '100%', width: 'auto', objectFit: 'contain', display: 'block' }}
                         />
                     </Link>
 

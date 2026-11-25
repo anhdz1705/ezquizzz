@@ -841,107 +841,136 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* -------- TESTIMONIALS -------- */}
-            <section id="testimonials" style={{ padding: '76px 0', background: '#f8fafc', borderTop: '1px solid #f1f5f9' }}>
+            {/* -------- UNIVERSITY DEPLOYMENT MODELS (HYBRID CAMPUS & BYOD) -------- */}
+            <section id="deployment-models" style={{ padding: '76px 0', background: '#f8fafc', borderTop: '1px solid #f1f5f9' }}>
                 <div style={{ maxWidth: 1140, margin: '0 auto', padding: '0 24px' }}>
                     <Reveal>
                         <div style={{ textAlign: 'center', marginBottom: 44 }}>
                             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', ...grad }}>
-                                Đánh giá thực tế
+                                Mô hình triển khai thực tế
                             </span>
                             <h2 style={{ fontSize: 'clamp(22px, 3vw, 30px)', fontWeight: 800, color: '#1e293b', marginTop: 6 }}>
-                                Cảm nhận từ Giảng viên & Sinh viên
+                                Vận hành linh hoạt tại Trường Đại học &amp; Cao đẳng
                             </h2>
+                            <p style={{ fontSize: 14, color: '#64748b', maxWidth: 640, margin: '8px auto 0', lineHeight: 1.6 }}>
+                                Đáp ứng đồng thời kỳ thi kết thúc học phần tập trung tại phòng máy và kiểm tra đánh giá quá trình trên thiết bị cá nhân
+                            </p>
                         </div>
                     </Reveal>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 20 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
                         {[
                             {
-                                name: 'TS. Lê Văn Minh',
-                                school: 'Trưởng Bộ môn Kỹ thuật Phần mềm',
-                                text: 'Hệ thống hỗ trợ đắc lực trong việc cấu hình ma trận đề thi bám sát chuẩn đầu ra CLO của đề cương chi tiết môn học. Khâu tổng hợp phổ điểm và xuất báo cáo kiểm định diễn ra tự động và chuẩn xác.',
-                                avatar: '/assets/avatars/avatar_1.png',
+                                badge: 'Mô hình 01 · Phòng máy Tập trung',
+                                title: 'Thi Kết thúc Học phần & Giữa kỳ tại Phòng Lab',
+                                subtitle: 'Giám sát trực tuyến & Chống gian lận nghiêm ngặt',
+                                text: 'Sinh viên dự thi trên máy tính phòng Lab của Nhà trường với mã PIN ca thi. Giám thị theo dõi tiến độ thời gian thực (Realtime Proctoring), tự động khóa bài khi rời tab quá giới hạn và cấp Mã cứu hộ 6 chữ số để đổi sang máy dự phòng khi có sự cố.',
+                                highlight: 'Khóa thiết bị (Device Lock) & Mã cứu hộ đổi máy 1 lần',
+                                tone: '#3E65FE',
+                                bg: '#eff6ff',
+                                icon: ShieldCheck,
                             },
                             {
-                                name: 'Nguyễn Hoàng Nam',
-                                school: 'Sinh viên Khóa 2022 - CNTT',
-                                text: 'Giao diện phòng thi làm bài rất mượt mà, đồng hồ đếm ngược rõ ràng và bài làm tự động lưu liên tục nên rất an tâm. Biểu đồ năng lực CLO giúp mình biết rõ điểm mạnh và điểm yếu từng môn.',
-                                avatar: '/assets/avatars/avatar_2.png',
+                                badge: 'Mô hình 02 · Thiết bị cá nhân (BYOD)',
+                                title: 'Kiểm tra Quá trình & Thường xuyên tại Giảng đường',
+                                subtitle: 'Tương thích đa thiết bị (Laptop, Tablet, Smartphone)',
+                                text: 'Giảng viên mở đề kiểm tra 15 phút hoặc bài tập quá trình ngay tại lớp học. Sinh viên đăng nhập trên điện thoại hoặc laptop cá nhân với giao diện tối ưu di động, cơ chế tự động lưu bài (Autosave) chống mất dữ liệu khi chuyển mạng Wi-Fi / 4G.',
+                                highlight: 'Giao diện Mobile-First & Tự động đồng bộ phiên làm bài',
+                                tone: '#8b5cf6',
+                                bg: '#f5f3ff',
+                                icon: Sparkles,
                             },
                             {
-                                name: 'ThS. Trần Thị Thu Hà',
-                                school: 'Phó Trưởng phòng Khảo thí',
-                                text: 'Tính năng nạp danh sách sinh viên từ file Excel và xuất phiếu bàn giao tài khoản hỗ trợ nhà trường vận hành rất nhanh chóng. Việc phân quyền giữa Giảng viên và Sinh viên rất chặt chẽ, bảo mật.',
-                                avatar: '/assets/avatars/avatar_3.png',
+                                badge: 'Mô hình 03 · Kiểm định Chất lượng OBE',
+                                title: 'Đo lường Chuẩn đầu ra (CLO) & Lưu trữ Học vụ',
+                                subtitle: 'Báo cáo thực chứng theo chuẩn tín chỉ & AUN-QA',
+                                text: 'Kết quả các bài kiểm tra thành phần và thi cuối kỳ được tự động quy đổi sang Thang điểm 10, Hệ 4, Điểm chữ (A+, A, B+... F) và đối chiếu với ma trận trọng số đề cương để đánh giá mức đạt từng CLO theo Rubric 4 mức.',
+                                highlight: 'Xuất bảng điểm Excel (.xlsx) & Phiếu điểm học phần PDF',
+                                tone: '#059669',
+                                bg: '#ecfdf5',
+                                icon: Award,
                             },
-                        ].map((r, i) => (
-                            <Reveal key={i} delay={i * 0.12}>
-                                <div
-                                    style={{
-                                        background: '#fff',
-                                        borderRadius: 16,
-                                        padding: 24,
-                                        border: '1px solid #e2e8f0',
-                                        boxShadow: '0 4px 16px rgba(0,0,0,0.03)',
-                                        transition: 'box-shadow 0.3s, transform 0.3s',
-                                        height: '100%',
-                                        position: 'relative',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        justifyContent: 'space-between',
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.boxShadow = '0 10px 30px rgba(62,101,254,0.08)';
-                                        e.currentTarget.style.transform = 'translateY(-3px)';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.03)';
-                                        e.currentTarget.style.transform = 'none';
-                                    }}
-                                >
-                                    <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-                                            <div
-                                                style={{
-                                                    width: 46,
-                                                    height: 46,
-                                                    borderRadius: '50%',
-                                                    padding: 2,
-                                                    flexShrink: 0,
-                                                    background: 'linear-gradient(135deg,#3E65FE,#D23CFF)',
-                                                }}
-                                            >
-                                                <img
-                                                    src={r.avatar}
-                                                    alt={r.name}
+                        ].map((r, i) => {
+                            const CardIcon = r.icon;
+                            return (
+                                <Reveal key={i} delay={i * 0.12}>
+                                    <div
+                                        style={{
+                                            background: '#fff',
+                                            borderRadius: 16,
+                                            padding: 24,
+                                            border: '1px solid #e2e8f0',
+                                            boxShadow: '0 4px 16px rgba(0,0,0,0.03)',
+                                            transition: 'box-shadow 0.3s, transform 0.3s',
+                                            height: '100%',
+                                            position: 'relative',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            justifyContent: 'space-between',
+                                            boxSizing: 'border-box',
+                                        }}
+                                        onMouseEnter={(e) => {
+                                            e.currentTarget.style.boxShadow = '0 10px 30px rgba(62,101,254,0.08)';
+                                            e.currentTarget.style.transform = 'translateY(-3px)';
+                                        }}
+                                        onMouseLeave={(e) => {
+                                            e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.03)';
+                                            e.currentTarget.style.transform = 'none';
+                                        }}
+                                    >
+                                        <div>
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+                                                <span
                                                     style={{
-                                                        width: '100%',
-                                                        height: '100%',
-                                                        borderRadius: '50%',
-                                                        objectFit: 'cover',
-                                                        border: '2px solid #fff',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        padding: '4px 10px',
+                                                        borderRadius: 999,
+                                                        fontSize: 11,
+                                                        fontWeight: 700,
+                                                        color: r.tone,
+                                                        background: r.bg,
                                                     }}
-                                                />
+                                                >
+                                                    {r.badge}
+                                                </span>
+                                                <div
+                                                    style={{
+                                                        width: 38,
+                                                        height: 38,
+                                                        borderRadius: 10,
+                                                        background: r.bg,
+                                                        color: r.tone,
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        flexShrink: 0,
+                                                    }}
+                                                >
+                                                    <CardIcon size={19} />
+                                                </div>
                                             </div>
-                                            <div>
-                                                <div style={{ fontSize: 14.5, fontWeight: 700, color: '#1e293b' }}>{r.name}</div>
-                                                <div style={{ fontSize: 12, color: '#64748b' }}>{r.school}</div>
+
+                                            <div style={{ fontSize: 16, fontWeight: 750, color: '#1e293b', lineHeight: 1.35, marginBottom: 4 }}>
+                                                {r.title}
                                             </div>
+                                            <div style={{ fontSize: 12, fontWeight: 600, color: r.tone, marginBottom: 12 }}>
+                                                {r.subtitle}
+                                            </div>
+
+                                            <p style={{ fontSize: 13.5, color: '#4a4a68', lineHeight: 1.68, margin: 0 }}>
+                                                {r.text}
+                                            </p>
                                         </div>
 
-                                        <p style={{ fontSize: 13.5, color: '#4a4a68', lineHeight: 1.7, margin: 0, fontStyle: 'italic' }}>
-                                            "{r.text}"
-                                        </p>
+                                        <div style={{ marginTop: 18, paddingTop: 12, borderTop: '1px dashed #e2e8f0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#0f172a', fontWeight: 650 }}>
+                                            <CheckCircle2 size={14} style={{ color: '#10b981', flexShrink: 0 }} />
+                                            <span>{r.highlight}</span>
+                                        </div>
                                     </div>
-
-                                    <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#10b981', fontWeight: 600 }}>
-                                        <CheckCircle2 size={14} />
-                                        <span>Đã xác minh tài khoản học thuật</span>
-                                    </div>
-                                </div>
-                            </Reveal>
-                        ))}
+                                </Reveal>
+                            );
+                        })}
                     </div>
                 </div>
             </section>

@@ -1606,18 +1606,48 @@
         width: 100%;
     }
 
+    .gradebook-modal-backdrop {
+        padding: 8px;
+    }
+
     .gradebook-modal-card {
-        width: 96%;
-        height: 92vh;
-        max-height: 92vh;
+        width: 100%;
+        height: auto;
+        max-height: 94vh;
+        border-radius: 12px;
     }
 
     .gradebook-modal-header {
-        padding: 14px 16px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 12px 14px;
+    }
+
+    .gradebook-modal-title-group {
+        align-items: flex-start;
+        padding-right: 34px;
+    }
+
+    .gradebook-modal-header__actions {
+        position: relative;
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .gradebook-modal-print-btn {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .gradebook-modal-close-btn {
+        position: absolute;
+        top: -54px;
+        right: 0;
     }
 
     .gradebook-modal-body {
-        padding: 14px 16px;
+        padding: 12px 14px;
     }
 
     .clo-breakdown-grid {
@@ -1627,21 +1657,112 @@
 
 @media (max-width: 640px) {
     .student-gradebook-stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
     }
 
     .gradebook-modal-kpi-strip {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        padding: 10px 12px;
+    }
+
+    .gradebook-modal-kpi-item {
+        padding: 8px 10px;
+    }
+
+    .gradebook-modal-kpi-item strong {
+        font-size: 16px;
     }
 
     .gradebook-modal-tabs {
-        flex-direction: column;
-        gap: 0;
-        padding: 0 16px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 6px 12px;
     }
 
     .gradebook-modal-tab-btn {
         width: 100%;
-        padding: 9px 4px;
+        justify-content: center;
+        padding: 8px 6px;
+        font-size: 11.5px;
+        text-align: center;
+        white-space: normal;
+        line-height: 1.25;
+    }
+
+    /* Chuyển Bảng điểm chi tiết thành phần sang dạng Thẻ Mobile gọn gàng, không cần cuộn ngang */
+    .gradebook-subtable-wrap {
+        border: 0;
+        background: transparent;
+        overflow-x: visible;
+    }
+
+    .gradebook-subtable,
+    .gradebook-subtable tbody {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .gradebook-subtable thead {
+        display: none;
+    }
+
+    .gradebook-subtable tbody {
+        display: grid;
+        gap: 8px;
+    }
+
+    .gradebook-subtable-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 12px;
+        padding: 10px 12px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #ffffff;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    }
+
+    .gradebook-subtable-row td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 2px 0 !important;
+        border: 0 !important;
+        text-align: right !important;
+    }
+
+    .gradebook-subtable-row td::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-align: left;
+    }
+
+    .gradebook-subtable-row td[data-label="STT"] {
+        display: none;
+    }
+
+    .gradebook-subtable-row td[data-label="Thành phần"] {
+        grid-column: 1 / -1;
+        padding-bottom: 6px !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    .gradebook-subtable-row td[data-label="Thành phần"]::before {
+        display: none;
+    }
+
+    .gradebook-subtable-row td[data-label="Bài thi liên kết"] {
+        grid-column: 1 / -1;
+    }
+
+    .clo-radar-chart-container {
+        height: 250px !important;
     }
 }

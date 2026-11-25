@@ -15,7 +15,11 @@
 @media (max-width: 920px) {
     .admin-layout {
         grid-template-columns: 1fr;
-        padding: 14px;
+        padding: 10px 12px 20px;
+    }
+
+    .admin-main {
+        padding: 2px 0 12px;
     }
 
     .admin-sidebar {

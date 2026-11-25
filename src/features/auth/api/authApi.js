@@ -7,6 +7,7 @@ import { API_BASE_URL } from '@/shared/api/config';
 import {
     clearSession as clearCoordinatedSession,
     getAccessToken,
+    getRefreshToken,
     getSessionUser,
     refreshSession as coordinateRefreshSession,
     storeSession,
@@ -15,8 +16,8 @@ import {
 const API_URL = `${API_BASE_URL}/auth`;
 
 // Lưu user và token vào localStorage
-function setSession(user, token) {
-    return storeSession(user, token);
+function setSession(user, token, refreshToken) {
+    return storeSession(user, token, { refreshToken });
 }
 
 // Xóa session
@@ -56,23 +57,23 @@ export async function loginStudent(identifier, password, options = {}) {
         role: 'student',
         loginMode,
     });
-    return setSession(data.user, data.token);
+    return setSession(data.user, data.token, data.refreshToken);
 }
 
 export async function loginTeacher(email, password) {
     const data = await fetchAPI('/login', { email, password, role: 'teacher' });
-    return setSession(data.user, data.token);
+    return setSession(data.user, data.token, data.refreshToken);
 }
 
 export async function loginAdmin(email, password) {
     const data = await fetchAPI('/login', { email, password, role: 'admin' });
     if (data.requiresTwoFactor) return data;
-    return setSession(data.user, data.token);
+    return setSession(data.user, data.token, data.refreshToken);
 }
 
 export async function verifyAdminTwoFactorLogin(challengeToken, code) {
     const data = await fetchAPI('/2fa/verify-login', { challengeToken, code });
-    return setSession(data.user, data.token);
+    return setSession(data.user, data.token, data.refreshToken);
 }
 
 
@@ -80,7 +81,7 @@ export async function verifyAdminTwoFactorLogin(challengeToken, code) {
 
 export async function registerStudent(name, email, password) {
     const data = await fetchAPI('/register', { name, email, password, role: 'student' });
-    return setSession(data.user, data.token);
+    return setSession(data.user, data.token, data.refreshToken);
 }
 
 export async function registerTeacher(name, email, password) {
@@ -89,7 +90,7 @@ export async function registerTeacher(name, email, password) {
 
 export async function verifyEmail(token) {
     const data = await fetchAPI('/verify-email', { token });
-    return setSession(data.user, data.token);
+    return setSession(data.user, data.token, data.refreshToken);
 }
 
 export async function resendEmailVerification(email) {
@@ -134,9 +135,17 @@ export function refreshSession() {
 }
 
 export function logout() {
+    const refreshToken = getRefreshToken();
     fetch(`${API_URL}/logout`, {
         method: 'POST',
         credentials: 'include',
+        ...(refreshToken ? {
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Refresh-Token': refreshToken,
+            },
+            body: JSON.stringify({ refreshToken }),
+        } : {}),
     }).catch(() => {});
     clearSession();
 }

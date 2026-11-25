@@ -234,8 +234,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                                 return (
                                     <article
                                         key={course.courseId || course.courseCode}
-                                        className="teacher-overview-quiz"
-                                        style={{ gridTemplateColumns: '32px minmax(0, 1fr) auto', alignItems: 'center' }}
+                                        className="teacher-overview-quiz teacher-overview-course-item"
                                     >
                                         <span
                                             className="teacher-overview-quiz__type"
@@ -280,7 +279,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                                                 )}
                                             </p>
                                         </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                        <div className="teacher-overview-course-item__roles">
                                             {roles.map((rKey) => {
                                                 const rMeta = ROLE_BADGE_META[rKey] || ROLE_BADGE_META.instructor;
                                                 return (

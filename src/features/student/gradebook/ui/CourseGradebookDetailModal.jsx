@@ -178,19 +178,19 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
 
                                             return (
                                                 <tr key={comp.componentId || idx} className="gradebook-subtable-row">
-                                                    <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                                                    <td style={{ textAlign: 'left', fontWeight: 650 }}>
+                                                    <td data-label="STT" style={{ textAlign: 'center' }}>{idx + 1}</td>
+                                                    <td data-label="Thành phần" style={{ textAlign: 'left', fontWeight: 650 }}>
                                                         <div className="gradebook-comp-name">
                                                             <Layers size={14} className="gradebook-comp-icon" />
                                                             <span>{comp.name}</span>
                                                         </div>
                                                     </td>
-                                                    <td style={{ textAlign: 'center' }}>
+                                                    <td data-label="Trọng số" style={{ textAlign: 'center' }}>
                                                         <span className="gradebook-weight-pill">
                                                             {weightPercent}%
                                                         </span>
                                                     </td>
-                                                    <td style={{ textAlign: 'left' }}>
+                                                    <td data-label="Bài thi liên kết" style={{ textAlign: 'left' }}>
                                                         {comp.quizTitle ? (
                                                             <div className="gradebook-comp-quiz" title={comp.submittedAt ? `Nộp lúc: ${new Date(comp.submittedAt).toLocaleString('vi-VN')}` : ''}>
                                                                 <BookOpen size={13} />
@@ -200,7 +200,7 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                                             <span className="gradebook-comp-quiz-empty">Chưa có ca thi liên kết</span>
                                                         )}
                                                     </td>
-                                                    <td style={{ textAlign: 'center' }}>
+                                                    <td data-label="Điểm đạt (/10)" style={{ textAlign: 'center' }}>
                                                         {score != null ? (
                                                             <strong className={`gradebook-score-num ${Number(score) >= 4 ? 'is-pass' : 'is-fail'}`}>
                                                                 {Number(score).toFixed(1)}
@@ -209,7 +209,7 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                                             <span className="gradebook-null">—</span>
                                                         )}
                                                     </td>
-                                                    <td style={{ textAlign: 'center' }}>
+                                                    <td data-label="Đóng góp" style={{ textAlign: 'center' }}>
                                                         {weightedContribution != null ? (
                                                             <span className="gradebook-contrib-pill">
                                                                 +{weightedContribution} đ
@@ -218,7 +218,7 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                                             <span className="gradebook-null">—</span>
                                                         )}
                                                     </td>
-                                                    <td style={{ textAlign: 'center' }}>
+                                                    <td data-label="Trạng thái" style={{ textAlign: 'center' }}>
                                                         {score != null ? (
                                                             <span className="gradebook-status-tag is-passed">
                                                                 <CheckCircle2 size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />

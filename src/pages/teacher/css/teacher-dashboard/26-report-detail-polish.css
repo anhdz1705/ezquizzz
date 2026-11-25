@@ -817,6 +817,33 @@
 }
 
 /* Dense functional cards: subtle depth and accents without oversized containers. */
+.teacher-report-detail-page .teacher-report-results-layout,
+.teacher-report-detail-page .teacher-security-section,
+.teacher-report-detail-page .teacher-live-monitor,
+.teacher-report-detail-page .teacher-item-analysis {
+    animation: reportTabFadeIn 150ms ease-out;
+}
+
+@keyframes reportTabFadeIn {
+    from {
+        opacity: 0.45;
+        transform: translateY(2px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.teacher-report-detail-page .teacher-report-tabs {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.teacher-report-detail-page .teacher-report-tabs::-webkit-scrollbar {
+    display: none;
+}
+
 .teacher-report-detail-page .teacher-security-section,
 .teacher-report-detail-page .teacher-live-monitor,
 .teacher-report-detail-page .teacher-item-analysis {
@@ -1062,45 +1089,254 @@
     }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
     .teacher-report-detail-page .teacher-report-detail-heading {
         align-items: flex-start;
         flex-direction: column;
+        padding: 2px 0 8px;
     }
 
     .teacher-report-detail-heading__main {
         align-items: flex-start;
         flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .teacher-report-detail-heading__title-group {
+        flex: 1 1 calc(100% - 48px);
     }
 
     .teacher-report-detail-heading__main h2 {
-        flex: 1 1 calc(100% - 44px);
-        padding-top: 6px;
+        font-size: 16.5px;
+        line-height: 1.3;
         white-space: normal;
     }
 
-    .teacher-report-detail-heading__main .teacher-release-status,
-    .teacher-report-detail-heading__main .teacher-release-button {
-        margin-left: 44px;
+    .teacher-report-detail-heading__actions {
+        width: 100%;
+        margin-left: 0;
+        justify-content: space-between;
+        padding-top: 4px;
     }
 
+    .teacher-report-detail-page .teacher-report-tabs {
+        gap: 2px;
+        margin-bottom: 10px;
+    }
+
+    .teacher-report-detail-page .teacher-report-tabs button {
+        padding: 9px 11px;
+        font-size: 12.5px;
+        white-space: nowrap;
+    }
+
+    /* 3 thẻ thống kê bài thi xếp gọn trên 1 hàng ngang 3 cột trên Mobile */
     .teacher-report-stat-bar {
-        grid-template-columns: 1fr;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 6px;
         padding: 0;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
     }
 
-    .teacher-report-stat-bar > div {
-        justify-content: flex-start;
-        padding: 12px 14px;
+    .teacher-report-stat-bar > div,
+    .teacher-report-detail-page .teacher-report-stat-card {
+        flex-direction: column;
+        align-items: flex-start !important;
+        justify-content: center;
+        gap: 5px !important;
+        padding: 10px !important;
+        background: #ffffff;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 10px !important;
+        min-height: 0 !important;
     }
 
-    .teacher-report-stat-bar > div + div {
-        border-top: 1px solid #e2e8f0;
-        border-left: 1px solid #e2e8f0;
+    .teacher-report-detail-page .teacher-report-stat-card__icon {
+        width: 28px !important;
+        height: 28px !important;
+        border-radius: 7px !important;
+    }
+
+    .teacher-report-detail-page .teacher-report-stat-card__icon svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    .teacher-report-detail-page .teacher-report-stat-card__copy strong {
+        font-size: 15.5px !important;
+        line-height: 1.15;
+    }
+
+    .teacher-report-detail-page .teacher-report-stat-card__copy span {
+        font-size: 10.5px !important;
+        line-height: 1.25;
     }
 
     .teacher-results-table-panel__head {
         align-items: flex-start;
+        padding: 12px 14px !important;
+    }
+
+    .teacher-results-table-panel__head p {
+        font-size: 11.5px !important;
+        line-height: 1.4 !important;
+    }
+
+    /* Biến bảng Danh sách sinh viên (.teacher-attempts-table) thành Thẻ kết quả gọn đẹp trên Mobile */
+    .teacher-attempts-table-wrap {
+        overflow-x: visible !important;
+    }
+
+    .teacher-attempts-table,
+    .teacher-attempts-table tbody {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+    }
+
+    .teacher-attempts-table thead {
+        display: none;
+    }
+
+    .teacher-attempts-table tbody {
+        display: grid;
+        gap: 10px;
+        padding: 10px 12px 12px;
+        background: #f8fafc;
+    }
+
+    .teacher-attempts-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
+        padding: 12px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    }
+
+    .teacher-attempts-table tbody td {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        padding: 0 !important;
+        border: 0 !important;
+        text-align: left !important;
+        white-space: normal !important;
+        min-width: 0;
+    }
+
+    .teacher-attempts-table tbody td::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+
+    .teacher-attempts-table tbody td[data-label="STT"],
+    .teacher-attempts-table tbody td[data-label="Email"] {
+        display: none;
+    }
+
+    .teacher-attempts-table tbody td[data-label="Sinh viên"] {
+        grid-column: 1 / 2;
+        font-size: 14px !important;
+        font-weight: 750 !important;
+        color: #0f172a !important;
+        padding-bottom: 6px !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    .teacher-attempts-table tbody td[data-label="Điểm số"] {
+        grid-column: 2 / 3;
+        align-items: flex-end;
+        justify-content: center;
+        font-size: 15px !important;
+        font-weight: 800 !important;
+        color: #1d4ed8 !important;
+        padding-bottom: 6px !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    .teacher-attempts-table tbody td[data-label="Sinh viên"]::before,
+    .teacher-attempts-table tbody td[data-label="Điểm số"]::before,
+    .teacher-attempts-table tbody td[data-label="Chi tiết"]::before {
+        display: none;
+    }
+
+    .teacher-attempts-table tbody td[data-label="Chi tiết"] {
+        grid-column: 1 / -1;
+        padding-top: 8px !important;
+        border-top: 1px dashed #e2e8f0 !important;
+        align-items: stretch;
+    }
+
+    .teacher-attempts-table tbody td[data-label="Chi tiết"] .teacher-security-link {
+        width: 100%;
+        justify-content: center;
+        min-height: 32px;
+        background: #eff6ff;
+        border-color: #bfdbfe;
+        color: #1d4ed8;
+        font-weight: 700;
+    }
+
+    /* Tối ưu khối Chuẩn đầu ra bài thi (.clo-quiz-ribbon) trên Mobile */
+    .clo-quiz-ribbon {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .clo-quiz-ribbon__metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        width: 100%;
+        margin-left: 0;
+        padding-top: 10px;
+        border-top: 1px dashed #e2e8f0;
+    }
+
+    .clo-quiz-ribbon__stat {
+        padding: 8px;
+        border-left: 0;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+    }
+
+    .clo-quiz-ribbon__stat:first-child {
+        padding-left: 8px;
+        border-left: 1px solid #e2e8f0;
+    }
+
+    .clo-quiz-ribbon__stat > span {
+        font-size: 9.5px;
+        line-height: 1.25;
+    }
+
+    .clo-quiz-ribbon__stat > strong {
+        font-size: 14.5px;
+        margin-top: 2px;
+    }
+
+    .clo-quiz-ribbon__metrics > button {
+        grid-column: span 1;
+        justify-content: center;
+        width: 100%;
+    }
+
+    .clo-quiz-ribbon__metrics > button.clo-btn-methodology {
+        grid-column: 1 / 3;
     }
 
     .teacher-report-detail-page .teacher-report-subtabs {
@@ -1389,5 +1625,180 @@
     .teacher-live-pulse,
     .teacher-live-empty-state__icon svg {
         animation: none;
+    }
+}
+
+/* ─── Phòng thi Realtime: Toolbar gọn 1 dòng trên Desktop & Thẻ Giám thị trên Mobile ─── */
+.teacher-live-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.teacher-live-toolbar__tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.teacher-live-toolbar__controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+.teacher-live-toolbar__select {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.teacher-live-toolbar__search {
+    position: relative;
+    width: 205px;
+}
+
+.teacher-live-toolbar__search input {
+    width: 100%;
+    height: 30px;
+    padding: 0 8px 0 28px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    font-size: 11.5px;
+    color: #0f172a;
+    box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+    .teacher-report-detail-page .teacher-live-monitor__summary.teacher-live-monitor__summary--four {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px;
+    }
+
+    .teacher-live-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .teacher-live-toolbar__controls {
+        display: grid;
+        grid-template-columns: 1fr 110px;
+        gap: 6px;
+    }
+
+    .teacher-live-toolbar__search {
+        grid-column: 1 / -1;
+        width: 100%;
+    }
+
+    /* Biến bảng Giám thị phòng thi thành Thẻ Giám thị di động (Mobile Proctor Cards) */
+    .teacher-live-table,
+    .teacher-live-table tbody {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .teacher-live-table thead {
+        display: none;
+    }
+
+    .teacher-live-table tbody {
+        display: grid;
+        gap: 10px;
+        padding: 10px;
+        background: #f8fafc;
+    }
+
+    .teacher-live-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 12px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+
+    .teacher-live-table tbody td {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+        padding: 0 !important;
+        border: 0 !important;
+        text-align: left !important;
+        white-space: normal !important;
+    }
+
+    .teacher-live-table tbody td::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .teacher-live-table tbody td[data-label="STT"] {
+        display: none;
+    }
+
+    .teacher-live-table tbody td[data-label="Sinh viên"] {
+        grid-column: 1 / -1;
+        padding-bottom: 8px !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    .teacher-live-table tbody td[data-label="Sinh viên"]::before,
+    .teacher-live-table tbody td[data-label="Tiến độ & Giờ"]::before,
+    .teacher-live-table tbody td[data-label="Can thiệp"]::before {
+        display: none;
+    }
+
+    .teacher-live-student-head {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        width: 100%;
+    }
+
+    .teacher-live-table tbody td[data-label="Tiến độ & Giờ"] {
+        grid-column: 1 / -1;
+    }
+
+    .teacher-live-progress {
+        width: 100%;
+    }
+
+    .teacher-live-table tbody td[data-label="Can thiệp"] {
+        grid-column: 1 / -1;
+        padding-top: 8px !important;
+        border-top: 1px dashed #e2e8f0 !important;
+    }
+
+    .proctor-action-group {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+    }
+
+    .proctor-action-btn {
+        justify-content: center;
+        height: 32px;
     }
 }

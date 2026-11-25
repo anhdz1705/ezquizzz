@@ -308,9 +308,85 @@
     gap: 14px;
 }
 
+.teacher-dashboard .teacher-overview-course-item {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.teacher-dashboard .teacher-overview-course-item__roles {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
 @media (max-width: 980px) {
     .teacher-dashboard .teacher-overview-workspace.teacher-overview-workspace--balanced {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .teacher-dashboard .teacher-overview-analysis-grid {
+        grid-template-columns: 1fr !important;
+        gap: 16px;
+    }
+
+    .teacher-dashboard .teacher-overview-analysis-block--donut {
+        padding-right: 0;
+        padding-bottom: 14px;
+        border-right: 0;
+        border-bottom: 1px solid #edf1f6;
+    }
+
+    /* Luôn hiển thị nút thao tác nhanh trên màn hình cảm ứng (Mobile/Tablet) */
+    .teacher-dashboard .teacher-overview-quiz__tail {
+        gap: 6px;
+    }
+
+    .teacher-dashboard .teacher-overview-quiz:hover .teacher-overview-status,
+    .teacher-dashboard .teacher-overview-quiz:focus-within .teacher-overview-status {
+        opacity: 1;
+        pointer-events: auto;
+        transform: none;
+    }
+
+    .teacher-dashboard .teacher-overview-quiz__actions {
+        position: static;
+        opacity: 1;
+        pointer-events: auto;
+        transform: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .teacher-dashboard .teacher-overview-course-item {
+        grid-template-columns: 30px minmax(0, 1fr);
+        align-items: flex-start;
+    }
+
+    .teacher-dashboard .teacher-overview-course-item__roles {
+        grid-column: 2;
+        justify-content: flex-start;
+        margin-top: 4px;
+    }
+
+    .teacher-dashboard .teacher-overview-difficulty {
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .teacher-dashboard .teacher-overview-donut-legend {
+        width: 100%;
+    }
+
+    .teacher-dashboard .teacher-overview-stat__trend {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
     }
 }
 

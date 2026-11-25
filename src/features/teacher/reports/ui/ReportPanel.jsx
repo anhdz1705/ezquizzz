@@ -750,28 +750,28 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                             const stt = (attemptPagination.page - 1) * (attemptPagination.limit || 50) + index + 1;
                                             return (
                                                 <tr key={a.id}>
-                                                    <td style={{ textAlign: 'center', fontWeight: 650, color: '#64748b' }}>{stt}</td>
-                                                    <td style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
-                                                    <td className="teacher-attempts-table__student-meta">
+                                                    <td data-label="STT" style={{ textAlign: 'center', fontWeight: 650, color: '#64748b' }}>{stt}</td>
+                                                    <td data-label="Sinh viên" style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
+                                                    <td data-label="MSSV" className="teacher-attempts-table__student-meta">
                                                         <span>{a.student_code || '—'}</span>
                                                     </td>
-                                                    <td style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
-                                                    <td className="teacher-attempts-table__numeric teacher-attempts-table__score">
+                                                    <td data-label="Email" style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
+                                                    <td data-label="Điểm số" className="teacher-attempts-table__numeric teacher-attempts-table__score">
                                                         {formatScoreOutOf100(a.score)}
                                                     </td>
-                                                    <td className="teacher-attempts-table__numeric teacher-attempts-table__duration">
+                                                    <td data-label="Thời gian" className="teacher-attempts-table__numeric teacher-attempts-table__duration">
                                                         {a.time_taken_seconds != null && Number.isFinite(Number(a.time_taken_seconds))
                                                             ? `${Math.floor(Number(a.time_taken_seconds) / 60)}p ${Number(a.time_taken_seconds) % 60}s`
                                                             : '—'}
                                                     </td>
-                                                    <td>
+                                                    <td data-label="Kết quả">
                                                         <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
                                                             {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
                                                         </span>
                                                     </td>
-                                                    <td><ViolationBadge level={a.violation_level} /></td>
-                                                    <td className="teacher-attempts-table__submitted">{formatDateTime(a.submitted_at)}</td>
-                                                    <td style={{ textAlign: 'right' }}>
+                                                    <td data-label="Vi phạm"><ViolationBadge level={a.violation_level} /></td>
+                                                    <td data-label="Nộp bài lúc" className="teacher-attempts-table__submitted">{formatDateTime(a.submitted_at)}</td>
+                                                    <td data-label="Chi tiết" style={{ textAlign: 'right' }}>
                                                         <button
                                                             type="button"
                                                             className="teacher-security-link"
@@ -927,7 +927,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                     <div
                                         style={{
                                             display: 'grid',
-                                            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                                            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
                                             gap: '10px',
                                         }}
                                     >

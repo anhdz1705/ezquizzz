@@ -96,6 +96,7 @@ export default function NotificationsBell({
 
             {open && (
                 <div
+                    className="nav-notifications-dropdown"
                     style={{
                         position: 'absolute',
                         top: 'calc(100% + 8px)',

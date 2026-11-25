@@ -94,9 +94,13 @@ function getAttemptStatusMeta(student) {
     };
 }
 
+// Bộ nhớ đệm snapshot theo quizId giúp chuyển qua lại giữa các tab báo cáo và Phòng thi realtime mượt tức thì (0ms, không nháy/nhảy khung)
+const monitorSnapshotCache = new Map();
+
 export default function ExamRoomMonitor({ quizId }) {
-    const [snapshot, setSnapshot] = useState(null);
-    const [connectionState, setConnectionState] = useState('connecting');
+    const cacheKey = String(quizId || '');
+    const [snapshot, setSnapshot] = useState(() => monitorSnapshotCache.get(cacheKey) || null);
+    const [connectionState, setConnectionState] = useState(() => (monitorSnapshotCache.has(cacheKey) ? 'live' : 'connecting'));
     const [statusFilter, setStatusFilter] = useState('all');
     const [searchKeyword, setSearchKeyword] = useState('');
     const [sortBy, setSortBy] = useState('priority'); // 'priority' | 'name' | 'progress'
@@ -117,17 +121,28 @@ export default function ExamRoomMonitor({ quizId }) {
     const [copiedBypass, setCopiedBypass] = useState(false);
 
     useEffect(() => {
+        const cached = monitorSnapshotCache.get(String(quizId || ''));
+        if (cached) {
+            setSnapshot(cached);
+            setConnectionState('live');
+        }
+    }, [quizId]);
+
+    useEffect(() => {
         const controller = new AbortController();
         let retryTimer;
         let stopped = false;
 
         const connect = async () => {
-            setConnectionState('connecting');
+            if (!monitorSnapshotCache.has(String(quizId || ''))) {
+                setConnectionState('connecting');
+            }
             try {
                 await streamExamRoomMonitor(quizId, {
                     signal: controller.signal,
                     onEvent: (event, data) => {
                         if (event === 'snapshot') {
+                            monitorSnapshotCache.set(String(quizId || ''), data);
                             setSnapshot(data);
                             setConnectionState('live');
                         }
@@ -155,6 +170,7 @@ export default function ExamRoomMonitor({ quizId }) {
         try {
             const res = await getExamRoomMonitor(quizId);
             if (res) {
+                monitorSnapshotCache.set(String(quizId || ''), res);
                 setSnapshot(res);
                 setConnectionState('live');
             }
@@ -365,20 +381,8 @@ export default function ExamRoomMonitor({ quizId }) {
 
             {/* Filter & Search Toolbar (only shown when there are students in snapshot) */}
             {students.length > 0 && (
-                <div
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        flexWrap: 'wrap',
-                        padding: '6px 10px',
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: 10,
-                    }}
-                >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                <div className="teacher-live-toolbar">
+                    <div className="teacher-live-toolbar__tabs">
                         {[
                             { id: 'all', label: `Tất cả (${students.length})` },
                             { id: 'in_progress', label: `Đang thi (${snapshot?.activeCount ?? 0})` },
@@ -407,21 +411,12 @@ export default function ExamRoomMonitor({ quizId }) {
                         ))}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap' }}>
+                    <div className="teacher-live-toolbar__controls">
                         <select
                             value={sortBy}
                             onChange={(e) => setSortBy(e.target.value)}
                             aria-label="Sắp xếp danh sách phòng thi"
-                            style={{
-                                height: 30,
-                                padding: '0 8px',
-                                borderRadius: 7,
-                                border: '1px solid #cbd5e1',
-                                background: '#ffffff',
-                                color: '#0f172a',
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                            }}
+                            className="teacher-live-toolbar__select"
                         >
                             <option value="priority">Ưu tiên: Cảnh báo lên đầu</option>
                             <option value="name">Sắp xếp: Họ tên (A → Z)</option>
@@ -431,22 +426,13 @@ export default function ExamRoomMonitor({ quizId }) {
                             value={pageSize}
                             onChange={(e) => setPageSize(Number(e.target.value))}
                             aria-label="Số sinh viên mỗi trang"
-                            style={{
-                                height: 30,
-                                padding: '0 8px',
-                                borderRadius: 7,
-                                border: '1px solid #cbd5e1',
-                                background: '#ffffff',
-                                color: '#0f172a',
-                                fontSize: 11.5,
-                                fontWeight: 600,
-                            }}
+                            className="teacher-live-toolbar__select teacher-live-toolbar__select--size"
                         >
                             <option value={25}>25 SV/trang</option>
                             <option value={50}>50 SV/trang</option>
                             <option value={100}>100 SV/trang</option>
                         </select>
-                        <div style={{ position: 'relative', width: 205 }}>
+                        <div className="teacher-live-toolbar__search">
                             <Search
                                 size={13}
                                 style={{
@@ -462,17 +448,6 @@ export default function ExamRoomMonitor({ quizId }) {
                                 value={searchKeyword}
                                 onChange={(e) => setSearchKeyword(e.target.value)}
                                 placeholder="Tìm tên, MSSV, email..."
-                                style={{
-                                    width: '100%',
-                                    height: 30,
-                                    padding: '0 8px 0 28px',
-                                    borderRadius: 7,
-                                    border: '1px solid #cbd5e1',
-                                    background: '#ffffff',
-                                    fontSize: 11.5,
-                                    color: '#0f172a',
-                                    boxSizing: 'border-box',
-                                }}
                             />
                         </div>
                     </div>
@@ -480,7 +455,12 @@ export default function ExamRoomMonitor({ quizId }) {
             )}
 
             <div className="qbank-table-container">
-                {snapshot && students.length === 0 ? (
+                {!snapshot ? (
+                    <div className="teacher-live-loading" style={{ minHeight: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                        <Loader2 size={22} className="teacher-spin" />
+                        <span>Đang đồng bộ trạng thái phòng thi trực tuyến...</span>
+                    </div>
+                ) : students.length === 0 ? (
                     <div className="teacher-live-empty-state">
                         <span className="teacher-live-empty-state__icon" aria-hidden="true">
                             <Hourglass size={26} />
@@ -524,10 +504,10 @@ export default function ExamRoomMonitor({ quizId }) {
 
                                     return (
                                         <tr key={student.attemptId}>
-                                            <td style={{ textAlign: 'center', fontWeight: 700, color: '#64748b' }}>
+                                            <td data-label="STT" style={{ textAlign: 'center', fontWeight: 700, color: '#64748b' }}>
                                                 {stt}
                                             </td>
-                                            <td className="teacher-live-student-cell">
+                                            <td data-label="Sinh viên" className="teacher-live-student-cell">
                                                 <div className="teacher-live-student-head">
                                                     <strong>{student.studentName}</strong>
                                                     <span className={`proctor-status-pill is-${statusMeta.tone}`}>
@@ -543,7 +523,7 @@ export default function ExamRoomMonitor({ quizId }) {
                                                     )}
                                                 </div>
                                             </td>
-                                            <td>
+                                            <td data-label="Tiến độ & Giờ">
                                                 <div className="teacher-live-progress">
                                                     <div className="teacher-live-progress__head">
                                                         <span className="teacher-live-progress__label">
@@ -564,23 +544,23 @@ export default function ExamRoomMonitor({ quizId }) {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="is-center">
+                                            <td data-label="Rời tab" className="is-center">
                                                 <span className={`proctor-tab-counter ${student.tabSwitchCount > 0 ? 'is-alert' : ''}`}>
                                                     {student.tabSwitchCount}
                                                     {student.maxTabSwitches ? `/${student.maxTabSwitches}` : ''}
                                                 </span>
                                             </td>
-                                            <td className="is-center">
+                                            <td data-label="Mức vi phạm" className="is-center">
                                                 <span className={`teacher-live-violation is-${student.violationLevel}`}>
                                                     {violationLabel[student.violationLevel] || student.violationLevel}
                                                 </span>
                                             </td>
-                                            <td className={`is-center ${isSignalLost ? 'is-signal-lost' : ''}`}>
+                                            <td data-label="Tín hiệu" className={`is-center ${isSignalLost ? 'is-signal-lost' : ''}`}>
                                                 <span className={`proctor-signal-text ${isSignalLost ? 'is-lost' : student.status === 'in_progress' ? 'is-online' : ''}`}>
                                                     {heartbeatLabel(student)}
                                                 </span>
                                             </td>
-                                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                            <td data-label="Can thiệp" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                                 <div className="proctor-action-group">
                                                     <button
                                                         type="button"
@@ -667,12 +647,6 @@ export default function ExamRoomMonitor({ quizId }) {
                         </div>
                     )}
                     </>
-                )}
-                {!snapshot && (
-                    <div className="teacher-live-loading">
-                        <Loader2 size={22} className="teacher-spin" />
-                        Đang lấy trạng thái phòng thi...
-                    </div>
                 )}
             </div>
 

@@ -3163,15 +3163,15 @@ div.clo-desktop-only {
 }
 
 @media (max-width: 768px) {
-    /* Toggle visibility on mobile devices */
-    .clo-desktop-only {
+    /* Toggle visibility on mobile devices (high specificity to override div.clo-desktop-only) */
+    .clo-desktop-only,
+    div.clo-desktop-only,
+    table.clo-desktop-only,
+    .clo-table-container.clo-desktop-only {
         display: none !important;
     }
 
-    .clo-mobile-only {
-        display: flex !important;
-    }
-
+    .clo-mobile-only,
     div.clo-mobile-only {
         display: flex !important;
     }
@@ -3182,6 +3182,17 @@ div.clo-desktop-only {
     .clo-mobile-student-list.clo-mobile-only {
         display: flex !important;
         flex-direction: column !important;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .clo-section,
+    .clo-unified-hero,
+    .clo-tab-content,
+    .clo-tab-pane {
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
     }
 
     /* Optimization for sticky matrix column on mobile */
@@ -5094,9 +5105,79 @@ div.clo-desktop-only {
     }
 }
 
+@media (max-width: 768px) {
+    .clo-unified-hero {
+        padding: 12px 12px 0 12px;
+        gap: 10px;
+    }
+
+    .clo-unified-hero__top {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .clo-unified-hero__identity {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .clo-hero-divider {
+        display: none;
+    }
+
+    .clo-unified-hero__title {
+        font-size: 15.5px;
+        width: 100%;
+        margin-top: 2px;
+    }
+
+    .clo-unified-hero__actions {
+        justify-content: space-between;
+        width: 100%;
+        padding-top: 6px;
+        border-top: 1px dashed #e2e8f0;
+    }
+
+    .clo-detail-chips {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+    }
+
+    .clo-stat-chip {
+        justify-content: flex-start;
+        font-size: 11px;
+        padding: 3px 8px;
+    }
+
+    .clo-unified-hero__tabs .clo-tab-item {
+        padding: 9px 11px;
+        font-size: 12px;
+    }
+
+    .clo-rubric-drawer__head {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .clo-slim-toolbar {
+        padding: 10px 12px;
+        gap: 8px;
+    }
+}
+
 @media (max-width: 640px) {
     .clo-rubric-cards-grid {
         grid-template-columns: 1fr;
+    }
+
+    .clo-detail-chips {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 5px !important;
     }
 }
 

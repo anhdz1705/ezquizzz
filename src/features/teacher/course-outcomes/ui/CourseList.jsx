@@ -133,13 +133,18 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
     return (
         <section className="teacher-question-bank clo-section">
             <div className="teacher-heading teacher-heading--question-bank">
-                <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>{onAddCourse ? 'Danh mục Học phần chuẩn & Chuẩn đầu ra (CLO)' : 'Học phần phụ trách & Chuẩn đầu ra (CLO)'}</h2>
-                    <p>
-                        {onAddCourse
-                            ? 'Quản lý danh mục học phần chuẩn của trường, chuẩn đầu ra (CLO) và ma trận thành phần đánh giá.'
-                            : 'Tra cứu đề cương học phần được phân công, thiết lập chuẩn đầu ra CLO, ma trận đánh giá và theo dõi mức độ đạt chuẩn OBE.'}
-                    </p>
+                <div className="teacher-heading__intro">
+                    <span className="teacher-heading__icon" aria-hidden="true">
+                        <BookOpen size={16} />
+                    </span>
+                    <div className="teacher-heading-text teacher-heading-text--portal-page">
+                        <h2>{onAddCourse ? 'Danh mục Học phần chuẩn & Chuẩn đầu ra (CLO)' : 'Học phần phụ trách & Chuẩn đầu ra (CLO)'}</h2>
+                        <p>
+                            {onAddCourse
+                                ? 'Quản lý danh mục học phần chuẩn của trường, chuẩn đầu ra (CLO) và ma trận thành phần đánh giá.'
+                                : 'Tra cứu đề cương học phần được phân công, thiết lập chuẩn đầu ra CLO, ma trận đánh giá và theo dõi mức độ đạt chuẩn OBE.'}
+                        </p>
+                    </div>
                 </div>
                 {onAddCourse && (
                     <div className="teacher-question-actions">

@@ -294,9 +294,14 @@ export default function ProfilePanel() {
     return (
         <div className="teacher-profile-page tp-page">
             <div className="teacher-heading">
-                <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>Hồ sơ giảng viên</h2>
-                    <p>Quản lý thông tin giảng viên, phân công học phần, ảnh đại diện và bảo mật tài khoản.</p>
+                <div className="teacher-heading__intro">
+                    <span className="teacher-heading__icon" aria-hidden="true">
+                        <UserRound size={16} />
+                    </span>
+                    <div className="teacher-heading-text teacher-heading-text--portal-page">
+                        <h2>Hồ sơ giảng viên</h2>
+                        <p>Quản lý thông tin giảng viên, phân công học phần, ảnh đại diện và bảo mật tài khoản.</p>
+                    </div>
                 </div>
             </div>
 

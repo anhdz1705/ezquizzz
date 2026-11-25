@@ -31,7 +31,7 @@ export default function Navbar() {
         loadNotifications,
         markAllAsRead,
         markOneAsRead,
-    } = useNotifications(user);
+    } = useNotifications(authLoading ? null : user);
 
     const role = user?.role || 'student';
     const accentGradient = role === 'teacher'

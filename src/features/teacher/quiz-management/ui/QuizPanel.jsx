@@ -298,9 +298,14 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                 {/* ── Section heading (ẩn khi nhúng trong Admin vì AdminDashboardShell đã có topbar Đề thi & Ca thi) ── */}
                 {!isAdminView && (
                     <div className="teacher-heading teacher-heading--question-bank">
-                        <div className="teacher-heading-text teacher-heading-text--portal-page">
-                            <h2>Quản lý bài thi</h2>
-                            <p>Tổ chức đề thi chung của học phần, bài kiểm tra theo lớp học phần và ca thi trực tuyến.</p>
+                        <div className="teacher-heading__intro">
+                            <span className="teacher-heading__icon" aria-hidden="true">
+                                <ClipboardList size={16} />
+                            </span>
+                            <div className="teacher-heading-text teacher-heading-text--portal-page">
+                                <h2>Quản lý bài thi</h2>
+                                <p>Tổ chức đề thi chung của học phần, bài kiểm tra theo lớp học phần và ca thi trực tuyến.</p>
+                            </div>
                         </div>
                         <div className="teacher-question-actions">
                             <button

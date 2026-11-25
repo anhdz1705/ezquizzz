@@ -1,4 +1,5 @@
 import { getToken } from './client';
+import { refreshSession } from './sessionCoordinator';
 
 function dispatchBlock(block, onEvent) {
     let event = 'message';
@@ -16,10 +17,29 @@ function dispatchBlock(block, onEvent) {
 }
 
 export async function consumeSse(url, { signal, onEvent }) {
-    const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${getToken()}` },
+    const initialToken = getToken();
+    if (!initialToken) return;
+
+    let response = await fetch(url, {
+        headers: { Authorization: `Bearer ${initialToken}` },
         signal,
     });
+
+    if (response.status === 401 && !signal?.aborted) {
+        try {
+            await refreshSession({ staleToken: initialToken });
+            const refreshedToken = getToken();
+            if (refreshedToken && !signal?.aborted) {
+                response = await fetch(url, {
+                    headers: { Authorization: `Bearer ${refreshedToken}` },
+                    signal,
+                });
+            }
+        } catch {
+            // Fall through to response.ok check below
+        }
+    }
+
     if (!response.ok || !response.body) {
         throw new Error('Không thể mở kết nối realtime.');
     }

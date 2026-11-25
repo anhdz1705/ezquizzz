@@ -6,15 +6,18 @@ import { useAuth } from '@/features/auth';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 
 export default function LoginPage() {
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [loginMode, setLoginMode] = useState('password');
-    const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
     const navigate = useGuardedNavigate();
     const location = useLocation();
     const { login } = useAuth();
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [loginMode, setLoginMode] = useState(() => {
+        const params = new URLSearchParams(location.search);
+        return params.get('mode') === 'bypass_code' ? 'bypass_code' : 'password';
+    });
+    const [showPassword, setShowPassword] = useState(false);
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
 
     const getRedirectPath = () => {
         const storedRedirect = localStorage.getItem('ezquizzz_redirect_after_login');

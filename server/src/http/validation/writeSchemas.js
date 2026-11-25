@@ -609,6 +609,9 @@ const schemas = Object.freeze({
         title: Joi.string().trim().max(255).allow('', null).optional(),
         department: Joi.string().trim().max(255).allow('', null).optional(),
     }).unknown(false),
+    sessionTokenBody: Joi.object({
+        refreshToken: Joi.string().trim().max(1024).allow('', null).optional(),
+    }).unknown(false),
 });
 
 module.exports = {

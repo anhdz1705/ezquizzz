@@ -22,8 +22,8 @@ router.post('/resend-verification', accountRecoveryLimiter, validate(schemas.ema
 router.post('/forgot-password', accountRecoveryLimiter, validate(schemas.email), authController.forgotPassword);
 router.post('/reset-password', accountRecoveryLimiter, validate(schemas.resetPassword), authController.resetPassword);
 router.post('/change-password', protect, validate(schemas.changePassword), authController.changePassword);
-router.post('/refresh', validate(schemas.empty), authController.refresh);
-router.post('/logout', validate(schemas.empty), authController.logout);
+router.post('/refresh', validate(schemas.sessionTokenBody), authController.refresh);
+router.post('/logout', validate(schemas.sessionTokenBody), authController.logout);
 router.get('/sessions', protect, authController.getSessions);
 router.delete('/sessions/others', protect, validate(schemas.empty), authController.revokeOtherSessions);
 router.delete('/sessions/:id', protect, validate(schemas.empty), authController.revokeSession);

@@ -161,7 +161,10 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
     return (
         <div className="student-view">
             <header className="student-page-head">
-                <div>
+                <span className="student-page-head__icon" aria-hidden="true">
+                    <UserCheck size={16} />
+                </span>
+                <div className="student-page-head__copy">
                     <h1>Hồ sơ sinh viên</h1>
                     <p>Định danh học vụ chính quy, thông tin liên hệ và bảo mật tài khoản khảo thí.</p>
                 </div>

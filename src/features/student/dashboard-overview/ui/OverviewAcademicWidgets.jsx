@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, TrendingUp } from 'lucide-react';
-import { getStudentGradebook } from '@/features/student/gradebook/api/gradebookApi';
+import {
+    getCachedStudentGradebookData,
+    getStudentGradebook,
+} from '@/features/student/gradebook/api/gradebookApi';
 
 function getSemesterKey(course) {
     return course?.semesterCode || course?.semesterName || 'HK1 - 2026-2027';
@@ -29,8 +32,15 @@ function buildSmoothSvgPath(points) {
 }
 
 export default function OverviewAcademicWidgets({ initialCourses = null, onNavigate }) {
-    const [courses, setCourses] = useState(() => (Array.isArray(initialCourses) ? initialCourses : []));
-    const [loading, setLoading] = useState(() => !Array.isArray(initialCourses));
+    const cachedCourses = getCachedStudentGradebookData()?.courses;
+    const [courses, setCourses] = useState(() => (
+        Array.isArray(initialCourses)
+            ? initialCourses
+            : Array.isArray(cachedCourses)
+                ? cachedCourses
+                : []
+    ));
+    const [loading, setLoading] = useState(() => !Array.isArray(initialCourses) && !Array.isArray(cachedCourses));
     const [chartSemester, setChartSemester] = useState('ALL');
     const [classSemester, setClassSemester] = useState('ALL');
     const [hoveredBarIndex, setHoveredBarIndex] = useState(null);
@@ -43,16 +53,24 @@ export default function OverviewAcademicWidgets({ initialCourses = null, onNavig
             return undefined;
         }
         let ignore = false;
-        setLoading(true);
+        if (!Array.isArray(getCachedStudentGradebookData()?.courses)) {
+            setLoading(true);
+        }
         getStudentGradebook()
             .then((res) => {
                 if (ignore) return;
                 const loadedCourses = res?.data?.courses || [];
-                setCourses(loadedCourses);
-                setAnimSeed((s) => s + 1);
+                setCourses((prev) => {
+                    if (prev.length !== loadedCourses.length) {
+                        setAnimSeed((s) => s + 1);
+                    }
+                    return loadedCourses;
+                });
             })
             .catch(() => {
-                if (!ignore) setCourses([]);
+                if (!ignore && !Array.isArray(getCachedStudentGradebookData()?.courses)) {
+                    setCourses([]);
+                }
             })
             .finally(() => {
                 if (!ignore) setLoading(false);

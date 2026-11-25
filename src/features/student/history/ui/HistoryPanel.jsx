@@ -217,7 +217,10 @@ export default function HistoryPanel({ history, navigate }) {
     return (
         <div className="student-view">
             <header className="student-page-head">
-                <div>
+                <span className="student-page-head__icon" aria-hidden="true">
+                    <History size={16} />
+                </span>
+                <div className="student-page-head__copy">
                     <h1>Lịch sử nộp bài</h1>
                     <p>Theo dõi kết quả điểm hệ 10, thời gian hoàn thành và xem lại đáp án chi tiết của các lượt thi.</p>
                 </div>

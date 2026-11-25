@@ -187,7 +187,7 @@ export default function TeacherLoginPage() {
                         </div>
 
                         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 22 }}>
-                            <Link to="/forgot-password" style={{ background: 'none', border: 'none', color: '#059669', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link>
+                            <Link to="/forgot-password?role=teacher" style={{ background: 'none', border: 'none', color: '#059669', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>Quên mật khẩu?</Link>
                         </div>
 
                         <button type="submit" disabled={loading || !email || !password} style={{

@@ -447,6 +447,101 @@
     display: none;
 }
 
+/* ─── Đồng bộ Thẻ Header Trang (Desktop > 1024px) & Khoảng cách 10px chuẩn xác trên cả 3 Portal ─── */
+.admin-portal .admin-topbar.admin-topbar--compact,
+.student-dashboard .student-page-head,
+.teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading),
+.teacher-dashboard .teacher-overview-header {
+    min-height: 60px;
+    padding: 11px 14px;
+    margin-bottom: 0 !important;
+    background: #fbfcfe;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    box-sizing: border-box;
+}
+
+.admin-portal .admin-topbar.admin-topbar--compact {
+    margin-bottom: 10px !important;
+}
+
+.student-dashboard .student-page-head {
+    justify-content: flex-start;
+    gap: 10px;
+}
+
+/* Chuẩn hóa khoảng cách dọc (vertical gap = 10px) giữa Header, Dải thẻ KPI, Thanh lọc và Bảng trên cả 3 Portal */
+.student-dashboard .student-content,
+.student-dashboard .student-view,
+.teacher-dashboard .teacher-overview,
+.teacher-dashboard .teacher-question-bank,
+.teacher-dashboard .clo-section,
+.teacher-dashboard .qm-panel,
+.teacher-dashboard .teacher-reports-overview,
+.teacher-dashboard .teacher-profile-page.tp-page,
+.admin-portal .admin-academic-panel,
+.admin-portal .admin-overview,
+.admin-portal .admin-users-panel,
+.admin-portal .admin-audit-panel {
+    gap: 10px !important;
+    align-content: start;
+}
+
+.student-dashboard .student-page-head__copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.teacher-dashboard .teacher-heading__intro {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 36px;
+}
+
+.student-dashboard .student-page-head__icon,
+.teacher-dashboard .teacher-heading__icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #dbeafe;
+    border-radius: 7px;
+    color: #2563eb;
+    background: #eff6ff;
+    flex-shrink: 0;
+}
+
+.student-dashboard .student-page-head h1,
+.teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading-text h2,
+.teacher-dashboard .teacher-overview-header .teacher-overview-page-title {
+    margin: 0 !important;
+    color: #1e293b !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+    letter-spacing: 0 !important;
+}
+
+.student-dashboard .student-page-head p,
+.teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading-text p,
+.teacher-dashboard .teacher-overview-header .teacher-overview-title-block p {
+    display: block !important;
+    margin: 2px 0 0 0 !important;
+    color: #64748b !important;
+    font-size: 11.5px !important;
+    line-height: 1.35 !important;
+    font-weight: 400 !important;
+    max-width: none !important;
+}
+
 .portal-mobile-bar__trigger,
 .portal-sidebar__close {
     border: 0;
@@ -476,33 +571,82 @@
 }
 
 @media (max-width: 1024px) {
+    :where(.admin-portal, .teacher-dashboard, .student-dashboard) {
+        --portal-header-height: 54px;
+    }
+
     .admin-layout.portal-layout,
     .teacher-shell.portal-layout,
     .student-shell.portal-layout {
         grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto;
+        grid-auto-rows: max-content;
+        align-items: start !important;
+        align-content: start !important;
         gap: 10px;
         padding: 10px 12px 20px;
         overflow-x: clip;
     }
 
-    /* Đồng bộ khoảng cách viền 4 phía của Giảng viên & Admin chuẩn như Sinh viên (loại bỏ double-padding) */
+    /* Đồng bộ khoảng cách viền 4 phía của Giảng viên & Admin chuẩn như Sinh viên (loại bỏ double-padding & giãn dòng grid) */
     .admin-main,
     .teacher-main,
     .student-content {
         grid-column: auto;
+        align-self: start !important;
+        align-content: start !important;
         min-width: 0;
         width: 100%;
         max-width: 100%;
-        padding: 2px 0 12px !important;
+        padding: 0 0 12px !important;
         box-sizing: border-box;
     }
 
-    .teacher-content {
+    .teacher-content,
+    .student-view {
+        align-self: start !important;
+        align-content: start !important;
         min-width: 0;
         width: 100%;
         max-width: 100%;
         padding: 0 !important;
         box-sizing: border-box;
+    }
+
+    /* ─── Trên giao diện Mobile/Tablet (<= 1024px): Ẩn hoàn toàn dòng tiêu đề trang bên dưới vì đã có .portal-mobile-bar ở trên ─── */
+    .admin-portal .admin-topbar,
+    .student-dashboard .student-page-head,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading):not(:has(.teacher-question-actions)) {
+        display: none !important;
+    }
+
+    /* Với các trang có nút thao tác nhanh bên phải (như Tổng quan GV hoặc Ngân hàng câu hỏi khi mở 1 CLO), chỉ ẩn phần tiêu đề chữ lặp lại, giữ lại các nút bấm */
+    .admin-portal .admin-overview__intro,
+    .teacher-dashboard .teacher-overview-header .teacher-heading__intro,
+    .teacher-dashboard .teacher-overview-header .teacher-overview-title-block,
+    .teacher-dashboard .teacher-overview-header .teacher-overview-page-title,
+    .teacher-dashboard .teacher-overview-header .teacher-overview-title-block p,
+    .teacher-dashboard .teacher-overview-header .teacher-heading__icon,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading__intro,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading-text,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading__icon {
+        display: none !important;
+    }
+
+    .teacher-dashboard .teacher-overview-header,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading):has(.teacher-question-actions) {
+        min-height: 0 !important;
+        padding: 0 !important;
+        margin-bottom: 0 !important;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-question-actions {
+        width: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
     }
 
     .portal-mobile-bar {

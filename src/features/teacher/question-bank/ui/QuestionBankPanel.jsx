@@ -542,13 +542,18 @@ export default function QuestionBankPanel({ mode = 'author' }) {
         return (
             <section className="teacher-question-bank">
                 <div className="teacher-heading teacher-heading--question-bank">
-                    <div className="teacher-heading-text teacher-heading-text--portal-page">
-                        <h2>{isReviewMode ? 'Thẩm định & Phản biện Ngân hàng Câu hỏi' : 'Ngân hàng Câu hỏi Học phần theo Chuẩn đầu ra (CLO)'}</h2>
-                        <p>
-                            {isReviewMode
-                                ? 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.'
-                                : 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần.'}
-                        </p>
+                    <div className="teacher-heading__intro">
+                        <span className="teacher-heading__icon" aria-hidden="true">
+                            {isReviewMode ? <ClipboardCheck size={16} /> : <FileEdit size={16} />}
+                        </span>
+                        <div className="teacher-heading-text teacher-heading-text--portal-page">
+                            <h2>{isReviewMode ? 'Thẩm định & Phản biện Ngân hàng Câu hỏi' : 'Ngân hàng Câu hỏi Học phần theo Chuẩn đầu ra (CLO)'}</h2>
+                            <p>
+                                {isReviewMode
+                                    ? 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.'
+                                    : 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần.'}
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -577,21 +582,26 @@ export default function QuestionBankPanel({ mode = 'author' }) {
     return (
         <section className="teacher-question-bank">
             <div className="teacher-heading teacher-heading--question-bank">
-                <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>
-                        {isReviewMode
-                            ? 'Thẩm định & Phản biện Ngân hàng Câu hỏi'
-                            : activeCloId && currentCloBank
-                                ? `Ngân hàng Câu hỏi ${currentCloBank.code} — [${selectedCourse?.code}] ${selectedCourse?.name}`
-                                : 'Ngân hàng Câu hỏi Học phần theo Chuẩn đầu ra (CLO)'}
-                    </h2>
-                    <p>
-                        {isReviewMode
-                            ? 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.'
-                            : activeCloId && currentCloBank
-                                ? 'Biên soạn, chuẩn hóa câu hỏi trắc nghiệm theo thang năng lực Rubric và cập nhật nội dung theo kết quả thẩm định chuyên môn.'
-                                : 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần.'}
-                    </p>
+                <div className="teacher-heading__intro">
+                    <span className="teacher-heading__icon" aria-hidden="true">
+                        {isReviewMode ? <ClipboardCheck size={16} /> : <FileEdit size={16} />}
+                    </span>
+                    <div className="teacher-heading-text teacher-heading-text--portal-page">
+                        <h2>
+                            {isReviewMode
+                                ? 'Thẩm định & Phản biện Ngân hàng Câu hỏi'
+                                : activeCloId && currentCloBank
+                                    ? `Ngân hàng Câu hỏi ${currentCloBank.code} — [${selectedCourse?.code}] ${selectedCourse?.name}`
+                                    : 'Ngân hàng Câu hỏi Học phần theo Chuẩn đầu ra (CLO)'}
+                        </h2>
+                        <p>
+                            {isReviewMode
+                                ? 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.'
+                                : activeCloId && currentCloBank
+                                    ? 'Biên soạn, chuẩn hóa câu hỏi trắc nghiệm theo thang năng lực Rubric và cập nhật nội dung theo kết quả thẩm định chuyên môn.'
+                                    : 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần.'}
+                        </p>
+                    </div>
                 </div>
 
                 {!isReviewMode && activeCloId !== null && (

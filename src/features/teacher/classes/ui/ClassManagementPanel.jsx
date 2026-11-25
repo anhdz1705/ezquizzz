@@ -111,9 +111,14 @@ export default function ClassManagementPanel() {
         <section className="teacher-question-bank clo-section">
             {/* Header matching Course List tab */}
             <div className="teacher-heading teacher-heading--question-bank">
-                <div className="teacher-heading-text teacher-heading-text--portal-page">
-                    <h2>Lớp học phần phụ trách &amp; Theo dõi sinh viên</h2>
-                    <p>Tra cứu danh sách sinh viên các lớp học phần được phân công giảng dạy, theo dõi bảng điểm quá trình và mức đạt chuẩn đầu ra CLO.</p>
+                <div className="teacher-heading__intro">
+                    <span className="teacher-heading__icon" aria-hidden="true">
+                        <Users size={16} />
+                    </span>
+                    <div className="teacher-heading-text teacher-heading-text--portal-page">
+                        <h2>Lớp học phần phụ trách &amp; Theo dõi sinh viên</h2>
+                        <p>Tra cứu danh sách sinh viên các lớp học phần được phân công giảng dạy, theo dõi bảng điểm quá trình và mức đạt chuẩn đầu ra CLO.</p>
+                    </div>
                 </div>
             </div>
 

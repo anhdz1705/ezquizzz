@@ -1079,9 +1079,14 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         <div className="teacher-reports-overview">
             {!isAdminView && (
                 <div className="teacher-heading teacher-heading--reports">
-                    <div className="teacher-heading-text teacher-heading-text--portal-page">
-                        <h2>Báo cáo &amp; Thống kê</h2>
-                        <p>Theo dõi kết quả thang 10, phân bố học lực, tỷ lệ đạt chuẩn và tiến độ hoàn thành các bài thi học phần.</p>
+                    <div className="teacher-heading__intro">
+                        <span className="teacher-heading__icon" aria-hidden="true">
+                            <BarChart3 size={16} />
+                        </span>
+                        <div className="teacher-heading-text teacher-heading-text--portal-page">
+                            <h2>Báo cáo &amp; Thống kê</h2>
+                            <p>Theo dõi kết quả thang 10, phân bố học lực, tỷ lệ đạt chuẩn và tiến độ hoàn thành các bài thi học phần.</p>
+                        </div>
                     </div>
                 </div>
             )}

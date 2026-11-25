@@ -48,7 +48,10 @@ export default function MyQuizzesPanel({ quizzes = [], stats, loading, filter, s
     return (
         <div className="student-view">
             <header className="student-page-head">
-                <div>
+                <span className="student-page-head__icon" aria-hidden="true">
+                    <BookOpen size={16} />
+                </span>
+                <div className="student-page-head__copy">
                     <h1>Bài thi & Tự luyện lớp học phần</h1>
                     <p>Danh sách ca thi chính thức, bài kiểm tra thường xuyên và bài tự luyện thuộc các lớp học phần của sinh viên.</p>
                 </div>

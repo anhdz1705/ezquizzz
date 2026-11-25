@@ -160,9 +160,14 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     return (
         <section className="teacher-overview">
             <div className="teacher-overview-header">
-                <div className="teacher-overview-title-block">
-                    <h1 className="teacher-overview-page-title">Tổng quan Học vụ &amp; Khảo thí</h1>
-                    <p>Theo dõi nhiệm vụ chuyên môn học kỳ, tiến độ ca thi các lớp phụ trách và chất lượng ngân hàng câu hỏi CLO.</p>
+                <div className="teacher-heading__intro">
+                    <span className="teacher-heading__icon" aria-hidden="true">
+                        <GraduationCap size={16} />
+                    </span>
+                    <div className="teacher-overview-title-block">
+                        <h1 className="teacher-overview-page-title">Tổng quan Học vụ &amp; Khảo thí</h1>
+                        <p>Theo dõi nhiệm vụ chuyên môn học kỳ, tiến độ ca thi các lớp phụ trách và chất lượng ngân hàng câu hỏi CLO.</p>
+                    </div>
                 </div>
                 <nav className="teacher-overview-actions" aria-label="Thao tác nhanh">
                     <button type="button" className="teacher-overview-action teacher-overview-action--primary" onClick={() => onNavigate('questions')}>

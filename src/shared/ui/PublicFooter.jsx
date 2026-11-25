@@ -2,10 +2,10 @@ import { Link } from 'react-router-dom';
 import './PublicFooter.css';
 
 const productLinks = [
-    { to: '/features', label: 'Tính năng khảo thí' },
-    { to: '/faq', label: 'Hỏi đáp (FAQ)' },
-    { to: '/tools/random-wheel', label: 'Vòng quay lớp học' },
-    { to: '/contact', label: 'Hỗ trợ kỹ thuật' },
+    { to: '/features', label: 'Tính năng khảo thí OBE' },
+    { to: '/#deployment-models', label: 'Mô hình vận hành phòng thi' },
+    { to: '/faq', label: 'Quy chế & Hỏi đáp (FAQ)' },
+    { to: '/contact', label: 'Hỗ trợ kỹ thuật Khảo thí' },
 ];
 
 const portalLinks = [

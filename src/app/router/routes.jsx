@@ -16,7 +16,6 @@ const HomePage = lazy(() => import('@/pages/public/HomePage'));
 const FeaturesPage = lazy(() => import('@/pages/public/FeaturesPage'));
 const ContactPage = lazy(() => import('@/pages/public/ContactPage'));
 const FAQPage = lazy(() => import('@/pages/public/FAQPage'));
-const RandomWheelPage = lazy(() => import('@/pages/public/RandomWheelPage'));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const TeacherLoginPage = lazy(() => import('@/pages/auth/TeacherLoginPage'));
 const AdminLoginPage = lazy(() => import('@/pages/auth/AdminLoginPage'));
@@ -96,8 +95,8 @@ export function AppRoutes() {
       <Route path="/pricing" element={<Navigate to="/" replace />} />
       <Route path="/faq" element={<LazyPage><FAQPage /></LazyPage>} />
       <Route path="/contact" element={<LazyPage><ContactPage /></LazyPage>} />
-      <Route path="/tools" element={<Navigate to="/tools/random-wheel" replace />} />
-      <Route path="/tools/random-wheel" element={<LazyPage><RandomWheelPage /></LazyPage>} />
+      <Route path="/tools" element={<Navigate to="/" replace />} />
+      <Route path="/tools/random-wheel" element={<Navigate to="/" replace />} />
       <Route
         path="/join/:code"
         element={<StudentEntryRoute><LazyPage><JoinQuizPage /></LazyPage></StudentEntryRoute>}

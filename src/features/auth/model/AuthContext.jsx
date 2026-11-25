@@ -36,9 +36,10 @@ export function AuthProvider({ children }) {
 
             try {
                 const refreshedUser = await authService.refreshSession();
-                if (!cancelled) setUser(refreshedUser);
-            } catch {
-                if (!cancelled) {
+                if (!cancelled && refreshedUser) setUser(refreshedUser);
+            } catch (err) {
+                const isExplicitAuthRejection = err?.status === 401 || err?.status === 403;
+                if (!cancelled && isExplicitAuthRejection) {
                     authService.logout();
                     setUser(null);
                 }

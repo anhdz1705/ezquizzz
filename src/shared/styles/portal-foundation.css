@@ -480,8 +480,29 @@
     .teacher-shell.portal-layout,
     .student-shell.portal-layout {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--portal-space-3);
-        padding: var(--portal-space-3);
+        gap: 10px;
+        padding: 10px 12px 20px;
+        overflow-x: clip;
+    }
+
+    /* Đồng bộ khoảng cách viền 4 phía của Giảng viên & Admin chuẩn như Sinh viên (loại bỏ double-padding) */
+    .admin-main,
+    .teacher-main,
+    .student-content {
+        grid-column: auto;
+        min-width: 0;
+        width: 100%;
+        max-width: 100%;
+        padding: 2px 0 12px !important;
+        box-sizing: border-box;
+    }
+
+    .teacher-content {
+        min-width: 0;
+        width: 100%;
+        max-width: 100%;
+        padding: 0 !important;
+        box-sizing: border-box;
     }
 
     .portal-mobile-bar {
@@ -608,14 +629,20 @@
     .admin-layout.portal-layout,
     .teacher-shell.portal-layout,
     .student-shell.portal-layout {
-        padding: 10px;
+        padding: 8px 10px 18px;
+        gap: 8px;
+    }
+
+    .admin-main,
+    .teacher-main,
+    .student-content {
+        padding: 0 0 10px !important;
     }
 
     .portal-mobile-bar {
         top: calc(var(--portal-header-height) - 1px);
-        border-right: 0;
-        border-left: 0;
-        border-radius: 0;
+        border-radius: var(--portal-radius-panel);
+        padding: 7px 10px;
     }
 
     .portal-mobile-bar__trigger span {

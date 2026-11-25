@@ -77,46 +77,46 @@ export default function TeacherLoginPage() {
                     <div style={{ position: 'absolute', inset: 0, opacity: 0.03, backgroundImage: 'radial-gradient(circle, #fff 1px, transparent 1px)', backgroundSize: '32px 32px' }} />
                 </div>
 
-                <div className="slide-in-left" style={{ position: 'relative', zIndex: 1, textAlign: 'center', padding: 40, maxWidth: 460 }}>
+                <div className="slide-in-left" style={{ position: 'relative', zIndex: 1, textAlign: 'center', padding: '20px 28px', width: '100%', maxWidth: 540, boxSizing: 'border-box' }}>
                     <div style={{
                         background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(20px)',
-                        borderRadius: 20, padding: '32px 28px', border: '1px solid rgba(255,255,255,0.18)', marginBottom: 28,
+                        borderRadius: 20, padding: '22px 20px', border: '1px solid rgba(255,255,255,0.18)', marginBottom: 16,
                     }}>
                         <div style={{
                             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                            width: 64, height: 64, borderRadius: 16,
+                            width: 52, height: 52, borderRadius: 14,
                             background: '#fff',
-                            boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
-                            marginBottom: 20
+                            boxShadow: '0 8px 24px rgba(0,0,0,0.14)',
+                            marginBottom: 14
                         }}>
-                            <GraduationCap size={32} color="#0d9488" strokeWidth={2.5} />
+                            <GraduationCap size={28} color="#0d9488" strokeWidth={2.5} />
                         </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                             {[
-                                { icon: <Sparkles size={20} color="#fbbf24" strokeWidth={2.5} />, text: 'Biên soạn câu hỏi theo CLO & AI', desc: 'Bóc tách tài liệu, gợi ý câu hỏi theo thang Bloom' },
-                                { icon: <Target size={20} color="#f87171" strokeWidth={2.5} />, text: 'Phản biện & Thẩm định ngân hàng đề', desc: 'Quy trình duyệt chéo câu hỏi chuẩn học thuật' },
-                                { icon: <Users size={20} color="#60a5fa" strokeWidth={2.5} />, text: 'Quản lý Lớp học phần', desc: 'Theo dõi danh sách sinh viên và tiến độ dự thi' },
-                                { icon: <BarChart3 size={20} color="#34d399" strokeWidth={2.5} />, text: 'Phân tích kết quả & Chuẩn đầu ra OBE', desc: 'Thống kê phổ điểm thang 10 và mức đạt CLO' },
+                                { icon: <Sparkles size={19} color="#fbbf24" strokeWidth={2.5} />, text: 'Biên soạn câu hỏi theo CLO & AI', desc: 'Bóc tách tài liệu, gợi ý câu hỏi theo thang Bloom' },
+                                { icon: <Target size={19} color="#f87171" strokeWidth={2.5} />, text: 'Phản biện & Thẩm định ngân hàng đề', desc: 'Quy trình duyệt chéo câu hỏi chuẩn học thuật' },
+                                { icon: <Users size={19} color="#60a5fa" strokeWidth={2.5} />, text: 'Quản lý Lớp học phần', desc: 'Theo dõi danh sách sinh viên và tiến độ dự thi' },
+                                { icon: <BarChart3 size={19} color="#34d399" strokeWidth={2.5} />, text: 'Phân tích kết quả & Chuẩn đầu ra OBE', desc: 'Thống kê phổ điểm thang 10 và mức đạt CLO' },
                             ].map((item, i) => (
                                 <div key={i} style={{
                                     display: 'flex', alignItems: 'center', gap: 14,
                                     background: 'rgba(255,255,255,0.08)', borderRadius: 12,
-                                    padding: '12px 16px', textAlign: 'left', transition: 'background 0.2s',
+                                    padding: '10px 16px', textAlign: 'left', transition: 'background 0.2s',
                                 }}
                                     onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.15)'}
                                     onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.08)'}
                                 >
                                     <span style={{ width: 36, height: 36, borderRadius: 10, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>{item.icon}</span>
-                                    <div>
-                                        <div style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{item.text}</div>
-                                        <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 2 }}>{item.desc}</div>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <div style={{ color: '#fff', fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>{item.text}</div>
+                                        <div style={{ color: 'rgba(255,255,255,0.82)', fontSize: 12.5, marginTop: 2, lineHeight: 1.35 }}>{item.desc}</div>
                                     </div>
                                 </div>
                             ))}
                         </div>
                     </div>
-                    <h2 style={{ color: '#fff', fontSize: 24, fontWeight: 800, marginBottom: 8 }}>Không gian Giảng viên</h2>
-                    <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 1.6 }}>
+                    <h2 style={{ color: '#fff', fontSize: 22, fontWeight: 800, margin: '0 0 6px' }}>Không gian Giảng viên</h2>
+                    <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13.5, lineHeight: 1.55, margin: 0 }}>
                         Nền tảng hỗ trợ giảng viên biên soạn, phản biện ngân hàng câu hỏi theo CLO và theo dõi kết quả lớp học phần
                     </p>
                 </div>

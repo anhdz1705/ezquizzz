@@ -117,9 +117,11 @@ async function deliverEmailVerification(email, token) {
 
 function getRefreshCookieOptions() {
     const requestedSameSite = String(process.env.COOKIE_SAME_SITE || '').trim().toLowerCase();
+    const isCrossOriginProd = process.env.NODE_ENV === 'production' && !FRONTEND_URL.includes('localhost');
+    const defaultSameSite = isCrossOriginProd ? 'none' : 'lax';
     const sameSite = ['lax', 'strict', 'none'].includes(requestedSameSite)
         ? requestedSameSite
-        : 'lax';
+        : defaultSameSite;
     const secure = process.env.NODE_ENV === 'production' || sameSite === 'none';
 
     return {
@@ -193,6 +195,7 @@ async function respondWithSession(req, res, user, options = {}) {
     return res.status(options.statusCode || 200).json({
         ...(options.message ? { message: options.message } : {}),
         token: session.accessToken,
+        refreshToken: session.refreshToken,
         user: formatAuthUser(user, options.userExtras),
     });
 }
@@ -772,16 +775,52 @@ exports.resetPassword = async (req, res, next) => {
     }
 };
 
+function extractRefreshToken(req) {
+    const fromCookie = getCookie(req, REFRESH_COOKIE_NAME);
+    if (fromCookie) return fromCookie;
+    const fromHeader = String(req.headers?.['x-refresh-token'] || '').trim();
+    if (fromHeader) return fromHeader;
+    const fromBody = String(req.body?.refreshToken || '').trim();
+    if (fromBody) return fromBody;
+    return null;
+}
+
+function extractBearerToken(req) {
+    const authHeader = String(req.headers?.authorization || '').trim();
+    if (!authHeader.toLowerCase().startsWith('bearer ')) return null;
+    return authHeader.slice(7).trim() || null;
+}
+
 exports.refresh = async (req, res, next) => {
     try {
-        const refreshToken = getCookie(req, REFRESH_COOKIE_NAME);
-        const session = await authSessionService.rotateRefreshSession(refreshToken, {
-            requestMetadata: authSessionService.getRequestMetadata(req),
-        });
+        const refreshToken = extractRefreshToken(req);
+        let session;
+        if (refreshToken) {
+            try {
+                session = await authSessionService.rotateRefreshSession(refreshToken, {
+                    requestMetadata: authSessionService.getRequestMetadata(req),
+                });
+            } catch (refreshErr) {
+                const bearerToken = extractBearerToken(req);
+                if (bearerToken) {
+                    session = await authSessionService.verifyAndRefreshFromAccessToken(bearerToken, {
+                        requestMetadata: authSessionService.getRequestMetadata(req),
+                    });
+                } else {
+                    throw refreshErr;
+                }
+            }
+        } else {
+            const bearerToken = extractBearerToken(req);
+            session = await authSessionService.verifyAndRefreshFromAccessToken(bearerToken, {
+                requestMetadata: authSessionService.getRequestMetadata(req),
+            });
+        }
 
         if (session.refreshToken) setRefreshCookie(res, session.refreshToken);
         return res.json({
             token: session.accessToken,
+            ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
             user: formatAuthUser(session.user),
         });
     } catch (error) {
@@ -798,7 +837,7 @@ exports.refresh = async (req, res, next) => {
 
 exports.logout = async (req, res, next) => {
     try {
-        const refreshToken = getCookie(req, REFRESH_COOKIE_NAME);
+        const refreshToken = extractRefreshToken(req);
         await authSessionService.revokeRefreshToken(refreshToken);
         clearRefreshCookie(res);
         res.json({ success: true });

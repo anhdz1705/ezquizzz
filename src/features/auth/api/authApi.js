@@ -141,10 +141,8 @@ export function logout() {
         credentials: 'include',
         ...(refreshToken ? {
             headers: {
-                'Content-Type': 'application/json',
                 'X-Refresh-Token': refreshToken,
             },
-            body: JSON.stringify({ refreshToken }),
         } : {}),
     }).catch(() => {});
     clearSession();

@@ -89,7 +89,6 @@ async function performRefresh() {
         headers.Authorization = `Bearer ${currentAccessToken}`;
     }
     if (currentRefreshToken) {
-        headers['Content-Type'] = 'application/json';
         headers['X-Refresh-Token'] = currentRefreshToken;
     }
 
@@ -97,7 +96,6 @@ async function performRefresh() {
         method: 'POST',
         credentials: 'include',
         ...(Object.keys(headers).length ? { headers } : {}),
-        ...(currentRefreshToken ? { body: JSON.stringify({ refreshToken: currentRefreshToken }) } : {}),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {

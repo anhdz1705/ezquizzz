@@ -490,33 +490,32 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                         )}
                     </header>
 
-                    {/* ── Hierarchical Data Table (Nhóm theo Học phần -> Lớp & Thành phần điểm) ── */}
+                    {/* ── Hierarchical Data Table (Nhóm theo Học phần -> Lớp học phần) ── */}
                     <div className="qm-table-wrap">
                     <table className="qm-table qm-table--hierarchical">
                         <thead>
                             <tr>
-                                <th style={{ minWidth: '250px' }}>Đề thi &amp; Ca thi</th>
-                                <th style={{ width: '175px' }}>Lớp học phần / Phạm vi</th>
-                                <th style={{ width: '145px', textAlign: 'center' }}>Thành phần điểm</th>
-                                <th style={{ width: '140px', textAlign: 'center' }}>Cấu trúc &amp; Giờ</th>
-                                <th style={{ width: '130px', textAlign: 'center' }}>Trạng thái</th>
-                                <th style={{ width: '120px', textAlign: 'center' }}>Thao tác</th>
+                                <th style={{ width: '32%', minWidth: '210px' }}>Đề thi &amp; Ca thi</th>
+                                <th style={{ width: '23%', minWidth: '175px' }}>Lớp học phần / Phạm vi</th>
+                                <th style={{ width: '19%', minWidth: '160px', textAlign: 'center' }}>Cấu trúc &amp; Giờ</th>
+                                <th style={{ width: '14%', minWidth: '125px', textAlign: 'center' }}>Trạng thái</th>
+                                <th style={{ width: '12%', minWidth: '110px', textAlign: 'center' }}>Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr><td colSpan="6"><TeacherState icon={Loader2} title="Đang tải bài thi..." spinning /></td></tr>
+                                <tr><td colSpan="5"><TeacherState icon={Loader2} title="Đang tải bài thi..." spinning /></td></tr>
                             ) : error ? (
-                                <tr><td colSpan="6"><TeacherState icon={AlertTriangle} title="Không tải được danh sách bài thi" description={error} tone="danger" /></td></tr>
+                                <tr><td colSpan="5"><TeacherState icon={AlertTriangle} title="Không tải được danh sách bài thi" description={error} tone="danger" /></td></tr>
                             ) : groupedQuizzesByCourse.length === 0 ? (
-                                <tr><td colSpan="6"><TeacherState icon={ClipboardList} title="Chưa có bài thi phù hợp" description="Thử đổi bộ lọc hoặc bấm Tạo bài thi mới để khởi tạo đề thi cho lớp học phần." /></td></tr>
+                                <tr><td colSpan="5"><TeacherState icon={ClipboardList} title="Chưa có bài thi phù hợp" description="Thử đổi bộ lọc hoặc bấm Tạo bài thi mới để khởi tạo đề thi cho lớp học phần." /></td></tr>
                             ) : (
                                 groupedQuizzesByCourse.map((group) => {
                                     const isCollapsed = Boolean(collapsedCourses[group.key]);
                                     return (
                                         <Fragment key={group.key}>
                                             <tr className="qm-course-group-row">
-                                                <td colSpan="6">
+                                                <td colSpan="5">
                                                     <div className="qm-course-group-banner">
                                                         <button
                                                             type="button"
@@ -558,14 +557,6 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                 const attemptCount = getAttemptCount(q);
                                                 const effectiveStatus = getEffectiveQuizStatus(q);
                                                 const expired = isQuizExpired(q);
-                                                const componentLabel = q.assessmentComponentName
-                                                    || (q.exam_type === 'midterm'
-                                                        ? 'Giữa kỳ'
-                                                        : q.exam_type === 'final'
-                                                            ? 'Cuối kỳ'
-                                                            : q.quiz_type === 'practice'
-                                                                ? 'Tự luyện'
-                                                                : 'Thường xuyên');
 
                                                 return (
                                                     <tr key={q.id} className="qm-exam-row">
@@ -614,18 +605,11 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                             )}
                                                         </td>
 
-                                                        {/* ── 3. Thành phần điểm ── */}
-                                                        <td style={{ textAlign: 'center' }}>
-                                                            <span className="qm-component-pill">
-                                                                {componentLabel}
-                                                            </span>
-                                                        </td>
-
-                                                        {/* ── 4. Cấu trúc & Thời lượng ── */}
+                                                        {/* ── 3. Cấu trúc & Thời lượng ── */}
                                                         <td style={{ textAlign: 'center' }}>
                                                             <div className="qm-structure-cell">
                                                                 <strong>
-                                                                    <ClipboardList size={13} /> {q.question_count || 0} câu
+                                                                    <ClipboardList size={13} /> {q.question_count || 0} câu • {Number(q.exam_set_count || 1)} mã đề
                                                                 </strong>
                                                                 <span>
                                                                     <Clock3 size={12} /> {q.duration || 0} phút

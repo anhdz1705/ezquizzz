@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { X, Layers } from 'lucide-react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { X, Layers, Search, Check, ChevronDown, UserCheck } from 'lucide-react';
 import { toast } from 'react-toastify';
 import {
     createAdminClass,
@@ -20,7 +20,11 @@ export default function AdminClassModal({
 }) {
     const isEditing = Boolean(editingClass);
     const [teachers, setTeachers] = useState([]);
+    const [loadingTeachers, setLoadingTeachers] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [teacherSearch, setTeacherSearch] = useState('');
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const comboboxRef = useRef(null);
 
     const [formData, setFormData] = useState({
         class_code: '',
@@ -33,25 +37,27 @@ export default function AdminClassModal({
         status: 'active',
     });
 
-    // Fetch teachers list
     useEffect(() => {
-        if (isOpen) {
+        if (isOpen && !isEditing) {
+            setLoadingTeachers(true);
             getAvailableTeachers()
                 .then((res) => {
                     const list = res.teachers || res || [];
                     setTeachers(list);
-                    if (!editingClass && list.length > 0) {
-                        setFormData((prev) => (prev.teacher_id ? prev : { ...prev, teacher_id: String(list[0].id) }));
-                    }
                 })
                 .catch((err) => {
                     console.error('Failed to load teachers:', err);
+                })
+                .finally(() => {
+                    setLoadingTeachers(false);
                 });
         }
-    }, [isOpen, editingClass]);
+    }, [isOpen, isEditing]);
 
-    // Populate form data
     useEffect(() => {
+        if (!isOpen) return;
+        setTeacherSearch('');
+        setDropdownOpen(false);
         if (editingClass) {
             setFormData({
                 class_code: editingClass.class_code || '',
@@ -71,19 +77,55 @@ export default function AdminClassModal({
                 class_name: '',
                 course_id: cId,
                 semester_id: semId,
-                teacher_id: teachers[0]?.id ? String(teachers[0].id) : '',
+                teacher_id: '',
                 room: '',
                 schedule_desc: '',
                 status: 'active',
             });
         }
-    }, [editingClass, isOpen, defaultCourseId, defaultSemesterId, courses, semesters, teachers]);
+    }, [editingClass, isOpen, defaultCourseId, defaultSemesterId, courses, semesters]);
+
+    useEffect(() => {
+        if (!dropdownOpen) return undefined;
+        const handleClickOutside = (event) => {
+            if (comboboxRef.current && !comboboxRef.current.contains(event.target)) {
+                setDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [dropdownOpen]);
+
+    const selectedTeacher = useMemo(
+        () => teachers.find((t) => String(t.id) === String(formData.teacher_id)) || null,
+        [teachers, formData.teacher_id]
+    );
+
+    const matchingTeachers = useMemo(() => {
+        const q = teacherSearch.trim().toLowerCase();
+        const list = teachers.filter((t) => {
+            if (!q) return true;
+            return (
+                (t.name && t.name.toLowerCase().includes(q))
+                || (t.email && t.email.toLowerCase().includes(q))
+                || (t.department && t.department.toLowerCase().includes(q))
+                || (t.school && t.school.toLowerCase().includes(q))
+            );
+        });
+        return list.slice(0, 6);
+    }, [teachers, teacherSearch]);
 
     if (!isOpen) return null;
 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData((prev) => ({ ...prev, [name]: value }));
+    };
+
+    const handleSelectTeacher = (teacherIdStr) => {
+        setFormData((prev) => ({ ...prev, teacher_id: teacherIdStr }));
+        setTeacherSearch('');
+        setDropdownOpen(false);
     };
 
     const handleSubmit = async (e) => {
@@ -107,8 +149,8 @@ export default function AdminClassModal({
             toast.error('Vui lòng chọn Học kỳ.');
             return;
         }
-        if (!formData.teacher_id) {
-            toast.error('Vui lòng chọn Giảng viên phụ trách lớp học phần.');
+        if (!isEditing && !formData.teacher_id) {
+            toast.error('Vui lòng tìm và chọn Giảng viên giảng dạy lớp học phần.');
             return;
         }
 
@@ -121,7 +163,6 @@ export default function AdminClassModal({
                     room: formData.room.trim() || null,
                     schedule_desc: formData.schedule_desc.trim() || null,
                     status: formData.status,
-                    teacher_id: Number(formData.teacher_id),
                 });
                 toast.success(`Cập nhật lớp học phần ${classCode} thành công!`);
             } else {
@@ -147,20 +188,29 @@ export default function AdminClassModal({
 
     return (
         <div className="admin-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-            <form className="admin-modal admin-modal--wide" onSubmit={handleSubmit}>
+            <form
+                className="admin-modal admin-modal--wide"
+                style={{ maxWidth: 580, overflow: 'visible' }}
+                onSubmit={handleSubmit}
+            >
                 <div className="admin-modal__head">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Layers size={18} style={{ color: '#2563eb' }} />
-                        <h3>{isEditing ? 'Chỉnh sửa lớp học phần' : 'Tạo lớp học phần mới & Phân công giảng viên'}</h3>
+                        <h3 style={{ margin: 0 }}>
+                            {isEditing ? 'Chỉnh sửa thông tin Lớp học phần' : 'Tạo Lớp học phần & Phân công Giảng dạy'}
+                        </h3>
                     </div>
                     <button type="button" className="admin-icon-btn" onClick={onClose} aria-label="Đóng">
                         <X size={17} />
                     </button>
                 </div>
 
-                <div className="admin-modal__body">
-                    <div className="admin-form-grid">
-                        <div className="admin-field">
+                <div
+                    className="admin-modal__body"
+                    style={{ overflow: 'visible', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}
+                >
+                    <div className="admin-form-grid" style={{ marginBottom: 0 }}>
+                        <div className="admin-field" style={{ marginBottom: 0 }}>
                             <label htmlFor="modal_semester_id">
                                 Học kỳ & Năm học <span style={{ color: '#ef4444' }}>*</span>
                             </label>
@@ -181,7 +231,7 @@ export default function AdminClassModal({
                                 ))}
                             </select>
                         </div>
-                        <div className="admin-field">
+                        <div className="admin-field" style={{ marginBottom: 0 }}>
                             <label htmlFor="modal_course_id">
                                 Học phần đào tạo <span style={{ color: '#ef4444' }}>*</span>
                             </label>
@@ -197,15 +247,15 @@ export default function AdminClassModal({
                                 <option value="">-- Chọn học phần --</option>
                                 {courses.map((c) => (
                                     <option key={c.id} value={c.id}>
-                                        [{c.code}] {c.name} ({c.credits} tín chỉ)
+                                        [{c.code}] {c.name} ({c.credits} TC)
                                     </option>
                                 ))}
                             </select>
                         </div>
                     </div>
 
-                    <div className="admin-form-grid">
-                        <div className="admin-field">
+                    <div className="admin-form-grid" style={{ marginBottom: 0 }}>
+                        <div className="admin-field" style={{ marginBottom: 0 }}>
                             <label htmlFor="modal_class_code">
                                 Mã lớp học phần <span style={{ color: '#ef4444' }}>*</span>
                             </label>
@@ -220,7 +270,7 @@ export default function AdminClassModal({
                                 required
                             />
                         </div>
-                        <div className="admin-field">
+                        <div className="admin-field" style={{ marginBottom: 0 }}>
                             <label htmlFor="modal_class_name">
                                 Tên lớp học phần <span style={{ color: '#ef4444' }}>*</span>
                             </label>
@@ -237,33 +287,238 @@ export default function AdminClassModal({
                         </div>
                     </div>
 
-                    <div className="admin-field admin-field--full" style={{ background: '#f8fafc', padding: '14px', borderRadius: '8px', border: '1px solid #dbeafe' }}>
-                        <label htmlFor="modal_teacher_id" style={{ color: '#1e40af', fontWeight: 800 }}>
-                            Giảng viên phụ trách lớp học phần <span style={{ color: '#ef4444' }}>*</span>
-                        </label>
-                        <select
-                            id="modal_teacher_id"
-                            className="admin-select"
-                            name="teacher_id"
-                            value={formData.teacher_id}
-                            onChange={handleChange}
-                            required
-                            style={{ background: '#ffffff', borderColor: '#93c5fd', marginTop: '4px' }}
+                    {/* Giảng viên phụ trách lớp học phần: Tìm kiếm chọn nhanh khi Tạo mới, khóa chỉ đọc khi Sửa lớp */}
+                    {isEditing ? (
+                        <div
+                            className="admin-field"
+                            style={{
+                                marginBottom: 0,
+                                background: '#f8fafc',
+                                padding: '10px 12px',
+                                borderRadius: 9,
+                                border: '1px solid #e2e8f0',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                flexWrap: 'wrap',
+                                gap: 8,
+                            }}
                         >
-                            <option value="">-- Chọn giảng viên phụ trách giảng dạy --</option>
-                            {teachers.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                    {t.name} ({t.email}){t.school ? ` - ${t.school}` : ''}
-                                </option>
-                            ))}
-                        </select>
-                        <small style={{ display: 'block', marginTop: '5px', color: '#64748b', fontSize: '11.5px' }}>
-                            Giảng viên được phân công sẽ hiển thị lớp học phần này trên giao diện Giảng viên, được quyền nạp danh sách sinh viên từ Excel và tạo đề thi.
-                        </small>
-                    </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                <UserCheck size={16} style={{ color: '#2563eb', flexShrink: 0 }} />
+                                <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                                        Giảng viên phụ trách giảng dạy
+                                    </div>
+                                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                                        {editingClass?.teacher_name || 'Chưa phân công'}
+                                        {editingClass?.teacher_email && (
+                                            <span style={{ fontSize: 11.5, fontWeight: 500, color: '#64748b', marginLeft: 6 }}>
+                                                ({editingClass.teacher_email})
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                            <span
+                                style={{
+                                    fontSize: 11,
+                                    fontWeight: 650,
+                                    color: '#1d4ed8',
+                                    background: '#eff6ff',
+                                    border: '1px solid #bfdbfe',
+                                    padding: '3px 8px',
+                                    borderRadius: 999,
+                                }}
+                            >
+                                Đổi GV tại nút Điều chuyển ngoài danh sách lớp
+                            </span>
+                        </div>
+                    ) : (
+                        <div className="admin-field" style={{ marginBottom: 0, position: 'relative' }} ref={comboboxRef}>
+                            <label htmlFor="modal_teacher_search">
+                                Giảng viên phụ trách giảng dạy (01 GV / lớp) <span style={{ color: '#ef4444' }}>*</span>
+                            </label>
 
-                    <div className="admin-form-grid" style={{ gridTemplateColumns: '1fr 1.4fr 1fr' }}>
-                        <div className="admin-field">
+                            {selectedTeacher ? (
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: 8,
+                                        padding: '8px 12px',
+                                        borderRadius: 8,
+                                        background: '#eff6ff',
+                                        border: '1px solid #bfdbfe',
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                        <UserCheck size={15} style={{ color: '#1d4ed8', flexShrink: 0 }} />
+                                        <div style={{ fontSize: 12.5, color: '#1e3a8a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                            <strong>{selectedTeacher.name}</strong>
+                                            <span style={{ color: '#475569', marginLeft: 6, fontSize: 11.5 }}>
+                                                ({selectedTeacher.email})
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setFormData((prev) => ({ ...prev, teacher_id: '' }));
+                                            setDropdownOpen(true);
+                                        }}
+                                        aria-label="Đổi giảng viên khác"
+                                        style={{
+                                            border: '1px solid #bfdbfe',
+                                            background: '#ffffff',
+                                            color: '#1d4ed8',
+                                            borderRadius: 6,
+                                            cursor: 'pointer',
+                                            padding: '2px 8px',
+                                            fontSize: 11.5,
+                                            fontWeight: 650,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        <span>Đổi GV</span>
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            ) : (
+                                <div style={{ position: 'relative' }}>
+                                    <Search
+                                        size={14}
+                                        style={{
+                                            position: 'absolute',
+                                            left: 11,
+                                            top: '50%',
+                                            transform: 'translateY(-50%)',
+                                            color: '#94a3b8',
+                                            pointerEvents: 'none',
+                                        }}
+                                    />
+                                    <input
+                                        id="modal_teacher_search"
+                                        type="text"
+                                        className="admin-input"
+                                        value={teacherSearch}
+                                        onFocus={() => setDropdownOpen(true)}
+                                        onChange={(e) => {
+                                            setTeacherSearch(e.target.value);
+                                            setDropdownOpen(true);
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && dropdownOpen && matchingTeachers.length > 0) {
+                                                e.preventDefault();
+                                                handleSelectTeacher(String(matchingTeachers[0].id));
+                                            }
+                                        }}
+                                        placeholder={
+                                            loadingTeachers
+                                                ? 'Đang tải danh sách giảng viên...'
+                                                : 'Gõ tên, email hoặc bộ môn để tìm giảng viên đứng lớp...'
+                                        }
+                                        disabled={loadingTeachers}
+                                        style={{ paddingLeft: 32, paddingRight: 30 }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setDropdownOpen((prev) => !prev)}
+                                        aria-label="Mở danh sách gợi ý giảng viên"
+                                        style={{
+                                            position: 'absolute',
+                                            right: 6,
+                                            top: '50%',
+                                            transform: 'translateY(-50%)',
+                                            border: 0,
+                                            background: 'none',
+                                            color: '#64748b',
+                                            cursor: 'pointer',
+                                            padding: 4,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                        }}
+                                    >
+                                        <ChevronDown size={15} />
+                                    </button>
+
+                                    {dropdownOpen && !loadingTeachers && (
+                                        <div
+                                            style={{
+                                                position: 'absolute',
+                                                top: 'calc(100% + 4px)',
+                                                left: 0,
+                                                right: 0,
+                                                background: '#ffffff',
+                                                border: '1px solid #cbd5e1',
+                                                borderRadius: 10,
+                                                boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
+                                                zIndex: 60,
+                                                overflow: 'hidden',
+                                            }}
+                                        >
+                                            {matchingTeachers.length === 0 ? (
+                                                <div style={{ padding: '10px 12px', fontSize: 12.5, color: '#64748b', textAlign: 'center' }}>
+                                                    Không tìm thấy giảng viên phù hợp.
+                                                </div>
+                                            ) : (
+                                                matchingTeachers.map((t) => {
+                                                    const idStr = String(t.id);
+                                                    const isSelected = String(formData.teacher_id) === idStr;
+                                                    const deptLabel = t.department || t.school || '';
+                                                    return (
+                                                        <button
+                                                            key={t.id}
+                                                            type="button"
+                                                            onClick={() => handleSelectTeacher(idStr)}
+                                                            style={{
+                                                                width: '100%',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                gap: 8,
+                                                                padding: '8px 12px',
+                                                                border: 0,
+                                                                borderBottom: '1px solid #f1f5f9',
+                                                                background: isSelected ? '#eff6ff' : '#ffffff',
+                                                                textAlign: 'left',
+                                                                cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            <div style={{ minWidth: 0 }}>
+                                                                <div style={{ fontSize: 12.5, fontWeight: 650, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                                    <span>{t.name}</span>
+                                                                    {deptLabel && (
+                                                                        <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>
+                                                                            · {deptLabel}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <div style={{ fontSize: 11.5, color: '#64748b' }}>{t.email}</div>
+                                                            </div>
+
+                                                            {isSelected && (
+                                                                <span style={{ width: 20, height: 20, borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                                                    <Check size={12} />
+                                                                </span>
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="admin-form-grid" style={{ marginBottom: 0 }}>
+                        <div className="admin-field" style={{ marginBottom: 0 }}>
                             <label htmlFor="modal_room">Phòng học</label>
                             <input
                                 id="modal_room"
@@ -275,7 +530,7 @@ export default function AdminClassModal({
                                 placeholder="VD: A2-301, LAB-02"
                             />
                         </div>
-                        <div className="admin-field">
+                        <div className="admin-field" style={{ marginBottom: 0 }}>
                             <label htmlFor="modal_schedule_desc">Lịch học / Ca học</label>
                             <input
                                 id="modal_schedule_desc"
@@ -287,19 +542,21 @@ export default function AdminClassModal({
                                 placeholder="VD: Thứ 2 (tiết 1-3)"
                             />
                         </div>
-                        <div className="admin-field">
-                            <label htmlFor="modal_status">Trạng thái lớp</label>
-                            <select
-                                id="modal_status"
-                                className="admin-select"
-                                name="status"
-                                value={formData.status}
-                                onChange={handleChange}
-                            >
-                                <option value="active">Đang mở (active)</option>
-                                <option value="completed">Đã kết thúc</option>
-                            </select>
-                        </div>
+                        {isEditing && (
+                            <div className="admin-field" style={{ marginBottom: 0, gridColumn: '1 / -1' }}>
+                                <label htmlFor="modal_status">Trạng thái lớp học phần</label>
+                                <select
+                                    id="modal_status"
+                                    className="admin-select"
+                                    name="status"
+                                    value={formData.status}
+                                    onChange={handleChange}
+                                >
+                                    <option value="active">Đang mở (active)</option>
+                                    <option value="completed">Đã kết thúc</option>
+                                </select>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -315,7 +572,7 @@ export default function AdminClassModal({
                     <button
                         type="submit"
                         className="admin-btn admin-btn--primary"
-                        disabled={submitting}
+                        disabled={submitting || (!isEditing && !formData.teacher_id)}
                     >
                         {submitting ? 'Đang lưu...' : (isEditing ? 'Lưu thay đổi' : 'Tạo lớp học phần')}
                     </button>

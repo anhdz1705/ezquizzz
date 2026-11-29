@@ -32,7 +32,7 @@ export const TABS = [
         label: 'Học phần & CLO',
         icon: BookOpen,
         group: 'academic',
-        description: 'Quản lý danh mục học phần toàn trường, chuẩn đầu ra (CLO), thang đánh giá Rubric 4 mức và thành phần điểm.',
+        description: 'Quản lý danh mục học phần toàn trường và chuẩn đầu ra học phần (CLO) theo thang đo Bloom.',
     },
     {
         key: 'classes',
@@ -43,10 +43,10 @@ export const TABS = [
     },
     {
         key: 'assignments',
-        label: 'Phân công Giảng viên',
+        label: 'Phân công ngân hàng đề',
         icon: UserCheck,
         group: 'academic',
-        description: 'Phân công 3 vai trò chuyên môn theo từng học phần: Người tạo ngân hàng câu hỏi, Người phản biện và Giảng viên giảng dạy.',
+        description: 'Phân công giảng viên biên soạn và phản biện ngân hàng câu hỏi CLO theo từng học phần.',
     },
     {
         key: 'quizzes',

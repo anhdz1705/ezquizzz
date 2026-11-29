@@ -140,6 +140,16 @@ export default function OverviewAcademicWidgets({ initialCourses = null, onNavig
             const barY = padTop + plotHeight - barHeight;
             const lineY = classAvg !== null ? padTop + plotHeight - (classAvg / 10) * plotHeight : null;
 
+            const components = Array.isArray(course.components) ? course.components : [];
+            const totalComps = Number(course.totalComponentsCount ?? components.length);
+            const assessedComps = Number(
+                course.assessedComponentsCount
+                ?? components.filter((comp) => comp?.score10 !== null && comp?.score10 !== undefined).length
+            );
+            const isProvisional = course.isProvisional !== undefined
+                ? Boolean(course.isProvisional)
+                : (studentScore !== null && totalComps > 0 && assessedComps < totalComps);
+
             return {
                 index: idx,
                 courseId: course.courseId || idx,
@@ -148,6 +158,9 @@ export default function OverviewAcademicWidgets({ initialCourses = null, onNavig
                 courseName: course.courseName,
                 studentScore,
                 classAvg,
+                isProvisional,
+                assessedComps,
+                totalComps,
                 centerX,
                 slotX: padLeft + slotWidth * idx,
                 slotWidth,
@@ -241,7 +254,11 @@ export default function OverviewAcademicWidgets({ initialCourses = null, onNavig
                                         <strong>{hoveredBar.courseName} ({hoveredBar.classCode})</strong>
                                         <div className="student-learning-chart__tooltip-row">
                                             <span className="is-student-dot" />
-                                            <span>Điểm của bạn:</span>
+                                            <span>
+                                                {hoveredBar.isProvisional && hoveredBar.totalComps > 0
+                                                    ? `Điểm tạm tính (${hoveredBar.assessedComps}/${hoveredBar.totalComps} cột):`
+                                                    : 'Điểm của bạn:'}
+                                            </span>
                                             <b>{hoveredBar.studentScore !== null ? `${hoveredBar.studentScore.toFixed(1)} / 10` : 'Chưa có'}</b>
                                         </div>
                                         <div className="student-learning-chart__tooltip-row">

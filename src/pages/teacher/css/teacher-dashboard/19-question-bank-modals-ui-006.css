@@ -233,20 +233,21 @@
 
 .aiq-body--generate {
     display: grid;
-    gap: 14px;
+    gap: 10px;
+    padding: 14px 20px;
 }
 
 .aiq-form-grid--v3 {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin-bottom: 2px;
+    margin-bottom: 0;
 }
 
 .aiq-form-grid--v3 .aiq-form-row--top,
 .aiq-form-grid--v3 .aiq-form-row--bottom {
     display: grid;
-    grid-template-columns: 1.35fr 1.45fr 1fr;
+    grid-template-columns: 1.25fr 1.45fr 1fr;
     gap: 12px;
 }
 
@@ -306,8 +307,8 @@
 }
 
 .aiq-source-field textarea {
-    min-height: 210px;
-    max-height: 310px;
+    min-height: 165px;
+    max-height: 280px;
     border-radius: 8px;
     font-size: 12.5px;
     line-height: 1.52;
@@ -343,8 +344,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 210px;
-    padding: 16px;
+    min-height: 165px;
+    padding: 14px;
     border: 1px dashed #b9c7d9;
     border-radius: 8px;
     color: #66809f;

@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
     BarChart,
     Bar,
-    Cell,
     CartesianGrid,
     XAxis,
     YAxis,
@@ -12,7 +11,6 @@ import {
 import {
     Activity,
     ArrowRight,
-    Award,
     BarChart3,
     BookOpenCheck,
     Calendar,
@@ -27,14 +25,6 @@ import { formatNumber, formatDate } from '@/features/admin/shared/lib/format';
 import { ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import { getActivityIcon, getActivityTitle } from '../lib/charts';
 import './OverviewPanel.css';
-
-const DEFAULT_SCORE_BANDS = [
-    { band: 'F', label: 'F (< 4.0)', gradeName: 'Chưa đạt (F)', rangeText: '0.0 – 3.9 đ', color: '#ef4444', count: 0, percent: 0 },
-    { band: 'D', label: 'D / D+', gradeName: 'Trung bình yếu (D, D+)', rangeText: '4.0 – 5.4 đ', color: '#f59e0b', count: 0, percent: 0 },
-    { band: 'C', label: 'C / C+', gradeName: 'Trung bình (C, C+)', rangeText: '5.5 – 6.9 đ', color: '#8b5cf6', count: 0, percent: 0 },
-    { band: 'B', label: 'B / B+', gradeName: 'Khá (B, B+)', rangeText: '7.0 – 8.4 đ', color: '#3b82f6', count: 0, percent: 0 },
-    { band: 'A', label: 'A / A+', gradeName: 'Giỏi & Xuất sắc (A, A+)', rangeText: '8.5 – 10 đ', color: '#10b981', count: 0, percent: 0 },
-];
 
 function CourseBankTooltip({ active, payload }) {
     if (!active || !payload?.length) return null;
@@ -62,26 +52,6 @@ function CourseBankTooltip({ active, payload }) {
     );
 }
 
-function ScoreDistributionTooltip({ active, payload }) {
-    if (!active || !payload?.length) return null;
-    const data = payload[0]?.payload;
-    if (!data) return null;
-    return (
-        <div className="admin-overview__custom-tooltip">
-            <strong>{data.gradeName}</strong>
-            <div className="admin-overview__tooltip-row">
-                <span className="admin-overview__tooltip-dot" style={{ background: data.color }} />
-                <span>Thang điểm hệ 10:</span>
-                <b>{data.rangeText}</b>
-            </div>
-            <div className="admin-overview__tooltip-row">
-                <span>Số lượt bài đạt mức này:</span>
-                <b>{formatNumber(data.count)} lượt ({data.percent || 0}%)</b>
-            </div>
-        </div>
-    );
-}
-
 export default function OverviewPanel({
     dashboard,
     loading,
@@ -101,10 +71,6 @@ export default function OverviewPanel({
         () => dashboard.courseBankDistribution || [],
         [dashboard.courseBankDistribution]
     );
-    const scoreDistribution = useMemo(
-        () => (dashboard.scoreDistribution?.length ? dashboard.scoreDistribution : DEFAULT_SCORE_BANDS),
-        [dashboard.scoreDistribution]
-    );
     const topClasses = dashboard.topClasses || [];
     const recentActivities = dashboard.recentActivities || [];
 
@@ -115,11 +81,6 @@ export default function OverviewPanel({
         [courseBankDistribution]
     );
 
-    const totalScoredAttempts = useMemo(
-        () => scoreDistribution.reduce((sum, item) => sum + Number(item.count || 0), 0),
-        [scoreDistribution]
-    );
-
     if (error) return <ErrorBlock message={error} onRetry={onRefresh} />;
 
     const statCards = [
@@ -127,7 +88,6 @@ export default function OverviewPanel({
             key: 'courses',
             label: 'Học phần & Chuẩn CLO',
             value: stats.totalCourses,
-            unit: 'môn',
             icon: GraduationCap,
             tone: 'tone-indigo',
             detail: `${stats.activeCourses || 0} đang mở · ${stats.obeAlignmentRate || 0}% có CLO`,
@@ -138,7 +98,6 @@ export default function OverviewPanel({
             key: 'classes',
             label: 'Lớp học phần',
             value: stats.totalClasses,
-            unit: 'lớp',
             icon: School,
             tone: 'tone-emerald',
             detail: `${formatNumber(stats.totalEnrollments)} SV ghi danh · ${stats.classesWithTeacherRate || 0}% có GV`,
@@ -147,9 +106,8 @@ export default function OverviewPanel({
         },
         {
             key: 'quizzes',
-            label: 'Đề thi học thuật',
+            label: 'Đề thi & Ca thi',
             value: stats.totalQuizzes,
-            unit: 'đề',
             icon: BookOpenCheck,
             tone: 'tone-amber',
             detail: `${stats.publishedQuizzes || 0} đang mở thi · ${formatNumber(stats.activeQuestions)} câu hỏi`,
@@ -160,13 +118,12 @@ export default function OverviewPanel({
             key: 'attempts',
             label: 'Lượt nộp bài thi',
             value: stats.submittedAttempts,
-            unit: 'lượt',
             icon: Target,
             tone: 'tone-violet',
-            detail: stats.avgScore > 0
-                ? `Điểm TB: ${stats.avgScore}/10 · Hôm nay: ${attemptsDelta >= 0 ? '+' : ''}${formatNumber(attemptsDelta)}`
-                : (attemptsDelta === 0 ? 'Chưa có lượt thi hôm nay' : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} hôm nay`),
-            progress: stats.avgScore ? Math.min(100, Math.round(stats.avgScore * 10)) : 0,
+            detail: attemptsDelta === 0
+                ? 'Chưa có lượt thi mới hôm nay'
+                : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} lượt nộp trong hôm nay`,
+            progress: stats.submittedAttempts > 0 ? 100 : 12,
             tabKey: 'results',
         },
     ];
@@ -186,11 +143,25 @@ export default function OverviewPanel({
                 </div>
 
                 <div className="admin-overview__context-actions">
-                    <div className="admin-overview__semester-chip" title={currentSemester ? 'Học kỳ đang được kích hoạt vận hành (Live)' : 'Chưa kích hoạt học kỳ'}>
+                    <div
+                        className="admin-overview__semester-chip"
+                        title={
+                            currentSemester
+                                ? `Học kỳ hiện tại theo thời gian thực${currentSemester.start_date && currentSemester.end_date ? ` (${new Date(currentSemester.start_date).toLocaleDateString('vi-VN')} – ${new Date(currentSemester.end_date).toLocaleDateString('vi-VN')})` : ''}`
+                                : 'Chưa kích hoạt học kỳ'
+                        }
+                    >
                         <Calendar size={14} />
-                        <span>Học kỳ: <strong>{currentSemester ? currentSemester.name : 'Chưa kích hoạt'}</strong></span>
+                        <span>
+                            Học kỳ: <strong>{currentSemester ? currentSemester.name : 'Chưa kích hoạt'}</strong>
+                            {currentSemester?.start_date && currentSemester?.end_date && (
+                                <small style={{ marginLeft: 6, color: '#64748b', fontWeight: 600 }}>
+                                    ({new Date(currentSemester.start_date).toLocaleDateString('vi-VN')} – {new Date(currentSemester.end_date).toLocaleDateString('vi-VN')})
+                                </small>
+                            )}
+                        </span>
                         {currentSemester && (
-                            <span className="admin-overview__live-indicator" aria-label="Đang diễn ra (Live)" title="Đang diễn ra (Live)">
+                            <span className="admin-overview__live-indicator" aria-label="Đang diễn ra (Live)" title="Đang diễn ra theo khung thời gian học kỳ">
                                 <span className="admin-overview__live-dot" />
                             </span>
                         )}
@@ -227,7 +198,6 @@ export default function OverviewPanel({
                                     <span className="admin-overview__metric-label">{card.label}</span>
                                     <strong className="admin-overview__metric-value">
                                         {formatNumber(card.value)}
-                                        <small className="admin-overview__metric-unit">{card.unit}</small>
                                     </strong>
                                 </div>
                                 <div className="admin-overview__metric-icon">
@@ -267,18 +237,18 @@ export default function OverviewPanel({
                         {courseBankDistribution.length > 0 ? (
                             <>
                                 <div className="admin-chart-frame admin-overview__chart-frame" key={`bank-${chartAnimSeed}`} aria-label="Biểu đồ quy mô ngân hàng câu hỏi và đề thi theo học phần">
-                                    <ResponsiveContainer width="100%" height={185}>
+                                    <ResponsiveContainer width="100%" height="100%" minHeight={245}>
                                         <BarChart
                                             data={courseBankDistribution}
-                                            margin={{ top: 12, right: 12, left: -22, bottom: 2 }}
-                                            barGap={4}
+                                            margin={{ top: 16, right: 16, left: -18, bottom: 6 }}
+                                            barGap={6}
                                         >
                                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                                             <XAxis
                                                 dataKey="courseCode"
                                                 axisLine={false}
                                                 tickLine={false}
-                                                tick={{ fontSize: 11, fill: '#475569', fontWeight: 600 }}
+                                                tick={{ fontSize: 11.5, fill: '#334155', fontWeight: 600 }}
                                                 dy={6}
                                             />
                                             <YAxis
@@ -286,7 +256,7 @@ export default function OverviewPanel({
                                                 tickLine={false}
                                                 tick={{ fontSize: 11, fill: '#94a3b8' }}
                                                 allowDecimals={false}
-                                                domain={[0, (dataMax) => Math.max(4, Math.ceil(dataMax * 1.18))]}
+                                                domain={[0, (dataMax) => Math.max(4, Math.ceil(dataMax * 1.14))]}
                                             />
                                             <Tooltip
                                                 cursor={false}
@@ -297,7 +267,7 @@ export default function OverviewPanel({
                                                 name="Câu hỏi đã duyệt"
                                                 fill="#4f46e5"
                                                 radius={[5, 5, 0, 0]}
-                                                maxBarSize={26}
+                                                maxBarSize={36}
                                                 isAnimationActive={true}
                                                 animationDuration={680}
                                                 animationEasing="ease-out"
@@ -307,7 +277,7 @@ export default function OverviewPanel({
                                                 name="Chờ phản biện"
                                                 fill="#f59e0b"
                                                 radius={[5, 5, 0, 0]}
-                                                maxBarSize={26}
+                                                maxBarSize={36}
                                                 isAnimationActive={true}
                                                 animationDuration={760}
                                                 animationEasing="ease-out"
@@ -317,7 +287,7 @@ export default function OverviewPanel({
                                                 name="Đề thi mở"
                                                 fill="#10b981"
                                                 radius={[5, 5, 0, 0]}
-                                                maxBarSize={26}
+                                                maxBarSize={36}
                                                 isAnimationActive={true}
                                                 animationDuration={840}
                                                 animationEasing="ease-out"
@@ -341,73 +311,7 @@ export default function OverviewPanel({
                     </div>
                 </section>
 
-                {/* Biểu đồ 2: Phổ điểm Khảo thí theo Thang Tín chỉ Đại học */}
-                <section className="admin-panel admin-overview__panel">
-                    <div className="admin-panel__head">
-                        <div className="admin-overview__panel-heading">
-                            <h3><Award size={15} />Phổ điểm Khảo thí (Thang Tín chỉ Đại học)</h3>
-                        </div>
-                        <span className="admin-overview__panel-value">
-                            {formatNumber(totalScoredAttempts)} lượt chấm · TB {stats.avgScore || 0}/10
-                        </span>
-                    </div>
-                    <div className="admin-panel__body admin-overview__chart-body">
-                        <div className="admin-chart-frame admin-overview__chart-frame" key={`score-${chartAnimSeed}`} aria-label="Biểu đồ phổ điểm khảo thí theo thang tín chỉ đại học">
-                            <ResponsiveContainer width="100%" height={185}>
-                                <BarChart
-                                    data={scoreDistribution}
-                                    margin={{ top: 14, right: 12, left: -22, bottom: 2 }}
-                                >
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                                    <XAxis
-                                        dataKey="label"
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 11, fill: '#475569', fontWeight: 600 }}
-                                        dy={6}
-                                    />
-                                    <YAxis
-                                        axisLine={false}
-                                        tickLine={false}
-                                        tick={{ fontSize: 11, fill: '#94a3b8' }}
-                                        allowDecimals={false}
-                                        domain={[0, (dataMax) => Math.max(4, Math.ceil(dataMax * 1.2))]}
-                                    />
-                                    <Tooltip
-                                        cursor={false}
-                                        content={<ScoreDistributionTooltip />}
-                                    />
-                                    <Bar
-                                        dataKey="count"
-                                        name="Số lượt bài"
-                                        radius={[6, 6, 0, 0]}
-                                        maxBarSize={42}
-                                        isAnimationActive={true}
-                                        animationDuration={720}
-                                        animationEasing="ease-out"
-                                    >
-                                        {scoreDistribution.map((entry) => (
-                                            <Cell key={entry.band} fill={entry.color} />
-                                        ))}
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-                        <div className="admin-overview__chart-legend">
-                            {scoreDistribution.map((band) => (
-                                <span key={band.band}>
-                                    <i style={{ background: band.color }} />
-                                    {band.label}: <strong>{band.count}</strong> ({band.percent}%)
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-                </section>
-            </div>
-
-            {/* Phân khu Dưới: Tình hình Lớp học phần kỳ này & Nhật ký Khảo thí */}
-            <div className="admin-grid admin-overview__lower-grid">
-                {/* Lớp học phần đang mở */}
+                {/* Cột 2: Lớp học phần đang vận hành */}
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
                         <div className="admin-overview__panel-heading">
@@ -458,8 +362,10 @@ export default function OverviewPanel({
                         )}
                     </div>
                 </section>
+            </div>
 
-                {/* Nhật ký Khảo thí & An ninh Vận hành */}
+            {/* Phân khu Dưới: Nhật ký Khảo thí & An ninh Vận hành */}
+            <div className="admin-grid admin-overview__lower-grid" style={{ gridTemplateColumns: '1fr' }}>
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
                         <div className="admin-overview__panel-heading">

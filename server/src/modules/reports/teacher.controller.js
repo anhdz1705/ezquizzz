@@ -25,6 +25,8 @@ const {
 } = require('./reports.service');
 const analyticsService = require('./analytics.service');
 const { keepAlive, prepareStream, writeEvent } = require('../../shared/sse');
+const { ensureFixedExamSetsSchema } = require('../quizzes/quizzes.service');
+const attainmentService = require('../outcomes/attainment.service');
 
 const QUIZ_ACCESS_WHERE = `(
     q.created_by = ?
@@ -103,9 +105,9 @@ exports.getReports = async (req, res, next) => {
                    COUNT(DISTINCT a.user_id) AS unique_students,
                    COALESCE(ROUND(AVG(a.score), 1), 0) AS average_score,
                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts,
-                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 80 THEN 1 ELSE 0 END) AS tier_excellent,
-                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 65 AND a.score < 80 THEN 1 ELSE 0 END) AS tier_good,
-                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 40 AND a.score < 65 THEN 1 ELSE 0 END) AS tier_average,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 85 THEN 1 ELSE 0 END) AS tier_excellent,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 70 AND a.score < 85 THEN 1 ELSE 0 END) AS tier_good,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 40 AND a.score < 70 THEN 1 ELSE 0 END) AS tier_average,
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score < 40 THEN 1 ELSE 0 END) AS tier_fail,
                    SUM(CASE WHEN es.violation_level = 'high' THEN 1 ELSE 0 END) AS high_violation_count
             FROM quizzes q
@@ -232,8 +234,41 @@ exports.exportQuizReport = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
         }
 
+        await ensureFixedExamSetsSchema();
+
+        let cloReport = null;
+        try {
+            cloReport = await attainmentService.calculateQuizCloAttainment(quizId, req.user);
+        } catch (_err) {
+            cloReport = null;
+        }
+
+        const closList = Array.isArray(cloReport?.clos) ? cloReport.clos : [];
+        const rubricDistribution = Array.isArray(cloReport?.rubricDistribution) ? cloReport.rubricDistribution : [];
+        const cloStudentResults = Array.isArray(cloReport?.studentResults) ? cloReport.studentResults : [];
+
+        const findCloStudent = (row) => {
+            if (!cloStudentResults.length) return null;
+            return cloStudentResults.find(
+                (s) =>
+                    (row.user_id && String(s.userId) === String(row.user_id)) ||
+                    (row.student_email && s.studentEmail === row.student_email) ||
+                    (row.student_code && s.studentCode === row.student_code) ||
+                    s.studentName === row.student_name
+            ) || null;
+        };
+
+        const resolveDefaultRubricLabel = (rawPercent) => {
+            const pct = Number(rawPercent || 0);
+            if (pct >= 80) return 'Mức 4 - Giỏi / Xuất sắc';
+            if (pct >= 55) return 'Mức 3 - Khá / Đạt chuẩn';
+            if (pct >= 40) return 'Mức 2 - Đạt yêu cầu';
+            return 'Mức 1 - Chưa đạt';
+        };
+
         const [attemptRows] = await db.query(
             `SELECT a.id AS attempt_id,
+                    a.user_id,
                     u.name AS student_name,
                     u.email AS student_email,
                     u.status AS student_status,
@@ -255,15 +290,19 @@ exports.exportQuizReport = async (req, res, next) => {
                          ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
                          LIMIT 1)
                     ) AS cohort_class,
+                    acs.exam_set_code,
                     a.score,
                     a.correct_answers,
                     a.total_questions,
                     a.time_taken_seconds,
                     a.result,
                     a.submitted_at,
+                    COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
+                    COALESCE(es.copy_count, 0) AS copy_count,
                     COALESCE(es.violation_level, 'none') AS violation_level
              FROM quiz_attempts a
              JOIN users u ON u.id = a.user_id
+             LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
              LEFT JOIN exam_sessions es ON es.attempt_id = a.id
              WHERE a.quiz_id = ? AND a.status = 'submitted'
              ORDER BY a.submitted_at DESC, a.id DESC`,
@@ -271,10 +310,10 @@ exports.exportQuizReport = async (req, res, next) => {
         );
 
         const workbook = new ExcelJS.Workbook();
-        workbook.creator = 'EZQuizz Academic Platform';
+        workbook.creator = 'Academic Examination Platform';
         workbook.created = new Date();
 
-        const ws = workbook.addWorksheet('Bảng điểm bài thi', {
+        const ws = workbook.addWorksheet('Bảng điểm & CLO bài thi', {
             views: [{ state: 'frozen', ySplit: 5, showGridLines: true }],
         });
 
@@ -290,8 +329,36 @@ exports.exportQuizReport = async (req, res, next) => {
             right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
         };
 
-        ws.mergeCells('A1:M1');
-        ws.getCell('A1').value = `BẢNG KẾT QUẢ BÀI THI: ${String(quiz.title || '').toUpperCase()}`;
+        const columns = [
+            { header: 'STT', width: 7, align: 'center' },
+            { header: 'Mã lượt thi', width: 12, align: 'center' },
+            { header: 'MSSV', width: 15, align: 'center' },
+            { header: 'Họ và tên sinh viên', width: 25, align: 'left' },
+            { header: 'Email', width: 27, align: 'left' },
+            { header: 'Lớp / Khóa', width: 15, align: 'center' },
+            { header: 'Mã đề', width: 11, align: 'center' },
+            { header: 'Số câu đúng', width: 13, align: 'center' },
+            { header: 'Điểm hệ 10', width: 13, align: 'center', isScore10: true },
+            { header: 'Tỷ lệ đúng (%)', width: 14, align: 'center' },
+            { header: 'Xếp loại Rubric Bài thi', width: 23, align: 'center' },
+            ...closList.map((clo) => ({
+                header: `${clo.code} (%)`,
+                width: 13,
+                align: 'center',
+                cloCode: clo.code,
+            })),
+            { header: 'Kết quả', width: 13, align: 'center', isResult: true },
+            { header: 'Thời gian (giây)', width: 15, align: 'center' },
+            { header: 'Rời tab', width: 10, align: 'center' },
+            { header: 'Sao chép', width: 11, align: 'center' },
+            { header: 'Mức cảnh báo', width: 14, align: 'center' },
+            { header: 'Thời gian nộp bài', width: 21, align: 'center' },
+        ];
+
+        const lastColLetter = ws.getColumn(columns.length).letter;
+
+        ws.mergeCells(`A1:${lastColLetter}1`);
+        ws.getCell('A1').value = `BẢNG KẾT QUẢ BÀI THI & ĐO LƯỜNG CHUẨN ĐẦU RA (CLO): ${String(quiz.title || '').toUpperCase()}`;
         ws.getCell('A1').font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
         ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(1).height = 30;
@@ -302,35 +369,19 @@ exports.exportQuizReport = async (req, res, next) => {
             ? (attemptRows.reduce((s, r) => s + Number(r.score || 0), 0) / attemptRows.length / 10).toFixed(2)
             : '0.00';
 
-        ws.mergeCells('A2:M2');
+        ws.mergeCells(`A2:${lastColLetter}2`);
         ws.getCell('A2').value = `Học phần: ${courseInfo}   |   Lớp học phần: ${classInfo}`;
         ws.getCell('A2').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
         ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(2).height = 20;
 
-        ws.mergeCells('A3:M3');
-        ws.getCell('A3').value = `Tổng số bài nộp: ${attemptRows.length}   |   Điểm TB hệ 10: ${avgScale10}/10   |   Thời điểm xuất: ${new Date().toLocaleString('vi-VN')}`;
+        ws.mergeCells(`A3:${lastColLetter}3`);
+        ws.getCell('A3').value = `Tổng số bài nộp: ${attemptRows.length}   |   Điểm TB hệ 10: ${avgScale10}/10   |   Số CLO đo lường: ${closList.length}   |   Thời điểm xuất: ${new Date().toLocaleString('vi-VN')}`;
         ws.getCell('A3').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF64748B' } };
         ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(3).height = 20;
 
         ws.getRow(4).height = 8;
-
-        const columns = [
-            { header: 'STT', width: 7 },
-            { header: 'Mã lượt thi', width: 13 },
-            { header: 'MSSV', width: 15 },
-            { header: 'Họ và tên sinh viên', width: 26 },
-            { header: 'Email', width: 28 },
-            { header: 'Lớp / Khóa', width: 16 },
-            { header: 'Điểm hệ 10', width: 14 },
-            { header: 'Tỷ lệ đúng (%)', width: 15 },
-            { header: 'Số câu đúng', width: 14 },
-            { header: 'Thời gian (giây)', width: 16 },
-            { header: 'Kết quả', width: 14 },
-            { header: 'Mức cảnh báo', width: 15 },
-            { header: 'Thời gian nộp bài', width: 22 },
-        ];
 
         columns.forEach((col, idx) => {
             ws.getColumn(idx + 1).width = col.width;
@@ -354,6 +405,14 @@ exports.exportQuizReport = async (req, res, next) => {
             const submittedAtStr = attempt.submitted_at
                 ? new Date(attempt.submitted_at).toISOString().replace('T', ' ').slice(0, 19)
                 : '';
+            const matchedClo = findCloStudent(attempt);
+            const rubricLabel = matchedClo?.rubricEvaluation?.label || resolveDefaultRubricLabel(rawPercent);
+
+            const cloCellValues = closList.map((clo) => {
+                const sc = matchedClo?.clos ? matchedClo.clos[clo.code] : null;
+                if (!sc || sc.unassessed) return '—';
+                return `${sc.percent}% (${sc.earned}/${sc.max})`;
+            });
 
             row.values = [
                 idx + 1,
@@ -362,35 +421,170 @@ exports.exportQuizReport = async (req, res, next) => {
                 attempt.student_name || '',
                 attempt.student_email || '',
                 quiz.class_code || attempt.cohort_class || '—',
+                attempt.exam_set_code || '—',
+                `${Number(attempt.correct_answers || 0)}/${Number(attempt.total_questions || 0)}`,
                 scale10,
                 Math.round(rawPercent * 10) / 10,
-                `${Number(attempt.correct_answers || 0)}/${Number(attempt.total_questions || 0)}`,
-                Number(attempt.time_taken_seconds || 0),
+                rubricLabel,
+                ...cloCellValues,
                 attempt.result === 'passed' ? 'Đạt' : 'Chưa đạt',
+                Number(attempt.time_taken_seconds || 0),
+                Number(attempt.tab_switch_count || 0),
+                Number(attempt.copy_count || 0),
                 violationLabel(attempt.violation_level),
                 submittedAtStr,
             ];
             row.height = 22;
-            columns.forEach((_, colIdx) => {
+            columns.forEach((colDef, colIdx) => {
                 const cell = row.getCell(colIdx + 1);
                 cell.font = {
                     name: 'Arial',
                     size: 10,
-                    bold: colIdx === 6,
-                    color: colIdx === 10
+                    bold: Boolean(colDef.isScore10 || colDef.isResult),
+                    color: colDef.isResult
                         ? { argb: attempt.result === 'passed' ? 'FF059669' : 'FFDC2626' }
                         : { argb: 'FF0F172A' },
                 };
                 cell.alignment = {
-                    horizontal: [0, 1, 2, 5, 6, 7, 8, 9, 10, 11].includes(colIdx) ? 'center' : 'left',
+                    horizontal: colDef.align || 'center',
                     vertical: 'middle',
                 };
-                if (colIdx === 6) {
+                if (colDef.isScore10) {
                     cell.numFmt = '0.00';
                 }
                 cell.border = thinBorder;
             });
         });
+
+        // Sheet 2: Đo lường CLO & Phổ Rubric Bài thi
+        if (closList.length > 0 || rubricDistribution.length > 0) {
+            const ws2 = workbook.addWorksheet('Đo lường CLO & Phổ Rubric', {
+                views: [{ state: 'normal', showGridLines: true }],
+            });
+
+            ws2.columns = [
+                { width: 16 },
+                { width: 42 },
+                { width: 16 },
+                { width: 18 },
+                { width: 18 },
+                { width: 18 },
+                { width: 22 },
+            ];
+
+            ws2.mergeCells('A1:G1');
+            ws2.getCell('A1').value = `BÁO CÁO ĐO LƯỜNG CHUẨN ĐẦU RA (CLO) & PHỔ RUBRIC BÀI THI: ${String(quiz.title || '').toUpperCase()}`;
+            ws2.getCell('A1').font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+            ws2.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
+            ws2.getRow(1).height = 28;
+
+            ws2.mergeCells('A2:G2');
+            ws2.getCell('A2').value = `Học phần: ${courseInfo}   |   Chỉ tiêu lớp τ ≥ ${cloReport?.target ?? 70}%   |   Ngưỡng đạt cá nhân θ ≥ ${cloReport?.threshold ?? 50}%`;
+            ws2.getCell('A2').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+            ws2.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+            ws2.getRow(2).height = 20;
+
+            let currentRow = 4;
+
+            if (rubricDistribution.length > 0) {
+                ws2.mergeCells(`A${currentRow}:G${currentRow}`);
+                ws2.getCell(`A${currentRow}`).value = 'I. PHỔ PHÂN LOẠI NĂNG LỰC THEO THANG RUBRIC BÀI THI (4 MỨC)';
+                ws2.getCell(`A${currentRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF1E3A8A' } };
+                ws2.getRow(currentRow).height = 22;
+                currentRow += 1;
+
+                const rubricHeaders = ['Mức Rubric', 'Tên mức đánh giá', 'Khoảng điểm (/10)', 'Số lượng SV', 'Tỷ lệ (%)', 'Mô tả tiêu chí đạt được', 'Ghi chú'];
+                const rHead = ws2.getRow(currentRow);
+                rHead.values = rubricHeaders;
+                rHead.height = 24;
+                rubricHeaders.forEach((_, i) => {
+                    const c = rHead.getCell(i + 1);
+                    c.fill = navyHeaderFill;
+                    c.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+                    c.alignment = { horizontal: 'center', vertical: 'middle' };
+                    c.border = thinBorder;
+                });
+                currentRow += 1;
+
+                rubricDistribution.forEach((lvl) => {
+                    const min10 = ((Number(lvl.min_percent) || 0) / 10).toFixed(1);
+                    const max10 = ((Number(lvl.max_percent) || 0) / 10).toFixed(1);
+                    const rRow = ws2.getRow(currentRow);
+                    rRow.values = [
+                        `Mức ${lvl.level}`,
+                        lvl.label || `Mức ${lvl.level}`,
+                        `${min10} – ${max10} đ`,
+                        Number(lvl.student_count || 0),
+                        `${Number(lvl.rate_percent || 0)}%`,
+                        lvl.description || '—',
+                        Number(lvl.min_percent || 0) >= 40 ? 'Đạt bài thi' : 'Chưa đạt bài thi',
+                    ];
+                    rRow.height = 22;
+                    for (let i = 1; i <= 7; i += 1) {
+                        const c = rRow.getCell(i);
+                        c.font = { name: 'Arial', size: 9.5 };
+                        c.alignment = { horizontal: i === 2 || i === 6 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+                        c.border = thinBorder;
+                    }
+                    currentRow += 1;
+                });
+                currentRow += 1;
+            }
+
+            if (closList.length > 0) {
+                ws2.mergeCells(`A${currentRow}:G${currentRow}`);
+                ws2.getCell(`A${currentRow}`).value = 'II. KẾT QUẢ ĐO LƯỜNG CHUẨN ĐẦU RA HỌC PHẦN (CLO) TRONG ĐỀ THI';
+                ws2.getCell(`A${currentRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF1E3A8A' } };
+                ws2.getRow(currentRow).height = 22;
+                currentRow += 1;
+
+                const cloHeaders = ['Mã CLO', 'Mô tả chuẩn đầu ra học phần', 'Số câu hỏi', 'Độ thành thạo TB', 'Số SV đạt (≥ θ)', 'Tỷ lệ đạt R (%)', 'Kết luận OBE (so với τ)'];
+                const cHead = ws2.getRow(currentRow);
+                cHead.values = cloHeaders;
+                cHead.height = 24;
+                cloHeaders.forEach((_, i) => {
+                    const c = cHead.getCell(i + 1);
+                    c.fill = navyHeaderFill;
+                    c.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+                    c.alignment = { horizontal: 'center', vertical: 'middle' };
+                    c.border = thinBorder;
+                });
+                currentRow += 1;
+
+                closList.forEach((clo) => {
+                    const cRow = ws2.getRow(currentRow);
+                    const statusLabel = Number(clo.questionCount || 0) === 0
+                        ? 'Không gắn câu hỏi'
+                        : clo.isMet
+                            ? 'Đạt chỉ tiêu'
+                            : 'Chưa đạt chỉ tiêu';
+                    cRow.values = [
+                        clo.code,
+                        clo.description || '',
+                        `${Number(clo.questionCount || 0)} câu`,
+                        `${Number(clo.averageAttainment || 0)}%`,
+                        `${Number(clo.passCount || 0)}/${Number(clo.totalStudents || 0)}`,
+                        `${Number(clo.passRate || 0)}%`,
+                        statusLabel,
+                    ];
+                    cRow.height = 22;
+                    for (let i = 1; i <= 7; i += 1) {
+                        const c = cRow.getCell(i);
+                        c.font = {
+                            name: 'Arial',
+                            size: 9.5,
+                            bold: i === 1 || i === 6 || i === 7,
+                            color: i === 7
+                                ? { argb: clo.isMet ? 'FF059669' : 'FFDC2626' }
+                                : { argb: 'FF0F172A' },
+                        };
+                        c.alignment = { horizontal: i === 2 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+                        c.border = thinBorder;
+                    }
+                    currentRow += 1;
+                });
+            }
+        }
 
         const safeCode = String(quiz.class_code || quiz.course_code || `quiz_${quizId}`).replace(/[^a-zA-Z0-9_-]/g, '_');
         const filename = `Bang_diem_${safeCode}_bai_${quizId}.xlsx`;
@@ -418,9 +612,11 @@ exports.getQuizAttempts = async (req, res, next) => {
         const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
+        await ensureFixedExamSetsSchema();
+
         const [[attempts], [countRows], [versionRows]] = await Promise.all([
             db.query(`
-            SELECT a.id, u.name, u.email,
+            SELECT a.id, a.user_id, u.name, u.email,
                    COALESCE(
                        u.student_code,
                        (SELECT ce.student_code
@@ -439,6 +635,7 @@ exports.getQuizAttempts = async (req, res, next) => {
                         ORDER BY CASE WHEN ce.class_id = ? THEN 0 ELSE 1 END, ce.id DESC
                         LIMIT 1)
                    ) AS cohort_class,
+                   acs.exam_set_code,
                    a.score, a.correct_answers, a.total_questions,
                    a.time_taken_seconds, a.result, a.submitted_at, a.quiz_version,
                    COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
@@ -488,6 +685,7 @@ exports.getQuizAttempts = async (req, res, next) => {
             success: true,
             data: attempts.map((item) => ({
                 ...item,
+                correct_count: item.correct_answers,
                 class_code: quiz.class_code || null,
             })),
             versions: versionRows.map((row) => ({
@@ -1022,6 +1220,8 @@ exports.getQuizSecurityReport = async (req, res, next) => {
         const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
+        await ensureFixedExamSetsSchema();
+
         const [rows] = await db.query(`
             SELECT a.id AS attempt_id,
                    a.user_id AS student_id,
@@ -1046,6 +1246,7 @@ exports.getQuizSecurityReport = async (req, res, next) => {
                         LIMIT 1)
                    ) AS cohort_class,
                    ? AS class_code,
+                   acs.exam_set_code,
                    a.score,
                    a.correct_answers,
                    a.total_questions,
@@ -1102,6 +1303,8 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
         const quiz = await ensureTeacherReportQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy phiên thi.' });
 
+        await ensureFixedExamSetsSchema();
+
         const [rows] = await db.query(`
             SELECT a.id AS attempt_id,
                    a.user_id AS student_id,
@@ -1127,7 +1330,9 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                    ) AS cohort_class,
                    q.id AS quiz_id,
                    q.title AS quiz_title,
+                   acs.exam_set_code,
                    a.score,
+                   a.time_taken_seconds,
                    a.result,
                    a.status,
                    a.submitted_at,
@@ -1232,9 +1437,11 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                 studentCode: row.student_code || null,
                 cohortClass: row.cohort_class || null,
                 classCode: quiz.class_code || null,
+                examSetCode: row.exam_set_code || null,
                 studentName: row.student_name,
                 studentEmail: row.student_email,
                 score: row.score === null || row.score === undefined ? null : Number(row.score),
+                timeSpent: Number(row.time_taken_seconds || 0),
                 result: row.result,
                 status: row.status,
                 submittedAt: row.submitted_at,

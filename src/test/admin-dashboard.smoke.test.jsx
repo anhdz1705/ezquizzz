@@ -10,7 +10,7 @@ const ADMIN_TAB_LABELS = [
     'Sinh viên',
     'Học kỳ & Năm học',
     'Học phần & CLO',
-    'Phân công Giảng viên',
+    'Phân công ngân hàng đề',
     'Lớp học phần',
     'Nhật ký',
     'Bảo mật',

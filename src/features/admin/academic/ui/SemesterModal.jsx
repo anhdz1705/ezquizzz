@@ -3,6 +3,20 @@ import { X, Calendar } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { createAdminSemester, updateAdminSemester } from '../api/adminAcademicApi';
 
+function inferDefaultSemesterDates(code = '', name = '', academicYear = '2026-2027') {
+    const yearMatch = String(academicYear || code || name).match(/(20\d{2})\s*[-–/]\s*(20\d{2})/);
+    const startYear = yearMatch ? Number(yearMatch[1]) : new Date().getFullYear();
+    const endYear = yearMatch ? Number(yearMatch[2]) : startYear + 1;
+    const text = `${code} ${name}`.toLowerCase();
+    if (text.includes('hk2') || text.includes('kỳ 2') || text.includes('ki 2')) {
+        return { start_date: `${endYear}-02-01`, end_date: `${endYear}-06-30` };
+    }
+    if (text.includes('hk3') || text.includes('hè') || text.includes('he')) {
+        return { start_date: `${endYear}-07-01`, end_date: `${endYear}-08-31` };
+    }
+    return { start_date: `${startYear}-09-01`, end_date: `${endYear}-01-31` };
+}
+
 export default function SemesterModal({ isOpen, onClose, editingSemester = null, onSuccess }) {
     const isEditing = Boolean(editingSemester);
     const [loading, setLoading] = useState(false);
@@ -17,21 +31,31 @@ export default function SemesterModal({ isOpen, onClose, editingSemester = null,
 
     useEffect(() => {
         if (editingSemester) {
+            const fallbackDates = inferDefaultSemesterDates(
+                editingSemester.code,
+                editingSemester.name,
+                editingSemester.academic_year
+            );
             setFormData({
                 code: editingSemester.code || '',
                 name: editingSemester.name || '',
                 academic_year: editingSemester.academic_year || '',
-                start_date: editingSemester.start_date ? String(editingSemester.start_date).slice(0, 10) : '',
-                end_date: editingSemester.end_date ? String(editingSemester.end_date).slice(0, 10) : '',
+                start_date: editingSemester.start_date
+                    ? String(editingSemester.start_date).slice(0, 10)
+                    : fallbackDates.start_date,
+                end_date: editingSemester.end_date
+                    ? String(editingSemester.end_date).slice(0, 10)
+                    : fallbackDates.end_date,
                 is_active: editingSemester.is_active ?? true,
             });
         } else {
+            const fallbackDates = inferDefaultSemesterDates('2026-2027_HK1', 'Học kỳ 1 (2026-2027)', '2026-2027');
             setFormData({
                 code: '',
                 name: '',
                 academic_year: '2026-2027',
-                start_date: '',
-                end_date: '',
+                start_date: fallbackDates.start_date,
+                end_date: fallbackDates.end_date,
                 is_active: true,
             });
         }
@@ -149,24 +173,26 @@ export default function SemesterModal({ isOpen, onClose, editingSemester = null,
 
                     <div className="admin-form-grid">
                         <div className="admin-field">
-                            <label>Ngày bắt đầu</label>
+                            <label>Ngày bắt đầu <span style={{ color: '#ef4444' }}>*</span></label>
                             <input
                                 className="admin-input"
                                 type="date"
                                 max={formData.end_date || undefined}
                                 value={formData.start_date}
                                 onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+                                required
                             />
                         </div>
 
                         <div className="admin-field">
-                            <label>Ngày kết thúc</label>
+                            <label>Ngày kết thúc <span style={{ color: '#ef4444' }}>*</span></label>
                             <input
                                 className="admin-input"
                                 type="date"
                                 min={formData.start_date || undefined}
                                 value={formData.end_date}
                                 onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                                required
                             />
                         </div>
                     </div>

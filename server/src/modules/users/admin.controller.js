@@ -147,6 +147,12 @@ exports.createUser = async (req, res, next) => {
             password: inputPassword,
         } = req.body;
 
+        if (role === 'student') {
+            return res.status(400).json({
+                message: 'Tài khoản Sinh viên được hệ thống tự động khởi tạo và đồng bộ khi thêm hoặc nạp danh sách sinh viên vào Lớp học phần. Vui lòng thực hiện tại mục Lớp học phần.',
+            });
+        }
+
         const effectiveStudentCode = (student_code || studentCode || '').trim().toUpperCase() || null;
         const effectiveCohortClass = (cohort_class || cohortClass || '').trim().toUpperCase() || null;
         const normalizedEmail = String(email || '').trim().toLowerCase();
@@ -165,7 +171,7 @@ exports.createUser = async (req, res, next) => {
 
         const plainPassword = inputPassword && inputPassword.trim()
             ? inputPassword.trim()
-            : `EzQuiz@${crypto.randomBytes(3).toString('hex')}`;
+            : `KhaoThi@${crypto.randomBytes(3).toString('hex')}`;
 
         const hashedPassword = await bcrypt.hash(plainPassword, 10);
         const adminId = req.user.id;
@@ -236,7 +242,7 @@ exports.resetUserPassword = async (req, res, next) => {
 
         const plainPassword = inputPassword && inputPassword.trim()
             ? inputPassword.trim()
-            : `EzQuiz#${crypto.randomBytes(3).toString('hex')}`;
+            : `KhaoThi#${crypto.randomBytes(3).toString('hex')}`;
 
         const hashedPassword = await bcrypt.hash(plainPassword, 10);
 

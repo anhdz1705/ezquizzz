@@ -108,6 +108,7 @@ router.get('/quizzes/:quizId/clo-report', teacherOutcomesController.getQuizCloAt
 router.get('/semesters', academicTeacherController.getSemesters);
 router.get('/classes', academicTeacherController.getClasses);
 router.get('/classes/roster/template', academicTeacherController.downloadRosterTemplate);
+router.get('/classes/students/lookup', academicTeacherController.lookupStudent);
 router.get('/classes/:id', academicTeacherController.getClass);
 router.get('/classes/:id/attainment', teacherOutcomesController.getClassAttainment);
 router.get('/classes/:id/gradebook/export', teacherOutcomesController.exportClassGradebookExcel);

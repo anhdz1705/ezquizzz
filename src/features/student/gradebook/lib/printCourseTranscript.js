@@ -26,7 +26,11 @@ function formatScore10OrBlank(scoreValue) {
 export function buildCourseTranscriptHtml(course, student = {}, radarPayload = null) {
     if (!course) return '';
 
-    const components = Array.isArray(course.components) ? course.components : [];
+    const exams = Array.isArray(course.exams)
+        ? course.exams
+        : Array.isArray(course.quizzes)
+            ? course.quizzes
+            : (Array.isArray(course.components) ? course.components : []);
     const studentName = student?.name || 'Sinh viên';
     const studentCode = student?.studentCode || 'Chưa đồng bộ';
     const cohortClass = student?.cohortClass || course.classCode || 'Chính quy';
@@ -39,59 +43,33 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
     const semesterLabel = course.semesterName || course.semesterCode || '—';
     const teacherName = course.teacherName || 'Giảng viên phụ trách';
 
-    const finalScoreText = formatScore10OrBlank(course.finalScore10);
-    const gpa4Text = course.gpa4 !== null && course.gpa4 !== undefined && course.gpa4 !== '' && Number.isFinite(Number(course.gpa4))
-        ? Number(course.gpa4).toFixed(1)
-        : '';
-    const letterGradeText = course.letterGrade && course.letterGrade !== '—' ? course.letterGrade : '';
-    const resultText = finalScoreText !== '' ? (course.isPassed ? 'Đạt' : 'Chưa đạt') : '';
+    const examDetailRows = exams.length > 0
+        ? exams
+            .map((exam, idx) => {
+                const title = exam.quizTitle || exam.title || exam.name || `Bài thi #${idx + 1}`;
+                const setCode = exam.examSetCode || '—';
+                const score10Str = formatScore10OrBlank(exam.score10);
+                const percentStr = exam.scorePercent != null && Number.isFinite(Number(exam.scorePercent))
+                    ? `${Number(exam.scorePercent).toFixed(1)}%`
+                    : (score10Str !== '' ? `${(Number(exam.score10) * 10).toFixed(1)}%` : '');
+                const rubricLabel = exam.rubricEvaluation?.label || (score10Str !== '' ? 'Đã chấm' : 'Chưa có điểm');
+                const submittedDateStr = exam.submittedAt
+                    ? new Date(exam.submittedAt).toLocaleString('vi-VN')
+                    : '—';
 
-    const formulaText = components.length > 0
-        ? components.map((c) => `${c.name} (${Number(c.weight || 0)}%)`).join(' + ')
-        : 'Theo đề cương chi tiết học phần';
-
-    // Bảng 1: Các cột điểm thành phần động theo đúng số lượng thành phần của học phần
-    const dynamicComponentHeaders = components
-        .map(
-            (comp) => `
-                <th class="col-comp">
-                    <div class="comp-th-title">${escapeHtml(comp.name)}</div>
-                    <div class="comp-th-weight">(${escapeHtml(Number(comp.weight || 0))}%)</div>
-                </th>`
-        )
-        .join('');
-
-    const dynamicComponentCells = components
-        .map((comp) => {
-            const scoreStr = formatScore10OrBlank(comp.score10);
-            return `<td class="col-comp-val">${escapeHtml(scoreStr)}</td>`;
-        })
-        .join('');
-
-    // Bảng 2: Chi tiết bài thi của từng thành phần đánh giá
-    const componentDetailRows = components
-        .map((comp, idx) => {
-            const weightPercent = Number(comp.weight || 0);
-            const scoreStr = formatScore10OrBlank(comp.score10);
-            const contributionStr = scoreStr !== ''
-                ? (Math.round(Number(comp.score10) * (weightPercent / 100) * 100) / 100).toFixed(2)
-                : '';
-            const submittedDateStr = comp.submittedAt
-                ? new Date(comp.submittedAt).toLocaleString('vi-VN')
-                : '';
-
-            return `
-                <tr>
-                    <td class="text-center">${idx + 1}</td>
-                    <td><strong>${escapeHtml(comp.name)}</strong></td>
-                    <td class="text-center">${escapeHtml(weightPercent)}%</td>
-                    <td>${escapeHtml(comp.quizTitle || '')}</td>
-                    <td class="text-center">${escapeHtml(submittedDateStr)}</td>
-                    <td class="text-center font-bold">${escapeHtml(scoreStr)}</td>
-                    <td class="text-center">${escapeHtml(contributionStr)}</td>
-                </tr>`;
-        })
-        .join('');
+                return `
+                    <tr>
+                        <td class="text-center">${idx + 1}</td>
+                        <td><strong>${escapeHtml(title)}</strong></td>
+                        <td class="text-center">${escapeHtml(setCode)}</td>
+                        <td class="text-center font-bold">${escapeHtml(score10Str || '—')}</td>
+                        <td class="text-center">${escapeHtml(percentStr || '—')}</td>
+                        <td class="text-center">${escapeHtml(rubricLabel)}</td>
+                        <td class="text-center">${escapeHtml(submittedDateStr)}</td>
+                    </tr>`;
+            })
+            .join('')
+        : `<tr><td colspan="7" class="text-center">Chưa có bài thi nào trong học phần này.</td></tr>`;
 
     // Bảng 3: Chuẩn đầu ra học phần (CLO) nếu học phần có công bố CLO
     const rawClos = radarPayload?.radarData
@@ -102,7 +80,6 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
             threshold: r.threshold ?? course.studentThreshold ?? 50,
             scorePercent: r.studentScore,
             status: r.status,
-            rubricEvaluation: r.rubricEvaluation,
         }))
         : Array.isArray(course.clos)
             ? course.clos
@@ -115,9 +92,6 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
                 const hasScore = clo.scorePercent !== null && clo.scorePercent !== undefined && clo.status !== 'pending';
                 const scorePercentStr = hasScore && Number.isFinite(Number(clo.scorePercent))
                     ? `${Number(clo.scorePercent).toFixed(1)}%`
-                    : '';
-                const rubricLabel = hasScore && clo.rubricEvaluation?.label
-                    ? clo.rubricEvaluation.label
                     : '';
                 const statusLabel = hasScore
                     ? Number(clo.scorePercent) >= Number(clo.threshold || 50)
@@ -133,7 +107,6 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
                         <td class="text-center">${escapeHtml(clo.bloomLevel || '—')}</td>
                         <td class="text-center">${escapeHtml(clo.threshold ?? 50)}%</td>
                         <td class="text-center font-bold">${escapeHtml(scorePercentStr)}</td>
-                        <td class="text-center">${escapeHtml(rubricLabel)}</td>
                         <td class="text-center">${escapeHtml(statusLabel)}</td>
                     </tr>`;
             })
@@ -353,7 +326,7 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
 <body>
     <div class="sheet-toolbar">
         <span class="sheet-toolbar__note">
-            Bản xem trước Phiếu Kết quả Học phần [${escapeHtml(courseCode)}] ${escapeHtml(courseName)} (${components.length} cột điểm thành phần)
+            Bản xem trước Phiếu Kết quả Bài thi Học phần [${escapeHtml(courseCode)}] ${escapeHtml(courseName)} (${exams.length} bài thi)
         </span>
         <div class="sheet-toolbar__actions">
             <button type="button" class="sheet-btn" onclick="window.print()">In / Lưu PDF</button>
@@ -365,7 +338,7 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         <div class="official-header">
             <div class="official-header__org">
                 <span>PHÒNG ĐÀO TẠO &amp; KHẢO THÍ</span>
-                <strong>HỆ THỐNG KHẢO THÍ &amp; ĐÁNH GIÁ CHUẨN ĐẦU RA EZQUIZZ</strong>
+                <strong>HỆ THỐNG KHẢO THÍ &amp; ĐÁNH GIÁ CHUẨN ĐẦU RA ĐẠI HỌC</strong>
                 <div class="header-divider"></div>
             </div>
             <div class="official-header__nation">
@@ -376,7 +349,7 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         </div>
 
         <div class="sheet-title-block">
-            <h1>PHIẾU KẾT QUẢ HỌC TẬP HỌC PHẦN</h1>
+            <h1>PHIẾU KẾT QUẢ BÀI THI HỌC PHẦN</h1>
             <p>Học kỳ: ${escapeHtml(semesterLabel)} • Lớp học phần: ${escapeHtml(classCode)}</p>
         </div>
 
@@ -388,70 +361,32 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
             <div><strong>Mã học phần:</strong> ${escapeHtml(courseCode)}</div>
             <div><strong>Số tín chỉ:</strong> ${escapeHtml(credits)} TC</div>
             <div class="meta-item--full"><strong>Tên học phần:</strong> ${escapeHtml(courseName)}</div>
-            <div><strong>Giảng viên giảng dạy:</strong> ${escapeHtml(teacherName)}</div>
-            <div><strong>Cấu trúc trọng số:</strong> ${escapeHtml(formulaText)}</div>
+            <div class="meta-item--full"><strong>Giảng viên giảng dạy:</strong> ${escapeHtml(teacherName)}</div>
         </div>
 
-        <div class="section-heading">I. BẢNG ĐIỂM THÀNH PHẦN &amp; TỔNG KẾT HỌC PHẦN</div>
-        <table class="score-table" aria-label="Bảng điểm thành phần học phần">
-            <thead>
-                <tr>
-                    <th style="width: 38px;">STT</th>
-                    <th style="width: 86px;">Mã lớp học phần</th>
-                    <th>Tên môn học/học phần</th>
-                    <th style="width: 46px;">Số tín chỉ</th>
-                    ${dynamicComponentHeaders}
-                    <th style="width: 68px;">Điểm tổng kết</th>
-                    <th style="width: 62px;">Thang điểm 4</th>
-                    <th style="width: 54px;">Điểm chữ</th>
-                    <th style="width: 62px;">Ghi chú</th>
-                    <th style="width: 52px;">Đạt</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr class="semester-group-row">
-                    <td colspan="${components.length + 9}" style="font-weight: 700; color: #1d4ed8; background: #f8fafc;">
-                        ${escapeHtml(semesterLabel)}
-                    </td>
-                </tr>
-                <tr>
-                    <td class="text-center">1</td>
-                    <td class="text-center font-bold">${escapeHtml(classCode !== '—' && classCode !== 'Lớp học phần' ? classCode : courseCode)}</td>
-                    <td>${escapeHtml(courseName)}</td>
-                    <td class="text-center">${escapeHtml(credits)}</td>
-                    ${dynamicComponentCells}
-                    <td class="col-comp-val">${escapeHtml(finalScoreText)}</td>
-                    <td class="col-comp-val">${escapeHtml(gpa4Text)}</td>
-                    <td class="col-comp-val">${escapeHtml(letterGradeText)}</td>
-                    <td class="col-note-val text-center">${escapeHtml(course.note || '')}</td>
-                    <td class="col-comp-val">${escapeHtml(resultText)}</td>
-                </tr>
-            </tbody>
-        </table>
-        <div class="sheet-note">
-            * Ghi chú: Các cột điểm thành phần hiển thị theo đúng cấu trúc đánh giá của học phần (${components.length} thành phần). Thành phần chưa tổ chức thi hoặc chưa công bố điểm được để trống.
-        </div>
-
-        <div class="section-heading">II. CHI TIẾT CÁC BÀI THI THÀNH PHẦN</div>
-        <table class="score-table" aria-label="Chi tiết các bài thi thành phần">
+        <div class="section-heading">I. BẢNG ĐIỂM CÁC BÀI THI CỦA HỌC PHẦN</div>
+        <table class="score-table" aria-label="Bảng điểm các bài thi của học phần">
             <thead>
                 <tr>
                     <th style="width: 40px;">STT</th>
-                    <th>Thành phần đánh giá</th>
-                    <th style="width: 78px;">Trọng số</th>
-                    <th>Bài thi / Đợt đánh giá liên kết</th>
+                    <th>Tên bài thi / Đợt kiểm tra</th>
+                    <th style="width: 72px;">Mã đề</th>
+                    <th style="width: 82px;">Điểm bài thi<br/>(Hệ 10)</th>
+                    <th style="width: 78px;">Tỷ lệ đạt<br/>(%)</th>
+                    <th style="width: 150px;">Đánh giá Rubric bài thi</th>
                     <th style="width: 135px;">Thời gian nộp bài</th>
-                    <th style="width: 82px;">Điểm đạt<br/>(Hệ 10)</th>
-                    <th style="width: 85px;">Điểm quy đổi<br/>trọng số</th>
                 </tr>
             </thead>
             <tbody>
-                ${componentDetailRows}
+                ${examDetailRows}
             </tbody>
         </table>
+        <div class="sheet-note">
+            * Ghi chú: Điểm của bài thi nào phản ánh kết quả độc lập của bài thi đó (thang điểm 10 và mức đánh giá Rubric tương ứng của bài thi).
+        </div>
 
         ${showCloSection ? `
-        <div class="section-heading">III. KẾT QUẢ ĐÁNH GIÁ CHUẨN ĐẦU RA HỌC PHẦN (CLO)</div>
+        <div class="section-heading">II. KẾT QUẢ ĐÁNH GIÁ CHUẨN ĐẦU RA HỌC PHẦN (CLO)</div>
         <table class="score-table" aria-label="Bảng đánh giá chuẩn đầu ra học phần">
             <thead>
                 <tr>
@@ -461,7 +396,6 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
                     <th style="width: 74px;">Bậc Bloom</th>
                     <th style="width: 68px;">Ngưỡng đạt</th>
                     <th style="width: 74px;">Mức đạt (%)</th>
-                    <th style="width: 95px;">Mức năng lực</th>
                     <th style="width: 78px;">Đánh giá</th>
                 </tr>
             </thead>
@@ -485,12 +419,12 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
             <div class="signature-box">
                 <strong>PHÒNG ĐÀO TẠO &amp; KHẢO THÍ</strong>
                 <em>(Xác nhận lưu trữ học vụ)</em>
-                <span>Hệ thống EZQuizz</span>
+                <span>Hệ thống Khảo thí Học vụ</span>
             </div>
         </div>
 
         <div class="sheet-footer">
-            <span>Trích xuất từ Hệ thống Khảo thí &amp; Đánh giá Chuẩn đầu ra Đại học EZQuizz</span>
+            <span>Trích xuất từ Hệ thống Khảo thí &amp; Đánh giá Chuẩn đầu ra Đại học</span>
             <span>Thời gian trích xuất: ${escapeHtml(nowStr)}</span>
         </div>
     </div>

@@ -14,10 +14,25 @@ async function getAvailableTeachers() {
     return rows;
 }
 
+const VALID_COURSE_ASSIGNMENT_ROLES = new Set(['author', 'reviewer']);
+
+async function purgeLegacyCourseInstructorAssignments() {
+    try {
+        await db.query(
+            `DELETE FROM course_teacher_assignments
+             WHERE role NOT IN ('author', 'reviewer')`
+        );
+    } catch (err) {
+        console.warn('purgeLegacyCourseInstructorAssignments warning:', err.message);
+    }
+}
+
 /**
- * Lấy danh sách phân công giảng viên cho một học phần.
+ * Lấy danh sách phân công giảng viên biên soạn & phản biện ngân hàng đề cho một học phần.
  */
 async function listCourseAssignments(courseId, semesterId = null) {
+    await purgeLegacyCourseInstructorAssignments();
+
     let sql = `
         SELECT cta.*,
                u.name AS teacher_name,
@@ -30,12 +45,21 @@ async function listCourseAssignments(courseId, semesterId = null) {
                (SELECT COUNT(*) FROM course_classes cc
                 WHERE cc.course_id = cta.course_id
                   AND cc.teacher_id = cta.teacher_id
-                  AND cc.semester_id = cta.semester_id) AS classes_count
+                  AND cc.semester_id = cta.semester_id) AS classes_count,
+               (SELECT COUNT(*) FROM questions q
+                WHERE q.course_id = cta.course_id
+                  AND q.created_by = cta.teacher_id
+                  AND q.status != 'inactive') AS authored_questions_count,
+               (SELECT COUNT(*) FROM questions q
+                WHERE q.course_id = cta.course_id
+                  AND q.reviewed_by = cta.teacher_id
+                  AND q.status != 'inactive') AS reviewed_questions_count
         FROM course_teacher_assignments cta
         JOIN users u ON u.id = cta.teacher_id
         LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
         JOIN academic_semesters s ON s.id = cta.semester_id
         WHERE cta.course_id = ?
+          AND cta.role IN ('author', 'reviewer')
     `;
     const params = [courseId];
 
@@ -44,19 +68,23 @@ async function listCourseAssignments(courseId, semesterId = null) {
         params.push(semesterId);
     }
 
-    sql += ' ORDER BY s.academic_year DESC, u.name ASC';
+    sql += ' ORDER BY s.academic_year DESC, u.name ASC, cta.role ASC';
 
     const [rows] = await db.query(sql, params);
     return rows.map((r) => ({
         ...r,
         classes_count: Number(r.classes_count || 0),
+        authored_questions_count: Number(r.authored_questions_count || 0),
+        reviewed_questions_count: Number(r.reviewed_questions_count || 0),
     }));
 }
 
 /**
- * Lấy danh sách các học phần được phân công cho một giảng viên.
+ * Lấy danh sách các học phần được phân công biên soạn / phản biện cho một giảng viên.
  */
 async function listTeacherAssignments(teacherId, semesterId = null) {
+    await purgeLegacyCourseInstructorAssignments();
+
     let sql = `
         SELECT cta.*,
                c.code AS course_code,
@@ -69,6 +97,7 @@ async function listTeacherAssignments(teacherId, semesterId = null) {
         JOIN courses c ON c.id = cta.course_id
         JOIN academic_semesters s ON s.id = cta.semester_id
         WHERE cta.teacher_id = ?
+          AND cta.role IN ('author', 'reviewer')
     `;
     const params = [teacherId];
 
@@ -86,19 +115,38 @@ async function listTeacherAssignments(teacherId, semesterId = null) {
 const ROLE_LABELS = {
     author: 'Người tạo ngân hàng câu hỏi',
     reviewer: 'Người phản biện ngân hàng',
-    instructor: 'Giảng viên giảng dạy',
-    course_lead: 'Chủ trì học phần',
-    primary_instructor: 'Giảng viên phụ trách',
 };
 
 /**
- * Phân công giảng viên cho học phần trong học kỳ (Hỗ trợ 3 vai trò chuyên môn: author, reviewer, instructor).
+ * Phân công giảng viên cho học phần trong học kỳ (Cấp học phần chỉ phân công: author, reviewer).
+ * Giảng viên giảng dạy được phân công trực tiếp theo từng Lớp học phần (course_classes.teacher_id).
  */
-async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role = 'instructor', roles = null }) {
-    const requestedRoles = Array.isArray(roles) && roles.length > 0
-        ? Array.from(new Set(roles.map((r) => String(r || 'instructor').trim())))
-        : [String(role || 'instructor').trim()];
-    const normalizedRole = requestedRoles[0] || 'instructor';
+async function assignTeacherToCourse({ course_id, teacher_id, teacher_ids = null, semester_id, role = 'author', roles = null }) {
+    await purgeLegacyCourseInstructorAssignments();
+
+    const rawRoles = Array.isArray(roles) && roles.length > 0
+        ? Array.from(new Set(roles.map((r) => String(r || '').trim())))
+        : [String(role || 'author').trim()];
+    const requestedRoles = rawRoles.filter((r) => VALID_COURSE_ASSIGNMENT_ROLES.has(r));
+
+    if (requestedRoles.length === 0) {
+        const error = new Error(
+            'Ở cấp Học phần chỉ phân công "Người tạo ngân hàng câu hỏi" (author) và "Người phản biện ngân hàng" (reviewer). Giảng viên giảng dạy được phân công trực tiếp theo từng Lớp học phần.'
+        );
+        error.statusCode = 400;
+        error.code = 'INVALID_COURSE_ASSIGNMENT_ROLE';
+        throw error;
+    }
+
+    const targetTeacherIds = Array.isArray(teacher_ids) && teacher_ids.length > 0
+        ? Array.from(new Set(teacher_ids.map((idVal) => Number(idVal)).filter(Boolean)))
+        : (teacher_id ? [Number(teacher_id)] : []);
+
+    if (targetTeacherIds.length === 0) {
+        const error = new Error('Vui lòng chọn ít nhất một giảng viên để phân công.');
+        error.statusCode = 400;
+        throw error;
+    }
 
     // 1. Kiểm tra học phần
     const [courses] = await db.query('SELECT id, name, code FROM courses WHERE id = ?', [course_id]);
@@ -109,9 +157,12 @@ async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role 
     }
 
     // 2. Kiểm tra giảng viên
-    const [teachers] = await db.query('SELECT id, name, email FROM users WHERE id = ? AND role = \'teacher\'', [teacher_id]);
-    if (!teachers.length) {
-        const error = new Error('Tài khoản được chọn không phải là giảng viên hoặc không tồn tại.');
+    const [teachers] = await db.query(
+        'SELECT id, name, email FROM users WHERE id IN (?) AND role = \'teacher\'',
+        [targetTeacherIds]
+    );
+    if (teachers.length !== targetTeacherIds.length) {
+        const error = new Error('Một hoặc nhiều tài khoản được chọn không phải là giảng viên hợp lệ.');
         error.statusCode = 400;
         throw error;
     }
@@ -124,43 +175,53 @@ async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role 
         throw error;
     }
 
-    // 4. Kiểm tra phân công trùng lặp theo đúng vai trò
-    const [existingRows] = await db.query(
-        `SELECT id, role FROM course_teacher_assignments
-         WHERE course_id = ? AND teacher_id = ? AND semester_id = ? AND role = ?
-         LIMIT 1`,
-        [course_id, teacher_id, semester_id, normalizedRole]
-    );
-
-    if (existingRows.length > 0 && requestedRoles.length === 1) {
-        const roleLabel = ROLE_LABELS[normalizedRole] || normalizedRole;
-        const error = new Error(
-            `Giảng viên "${teachers[0].name}" đã được phân công nhiệm vụ "${roleLabel}" cho học phần [${courses[0].code}] trong học kỳ "${semesters[0].name}".`
+    // 4. Nếu chỉ phân công 1 giảng viên & 1 vai trò thì kiểm tra trùng lặp để báo rõ
+    if (targetTeacherIds.length === 1 && requestedRoles.length === 1) {
+        const normalizedRole = requestedRoles[0];
+        const [existingRows] = await db.query(
+            `SELECT id, role FROM course_teacher_assignments
+             WHERE course_id = ? AND teacher_id = ? AND semester_id = ? AND role = ?
+             LIMIT 1`,
+            [course_id, targetTeacherIds[0], semester_id, normalizedRole]
         );
-        error.statusCode = 409;
-        error.code = 'ASSIGNMENT_ALREADY_EXISTS';
-        throw error;
+
+        if (existingRows.length > 0) {
+            const roleLabel = ROLE_LABELS[normalizedRole] || normalizedRole;
+            const error = new Error(
+                `Giảng viên "${teachers[0].name}" đã được phân công nhiệm vụ "${roleLabel}" cho học phần [${courses[0].code}] trong học kỳ "${semesters[0].name}".`
+            );
+            error.statusCode = 409;
+            error.code = 'ASSIGNMENT_ALREADY_EXISTS';
+            throw error;
+        }
     }
 
     // 5. Lưu phân công giảng viên theo từng vai trò
     let lastInserted = null;
-    for (const r of requestedRoles) {
-        const [result] = await db.query(
-            `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT (course_id, teacher_id, semester_id, role)
-             DO UPDATE SET role = EXCLUDED.role
-             RETURNING *`,
-            [course_id, teacher_id, semester_id, r]
-        );
-        lastInserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId, role: r };
+    let insertedCount = 0;
+    for (const tId of targetTeacherIds) {
+        for (const r of requestedRoles) {
+            const [result] = await db.query(
+                `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT (course_id, teacher_id, semester_id, role)
+                 DO UPDATE SET role = EXCLUDED.role
+                 RETURNING *`,
+                [course_id, tId, semester_id, r]
+            );
+            lastInserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId, role: r };
+            insertedCount += 1;
+        }
     }
 
     return {
         ...lastInserted,
         roles: requestedRoles,
+        teacherIds: targetTeacherIds,
+        insertedCount,
         updatedRole: false,
         teacher: teachers[0],
+        teachers,
         course: courses[0],
         semester: semesters[0],
     };
@@ -170,6 +231,7 @@ async function assignTeacherToCourse({ course_id, teacher_id, semester_id, role 
  * Lấy tóm tắt các nhiệm vụ chuyên môn được phân công cho giảng viên hiện tại.
  */
 async function getTeacherAcademicAssignmentsSummary(userId, userRole = 'teacher') {
+    await purgeLegacyCourseInstructorAssignments();
     const isAdmin = userRole === 'admin';
     const [assignments] = await db.query(
         `SELECT cta.id, cta.course_id, cta.teacher_id, cta.semester_id, cta.role, cta.created_at,
@@ -178,7 +240,9 @@ async function getTeacherAcademicAssignmentsSummary(userId, userRole = 'teacher'
          FROM course_teacher_assignments cta
          JOIN courses c ON c.id = cta.course_id
          JOIN academic_semesters s ON s.id = cta.semester_id
-         WHERE cta.teacher_id = ? AND c.status = 'active'
+         WHERE cta.teacher_id = ?
+           AND cta.role IN ('author', 'reviewer')
+           AND c.status = 'active'
          ORDER BY s.is_active DESC, s.academic_year DESC, c.code ASC`,
         [userId]
     );
@@ -235,15 +299,9 @@ async function getTeacherAcademicAssignmentsSummary(userId, userRole = 'teacher'
     }
 
     const courseAssignments = Array.from(coursesMap.values()).map((c) => {
-        const canAuthor = isAdmin
-            || c.roles.includes('author')
-            || c.roles.includes('course_lead')
-            || c.roles.includes('primary_instructor');
+        const canAuthor = isAdmin || c.roles.includes('author');
         const canReview = isAdmin || c.roles.includes('reviewer');
-        const isInstructor = isAdmin
-            || c.roles.includes('instructor')
-            || c.roles.includes('course_lead')
-            || c.roles.includes('primary_instructor');
+        const isInstructor = isAdmin || c.roles.includes('instructor');
         return {
             ...c,
             can_author_questions: canAuthor,
@@ -263,7 +321,7 @@ async function getTeacherAcademicAssignmentsSummary(userId, userRole = 'teacher'
 }
 
 /**
- * Hủy phân công giảng viên.
+ * Hủy phân công giảng viên biên soạn / phản biện ngân hàng đề.
  */
 async function removeTeacherAssignment(assignmentId) {
     const [rows] = await db.query(
@@ -275,28 +333,14 @@ async function removeTeacherAssignment(assignmentId) {
         error.statusCode = 404;
         throw error;
     }
-    const assignment = rows[0];
-
-    // Chỉ chặn hủy phân công giảng dạy (instructor) khi giảng viên đang trực tiếp phụ trách lớp học phần trong học kỳ này
-    if (['instructor', 'primary_instructor', 'course_lead'].includes(assignment.role)) {
-        const [classes] = await db.query(
-            `SELECT COUNT(*) as count FROM course_classes
-             WHERE course_id = ? AND teacher_id = ? AND semester_id = ?`,
-            [assignment.course_id, assignment.teacher_id, assignment.semester_id]
-        );
-
-        if (Number(classes[0]?.count || 0) > 0) {
-            const error = new Error('Không thể hủy phân công giảng dạy vì giảng viên đang trực tiếp phụ trách các lớp học phần trong học kỳ này.');
-            error.statusCode = 400;
-            throw error;
-        }
-    }
 
     await db.query('DELETE FROM course_teacher_assignments WHERE id = ?', [assignmentId]);
-    return { success: true, message: 'Đã hủy phân công giảng viên.' };
+    return { success: true, message: 'Đã hủy phân công nhiệm vụ ngân hàng đề của giảng viên.' };
 }
 
 async function listAllCourses(filters = {}) {
+    await purgeLegacyCourseInstructorAssignments();
+
     let sql = `
         SELECT c.*,
             COALESCE(
@@ -318,7 +362,12 @@ async function listAllCourses(filters = {}) {
             (SELECT COUNT(*) FROM course_clos WHERE course_id = c.id AND is_active = TRUE) AS active_clo_count,
             (SELECT COUNT(*) FROM assessment_components WHERE course_id = c.id) AS components_count,
             (SELECT COUNT(*) FROM course_classes WHERE course_id = c.id) AS classes_count,
-            (SELECT COUNT(DISTINCT teacher_id) FROM course_teacher_assignments WHERE course_id = c.id) AS teachers_count,
+            (SELECT COUNT(DISTINCT combined.teacher_id)
+             FROM (
+                 SELECT cta.teacher_id FROM course_teacher_assignments cta WHERE cta.course_id = c.id AND cta.role IN ('author', 'reviewer')
+                 UNION
+                 SELECT cc.teacher_id FROM course_classes cc WHERE cc.course_id = c.id AND cc.teacher_id IS NOT NULL
+             ) combined) AS teachers_count,
             COALESCE(
                 (SELECT json_agg(t_info ORDER BY t_info.teacher_name ASC)
                  FROM (
@@ -327,12 +376,25 @@ async function listAllCourses(filters = {}) {
                          u.name AS teacher_name,
                          u.email AS teacher_email,
                          tp.department AS teacher_department,
-                         ARRAY_REMOVE(ARRAY_AGG(DISTINCT cta.role), NULL) AS roles,
-                         (SELECT COUNT(*) FROM course_classes cc WHERE cc.course_id = c.id AND cc.teacher_id = u.id) AS class_count
-                     FROM course_teacher_assignments cta
-                     JOIN users u ON u.id = cta.teacher_id
+                         ARRAY_REMOVE(ARRAY_AGG(DISTINCT role_item.role), NULL) AS roles,
+                         COALESCE(
+                             (SELECT ARRAY_REMOVE(ARRAY_AGG(DISTINCT cc_list.class_code), NULL)
+                              FROM course_classes cc_list
+                              WHERE cc_list.course_id = c.id AND cc_list.teacher_id = u.id),
+                             ARRAY[]::text[]
+                         ) AS class_codes,
+                         (SELECT COUNT(*) FROM course_classes cc_cnt WHERE cc_cnt.course_id = c.id AND cc_cnt.teacher_id = u.id) AS class_count
+                     FROM (
+                         SELECT cta.teacher_id, cta.role
+                         FROM course_teacher_assignments cta
+                         WHERE cta.course_id = c.id AND cta.role IN ('author', 'reviewer')
+                         UNION
+                         SELECT cc.teacher_id, 'instructor' AS role
+                         FROM course_classes cc
+                         WHERE cc.course_id = c.id AND cc.teacher_id IS NOT NULL
+                     ) role_item
+                     JOIN users u ON u.id = role_item.teacher_id
                      LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
-                     WHERE cta.course_id = c.id
                      GROUP BY u.id, u.name, u.email, tp.department
                  ) t_info),
                 '[]'::json

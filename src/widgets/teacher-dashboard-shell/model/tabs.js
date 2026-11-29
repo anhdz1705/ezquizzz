@@ -22,7 +22,7 @@ export const tabs = [
         label: 'Học phần & CLO',
         iconComponent: BookOpen,
         group: 'academic',
-        description: 'Tra cứu đề cương học phần được phân công, danh mục chuẩn đầu ra (CLO), thang đánh giá Rubric 4 mức và cấu trúc bài thi.',
+        description: 'Tra cứu đề cương học phần được phân công và danh mục chuẩn đầu ra học phần (CLO).',
     },
     {
         id: 'classes',
@@ -50,7 +50,7 @@ export const tabs = [
         label: 'Báo cáo thống kê',
         iconComponent: BarChart3,
         group: 'assessment',
-        description: 'Xem bảng điểm các ca thi của lớp phụ trách, phân tích câu hỏi và đánh giá mức độ đạt chuẩn đầu ra CLO theo thang Rubric.',
+        description: 'Xem bảng điểm theo từng bài thi của lớp phụ trách, phân tích câu hỏi, thang Rubric bài thi và mức đạt CLO.',
     },
     {
         id: 'profile',

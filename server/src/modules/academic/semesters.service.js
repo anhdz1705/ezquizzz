@@ -1,13 +1,113 @@
 const db = require('../../infrastructure/database/pool');
 
 /**
+ * Tự động suy diễn khung thời gian chuẩn (start_date, end_date) cho học kỳ nếu chưa được cấu hình.
+ * Quy ước năm học YYYY-YYYY+1:
+ *  - Học kỳ 1 (HK1): 01/09/YYYY -> 31/01/YYYY+1
+ *  - Học kỳ 2 (HK2): 01/02/YYYY+1 -> 30/06/YYYY+1
+ *  - Học kỳ Hè (HK3 / HE): 01/07/YYYY+1 -> 31/08/YYYY+1
+ */
+function inferSemesterDates({ code = '', name = '', academic_year = '' } = {}) {
+    const yearMatch = String(academic_year || code || name).match(/(20\d{2})\s*[-–/]\s*(20\d{2})/);
+    const singleYearMatch = String(academic_year || code || name).match(/(20\d{2})/);
+    const startYear = yearMatch
+        ? Number(yearMatch[1])
+        : (singleYearMatch ? Number(singleYearMatch[1]) : new Date().getFullYear());
+    const endYear = yearMatch ? Number(yearMatch[2]) : startYear + 1;
+
+    const text = `${code} ${name}`.toLowerCase();
+    if (text.includes('hk2') || text.includes('kỳ 2') || text.includes('ki 2') || text.includes('semester 2')) {
+        return {
+            start_date: `${endYear}-02-01`,
+            end_date: `${endYear}-06-30`,
+        };
+    }
+    if (text.includes('hk3') || text.includes('hè') || text.includes('he') || text.includes('summer')) {
+        return {
+            start_date: `${endYear}-07-01`,
+            end_date: `${endYear}-08-31`,
+        };
+    }
+    // Mặc định là Học kỳ 1
+    return {
+        start_date: `${startYear}-09-01`,
+        end_date: `${endYear}-01-31`,
+    };
+}
+
+let semesterDatesBackfilled = false;
+async function ensureSemesterDatesBackfilled(connection = db) {
+    if (semesterDatesBackfilled) return;
+    try {
+        const [missingRows] = await connection.query(
+            `SELECT id, code, name, academic_year, start_date, end_date
+             FROM academic_semesters
+             WHERE start_date IS NULL OR end_date IS NULL`
+        );
+        for (const row of missingRows) {
+            const inferred = inferSemesterDates(row);
+            const nextStart = row.start_date || inferred.start_date;
+            const nextEnd = row.end_date || inferred.end_date;
+            await connection.query(
+                `UPDATE academic_semesters
+                 SET start_date = COALESCE(start_date, ?),
+                     end_date = COALESCE(end_date, ?)
+                 WHERE id = ?`,
+                [nextStart, nextEnd, row.id]
+            );
+        }
+        semesterDatesBackfilled = true;
+    } catch (err) {
+        console.warn('ensureSemesterDatesBackfilled warning:', err.message);
+    }
+}
+
+/**
+ * Xác định học kỳ hiện tại dựa trên thời gian thực (CURRENT_DATE nằm trong [start_date, end_date]).
+ * Nếu không có học kỳ nào khớp đúng ngày hôm nay, lấy học kỳ đang kích hoạt có khoảng cách ngày gần nhất.
+ */
+async function getCurrentActiveSemester(connection = db) {
+    await ensureSemesterDatesBackfilled(connection);
+    const [rows] = await connection.query(`
+        SELECT id, code, name, academic_year, start_date, end_date, is_active,
+               CASE
+                   WHEN start_date IS NOT NULL AND end_date IS NOT NULL
+                        AND CURRENT_DATE BETWEEN DATE(start_date) AND DATE(end_date)
+                   THEN TRUE
+                   ELSE FALSE
+               END AS is_current_by_date
+        FROM academic_semesters
+        WHERE is_active = TRUE
+        ORDER BY
+            CASE
+                WHEN start_date IS NOT NULL AND end_date IS NOT NULL
+                     AND CURRENT_DATE BETWEEN DATE(start_date) AND DATE(end_date)
+                THEN 0
+                ELSE 1
+            END ASC,
+            ABS(CURRENT_DATE - COALESCE(DATE(start_date), CURRENT_DATE)) ASC,
+            academic_year DESC,
+            code ASC
+        LIMIT 1
+    `);
+    return rows[0] || null;
+}
+
+/**
  * Lấy danh sách các học kỳ / năm học.
  * @param {Object} options
  * @param {boolean} [options.activeOnly=false]
  */
 async function listSemesters({ activeOnly = false } = {}) {
+    await ensureSemesterDatesBackfilled();
     let sql = `
         SELECT s.*,
+               CASE
+                   WHEN s.start_date IS NOT NULL AND s.end_date IS NOT NULL
+                        AND CURRENT_DATE BETWEEN DATE(s.start_date) AND DATE(s.end_date)
+                   THEN TRUE
+                   ELSE FALSE
+               END AS is_current_by_date,
                (SELECT COUNT(*) FROM course_classes WHERE semester_id = s.id) AS classes_count,
                (SELECT COUNT(*) FROM course_teacher_assignments WHERE semester_id = s.id) AS assignments_count
         FROM academic_semesters s
@@ -18,7 +118,17 @@ async function listSemesters({ activeOnly = false } = {}) {
         sql += ' WHERE s.is_active = TRUE';
     }
 
-    sql += ' ORDER BY s.academic_year DESC, s.code ASC';
+    sql += `
+        ORDER BY
+            CASE
+                WHEN s.start_date IS NOT NULL AND s.end_date IS NOT NULL
+                     AND CURRENT_DATE BETWEEN DATE(s.start_date) AND DATE(s.end_date)
+                THEN 0
+                ELSE 1
+            END ASC,
+            s.academic_year DESC,
+            s.code ASC
+    `;
 
     const [rows] = await db.query(sql, params);
     return rows.map((r) => ({
@@ -28,6 +138,7 @@ async function listSemesters({ activeOnly = false } = {}) {
         assignments_count: Number(r.assignments_count || 0),
         assignment_count: Number(r.assignments_count || 0),
         is_active: Boolean(r.is_active),
+        is_current_by_date: Boolean(r.is_current_by_date),
     }));
 }
 
@@ -69,8 +180,11 @@ function assertValidSemesterDates(startDate, endDate) {
  */
 async function createSemester(data) {
     const { code, name, academic_year, start_date = null, end_date = null, is_active = true } = data;
+    const inferred = inferSemesterDates({ code, name, academic_year });
+    const resolvedStartDate = start_date || inferred.start_date;
+    const resolvedEndDate = end_date || inferred.end_date;
 
-    assertValidSemesterDates(start_date, end_date);
+    assertValidSemesterDates(resolvedStartDate, resolvedEndDate);
 
     // Kiểm tra trùng mã học kỳ
     const [existing] = await db.query(
@@ -88,7 +202,7 @@ async function createSemester(data) {
         `INSERT INTO academic_semesters (code, name, academic_year, start_date, end_date, is_active)
          VALUES (?, ?, ?, ?, ?, ?)
          RETURNING *`,
-        [code.trim(), name.trim(), academic_year.trim(), start_date || null, end_date || null, Boolean(is_active)]
+        [code.trim(), name.trim(), academic_year.trim(), resolvedStartDate, resolvedEndDate, Boolean(is_active)]
     );
 
     const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId, ...data };
@@ -194,4 +308,7 @@ module.exports = {
     createSemester,
     updateSemester,
     deleteSemester,
+    inferSemesterDates,
+    ensureSemesterDatesBackfilled,
+    getCurrentActiveSemester,
 };

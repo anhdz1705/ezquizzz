@@ -64,7 +64,7 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
             return;
         }
         const link = document.createElement('a');
-        link.download = `ezquizzz-quiz-${data.joinCode}-qr.png`;
+        link.download = `ma-ca-thi-${data.joinCode}-qr.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
     };

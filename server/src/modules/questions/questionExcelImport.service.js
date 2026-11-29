@@ -264,7 +264,7 @@ async function generateQuestionTemplateWorkbook(teacherId) {
     const secondClo = sampleCloCodes[1] || firstClo;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizz Academic Platform';
+    workbook.creator = 'Academic Examination Platform';
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Danh sách câu hỏi', {
@@ -285,7 +285,7 @@ async function generateQuestionTemplateWorkbook(teacherId) {
 
     ws.mergeCells('A1:N1');
     const titleCell = ws.getCell('A1');
-    titleCell.value = 'BIỂU MẪU NHẬP NGÂN HÀNG CÂU HỎI & CHUẨN ĐẦU RA CLO (EZQUIZZ)';
+    titleCell.value = 'BIỂU MẪU NHẬP NGÂN HÀNG CÂU HỎI & CHUẨN ĐẦU RA (CLO)';
     titleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 32;

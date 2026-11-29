@@ -255,6 +255,9 @@ exports.updateQuizQuestions = async (req, res, next) => {
         const questionIds = req.body.questionIds
             || (req.body.questions || []).map((question) => question.id);
         const blueprintRules = req.body.blueprintRules || [];
+        const examSetCount = Number(req.body.exam_set_count || req.body.examSetCount || 5);
+        const examSets = Array.isArray(req.body.examSets) ? req.body.examSets : null;
+        const regenerateSets = Boolean(req.body.regenerateSets);
 
         if (!Array.isArray(questionIds)) return res.status(400).json({ message: 'Danh sách câu hỏi không hợp lệ.' });
 
@@ -265,12 +268,23 @@ exports.updateQuizQuestions = async (req, res, next) => {
         }
         await validateApprovedQuizQuestions(questionIds, quiz.course_id);
 
-        await quizzesService.setQuizQuestions(quizId, questionIds, {
+        const result = await quizzesService.setQuizQuestions(quizId, questionIds, {
+            teacherId,
+            courseId: quiz.course_id || null,
+            categoryId: quiz.category_id || null,
             questions: req.body.questions,
             blueprintRules,
+            examSetCount,
+            examSets,
+            regenerateSets,
         });
 
-        res.json({ success: true, message: 'Cập nhật câu hỏi thành công.' });
+        res.json({
+            success: true,
+            message: 'Cập nhật câu hỏi và ngân hàng bộ đề cố định thành công.',
+            examSetCount: result.examSetCount,
+            examSets: result.examSets,
+        });
     } catch (error) {
         if (error.statusCode) {
             return res.status(error.statusCode).json({
@@ -313,6 +327,7 @@ exports.generateSamplePreview = async (req, res, next) => {
         const teacherId = req.user.id;
         const courseId = req.body.courseId || req.body.course_id || null;
         const categoryId = req.body.categoryId || req.body.category_id || null;
+        const setCount = Math.min(Math.max(Number(req.body.examSetCount || req.body.exam_set_count || req.body.setCount || 5), 1), 20);
         const rawRules = req.body.blueprintRules || req.body.rules || [];
         const normalizedRules = rawRules.map((r) => ({
             ...r,
@@ -323,12 +338,20 @@ exports.generateSamplePreview = async (req, res, next) => {
             difficulty: r.difficulty || 'all',
             points: Number(r.points || r.target_score || 1),
         }));
-        const questions = await quizzesService.generateBlueprintSamplePreview(teacherId, {
+        const preview = await quizzesService.generateBlueprintSamplePreview(teacherId, {
             courseId,
             categoryId,
             rules: normalizedRules,
+            setCount,
         });
-        res.json({ success: true, data: { questions } });
+        res.json({
+            success: true,
+            data: {
+                questions: preview.questions || [],
+                examSets: preview.examSets || [],
+                examSetCount: preview.examSetCount || setCount,
+            },
+        });
     } catch (error) {
         next(error);
     }

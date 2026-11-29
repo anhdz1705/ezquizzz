@@ -1,4 +1,9 @@
 const crypto = require('crypto');
+const {
+    ensureFixedExamSetsSchema,
+    parseExamSetsJson,
+    generateFixedExamSetsFromBlueprint,
+} = require('../quizzes/quizzes.service');
 
 // Repository DUY NHẤT của codebase (quyết định D1, ADR-0001): engine snapshot
 // bất biến của attempt — move nguyên văn từ studentDashboardController (ARCH-022).
@@ -117,7 +122,30 @@ function parseJsonIds(value, fallback) {
     return fallback ? [Number(fallback)] : [];
 }
 
-async function loadSourceQuestionRows(connection, quizId) {
+async function loadSourceQuestionRows(connection, quizId, attemptId = null) {
+    await ensureFixedExamSetsSchema(connection);
+
+    // 1. Kiểm tra ngân hàng N bộ đề cố định (Mã đề 01 .. Mã đề N) đã kết tinh của bài thi
+    const [quizMetaRows] = await connection.query(
+        `SELECT id, course_id, category_id, created_by, parent_quiz_id, exam_set_count, exam_sets_json
+         FROM quizzes
+         WHERE id = ?
+         LIMIT 1`,
+        [quizId]
+    );
+    const quizMeta = quizMetaRows[0] || null;
+    let rawSets = parseExamSetsJson(quizMeta?.exam_sets_json);
+
+    if (!rawSets.length && quizMeta?.parent_quiz_id) {
+        const [parentRows] = await connection.query(
+            'SELECT exam_set_count, exam_sets_json FROM quizzes WHERE id = ? LIMIT 1',
+            [quizMeta.parent_quiz_id]
+        );
+        if (parentRows.length) {
+            rawSets = parseExamSetsJson(parentRows[0].exam_sets_json);
+        }
+    }
+
     const [blueprintRules] = await connection.query(
         `SELECT b.topic, b.difficulty, b.question_count, b.points,
                 b.clo_id, b.bloom_level,
@@ -130,6 +158,96 @@ async function loadSourceQuestionRows(connection, quizId) {
          ORDER BY b.sort_order ASC, b.id ASC`,
         [quizId]
     );
+
+    // Nếu đề thi có ma trận nhưng chưa kết tinh N bộ đề cố định (đề cũ), kết tinh ngay N bộ đề và lưu cố định vào bài thi
+    if (!rawSets.length && blueprintRules.length > 0 && quizMeta) {
+        const setCount = Math.min(Math.max(Number(quizMeta.exam_set_count || 5), 1), 20);
+        const generated = await generateFixedExamSetsFromBlueprint(
+            quizMeta.created_by,
+            {
+                courseId: quizMeta.course_id || null,
+                categoryId: quizMeta.category_id || null,
+                rules: blueprintRules.map((r) => ({
+                    topic: r.topic || null,
+                    difficulty: r.difficulty || 'all',
+                    questionCount: Number(r.question_count || 1),
+                    points: Number(r.points || 1),
+                    clo_id: r.clo_id ? Number(r.clo_id) : null,
+                    bloom_level: r.bloom_level || null,
+                })),
+                setCount,
+            },
+            connection
+        );
+        const generatedSets = generated.examSets || [];
+        if (generatedSets.length > 0) {
+            rawSets = generatedSets.map((s) => ({
+                set_number: s.set_number,
+                set_code: s.set_code,
+                label: s.label,
+                questions: (s.questions || []).map((q, qIdx) => ({
+                    question_id: Number(q.id || q.question_id),
+                    order_number: Number(q.order_number || qIdx + 1),
+                    score: Number(q.score || 1),
+                })),
+            }));
+            await connection.query(
+                'UPDATE quizzes SET exam_set_count = ?, exam_sets_json = ? WHERE id = ?',
+                [setCount, JSON.stringify(rawSets), quizId]
+            );
+        }
+    }
+
+    // Nếu bài thi có ngân hàng N bộ đề cố định: Sinh viên vào thi chỉ trúng 1 trong N bộ đề cố định đó
+    if (rawSets.length > 0) {
+        const chosenIndex = attemptId
+            ? (Math.max(Number(attemptId), 1) - 1) % rawSets.length
+            : crypto.randomInt(rawSets.length);
+        const chosenSet = rawSets[chosenIndex] || rawSets[0];
+        const setQuestions = Array.isArray(chosenSet?.questions) ? chosenSet.questions : [];
+        const setQuestionIds = setQuestions
+            .map((item) => Number(item.question_id || item.id))
+            .filter((qId) => qId > 0);
+
+        if (setQuestionIds.length > 0) {
+            const [qRows] = await connection.query(
+                `SELECT q.id AS originalQuestionId, q.content AS questionText,
+                        q.question_type AS questionType, q.difficulty, q.explanation,
+                        q.bloom_level AS bloomLevel
+                 FROM questions q
+                 WHERE q.id IN (?)
+                   AND q.status = 'active'
+                   AND COALESCE(q.review_status, 'approved') = 'approved'`,
+                [setQuestionIds]
+            );
+            const qById = new Map(qRows.map((row) => [Number(row.originalQuestionId), row]));
+            const resolvedRows = [];
+            setQuestions.forEach((item, idx) => {
+                const qId = Number(item.question_id || item.id);
+                const found = qById.get(qId);
+                if (found) {
+                    resolvedRows.push({
+                        ...found,
+                        points: Number(item.score || 1),
+                        sourceOrder: Number(item.order_number || idx + 1),
+                        examSetCode: chosenSet.set_code || `MĐ-${String(chosenIndex + 1).padStart(2, '0')}`,
+                    });
+                }
+            });
+
+            if (resolvedRows.length > 0) {
+                if (attemptId) {
+                    const setCode = chosenSet.set_code || `MĐ-${String(chosenIndex + 1).padStart(2, '0')}`;
+                    await connection.query(
+                        'UPDATE attempt_config_snapshots SET exam_set_code = ? WHERE attempt_id = ?',
+                        [setCode, attemptId]
+                    ).catch(() => {});
+                }
+                return resolvedRows;
+            }
+        }
+    }
+
     if (!blueprintRules.length) {
         const [sourceRows] = await connection.query(
             `SELECT q.id AS originalQuestionId, q.content AS questionText,
@@ -215,7 +333,7 @@ async function loadSourceQuestionRows(connection, quizId) {
 }
 
 async function createAttemptQuestionSnapshot(connection, attemptId, quizId, options = {}) {
-    const sourceRows = await loadSourceQuestionRows(connection, quizId);
+    const sourceRows = await loadSourceQuestionRows(connection, quizId, attemptId);
 
     const orderedRows = (options.shuffleQuestions ? shuffleRows(sourceRows) : sourceRows)
         .map((row, index) => ({

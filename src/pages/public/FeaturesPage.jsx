@@ -284,7 +284,7 @@ export default function FeaturesPage() {
                                 borderBottom: 'none',
                             }}
                         >
-                            <img src="/assets/features/banner.png" alt="EZQuizz Dashboard" style={{ width: '100%', height: 'auto', display: 'block' }} />
+                            <img src="/assets/features/banner.png" alt="Hệ thống Khảo thí & Chuẩn đầu ra" style={{ width: '100%', height: 'auto', display: 'block' }} />
                         </div>
                     </Reveal>
                 </div>
@@ -306,7 +306,7 @@ export default function FeaturesPage() {
                 <div style={{ maxWidth: 1140, margin: '0 auto', padding: '0 24px' }}>
                     <Reveal>
                         <h2 style={{ textAlign: 'center', fontSize: 'clamp(24px, 3vw, 34px)', fontWeight: 800, marginBottom: 52, color: '#1a1a2e' }}>
-                            Các trụ cột giải pháp từ <span style={grad}>EZQuizz</span>
+                            Các trụ cột giải pháp <span style={grad}>Khảo thí &amp; Đánh giá OBE</span>
                         </h2>
                     </Reveal>
 

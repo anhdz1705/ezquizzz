@@ -147,6 +147,7 @@ test('nhánh Sinh viên hiển thị thanh chip Lớp sinh hoạt, MSSV và tr�
     expect(screen.getByText('2251220067')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Lọc nhanh theo lớp sinh hoạt' })).toBeInTheDocument();
     expect(screen.getByText('3 lớp HP')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Nạp sinh viên từ Excel/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Thêm Sinh viên/i })).toBeInTheDocument();
+    expect(screen.getByText('Tự động đồng bộ từ Lớp học phần')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Nạp sinh viên từ Excel/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thêm Sinh viên/i })).not.toBeInTheDocument();
 });

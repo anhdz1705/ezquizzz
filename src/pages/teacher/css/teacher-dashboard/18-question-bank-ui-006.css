@@ -972,22 +972,64 @@
     }
 
     .qbank-summary__metric {
-        min-height: 70px;
-        padding: 11px 12px;
+        min-height: 64px;
+        padding: 10px 11px;
+        gap: 8px;
+    }
+
+    .qbank-summary__icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+    }
+
+    .qbank-summary__icon svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    .qbank-summary__metric > div > span,
+    .qbank-summary__readiness > div:first-child > span,
+    .teacher-dashboard .qbank-summary__metric > div > span,
+    .teacher-dashboard .qbank-summary__readiness > div:first-child > span {
+        font-size: 10.5px;
+        line-height: 1.25;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
+    .qbank-summary__metric strong,
+    .teacher-dashboard .qbank-summary__metric strong {
+        font-size: 18px;
+    }
+
+    .qbank-summary__metric:nth-child(1) {
+        border-right: 1px solid #edf1f5;
+        border-bottom: 1px solid #edf1f5;
     }
 
     .qbank-summary__metric:nth-child(2) {
         border-right: 0;
+        border-bottom: 1px solid #edf1f5;
     }
 
     .qbank-summary__metric:nth-child(3) {
-        border-top: 1px solid #edf1f5;
+        border-top: 0;
+        border-bottom: 0;
         border-right: 1px solid #edf1f5;
     }
 
     .qbank-summary__readiness {
         grid-column: auto;
-        border-top: 1px solid #edf1f5;
+        border-top: 0;
+        padding: 10px 11px;
+        gap: 5px;
+    }
+
+    .qbank-summary__readiness small {
+        font-size: 10px;
+        line-height: 1.25;
     }
 
     .qbank-toolbar {
@@ -1126,22 +1168,5 @@
 @media (max-width: 480px) {
     .teacher-question-bank .teacher-question-actions__secondary {
         grid-template-columns: 1fr;
-    }
-
-    .qbank-summary {
-        grid-template-columns: 1fr;
-    }
-
-    .qbank-summary__metric {
-        border-right: 0;
-        border-bottom: 1px solid #edf1f5;
-    }
-
-    .qbank-summary__metric:nth-child(3) {
-        border-right: 0;
-    }
-
-    .qbank-summary__readiness {
-        border-top: 0;
     }
 }

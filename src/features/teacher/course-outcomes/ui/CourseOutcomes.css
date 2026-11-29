@@ -4945,9 +4945,9 @@ div.clo-desktop-only {
 
 .clo-faculty-grid {
     display: grid;
-    grid-template-columns: 1.15fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
-    align-items: start;
+    align-items: stretch;
 }
 
 .clo-faculty-card {
@@ -4956,13 +4956,15 @@ div.clo-desktop-only {
     border-radius: 10px;
     padding: 14px 16px;
     box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    display: flex;
+    flex-direction: column;
 }
 
 .clo-faculty-card__head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     padding-bottom: 12px;
     margin-bottom: 12px;
     border-bottom: 1px solid #f1f5f9;
@@ -4976,13 +4978,11 @@ div.clo-desktop-only {
     font-size: 13.5px;
     font-weight: 750;
     color: #0f172a;
+    line-height: 1.35;
 }
 
-.clo-faculty-card__head p {
-    margin: 3px 0 0;
-    font-size: 11.5px;
-    color: #64748b;
-    line-height: 1.4;
+.clo-faculty-card__head .clo-slim-pill {
+    flex-shrink: 0;
 }
 
 .clo-faculty-list,
@@ -5002,7 +5002,9 @@ div.clo-desktop-only {
     border-radius: 8px;
     border: 1px solid #e2e8f0;
     background: #f8fafc;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    min-height: 58px;
+    box-sizing: border-box;
 }
 
 .clo-faculty-item__identity,
@@ -5010,6 +5012,12 @@ div.clo-desktop-only {
     display: flex;
     align-items: center;
     gap: 10px;
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.clo-faculty-class-row__info {
+    flex: 1 1 0%;
     min-width: 0;
 }
 
@@ -5041,14 +5049,17 @@ div.clo-desktop-only {
     display: block;
     font-size: 11px;
     color: #64748b;
-    margin-top: 1px;
+    margin-top: 2px;
+    line-height: 1.35;
 }
 
 .clo-faculty-item__roles {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 6px;
+    flex-shrink: 0;
 }
 
 .clo-faculty-role-badge {
@@ -5059,6 +5070,7 @@ div.clo-desktop-only {
     border-radius: 999px;
     font-size: 11px;
     font-weight: 700;
+    white-space: nowrap;
 }
 
 .clo-faculty-role-badge.is-instructor {
@@ -5080,7 +5092,11 @@ div.clo-desktop-only {
 }
 
 .clo-faculty-class-row__count {
-    text-align: right;
+    flex: 0 0 auto;
+    text-align: center;
+    padding-left: 12px;
+    border-left: 1px solid #e2e8f0;
+    min-width: 60px;
 }
 
 .clo-faculty-class-row__count strong {
@@ -5088,7 +5104,7 @@ div.clo-desktop-only {
     font-size: 15px;
     font-weight: 800;
     color: #0f172a;
-    line-height: 1;
+    line-height: 1.1;
 }
 
 .clo-faculty-class-row__count small {
@@ -5108,12 +5124,13 @@ div.clo-desktop-only {
 @media (max-width: 768px) {
     .clo-unified-hero {
         padding: 12px 12px 0 12px;
-        gap: 10px;
+        gap: 8px;
     }
 
     .clo-unified-hero__top {
-        flex-direction: column;
-        align-items: stretch;
+        flex-direction: row;
+        align-items: flex-start;
+        justify-content: space-between;
         gap: 8px;
     }
 
@@ -5122,6 +5139,8 @@ div.clo-desktop-only {
         align-items: center;
         flex-wrap: wrap;
         gap: 6px;
+        flex: 1 1 0%;
+        min-width: 0;
     }
 
     .clo-hero-divider {
@@ -5129,16 +5148,16 @@ div.clo-desktop-only {
     }
 
     .clo-unified-hero__title {
-        font-size: 15.5px;
+        font-size: 15px;
         width: 100%;
         margin-top: 2px;
     }
 
     .clo-unified-hero__actions {
-        justify-content: space-between;
-        width: 100%;
-        padding-top: 6px;
-        border-top: 1px dashed #e2e8f0;
+        flex-shrink: 0;
+        width: auto;
+        padding-top: 0;
+        border-top: none;
     }
 
     .clo-detail-chips {
@@ -5178,6 +5197,40 @@ div.clo-desktop-only {
         display: flex !important;
         flex-wrap: wrap !important;
         gap: 5px !important;
+    }
+
+    .clo-faculty-card {
+        padding: 12px;
+    }
+
+    .clo-faculty-card__head {
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+    }
+
+    .clo-faculty-card__head h3 {
+        font-size: 12.5px;
+    }
+
+    .clo-faculty-item {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .clo-faculty-item__roles {
+        width: 100%;
+        justify-content: flex-start;
+        padding-left: 44px;
+    }
+
+    .clo-faculty-class-row {
+        padding: 9px 10px;
+        gap: 8px;
+    }
+
+    .clo-faculty-class-row__count {
+        padding-left: 10px;
+        min-width: 54px;
     }
 }
 

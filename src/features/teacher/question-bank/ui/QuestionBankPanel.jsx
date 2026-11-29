@@ -7,7 +7,6 @@ import {
     ArrowRight,
     Check,
     CheckCircle2,
-    ChevronDown,
     ChevronLeft,
     ChevronRight,
     ClipboardCheck,
@@ -84,13 +83,6 @@ const REVIEW_STATUS_META = {
     },
 };
 
-const RUBRIC_TONE_STYLES = [
-    { color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
-    { color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
-    { color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
-    { color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
-];
-
 function ReviewStatusBadge({ status = 'approved' }) {
     const meta = REVIEW_STATUS_META[status] || REVIEW_STATUS_META.approved;
     const Icon = meta.Icon;
@@ -140,10 +132,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
     const [cloBanksData, setCloBanksData] = useState({ cloBanks: [], unassignedCount: 0, permissions: null });
     const [cloBanksLoading, setCloBanksLoading] = useState(false);
 
-    // Mặc định thu gọn bảng đối chiếu Rubric khi vào ngân hàng câu hỏi của một CLO
     const [activeCloId, setActiveCloId] = useState(() => (isReviewMode ? 'all' : null));
-    const [expandedCardRubricId, setExpandedCardRubricId] = useState(null);
-    const [showPinnedRubric, setShowPinnedRubric] = useState(false);
 
     const [questions, setQuestions] = useState([]);
     const [questionsLoading, setQuestionsLoading] = useState(false);
@@ -181,7 +170,6 @@ export default function QuestionBankPanel({ mode = 'author' }) {
 
     useEffect(() => {
         setActiveCloId(isReviewMode ? 'all' : null);
-        setShowPinnedRubric(false);
         setSelectedIds([]);
         setFilters({
             search: '',
@@ -240,7 +228,6 @@ export default function QuestionBankPanel({ mode = 'author' }) {
             if (!stillValid) {
                 setSelectedCourseId(String(eligibleCourses[0].id));
                 setActiveCloId(isReviewMode ? 'all' : null);
-                setShowPinnedRubric(false);
             }
         } else {
             setSelectedCourseId('');
@@ -341,7 +328,6 @@ export default function QuestionBankPanel({ mode = 'author' }) {
 
     const handleSelectCloBank = (nextCloId) => {
         setActiveCloId(nextCloId);
-        setShowPinnedRubric(false);
         setSelectedIds([]);
     };
 
@@ -449,6 +435,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
         try {
             await api.reviewQuestion(questionId, {
                 action,
+                comment: comment.trim(),
                 review_comment: comment.trim(),
             });
             toast.success(
@@ -598,7 +585,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                             {isReviewMode
                                 ? 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.'
                                 : activeCloId && currentCloBank
-                                    ? 'Biên soạn, chuẩn hóa câu hỏi trắc nghiệm theo thang năng lực Rubric và cập nhật nội dung theo kết quả thẩm định chuyên môn.'
+                                    ? 'Biên soạn, chuẩn hóa câu hỏi trắc nghiệm theo bậc nhận thức Bloom & độ khó (Dễ / TB / Khó) và cập nhật nội dung theo kết quả thẩm định chuyên môn.'
                                     : 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần.'}
                         </p>
                     </div>
@@ -664,7 +651,6 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                         onChange={(e) => {
                             setSelectedCourseId(e.target.value);
                             setActiveCloId(isReviewMode ? 'all' : null);
-                            setShowPinnedRubric(false);
                             setSelectedIds([]);
                         }}
                     >
@@ -772,8 +758,6 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                             >
                                 {cloBanksData.cloBanks.map((bank) => {
                                     const bloomMeta = getBloomInfo(bank.bloom_level);
-                                    const isRubricOpen = expandedCardRubricId === bank.id;
-                                    const rubricList = Array.isArray(bank.rubric_levels) ? bank.rubric_levels : [];
 
                                     return (
                                         <article
@@ -873,74 +857,11 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                             fontWeight: 700,
                                                             color: '#0f172a',
                                                             lineHeight: 1.45,
-                                                            marginBottom: 10,
+                                                            marginBottom: 12,
                                                         }}
                                                     >
                                                         {bank.description}
                                                     </div>
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setExpandedCardRubricId(isRubricOpen ? null : bank.id)}
-                                                        style={{
-                                                            display: 'inline-flex',
-                                                            alignItems: 'center',
-                                                            gap: 5,
-                                                            padding: '4px 10px',
-                                                            borderRadius: 6,
-                                                            border: '1px solid #cbd5e1',
-                                                            background: isRubricOpen ? '#eff6ff' : '#f8fafc',
-                                                            color: isRubricOpen ? '#1d4ed8' : '#334155',
-                                                            fontSize: 11.5,
-                                                            fontWeight: 650,
-                                                            cursor: 'pointer',
-                                                            marginBottom: isRubricOpen ? 10 : 12,
-                                                        }}
-                                                    >
-                                                        <Sparkles size={12} />
-                                                        <span>
-                                                            {isRubricOpen
-                                                                ? 'Thu gọn tiêu chí Rubric'
-                                                                : 'Xem tiêu chí đánh giá Rubric (4 mức)'}
-                                                        </span>
-                                                    </button>
-
-                                                    {isRubricOpen && rubricList.length > 0 && (
-                                                        <div
-                                                            style={{
-                                                                marginBottom: 12,
-                                                                padding: '10px 12px',
-                                                                borderRadius: 8,
-                                                                background: '#f8fafc',
-                                                                border: '1px solid #e2e8f0',
-                                                                display: 'grid',
-                                                                gap: 6,
-                                                            }}
-                                                        >
-                                                            {rubricList.map((lvl, idx) => {
-                                                                const tone = RUBRIC_TONE_STYLES[Math.min(idx, 3)];
-                                                                return (
-                                                                    <div
-                                                                        key={lvl.level || idx}
-                                                                        style={{
-                                                                            fontSize: 11.5,
-                                                                            lineHeight: 1.4,
-                                                                            paddingBottom: idx < rubricList.length - 1 ? 6 : 0,
-                                                                            borderBottom: idx < rubricList.length - 1 ? '1px dashed #e2e8f0' : 'none',
-                                                                        }}
-                                                                    >
-                                                                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                                                                            <span style={{ color: tone.color }}>{lvl.label}</span>
-                                                                            <span style={{ color: '#475569' }}>
-                                                                                {lvl.min_percent}% – {Math.round(lvl.max_percent)}%
-                                                                            </span>
-                                                                        </div>
-                                                                        <div style={{ color: '#475569', marginTop: 2 }}>{lvl.description}</div>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    )}
 
                                                     <div
                                                         style={{
@@ -1237,124 +1158,18 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                         </div>
 
                         {currentCloBank && (
-                            <button
-                                type="button"
-                                onClick={() => setShowPinnedRubric((prev) => !prev)}
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 5,
-                                    padding: '5px 11px',
-                                    borderRadius: 7,
-                                    border: '1px solid #bfdbfe',
-                                    background: showPinnedRubric ? '#eff6ff' : '#f8fafc',
-                                    color: '#1d4ed8',
-                                    fontSize: 12,
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                }}
-                            >
-                                <Sparkles size={13} />
-                                <span>
-                                    {showPinnedRubric
-                                        ? 'Thu gọn bảng đối chiếu Rubric'
-                                        : `Xem bảng đối chiếu ${currentCloBank.code} & Rubric`}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 650, color: '#334155', flexWrap: 'wrap' }}>
+                                <span style={{ color: '#0f172a', fontWeight: 700 }}>
+                                    {currentCloBank.description}
                                 </span>
-                                <ChevronDown
-                                    size={14}
-                                    style={{
-                                        transform: showPinnedRubric ? 'rotate(180deg)' : 'none',
-                                        transition: 'transform 0.18s ease',
-                                    }}
-                                />
-                            </button>
+                                {currentCloBank.bloom_level && (
+                                    <span style={{ padding: '2px 8px', borderRadius: 6, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+                                        Bậc Bloom: {getBloomLabel(currentCloBank.bloom_level)}
+                                    </span>
+                                )}
+                            </div>
                         )}
                     </div>
-
-                    {/* Khung đối chiếu CLO & Thang tiêu chí Rubric 4 mức (Mặc định thu gọn) */}
-                    {currentCloBank && showPinnedRubric && (
-                        <div
-                            style={{
-                                marginBottom: 14,
-                                padding: '14px 16px',
-                                borderRadius: 12,
-                                background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
-                                border: '1px solid #bfdbfe',
-                            }}
-                        >
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    flexWrap: 'wrap',
-                                    gap: 10,
-                                    marginBottom: 10,
-                                }}
-                            >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                                    <span
-                                        style={{
-                                            padding: '4px 10px',
-                                            borderRadius: 7,
-                                            background: '#1d4ed8',
-                                            color: '#ffffff',
-                                            fontSize: 12.5,
-                                            fontWeight: 800,
-                                        }}
-                                    >
-                                        {currentCloBank.code}
-                                    </span>
-                                    <strong style={{ fontSize: 14, color: '#0f172a' }}>
-                                        {currentCloBank.description}
-                                    </strong>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 650, color: '#334155' }}>
-                                    {currentCloBank.bloom_level && (
-                                        <span style={{ padding: '2px 8px', borderRadius: 6, background: '#ffffff', border: '1px solid #cbd5e1' }}>
-                                            Bậc Bloom: {getBloomLabel(currentCloBank.bloom_level)}
-                                        </span>
-                                    )}
-                                    <span style={{ padding: '2px 8px', borderRadius: 6, background: '#ffffff', border: '1px solid #cbd5e1' }}>
-                                        Ngưỡng đạt: ≥ {currentCloBank.threshold}%
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div
-                                style={{
-                                    display: 'grid',
-                                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-                                    gap: 8,
-                                }}
-                            >
-                                {(currentCloBank.rubric_levels || []).map((lvl, idx) => {
-                                    const tone = RUBRIC_TONE_STYLES[Math.min(idx, 3)];
-                                    return (
-                                        <div
-                                            key={lvl.level || idx}
-                                            style={{
-                                                padding: '8px 10px',
-                                                borderRadius: 8,
-                                                background: '#ffffff',
-                                                border: `1px solid ${tone.border}`,
-                                                fontSize: 11.5,
-                                                lineHeight: 1.4,
-                                            }}
-                                        >
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 750, marginBottom: 3 }}>
-                                                <span style={{ color: tone.color }}>{lvl.label}</span>
-                                                <span style={{ color: '#475569' }}>
-                                                    {lvl.min_percent}%–{Math.round(lvl.max_percent)}%
-                                                </span>
-                                            </div>
-                                            <div style={{ color: '#334155' }}>{lvl.description}</div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
 
                     {/* Thanh lọc Trạng thái thẩm định + Tìm kiếm + Độ khó */}
                     <header className="qbank-toolbar">

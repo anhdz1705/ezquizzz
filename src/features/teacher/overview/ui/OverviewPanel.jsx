@@ -11,9 +11,7 @@ import {
     Clock3,
     FileSpreadsheet,
     GraduationCap,
-    Layers,
     School,
-    Target,
     Users,
 } from 'lucide-react';
 import {
@@ -32,9 +30,9 @@ const DIFFICULTY_META = [
 ];
 
 const ROLE_BADGE_META = {
-    instructor: { label: 'Giảng dạy', bg: '#ecfdf5', fg: '#047857', border: '#a7f3d0' },
-    author: { label: 'Biên soạn đề', bg: '#eef2ff', fg: '#4338ca', border: '#c7d2fe' },
-    reviewer: { label: 'Phản biện', bg: '#fffbeb', fg: '#b45309', border: '#fde68a' },
+    instructor: { label: 'Giảng dạy (Lớp HP)', bg: '#ecfdf5', fg: '#047857', border: '#a7f3d0' },
+    author: { label: 'Biên soạn ngân hàng đề', bg: '#eef2ff', fg: '#4338ca', border: '#c7d2fe' },
+    reviewer: { label: 'Phản biện ngân hàng đề', bg: '#fffbeb', fg: '#b45309', border: '#fde68a' },
 };
 
 /* ════════════════ TEACHER ACADEMIC OBE OVERVIEW ════════════════ */
@@ -45,8 +43,6 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     const questions = Number(s.questions || 0);
     const approvedQuestions = Number(s.approvedQuestions ?? questions);
     const pendingQuestions = Number(s.pendingQuestions || 0);
-    const avgScoreRaw = Number(s.avgScore || 0);
-    const avgScoreScale10 = Math.round((avgScoreRaw / 10) * 100) / 100;
     const attempts = Number(s.attempts || 0);
     const assignedCourses = Array.isArray(s.assignedCourses) ? s.assignedCourses : [];
     const coursesCount = Number(s.coursesCount || assignedCourses.length || 0);
@@ -80,40 +76,34 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
 
     const statCards = [
         {
-            label: 'Học phần & Lớp phụ trách',
+            label: 'Học phần phụ trách',
             value: formatNumber(coursesCount),
-            suffix: ' học phần',
             Icon: BookOpen,
             tone: 'blue',
-            subtext: `${formatNumber(classesCount)} lớp học phần trực tiếp giảng dạy`,
+            subtext: `${formatNumber(classesCount)} lớp trực tiếp giảng dạy`,
         },
         {
             label: 'Đề thi & Ca thi',
             value: formatNumber(quizzes),
-            suffix: ' đề thi',
             Icon: ClipboardList,
             tone: 'green',
             subtext: `${formatNumber(openQuizzes)} ca đang mở · ${formatNumber(draftQuizzes)} bản nháp`,
         },
         {
-            label: 'Ngân hàng Câu hỏi CLO',
+            label: 'Ngân hàng Câu hỏi',
             value: formatNumber(questions),
-            suffix: ' câu',
             Icon: FileSpreadsheet,
             tone: 'amber',
-            subtext: `${formatNumber(approvedQuestions)} đã duyệt chuẩn · ${formatNumber(pendingQuestions)} chờ phản biện`,
+            subtext: `${formatNumber(approvedQuestions)} đã duyệt · ${formatNumber(pendingQuestions)} chờ phản biện`,
         },
         {
-            label: 'Điểm TB Khảo thí',
-            value: formatNumber(avgScoreScale10),
-            suffix: '/10',
-            Icon: Target,
+            label: 'Sinh viên & Lượt nộp',
+            value: formatNumber(attempts),
+            Icon: Users,
             tone: 'slate',
-            progress: Math.max(0, Math.min(100, avgScoreRaw)),
-            progressLabel: `Điểm trung bình ${formatNumber(avgScoreScale10)} trên 10`,
             subtext: attempts > 0
-                ? `Từ ${formatNumber(attempts)} lượt nộp · ${formatNumber(students)} sinh viên dự thi`
-                : 'Chưa phát sinh lượt nộp bài trong học kỳ',
+                ? `${formatNumber(students)} sinh viên dự thi trong kỳ`
+                : 'Chưa có lượt nộp trong kỳ',
         },
     ];
 
@@ -199,7 +189,6 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                                     {card.suffix && <small>{card.suffix}</small>}
                                 </strong>
                                 <span className="teacher-overview-stat__trend teacher-overview-stat__trend--neutral">
-                                    <CheckCircle2 size={12} style={{ color: '#2563eb' }} />
                                     {card.subtext}
                                 </span>
                             </div>
@@ -375,8 +364,8 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                     ) : (
                         <div className="teacher-overview-empty">
                             <Clock3 size={22} />
-                            <strong>Chưa có bài thi nào</strong>
-                            <span>Khi bạn tạo hoặc lên lịch bài thi cho lớp học phần, các mục cần theo dõi sẽ xuất hiện tại đây.</span>
+                            <strong>Chưa có ca thi nào được lên lịch</strong>
+                            <span>Khi Phòng Khảo thí lên lịch ca thi từ ngân hàng đề học phần cho các lớp bạn giảng dạy, danh sách ca thi sẽ xuất hiện tại đây.</span>
                         </div>
                     )}
                 </section>

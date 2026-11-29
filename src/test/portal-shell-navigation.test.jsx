@@ -23,7 +23,7 @@ const portalCases = [
     {
         label: 'Student',
         openLabel: 'Mở menu sinh viên',
-        tabLabel: 'Bài thi & Tự luyện',
+        tabLabel: 'Bài thi học phần',
         expectedTab: 'quizzes',
         render: (onTabChange) => <StudentDashboardShell user={{ name: 'Student', studentCode: '22520001' }} activeTab="overview" onTabChange={onTabChange}>Nội dung</StudentDashboardShell>,
     },

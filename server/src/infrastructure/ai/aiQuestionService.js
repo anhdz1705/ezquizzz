@@ -62,6 +62,7 @@ function normalizeInput(input = {}) {
         questionCount,
         content: compactText(input.content || input.sourceText || ''),
         courseId: input.courseId ? Number(input.courseId) : null,
+        cloId: input.cloId ? Number(input.cloId) : (input.clo_id ? Number(input.clo_id) : null),
         clos: Array.isArray(input.clos) ? input.clos : [],
     };
 }
@@ -69,11 +70,11 @@ function normalizeInput(input = {}) {
 function formatDifficultyInstructions(normalized) {
     if (normalized.difficulty === 'mixed' && normalized.distribution) {
         const { easy, medium, hard } = normalized.distribution;
-        return `- Phân bổ ma trận độ khó (${normalized.questionCount} câu):
-  + ${easy} câu mức Dễ (easy): Đánh giá nhận biết, ghi nhớ thuật ngữ, định nghĩa.
-  + ${medium} câu mức Trung bình (medium): Đánh giá thông hiểu, giải thích và vận dụng cơ bản.
-  + ${hard} câu mức Khó (hard): Đánh giá phân tích, so sánh, vận dụng nâng cao hoặc giải quyết tình huống.
-- QUAN TRỌNG: Gán giá trị trường "difficulty" ("easy", "medium", "hard") chính xác cho từng câu hỏi theo đúng phân bổ trên.
+        return `- Phân bổ ma trận độ khó (${normalized.questionCount} câu) — BẮT BUỘC phân hóa đủ 3 mức độ khó ngay bên trong Chuẩn đầu ra (CLO) mục tiêu:
+  + ${easy} câu mức Dễ (easy): Câu hỏi nền tảng, nhận diện trực tiếp khái niệm/nguyên lý hoặc áp dụng 1 bước suy luận cơ bản trong phạm vi chuẩn đầu ra.
+  + ${medium} câu mức Trung bình (medium): Câu hỏi hiểu bản chất, giải thích mối quan hệ hoặc vận dụng chuẩn mực 2 bước suy luận trong phạm vi chuẩn đầu ra.
+  + ${hard} câu mức Khó (hard): Câu hỏi tình huống phức tạp, nhiều điều kiện ràng buộc, phân tích sâu hoặc xử lý ngoại lệ nâng cao trong phạm vi chuẩn đầu ra.
+- QUAN TRỌNG: Gán giá trị trường "difficulty" ("easy", "medium", "hard") chính xác cho từng câu hỏi theo đúng số lượng phân bổ trên (${easy} easy, ${medium} medium, ${hard} hard).
 - CHỐNG TRÙNG LẶP NỘI DUNG: Các câu hỏi giữa các mức độ khó KHÔNG ĐƯỢC lặp lại cùng một câu hỏi hay khái niệm giống nhau, mà phải phân tầng độ sâu tư duy của tài liệu.`;
     }
     return `- Độ khó: ${normalized.difficulty}.`;
@@ -295,24 +296,47 @@ function formatEnglishAcademicPromptRules() {
 
 function formatEnglishCloInstructions(clos = []) {
     if (!clos || !clos.length) return '';
+    if (clos.length === 1) {
+        const target = clos[0];
+        return `- TARGET COURSE LEARNING OUTCOME (SINGLE CLO FOCUS) & BLOOM TAXONOMY:
+  All generated questions in this batch MUST exclusively assess the following target Course Learning Outcome (CLO):
+  - Code "${target.code}": ${target.description} (Reference Bloom level: ${target.bloom_level || 'apply'})
+  * MANDATORY RULES:
+    - Assign "cloCode": "${target.code}" to 100% of generated questions across all difficulty levels (Easy, Medium, Hard).
+    - Assign "bloomLevel": "${target.bloom_level || 'apply'}" (the cognitive level of this target CLO).
+    - Within this single CLO "${target.code}", differentiate the questions into the requested Easy / Medium / Hard difficulty tiers so the CLO bank contains all 3 difficulty levels.`;
+    }
     const cloLines = clos.map((c) => `- Code "${c.code}": ${c.description} (Suggested Bloom: ${c.bloom_level || 'apply'})`).join('\n');
     return `- COURSE LEARNING OUTCOMES (CLO) & BLOOM TAXONOMY:
   This course has the following learning outcomes:
 ${cloLines}
-  * For each question, analyze and assign:
+  * For each question, analyze the subject matter and assign:
     - "cloCode": the most relevant CLO code from the list above (e.g., "${clos[0].code}").
-    - "bloomLevel": the corresponding Bloom level ("remember", "understand", "apply", "analyze", "evaluate", "create").`;
+    - "bloomLevel": the corresponding Bloom level ("remember", "understand", "apply", "analyze", "evaluate", "create").
+  * CRITICAL ACADEMIC RULE: Every CLO contains Easy, Medium, and Hard questions. NEVER mechanically assign all Easy questions to CLO1, Medium to CLO2, and Hard to CLO3.`;
 }
 
 function formatCloInstructions(clos = []) {
     if (!clos || !clos.length) return '';
+    if (clos.length === 1) {
+        const target = clos[0];
+        return `- YÊU CẦU GÁN CHUẨN ĐẦU RA (CLO) MỤC TIÊU DUY NHẤT & MỨC BLOOM:
+  Đợt sinh câu hỏi này được tạo ĐỘC QUYỀN cho Chuẩn đầu ra (CLO) mục tiêu sau:
+  - Mã "${target.code}": ${target.description} (Thang Bloom trọng tâm: ${target.bloom_level || 'apply'})
+  * QUY TẮC BẮT BUỘC:
+    - 100% câu hỏi sinh ra (bao gồm tất cả các mức độ khó Dễ / Trung bình / Khó) PHẢI thuộc về chuẩn đầu ra "${target.code}".
+    - Gán "cloCode": "${target.code}" cho TẤT CẢ các câu hỏi.
+    - Gán "bloomLevel": "${target.bloom_level || 'apply'}" (mức nhận thức Bloom của chuẩn đầu ra này).
+    - Nguyên tắc khảo thí OBE: Bên trong cùng một chuẩn đầu ra "${target.code}" phải có đủ các câu hỏi mức Dễ (easy), Trung bình (medium) và Khó (hard) để phân hóa sinh viên theo các mức Rubric.`;
+    }
     const cloLines = clos.map((c) => `- Mã "${c.code}": ${c.description} (Thang Bloom tham chiếu: ${c.bloom_level || 'apply'})`).join('\n');
     return `- YÊU CẦU GÁN CHUẨN ĐẦU RA (CLO) & MỨC BLOOM:
   Học phần có danh sách Chuẩn đầu ra (CLO) sau:
 ${cloLines}
-  * Với mỗi câu hỏi, hãy phân tích và gán:
+  * Với mỗi câu hỏi, hãy phân tích nội dung chuyên môn và gán:
     - "cloCode": 1 mã CLO phù hợp nhất trong danh sách trên (ví dụ: "${clos[0].code}").
-    - "bloomLevel": mức nhận thức Bloom tương ứng ("remember", "understand", "apply", "analyze", "evaluate", "create").`;
+    - "bloomLevel": mức nhận thức Bloom tương ứng ("remember", "understand", "apply", "analyze", "evaluate", "create").
+  * QUY TẮC HỌC THUẬT QUAN TRỌNG: Mỗi CLO đều có đủ cả 3 mức độ khó (Dễ / Trung bình / Khó). TUYỆT ĐỐI KHÔNG gán máy móc toàn bộ câu Dễ vào CLO1, câu Trung bình vào CLO2, câu Khó vào CLO3.`;
 }
 
 function buildEnglishContextualPrompt(input = {}) {
@@ -320,7 +344,7 @@ function buildEnglishContextualPrompt(input = {}) {
     const topic = normalized.topic || 'Provided lesson material';
     const context = compactText(input.context || normalized.content);
 
-    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizz examination platform.
+    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the university OBE examination platform.
 
 Create ${normalized.questionCount} high-quality examination questions in English based on the lesson material provided below.
 
@@ -377,7 +401,7 @@ function buildEnglishQuestionGenerationPrompt(input = {}) {
     const normalized = normalizeInput(input);
     const topic = normalized.topic || 'Provided lesson material';
 
-    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the EZQuizz examination platform.
+    return `You are a professional university and standardized examination specialist (such as Cambridge, ETS, TOEIC, IELTS) for the university OBE examination platform.
 
 Create ${normalized.questionCount} high-quality examination questions in English based on the lesson material provided below.
 
@@ -434,7 +458,7 @@ function buildQuestionGenerationPrompt(input = {}) {
     }
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
 
-    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizz.
+    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuẩn đầu ra (OBE) chuyên nghiệp.
 
 Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên nội dung bài học được cung cấp.
 
@@ -492,7 +516,7 @@ function buildContextualPrompt(input = {}) {
     const topic = normalized.topic || 'Nội dung bài học được cung cấp';
     const context = compactText(input.context || normalized.content);
 
-    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuyên nghiệp cho hệ thống học tập EZQuizz.
+    return `Bạn là chuyên gia khảo thí và biên soạn đề thi trắc nghiệm đại học chuẩn đầu ra (OBE) chuyên nghiệp.
 
 Hãy tạo ${normalized.questionCount} câu hỏi trắc nghiệm bằng tiếng Việt dựa trên nội dung tài liệu bài học được cung cấp.
 
@@ -864,7 +888,24 @@ async function generateQuestionsWithAI(input = {}, options = {}) {
         const response = await callFn(prompt);
         let questions = parseAndNormalizeAIResponse(response, normalized.questionCount);
         if (normalized.clos && normalized.clos.length > 0) {
+            const singleTargetClo = normalized.clos.length === 1 ? normalized.clos[0] : null;
             questions = questions.map((q) => {
+                if (singleTargetClo) {
+                    const cloId = singleTargetClo.id;
+                    const cloCode = singleTargetClo.code;
+                    const bloomLevel = singleTargetClo.bloom_level || q.bloomLevel || 'understand';
+                    return {
+                        ...q,
+                        cloId,
+                        clo_id: cloId,
+                        cloCode,
+                        clo_code: cloCode,
+                        bloomLevel,
+                        bloom_level: bloomLevel,
+                        courseId: normalized.courseId,
+                        course_id: normalized.courseId,
+                    };
+                }
                 let cloId = q.cloId;
                 let cloCode = q.cloCode;
                 let bloomLevel = q.bloomLevel;

@@ -65,15 +65,20 @@ async function scanAndSendExamReminders(force = false) {
 
             if (!reminderType) continue;
 
-            // Lấy danh sách học viên của lớp hoặc đã tham gia bài thi
+            // Lấy danh sách học viên của lớp hoặc đã tham gia bài thi (loại trừ sinh viên đã nộp bài thi này)
             const [students] = await db.query(
                 `SELECT DISTINCT u.id AS student_id
                  FROM users u
-                 WHERE u.role = 'student' AND (
-                     u.id IN (SELECT ce.student_id FROM class_enrollments ce WHERE ce.class_id = ? AND ce.status = 'enrolled')
-                     OR u.id IN (SELECT qp.student_id FROM quiz_participants qp WHERE qp.quiz_id = ?)
-                 )`,
-                [quiz.class_id || 0, quiz.id]
+                 WHERE u.role = 'student'
+                   AND (
+                       u.id IN (SELECT ce.student_id FROM class_enrollments ce WHERE ce.class_id = ? AND ce.status = 'enrolled')
+                       OR u.id IN (SELECT qp.student_id FROM quiz_participants qp WHERE qp.quiz_id = ?)
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM quiz_attempts qa
+                       WHERE qa.quiz_id = ? AND qa.user_id = u.id AND qa.status = 'submitted'
+                   )`,
+                [quiz.class_id || 0, quiz.id, quiz.id]
             );
 
             // Trỏ thông báo về tab Lịch thi trên Dashboard để sinh viên duyệt qua quy chế và chuẩn bị vào thi
@@ -118,8 +123,10 @@ async function getUpcomingExamsTimeline(studentId) {
                 ac.name AS component_name,
                 u.name AS teacher_name,
                 qs.show_result_after, qs.show_explanation, qs.close_at,
+                COALESCE(qs.max_attempts, 1) AS max_attempts,
                 qa.id AS attempt_id, qa.status AS attempt_status, qa.score AS attempt_score,
-                qa.submitted_at, qa.started_at
+                qa.submitted_at, qa.started_at,
+                (SELECT COUNT(*) FROM quiz_attempts qa2 WHERE qa2.quiz_id = q.id AND qa2.user_id = ? AND qa2.status = 'submitted') AS completed_attempt_count
          FROM quizzes q
          LEFT JOIN courses c ON c.id = q.course_id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
@@ -146,7 +153,7 @@ async function getUpcomingExamsTimeline(studentId) {
                 ELSE 2
             END,
             COALESCE(qa.submitted_at, qa.started_at) DESC`,
-        [studentId, studentId, studentId]
+        [studentId, studentId, studentId, studentId]
     );
 
     // Khử trùng lặp bài thi khi sinh viên có nhiều lượt làm trên cùng 1 quiz
@@ -160,58 +167,67 @@ async function getUpcomingExamsTimeline(studentId) {
 
     const now = new Date();
 
-    const timeline = uniqueQuizzes.map((q) => {
-        const openTime = q.open_time ? new Date(q.open_time) : null;
-        const closeTime = q.close_time ? new Date(q.close_time) : null;
-        const canRevealScore = isQuizResultReleased({
-            show_result_after: q.show_result_after,
-            show_explanation: q.show_explanation,
-            close_at: q.close_at || q.close_time,
-        });
+    const timeline = uniqueQuizzes
+        .map((q) => {
+            const openTime = q.open_time ? new Date(q.open_time) : null;
+            const closeTime = q.close_time ? new Date(q.close_time) : null;
+            const canRevealScore = isQuizResultReleased({
+                show_result_after: q.show_result_after,
+                show_explanation: q.show_explanation,
+                close_at: q.close_at || q.close_time,
+            });
 
-        let examStatus = 'open'; // Mặc định mở nếu không cài thời gian
-        let countdownSeconds = 0;
+            let examStatus = 'open'; // Mặc định mở nếu không cài thời gian
+            let countdownSeconds = 0;
 
-        if (openTime && now < openTime) {
-            examStatus = 'upcoming'; // Sắp diễn ra
-            countdownSeconds = Math.max(0, Math.round((openTime.getTime() - now.getTime()) / 1000));
-        } else if (closeTime && now > closeTime) {
-            examStatus = 'closed'; // Đã kết thúc
-            countdownSeconds = 0;
-        } else if (openTime && now >= openTime) {
-            examStatus = 'open'; // Đang mở
-            if (closeTime) {
-                countdownSeconds = Math.max(0, Math.round((closeTime.getTime() - now.getTime()) / 1000));
+            if (openTime && now < openTime) {
+                examStatus = 'upcoming'; // Sắp diễn ra
+                countdownSeconds = Math.max(0, Math.round((openTime.getTime() - now.getTime()) / 1000));
+            } else if (closeTime && now > closeTime) {
+                examStatus = 'closed'; // Đã kết thúc
+                countdownSeconds = 0;
+            } else if (openTime && now >= openTime) {
+                examStatus = 'open'; // Đang mở
+                if (closeTime) {
+                    countdownSeconds = Math.max(0, Math.round((closeTime.getTime() - now.getTime()) / 1000));
+                }
             }
-        }
 
-        return {
-            id: q.id,
-            title: q.title,
-            description: q.description,
-            questionCount: Number(q.question_count || 0),
-            duration: Number(q.duration || 45),
-            difficulty: q.difficulty || 'medium',
-            openTime: q.open_time,
-            closeTime: q.close_time,
-            examType: q.exam_type || 'quiz',
-            componentName: q.component_name || 'Thường kỳ',
-            courseId: q.course_id,
-            courseCode: q.course_code || 'HP',
-            courseName: q.course_name || 'Học phần',
-            classCode: q.class_code || 'Lớp HP',
-            className: q.class_name,
-            teacherName: q.teacher_name || 'Giảng viên',
-            examStatus, // 'upcoming' | 'open' | 'closed'
-            countdownSeconds,
-            isLive: examStatus === 'open',
-            attemptId: q.attempt_id,
-            attemptStatus: q.attempt_status,
-            attemptScore: canRevealScore ? q.attempt_score : null,
-            canReviewAnswers: canRevealScore,
-            submittedAt: q.submitted_at,
-        };
-    });
+            const completedAttemptCount = Number(q.completed_attempt_count || (q.attempt_status === 'submitted' ? 1 : 0));
+            const maxAttempts = Number(q.max_attempts ?? 1);
+            const isCompletedByStudent = completedAttemptCount > 0 && q.attempt_status !== 'in_progress';
+
+            return {
+                id: q.id,
+                title: q.title,
+                description: q.description,
+                questionCount: Number(q.question_count || 0),
+                duration: Number(q.duration || 45),
+                difficulty: q.difficulty || 'medium',
+                openTime: q.open_time,
+                closeTime: q.close_time,
+                examType: q.exam_type || 'quiz',
+                componentName: q.component_name || 'Thường kỳ',
+                courseId: q.course_id,
+                courseCode: q.course_code || 'HP',
+                courseName: q.course_name || 'Học phần',
+                classCode: q.class_code || 'Lớp HP',
+                className: q.class_name,
+                teacherName: q.teacher_name || 'Giảng viên',
+                examStatus, // 'upcoming' | 'open' | 'closed'
+                countdownSeconds,
+                isLive: examStatus === 'open',
+                attemptId: q.attempt_id,
+                attemptStatus: q.attempt_status,
+                attemptScore: canRevealScore ? q.attempt_score : null,
+                canReviewAnswers: canRevealScore,
+                submittedAt: q.submitted_at,
+                maxAttempts,
+                completedAttemptCount,
+                isCompletedByStudent,
+            };
+        })
+        .filter((item) => !item.isCompletedByStudent);
 
     return timeline;
 }

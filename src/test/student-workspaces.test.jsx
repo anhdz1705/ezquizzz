@@ -33,43 +33,41 @@ test('Bài thi lớp học phần hiển thị nhãn trạng thái, mã lớp v�
 
     expect(screen.getByText('IT001')).toBeInTheDocument();
     expect(screen.getByText(/IT001\.O11/)).toBeInTheDocument();
-    expect(screen.getByText('Giám sát thi')).toBeInTheDocument();
     expect(screen.getByText('Chưa làm')).toHaveClass('student-status--joined');
     fireEvent.click(screen.getByRole('button', { name: 'Vào phòng thi' }));
     expect(onStartQuiz).toHaveBeenCalledOnce();
 });
 
-test('Bài tự luyện lớp đã nộp cho phép cả Xem kết quả lẫn Luyện lại và hiển thị điểm hệ 10', () => {
+test('Bài thi đang làm dở hiển thị nút Tiếp tục làm bài và thông tin giảng viên, số câu, thời lượng tinh gọn', () => {
     const onStartQuiz = vi.fn();
-    const navigate = vi.fn();
 
     render(
         <MyQuizRow
             quiz={{
                 id: 12,
-                title: 'Bài tự luyện Chương 2',
+                title: 'Kiểm tra thường xuyên Chương 2',
                 courseCode: 'IT002',
                 classCode: 'IT002.O12',
-                examType: 'practice',
-                participantStatus: 'submitted',
+                examType: 'regular',
+                participantStatus: 'in_progress',
                 questions: 10,
                 duration: 15,
-                latestAttempt: { id: 55, score: 85 },
+                teacherName: 'Nguyễn Minh',
             }}
-            navigate={navigate}
+            navigate={vi.fn()}
             onStartQuiz={onStartQuiz}
         />,
     );
 
-    expect(screen.getByText('Điểm gần nhất: 8.5/10')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Xem kết quả' }));
-    expect(navigate).toHaveBeenCalledWith('/quiz/12/result/55');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Luyện lại' }));
+    expect(screen.getByText('Đang làm')).toHaveClass('student-status--in_progress');
+    expect(screen.getByText(/GV: Nguyễn Minh/)).toBeInTheDocument();
+    expect(screen.getByText(/10 câu/)).toBeInTheDocument();
+    expect(screen.getByText(/15 phút/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục làm' }));
     expect(onStartQuiz).toHaveBeenCalledOnce();
 });
 
-test('Danh sách bài thi & tự luyện hỗ trợ lọc theo loại bài và tìm kiếm theo mã học phần', () => {
+test('Danh sách bài thi học phần ẩn bài đã nộp, hỗ trợ lọc theo trạng thái và tìm kiếm theo mã học phần', () => {
     mockApi([{ url: '/api/student-dashboard/exam-timeline', body: { success: true, data: [] } }]);
     const setFilter = vi.fn();
 
@@ -77,9 +75,10 @@ test('Danh sách bài thi & tự luyện hỗ trợ lọc theo loại bài và t
         <MyQuizzesPanel
             quizzes={[
                 { id: 1, title: 'Thi giữa kỳ CSDL', courseCode: 'IT004', examType: 'midterm', participantStatus: 'joined', questions: 30, duration: 60 },
-                { id: 2, title: 'Tự luyện SQL', courseCode: 'IT004', examType: 'practice', participantStatus: 'submitted', questions: 15, duration: 20, latestAttempt: { id: 9, score: 90 } },
+                { id: 2, title: 'Kiểm tra thường xuyên SQL', courseCode: 'IT005', examType: 'regular', participantStatus: 'in_progress', questions: 15, duration: 20 },
+                { id: 3, title: 'Bài đã nộp xong', courseCode: 'IT004', examType: 'regular', participantStatus: 'submitted', questions: 15, duration: 20, latestAttempt: { id: 9, score: 90 } },
             ]}
-            stats={{ total: 2, joined: 1, submitted: 1, bestScore: 90 }}
+            stats={{ total: 3, joined: 1, inProgress: 1, submitted: 1, bestScore: 90 }}
             loading={false}
             filter="all"
             setFilter={setFilter}
@@ -88,14 +87,14 @@ test('Danh sách bài thi & tự luyện hỗ trợ lọc theo loại bài và t
         />,
     );
 
-    expect(screen.getByText('9.0/10')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Tự luyện lớp' }));
-    expect(setFilter).toHaveBeenCalledWith('practice');
+    expect(screen.queryByText('Bài đã nộp xong')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Đang làm dở' }));
+    expect(setFilter).toHaveBeenCalledWith('in_progress');
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Tìm bài thi hoặc lớp học phần' }), {
         target: { value: 'SQL' },
     });
-    expect(screen.getByText('Tự luyện SQL')).toBeInTheDocument();
+    expect(screen.getByText('Kiểm tra thường xuyên SQL')).toBeInTheDocument();
     expect(screen.queryByText('Thi giữa kỳ CSDL')).not.toBeInTheDocument();
 });
 
@@ -181,9 +180,9 @@ test('Lịch sử nộp bài hiển thị thang điểm 10 và nhãn dữ liệu
     expect(container.querySelector('[data-label="Trạng thái"]')).toHaveTextContent('Đạt');
     expect(container.querySelector('[data-label="Thời gian làm"]')).toHaveTextContent('5 phút');
     expect(container.querySelector('.student-history-score strong')).toHaveTextContent('8.0/10');
-    expect(screen.getAllByText('8.0/10').length).toBeGreaterThanOrEqual(3);
     expect(container.querySelector('.student-history-score i')).toHaveStyle({ width: '80%' });
-    expect(screen.getByText('IT001 · IT001.O11')).toBeInTheDocument();
+    expect(screen.getByText('IT001')).toBeInTheDocument();
+    expect(screen.getByText(/Lớp IT001\.O11/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Xem kết quả' }));
     expect(navigate).toHaveBeenCalledWith('/quiz/3/result/9');
 
@@ -191,33 +190,26 @@ test('Lịch sử nộp bài hiển thị thang điểm 10 và nhãn dữ liệu
     expect(screen.getByText('Không tìm thấy kết quả phù hợp')).toBeInTheDocument();
 });
 
-test('Lịch sử hiển thị xu hướng điểm hệ 10 khi đủ dữ liệu hai tuần', () => {
-    const formatDate = (date) => [
-        String(date.getDate()).padStart(2, '0'),
-        String(date.getMonth() + 1).padStart(2, '0'),
-        date.getFullYear(),
-    ].join('/');
-    const currentDate = new Date();
-    const previousWeekDate = new Date();
-    previousWeekDate.setDate(previousWeekDate.getDate() - 8);
-
-    render(
+test('Lịch sử nộp bài tập trung vào danh sách lượt nộp và không hiển thị lại 4 thẻ thống kê điểm đã có bên Bảng điểm', () => {
+    const { container } = render(
         <HistoryPanel
             history={{
                 stats: { totalAttempts: 2, passedAttempts: 2, averageScore: 80, bestScore: 90, pendingFeedbackAttempts: 0 },
                 data: [
-                    { id: 1, attemptId: 1, title: 'Tuần này', date: formatDate(currentDate), score: 90, status: 'Đạt', canReviewAnswers: true },
-                    { id: 2, attemptId: 2, title: 'Tuần trước', date: formatDate(previousWeekDate), score: 70, status: 'Đạt', canReviewAnswers: true },
+                    { id: 1, attemptId: 1, title: 'Đợt thi 1', date: '01/11/2026', score: 90, status: 'Đạt', canReviewAnswers: true },
+                    { id: 2, attemptId: 2, title: 'Đợt thi 2', date: '02/11/2026', score: 70, status: 'Đạt', canReviewAnswers: true },
                 ],
             }}
             navigate={vi.fn()}
         />,
     );
 
-    expect(screen.getByText('Tăng 2.0 đ (hệ 10) so với tuần trước')).toBeInTheDocument();
+    expect(container.querySelector('.student-stat-strip')).toBeNull();
+    expect(screen.getByText('Đợt thi 1')).toBeInTheDocument();
+    expect(screen.getByText('Đợt thi 2')).toBeInTheDocument();
 });
 
-test('Hộp Kiểm tra Sẵn sàng Thiết bị & Quy chế Phòng thi hiển thị trạng thái thiết bị và đóng/mở quy chế', () => {
+test('Hộp Quy chế Phòng thi mặc định thu gọn và đóng/mở quy chế trực tuyến', () => {
     mockApi([{ url: '/api/student-dashboard/exam-timeline', body: { success: true, data: [] } }]);
 
     render(
@@ -233,16 +225,15 @@ test('Hộp Kiểm tra Sẵn sàng Thiết bị & Quy chế Phòng thi hiển th
     );
 
     expect(
-        screen.getByRole('heading', { name: /Kiểm tra Sẵn sàng Thiết bị & Quy chế Phòng thi/i }),
+        screen.getByText(/Quy chế Phòng thi Trực tuyến & Lưu ý Làm bài/i),
     ).toBeInTheDocument();
-    expect(screen.getByText('Trình duyệt khảo thí')).toBeInTheDocument();
-    expect(screen.getByText('Khóa 1 thiết bị duy nhất')).toBeInTheDocument();
+    expect(screen.queryByText('Trình duyệt khảo thí')).not.toBeInTheDocument();
 
     const toggleRulesBtn = screen.getByRole('button', { name: /Xem quy chế phòng thi/i });
     fireEvent.click(toggleRulesBtn);
 
     expect(
-        screen.getByText(/Quy chế Phòng thi Trực tuyến & Cơ chế Giám sát Học thuật/i),
+        screen.getByText(/1\. Định danh học vụ chính quy:/i),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Thu gọn quy chế/i })).toBeInTheDocument();
 });
@@ -256,77 +247,60 @@ test('Phiếu Kết quả Học phần sinh tự động đúng số cột thàn
     };
 
     // Trường hợp 1: Học phần có 3 cột điểm thành phần (Cuối kỳ chưa thi -> để trống)
-    const course3Cols = {
+    const courseWithQuizzes = {
         courseCode: 'IT101',
         courseName: 'Cơ sở dữ liệu',
         credits: 3,
         classCode: 'IT101.1',
         semesterName: 'Học kỳ 1 (2026-2027)',
         teacherName: 'TS. Nguyễn Văn A',
-        finalScore10: null,
-        letterGrade: '—',
-        gpa4: null,
-        isPassed: false,
-        components: [
-            { componentId: 1, name: 'Chuyên cần', weight: 10, score10: 9.0 },
-            { componentId: 2, name: 'Giữa kỳ', weight: 30, score10: 7.5 },
-            { componentId: 3, name: 'Cuối kỳ', weight: 60, score10: null },
+        quizzes: [
+            {
+                quizId: 1,
+                title: 'Kiểm tra thường xuyên 1',
+                examSetCode: 'MĐ-02',
+                score10: 9.0,
+                scorePercent: 90,
+                isPassed: true,
+                attemptStatus: 'completed',
+                submittedAt: '2026-10-15T08:30:00Z',
+            },
+            {
+                quizId: 2,
+                title: 'Kiểm tra giữa kỳ',
+                examSetCode: 'MĐ-04',
+                score10: 7.5,
+                scorePercent: 75,
+                isPassed: true,
+                attemptStatus: 'completed',
+                submittedAt: '2026-11-10T09:00:00Z',
+            },
+            {
+                quizId: 3,
+                title: 'Thi kết thúc học phần',
+                examSetCode: null,
+                score10: null,
+                scorePercent: null,
+                isPassed: false,
+                attemptStatus: 'not_taken',
+                submittedAt: null,
+            },
         ],
     };
 
-    const html3 = buildCourseTranscriptHtml(course3Cols, studentInfo);
+    const html3 = buildCourseTranscriptHtml(courseWithQuizzes, studentInfo);
     const doc3 = new DOMParser().parseFromString(html3, 'text/html');
-    const summaryTable3 = doc3.querySelector('table[aria-label="Bảng điểm thành phần học phần"]');
-    const compHeaders3 = summaryTable3.querySelectorAll('th.col-comp');
-    expect(compHeaders3).toHaveLength(3);
-    expect(compHeaders3[0].textContent).toContain('Chuyên cần');
-    expect(compHeaders3[1].textContent).toContain('Giữa kỳ');
-    expect(compHeaders3[2].textContent).toContain('Cuối kỳ');
-
-    const compCells3 = summaryTable3.querySelectorAll('tbody tr td.col-comp-val');
-    // 3 cột thành phần + 4 cột tổng kết (Tổng kết hệ 10, Hệ 4, Điểm chữ, Kết quả) = 7 ô
-    expect(compCells3).toHaveLength(7);
-    expect(compCells3[0].textContent).toBe('9.0');
-    expect(compCells3[1].textContent).toBe('7.5');
-    expect(compCells3[2].textContent).toBe(''); // Cuối kỳ chưa có điểm -> để trống hoàn toàn
-
-    // Trường hợp 2: Học phần có 4 cột điểm thành phần
-    const course4Cols = {
-        courseCode: 'IT202',
-        courseName: 'Công nghệ phần mềm',
-        credits: 4,
-        classCode: 'IT202.2',
-        semesterName: 'Học kỳ 1 (2026-2027)',
-        teacherName: 'PGS.TS. Trần Thị B',
-        finalScore10: 8.2,
-        letterGrade: 'B+',
-        gpa4: 3.5,
-        isPassed: true,
-        components: [
-            { componentId: 11, name: 'Chuyên cần', weight: 10, score10: 10.0 },
-            { componentId: 12, name: 'Thường xuyên', weight: 15, score10: 8.0 },
-            { componentId: 13, name: 'Thực hành / Đồ án', weight: 25, score10: null },
-            { componentId: 14, name: 'Cuối kỳ', weight: 50, score10: 7.8 },
-        ],
-    };
-
-    const html4 = buildCourseTranscriptHtml(course4Cols, studentInfo);
-    const doc4 = new DOMParser().parseFromString(html4, 'text/html');
-    const summaryTable4 = doc4.querySelector('table[aria-label="Bảng điểm thành phần học phần"]');
-    const compHeaders4 = summaryTable4.querySelectorAll('th.col-comp');
-    expect(compHeaders4).toHaveLength(4);
-
-    const compCells4 = summaryTable4.querySelectorAll('tbody tr td.col-comp-val');
-    // 4 cột thành phần + 4 cột tổng kết = 8 ô
-    expect(compCells4).toHaveLength(8);
-    expect(compCells4[0].textContent).toBe('10.0');
-    expect(compCells4[1].textContent).toBe('8.0');
-    expect(compCells4[2].textContent).toBe(''); // Thực hành chưa có điểm -> để trống
-    expect(compCells4[3].textContent).toBe('7.8');
-    expect(compCells4[4].textContent).toBe('8.2'); // Tổng kết hệ 10
-    expect(compCells4[5].textContent).toBe('3.5'); // Điểm hệ 4
-    expect(compCells4[6].textContent).toBe('B+'); // Điểm chữ
-    expect(compCells4[7].textContent).toBe('Đạt'); // Kết quả
+    const examTable = doc3.querySelector('table[aria-label="Bảng điểm các bài thi của học phần"]');
+    expect(examTable).not.toBeNull();
+    const rows = examTable.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain('Kiểm tra thường xuyên 1');
+    expect(rows[0].textContent).toContain('MĐ-02');
+    expect(rows[0].textContent).toContain('9.0');
+    expect(rows[1].textContent).toContain('Kiểm tra giữa kỳ');
+    expect(rows[1].textContent).toContain('7.5');
+    expect(rows[2].textContent).toContain('Thi kết thúc học phần');
+    expect(rows[2].textContent).toContain('Chưa có điểm');
 });
 
 test('Dashboard hiển thị khối Kết quả học tập (Điểm của bạn vs Điểm TB lớp học phần) và bảng Lớp học phần theo học kỳ', () => {
@@ -413,11 +387,10 @@ test('Bảng điểm học phần nhóm theo Học kỳ và hiển thị đầy 
 
     render(<GradebookPanel />);
 
-    expect(await screen.findByText('Tiếng Anh cơ bản 1')).toBeInTheDocument();
-    expect(screen.getByText('BAE10123')).toBeInTheDocument();
-    expect(screen.getByText('8.60')).toBeInTheDocument();
-    expect(screen.getByText('4.00')).toBeInTheDocument();
-    expect(screen.getByLabelText('Đạt học phần')).toBeInTheDocument();
+    expect((await screen.findAllByText('Tiếng Anh cơ bản 1')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('BAE10123').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/10\.0/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/8\.0/).length).toBeGreaterThan(0);
 });
 
 

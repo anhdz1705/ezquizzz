@@ -30,11 +30,11 @@ const faqGroups = [
         items: [
             {
                 question: 'Hệ thống hỗ trợ những định dạng câu hỏi nào trong đề thi?',
-                answer: 'EZQuizz hỗ trợ 4 định dạng khảo thí chuẩn mực: (1) Trắc nghiệm 1 đáp án đúng (Single Choice), (2) Trắc nghiệm nhiều đáp án đúng (Multiple Choice), (3) Câu hỏi Đúng / Sai (True / False), và (4) Điền vào chỗ trống (Fill-in-the-Blank). Hỗ trợ công thức toán học KaTeX, hình ảnh minh họa và giải thích chi tiết.',
+                answer: 'Hệ thống hỗ trợ 4 định dạng khảo thí chuẩn mực: (1) Trắc nghiệm 1 đáp án đúng (Single Choice), (2) Trắc nghiệm nhiều đáp án đúng (Multiple Choice), (3) Câu hỏi Đúng / Sai (True / False), và (4) Điền vào chỗ trống (Fill-in-the-Blank). Hỗ trợ công thức toán học KaTeX, hình ảnh minh họa và giải thích chi tiết.',
             },
             {
                 question: 'Quy trình biên soạn, phản biện ngân hàng câu hỏi và tổ chức đề thi theo CLO / OBE diễn ra như thế nào?',
-                answer: 'Phòng Đào tạo & Khảo thí ban hành danh mục Chuẩn đầu ra (CLO) kèm tiêu chí Rubric 4 mức và phân công Giảng viên theo 3 vai trò chuyên biệt: Người biên soạn ngân hàng câu hỏi theo CLO & bậc nhận thức Bloom, Người phản biện thẩm định chéo câu hỏi, và Giảng viên giảng dạy lớp học phần. Khi tổ chức kỳ thi tập trung, hệ thống chỉ trích xuất các câu hỏi đã được duyệt vào Ma trận đề thi.',
+                answer: 'Phòng Đào tạo & Khảo thí ban hành danh mục Chuẩn đầu ra (CLO), phân công Hội đồng Biên soạn & Phản biện ngân hàng câu hỏi theo Học phần, và phân công Giảng viên giảng dạy theo từng Lớp học phần. Khi tổ chức bài thi, hệ thống kết tinh các mã đề cố định từ ngân hàng câu hỏi đã duyệt và áp dụng thang đánh giá Rubric 4 mức theo từng bài thi.',
             },
             {
                 question: 'Tôi có thể nhập câu hỏi nhanh từ file Word (.docx) hoặc Excel không?',
@@ -67,8 +67,8 @@ const faqGroups = [
         title: 'Hệ thống & Hỗ trợ kỹ thuật',
         items: [
             {
-                question: 'Nền tảng EZQuizz có yêu cầu cài đặt phần mềm phụ trợ không?',
-                answer: 'Không. EZQuizz hoạt động 100% trên nền tảng web hiện đại, tương thích với Google Chrome, Microsoft Edge, Cốc Cốc, Safari trên máy tính, laptop, máy tính bảng và smartphone mà không cần cài đặt thêm bất kỳ extension hay phần mềm nào.',
+                question: 'Hệ thống khảo thí có yêu cầu cài đặt phần mềm phụ trợ không?',
+                answer: 'Không. Hệ thống hoạt động 100% trên nền tảng web hiện đại, tương thích với Google Chrome, Microsoft Edge, Cốc Cốc, Safari trên máy tính, laptop, máy tính bảng và smartphone mà không cần cài đặt thêm bất kỳ extension hay phần mềm nào.',
             },
             {
                 question: 'Làm thế nào để xuất dữ liệu bảng điểm và báo cáo khảo thí?',
@@ -131,7 +131,7 @@ export default function FAQPage() {
             <section className="faq-cta">
                 <div>
                     <strong>Bạn cần hỗ trợ thêm về quy chế hoặc kỹ thuật khảo thí?</strong>
-                    <p>Gửi yêu cầu hỗ trợ hoặc phản hồi, ban quản trị EZQuizz sẽ kiểm tra và giải đáp nhanh chóng.</p>
+                    <p>Gửi yêu cầu hỗ trợ hoặc phản hồi, Phòng Đào tạo &amp; Khảo thí sẽ kiểm tra và giải đáp nhanh chóng.</p>
                 </div>
                 <Link to="/contact">Gửi yêu cầu hỗ trợ</Link>
             </section>

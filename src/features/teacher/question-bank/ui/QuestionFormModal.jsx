@@ -121,34 +121,20 @@ export default function QuestionFormModal({
         const selectedClo = clos.find((c) => String(c.id) === String(nextCloId));
         setForm((current) => {
             const nextBloom = selectedClo?.bloom_level || current.bloom_level;
-            let nextDiff = current.difficulty;
-            if (nextBloom) {
-                if (nextBloom === 'remember') nextDiff = 'easy';
-                else if (['understand', 'apply'].includes(nextBloom)) nextDiff = 'medium';
-                else if (['analyze', 'evaluate', 'create'].includes(nextBloom)) nextDiff = 'hard';
-            }
             return {
                 ...current,
                 clo_id: nextCloId,
                 bloom_level: nextBloom || current.bloom_level,
-                difficulty: nextDiff,
             };
         });
     };
 
     const handleBloomChange = (event) => {
         const nextBloom = event.target.value;
-        setForm((current) => {
-            let nextDiff = current.difficulty;
-            if (nextBloom === 'remember') nextDiff = 'easy';
-            else if (['understand', 'apply'].includes(nextBloom)) nextDiff = 'medium';
-            else if (['analyze', 'evaluate', 'create'].includes(nextBloom)) nextDiff = 'hard';
-            return {
-                ...current,
-                bloom_level: nextBloom,
-                difficulty: nextDiff,
-            };
-        });
+        setForm((current) => ({
+            ...current,
+            bloom_level: nextBloom,
+        }));
     };
 
     const changeType = (event) => {
@@ -345,7 +331,7 @@ export default function QuestionFormModal({
                         <div className="qquestion-metadata-panel">
                             <div className="qquestion-metadata-panel__title">
                                 <strong>Chuẩn đầu ra & Phân loại học phần</strong>
-                                <span>Gắn chuẩn CLO, thang đo Bloom và chủ đề bài học</span>
+                                <span>Gắn học phần, chuẩn đầu ra CLO, thang đo Bloom và mức độ khó</span>
                             </div>
 
                             <div className="qform-row qquestion-settings-grid qquestion-settings-grid--outcomes">

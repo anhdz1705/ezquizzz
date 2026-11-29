@@ -37,7 +37,7 @@ export default function OverviewMetric({
                     aria-valuemax="100"
                     aria-valuenow={normalizedProgress}
                 >
-                    <svg viewBox="0 0 42 42" aria-hidden="true">
+                    <svg className="student-overview-metric__progress-ring" viewBox="0 0 42 42" aria-hidden="true">
                         <circle className="student-overview-metric__progress-track" cx="21" cy="21" r="17" />
                         <circle
                             className="student-overview-metric__progress-value"
@@ -48,13 +48,15 @@ export default function OverviewMetric({
                             style={{ strokeDashoffset: 100 - normalizedProgress }}
                         />
                     </svg>
-                    {createElement(icon, { size: 15 })}
+                    <span className="student-overview-metric__progress-icon" aria-hidden="true">
+                        {createElement(icon, { size: 15 })}
+                    </span>
                 </span>
             )}
             <div>
                 <span>{label}</span>
                 <strong>{value}{suffix && <small>{suffix}</small>}</strong>
-                {hint && <small>{hint}</small>}
+                {hint && <small className="student-overview-metric__hint">{hint}</small>}
                 {actionLabel && onAction && (
                     <button type="button" className="student-overview-metric__action" onClick={onAction}>
                         {actionLabel}

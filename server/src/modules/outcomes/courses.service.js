@@ -24,16 +24,15 @@ function parseAssignedRoles(row, teacherId) {
         String(row.assigned_roles_csv)
             .split(',')
             .map((r) => r.trim())
-            .filter(Boolean)
+            .filter((r) => r === 'author' || r === 'reviewer')
             .forEach((r) => rolesSet.add(r));
-    } else if (row.assignment_role) {
+    } else if (row.assignment_role && ['author', 'reviewer'].includes(String(row.assignment_role).trim())) {
         rolesSet.add(String(row.assignment_role).trim());
     }
     if (Number(row.teaches_class_count || 0) > 0) {
         rolesSet.add('instructor');
     }
     if (rolesSet.size === 0 && Number(row.created_by) === Number(teacherId)) {
-        rolesSet.add('instructor');
         rolesSet.add('author');
     }
     return Array.from(rolesSet);
@@ -42,15 +41,10 @@ function parseAssignedRoles(row, teacherId) {
 function computeCoursePermissionsFromRoles(row, teacherId) {
     const isAdmin = row.user_system_role === 'admin' || Number(row.is_admin) === 1;
     const assignedRoles = parseAssignedRoles(row, teacherId);
-    const canAuthor = isAdmin
-        || assignedRoles.includes('author')
-        || assignedRoles.includes('course_lead')
-        || assignedRoles.includes('primary_instructor');
+    const canAuthor = isAdmin || assignedRoles.includes('author');
     const canReview = isAdmin || assignedRoles.includes('reviewer');
     const isInstructor = isAdmin
         || assignedRoles.includes('instructor')
-        || assignedRoles.includes('course_lead')
-        || assignedRoles.includes('primary_instructor')
         || Number(row.teaches_class_count || 0) > 0;
     return {
         isAdmin,
@@ -302,7 +296,7 @@ async function getCourseById(teacherId, courseId) {
         });
     }
 
-    // Lấy danh sách giảng viên tham gia học phần (Biên soạn, Phản biện, Giảng dạy) và các lớp học phần
+    // Lấy danh sách giảng viên tham gia học phần (Biên soạn, Phản biện ở cấp học phần) và các lớp học phần (Giảng dạy ở cấp lớp)
     const [assignmentRows] = await db.query(
         `SELECT cta.id, cta.teacher_id, cta.role, cta.semester_id,
                 u.name AS teacher_name, u.email AS teacher_email, u.avatar AS teacher_avatar,
@@ -313,6 +307,7 @@ async function getCourseById(teacherId, courseId) {
          LEFT JOIN teacher_profiles tp ON tp.user_id = u.id
          LEFT JOIN academic_semesters s ON s.id = cta.semester_id
          WHERE cta.course_id = ?
+           AND cta.role IN ('author', 'reviewer')
          ORDER BY u.name ASC, cta.role ASC`,
         [courseId]
     );

@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
-    AlertCircle,
-    ArrowRight,
-    Calendar,
+    BookOpen,
     Clock,
-    Flame,
+    ListChecks,
     Play,
     Radio,
     School,
-    ShieldAlert,
     Timer,
 } from 'lucide-react';
 import { getExamTimeline } from '@/features/student/gradebook/api/gradebookApi';
@@ -67,8 +64,13 @@ export default function ExamTimelineSection({ onStartQuiz }) {
         return () => clearInterval(interval);
     }, [timeline.length]);
 
-    // Lọc các ca thi đang mở hoặc sắp diễn ra (ưu tiên hiển thị)
-    const activeAndUpcoming = timeline.filter((t) => t.examStatus === 'open' || t.examStatus === 'upcoming');
+    // Chỉ nhắc nhở các ca thi đang mở hoặc sắp diễn ra mà sinh viên CHƯA nộp bài
+    const activeAndUpcoming = timeline.filter(
+        (t) =>
+            (t.examStatus === 'open' || t.examStatus === 'upcoming') &&
+            t.attemptStatus !== 'submitted' &&
+            !t.isCompletedByStudent
+    );
 
     if (loading || !activeAndUpcoming.length) return null;
 
@@ -81,17 +83,18 @@ export default function ExamTimelineSection({ onStartQuiz }) {
                     </span>
                     <strong>Lịch thi & Ca thi Trực tuyến</strong>
                     <span className="student-timeline-count-badge">
-                        {activeAndUpcoming.length} ca thi
+                        {activeAndUpcoming.length} ca thi cần làm
                     </span>
                 </div>
                 <small className="student-timeline-hint">
-                    Hệ thống tự động nhắc thi trước 24 giờ và trước 1 giờ vào chuông thông báo.
+                    Chỉ hiển thị các ca thi đang mở hoặc sắp diễn ra mà bạn chưa nộp bài.
                 </small>
             </div>
 
             <div className="student-timeline-cards">
                 {activeAndUpcoming.map((item) => {
                     const isOpen = item.examStatus === 'open';
+                    const isInProgress = item.attemptStatus === 'in_progress';
 
                     return (
                         <article
@@ -102,7 +105,7 @@ export default function ExamTimelineSection({ onStartQuiz }) {
                                 {isOpen ? (
                                     <span className="student-live-badge">
                                         <span className="student-live-dot" />
-                                        ĐANG MỞ THI
+                                        {isInProgress ? 'ĐANG LÀM DỞ' : 'ĐANG MỞ THI'}
                                     </span>
                                 ) : (
                                     <span className="student-upcoming-badge">
@@ -122,20 +125,40 @@ export default function ExamTimelineSection({ onStartQuiz }) {
 
                             <div className="student-timeline-card__main">
                                 <div className="student-timeline-card__meta">
-                                    <span className="clo-code-pill">{item.courseCode}</span>
-                                    <span className="student-timeline-class">
-                                        <School size={12} /> {item.classCode}
-                                    </span>
-                                    <span className="student-timeline-comp">
-                                        {item.componentName}
-                                    </span>
+                                    {item.courseCode && (
+                                        <span className="clo-code-pill" title={item.courseName || item.courseCode}>
+                                            <BookOpen size={11} /> {item.courseCode}
+                                        </span>
+                                    )}
+                                    {item.classCode && (
+                                        <span className="student-timeline-class" title={item.className || item.classCode}>
+                                            <School size={12} /> Lớp {item.classCode}
+                                        </span>
+                                    )}
+                                    {item.componentName && (
+                                        <span className="student-timeline-comp">
+                                            {item.componentName}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <h4 className="student-timeline-quiz-title" title={item.title}>
                                     {item.title}
                                 </h4>
 
+                                {item.courseName && (
+                                    <div className="student-timeline-course-name">
+                                        Học phần: {item.courseName}
+                                    </div>
+                                )}
+
                                 <div className="student-timeline-submeta">
+                                    {Number(item.questionCount) > 0 && (
+                                        <>
+                                            <span><ListChecks size={12} /> {item.questionCount} câu</span>
+                                            <span>•</span>
+                                        </>
+                                    )}
                                     <span><Clock size={12} /> {item.duration} phút</span>
                                     <span>•</span>
                                     <span>GV: {item.teacherName}</span>
@@ -150,7 +173,7 @@ export default function ExamTimelineSection({ onStartQuiz }) {
                                         onClick={() => onStartQuiz(item)}
                                     >
                                         <Play size={14} fill="currentColor" />
-                                        Vào phòng thi ngay
+                                        {isInProgress ? 'Tiếp tục làm bài' : 'Vào phòng thi ngay'}
                                     </button>
                                 ) : (
                                     <button

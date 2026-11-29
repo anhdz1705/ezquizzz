@@ -365,7 +365,7 @@ export default function LandingPage() {
                                         }}
                                     >
                                         <span className="live-pulse-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-                                        ezquizz.edu.vn/exam-portal
+                                        khaothi.edu.vn/exam-portal
                                     </span>
                                 </div>
 
@@ -884,7 +884,7 @@ export default function LandingPage() {
                                 badge: 'Mô hình 03 · Kiểm định Chất lượng OBE',
                                 title: 'Đo lường Chuẩn đầu ra (CLO) & Lưu trữ Học vụ',
                                 subtitle: 'Báo cáo thực chứng theo chuẩn tín chỉ & AUN-QA',
-                                text: 'Kết quả các bài kiểm tra thành phần và thi cuối kỳ được tự động quy đổi sang Thang điểm 10, Hệ 4, Điểm chữ (A+, A, B+... F) và đối chiếu với ma trận trọng số đề cương để đánh giá mức đạt từng CLO theo Rubric 4 mức.',
+                                text: 'Kết quả từng bài thi được chấm điểm độc lập theo thang điểm 10, phân loại năng lực theo thang Rubric 4 mức của bài thi và thống kê mức độ đạt từng Chuẩn đầu ra (CLO) có trong đề thi.',
                                 highlight: 'Xuất bảng điểm Excel (.xlsx) & Phiếu điểm học phần PDF',
                                 tone: '#059669',
                                 bg: '#ecfdf5',

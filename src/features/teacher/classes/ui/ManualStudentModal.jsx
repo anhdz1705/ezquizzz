@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { X, UserPlus, Check } from 'lucide-react';
+import { X, UserPlus, Check, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { addStudentToClass, updateClassStudent } from '../api/classesApi';
+import { addStudentToClass, updateClassStudent, lookupStudentByCode } from '../api/classesApi';
 
 function buildStudentDauEmail(fullName = '', studentCode = '') {
     const code = String(studentCode || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -29,6 +29,7 @@ export default function ManualStudentModal({
 }) {
     const isEditing = Boolean(student);
     const [loading, setLoading] = useState(false);
+    const [existingLookup, setExistingLookup] = useState(null);
     const [formData, setFormData] = useState({
         student_code: '',
         full_name: '',
@@ -40,6 +41,7 @@ export default function ManualStudentModal({
     });
 
     useEffect(() => {
+        setExistingLookup(null);
         if (student) {
             let initialGender = student.gender || '';
             const lowerG = String(initialGender).toLowerCase();
@@ -69,7 +71,53 @@ export default function ManualStudentModal({
         }
     }, [student, isOpen, defaultCohortClass]);
 
+    useEffect(() => {
+        if (!isOpen || isEditing) return undefined;
+        const code = formData.student_code.trim();
+        if (code.length < 4) {
+            setExistingLookup(null);
+            return undefined;
+        }
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            try {
+                const res = await lookupStudentByCode(code, classId);
+                if (cancelled) return;
+                if (res?.found && res?.profile) {
+                    setExistingLookup(res);
+                    const p = res.profile;
+                    let mappedGender = p.gender || '';
+                    const lowerG = String(mappedGender).toLowerCase();
+                    if (['male', 'nam', 'm'].includes(lowerG)) mappedGender = 'male';
+                    else if (['female', 'nữ', 'nu', 'f'].includes(lowerG)) mappedGender = 'female';
+                    else if (['other', 'khác', 'khac'].includes(lowerG)) mappedGender = 'other';
+
+                    setFormData((prev) => ({
+                        ...prev,
+                        full_name: p.full_name || prev.full_name,
+                        email: p.email || prev.email,
+                        cohort_class: p.cohort_class || prev.cohort_class || defaultCohortClass || '',
+                        dob: p.dob || prev.dob,
+                        gender: mappedGender || prev.gender,
+                    }));
+                } else {
+                    setExistingLookup(null);
+                }
+            } catch {
+                if (!cancelled) setExistingLookup(null);
+            }
+        }, 220);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [formData.student_code, isOpen, isEditing, classId, defaultCohortClass]);
+
     if (!isOpen) return null;
+
+    const isLockedByExistingProfile = !isEditing && Boolean(existingLookup?.found && existingLookup?.profile);
+    const hasConflict = !isEditing && Boolean(existingLookup?.alreadyInTargetClass || existingLookup?.sameCourseConflict);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -141,6 +189,47 @@ export default function ManualStudentModal({
 
                 <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
                     <div className="class-modal-body">
+                        {isLockedByExistingProfile && (
+                            <div
+                                style={{
+                                    padding: '10px 12px',
+                                    borderRadius: 8,
+                                    background: hasConflict ? '#fef2f2' : '#ecfdf5',
+                                    border: `1px solid ${hasConflict ? '#fecaca' : '#a7f3d0'}`,
+                                    color: hasConflict ? '#991b1b' : '#065f46',
+                                    fontSize: 12,
+                                    lineHeight: 1.45,
+                                    display: 'flex',
+                                    alignItems: 'flex-start',
+                                    gap: 8,
+                                }}
+                            >
+                                {hasConflict ? (
+                                    <AlertTriangle size={16} style={{ color: '#dc2626', flexShrink: 0, marginTop: 1 }} />
+                                ) : (
+                                    <CheckCircle2 size={16} style={{ color: '#059669', flexShrink: 0, marginTop: 1 }} />
+                                )}
+                                <div>
+                                    {existingLookup.alreadyInTargetClass ? (
+                                        <span>
+                                            Sinh viên <strong>{existingLookup.profile.full_name} ({existingLookup.profile.student_code})</strong> đã có trong danh sách lớp học phần này.
+                                        </span>
+                                    ) : existingLookup.sameCourseConflict ? (
+                                        <span>
+                                            Sinh viên <strong>{existingLookup.profile.full_name} ({existingLookup.profile.student_code})</strong> hiện đang theo học học phần{' '}
+                                            <strong>[{existingLookup.sameCourseConflict.course_code}] {existingLookup.sameCourseConflict.course_name}</strong> tại lớp{' '}
+                                            <strong>{existingLookup.sameCourseConflict.class_code}</strong> trong cùng học kỳ. Không thể đăng ký 2 lớp của cùng một môn trong cùng học kỳ.
+                                        </span>
+                                    ) : (
+                                        <span>
+                                            Đã tìm thấy hồ sơ sinh viên <strong>{existingLookup.profile.full_name}</strong> ({existingLookup.profile.email}
+                                            {existingLookup.profile.cohort_class ? ` · Lớp SH: ${existingLookup.profile.cohort_class}` : ''}) trên hệ thống. Thông tin định danh gốc đã được tự động đồng bộ và khóa bảo vệ để tránh xung đột.
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
                         <div className="class-form-grid-2">
                             <div className="class-field">
                                 <label>Mã sinh viên (MSSV) *</label>
@@ -169,12 +258,15 @@ export default function ManualStudentModal({
                                     placeholder="VD: Lê Ngọc Ánh"
                                     value={formData.full_name}
                                     onChange={(e) => {
+                                        if (isLockedByExistingProfile) return;
                                         const nextName = e.target.value;
                                         const nextEmail = (!isEditing && (!formData.email || formData.email === buildStudentDauEmail(formData.full_name, formData.student_code)))
                                             ? buildStudentDauEmail(nextName, formData.student_code)
                                             : formData.email;
                                         setFormData({ ...formData, full_name: nextName, email: nextEmail });
                                     }}
+                                    readOnly={isLockedByExistingProfile}
+                                    style={isLockedByExistingProfile ? { background: '#f8fafc', color: '#334155' } : undefined}
                                     required
                                 />
                             </div>
@@ -187,7 +279,12 @@ export default function ManualStudentModal({
                                 type="email"
                                 placeholder="VD: anh_2251220067@dau.edu.vn"
                                 value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                onChange={(e) => {
+                                    if (isLockedByExistingProfile) return;
+                                    setFormData({ ...formData, email: e.target.value });
+                                }}
+                                readOnly={isLockedByExistingProfile}
+                                style={isLockedByExistingProfile ? { background: '#f8fafc', color: '#334155' } : undefined}
                                 required
                             />
                         </div>
@@ -224,7 +321,12 @@ export default function ManualStudentModal({
                                     type="text"
                                     placeholder={defaultCohortClass ? `Mặc định: ${defaultCohortClass}` : 'VD: 22CT1'}
                                     value={formData.cohort_class}
-                                    onChange={(e) => setFormData({ ...formData, cohort_class: e.target.value })}
+                                    onChange={(e) => {
+                                        if (isLockedByExistingProfile && existingLookup?.profile?.cohort_class) return;
+                                        setFormData({ ...formData, cohort_class: e.target.value });
+                                    }}
+                                    readOnly={Boolean(isLockedByExistingProfile && existingLookup?.profile?.cohort_class)}
+                                    style={isLockedByExistingProfile && existingLookup?.profile?.cohort_class ? { background: '#f8fafc', color: '#334155' } : undefined}
                                 />
                             </div>
                         </div>
@@ -249,7 +351,7 @@ export default function ManualStudentModal({
                         <button type="button" className="class-btn class-btn--cancel" onClick={onClose} disabled={loading}>
                             Hủy bỏ
                         </button>
-                        <button type="submit" className="class-btn class-btn--primary" disabled={loading}>
+                        <button type="submit" className="class-btn class-btn--primary" disabled={loading || hasConflict}>
                             {loading ? 'Đang lưu...' : (
                                 <>
                                     <Check size={15} />

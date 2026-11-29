@@ -58,7 +58,18 @@ async function listClasses({ teacherId = null, userRole = 'teacher', semester_id
                u.name AS teacher_name,
                u.email AS teacher_email,
                (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = cc.id AND ce.status = 'enrolled') AS student_count,
-               (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.class_id = cc.id AND ce.student_id IS NOT NULL AND ce.status = 'enrolled') AS linked_students_count
+               (SELECT COUNT(*)
+                FROM class_enrollments ce
+                WHERE ce.class_id = cc.id
+                  AND ce.status = 'enrolled'
+                  AND (
+                      ce.student_id IS NOT NULL
+                      OR EXISTS (
+                          SELECT 1 FROM users u
+                          WHERE u.role = 'student'
+                            AND (LOWER(u.email) = LOWER(ce.email) OR LOWER(COALESCE(u.student_code, '')) = LOWER(ce.student_code))
+                      )
+                  )) AS linked_students_count
         FROM course_classes cc
         JOIN courses c ON c.id = cc.course_id
         JOIN academic_semesters s ON s.id = cc.semester_id
@@ -118,16 +129,137 @@ async function listClasses({ teacherId = null, userRole = 'teacher', semester_id
 }
 
 /**
+ * Tự động đồng bộ & chữa lành (auto-reconcile) liên kết giữa class_enrollments và users:
+ * 1. Nối ce.student_id với tài khoản users đã tồn tại theo email hoặc student_code (khắc phục trường hợp SV đã đổi MK & đã thi nhưng ce.student_id còn NULL).
+ * 2. Điền mặc định cohort_class theo mã lớp học phần nếu bị trống.
+ * 3. Tự động khởi tạo tài khoản Sv@xxxxxx cho các bản ghi sinh viên cũ chưa có tài khoản trong bảng users.
+ */
+async function reconcileClassEnrollments(classId, defaultCohortClass = null, actorUserId = null) {
+    try {
+        // 1. Nối các bản ghi class_enrollments với tài khoản users đã tồn tại theo email hoặc student_code và đồng bộ tên/email gốc
+        await db.query(
+            `UPDATE class_enrollments ce
+             SET student_id = u.id,
+                 full_name = COALESCE(NULLIF(TRIM(u.name), ''), ce.full_name),
+                 email = COALESCE(NULLIF(TRIM(u.email), ''), ce.email),
+                 cohort_class = COALESCE(NULLIF(TRIM(u.cohort_class), ''), NULLIF(TRIM(ce.cohort_class), ''), ?),
+                 initial_password = CASE WHEN u.must_change_password = FALSE THEN NULL ELSE ce.initial_password END,
+                 updated_at = CURRENT_TIMESTAMP
+             FROM users u
+             WHERE ce.class_id = ?
+               AND u.role = 'student'
+               AND (
+                   u.id = ce.student_id
+                   OR LOWER(u.email) = LOWER(ce.email)
+                   OR (u.student_code IS NOT NULL AND TRIM(u.student_code) <> '' AND LOWER(u.student_code) = LOWER(ce.student_code))
+               )
+               AND (
+                   ce.student_id IS DISTINCT FROM u.id
+                   OR ce.full_name IS DISTINCT FROM u.name
+                   OR LOWER(ce.email) IS DISTINCT FROM LOWER(u.email)
+                   OR ce.cohort_class IS NULL
+                   OR TRIM(ce.cohort_class) = ''
+                   OR (u.must_change_password = FALSE AND ce.initial_password IS NOT NULL)
+               )`,
+            [defaultCohortClass || null, classId]
+        );
+
+        // 2. Điền mặc định cohort_class cho các dòng còn trống
+        if (defaultCohortClass) {
+            await db.query(
+                `UPDATE class_enrollments
+                 SET cohort_class = ?
+                 WHERE class_id = ? AND (cohort_class IS NULL OR TRIM(cohort_class) = '')`,
+                [defaultCohortClass, classId]
+            );
+        }
+
+        // 3. Đồng bộ ngược student_code và cohort_class sang bảng users nếu tài khoản sinh viên còn thiếu
+        await db.query(
+            `UPDATE users u
+             SET student_code = COALESCE(NULLIF(TRIM(u.student_code), ''), ce.student_code),
+                 cohort_class = COALESCE(NULLIF(TRIM(u.cohort_class), ''), ce.cohort_class)
+             FROM class_enrollments ce
+             WHERE ce.class_id = ?
+               AND ce.student_id = u.id
+               AND (
+                   u.student_code IS NULL OR TRIM(u.student_code) = ''
+                   OR u.cohort_class IS NULL OR TRIM(u.cohort_class) = ''
+               )`,
+            [classId]
+        );
+
+        // 4. Kiểm tra các sinh viên trong lớp vẫn chưa có tài khoản users (dữ liệu nạp cũ) để cấp tự động
+        const [unlinkedRows] = await db.query(
+            `SELECT id, student_code, full_name, email, cohort_class
+             FROM class_enrollments
+             WHERE class_id = ? AND student_id IS NULL`,
+            [classId]
+        );
+
+        for (const row of unlinkedRows) {
+            const cleanCode = String(row.student_code || '').trim();
+            const cleanEmail = (row.email && String(row.email).trim().toLowerCase()) || buildStudentDauEmail(row.full_name, cleanCode);
+            const resolvedCohort = (row.cohort_class && String(row.cohort_class).trim()) || defaultCohortClass || null;
+
+            const [existingUsers] = await db.query(
+                `SELECT id, must_change_password
+                 FROM users
+                 WHERE LOWER(email) = LOWER(?) OR (student_code IS NOT NULL AND LOWER(student_code) = LOWER(?))
+                 LIMIT 1`,
+                [cleanEmail, cleanCode]
+            );
+
+            if (existingUsers.length > 0) {
+                await db.query(
+                    `UPDATE class_enrollments
+                     SET student_id = ?,
+                         email = COALESCE(NULLIF(TRIM(email), ''), ?),
+                         cohort_class = COALESCE(NULLIF(TRIM(cohort_class), ''), ?),
+                         initial_password = CASE WHEN ? = FALSE THEN NULL ELSE initial_password END,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE id = ?`,
+                    [existingUsers[0].id, cleanEmail, resolvedCohort, Boolean(existingUsers[0].must_change_password), row.id]
+                );
+            } else if (cleanCode && cleanEmail) {
+                const tempPassword = `Sv@${crypto.randomInt(100000, 1000000)}`;
+                const hashedPassword = await bcrypt.hash(tempPassword, 10);
+                const [created] = await db.query(
+                    `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
+                     VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, ?, CURRENT_TIMESTAMP)
+                     RETURNING id`,
+                    [row.full_name || cleanCode, cleanEmail, hashedPassword, cleanCode, resolvedCohort, actorUserId || null]
+                );
+                const newUserId = Array.isArray(created) && created[0] ? created[0].id : created.insertId;
+                await db.query(
+                    `UPDATE class_enrollments
+                     SET student_id = ?,
+                         email = COALESCE(NULLIF(TRIM(email), ''), ?),
+                         cohort_class = COALESCE(NULLIF(TRIM(cohort_class), ''), ?),
+                         initial_password = ?,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE id = ?`,
+                    [newUserId, cleanEmail, resolvedCohort, tempPassword, row.id]
+                );
+            }
+        }
+    } catch (err) {
+        console.error('Lỗi tự động đồng bộ liên kết tài khoản sinh viên lớp học phần:', err.message);
+    }
+}
+
+/**
  * Lấy chi tiết một lớp học phần.
  */
 async function getClassById(classId, userId, userRole) {
     const classRecord = await ensureClassAccess(classId, userId, userRole);
+    await reconcileClassEnrollments(classId, classRecord.class_code, userId);
 
     // Thống kê sinh viên
     const [counts] = await db.query(
         `SELECT COUNT(*) AS total,
                 COUNT(CASE WHEN status = 'enrolled' THEN 1 END) AS enrolled_count,
-                COUNT(CASE WHEN student_id IS NOT NULL THEN 1 END) AS linked_count
+                COUNT(CASE WHEN student_id IS NOT NULL AND status = 'enrolled' THEN 1 END) AS linked_count
          FROM class_enrollments
          WHERE class_id = ?`,
         [classId]
@@ -160,13 +292,12 @@ async function createClass(userId, userRole, data) {
     const assignedTeacherId = (userRole === 'admin' && teacher_id) ? teacher_id : userId;
 
     // 1. Kiểm tra học phần và học kỳ
-    const [courses] = await db.query('SELECT * FROM courses WHERE id = ?', [course_id]);
+    const [courses] = await db.query('SELECT id FROM courses WHERE id = ?', [course_id]);
     if (!courses.length) {
         const error = new Error('Học phần không tồn tại.');
         error.statusCode = 404;
         throw error;
     }
-    const course = courses[0];
 
     const [semesters] = await db.query('SELECT id FROM academic_semesters WHERE id = ? LIMIT 1', [semester_id]);
     if (!semesters.length) {
@@ -175,31 +306,12 @@ async function createClass(userId, userRole, data) {
         throw error;
     }
 
-    // Giảng viên được tạo lớp học phần khi là người tạo môn hoặc đã được phân công giảng dạy môn học
-    if (userRole !== 'admin' && Number(course.created_by) !== Number(userId)) {
-        const [assignment] = await db.query(
-            `SELECT role, semester_id FROM course_teacher_assignments
-             WHERE course_id = ? AND teacher_id = ?
-               AND role IN ('instructor', 'primary_instructor', 'course_lead')
-             ORDER BY CASE WHEN semester_id = ? THEN 0 ELSE 1 END ASC
-             LIMIT 1`,
-            [course_id, userId, semester_id]
-        );
-        if (!assignment.length) {
-            const error = new Error('Chỉ Quản trị viên hoặc Giảng viên được phân công giảng dạy học phần này mới có quyền mở lớp học phần.');
-            error.statusCode = 403;
-            error.code = 'NOT_ASSIGNED_TO_COURSE';
-            throw error;
-        }
-        // Đồng bộ bản ghi phân công cho học kỳ mở lớp nếu trước đó được phân công ở học kỳ khác
-        if (Number(assignment[0].semester_id) !== Number(semester_id)) {
-            await db.query(
-                `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
-                 VALUES (?, ?, ?, ?)
-                 ON CONFLICT (course_id, teacher_id, semester_id, role) DO NOTHING`,
-                [course_id, assignedTeacherId, semester_id, assignment[0].role || 'instructor']
-            );
-        }
+    // Chỉ Quản trị viên (Phòng Đào tạo & Khảo thí) mới tạo lớp học phần và gán 1 giảng viên giảng dạy cho lớp
+    if (userRole !== 'admin') {
+        const error = new Error('Chỉ Quản trị viên (Phòng Đào tạo & Khảo thí) mới có quyền mở lớp học phần và phân công giảng viên giảng dạy theo lớp.');
+        error.statusCode = 403;
+        error.code = 'CLASS_CREATION_ADMIN_ONLY';
+        throw error;
     }
 
     // 2. Kiểm tra trùng mã lớp trong cùng học phần và học kỳ
@@ -275,11 +387,6 @@ async function updateClass(classId, userId, userRole, data) {
         params.push(data.status);
     }
 
-    if (userRole === 'admin' && data.teacher_id !== undefined) {
-        updates.push('teacher_id = ?');
-        params.push(data.teacher_id);
-    }
-
     if (updates.length === 0) {
         return getClassById(classId, userId, userRole);
     }
@@ -305,7 +412,8 @@ async function deleteClass(classId, userId, userRole) {
  * Lấy danh sách sinh viên ghi danh trong lớp.
  */
 async function getEnrolledStudents(classId, userId, userRole, { search = '', status = null } = {}) {
-    await ensureClassAccess(classId, userId, userRole);
+    const classRecord = await ensureClassAccess(classId, userId, userRole);
+    await reconcileClassEnrollments(classId, classRecord.class_code, userId);
 
     let sql = `
         SELECT ce.*,
@@ -315,7 +423,11 @@ async function getEnrolledStudents(classId, userId, userRole, { search = '', sta
                u.status AS user_status,
                u.must_change_password
         FROM class_enrollments ce
-        LEFT JOIN users u ON u.id = ce.student_id
+        LEFT JOIN users u ON (
+            u.id = ce.student_id
+            OR LOWER(u.email) = LOWER(ce.email)
+            OR (u.student_code IS NOT NULL AND TRIM(u.student_code) <> '' AND LOWER(u.student_code) = LOWER(ce.student_code))
+        )
         WHERE ce.class_id = ?
     `;
     const params = [classId];
@@ -347,6 +459,120 @@ function normalizeGender(val) {
     if (['nữ', 'nu', 'female', 'f'].includes(lower)) return 'female';
     if (['khác', 'khac', 'other'].includes(lower)) return 'other';
     return lower.slice(0, 10);
+}
+
+function normalizePersonNameForCompare(name = '') {
+    return String(name || '')
+        .trim()
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+}
+
+function isSamePersonName(nameA = '', nameB = '') {
+    const a = normalizePersonNameForCompare(nameA);
+    const b = normalizePersonNameForCompare(nameB);
+    if (!a || !b) return false;
+    return a === b;
+}
+
+/**
+ * Tra cứu hồ sơ định danh gốc toàn trường của sinh viên theo MSSV.
+ * Đảm bảo 1 MSSV = 1 danh tính duy nhất (Họ tên, Email, Lớp sinh hoạt, Ngày sinh, Giới tính) trên mọi lớp học phần.
+ */
+async function lookupStudentProfileByCode(studentCode, targetClassId = null) {
+    const cleanCode = String(studentCode || '').trim().toUpperCase();
+    if (!cleanCode) {
+        return { found: false };
+    }
+
+    const [[userRows], [enrollmentRows]] = await Promise.all([
+        db.query(
+            `SELECT id, name, email, student_code, cohort_class, must_change_password, status
+             FROM users
+             WHERE role = 'student' AND LOWER(COALESCE(student_code, '')) = LOWER(?)
+             LIMIT 1`,
+            [cleanCode]
+        ),
+        db.query(
+            `SELECT ce.id, ce.class_id, ce.student_id, ce.student_code, ce.full_name, ce.email,
+                    ce.dob, ce.gender, ce.cohort_class, ce.status,
+                    cc.class_code, cc.class_name, cc.course_id, cc.semester_id,
+                    c.code AS course_code, c.name AS course_name
+             FROM class_enrollments ce
+             JOIN course_classes cc ON cc.id = ce.class_id
+             JOIN courses c ON c.id = cc.course_id
+             WHERE LOWER(ce.student_code) = LOWER(?)
+             ORDER BY ce.updated_at DESC, ce.id DESC`,
+            [cleanCode]
+        ),
+    ]);
+
+    const user = userRows[0] || null;
+    const latestEnrollment = enrollmentRows[0] || null;
+
+    if (!user && !latestEnrollment) {
+        return { found: false };
+    }
+
+    const canonicalProfile = {
+        user_id: user?.id || latestEnrollment?.student_id || null,
+        student_code: cleanCode,
+        full_name: user?.name || latestEnrollment?.full_name || '',
+        email: user?.email || latestEnrollment?.email || buildStudentDauEmail(user?.name || latestEnrollment?.full_name || '', cleanCode),
+        cohort_class: user?.cohort_class || latestEnrollment?.cohort_class || '',
+        dob: latestEnrollment?.dob ? String(latestEnrollment.dob).slice(0, 10) : '',
+        gender: latestEnrollment?.gender || '',
+        is_activated: Boolean(user && user.must_change_password === false),
+    };
+
+    let alreadyInTargetClass = false;
+    let sameCourseConflict = null;
+
+    if (targetClassId) {
+        const [targetClasses] = await db.query(
+            `SELECT cc.id, cc.class_code, cc.course_id, cc.semester_id, c.code AS course_code, c.name AS course_name
+             FROM course_classes cc
+             JOIN courses c ON c.id = cc.course_id
+             WHERE cc.id = ?
+             LIMIT 1`,
+            [targetClassId]
+        );
+        const targetClass = targetClasses[0] || null;
+        if (targetClass) {
+            for (const en of enrollmentRows) {
+                if (Number(en.class_id) === Number(targetClass.id)) {
+                    alreadyInTargetClass = true;
+                } else if (
+                    en.status === 'enrolled'
+                    && Number(en.course_id) === Number(targetClass.course_id)
+                    && Number(en.semester_id) === Number(targetClass.semester_id)
+                ) {
+                    sameCourseConflict = {
+                        class_id: en.class_id,
+                        class_code: en.class_code,
+                        class_name: en.class_name,
+                        course_code: en.course_code,
+                        course_name: en.course_name,
+                    };
+                }
+            }
+        }
+    }
+
+    return {
+        found: true,
+        profile: canonicalProfile,
+        alreadyInTargetClass,
+        sameCourseConflict,
+        enrolledClasses: enrollmentRows.map((en) => ({
+            class_id: en.class_id,
+            class_code: en.class_code,
+            course_code: en.course_code,
+            course_name: en.course_name,
+            status: en.status,
+        })),
+    };
 }
 
 function buildStudentDauEmail(fullName = '', studentCode = '') {
@@ -385,33 +611,91 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
         status = 'enrolled',
     } = studentData;
 
-    const resolvedEmail = (email && String(email).trim() ? String(email).trim().toLowerCase() : '')
-        || buildStudentDauEmail(full_name, student_code);
-    const resolvedCohortClass = (cohort_class && String(cohort_class).trim())
-        ? String(cohort_class).trim()
-        : (classRecord.class_code || null);
+    const cleanCode = String(student_code || '').trim().toUpperCase();
+    const inputName = String(full_name || '').trim();
 
-    // 1. Kiểm tra trùng mã sinh viên trong lớp
+    // 1. Kiểm tra trùng mã sinh viên trong chính lớp này
     const [existing] = await db.query(
         'SELECT id FROM class_enrollments WHERE class_id = ? AND LOWER(student_code) = LOWER(?) LIMIT 1',
-        [classId, student_code]
+        [classId, cleanCode]
     );
     if (existing.length > 0) {
-        const error = new Error(`Mã sinh viên "${student_code}" đã có trong danh sách lớp này.`);
+        const error = new Error(`Mã sinh viên "${cleanCode}" đã có trong danh sách lớp này.`);
         error.statusCode = 409;
         error.code = 'STUDENT_ALREADY_ENROLLED';
         throw error;
     }
 
-    // 2. Tìm xem sinh viên đã có tài khoản trên ezquizzz chưa bằng Email hoặc student_code
+    // 2. Tra cứu hồ sơ gốc toàn trường của MSSV này để chống xung đột danh tính ("1 MSSV 2 số phận")
+    const lookup = await lookupStudentProfileByCode(cleanCode, classId);
+
+    if (lookup.sameCourseConflict) {
+        const conflict = lookup.sameCourseConflict;
+        const error = new Error(
+            `Sinh viên "${lookup.profile.full_name}" (${cleanCode}) hiện đang theo học học phần [${conflict.course_code}] ${conflict.course_name} tại lớp ${conflict.class_code} trong cùng học kỳ này. Một sinh viên không thể đăng ký 2 lớp học phần của cùng một môn trong cùng học kỳ.`
+        );
+        error.statusCode = 409;
+        error.code = 'DUPLICATE_COURSE_ENROLLMENT';
+        throw error;
+    }
+
+    if (lookup.found && lookup.profile.full_name && !isSamePersonName(inputName, lookup.profile.full_name)) {
+        const error = new Error(
+            `Xung đột danh tính: Mã sinh viên "${cleanCode}" đã thuộc về sinh viên "${lookup.profile.full_name}" (${lookup.profile.email}) trên hệ thống. Không thể dùng cùng một MSSV cho tên khác ("${inputName}").`
+        );
+        error.statusCode = 409;
+        error.code = 'STUDENT_IDENTITY_CONFLICT';
+        throw error;
+    }
+
+    // Nếu sinh viên đã tồn tại trên hệ thống, luôn ưu tiên lấy định danh gốc (tên, email, lớp SH, ngày sinh, giới tính)
+    const canonicalName = lookup.found && lookup.profile.full_name ? lookup.profile.full_name : inputName;
+    const resolvedEmail = lookup.found && lookup.profile.email
+        ? lookup.profile.email.trim().toLowerCase()
+        : ((email && String(email).trim() ? String(email).trim().toLowerCase() : '') || buildStudentDauEmail(canonicalName, cleanCode));
+    const resolvedCohortClass = (lookup.found && lookup.profile.cohort_class)
+        ? lookup.profile.cohort_class
+        : ((cohort_class && String(cohort_class).trim()) ? String(cohort_class).trim() : (classRecord.class_code || null));
+    const resolvedDob = dob || (lookup.found && lookup.profile.dob ? lookup.profile.dob : null);
+    const resolvedGender = normalizeGender(gender) || (lookup.found && lookup.profile.gender ? normalizeGender(lookup.profile.gender) : null);
+
+    // Kiểm tra xem Email có đang thuộc về một MSSV khác không
+    const [emailConflictUsers] = await db.query(
+        `SELECT id, name, student_code
+         FROM users
+         WHERE LOWER(email) = LOWER(?)
+           AND student_code IS NOT NULL
+           AND TRIM(student_code) <> ''
+           AND LOWER(student_code) <> LOWER(?)
+         LIMIT 1`,
+        [resolvedEmail, cleanCode]
+    );
+    if (emailConflictUsers.length > 0) {
+        const other = emailConflictUsers[0];
+        const error = new Error(
+            `Email "${resolvedEmail}" đã thuộc về sinh viên "${other.name}" (MSSV: ${other.student_code}).`
+        );
+        error.statusCode = 409;
+        error.code = 'EMAIL_IDENTITY_CONFLICT';
+        throw error;
+    }
+
+    // 3. Tìm hoặc khởi tạo tài khoản users cho sinh viên
     let studentId = null;
     let initialPassword = null;
     const [matchedUser] = await db.query(
-        'SELECT id, student_code, must_change_password FROM users WHERE LOWER(email) = LOWER(?) OR student_code = ? LIMIT 1',
-        [resolvedEmail, student_code.trim()]
+        'SELECT id, student_code, must_change_password FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(COALESCE(student_code, \'\')) = LOWER(?) LIMIT 1',
+        [resolvedEmail, cleanCode]
     );
     if (matchedUser.length > 0) {
         studentId = matchedUser[0].id;
+        await db.query(
+            `UPDATE users
+             SET student_code = COALESCE(NULLIF(TRIM(student_code), ''), ?),
+                 cohort_class = COALESCE(NULLIF(TRIM(cohort_class), ''), ?)
+             WHERE id = ?`,
+            [cleanCode, resolvedCohortClass, studentId]
+        );
     } else {
         // Tự động tạo tài khoản sinh viên (CSPRNG)
         const tempPassword = `Sv@${crypto.randomInt(100000, 1000000)}`;
@@ -420,20 +704,29 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
             `INSERT INTO users (name, email, password, role, status, student_code, cohort_class, must_change_password, created_by, email_verified_at)
              VALUES (?, ?, ?, 'student', 'active', ?, ?, TRUE, ?, CURRENT_TIMESTAMP)
              RETURNING id`,
-            [full_name.trim(), resolvedEmail, hashedPassword, student_code.trim(), resolvedCohortClass, userId]
+            [canonicalName, resolvedEmail, hashedPassword, cleanCode, resolvedCohortClass, userId]
         );
         const createdUser = Array.isArray(userResult) && userResult[0] ? userResult[0] : { id: userResult.insertId };
         studentId = createdUser.id;
         initialPassword = tempPassword;
     }
 
-    // 3. Insert sinh viên vào class_enrollments
+    if (studentId) {
+        await db.query(
+            `INSERT INTO student_profiles (user_id, join_date)
+             VALUES (?, CURRENT_DATE)
+             ON CONFLICT (user_id) DO NOTHING`,
+            [studentId]
+        );
+    }
+
+    // 4. Insert sinh viên vào class_enrollments với thông tin định danh thống nhất
     const [result] = await db.query(
         `INSERT INTO class_enrollments
             (class_id, student_id, student_code, full_name, email, dob, gender, cohort_class, status, initial_password)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
-        [classId, studentId, student_code.trim(), full_name.trim(), resolvedEmail, dob || null, normalizeGender(gender), resolvedCohortClass, status, initialPassword]
+        [classId, studentId, cleanCode, canonicalName, resolvedEmail, resolvedDob, resolvedGender, resolvedCohortClass, status, initialPassword]
     );
 
     const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };
@@ -508,9 +801,63 @@ async function updateStudentEnrollment(classId, enrollmentId, userId, userRole, 
     }
 
     const [updated] = await db.query('SELECT * FROM class_enrollments WHERE id = ?', [enrollmentId]);
+    const updatedRow = updated[0];
+
+    // Đồng bộ thông tin định danh sinh viên vừa sửa sang bảng users VÀ tất cả các lớp học phần khác của cùng MSSV này
+    if (updatedRow) {
+        const siblingUpdates = [];
+        const siblingParams = [];
+        if (data.full_name !== undefined && data.full_name.trim()) {
+            siblingUpdates.push('full_name = ?');
+            siblingParams.push(data.full_name.trim());
+        }
+        if (data.email !== undefined && data.email.trim()) {
+            siblingUpdates.push('email = ?');
+            siblingParams.push(data.email.trim().toLowerCase());
+        }
+        if (data.dob !== undefined) {
+            siblingUpdates.push('dob = ?');
+            siblingParams.push(data.dob || null);
+        }
+        if (data.gender !== undefined) {
+            siblingUpdates.push('gender = ?');
+            siblingParams.push(normalizeGender(data.gender));
+        }
+        if (data.cohort_class !== undefined && data.cohort_class && data.cohort_class.trim()) {
+            siblingUpdates.push('cohort_class = ?');
+            siblingParams.push(data.cohort_class.trim());
+        }
+        if (siblingUpdates.length > 0 && updatedRow.student_code) {
+            siblingUpdates.push('updated_at = CURRENT_TIMESTAMP');
+            siblingParams.push(updatedRow.student_code, enrollmentId);
+            await db.query(
+                `UPDATE class_enrollments SET ${siblingUpdates.join(', ')} WHERE LOWER(student_code) = LOWER(?) AND id <> ?`,
+                siblingParams
+            );
+        }
+
+        if (updatedRow.student_id) {
+            const userUpdates = [];
+            const userParams = [];
+            if (data.full_name !== undefined && data.full_name.trim()) {
+                userUpdates.push('name = ?');
+                userParams.push(data.full_name.trim());
+            }
+            if (data.cohort_class !== undefined && data.cohort_class && data.cohort_class.trim()) {
+                userUpdates.push('cohort_class = ?');
+                userParams.push(data.cohort_class.trim());
+            }
+            if (userUpdates.length > 0) {
+                userUpdates.push('updated_at = CURRENT_TIMESTAMP');
+                userParams.push(updatedRow.student_id);
+                await db.query(`UPDATE users SET ${userUpdates.join(', ')} WHERE id = ? AND role = 'student'`, userParams);
+            }
+        }
+    }
+
     return {
-        ...updated[0],
-        is_linked: Boolean(updated[0].student_id),
+        ...updatedRow,
+        is_linked: Boolean(updatedRow.student_id),
     };
 }
 
@@ -543,7 +890,8 @@ async function removeStudentFromClass(classId, enrollmentId, userId, userRole) {
  *   chỉ cho phép cấp Mã cứu hộ phòng thi 1 lần (6 chữ số, hiệu lực 15 phút, chỉ dùng 1 lần, không làm mất mật khẩu gốc).
  */
 async function resetStudentPassword(classId, enrollmentId, userId, userRole, options = {}) {
-    await ensureClassAccess(classId, userId, userRole);
+    const classRecord = await ensureClassAccess(classId, userId, userRole);
+    await reconcileClassEnrollments(classId, classRecord.class_code, userId);
 
     const [rows] = await db.query(
         `SELECT ce.*,
@@ -553,7 +901,11 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole, opt
                 u.status AS user_status,
                 u.must_change_password
          FROM class_enrollments ce
-         LEFT JOIN users u ON u.id = ce.student_id
+         LEFT JOIN users u ON (
+             u.id = ce.student_id
+             OR LOWER(u.email) = LOWER(ce.email)
+             OR (u.student_code IS NOT NULL AND TRIM(u.student_code) <> '' AND LOWER(u.student_code) = LOWER(ce.student_code))
+         )
          WHERE ce.id = ? AND ce.class_id = ?`,
         [enrollmentId, classId]
     );
@@ -700,13 +1052,12 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole, opt
  */
 async function reassignClassTeacher(classId, newTeacherId) {
     // 1. Kiểm tra lớp học phần
-    const [classes] = await db.query('SELECT * FROM course_classes WHERE id = ?', [classId]);
+    const [classes] = await db.query('SELECT id FROM course_classes WHERE id = ?', [classId]);
     if (!classes.length) {
         const error = new Error('Lớp học phần không tồn tại.');
         error.statusCode = 404;
         throw error;
     }
-    const classRecord = classes[0];
 
     // 2. Kiểm tra giảng viên mới
     const [teachers] = await db.query(
@@ -719,18 +1070,10 @@ async function reassignClassTeacher(classId, newTeacherId) {
         throw error;
     }
 
-    // 3. Cập nhật teacher_id của lớp
+    // 3. Cập nhật teacher_id của lớp (mỗi lớp học phần chỉ có duy nhất 1 giảng viên giảng dạy)
     await db.query(
         `UPDATE course_classes SET teacher_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
         [newTeacherId, classId]
-    );
-
-    // 4. Đảm bảo giảng viên mới có phân công trong học kỳ này cho môn học (vai trò instructor)
-    await db.query(
-        `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
-         VALUES (?, ?, ?, 'instructor')
-         ON CONFLICT (course_id, teacher_id, semester_id, role) DO NOTHING`,
-        [classRecord.course_id, newTeacherId, classRecord.semester_id]
     );
 
     return getClassById(classId, null, 'admin');
@@ -738,6 +1081,9 @@ async function reassignClassTeacher(classId, newTeacherId) {
 
 module.exports = {
     ensureClassAccess,
+    reconcileClassEnrollments,
+    lookupStudentProfileByCode,
+    isSamePersonName,
     listClasses,
     getClassById,
     createClass,

@@ -234,8 +234,8 @@ export default function ForgotPasswordPage() {
                                 <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
                                     {[
                                         'Báo trực tiếp với Giảng viên coi thi và cung cấp Mã số sinh viên (MSSV).',
-                                        'Giảng viên mở danh sách Lớp học phần → bấm cấp "Mã cứu hộ phòng thi" gồm 6 chữ số cho bạn.',
-                                        'Dùng mã 6 số để đăng nhập vào phòng thi ngay mà không làm thay đổi mật khẩu gốc.',
+                                        'Giảng viên mở mục "Lớp học phần" → bấm "DS Sinh viên & Điểm" → bấm biểu tượng Chìa khóa ở dòng tên bạn để cấp "Mã cứu hộ phòng thi" (6 chữ số).',
+                                        'Dùng mã 6 số để đăng nhập vào phòng thi ngay mà không làm thay đổi mật khẩu cá nhân của các môn học khác.',
                                     ].map((step, idx) => (
                                         <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 12.5, color: '#334155', lineHeight: 1.45 }}>
                                             <span
@@ -312,25 +312,25 @@ export default function ForgotPasswordPage() {
                                         <RotateCcw size={15} />
                                     </span>
                                     <strong style={{ fontSize: 14.5, fontWeight: 750, color: '#0f172a' }}>
-                                        2. Ngoài giờ thi (Khôi phục mật khẩu mặc định về MSSV)
+                                        2. Ngoài giờ thi (Cấp lại mật khẩu khởi tạo / mật khẩu tạm thời)
                                     </strong>
                                 </div>
 
                                 <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.55, margin: '0 0 10px' }}>
-                                    Khi cần đặt lại mật khẩu sử dụng lâu dài cho toàn bộ các học phần trong học kỳ:
+                                    Hệ thống phân quyền khôi phục mật khẩu theo trạng thái kích hoạt tài khoản để bảo vệ tài khoản học tập dùng chung nhiều học phần:
                                 </p>
 
-                                <div style={{ display: 'grid', gap: 7 }}>
+                                <div style={{ display: 'grid', gap: 8 }}>
                                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: '#334155', lineHeight: 1.45 }}>
                                         <CheckCircle2 size={15} color="#4f46e5" style={{ flexShrink: 0, marginTop: 2 }} />
                                         <span>
-                                            Liên hệ <strong>Giảng viên phụ trách lớp học phần</strong> hoặc <strong>Phòng Đào tạo &amp; Khảo thí</strong> để yêu cầu bấm <em>&ldquo;Đặt lại mật khẩu mặc định&rdquo;</em> trên hệ thống.
+                                            <strong>Nếu chưa kích hoạt mật khẩu cá nhân lần đầu:</strong> Liên hệ <strong>Giảng viên phụ trách lớp học phần</strong> để được cấp lại <strong>Mật khẩu khởi tạo (<code>Sv@...</code>)</strong> trong danh sách lớp.
                                         </span>
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12.5, color: '#334155', lineHeight: 1.45 }}>
                                         <CheckCircle2 size={15} color="#4f46e5" style={{ flexShrink: 0, marginTop: 2 }} />
                                         <span>
-                                            Sau khi được đặt lại, mật khẩu của bạn sẽ quay về <strong>Mã số sinh viên (MSSV)</strong>. Khi đăng nhập bằng <code>MSSV / MSSV</code>, hệ thống sẽ tự động yêu cầu bạn thiết lập mật khẩu cá nhân mới.
+                                            <strong>Nếu đã kích hoạt mật khẩu cá nhân nhưng bị quên:</strong> Giảng viên bộ môn không ghi đè mật khẩu gốc của bạn. Vui lòng liên hệ <strong>Phòng Đào tạo &amp; Khảo thí (Quản trị viên)</strong> để được cấp <strong>Mật khẩu tạm thời mới (<code>KhaoThi#...</code>)</strong>; hệ thống sẽ tự động yêu cầu đổi mật khẩu mới ngay khi đăng nhập.
                                         </span>
                                     </div>
                                 </div>

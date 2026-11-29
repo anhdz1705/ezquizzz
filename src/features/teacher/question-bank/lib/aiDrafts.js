@@ -221,6 +221,8 @@ export function saveAiDraftsToStorage(drafts, form, providerInfo) {
             drafts,
             form: {
                 category_id: form?.category_id,
+                course_id: form?.course_id || '',
+                clo_id: form?.clo_id || '',
                 topic: form?.topic || '',
                 difficulty: form?.difficulty || 'medium',
                 questionType: form?.questionType || 'auto',

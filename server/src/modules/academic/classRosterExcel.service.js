@@ -110,7 +110,7 @@ async function generateTemplateWorkbook({ classCode = '' } = {}) {
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Danh sách sinh viên', {
-        views: [{ showGridLines: true }],
+        views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
     });
 
     const navyHeaderFill = {
@@ -206,8 +206,112 @@ async function generateTemplateWorkbook({ classCode = '' } = {}) {
         { width: 14 }, // Giới tính
         { width: 20 }, // Lớp sinh hoạt
         { width: 34 }, // Email
-        { width: 22 }, // Ghi chú
+        { width: 28 }, // Ghi chú
     ];
+
+    // Trang tính 2: Hướng dẫn quy cách nạp danh sách sinh viên
+    const guideSheet = workbook.addWorksheet('Hướng dẫn quy cách', {
+        views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+    });
+    guideSheet.getColumn(1).width = 26;
+    guideSheet.getColumn(2).width = 18;
+    guideSheet.getColumn(3).width = 58;
+    guideSheet.getColumn(4).width = 30;
+
+    guideSheet.mergeCells('A1:D1');
+    const gTitle = guideSheet.getCell('A1');
+    gTitle.value = 'HƯỚNG DẪN QUY CÁCH NẠP DANH SÁCH SINH VIÊN LỚP HỌC PHẦN';
+    gTitle.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A8A' } };
+    gTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+    guideSheet.getRow(1).height = 34;
+
+    guideSheet.mergeCells('A2:D2');
+    const gSub = guideSheet.getCell('A2');
+    gSub.value = 'Hệ thống tự động đối chiếu định danh MSSV toàn trường, tự động khởi tạo tài khoản sinh viên mới và liên kết vào Lớp học phần.';
+    gSub.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+    gSub.alignment = { horizontal: 'center', vertical: 'middle' };
+    guideSheet.getRow(2).height = 22;
+
+    guideSheet.getRow(3).height = 8;
+
+    const gHeaders = ['Tên cột trong Excel', 'Mức độ yêu cầu', 'Quy cách & Cơ chế tự động của hệ thống', 'Ví dụ minh họa'];
+    const gHeaderRow = guideSheet.getRow(4);
+    gHeaderRow.values = gHeaders;
+    gHeaderRow.height = 28;
+    gHeaders.forEach((_, idx) => {
+        const cell = gHeaderRow.getCell(idx + 1);
+        cell.fill = navyHeaderFill;
+        cell.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+    });
+
+    const guideItems = [
+        [
+            'Mã sinh viên (*)',
+            'Bắt buộc (*)',
+            'Mã số sinh viên định danh duy nhất toàn trường (10 chữ số, 6 chữ số đầu theo khóa/ngành). Mỗi MSSV gắn với duy nhất 01 hồ sơ sinh viên; không được ghi danh 2 lớp của cùng một học phần trong cùng học kỳ.',
+            '2251220067',
+        ],
+        [
+            'Họ và tên (*)',
+            'Bắt buộc (*)',
+            'Họ và tên đầy đủ của sinh viên (tiếng Việt có dấu). Nếu MSSV đã tồn tại trên hệ thống, họ tên phải khớp với hồ sơ gốc của MSSV đó.',
+            'Lê Ngọc Ánh',
+        ],
+        [
+            'Ngày sinh',
+            'Tùy chọn',
+            'Nhập theo định dạng DD/MM/YYYY hoặc YYYY-MM-DD.',
+            '15/08/2004',
+        ],
+        [
+            'Giới tính',
+            'Tùy chọn',
+            'Chấp nhận các giá trị: Nam, Nữ, Khác.',
+            'Nam / Nữ',
+        ],
+        [
+            'Lớp sinh hoạt',
+            'Tùy chọn',
+            'Mã lớp niên khóa / lớp sinh hoạt. Nếu để trống, hệ thống tự động điền theo mã Lớp học phần đang nạp.',
+            defaultClass,
+        ],
+        [
+            'Email sinh viên',
+            'Tùy chọn',
+            'Email định danh theo chuẩn ten_mssv@dau.edu.vn. Nếu để trống, hệ thống tự động sinh từ Họ và tên + MSSV.',
+            'anh_2251220067@dau.edu.vn',
+        ],
+    ];
+
+    guideItems.forEach((item, index) => {
+        const row = guideSheet.getRow(5 + index);
+        row.values = item;
+        row.height = 34;
+        const isReq = item[1].includes('Bắt buộc');
+        const rowBg = index % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+        item.forEach((_, colIdx) => {
+            const cell = row.getCell(colIdx + 1);
+            cell.border = thinBorder;
+            cell.alignment = {
+                horizontal: colIdx === 1 ? 'center' : 'left',
+                vertical: 'middle',
+                wrapText: true,
+            };
+            cell.font = {
+                name: 'Arial',
+                size: 10,
+                bold: colIdx === 0 || colIdx === 1,
+                color: { argb: colIdx === 1 && isReq ? 'FFB91C1C' : 'FF1E293B' },
+            };
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: colIdx === 1 && isReq ? 'FFFEF2F2' : rowBg },
+            };
+        });
+    });
 
     return workbook;
 }

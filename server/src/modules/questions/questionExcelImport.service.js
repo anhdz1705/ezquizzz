@@ -39,7 +39,7 @@ const ALIASES = {
     difficulty: ['difficulty', 'do_kho', 'muc_do'],
     topic: ['topic', 'chu_de'],
     correct: ['correct', 'correct_option', 'correct_answer', 'answer', 'dap_an_dung', 'dap_an'],
-    explanation: ['explanation', 'explain', 'giai_thich', 'loi_giai'],
+    explanation: ['explanation', 'explain', 'giai_thich', 'loi_giai', 'giai_thich_loi_giai'],
     questionType: ['question_type', 'type', 'loai_cau_hoi'],
     course: ['course', 'course_code', 'course_id', 'hoc_phan', 'ma_hoc_phan'],
     clo: ['clo', 'clo_code', 'chuan_dau_ra', 'ma_clo'],
@@ -98,12 +98,12 @@ function normalizeDifficulty(value) {
 function normalizeBloomLevel(value) {
     if (!value) return null;
     const normalized = normalizeKey(value);
-    if (['remember', 'c1', 'nho', 'biet', 'nhan_biet'].includes(normalized)) return 'remember';
-    if (['understand', 'c2', 'hieu', 'thong_hieu'].includes(normalized)) return 'understand';
-    if (['apply', 'c3', 'van_dung', 'ap_dung'].includes(normalized)) return 'apply';
-    if (['analyze', 'c4', 'phan_tich'].includes(normalized)) return 'analyze';
-    if (['evaluate', 'c5', 'danh_gia'].includes(normalized)) return 'evaluate';
-    if (['create', 'c6', 'tao_lap', 'sang_tao'].includes(normalized)) return 'create';
+    if (['remember', 'c1', 'nho', 'biet', 'nhan_biet'].includes(normalized) || /^c1(_|$)/.test(normalized) || normalized.includes('remember')) return 'remember';
+    if (['understand', 'c2', 'hieu', 'thong_hieu'].includes(normalized) || /^c2(_|$)/.test(normalized) || normalized.includes('understand')) return 'understand';
+    if (['apply', 'c3', 'van_dung', 'ap_dung'].includes(normalized) || /^c3(_|$)/.test(normalized) || normalized.includes('apply')) return 'apply';
+    if (['analyze', 'c4', 'phan_tich'].includes(normalized) || /^c4(_|$)/.test(normalized) || normalized.includes('analyze')) return 'analyze';
+    if (['evaluate', 'c5', 'danh_gia'].includes(normalized) || /^c5(_|$)/.test(normalized) || normalized.includes('evaluate')) return 'evaluate';
+    if (['create', 'c6', 'tao_lap', 'sang_tao'].includes(normalized) || /^c6(_|$)/.test(normalized) || normalized.includes('create')) return 'create';
     return null;
 }
 
@@ -255,7 +255,7 @@ function validateQuestion(question) {
 
 async function generateQuestionTemplateWorkbook(teacherId) {
     const { courses, cloLookupByCourse } = await loadAllowedCoursesAndClos(teacherId, db);
-    const sampleCourse = courses[0]?.code || 'CS101';
+    const sampleCourse = courses[0]?.code || 'DBS201';
     const sampleCloMap = courses[0] ? cloLookupByCourse.get(Number(courses[0].id)) : null;
     const sampleCloCodes = sampleCloMap
         ? Array.from(new Set(Array.from(sampleCloMap.values()).map((c) => c.code)))
@@ -274,7 +274,12 @@ async function generateQuestionTemplateWorkbook(teacherId) {
     const navyHeaderFill = {
         type: 'pattern',
         pattern: 'solid',
-        fgColor: { argb: 'FF0F172A' },
+        fgColor: { argb: 'FF1E3A8A' },
+    };
+    const subBannerFill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFF8FAFC' },
     };
     const thinBorder = {
         top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
@@ -283,43 +288,37 @@ async function generateQuestionTemplateWorkbook(teacherId) {
         right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
     };
 
-    ws.mergeCells('A1:N1');
-    const titleCell = ws.getCell('A1');
-    titleCell.value = 'BIỂU MẪU NHẬP NGÂN HÀNG CÂU HỎI & CHUẨN ĐẦU RA (CLO)';
-    titleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
-    titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
-    ws.getRow(1).height = 32;
+    const columns = [
+        { header: 'Mã học phần (*)', width: 16, center: true },
+        { header: 'Mã CLO (*)', width: 14, center: true },
+        { header: 'Loại câu hỏi', width: 18, center: true },
+        { header: 'Nội dung câu hỏi (*)', width: 50, center: false },
+        { header: 'Đáp án A (*)', width: 25, center: false },
+        { header: 'Đáp án B', width: 25, center: false },
+        { header: 'Đáp án C', width: 25, center: false },
+        { header: 'Đáp án D', width: 25, center: false },
+        { header: 'Đáp án đúng (*)', width: 16, center: true },
+        { header: 'Độ khó', width: 15, center: true },
+        { header: 'Bậc Bloom', width: 16, center: true },
+        { header: 'Giải thích / Lời giải', width: 38, center: false },
+    ];
 
-    ws.mergeCells('A2:N2');
+    ws.mergeCells('A1:L1');
+    const titleCell = ws.getCell('A1');
+    titleCell.value = 'BIỂU MẪU NHẬP NGÂN HÀNG CÂU HỎI HỌC PHẦN THEO CHUẨN ĐẦU RA (CLO)';
+    titleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A8A' } };
+    titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(1).height = 34;
+
+    ws.mergeCells('A2:L2');
     const guideCell = ws.getCell('A2');
-    guideCell.value = 'Hướng dẫn: Giữ nguyên dòng tiêu đề tại Dòng 4. Nhập dữ liệu câu hỏi từ Dòng 5 trở đi (tối đa 500 câu/lần). Xem thêm sheet "Hướng dẫn quy cách".';
+    guideCell.value = 'Hướng dẫn: Giữ nguyên dòng tiêu đề tại Dòng 4. Nhập câu hỏi từ Dòng 5 trở đi (tối đa 500 câu/lần). Xem chi tiết quy cách tại trang tính "Hướng dẫn quy cách".';
     guideCell.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
     guideCell.alignment = { horizontal: 'center', vertical: 'middle' };
-    ws.getRow(2).height = 22;
+    guideCell.fill = subBannerFill;
+    ws.getRow(2).height = 24;
 
     ws.getRow(3).height = 8;
-
-    const columns = [
-        { header: 'Loại câu hỏi', width: 18 },
-        { header: 'Nội dung câu hỏi (*)', width: 46 },
-        { header: 'Đáp án A', width: 24 },
-        { header: 'Đáp án B', width: 24 },
-        { header: 'Đáp án C', width: 24 },
-        { header: 'Đáp án D', width: 24 },
-        { header: 'Đáp án E', width: 18 },
-        { header: 'Đáp án F', width: 18 },
-        { header: 'Đáp án đúng (*)', width: 16 },
-        { header: 'Độ khó', width: 14 },
-        { header: 'Chủ đề', width: 22 },
-        { header: 'Giải thích', width: 34 },
-        { header: 'Mã học phần (*)', width: 18 },
-        { header: 'Mã CLO', width: 20 },
-        { header: 'Bậc Bloom', width: 16 },
-    ];
-    ws.unMergeCells('A1:N1');
-    ws.unMergeCells('A2:N2');
-    ws.mergeCells('A1:O1');
-    ws.mergeCells('A2:O2');
 
     columns.forEach((col, idx) => {
         ws.getColumn(idx + 1).width = col.width;
@@ -327,109 +326,271 @@ async function generateQuestionTemplateWorkbook(teacherId) {
 
     const headerRow = ws.getRow(4);
     headerRow.values = columns.map((c) => c.header);
-    headerRow.height = 28;
+    headerRow.height = 30;
     columns.forEach((_, idx) => {
         const cell = headerRow.getCell(idx + 1);
         cell.fill = navyHeaderFill;
-        cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.border = thinBorder;
     });
 
     const sampleRows = [
         [
-            'single_choice',
-            'Giao thức HTTP hoạt động ở tầng nào trong mô hình TCP/IP?',
-            'Tầng Ứng dụng (Application)',
-            'Tầng Giao vận (Transport)',
-            'Tầng Mạng (Internet)',
-            'Tầng Liên kết dữ liệu',
-            '',
-            '',
-            'A',
-            'easy',
-            'Mạng máy tính',
-            'HTTP là giao thức truyền tải siêu văn bản ở tầng Ứng dụng.',
             sampleCourse,
-            sampleCloCodes.length ? firstClo : '',
-            'Remember',
+            firstClo,
+            'single_choice',
+            'Khóa chính (Primary Key) trong một bảng quan hệ có đặc điểm bắt buộc nào sau đây?',
+            'Định danh duy nhất mỗi bộ (dòng) và không được nhận giá trị NULL',
+            'Có thể chứa các giá trị trùng lặp tùy ý giữa các dòng',
+            'Chỉ dùng để sắp xếp thứ tự hiển thị trên giao diện',
+            'Bắt buộc phải có kiểu dữ liệu chuỗi ký tự (VARCHAR)',
+            'A',
+            'Dễ',
+            'C1 - Nhớ',
+            'Khóa chính dùng để định danh duy nhất mỗi bản ghi trong bảng và luôn có ràng buộc NOT NULL.',
         ],
         [
+            sampleCourse,
+            secondClo,
             'multiple_choice',
             'Chọn các tính chất thuộc nhóm ACID của một giao dịch cơ sở dữ liệu (Transaction):',
             'Atomicity (Tính nguyên tố)',
             'Consistency (Tính nhất quán)',
             'Availability (Tính sẵn sàng)',
             'Durability (Tính bền vững)',
-            '',
-            '',
             'A|B|D',
-            'medium',
-            'Quản trị giao dịch',
-            'ACID bao gồm Atomicity, Consistency, Isolation và Durability.',
-            sampleCourse,
-            sampleCloCodes.length > 1 ? `${firstClo}:60;${secondClo}:40` : (sampleCloCodes.length ? firstClo : ''),
-            'Understand',
+            'Trung bình',
+            'C2 - Hiểu',
+            'Bốn tính chất ACID của giao dịch gồm: Atomicity, Consistency, Isolation và Durability.',
         ],
         [
+            sampleCourse,
+            firstClo,
+            'true_false',
+            'Trong mô hình dữ liệu quan hệ, một bảng có thể có nhiều khóa ngoại (Foreign Key) tham chiếu đến các bảng khác.',
+            'Đúng',
+            'Sai',
+            '',
+            '',
+            'A',
+            'Dễ',
+            'C2 - Hiểu',
+            'Một quan hệ có thể chứa nhiều khóa ngoại để liên kết tham chiếu tới nhiều quan hệ khác nhau.',
+        ],
+        [
+            sampleCourse,
+            secondClo,
             'fill_blank',
-            'Từ khóa SQL dùng để loại bỏ các dòng trùng lặp trong kết quả SELECT là gì?',
+            'Từ khóa SQL dùng ngay sau mệnh đề SELECT để loại bỏ các dòng dữ liệu trùng lặp trong tập kết quả là [...]',
             'DISTINCT',
             '',
             '',
             '',
-            '',
-            '',
             'A',
-            'easy',
-            'Truy vấn SQL',
-            'SELECT DISTINCT loại bỏ các bản ghi trùng lặp.',
-            sampleCourse,
-            sampleCloCodes.length ? firstClo : '',
-            'Apply',
+            'Trung bình',
+            'C3 - Vận dụng',
+            'Cú pháp SELECT DISTINCT giúp loại bỏ các dòng trùng lặp hoàn toàn trong bảng kết quả truy vấn.',
         ],
     ];
 
     sampleRows.forEach((values, idx) => {
         const row = ws.getRow(5 + idx);
         row.values = values;
-        row.height = 24;
+        row.height = 34;
+        const rowBg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
         values.forEach((_, colIdx) => {
             const cell = row.getCell(colIdx + 1);
-            cell.font = { name: 'Arial', size: 10 };
-            cell.alignment = { vertical: 'middle', wrapText: true };
+            const isCenter = columns[colIdx]?.center;
+            const isCorrectCol = colIdx === 8;
+            cell.font = {
+                name: 'Arial',
+                size: 10,
+                bold: isCorrectCol || colIdx <= 1,
+                color: { argb: isCorrectCol ? 'FF047857' : 'FF1E293B' },
+            };
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: isCorrectCol ? 'FFECFDF5' : rowBg },
+            };
+            cell.alignment = {
+                horizontal: isCenter ? 'center' : 'left',
+                vertical: 'middle',
+                wrapText: true,
+            };
             cell.border = thinBorder;
         });
     });
 
-    const guideSheet = workbook.addWorksheet('Hướng dẫn quy cách');
+    // ─── SHEET 2: HƯỚNG DẪN QUY CÁCH CHI TIẾT & DANH MỤC CLO CỦA GIẢNG VIÊN ───
+    const guideSheet = workbook.addWorksheet('Hướng dẫn quy cách', {
+        views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+    });
     guideSheet.getColumn(1).width = 24;
-    guideSheet.getColumn(2).width = 68;
+    guideSheet.getColumn(2).width = 18;
+    guideSheet.getColumn(3).width = 58;
+    guideSheet.getColumn(4).width = 30;
+
+    guideSheet.mergeCells('A1:D1');
+    const gTitle = guideSheet.getCell('A1');
+    gTitle.value = 'HƯỚNG DẪN QUY CÁCH NHẬP NGÂN HÀNG CÂU HỎI & CHUẨN ĐẦU RA (CLO)';
+    gTitle.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A8A' } };
+    gTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+    guideSheet.getRow(1).height = 34;
+
+    guideSheet.mergeCells('A2:D2');
+    const gSub = guideSheet.getCell('A2');
+    gSub.value = 'Hệ thống tự động kiểm tra cấu trúc câu hỏi, mã học phần, mã CLO và đưa câu hỏi mới vào quy trình thẩm định ngân hàng đề.';
+    gSub.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+    gSub.alignment = { horizontal: 'center', vertical: 'middle' };
+    gSub.fill = subBannerFill;
+    guideSheet.getRow(2).height = 24;
+
+    guideSheet.getRow(3).height = 8;
+
+    const guideHeaders = ['Tên cột trong Excel', 'Mức độ yêu cầu', 'Quy cách & Giá trị hợp lệ', 'Ví dụ minh họa'];
+    const gHeaderRow = guideSheet.getRow(4);
+    gHeaderRow.values = guideHeaders;
+    gHeaderRow.height = 28;
+    guideHeaders.forEach((_, idx) => {
+        const cell = gHeaderRow.getCell(idx + 1);
+        cell.fill = navyHeaderFill;
+        cell.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+    });
+
     const guideItems = [
-        ['Cột dữ liệu', 'Quy cách nhập liệu hợp lệ'],
-        ['Loại câu hỏi', 'single_choice (1 đáp án), multiple_choice (nhiều đáp án), true_false (đúng/sai), fill_blank (điền khuyết). Để trống mặc định là single_choice.'],
-        ['Nội dung câu hỏi (*)', 'Bắt buộc. Tối đa 5000 ký tự, hỗ trợ công thức toán học LaTeX ($...$).'],
-        ['Đáp án A .. F', 'Nhập các phương án trả lời. Với câu điền khuyết (fill_blank), nhập các đáp án chấp nhận vào Đáp án A, B...'],
-        ['Đáp án đúng (*)', 'Ghi chữ cái đáp án đúng: VD "A". Nếu nhiều đáp án đúng thì ngăn cách bằng dấu | hoặc ; (VD: "A|C"). Không dùng dấu *.'],
-        ['Độ khó', 'easy (Dễ), medium (Trung bình), hard (Khó).'],
-        ['Mã học phần (*)', 'Mã học phần bạn được phân công (VD: CS101). Có thể để trống nếu đã chọn Học phần mục tiêu trên màn hình tải lên.'],
-        ['Mã CLO', 'Mã chuẩn đầu ra thuộc học phần (VD: CLO1 hoặc phân bổ trọng số CLO1:60;CLO2:40). Tùy chọn.'],
-        ['Bậc Bloom', 'Remember (C1), Understand (C2), Apply (C3), Analyze (C4), Evaluate (C5), Create (C6). Tùy chọn.'],
+        [
+            'Mã học phần (*)',
+            'Bắt buộc (*)',
+            'Mã học phần bạn được phân công biên soạn câu hỏi. Có thể để trống nếu đã chọn Học phần mục tiêu trên cửa sổ tải file.',
+            `${sampleCourse}`,
+        ],
+        [
+            'Mã CLO (*)',
+            'Khuyên dùng',
+            'Mã chuẩn đầu ra thuộc học phần để phân loại câu hỏi vào đúng kho CLO.',
+            `${firstClo}, ${secondClo}`,
+        ],
+        [
+            'Loại câu hỏi',
+            'Tùy chọn',
+            'Hỗ trợ 4 loại: single_choice (Một đáp án), multiple_choice (Nhiều đáp án), true_false (Đúng/Sai), fill_blank (Điền khuyết). Để trống mặc định là single_choice.',
+            'single_choice hoặc multiple_choice',
+        ],
+        [
+            'Nội dung câu hỏi (*)',
+            'Bắt buộc (*)',
+            'Nội dung đề bài (tối đa 5.000 ký tự). Hỗ trợ công thức Toán học LaTeX đặt trong cặp dấu $...$ hoặc $$...$$.',
+            'Cho lược đồ $R(A, B, C)$...',
+        ],
+        [
+            'Đáp án A .. D (*)',
+            'Bắt buộc (*)',
+            'Nhập các phương án lựa chọn (hỗ trợ mở rộng thêm cột Đáp án E, F nếu cần). Với câu Đúng/Sai chỉ cần nhập Đáp án A và B; với câu Điền khuyết nhập từ khóa đáp án đúng vào Đáp án A.',
+            'Đáp án A: Đúng | Đáp án B: Sai',
+        ],
+        [
+            'Đáp án đúng (*)',
+            'Bắt buộc (*)',
+            'Ghi chữ cái tương ứng với cột đáp án đúng (A, B, C, D). Nếu câu nhiều đáp án đúng (multiple_choice), ngăn cách các chữ cái bằng dấu | hoặc dấu ; (không đánh dấu * vào nội dung phương án).',
+            'A hoặc A|B|D',
+        ],
+        [
+            'Độ khó',
+            'Tùy chọn',
+            'Chấp nhận tiếng Việt hoặc tiếng Anh: Dễ (easy), Trung bình (medium), Khó (hard). Để trống mặc định là Trung bình.',
+            'Dễ / Trung bình / Khó',
+        ],
+        [
+            'Bậc Bloom',
+            'Tùy chọn',
+            'Chấp nhận mã C1..C6 hoặc tên bậc: C1 (Nhớ / Remember), C2 (Hiểu / Understand), C3 (Vận dụng / Apply), C4 (Phân tích / Analyze), C5 (Đánh giá / Evaluate), C6 (Sáng tạo / Create). Nếu để trống sẽ tự suy theo bậc Bloom của CLO.',
+            'C2 - Hiểu hoặc Understand',
+        ],
+        [
+            'Giải thích / Lời giải',
+            'Tùy chọn',
+            'Lời giải học thuật hiển thị cho giảng viên phản biện và cho sinh viên xem lại sau khi kết thúc ca thi.',
+            'Khóa chính luôn có ràng buộc NOT NULL.',
+        ],
     ];
+
     guideItems.forEach((item, index) => {
-        const row = guideSheet.getRow(index + 1);
+        const row = guideSheet.getRow(5 + index);
         row.values = item;
-        row.height = index === 0 ? 28 : 24;
+        row.height = 34;
+        const isReq = item[1].includes('Bắt buộc');
+        const rowBg = index % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+
         item.forEach((_, colIdx) => {
             const cell = row.getCell(colIdx + 1);
             cell.border = thinBorder;
-            cell.alignment = { vertical: 'middle', wrapText: true };
-            cell.font = index === 0
-                ? { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }
-                : { name: 'Arial', size: 10 };
-            if (index === 0) cell.fill = navyHeaderFill;
+            cell.alignment = {
+                horizontal: colIdx === 1 ? 'center' : 'left',
+                vertical: 'middle',
+                wrapText: true,
+            };
+            if (colIdx === 0) {
+                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+            } else if (colIdx === 1) {
+                cell.font = {
+                    name: 'Arial',
+                    size: 9.5,
+                    bold: true,
+                    color: { argb: isReq ? 'FFB91C1C' : 'FF475569' },
+                };
+                cell.fill = {
+                    type: 'pattern',
+                    pattern: 'solid',
+                    fgColor: { argb: isReq ? 'FFFEF2F2' : rowBg },
+                };
+            } else {
+                cell.font = { name: 'Arial', size: 10, color: { argb: 'FF1E293B' } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+            }
         });
     });
+
+    if (courses.length > 0) {
+        const refStartRow = 5 + guideItems.length + 2;
+        guideSheet.mergeCells(`A${refStartRow}:D${refStartRow}`);
+        const refTitle = guideSheet.getCell(`A${refStartRow}`);
+        refTitle.value = 'DANH MỤC HỌC PHẦN & MÃ CHUẨN ĐẦU RA (CLO) HIỆN ĐƯỢC PHÂN CÔNG CHO TÀI KHOẢN CỦA BẠN';
+        refTitle.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF1E3A8A' } };
+        refTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+        refTitle.alignment = { horizontal: 'left', vertical: 'middle' };
+        refTitle.border = thinBorder;
+        guideSheet.getRow(refStartRow).height = 28;
+
+        courses.forEach((c, cIdx) => {
+            const cRow = guideSheet.getRow(refStartRow + 1 + cIdx);
+            const closMap = cloLookupByCourse.get(Number(c.id));
+            const cloList = closMap
+                ? Array.from(new Set(Array.from(closMap.values()).map((item) => item.code))).join(', ')
+                : 'Chưa khai báo CLO';
+            cRow.values = [c.code, 'Đang mở', c.name, `Mã CLO hợp lệ: ${cloList}`];
+            cRow.height = 24;
+            for (let col = 1; col <= 4; col += 1) {
+                const cell = cRow.getCell(col);
+                cell.border = thinBorder;
+                cell.font = {
+                    name: 'Arial',
+                    size: 10,
+                    bold: col === 1,
+                    color: { argb: col === 1 ? 'FF1D4ED8' : 'FF334155' },
+                };
+                cell.alignment = {
+                    horizontal: col === 2 ? 'center' : 'left',
+                    vertical: 'middle',
+                    wrapText: true,
+                };
+            }
+        });
+    }
 
     return workbook;
 }

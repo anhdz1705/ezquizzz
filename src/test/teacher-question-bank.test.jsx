@@ -114,7 +114,7 @@ test('Ngân hàng câu hỏi hiển thị danh mục CLO tách biệt và bảng
     expect(screen.getByText('Đặc điểm nào mô tả đúng về tính đóng gói trong OOP?')).toBeInTheDocument();
     expect(screen.getByText('Cần bổ sung đáp án')).toBeInTheDocument();
     expect(screen.getByText('Nhiều đáp án')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Xem bảng đối chiếu CLO1 & Rubric/i })).toBeInTheDocument();
+    expect(screen.getByText('Hiểu mô hình dữ liệu quan hệ')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sửa Q-0007' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Nhân bản Q-0007' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xóa Q-0007' })).toBeInTheDocument();

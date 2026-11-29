@@ -94,7 +94,7 @@ export default function AdminLoginPage() {
             <div style={{ width: '100%', maxWidth: 420 }}>
                 <div style={{ textAlign: 'center', marginBottom: 32 }}>
                     <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1a1a2e', margin: '0 0 6px' }}>Quản trị hệ thống</h1>
-                    <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Đăng nhập để truy cập bảng điều khiển EZQuizz</p>
+                    <p style={{ fontSize: 13, color: '#94a3b8', margin: 0 }}>Đăng nhập để truy cập bảng điều khiển Phòng Đào tạo &amp; Khảo thí</p>
                 </div>
 
                 <div style={{

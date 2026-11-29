@@ -83,7 +83,7 @@ const mockCourseData = {
     ],
 };
 
-test('GradebookPanel hiển thị KPI tổng kết, danh sách môn học và mở được modal chi tiết', async () => {
+test('GradebookPanel hiển thị KPI theo từng bài thi, danh sách bài thi của học phần và mở được modal chi tiết', async () => {
     vi.spyOn(gradebookApi, 'getStudentCourseCloRadar').mockResolvedValue({
         data: {
             course: mockCourseData,
@@ -96,11 +96,10 @@ test('GradebookPanel hiển thị KPI tổng kết, danh sách môn học và m�
         data: {
             summary: {
                 totalCourses: 1,
-                totalCredits: 3,
-                accumulatedCredits: 3,
-                gpa10: 8.5,
-                gpa4: 4.0,
-                overallLetterGrade: 'A',
+                totalExams: 3,
+                completedExamsCount: 3,
+                passedExamsCount: 3,
+                highestExamScore10: 10.0,
                 totalClosAssessed: 3,
                 totalClosMet: 3,
                 overallAttainmentRate: 100,
@@ -111,25 +110,64 @@ test('GradebookPanel hiển thị KPI tổng kết, danh sách môn học và m�
 
     render(<GradebookPanel />);
 
-    // Kiểm tra render tiêu đề và thông số KPI
-    expect(await screen.findByText('Bảng điểm Học phần & Chuẩn đầu ra (CLO)')).toBeInTheDocument();
-    expect(screen.getByText('3 / 3 TC')).toBeInTheDocument();
-    expect(screen.getByText('8.5 đ')).toBeInTheDocument();
-    expect(screen.getByText('4 (A)')).toBeInTheDocument();
+    // Kiểm tra render tiêu đề và thông số KPI theo từng bài thi (trên có tiêu đề, dưới chỉ hiển thị số)
+    expect(await screen.findByText('Bảng điểm Bài thi & Chuẩn đầu ra (CLO)')).toBeInTheDocument();
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+    expect(screen.getByText('10.0 / 10')).toBeInTheDocument();
 
-    // Kiểm tra dòng học phần
-    expect(screen.getByText('DBS201')).toBeInTheDocument();
+    // Kiểm tra dòng học phần, các bài thi độc lập và nút bật/tắt Biểu đồ điểm trên thanh lọc
+    expect(screen.getAllByText('DBS201').length).toBeGreaterThan(0);
     expect(screen.getByText('Hệ cơ sở dữ liệu')).toBeInTheDocument();
+    expect(screen.getByText('Giữa kỳ SQL & Thiết kế CSDL')).toBeInTheDocument();
+    expect(screen.getByText('Cuối kỳ Hệ CSDL')).toBeInTheDocument();
 
-    // Mở modal chi tiết học phần
-    const detailBtn = screen.getByRole('button', { name: /Chi tiết/i });
-    fireEvent.click(detailBtn);
+    const chartToggleBtn = screen.getByRole('button', { name: /Biểu đồ điểm/i });
+    fireEvent.click(chartToggleBtn);
+    expect(screen.getByText('Biểu đồ Điểm theo từng Bài thi (Hệ 10)')).toBeInTheDocument();
 
-    // Modal hiển thị bảng điểm thành phần
-    expect(await screen.findByText('Bảng điểm Thành phần & Trọng số')).toBeInTheDocument();
-    expect(screen.getByText('Đánh giá chuyên cần')).toBeInTheDocument();
-    expect(screen.getByText('Kiểm tra giữa kỳ')).toBeInTheDocument();
-    expect(screen.getByText('Thi kết thúc học phần')).toBeInTheDocument();
+    // Mở modal chi tiết học phần từ nút Chi tiết ở dòng bài thi
+    const detailBtns = screen.getAllByRole('button', { name: /^Chi tiết$/i });
+    fireEvent.click(detailBtns[0]);
+
+    // Modal hiển thị bảng điểm từng bài thi và biểu đồ so sánh điểm
+    expect(await screen.findByText(/Bảng điểm từng Bài thi/i)).toBeInTheDocument();
+    expect(screen.getByText('So sánh Điểm từng Bài thi với Điểm TB Lớp (Hệ 10)')).toBeInTheDocument();
+});
+
+test('GradebookPanel hiển thị đúng trạng thái bài thi đã chấm và bài thi chưa thi (của bài nào ra bài đó)', async () => {
+    const partialCourse = {
+        ...mockCourseData,
+        courseId: 2,
+        exams: [
+            { quizId: 1, quizTitle: 'Kiểm tra thường xuyên', examSetCode: 'MĐ-02', score10: 6.7, scorePercent: 67, isPassed: true },
+            { quizId: 2, quizTitle: 'Kiểm tra giữa kỳ', examSetCode: null, score10: null, scorePercent: null, isPassed: false },
+        ],
+    };
+
+    vi.spyOn(gradebookApi, 'getStudentGradebook').mockResolvedValue({
+        data: {
+            summary: {
+                totalCourses: 1,
+                totalExams: 2,
+                completedExamsCount: 1,
+                passedExamsCount: 1,
+                highestExamScore10: 6.7,
+                totalClosAssessed: 3,
+                totalClosMet: 1,
+                overallAttainmentRate: 33,
+            },
+            courses: [partialCourse],
+        },
+    });
+
+    render(<GradebookPanel user={{ id: 999 }} />);
+
+    expect(await screen.findByText('1 / 1')).toBeInTheDocument();
+    expect(screen.getByText('6.7 / 10')).toBeInTheDocument();
+    expect(screen.getAllByText('Kiểm tra thường xuyên').length).toBeGreaterThan(0);
+    expect(screen.getByText('MĐ-02')).toBeInTheDocument();
+    expect(screen.getAllByText('Kiểm tra giữa kỳ').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chưa thi').length).toBeGreaterThan(0);
 });
 
 test('CourseGradebookDetailModal chuyển đổi mượt mà giữa Bảng điểm thành phần và Đa giác năng lực CLO', async () => {

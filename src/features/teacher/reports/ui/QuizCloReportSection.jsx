@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import {
     AlertCircle,
     AlertTriangle,
+    Award,
     Calculator,
     CheckCircle2,
     GraduationCap,
     Loader2,
     RefreshCw,
+    Target,
 } from 'lucide-react';
 import {
     Bar,
@@ -22,6 +24,13 @@ import {
 import * as api from '@/features/teacher/api';
 import ObeMethodologyModal from '@/features/teacher/course-outcomes/ui/ObeMethodologyModal';
 import '@/features/teacher/course-outcomes/ui/CourseOutcomes.css';
+
+const RUBRIC_TONE_STYLES = {
+    danger: { bg: '#fef2f2', border: '#fecaca', badgeBg: '#fee2e2', badgeColor: '#b91c1c', bar: '#ef4444' },
+    warning: { bg: '#fffbeb', border: '#fde68a', badgeBg: '#fef3c7', badgeColor: '#b45309', bar: '#f59e0b' },
+    info: { bg: '#eff6ff', border: '#bfdbfe', badgeBg: '#dbeafe', badgeColor: '#1d4ed8', bar: '#3b82f6' },
+    success: { bg: '#ecfdf5', border: '#a7f3d0', badgeBg: '#d1fae5', badgeColor: '#047857', bar: '#10b981' },
+};
 
 export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
     const [loading, setLoading] = useState(true);
@@ -53,17 +62,17 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
 
     if (loading) {
         return (
-            <div className="teacher-state" style={{ minHeight: '260px' }}>
-                <Loader2 size={26} className="teacher-spin" />
-                <span>Đang phân tích mức đạt chuẩn đầu ra (CLO) của bài thi...</span>
+            <div className="teacher-state" style={{ minHeight: '220px' }}>
+                <Loader2 size={24} className="teacher-spin" />
+                <span>Đang phân tích mức đạt chuẩn đầu ra (CLO) &amp; phổ Rubric...</span>
             </div>
         );
     }
 
     if (error) {
         return (
-            <div className="teacher-state is-error" style={{ margin: '20px' }}>
-                <AlertCircle size={22} />
+            <div className="teacher-state is-error" style={{ margin: '16px 0' }}>
+                <AlertCircle size={20} />
                 <span>{error}</span>
                 <button type="button" className="clo-btn-compact-secondary" onClick={loadData} style={{ marginTop: '8px' }}>
                     <RefreshCw size={13} /> Thử lại
@@ -74,87 +83,104 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
 
     if (!data?.quiz?.courseId) {
         return (
-            <div className="teacher-state" style={{ minHeight: '280px', padding: '40px 20px', textAlign: 'center' }}>
-                <GraduationCap size={40} style={{ color: '#94a3b8', margin: '0 auto 12px' }} />
-                <h4 style={{ margin: '0 0 6px', color: '#1e293b', fontSize: '1rem' }}>
-                    Bài thi chưa liên kết Học phần & Chuẩn đầu ra (CLO)
+            <div className="teacher-state" style={{ minHeight: '220px', padding: '28px 20px', textAlign: 'center' }}>
+                <GraduationCap size={36} style={{ color: '#94a3b8', margin: '0 auto 10px' }} />
+                <h4 style={{ margin: '0 0 6px', color: '#1e293b', fontSize: '0.95rem' }}>
+                    Bài thi chưa liên kết Học phần &amp; Chuẩn đầu ra (CLO)
                 </h4>
-                <p style={{ margin: '0 auto 16px', maxWidth: '480px', color: '#64748b', fontSize: '0.85rem' }}>
-                    Bài thi này được tạo độc lập hoặc chưa được gắn vào Đề cương học phần. Bạn có thể chỉnh sửa thông tin bài thi (Bước 0) để liên kết với học phần và đo lường CLO.
+                <p style={{ margin: '0 auto', maxWidth: '460px', color: '#64748b', fontSize: '0.82rem' }}>
+                    Chỉnh sửa thông tin bài thi để gắn Học phần và câu hỏi theo CLO nhằm kích hoạt báo cáo đo lường chuẩn đầu ra tự động.
                 </p>
             </div>
         );
     }
 
     const clos = data?.clos || [];
-    const metClosCount = clos.filter((c) => c.isMet).length;
-    const lowQuestionClos = clos.filter((c) => Number(c.questionCount || 0) < 3);
-    const unmetClos = clos.filter((c) => !c.isMet);
+    const rubricDistribution = Array.isArray(data?.rubricDistribution) ? data.rubricDistribution : [];
 
     return (
         <div className="clo-quiz-report-section">
-            {/* Unified Top Ribbon: Context + Inline Metrics (No Card Overuse) */}
-            <div className="clo-quiz-ribbon">
-                <div className="clo-quiz-ribbon__context">
-                    <span className="clo-code-pill">{data.quiz.courseCode}</span>
-                    <div className="clo-quiz-ribbon__titles">
-                        <strong>{data.quiz.componentName || 'Bài kiểm tra học phần'}</strong>
-                        <span>
-                            Trọng số đề cương: <b>{data.quiz.componentWeight || 0}%</b> • {data.quiz.courseName}
-                        </span>
+            {/* Sleek Horizontal 4-Tier Exam Rubric Strip with Stacked Proportion Bar */}
+            {rubricDistribution.length > 0 && (
+                <div className="clo-rubric-strip-card">
+                    <div className="clo-rubric-strip-card__head">
+                        <div className="clo-rubric-strip-card__title">
+                            <Award size={15} style={{ color: '#2563eb' }} />
+                            <h4>Phổ phân loại năng lực theo Thang Rubric Bài thi (4 mức)</h4>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div className="clo-rubric-stacked-bar" aria-label="Tỷ lệ phân bố 4 mức Rubric">
+                                {rubricDistribution.map((lvl, idx) => {
+                                    const toneKey = lvl.tone || ['danger', 'warning', 'info', 'success'][idx] || 'info';
+                                    const tone = RUBRIC_TONE_STYLES[toneKey] || RUBRIC_TONE_STYLES.info;
+                                    const rate = Number(lvl.rate_percent || 0);
+                                    if (rate <= 0) return null;
+                                    return (
+                                        <span
+                                            key={`stack-${lvl.level || idx}`}
+                                            style={{ width: `${rate}%`, background: tone.bar }}
+                                            title={`${lvl.label}: ${lvl.student_count} SV (${rate}%)`}
+                                        />
+                                    );
+                                })}
+                            </div>
+                            <button
+                                type="button"
+                                className="clo-btn-compact-secondary clo-btn-methodology"
+                                onClick={() => setShowMethodologyModal(true)}
+                            >
+                                <Calculator size={13} /> Công thức OBE
+                            </button>
+                        </div>
                     </div>
-                </div>
 
-                <div className="clo-quiz-ribbon__metrics">
-                    <div className="clo-quiz-ribbon__stat">
-                        <span>Sinh viên nộp bài</span>
-                        <strong>{data.totalStudents} <small>SV</small></strong>
-                    </div>
-                    <div className="clo-quiz-ribbon__stat">
-                        <span>CLO đạt chỉ tiêu (τ ≥ {data.target}%)</span>
-                        <strong className={metClosCount === clos.length && clos.length > 0 ? 'is-emerald' : 'is-amber'}>
-                            {metClosCount}/{clos.length}
-                        </strong>
-                    </div>
-                    <div className="clo-quiz-ribbon__stat">
-                        <span>Ngưỡng đạt cá nhân (θ)</span>
-                        <strong className="is-indigo">≥ {data.threshold}%</strong>
-                    </div>
-                    <button
-                        type="button"
-                        className="clo-btn-compact-secondary clo-btn-methodology"
-                        onClick={() => setShowMethodologyModal(true)}
-                    >
-                        <Calculator size={13} /> Công thức OBE
-                    </button>
-                    <button type="button" className="clo-btn-compact-secondary" onClick={loadData}>
-                        <RefreshCw size={13} /> Làm mới
-                    </button>
-                </div>
-            </div>
+                    <div className="clo-rubric-strip-grid">
+                        {rubricDistribution.map((lvl, idx) => {
+                            const toneKey = lvl.tone || ['danger', 'warning', 'info', 'success'][idx] || 'info';
+                            const tone = RUBRIC_TONE_STYLES[toneKey] || RUBRIC_TONE_STYLES.info;
+                            const min10 = ((Number(lvl.min_percent) || 0) / 10).toFixed(1);
+                            const max10 = ((Number(lvl.max_percent) || 0) / 10).toFixed(1);
+                            const rate = Number(lvl.rate_percent || 0);
+                            const count = Number(lvl.student_count || 0);
 
-            {/* Compact Pedagogical Diagnostics Strip */}
-            {(data.totalStudents < 30 || lowQuestionClos.length > 0 || unmetClos.length > 0) && (
-                <div className="clo-quiz-diagnostics">
-                    <span className="clo-quiz-diagnostics__label">
-                        <AlertTriangle size={13} /> Chẩn đoán học thuật:
-                    </span>
-                    <div className="clo-quiz-diagnostics__tags">
-                        {data.totalStudents < 30 && (
-                            <span className="clo-diag-tag is-amber">
-                                Cỡ mẫu {data.totalStudents}/30 SV (Tham khảo nội bộ)
-                            </span>
-                        )}
-                        {lowQuestionClos.length > 0 && (
-                            <span className="clo-diag-tag is-slate" title="Khuyến nghị tối thiểu 3 câu hỏi cho mỗi CLO để đảm bảo độ tin cậy">
-                                Độ phủ &lt; 3 câu: <strong>{lowQuestionClos.map((c) => `${c.code} (${c.questionCount} câu)`).join(', ')}</strong>
-                            </span>
-                        )}
-                        {unmetClos.length > 0 && (
-                            <span className="clo-diag-tag is-rose">
-                                Chưa đạt τ ({data.target}%): <strong>{unmetClos.map((c) => `${c.code} (${c.passRate}%)`).join(', ')}</strong>
-                            </span>
-                        )}
+                            return (
+                                <div
+                                    key={lvl.level || idx}
+                                    className="clo-rubric-tier-box"
+                                    style={{
+                                        background: tone.bg,
+                                        borderColor: tone.border,
+                                    }}
+                                    title={lvl.description || ''}
+                                >
+                                    <div className="clo-rubric-tier-box__top">
+                                        <span
+                                            className="clo-rubric-tier-box__badge"
+                                            style={{ background: tone.badgeBg, color: tone.badgeColor }}
+                                        >
+                                            {lvl.label || `Mức ${lvl.level}`}
+                                        </span>
+                                        <span className="clo-rubric-tier-box__range">{min10}–{max10}đ</span>
+                                    </div>
+
+                                    <div className="clo-rubric-tier-box__stats">
+                                        <strong>
+                                            {count} <small>SV</small>
+                                        </strong>
+                                        <span style={{ color: tone.badgeColor }}>{rate}%</span>
+                                    </div>
+
+                                    <div className="clo-rubric-tier-box__track">
+                                        <div
+                                            style={{
+                                                width: `${Math.min(100, Math.max(0, rate))}%`,
+                                                background: tone.bar,
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 </div>
             )}
@@ -163,19 +189,22 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
             <div className="clo-quiz-split-board">
                 <div className="clo-quiz-split-board__chart">
                     <div className="clo-quiz-split-board__head">
-                        <h4>Phổ tỷ lệ đạt Chuẩn đầu ra (R vs τ)</h4>
-                        <span>Đường đỏ: Chỉ tiêu lớp τ ({data.target}%) • Đường xanh: Ngưỡng cá nhân θ ({data.threshold}%)</span>
+                        <h4>Biểu đồ Tỷ lệ đạt CLO (R vs τ)</h4>
+                        <span>Đường đỏ: Chỉ tiêu τ ({data.target}%) • Đường xanh: Ngưỡng θ ({data.threshold}%)</span>
                     </div>
 
-                    <div style={{ width: '100%', height: 220 }}>
+                    <div style={{ width: '100%', height: 215 }}>
                         <ResponsiveContainer>
-                            <BarChart data={clos} margin={{ top: 18, right: 14, left: -16, bottom: 2 }}>
+                            <BarChart data={clos} margin={{ top: 16, right: 14, left: -16, bottom: 2 }}>
                                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                                 <XAxis dataKey="code" tick={{ fill: '#334155', fontSize: 11.5, fontWeight: 700 }} />
                                 <YAxis domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 11 }} unit="%" />
                                 <Tooltip
                                     cursor={false}
-                                    formatter={(val) => [`${val}%`, 'Tỷ lệ đạt (R)']}
+                                    formatter={(val, _name, item) => [
+                                        `${val}% (${item?.payload?.passCount ?? 0}/${item?.payload?.totalStudents ?? 0} SV đạt)`,
+                                        'Tỷ lệ đạt (R)',
+                                    ]}
                                     labelFormatter={(lbl) => `Chuẩn đầu ra ${lbl}`}
                                     contentStyle={{ borderRadius: '8px', fontSize: '0.8rem' }}
                                 />
@@ -203,8 +232,8 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
 
                 <div className="clo-quiz-split-board__table">
                     <div className="clo-quiz-split-board__head">
-                        <h4>Chi tiết đo lường các CLO trong đề thi</h4>
-                        <span>Đánh giá mức đạt theo tỷ lệ sinh viên vượt ngưỡng θ ≥ {data.threshold}%</span>
+                        <h4>Bảng đo lường chi tiết từng CLO trong đề thi</h4>
+                        <span>Đánh giá trực tiếp theo kết quả làm bài của {data.totalStudents} sinh viên</span>
                     </div>
 
                     <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
@@ -212,25 +241,43 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
                             <thead>
                                 <tr style={{ background: '#f8fafc', color: '#475569', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
                                     <th style={{ padding: '9px 12px' }}>Mã CLO</th>
-                                    <th style={{ padding: '9px 12px' }}>Mô tả</th>
+                                    <th style={{ padding: '9px 12px' }}>Mô tả chuẩn đầu ra</th>
                                     <th style={{ padding: '9px 10px', textAlign: 'center' }}>Số câu</th>
-                                    <th style={{ padding: '9px 10px', textAlign: 'center' }}>Điểm TB</th>
-                                    <th style={{ padding: '9px 10px', textAlign: 'center' }}>SV đạt</th>
-                                    <th style={{ padding: '9px 12px', textAlign: 'center' }}>Tỷ lệ đạt (R)</th>
+                                    <th style={{ padding: '9px 10px', textAlign: 'center' }}>Độ thành thạo TB</th>
+                                    <th style={{ padding: '9px 10px', textAlign: 'center' }}>SV đạt (≥{data.threshold}%)</th>
+                                    <th style={{ padding: '9px 12px', textAlign: 'center', minWidth: '130px' }}>Tỷ lệ đạt (R)</th>
                                     <th style={{ padding: '9px 12px', textAlign: 'center' }}>Kết luận</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {clos.map((c) => (
                                     <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                        <td style={{ padding: '9px 12px', fontWeight: 700, color: '#4338ca', whiteSpace: 'nowrap' }}>{c.code}</td>
+                                        <td style={{ padding: '9px 12px', fontWeight: 800, color: '#4338ca', whiteSpace: 'nowrap' }}>{c.code}</td>
                                         <td style={{ padding: '9px 12px', maxWidth: '240px', color: '#334155' }}>{c.description}</td>
                                         <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 600, whiteSpace: 'nowrap' }}>
                                             <span style={{ color: c.questionCount === 0 ? '#94a3b8' : '#1e293b' }}>{c.questionCount} câu</span>
                                         </td>
                                         <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 700, color: '#1e293b' }}>{c.averageAttainment}%</td>
-                                        <td style={{ padding: '9px 10px', textAlign: 'center', color: '#475569', whiteSpace: 'nowrap' }}>{c.passCount}/{c.totalStudents}</td>
-                                        <td style={{ padding: '9px 12px', textAlign: 'center', fontWeight: 700, color: c.isMet ? '#059669' : '#dc2626' }}>{c.passRate}%</td>
+                                        <td style={{ padding: '9px 10px', textAlign: 'center', color: '#475569', whiteSpace: 'nowrap', fontWeight: 650 }}>
+                                            {c.passCount}/{c.totalStudents}
+                                        </td>
+                                        <td style={{ padding: '9px 12px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, justifyContent: 'center' }}>
+                                                <div style={{ width: 58, height: 6, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden', flexShrink: 0 }}>
+                                                    <div
+                                                        style={{
+                                                            width: `${Math.min(100, Math.max(0, Number(c.passRate || 0)))}%`,
+                                                            height: '100%',
+                                                            borderRadius: 999,
+                                                            background: c.isMet ? '#10b981' : '#f59e0b',
+                                                        }}
+                                                    />
+                                                </div>
+                                                <strong style={{ color: c.isMet ? '#059669' : '#dc2626', minWidth: 36, textAlign: 'right' }}>
+                                                    {c.passRate}%
+                                                </strong>
+                                            </div>
+                                        </td>
                                         <td style={{ padding: '9px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                                             {c.questionCount === 0 ? (
                                                 <span className="clo-status-badge" style={{ fontSize: '0.7rem', background: '#f1f5f9', color: '#64748b' }}>

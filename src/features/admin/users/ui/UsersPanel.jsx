@@ -28,7 +28,6 @@ import { StatusBadge, RoleBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import CreateUserModal from './CreateUserModal';
 import ResetPasswordModal from './ResetPasswordModal';
-import ImportStudentsModal from './ImportStudentsModal';
 import ImportTeachersModal from './ImportTeachersModal';
 
 const ASSIGNMENT_ROLE_META = {
@@ -104,7 +103,6 @@ export default function UsersPanel({
     const [actionId, setActionId] = useState(null);
     const [openActionMenu, setOpenActionMenu] = useState(null); // { user, top, left, openUp }
     const [showCreateModal, setShowCreateModal] = useState(false);
-    const [showImportModal, setShowImportModal] = useState(false);
     const [showTeacherImportModal, setShowTeacherImportModal] = useState(false);
     const [resetTargetUser, setResetTargetUser] = useState(null);
     const [detailTeacherUser, setDetailTeacherUser] = useState(null);
@@ -379,8 +377,8 @@ export default function UsersPanel({
     const panelSubtitle = isTeacherView
         ? 'Theo dõi hồ sơ khoa/bộ môn, nhiệm vụ biên soạn – phản biện – giảng dạy và trạng thái tài khoản'
         : isStudentView
-            ? 'Tra cứu nhanh theo MSSV, lớp sinh hoạt, tình trạng đổi mật khẩu tạm và cấp phát hàng loạt từ Excel'
-            : 'Quản trị tài khoản, phân quyền vai trò và cấp phát tài khoản sinh viên';
+            ? 'Tài khoản sinh viên được tự động khởi tạo và đồng bộ khi thêm/nạp danh sách tại Lớp học phần'
+            : 'Quản trị tài khoản, phân quyền vai trò và theo dõi trạng thái kích hoạt';
 
     const unitLabel = isTeacherView ? 'giảng viên' : isStudentView ? 'sinh viên' : 'người dùng';
 
@@ -491,34 +489,55 @@ export default function UsersPanel({
                     </div>
                     <div className="admin-users-panel-header__actions">
                         {isTeacherView ? (
-                            <button
-                                type="button"
-                                onClick={() => setShowTeacherImportModal(true)}
-                                className="admin-btn admin-btn--excel"
-                                title="Nạp danh sách giảng viên hàng loạt từ file Excel và xuất phiếu cấp tài khoản"
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowTeacherImportModal(true)}
+                                    className="admin-btn admin-btn--excel"
+                                    title="Nạp danh sách giảng viên hàng loạt từ file Excel và xuất phiếu cấp tài khoản"
+                                >
+                                    <FileSpreadsheet size={15} />
+                                    <span>Nạp giảng viên từ Excel</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCreateModal(true)}
+                                    className="admin-btn admin-btn--primary"
+                                >
+                                    <UserPlus size={15} />
+                                    <span>Thêm Giảng viên</span>
+                                </button>
+                            </>
+                        ) : isStudentView ? (
+                            <span
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    height: '32px',
+                                    padding: '0 11px',
+                                    borderRadius: '8px',
+                                    background: '#eff6ff',
+                                    border: '1px solid #bfdbfe',
+                                    color: '#1e40af',
+                                    fontSize: '11.5px',
+                                    fontWeight: 600,
+                                }}
+                                title="Sinh viên được thêm hoặc nạp từ Excel trong từng Lớp học phần sẽ tự động được cấp tài khoản và đồng bộ vào danh sách này"
                             >
-                                <FileSpreadsheet size={15} />
-                                <span>Nạp giảng viên từ Excel</span>
-                            </button>
+                                <CheckCircle2 size={13} style={{ color: '#2563eb' }} />
+                                <span>Tự động đồng bộ từ Lớp học phần</span>
+                            </span>
                         ) : (
                             <button
                                 type="button"
-                                onClick={() => setShowImportModal(true)}
-                                className="admin-btn admin-btn--excel"
-                                title="Nạp danh sách sinh viên hàng loạt từ file Excel và xuất phiếu cấp tài khoản"
+                                onClick={() => setShowCreateModal(true)}
+                                className="admin-btn admin-btn--primary"
                             >
-                                <FileSpreadsheet size={15} />
-                                <span>Nạp sinh viên từ Excel</span>
+                                <UserPlus size={15} />
+                                <span>Thêm Giảng viên</span>
                             </button>
                         )}
-                        <button
-                            type="button"
-                            onClick={() => setShowCreateModal(true)}
-                            className="admin-btn admin-btn--primary"
-                        >
-                            <UserPlus size={15} />
-                            <span>{isTeacherView ? 'Thêm Giảng viên' : isStudentView ? 'Thêm Sinh viên' : 'Thêm tài khoản'}</span>
-                        </button>
                     </div>
                 </header>
 
@@ -930,8 +949,8 @@ export default function UsersPanel({
 
             <CreateUserModal
                 isOpen={showCreateModal}
-                defaultRole={isStudentView ? 'student' : 'teacher'}
-                lockRole={isScopedView}
+                defaultRole="teacher"
+                lockRole
                 onClose={() => setShowCreateModal(false)}
                 onCreated={() => {
                     loadUsers();
@@ -944,15 +963,6 @@ export default function UsersPanel({
                 isOpen={Boolean(resetTargetUser)}
                 onClose={() => setResetTargetUser(null)}
                 onResetCompleted={() => {
-                    loadUsers();
-                    if (onChanged) onChanged();
-                }}
-            />
-
-            <ImportStudentsModal
-                isOpen={showImportModal}
-                onClose={() => setShowImportModal(false)}
-                onImportSuccess={() => {
                     loadUsers();
                     if (onChanged) onChanged();
                 }}

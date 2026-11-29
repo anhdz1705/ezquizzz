@@ -24,13 +24,13 @@ import ConfirmModal from '@/shared/ui/ConfirmModal';
 function getCourseRoleBadges(course = {}) {
     const roles = Array.isArray(course.assigned_roles) && course.assigned_roles.length > 0
         ? course.assigned_roles
-        : [course.assignment_role || 'instructor'];
+        : (course.assignment_role ? [course.assignment_role] : []);
     const badges = [];
     if (roles.includes('author') || course.can_author_questions) {
         badges.push({
             key: 'author',
-            label: '✍️ Tạo ngân hàng',
-            fullLabel: 'Người tạo ngân hàng câu hỏi theo CLO',
+            label: '✍️ Biên soạn đề',
+            fullLabel: 'Người tạo ngân hàng câu hỏi theo CLO (Cấp học phần)',
             bg: '#eff6ff',
             color: '#1d4ed8',
             border: '#bfdbfe',
@@ -39,18 +39,18 @@ function getCourseRoleBadges(course = {}) {
     if (roles.includes('reviewer') || course.can_review_questions) {
         badges.push({
             key: 'reviewer',
-            label: '🔍 Phản biện',
-            fullLabel: 'Người phản biện & thẩm định ngân hàng câu hỏi',
+            label: '🔍 Phản biện đề',
+            fullLabel: 'Người phản biện & thẩm định ngân hàng câu hỏi (Cấp học phần)',
             bg: '#fffbeb',
             color: '#b45309',
             border: '#fde68a',
         });
     }
-    if (roles.includes('instructor') || roles.includes('course_lead') || roles.includes('primary_instructor') || course.is_instructor) {
+    if (roles.includes('instructor') || Number(course.teaches_class_count || 0) > 0 || course.is_instructor) {
         badges.push({
             key: 'instructor',
-            label: '🏫 Giảng dạy',
-            fullLabel: 'Giảng viên phụ trách giảng dạy lớp học phần',
+            label: '🏫 Giảng dạy lớp HP',
+            fullLabel: 'Giảng viên trực tiếp giảng dạy lớp học phần',
             bg: '#ecfdf5',
             color: '#047857',
             border: '#a7f3d0',
@@ -59,8 +59,8 @@ function getCourseRoleBadges(course = {}) {
     if (badges.length === 0) {
         badges.push({
             key: 'instructor',
-            label: 'GV phụ trách',
-            fullLabel: 'Giảng viên phụ trách học phần',
+            label: 'GV tham gia',
+            fullLabel: 'Giảng viên tham gia học phần',
             bg: '#eef2ff',
             color: '#4338ca',
             border: '#c7d2fe',
@@ -79,11 +79,11 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
     const stats = useMemo(() => {
         const total = courses.length;
         const totalClos = courses.reduce((sum, c) => sum + Number(c.clos_count ?? c.active_clo_count ?? 0), 0);
-        const totalComponents = courses.reduce((sum, c) => sum + Number(c.components_count ?? c.component_count ?? 0), 0);
+        const totalCredits = courses.reduce((sum, c) => sum + Number(c.credits ?? 0), 0);
         const activeCount = courses.filter((c) => c.status === 'active').length;
         const activePercent = total > 0 ? Math.round((activeCount / total) * 100) : 0;
 
-        return { total, totalClos, totalComponents, activeCount, activePercent };
+        return { total, totalClos, totalCredits, activeCount, activePercent };
     }, [courses]);
 
     const filteredCourses = useMemo(() => {
@@ -141,8 +141,8 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                         <h2>{onAddCourse ? 'Danh mục Học phần chuẩn & Chuẩn đầu ra (CLO)' : 'Học phần phụ trách & Chuẩn đầu ra (CLO)'}</h2>
                         <p>
                             {onAddCourse
-                                ? 'Quản lý danh mục học phần chuẩn của trường, chuẩn đầu ra (CLO) và ma trận thành phần đánh giá.'
-                                : 'Tra cứu đề cương học phần được phân công, thiết lập chuẩn đầu ra CLO, ma trận đánh giá và theo dõi mức độ đạt chuẩn OBE.'}
+                                ? 'Quản lý danh mục học phần chuẩn của trường và hệ thống chuẩn đầu ra (CLO).'
+                                : 'Tra cứu học phần được phân công, chuẩn đầu ra (CLO) và theo dõi mức độ đạt chuẩn OBE từ các bài thi.'}
                         </p>
                     </div>
                 </div>
@@ -166,8 +166,8 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                     <div><span>Chuẩn đầu ra (CLO)</span><strong>{stats.totalClos}</strong></div>
                 </article>
                 <article className="qbank-summary__metric qbank-summary__metric--amber">
-                    <span className="qbank-summary__icon" aria-hidden="true"><Layers size={18} /></span>
-                    <div><span>Thành phần đánh giá</span><strong>{stats.totalComponents}</strong></div>
+                    <span className="qbank-summary__icon" aria-hidden="true"><Award size={18} /></span>
+                    <div><span>Tổng số tín chỉ</span><strong>{stats.totalCredits}</strong></div>
                 </article>
                 <div className="qbank-summary__readiness">
                     <div>
@@ -283,8 +283,7 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                     {!onAddCourse && (
                                         <th style={{ width: '145px', textAlign: 'center' }}>Vai trò phụ trách</th>
                                     )}
-                                    <th style={{ width: '100px', textAlign: 'center' }}>Chuẩn CLO</th>
-                                    <th style={{ width: '110px', textAlign: 'center' }}>Thành phần</th>
+                                    <th style={{ width: '110px', textAlign: 'center' }}>Chuẩn CLO</th>
                                     <th style={{ width: '130px', textAlign: 'center' }}>Ngưỡng θ / τ</th>
                                     <th style={{ width: '110px', textAlign: 'center' }}>Trạng thái</th>
                                     <th style={{ width: '130px', textAlign: 'center' }}>Thao tác</th>
@@ -346,11 +345,6 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                             <td style={{ textAlign: 'center' }}>
                                                 <span className="clo-count-badge clo-count-badge--clos">
                                                     {c.clos_count ?? c.active_clo_count ?? 0} CLOs
-                                                </span>
-                                            </td>
-                                            <td style={{ textAlign: 'center' }}>
-                                                <span className="clo-count-badge clo-count-badge--comps">
-                                                    {c.components_count ?? c.component_count ?? 0} mục
                                                 </span>
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
@@ -460,9 +454,6 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                             <span className="clo-meta-tag clo-meta-tag--clo">
                                                 <Target size={13} /> {course.clos_count ?? course.active_clo_count ?? 0} CLOs
                                             </span>
-                                            <span className="clo-meta-tag clo-meta-tag--comp">
-                                                <Layers size={13} /> {course.components_count ?? course.component_count ?? 0} Đánh giá
-                                            </span>
                                         </div>
                                     </div>
 
@@ -519,7 +510,7 @@ export default function CourseList({ courses, onSelectCourse, onEditCourse, onDe
                                 </strong>?
                             </p>
                             <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#64748b' }}>
-                                Tất cả Chuẩn đầu ra (CLO), thành phần đánh giá và cấu hình ma trận tương thích của học phần này sẽ bị xóa.
+                                Tất cả Chuẩn đầu ra (CLO) và dữ liệu liên kết của học phần này sẽ bị xóa hoặc chuyển sang lưu trữ.
                             </p>
                         </div>
                     )

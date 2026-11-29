@@ -46,6 +46,7 @@ module.exports = Object.freeze([
     'GET /api/teacher/classes/:id/roster/credentials',
     'GET /api/teacher/classes/:id/students',
     'GET /api/teacher/classes/roster/template',
+    'GET /api/teacher/classes/students/lookup',
     'GET /api/teacher/courses',
     'GET /api/teacher/courses/:courseId/alignment',
     'GET /api/teacher/courses/:courseId/attainment',

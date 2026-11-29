@@ -220,24 +220,24 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 16px;
+    gap: 10px;
+    padding: 10px 14px;
     background: #ffffff;
     border-bottom: 1px solid #e5eaf0;
     flex-wrap: nowrap;
-    overflow-x: auto;
+    overflow: visible;
 }
 
 .admin-academic-toolbar__intro {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-shrink: 0;
 }
 
 .admin-academic-toolbar__icon {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     border-radius: 8px;
     background: #eff6ff;
     border: 1px solid #dbeafe;
@@ -251,7 +251,7 @@
 .admin-academic-toolbar__title-wrap {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 .admin-academic-toolbar__title-wrap strong {
@@ -264,7 +264,7 @@
 .admin-academic-count-pill {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
+    padding: 2px 7px;
     border-radius: 9999px;
     background: #f1f5f9;
     border: 1px solid #e2e8f0;
@@ -277,10 +277,12 @@
 .admin-academic-toolbar__controls {
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: flex-end;
+    gap: 6px;
     flex-wrap: nowrap;
     margin-left: auto;
-    flex-shrink: 0;
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 /* Inputs & Selects inside Toolbar */
@@ -288,15 +290,16 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    width: 210px;
-    flex-shrink: 0;
+    width: 175px;
+    min-width: 120px;
+    flex: 0 1 175px;
 }
 
 .admin-academic-search svg {
     position: absolute;
-    left: 10px;
-    width: 15px;
-    height: 15px;
+    left: 9px;
+    width: 14px;
+    height: 14px;
     color: #94a3b8;
     pointer-events: none;
 }
@@ -304,7 +307,7 @@
 .admin-academic-search input {
     width: 100%;
     height: 34px;
-    padding: 0 10px 0 32px;
+    padding: 0 8px 0 29px;
     border: 1px solid #dbe3ee;
     border-radius: 6px;
     background: #ffffff;
@@ -323,13 +326,14 @@
 .admin-academic-select {
     height: 34px;
     min-height: 34px;
-    padding: 0 26px 0 10px;
+    padding: 0 24px 0 9px;
     border: 1px solid #dbe3ee;
     border-radius: 6px;
     background: #ffffff;
     font-size: 12.5px;
     color: #1e293b;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 110px;
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow: hidden;
@@ -345,15 +349,15 @@
 }
 
 .admin-academic-select--course {
-    width: 180px;
+    width: 165px;
 }
 
 .admin-academic-select--semester {
-    width: 160px;
+    width: 145px;
 }
 
 .admin-academic-select--status {
-    width: 135px;
+    width: 128px;
 }
 
 /* Clear Filters Button */
@@ -672,6 +676,22 @@
 }
 
 /* ─── Responsive Adjustments ─────────────────────────────────────────────── */
+.admin-assign-roles-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 1120px) {
+    .admin-academic-toolbar {
+        flex-wrap: wrap;
+    }
+
+    .admin-academic-toolbar__controls {
+        flex-wrap: wrap;
+    }
+}
+
 @media (max-width: 1024px) {
     .admin-academic-stat-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -680,7 +700,37 @@
 
 @media (max-width: 768px) {
     .admin-academic-stat-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .admin-academic-stat {
+        min-height: 64px;
+        padding: 10px 12px;
+        gap: 8px;
+    }
+
+    .admin-academic-stat__label {
+        font-size: 11px;
+        line-height: 1.28;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
+    .admin-academic-stat__value {
+        font-size: 18px;
+    }
+
+    .admin-academic-stat__icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+    }
+
+    .admin-academic-stat__icon svg {
+        width: 15px;
+        height: 15px;
     }
 
     .admin-academic-tabs-wrapper {
@@ -702,19 +752,45 @@
         flex-wrap: wrap;
         width: 100%;
         margin-left: 0;
+        justify-content: stretch;
     }
 
     .admin-academic-search {
         width: 100%;
+        flex: 1 1 100%;
     }
 
     .admin-academic-select {
         flex: 1 1 calc(50% - 4px);
-        min-width: 140px;
+        min-width: 130px;
     }
 
     .admin-academic-btn-primary {
         width: 100%;
+    }
+}
+
+@media (max-width: 540px) {
+    .admin-academic-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .admin-academic-stat {
+        padding: 9px 10px;
+    }
+
+    .admin-academic-stat__value {
+        font-size: 17px;
+    }
+
+    .admin-academic-stat__icon {
+        width: 28px;
+        height: 28px;
+    }
+
+    .admin-assign-roles-grid {
+        grid-template-columns: 1fr;
     }
 }
 

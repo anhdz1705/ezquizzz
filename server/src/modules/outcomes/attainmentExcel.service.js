@@ -21,7 +21,7 @@ const BLOOM_LABELS = {
  */
 async function generateCourseAttainmentExcel(data) {
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizz Examination & Accreditation Platform';
+    workbook.creator = 'Academic Examination & Accreditation Platform';
     workbook.created = new Date();
     workbook.modified = new Date();
 
@@ -324,7 +324,7 @@ async function generateCourseAttainmentExcel(data) {
         });
     }
 
-    recommendationLines.push('• Báo cáo này được kết xuất tự động từ Hệ thống Khảo thí & Đánh giá năng lực EZQuizz theo chuẩn AUN-QA.');
+    recommendationLines.push('• Báo cáo này được kết xuất tự động từ Hệ thống Khảo thí & Đánh giá Chuẩn đầu ra theo chuẩn AUN-QA.');
 
     recommendationLines.forEach((line) => {
         const r = ws1.getRow(currentRow1);
@@ -385,7 +385,7 @@ async function generateCourseAttainmentExcel(data) {
     // Headers Sheet 2 (Row 5)
     const headerRow2 = ws2.getRow(5);
     headerRow2.height = 28;
-    const h2Titles = ['STT', 'Họ và tên sinh viên', 'Email tài khoản', 'Điểm TB toàn môn', 'Đánh giá chung'];
+    const h2Titles = ['STT', 'Họ và tên sinh viên', 'Email tài khoản', 'TB Mức đạt CLO (%)', 'Kết luận OBE'];
     clos.forEach((c) => h2Titles.push(`${c.code} (%)`));
 
     h2Titles.forEach((t, i) => {
@@ -427,7 +427,7 @@ async function generateCourseAttainmentExcel(data) {
         row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
 
         const statusCell = row.getCell(5);
-        statusCell.value = isPassedOverall ? 'Đạt môn' : 'Cần hỗ trợ';
+        statusCell.value = isPassedOverall ? 'Đạt chuẩn' : 'Cần hỗ trợ';
         statusCell.font = {
             name: 'Segoe UI',
             size: 9.5,
@@ -529,13 +529,13 @@ function getColLetter(colIdx) {
  */
 async function generateClassGradebookExcel(data) {
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizz Examination & Accreditation Platform';
+    workbook.creator = 'Academic Examination & Accreditation Platform';
     workbook.created = new Date();
     workbook.modified = new Date();
 
     const classData = data.class || {};
     const summary = data.summary || {};
-    const components = data.components || [];
+    const quizzes = data.quizzes || [];
     const clos = data.clos || [];
     const students = data.students || [];
     const warnings = data.warnings || [];
@@ -560,16 +560,16 @@ async function generateClassGradebookExcel(data) {
     const valBoldFont = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF0F172A' } };
 
     // ══════════════════════════════════════════════════════════════════════════
-    // SHEET 1: BẢNG ĐIỂM & ĐÁNH GIÁ CHUẨN ĐẦU RA (CLO)
+    // SHEET 1: BẢNG ĐIỂM BÀI THI & ĐÁNH GIÁ CHUẨN ĐẦU RA (CLO) LỚP HỌC PHẦN
     // ══════════════════════════════════════════════════════════════════════════
     const ws1 = workbook.addWorksheet('Bảng Điểm & Chuẩn Đầu Ra', {
         views: [{ showGridLines: true }],
         pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
     });
 
-    // Cấu hình các cột động:
+    // Cấu hình các cột động ("Của bài nào ra bài đó"):
     // 1: STT, 2: MSSV, 3: Họ và tên đệm, 4: Tên, 5: Lớp NC,
-    // [Components...], Điểm tổng kết (10), Điểm chữ, [CLOs...], Đánh giá CLO
+    // [Quizzes...], TB Bài thi (Hệ 10), [CLOs...], TB Mức đạt CLO (%), Kết luận OBE
     const cols = [
         { key: 'stt', width: 6 },
         { key: 'student_code', width: 14 },
@@ -578,17 +578,17 @@ async function generateClassGradebookExcel(data) {
         { key: 'cohort_class', width: 14 },
     ];
 
-    components.forEach((comp) => {
-        cols.push({ key: `comp_${comp.id}`, width: 15 });
+    quizzes.forEach((q) => {
+        cols.push({ key: `quiz_${q.id}`, width: 16 });
     });
 
-    cols.push({ key: 'final_grade_10', width: 15 });
-    cols.push({ key: 'letter_grade', width: 11 });
+    cols.push({ key: 'final_grade_10', width: 14 });
 
     clos.forEach((c) => {
         cols.push({ key: `clo_${c.code}`, width: 13 });
     });
 
+    cols.push({ key: 'avg_clo_percent', width: 15 });
     cols.push({ key: 'clo_status', width: 18 });
     ws1.columns = cols;
 
@@ -700,18 +700,18 @@ async function generateClassGradebookExcel(data) {
         'Lớp sinh hoạt',
     ];
 
-    components.forEach((comp) => {
-        headers.push(`${comp.name}\n(${comp.weight}%)`);
+    quizzes.forEach((q) => {
+        headers.push(`${q.title}\n(Hệ 10)`);
     });
 
-    headers.push('Tổng kết\n(Hệ 10)');
-    headers.push('Điểm\nchữ');
+    headers.push('TB Bài thi\n(Hệ 10)');
 
     clos.forEach((c) => {
         headers.push(`${c.code}\n(%)`);
     });
 
-    headers.push('Đánh giá CLO');
+    headers.push('TB Mức đạt\nCLO (%)');
+    headers.push('Kết luận OBE');
 
     headers.forEach((h, idx) => {
         const cell = headerRow.getCell(idx + 1);
@@ -762,44 +762,38 @@ async function generateClassGradebookExcel(data) {
         c5.value = s.cohortClass || '—';
         c5.alignment = { horizontal: 'center', vertical: 'middle' };
 
-        // Components
-        components.forEach((comp) => {
-            const compScore = s.componentScores?.[comp.id];
-            const cComp = row.getCell(colIdx++);
-            if (s.isAssessed && compScore && compScore.isAssessed && compScore.score10 !== null) {
-                cComp.value = Number(compScore.score10.toFixed(1));
+        // Điểm từng bài thi ("Của bài nào ra bài đó")
+        quizzes.forEach((q) => {
+            const qScore = s.quizScores?.[q.id];
+            const cQuiz = row.getCell(colIdx++);
+            if (qScore && qScore.score10 !== null && qScore.score10 !== undefined) {
+                cQuiz.value = Number(Number(qScore.score10).toFixed(1));
+                cQuiz.font = {
+                    name: 'Segoe UI',
+                    size: 9.5,
+                    bold: true,
+                    color: { argb: qScore.isPassed ? 'FF0F172A' : 'FF991B1B' },
+                };
             } else {
-                cComp.value = '—';
+                cQuiz.value = '—';
             }
-            cComp.alignment = { horizontal: 'center', vertical: 'middle' };
+            cQuiz.alignment = { horizontal: 'center', vertical: 'middle' };
         });
 
-        // Điểm tổng kết hệ 10
+        // Điểm TB các bài thi (Hệ 10)
         const cFinal = row.getCell(colIdx++);
         if (s.isAssessed && s.finalGrade10 !== null) {
             cFinal.value = Number(s.finalGrade10.toFixed(1));
-            cFinal.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+            cFinal.font = {
+                name: 'Segoe UI',
+                size: 10,
+                bold: true,
+                color: { argb: s.finalGrade10 >= 4.0 ? 'FF1E40AF' : 'FF991B1B' },
+            };
         } else {
             cFinal.value = '—';
         }
         cFinal.alignment = { horizontal: 'center', vertical: 'middle' };
-
-        // Điểm chữ
-        const cLetter = row.getCell(colIdx++);
-        cLetter.value = s.letterGrade || '—';
-        cLetter.alignment = { horizontal: 'center', vertical: 'middle' };
-        if (s.letterGrade === 'A' || s.letterGrade === 'B+') {
-            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF166534' } };
-            cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
-        } else if (s.letterGrade === 'F') {
-            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
-            cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
-        } else if (s.letterGrade === 'D+' || s.letterGrade === 'D') {
-            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FFB45309' } };
-            cLetter.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
-        } else {
-            cLetter.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E40AF' } };
-        }
 
         // CLOs
         clos.forEach((c) => {
@@ -819,15 +813,29 @@ async function generateClassGradebookExcel(data) {
             cClo.alignment = { horizontal: 'center', vertical: 'middle' };
         });
 
-        // Đánh giá CLO
+        // TB Mức đạt CLO (%)
+        const cAvgClo = row.getCell(colIdx++);
+        if (s.isAssessed) {
+            cAvgClo.value = `${Number(s.averageCloAttainment || 0).toFixed(1)}%`;
+            cAvgClo.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF0F766E' } };
+        } else {
+            cAvgClo.value = '—';
+        }
+        cAvgClo.alignment = { horizontal: 'center', vertical: 'middle' };
+
+        // Kết luận OBE
         const cStatus = row.getCell(colIdx++);
-        if (!s.isAssessed) {
+        if (!s.isAssessed || s.status === 'unassessed') {
             cStatus.value = 'Chưa thi';
             cStatus.font = { name: 'Segoe UI', size: 9, italic: true, color: { argb: 'FF64748B' } };
         } else if (s.status === 'passed') {
             cStatus.value = '✓ ĐẠT CHUẨN';
             cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF166534' } };
             cStatus.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        } else if (s.status === 'in_progress') {
+            cStatus.value = `Đạt ${s.passedClosCount || 0}/${s.totalClosCount || clos.length} CLO`;
+            cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1D4ED8' } };
+            cStatus.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
         } else {
             cStatus.value = '⚠ CẦN CẢI THIỆN';
             cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
@@ -860,16 +868,9 @@ async function generateClassGradebookExcel(data) {
     avgLabelCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
     let summaryColIdx = 6;
-    components.forEach((comp) => {
+    quizzes.forEach((q) => {
         const cell = avgRow.getCell(summaryColIdx++);
-        // Calculate average component score across assessed students
-        const assessedForComp = students.filter((st) => st.isAssessed && st.componentScores?.[comp.id]?.score10 !== null);
-        if (assessedForComp.length > 0) {
-            const avg = assessedForComp.reduce((acc, st) => acc + Number(st.componentScores[comp.id].score10), 0) / assessedForComp.length;
-            cell.value = Number(avg.toFixed(1));
-        } else {
-            cell.value = '—';
-        }
+        cell.value = (q.attemptCount || 0) > 0 ? Number(Number(q.averageScore10 || 0).toFixed(1)) : '—';
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.font = valBoldFont;
     });
@@ -879,12 +880,6 @@ async function generateClassGradebookExcel(data) {
     finalAvgCell.value = Number((summary.averageScore10 || 0).toFixed(1));
     finalAvgCell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF1E40AF' } };
     finalAvgCell.alignment = { horizontal: 'center', vertical: 'middle' };
-
-    // Điểm chữ chung
-    const letterAvgCell = avgRow.getCell(summaryColIdx++);
-    letterAvgCell.value = `${summary.coursePassRate || 0}% Đạt`;
-    letterAvgCell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: 'FF166534' } };
-    letterAvgCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
     // Tỷ lệ đạt từng CLO
     clos.forEach((c) => {
@@ -904,6 +899,12 @@ async function generateClassGradebookExcel(data) {
         };
     });
 
+    // TB Mức đạt CLO chung
+    const avgCloSummaryCell = avgRow.getCell(summaryColIdx++);
+    avgCloSummaryCell.value = `${summary.overallAttainmentRate || 0}%`;
+    avgCloSummaryCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF0F766E' } };
+    avgCloSummaryCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
     // Kết luận CLO chung
     const statCell = avgRow.getCell(summaryColIdx++);
     statCell.value = `${summary.metClosCount || 0}/${summary.totalClos || clos.length} CLO`;
@@ -920,94 +921,72 @@ async function generateClassGradebookExcel(data) {
 
     currentRow += 2;
 
-    // PHẦN THỐNG KÊ PHỔ ĐIỂM (Grade Distribution — 8 bậc chữ chuẩn tín chỉ VN)
+    // PHẦN THỐNG KÊ KẾT QUẢ TỪNG BÀI THI CỦA LỚP HỌC PHẦN ("CỦA BÀI NÀO RA BÀI ĐÓ")
     const distRowTitle = ws1.getRow(currentRow);
     distRowTitle.height = 24;
-    ws1.mergeCells(`A${currentRow}:J${currentRow}`);
+    ws1.mergeCells(`A${currentRow}:G${currentRow}`);
     const distTitle = ws1.getCell(`A${currentRow}`);
-    distTitle.value = 'THỐNG KÊ PHÂN BỐ PHỔ ĐIỂM HỌC PHẦN (8 BẬC TÍN CHỈ ĐẠI HỌC)';
+    distTitle.value = 'THỐNG KÊ KẾT QUẢ TỪNG BÀI THI CỦA LỚP HỌC PHẦN ("CỦA BÀI NÀO RA BÀI ĐÓ")';
     distTitle.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
     distTitle.alignment = { vertical: 'middle', indent: 1 };
     distTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
     currentRow++;
 
-    // Row header phổ điểm
     const distHeaderRow = ws1.getRow(currentRow);
     distHeaderRow.height = 24;
-    const distCols = [
-        'Thang điểm',
-        'A (8.5–10)',
-        'B+ (8.0–8.4)',
-        'B (7.0–7.9)',
-        'C+ (6.5–6.9)',
-        'C (5.5–6.4)',
-        'D+ (5.0–5.4)',
-        'D (4.0–4.9)',
-        'F (< 4.0)',
-        'Tổng SV',
+    ws1.mergeCells(`B${currentRow}:D${currentRow}`);
+    const quizTableHeaders = [
+        { col: 1, label: 'STT' },
+        { col: 2, label: 'Tên bài thi / Đợt kiểm tra' },
+        { col: 5, label: 'Số SV dự thi' },
+        { col: 6, label: 'Điểm TB (/10)' },
+        { col: 7, label: 'Tỷ lệ đạt (%)' },
     ];
-    distCols.forEach((dh, idx) => {
-        const cell = distHeaderRow.getCell(idx + 1);
-        cell.value = dh;
+    quizTableHeaders.forEach(({ col, label }) => {
+        const cell = distHeaderRow.getCell(col);
+        cell.value = label;
+    });
+    for (let col = 1; col <= 7; col++) {
+        const cell = distHeaderRow.getCell(col);
         cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: 'FF1E293B' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
         cell.border = thinBorder;
-    });
+    }
     currentRow++;
 
-    // Row dữ liệu phổ điểm (Số lượng)
-    const dist = summary.gradeDistribution || { A: 0, 'B+': 0, B: 0, 'C+': 0, C: 0, 'D+': 0, D: 0, F: 0 };
-    const totalAssessed = summary.totalAssessed || 1;
-    const distCountRow = ws1.getRow(currentRow);
-    distCountRow.height = 20;
-
-    const countVals = [
-        'Số sinh viên (SV)',
-        dist.A || 0,
-        dist['B+'] || 0,
-        dist.B || 0,
-        dist['C+'] || 0,
-        dist.C || 0,
-        dist['D+'] || 0,
-        dist.D || 0,
-        dist.F || 0,
-        summary.totalAssessed || 0,
-    ];
-    countVals.forEach((val, idx) => {
-        const cell = distCountRow.getCell(idx + 1);
-        cell.value = val;
-        cell.font = valBoldFont;
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        cell.fill = infoBg;
-        cell.border = thinBorder;
-    });
-    currentRow++;
-
-    // Row tỷ lệ %
-    const distRateRow = ws1.getRow(currentRow);
-    distRateRow.height = 20;
-    const rateVals = [
-        'Tỷ lệ phần trăm (%)',
-        `${Math.round(((dist.A || 0) / totalAssessed) * 100)}%`,
-        `${Math.round(((dist['B+'] || 0) / totalAssessed) * 100)}%`,
-        `${Math.round(((dist.B || 0) / totalAssessed) * 100)}%`,
-        `${Math.round(((dist['C+'] || 0) / totalAssessed) * 100)}%`,
-        `${Math.round(((dist.C || 0) / totalAssessed) * 100)}%`,
-        `${Math.round(((dist['D+'] || 0) / totalAssessed) * 100)}%`,
-        `${Math.round(((dist.D || 0) / totalAssessed) * 100)}%`,
-        `${Math.round(((dist.F || 0) / totalAssessed) * 100)}%`,
-        '100%',
-    ];
-    rateVals.forEach((val, idx) => {
-        const cell = distRateRow.getCell(idx + 1);
-        cell.value = val;
+    if (quizzes.length === 0) {
+        const emptyRow = ws1.getRow(currentRow);
+        emptyRow.height = 22;
+        ws1.mergeCells(`A${currentRow}:G${currentRow}`);
+        const cell = ws1.getCell(`A${currentRow}`);
+        cell.value = 'Chưa có bài thi nào thuộc lớp học phần này.';
         cell.font = valFont;
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.fill = infoBg;
         cell.border = thinBorder;
-    });
-    currentRow += 2;
+        currentRow++;
+    } else {
+        quizzes.forEach((q, qIdx) => {
+            const qRow = ws1.getRow(currentRow);
+            qRow.height = 22;
+            ws1.mergeCells(`B${currentRow}:D${currentRow}`);
+            qRow.getCell(1).value = qIdx + 1;
+            qRow.getCell(2).value = q.title;
+            qRow.getCell(5).value = `${q.attemptCount || 0} / ${summary.totalEnrolled || 0} SV`;
+            qRow.getCell(6).value = Number(Number(q.averageScore10 || 0).toFixed(1));
+            qRow.getCell(7).value = `${Number(q.passRate || 0).toFixed(1)}%`;
+
+            for (let col = 1; col <= 7; col++) {
+                const cell = qRow.getCell(col);
+                cell.font = col === 2 || col === 6 ? valBoldFont : valFont;
+                cell.alignment = { horizontal: col === 2 ? 'left' : 'center', vertical: 'middle' };
+                cell.fill = infoBg;
+                cell.border = thinBorder;
+            }
+            currentRow++;
+        });
+    }
 
     // PHẦN CHỮ KÝ XÁC NHẬN (Sign-off Section)
     const sigTitleRow = ws1.getRow(currentRow);

@@ -42,106 +42,15 @@ import {
 } from 'recharts';
 import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
-import MathRenderer from '@/shared/ui/MathRenderer';
 import ObeMethodologyModal from './ObeMethodologyModal';
 import './CourseOutcomes.css';
 
 const CLASS_PALETTE = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#14b8a6', '#6366f1'];
 
-const RUBRIC_TONE_MAP = {
-    danger: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', bar: '#ef4444' },
-    warning: { bg: '#fffbeb', color: '#d97706', border: '#fde68a', bar: '#f59e0b' },
-    info: { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe', bar: '#3b82f6' },
-    success: { bg: '#ecfdf5', color: '#059669', border: '#a7f3d0', bar: '#10b981' },
-};
-
-function getRubricToneStyle(levelObj) {
-    if (!levelObj) return RUBRIC_TONE_MAP.info;
-    if (levelObj.tone && RUBRIC_TONE_MAP[levelObj.tone]) return RUBRIC_TONE_MAP[levelObj.tone];
-    const idx = Math.max(0, Math.min(3, Number(levelObj.level || 1) - 1));
-    return Object.values(RUBRIC_TONE_MAP)[idx];
-}
-
-function RubricDistributionCell({ distribution = [], averageEval = null, totalStudents = 0 }) {
-    if (!Array.isArray(distribution) || distribution.length === 0 || totalStudents === 0) {
-        return <span style={{ color: '#94a3b8', fontSize: '0.74rem' }}>Chưa có dữ liệu</span>;
-    }
-
-    const avgTone = averageEval ? getRubricToneStyle(averageEval) : null;
-
-    return (
-        <div style={{ minWidth: '170px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-            {/* Thanh phổ phân bố 4 mức Rubric */}
-            <div
-                style={{
-                    display: 'flex',
-                    width: '100%',
-                    height: '8px',
-                    borderRadius: '999px',
-                    overflow: 'hidden',
-                    background: '#e2e8f0',
-                }}
-                aria-label="Phân bố sinh viên theo 4 mức Rubric"
-            >
-                {distribution.map((lvl) => {
-                    const pct = Number(lvl.rate_percent || 0);
-                    if (pct <= 0) return null;
-                    const style = getRubricToneStyle(lvl);
-                    return (
-                        <div
-                            key={lvl.level}
-                            style={{ width: `${pct}%`, background: style.bar }}
-                            title={`${lvl.label}: ${lvl.student_count} SV (${pct}%) — ${lvl.description}`}
-                        />
-                    );
-                })}
-            </div>
-
-            {/* Chỉ số phân bố L1..L4 & mức trung bình lớp */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', gap: '4px', fontSize: '0.68rem', fontWeight: 700 }}>
-                    {distribution.map((lvl) => {
-                        const style = getRubricToneStyle(lvl);
-                        return (
-                            <span
-                                key={lvl.level}
-                                title={`${lvl.label} (${lvl.min_percent}%–${Math.round(lvl.max_percent)}%): ${lvl.student_count} SV (${lvl.rate_percent}%)`}
-                                style={{
-                                    color: style.color,
-                                    background: style.bg,
-                                    border: `1px solid ${style.border}`,
-                                    borderRadius: '4px',
-                                    padding: '0 4px',
-                                }}
-                            >
-                                {lvl.code || `L${lvl.level}`}:{lvl.student_count}
-                            </span>
-                        );
-                    })}
-                </div>
-                {averageEval && avgTone && (
-                    <span
-                        title={`Mức năng lực trung bình lớp: ${averageEval.label} — ${averageEval.description}`}
-                        style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            color: avgTone.color,
-                            whiteSpace: 'nowrap',
-                        }}
-                    >
-                        TB: {averageEval.code || `L${averageEval.level}`}
-                    </span>
-                )}
-            </div>
-        </div>
-    );
-}
-
 export default function CourseAttainmentTab({
     course,
     courseId,
     closList = [],
-    componentsList = [],
     onSwitchTab,
 }) {
     const [loading, setLoading] = useState(true);
@@ -236,7 +145,7 @@ export default function CourseAttainmentTab({
         if (studentFilter === 'passed_all') {
             list = list.filter((s) => {
                 const clos = Object.values(s.clos || {});
-                return clos.length > 0 && clos.every((c) => !c.assessed || c.isPassed);
+                return clos.length > 0 && clos.every((c) => c.assessed && c.isPassed);
             });
         } else if (studentFilter === 'failed_any') {
             list = list.filter((s) => {
@@ -364,10 +273,7 @@ export default function CourseAttainmentTab({
 
     const clos = data?.clos || [];
     const students = data?.students || [];
-    const effectiveComponents = data?.components?.length ? data.components : componentsList;
     const totalClosCount = clos.length || closList.length;
-    const totalCompWeight = (componentsList || []).reduce((acc, c) => acc + Number(c.weight || 0), 0);
-    const isWeight100 = Math.abs(totalCompWeight - 100) < 0.01;
 
     const hasExamData =
         activeSubView === 'attainment'
@@ -457,11 +363,11 @@ export default function CourseAttainmentTab({
                         className="clo-btn-compact-primary"
                         onClick={handleExport}
                         disabled={exporting || students.length === 0}
-                        title={students.length === 0 ? 'Cần có dữ liệu sinh viên làm bài để xuất báo cáo Excel' : 'Xuất báo cáo kiểm định Excel (.xlsx)'}
+                        title={students.length === 0 ? 'Cần có dữ liệu sinh viên làm bài để xuất báo cáo Excel' : 'Xuất báo cáo kiểm định OBE của Học phần (.xlsx)'}
                         style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                     >
                         {exporting ? <Loader2 size={14} className="teacher-spin" /> : <FileSpreadsheet size={14} />}
-                        <span>Xuất Excel</span>
+                        <span>Xuất Báo cáo OBE Học phần (.xlsx)</span>
                     </button>
                 </div>
             </div>
@@ -513,39 +419,10 @@ export default function CourseAttainmentTab({
                             )}
                         </div>
 
-                        {/* Bước 2: Thành phần đánh giá */}
-                        <div className={`clo-obe-step-item ${isWeight100 ? 'is-done' : 'is-pending'}`}>
-                            <div className="clo-obe-step-item__top">
-                                <span className="clo-obe-step-num">Bước 2</span>
-                                {isWeight100 ? (
-                                    <span className="clo-obe-step-badge is-done">
-                                        <CheckCircle2 size={12} /> Đủ 100% trọng số
-                                    </span>
-                                ) : (
-                                    <span className="clo-obe-step-badge is-warn">
-                                        <AlertTriangle size={12} /> Mới đạt {totalCompWeight.toFixed(0)}% / 100%
-                                    </span>
-                                )}
-                            </div>
-                            <strong className="clo-obe-step-item__title">Phân bổ Thành phần điểm</strong>
-                            <p className="clo-obe-step-item__sub">
-                                Đã cấu hình {effectiveComponents.length} đầu điểm đánh giá trong học phần
-                            </p>
-                            {onSwitchTab && (
-                                <button
-                                    type="button"
-                                    className="clo-obe-step-link"
-                                    onClick={() => onSwitchTab('components')}
-                                >
-                                    {isWeight100 ? 'Xem thành phần điểm →' : 'Hoàn thiện trọng số 100% →'}
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Bước 3: Tổ chức thi */}
+                        {/* Bước 2: Tổ chức thi */}
                         <div className="clo-obe-step-item is-waiting">
                             <div className="clo-obe-step-item__top">
-                                <span className="clo-obe-step-num">Bước 3</span>
+                                <span className="clo-obe-step-num">Bước 2</span>
                                 <span className="clo-obe-step-badge is-info">
                                     <Clock size={12} /> Chờ bài làm
                                 </span>
@@ -727,7 +604,7 @@ export default function CourseAttainmentTab({
                                                             {c.cloCode}
                                                         </th>
                                                     ))}
-                                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Phổ điểm (A–F)</th>
+                                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Tỷ lệ CLO đạt</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -785,13 +662,19 @@ export default function CourseAttainmentTab({
                                                             );
                                                         })}
                                                         <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                                                            <div className="clo-grade-dist-mini" style={{ justifyContent: 'center' }}>
-                                                                <span className="clo-grade-chip clo-grade-chip--A" title="Điểm A">A:{cls.gradeDistribution?.A ?? 0}</span>
-                                                                <span className="clo-grade-chip clo-grade-chip--B" title="Điểm B">B:{cls.gradeDistribution?.B ?? 0}</span>
-                                                                <span className="clo-grade-chip clo-grade-chip--C" title="Điểm C">C:{cls.gradeDistribution?.C ?? 0}</span>
-                                                                <span className="clo-grade-chip clo-grade-chip--D" title="Điểm D">D:{cls.gradeDistribution?.D ?? 0}</span>
-                                                                <span className="clo-grade-chip clo-grade-chip--F" title="Điểm F">F:{cls.gradeDistribution?.F ?? 0}</span>
-                                                            </div>
+                                                            <span
+                                                                style={{
+                                                                    display: 'inline-block',
+                                                                    padding: '3px 9px',
+                                                                    borderRadius: '999px',
+                                                                    fontWeight: 700,
+                                                                    fontSize: '0.75rem',
+                                                                    background: (cls.overallAttainmentRate || 0) >= 70 ? '#dcfce7' : '#fef3c7',
+                                                                    color: (cls.overallAttainmentRate || 0) >= 70 ? '#166534' : '#92400e',
+                                                                }}
+                                                            >
+                                                                {cls.overallAttainmentRate ?? (cls.totalClosCount > 0 ? Math.round(((cls.metClosCount || 0) / cls.totalClosCount) * 100) : 0)}% CLO đạt
+                                                            </span>
                                                         </td>
                                                     </tr>
                                                 ))}
@@ -847,12 +730,12 @@ export default function CourseAttainmentTab({
 
                                 <div className="clo-kpi-card">
                                     <div className="clo-kpi-card__icon" style={{ background: '#f1f5f9', color: '#475569' }}>
-                                        <Layers size={20} />
+                                        <Building2 size={20} />
                                     </div>
                                     <div className="clo-kpi-card__info">
-                                        <span className="clo-kpi-card__label">Thành phần đánh giá</span>
-                                        <strong className="clo-kpi-card__value">{effectiveComponents.length}</strong>
-                                        <span className="clo-kpi-card__sub">Tổng trọng số: {totalCompWeight.toFixed(0)}%</span>
+                                        <span className="clo-kpi-card__label">Lớp học phần</span>
+                                        <strong className="clo-kpi-card__value">{effectiveClasses.length} lớp</strong>
+                                        <span className="clo-kpi-card__sub">Mã học phần: {course.code}</span>
                                     </div>
                                 </div>
                             </div>
@@ -982,22 +865,8 @@ export default function CourseAttainmentTab({
                             <div className="clo-card">
                                 <div className="clo-card-header" style={{ padding: '12px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                                     <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: '#1e293b' }}>
-                                        Tổng hợp kết quả &amp; Phổ phân bố Rubric từng Chuẩn đầu ra
+                                        Tổng hợp kết quả từng Chuẩn đầu ra (CLO)
                                     </h4>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', color: '#475569', flexWrap: 'wrap' }}>
-                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                            <span style={{ width: 8, height: 8, borderRadius: 2, background: '#ef4444' }} /> L1: Chưa đạt
-                                        </span>
-                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                            <span style={{ width: 8, height: 8, borderRadius: 2, background: '#f59e0b' }} /> L2: Tối thiểu
-                                        </span>
-                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                            <span style={{ width: 8, height: 8, borderRadius: 2, background: '#3b82f6' }} /> L3: Đạt chuẩn
-                                        </span>
-                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                            <span style={{ width: 8, height: 8, borderRadius: 2, background: '#10b981' }} /> L4: Xuất sắc
-                                        </span>
-                                    </div>
                                 </div>
 
                                 {/* Desktop Table View */}
@@ -1008,10 +877,8 @@ export default function CourseAttainmentTab({
                                                 <th style={{ padding: '10px 12px' }}>Mã CLO</th>
                                                 <th style={{ padding: '10px 12px' }}>Mô tả Chuẩn đầu ra</th>
                                                 <th style={{ padding: '10px 12px' }}>Bậc Bloom</th>
-                                                <th style={{ padding: '10px 12px', textAlign: 'center' }}>Tỷ trọng HP</th>
                                                 <th style={{ padding: '10px 12px', textAlign: 'center' }}>Điểm TB</th>
                                                 <th style={{ padding: '10px 12px', textAlign: 'center' }}>SV Đạt / Tỷ lệ</th>
-                                                <th style={{ padding: '10px 12px', minWidth: '185px' }}>Phân bố Rubric (L1–L4)</th>
                                                 <th style={{ padding: '10px 12px', textAlign: 'center' }}>Đánh giá</th>
                                             </tr>
                                         </thead>
@@ -1022,16 +889,13 @@ export default function CourseAttainmentTab({
                                                         {c.code}
                                                         {c.isCore && <span className="clo-badge clo-badge--core" style={{ marginLeft: 4, fontSize: '0.68rem' }}>Cốt lõi</span>}
                                                     </td>
-                                                    <td style={{ padding: '10px 12px', maxWidth: '260px', color: '#334155' }}>
+                                                    <td style={{ padding: '10px 12px', maxWidth: '300px', color: '#334155' }}>
                                                         {c.description}
                                                     </td>
                                                     <td style={{ padding: '10px 12px' }}>
                                                         <span className="clo-badge clo-badge--bloom" style={{ textTransform: 'capitalize', fontSize: '0.72rem' }}>
                                                             {c.bloomLevel || '—'}
                                                         </span>
-                                                    </td>
-                                                    <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 600 }}>
-                                                        {c.effectiveWeight}%
                                                     </td>
                                                     <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: '#1e293b' }}>
                                                         {c.averageAttainment}%
@@ -1043,13 +907,6 @@ export default function CourseAttainmentTab({
                                                         <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
                                                             {c.passCount}/{c.totalStudents} SV (≥ {c.threshold}%)
                                                         </div>
-                                                    </td>
-                                                    <td style={{ padding: '10px 12px' }}>
-                                                        <RubricDistributionCell
-                                                            distribution={c.rubricDistribution}
-                                                            averageEval={c.averageRubricEvaluation}
-                                                            totalStudents={c.totalStudents}
-                                                        />
                                                     </td>
                                                     <td style={{ padding: '10px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                                                         {c.status === 'unassessed' ? (
@@ -1103,8 +960,8 @@ export default function CourseAttainmentTab({
 
                                             <div className="clo-mobile-attainment-grid">
                                                 <div className="clo-mobile-attainment-stat">
-                                                    <span className="stat-label">Tỷ trọng HP</span>
-                                                    <span className="stat-val">{c.effectiveWeight}%</span>
+                                                    <span className="stat-label">Ngưỡng cá nhân</span>
+                                                    <span className="stat-val">≥ {c.threshold}%</span>
                                                 </div>
                                                 <div className="clo-mobile-attainment-stat">
                                                     <span className="stat-label">Mục tiêu lớp</span>
@@ -1125,14 +982,6 @@ export default function CourseAttainmentTab({
                                                     <span className="stat-val" style={{ fontSize: '0.78rem' }}>
                                                         {c.passCount} / {c.totalStudents} sinh viên (Ngưỡng đạt ≥ {c.threshold}%)
                                                     </span>
-                                                </div>
-                                                <div className="clo-mobile-attainment-stat" style={{ gridColumn: 'span 2', paddingTop: '6px' }}>
-                                                    <span className="stat-label" style={{ marginBottom: '4px' }}>Phân bố Rubric (L1–L4)</span>
-                                                    <RubricDistributionCell
-                                                        distribution={c.rubricDistribution}
-                                                        averageEval={c.averageRubricEvaluation}
-                                                        totalStudents={c.totalStudents}
-                                                    />
                                                 </div>
                                             </div>
                                         </div>
@@ -1294,50 +1143,27 @@ export default function CourseAttainmentTab({
                                                                 );
                                                             }
 
-                                                            const rEval = sClo.rubricEvaluation;
-                                                            const rTone = rEval ? getRubricToneStyle(rEval) : null;
                                                             return (
                                                                 <td
                                                                     key={c.id}
                                                                     style={{ padding: '8px 12px', textAlign: 'center', cursor: 'pointer' }}
                                                                     onClick={() => setSelectedStudentCloDetail({ student: s, clo: c, scoreData: sClo })}
-                                                                    title={
-                                                                        rEval
-                                                                            ? `${c.code}: ${sClo.percent}% • ${rEval.label} — ${rEval.description}`
-                                                                            : `Xem chi tiết bài thi của ${s.name} cho ${c.code}`
-                                                                    }
+                                                                    title={`Xem chi tiết bài thi của ${s.name} cho ${c.code}`}
                                                                 >
-                                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                                        <span
-                                                                            style={{
-                                                                                display: 'inline-block',
-                                                                                padding: '2px 8px',
-                                                                                borderRadius: '12px',
-                                                                                fontWeight: 700,
-                                                                                fontSize: '0.75rem',
-                                                                                background: sClo.isPassed ? '#dcfce7' : '#fee2e2',
-                                                                                color: sClo.isPassed ? '#15803d' : '#b91c1c',
-                                                                                border: `1px solid ${sClo.isPassed ? '#bbf7d0' : '#fecaca'}`,
-                                                                            }}
-                                                                        >
-                                                                            {sClo.percent}%
-                                                                        </span>
-                                                                        {rEval && rTone && (
-                                                                            <span
-                                                                                style={{
-                                                                                    fontSize: '0.68rem',
-                                                                                    fontWeight: 800,
-                                                                                    padding: '1px 5px',
-                                                                                    borderRadius: '5px',
-                                                                                    background: rTone.bg,
-                                                                                    color: rTone.color,
-                                                                                    border: `1px solid ${rTone.border}`,
-                                                                                }}
-                                                                            >
-                                                                                {rEval.code || `L${rEval.level}`}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
+                                                                    <span
+                                                                        style={{
+                                                                            display: 'inline-block',
+                                                                            padding: '2px 8px',
+                                                                            borderRadius: '12px',
+                                                                            fontWeight: 700,
+                                                                            fontSize: '0.75rem',
+                                                                            background: sClo.isPassed ? '#dcfce7' : '#fee2e2',
+                                                                            color: sClo.isPassed ? '#15803d' : '#b91c1c',
+                                                                            border: `1px solid ${sClo.isPassed ? '#bbf7d0' : '#fecaca'}`,
+                                                                        }}
+                                                                    >
+                                                                        {sClo.percent}%
+                                                                    </span>
                                                                 </td>
                                                             );
                                                         })}
@@ -1402,113 +1228,50 @@ export default function CourseAttainmentTab({
                                 </div>
                             </div>
 
-                            {/* Xếp loại năng lực định tính theo Thang Rubric 4 mức */}
-                            {selectedStudentCloDetail.scoreData.rubricEvaluation && (() => {
-                                const rEval = selectedStudentCloDetail.scoreData.rubricEvaluation;
-                                const rTone = getRubricToneStyle(rEval);
-                                return (
-                                    <div
-                                        style={{
-                                            margin: '0 0 14px',
-                                            padding: '11px 14px',
-                                            borderRadius: '8px',
-                                            background: rTone.bg,
-                                            border: `1px solid ${rTone.border}`,
-                                        }}
-                                    >
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                                            <strong style={{ fontSize: '0.82rem', color: rTone.color }}>
-                                                Đánh giá năng lực Rubric: {rEval.label}
-                                            </strong>
-                                            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>
-                                                Khung điểm: {rEval.min_percent}% – {Math.round(rEval.max_percent)}%
-                                            </span>
-                                        </div>
-                                        <p style={{ margin: 0, fontSize: '0.79rem', color: '#334155', lineHeight: 1.45 }}>
-                                            {rEval.description}
-                                        </p>
-                                    </div>
-                                );
-                            })()}
+                            {/* Kết quả đo lường CLO từ các bài thi của học phần */}
+                            {(selectedStudentCloDetail.scoreData.components || []).length > 0 && (
+                                <>
+                                    <h4 style={{ margin: '14px 0 8px', fontSize: '0.85rem', fontWeight: 700, color: '#334155' }}>
+                                        Kết quả đo lường từ các bài thi:
+                                    </h4>
 
-                            {/* Minh chứng công thức toán học trực tiếp cho sinh viên */}
-                            {(() => {
-                                const evaluatedCmps = (selectedStudentCloDetail.scoreData.components || []).filter(
-                                    (cmp) => cmp.evaluated && Number(cmp.effectiveWeight) > 0
-                                );
-                                if (evaluatedCmps.length === 0) return null;
-                                const numStr = evaluatedCmps
-                                    .map((cmp) => `${cmp.effectiveWeight} \\times ${cmp.attainment}\\%`)
-                                    .join(' + ');
-                                const denStr = evaluatedCmps.map((cmp) => `${cmp.effectiveWeight}`).join(' + ');
-                                const pct = selectedStudentCloDetail.scoreData.percent;
-                                const thr = selectedStudentCloDetail.scoreData.threshold;
-                                const cmpOp = selectedStudentCloDetail.scoreData.isPassed ? '\\ge' : '<';
-                                const traceLatex = `$$A_{s,c} = \\frac{${numStr}}{${denStr}} = \\mathbf{${pct}\\%} ${cmpOp} \\theta_c (${thr}\\%)$$`;
-                                return (
-                                    <div className="obe-student-formula-trace">
-                                        <div className="obe-student-formula-trace__label">
-                                            <span>Truy vết công thức tính điểm chuẩn đầu ra (OBE):</span>
-                                            <button
-                                                type="button"
-                                                className="clo-inline-link-btn"
-                                                onClick={() => {
-                                                    setSelectedStudentCloDetail(null);
-                                                    setShowMethodologyModal(true);
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                        {(selectedStudentCloDetail.scoreData.components || []).map((cmp, idx) => (
+                                            <div
+                                                key={cmp.quizId || cmp.componentId || idx}
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    padding: '10px 12px',
+                                                    background: '#fff',
+                                                    border: '1px solid #e2e8f0',
+                                                    borderRadius: '6px',
+                                                    fontSize: '0.8rem',
                                                 }}
                                             >
-                                                Xem đầy đủ 4 bước →
-                                            </button>
-                                        </div>
-                                        <div className="obe-student-formula-trace__math">
-                                            <MathRenderer text={traceLatex} />
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-
-                            <h4 style={{ margin: '14px 0 8px', fontSize: '0.85rem', fontWeight: 700, color: '#334155' }}>
-                                Đóng góp từ các thành phần điểm:
-                            </h4>
-
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                {(selectedStudentCloDetail.scoreData.components || []).map((cmp) => (
-                                    <div
-                                        key={cmp.componentId}
-                                        style={{
-                                            display: 'flex',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'center',
-                                            padding: '10px 12px',
-                                            background: '#fff',
-                                            border: '1px solid #e2e8f0',
-                                            borderRadius: '6px',
-                                            fontSize: '0.8rem',
-                                        }}
-                                    >
-                                        <div>
-                                            <strong>{cmp.componentName}</strong>
-                                            <span style={{ marginLeft: 6, fontSize: '0.74rem', color: '#64748b' }}>
-                                                (Trọng số: {cmp.componentWeight}%, Đóng góp HP: {cmp.effectiveWeight}%)
-                                            </span>
-                                        </div>
-                                        <div style={{ textAlign: 'right' }}>
-                                            {cmp.evaluated ? (
                                                 <div>
-                                                    <strong style={{ color: cmp.attainment >= selectedStudentCloDetail.scoreData.threshold ? '#059669' : '#dc2626' }}>
-                                                        {cmp.attainment}%
-                                                    </strong>
-                                                    <small style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8' }}>
-                                                        {cmp.earnedPoints} / {cmp.maxPoints} điểm
-                                                    </small>
+                                                    <strong>{cmp.quizTitle || cmp.componentName || `Bài thi #${idx + 1}`}</strong>
                                                 </div>
-                                            ) : (
-                                                <span style={{ color: '#94a3b8', fontSize: '0.74rem' }}>Chưa làm bài</span>
-                                            )}
-                                        </div>
+                                                <div style={{ textAlign: 'right' }}>
+                                                    {cmp.evaluated ? (
+                                                        <div>
+                                                            <strong style={{ color: cmp.attainment >= selectedStudentCloDetail.scoreData.threshold ? '#059669' : '#dc2626' }}>
+                                                                {cmp.attainment}%
+                                                            </strong>
+                                                            <small style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8' }}>
+                                                                {cmp.earnedPoints} / {cmp.maxPoints} điểm
+                                                            </small>
+                                                        </div>
+                                                    ) : (
+                                                        <span style={{ color: '#94a3b8', fontSize: '0.74rem' }}>Chưa làm bài</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
-                                ))}
-                            </div>
+                                </>
+                            )}
 
                             <div style={{ marginTop: '18px', textAlign: 'right' }}>
                                 <button

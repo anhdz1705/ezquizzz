@@ -44,8 +44,6 @@ import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
 import { usePageLeaveGuard } from '@/shared/lib/useGuardedNavigate';
 import MathRenderer from '@/shared/ui/MathRenderer';
-import CloMatrixModal from './CloMatrixModal';
-import CloCoverageBar from './CloCoverageBar';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 import './TeacherQuizWizard.css';
 
@@ -98,11 +96,81 @@ const bloomColors = {
     create: '#ec4899',
 };
 
-const componentGroupLabels = {
-    regular: 'Thường kỳ / Quá trình',
-    midterm: 'Giữa kỳ',
-    final: 'Cuối kỳ',
+const DEFAULT_QUIZ_RUBRIC_LEVELS = [
+    {
+        level: 1,
+        code: 'L1',
+        label: 'Mức 1 - Chưa đạt',
+        min_percent: 0,
+        max_percent: 39.99,
+        tone: 'danger',
+        description: 'Chưa đạt yêu cầu bài thi (0.0 – 3.9 điểm). Cần ôn tập lại kiến thức cốt lõi của bài kiểm tra.',
+    },
+    {
+        level: 2,
+        code: 'L2',
+        label: 'Mức 2 - Đạt yêu cầu',
+        min_percent: 40,
+        max_percent: 54.99,
+        tone: 'warning',
+        description: 'Đạt ngưỡng tối thiểu của bài thi (4.0 – 5.4 điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.',
+    },
+    {
+        level: 3,
+        code: 'L3',
+        label: 'Mức 3 - Khá / Đạt chuẩn',
+        min_percent: 55,
+        max_percent: 79.99,
+        tone: 'info',
+        description: 'Đạt chuẩn kỳ vọng bài thi (5.5 – 7.9 điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.',
+    },
+    {
+        level: 4,
+        code: 'L4',
+        label: 'Mức 4 - Giỏi / Xuất sắc',
+        min_percent: 80,
+        max_percent: 100,
+        tone: 'success',
+        description: 'Hoàn thành xuất sắc bài thi (8.0 – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.',
+    },
+];
+
+const RUBRIC_TONE_META = {
+    danger: { bg: '#fef2f2', border: '#fecaca', badgeBg: '#fee2e2', badgeColor: '#b91c1c' },
+    warning: { bg: '#fffbeb', border: '#fde68a', badgeBg: '#fef3c7', badgeColor: '#b45309' },
+    info: { bg: '#eff6ff', border: '#bfdbfe', badgeBg: '#dbeafe', badgeColor: '#1d4ed8' },
+    success: { bg: '#ecfdf5', border: '#a7f3d0', badgeBg: '#d1fae5', badgeColor: '#047857' },
 };
+
+function normalizeQuizRubricLevels(rawLevels) {
+    let parsed = rawLevels;
+    if (typeof parsed === 'string') {
+        try {
+            parsed = JSON.parse(parsed);
+        } catch {
+            parsed = null;
+        }
+    }
+    if (!Array.isArray(parsed) || parsed.length < 2) {
+        return DEFAULT_QUIZ_RUBRIC_LEVELS.map((item) => ({ ...item }));
+    }
+    const tones = ['danger', 'warning', 'info', 'success'];
+    return parsed
+        .map((item, idx) => {
+            const levelNum = Number(item?.level || idx + 1);
+            const fallback = DEFAULT_QUIZ_RUBRIC_LEVELS[Math.min(idx, DEFAULT_QUIZ_RUBRIC_LEVELS.length - 1)];
+            return {
+                level: levelNum,
+                code: String(item?.code || `L${levelNum}`).trim(),
+                label: String(item?.label ?? fallback?.label ?? `Mức ${levelNum}`),
+                min_percent: Math.max(0, Math.min(100, Number(item?.min_percent ?? fallback?.min_percent ?? 0))),
+                max_percent: Math.max(0, Math.min(100, Number(item?.max_percent ?? fallback?.max_percent ?? 100))),
+                tone: item?.tone || tones[Math.min(idx, tones.length - 1)],
+                description: String(item?.description ?? fallback?.description ?? ''),
+            };
+        })
+        .sort((a, b) => a.level - b.level);
+}
 
 const resultVisibilityValues = new Set(['immediately', 'after_close', 'never']);
 
@@ -180,55 +248,30 @@ function getPrimarySaveLabel(status) {
     return 'Lưu bài thi';
 }
 
-function StudentPreview({ form, settings, selectedQuestions, categories, course, component, targetClass, useBlueprint, blueprintRules }) {
+function StudentPreview({
+    form,
+    settings,
+    selectedQuestions,
+    categories,
+    course,
+    targetClass,
+    useBlueprint,
+    examSetCount = 5,
+    generatedExamSets = [],
+    activeSetIndex = 0,
+    onSelectSetIndex,
+    onRegenerateSets,
+    loadingSets = false,
+    setsError = '',
+}) {
     const [simulatedAnswers, setSimulatedAnswers] = useState({});
-    const [sampleQuestions, setSampleQuestions] = useState([]);
-    const [loadingSample, setLoadingSample] = useState(false);
-    const [sampleError, setSampleError] = useState('');
 
-    const handleLoadSample = useCallback(async () => {
-        if (!useBlueprint || !blueprintRules?.length) return;
-        setLoadingSample(true);
-        setSampleError('');
-        try {
-            const normalizedRules = (blueprintRules || []).map((rule) => ({
-                topic: rule.topic || null,
-                difficulty: rule.difficulty || 'all',
-                questionCount: Number(rule.questionCount || rule.count || 1),
-                count: Number(rule.questionCount || rule.count || 1),
-                points: Number(rule.points || 1),
-                clo_id: rule.clo_id ? Number(rule.clo_id) : null,
-                bloom_level: rule.bloom_level && rule.bloom_level !== 'all' ? rule.bloom_level : null,
-            }));
-
-            const res = await api.generateBlueprintSamplePreview({
-                courseId: form.course_id ? Number(form.course_id) : null,
-                course_id: form.course_id ? Number(form.course_id) : null,
-                categoryId: form.category_id ? Number(form.category_id) : null,
-                category_id: form.category_id ? Number(form.category_id) : null,
-                blueprintRules: normalizedRules,
-                rules: normalizedRules,
-            });
-            const list = res.data?.questions || [];
-            setSampleQuestions(list);
-            setSimulatedAnswers({});
-            if (!list.length) {
-                setSampleError('Ngân hàng câu hỏi hiện chưa có câu nào thỏa mãn các quy tắc ma trận.');
-            }
-        } catch (err) {
-            setSampleError(err.message || 'Không thể sinh đề mẫu từ ngân hàng.');
-        } finally {
-            setLoadingSample(false);
-        }
-    }, [blueprintRules, form.category_id, form.course_id, useBlueprint]);
-
-    useEffect(() => {
-        if (useBlueprint && blueprintRules?.length && !sampleQuestions.length && !loadingSample && !sampleError) {
-            handleLoadSample();
-        }
-    }, [useBlueprint, blueprintRules, sampleQuestions.length, loadingSample, sampleError, handleLoadSample]);
-
-    const activeQuestions = useBlueprint ? sampleQuestions : selectedQuestions;
+    const currentExamSet = useBlueprint
+        ? (generatedExamSets[activeSetIndex] || generatedExamSets[0] || null)
+        : null;
+    const activeQuestions = useBlueprint
+        ? (currentExamSet?.questions || [])
+        : selectedQuestions;
 
     return (
         <div className="twizard-preview-container">
@@ -241,20 +284,23 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                     <div className="twizard-sim-header__info">
                         <span className="twizard-sim-category">
                             {course ? `${course.code} - ${course.name}` : getCategoryName(categories, form.category_id)}
-                            {component ? ` • ${component.name}` : ''}
                             {targetClass ? ` • Lớp: ${targetClass.class_code}` : ''}
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <h2 className="twizard-sim-title">{form.title || 'Đề thi mới (Chưa đặt tên)'}</h2>
-                            {component?.name ? (
-                                <span className="twizard-course-pill" style={{ background: '#e0f2fe', borderColor: '#bae6fd', color: '#0369a1' }}>
-                                    {component.name}
+                            {useBlueprint && currentExamSet && (
+                                <span
+                                    className="twizard-course-pill"
+                                    style={{ background: '#eef2ff', borderColor: '#c7d2fe', color: '#3730a3', fontWeight: 700 }}
+                                >
+                                    {currentExamSet.set_code} ({currentExamSet.label})
                                 </span>
-                            ) : form.quiz_type === 'practice' ? (
+                            )}
+                            {form.quiz_type === 'practice' && (
                                 <span className="twizard-course-pill" style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d' }}>
                                     Ôn tập tự do
                                 </span>
-                            ) : null}
+                            )}
                             {form.is_strict_roster && form.class_id && (
                                 <span className="twizard-course-pill" style={{ background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>
                                     <ShieldCheck size={11} /> Strict Roster
@@ -276,9 +322,12 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                     <span className="twizard-sim-policy-pill">
                         <ListFilter size={12} /> {activeQuestions.length} câu hỏi
                     </span>
+                    <span className="twizard-sim-policy-pill" style={{ background: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe' }}>
+                        <Layers size={12} /> {useBlueprint ? `${generatedExamSets.length || examSetCount} mã đề cố định` : '1 mã đề cố định'}
+                    </span>
                     {settings.shuffle_questions && (
                         <span className="twizard-sim-policy-pill">
-                            <Shuffle size={12} /> Trộn thứ tự câu
+                            <Shuffle size={12} /> Trộn thứ tự câu trong bộ đề
                         </span>
                     )}
                     {settings.shuffle_options && (
@@ -302,24 +351,24 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                 </div>
             </div>
 
-            {loadingSample ? (
+            {loadingSets ? (
                 <div className="twizard-empty" style={{ margin: '30px 0' }}>
                     <Loader2 size={32} className="teacher-spin" style={{ color: '#4f46e5' }} />
-                    <strong>Đang rút ngẫu nhiên bộ câu hỏi mẫu từ ngân hàng...</strong>
-                    <span>Hệ thống đang đối chiếu ma trận CLO × Bloom với kho câu hỏi khả dụng.</span>
+                    <strong>Đang kết tinh {examSetCount} bộ đề cố định từ ngân hàng học phần...</strong>
+                    <span>Hệ thống đang phân bổ câu hỏi chuẩn đầu ra CLO × Bloom vào {examSetCount} mã đề.</span>
                 </div>
-            ) : sampleError ? (
+            ) : setsError ? (
                 <div className="twizard-empty" style={{ margin: '30px 0', borderColor: '#fca5a5', background: '#fff5f5' }}>
                     <AlertTriangle size={32} style={{ color: '#dc2626' }} />
-                    <strong style={{ color: '#991b1b' }}>Chưa thể sinh đề mẫu</strong>
-                    <span style={{ color: '#b91c1c' }}>{sampleError}</span>
+                    <strong style={{ color: '#991b1b' }}>Chưa thể kết tinh bộ đề</strong>
+                    <span style={{ color: '#b91c1c' }}>{setsError}</span>
                     <button
                         type="button"
                         className="twizard-btn twizard-btn--primary twizard-btn--sm"
                         style={{ marginTop: '12px' }}
-                        onClick={handleLoadSample}
+                        onClick={onRegenerateSets}
                     >
-                        <Shuffle size={13} /> Thử rút lại
+                        <Shuffle size={13} /> Thử kết tinh lại
                     </button>
                 </div>
             ) : activeQuestions.length === 0 ? (
@@ -333,23 +382,65 @@ function StudentPreview({ form, settings, selectedQuestions, categories, course,
                     {/* Questions List */}
                     <div className="twizard-sim-questions-list">
                         {useBlueprint && (
-                            <div className="twizard-sim-blueprint-banner">
-                                <div className="twizard-sim-blueprint-banner__left">
-                                    <Sparkles size={16} />
-                                    <div>
-                                        <strong>Đang xem đề mẫu sinh theo ma trận ({activeQuestions.length} câu)</strong>
-                                        <p>Mỗi sinh viên khi làm bài sẽ nhận một bộ đề ngẫu nhiên độc lập tuân thủ {blueprintRules.length} quy tắc.</p>
-                                    </div>
+                            <div
+                                className="twizard-sim-blueprint-banner"
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 10,
+                                    flexWrap: 'wrap',
+                                    padding: '10px 14px',
+                                }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e3a8a', display: 'inline-flex', alignItems: 'center', gap: 5, marginRight: 4 }}>
+                                        <Sparkles size={14} style={{ color: '#2563eb' }} />
+                                        Bộ đề ({activeQuestions.length} câu):
+                                    </span>
+                                    {generatedExamSets.map((setItem, idx) => {
+                                        const isActive = idx === activeSetIndex;
+                                        return (
+                                            <button
+                                                key={setItem.set_code || idx}
+                                                type="button"
+                                                onClick={() => {
+                                                    setSimulatedAnswers({});
+                                                    onSelectSetIndex?.(idx);
+                                                }}
+                                                style={{
+                                                    padding: '4px 11px',
+                                                    borderRadius: 7,
+                                                    fontSize: 12,
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                    border: isActive ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                                                    background: isActive ? '#2563eb' : '#ffffff',
+                                                    color: isActive ? '#ffffff' : '#334155',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 5,
+                                                    transition: 'all 0.15s ease',
+                                                }}
+                                            >
+                                                <span>{setItem.set_code}</span>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                                 <button
                                     type="button"
                                     className="twizard-btn twizard-btn--outline twizard-btn--sm"
-                                    onClick={handleLoadSample}
-                                    disabled={loadingSample}
-                                    title="Rút lại một bộ đề ngẫu nhiên khác để kiểm tra"
+                                    onClick={() => {
+                                        setSimulatedAnswers({});
+                                        onRegenerateSets?.();
+                                    }}
+                                    disabled={loadingSets}
+                                    title="Rút lại tổ hợp bộ đề cố định khác từ ngân hàng học phần"
+                                    style={{ height: 30, padding: '0 11px' }}
                                 >
                                     <Shuffle size={13} />
-                                    <span>Rút đề mẫu khác</span>
+                                    <span>Đổi bộ đề</span>
                                 </button>
                             </div>
                         )}
@@ -490,11 +581,16 @@ export default function TeacherQuizWizard({
     const [questionDetails, setQuestionDetails] = useState({});
     const [selectedOrder, setSelectedOrder] = useState([]);
     const [questionScores, setQuestionScores] = useState({});
-    const [useBlueprint, setUseBlueprint] = useState(false);
+    const [useBlueprint, setUseBlueprint] = useState(true);
+    const [examSetCount, setExamSetCount] = useState(Number(editData?.exam_set_count || 5));
+    const [generatedExamSets, setGeneratedExamSets] = useState([]);
+    const [activeSetIndex, setActiveSetIndex] = useState(0);
+    const [loadingExamSets, setLoadingExamSets] = useState(false);
+    const [examSetsError, setExamSetsError] = useState('');
+    const lastGeneratedSignatureRef = useRef('');
     const [blueprintRules, setBlueprintRules] = useState([
-        { difficulty: 'easy', questionCount: 3, points: 1, clo_id: '', bloom_level: '' },
-        { difficulty: 'medium', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
-        { difficulty: 'hard', questionCount: 2, points: 1, clo_id: '', bloom_level: '' },
+        { difficulty: 'all', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
+        { difficulty: 'all', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
     ]);
     const [poolFilters, setPoolFilters] = useState({
         search: '',
@@ -510,20 +606,17 @@ export default function TeacherQuizWizard({
 
     // Outcomes & CLO State
     const [courses, setCourses] = useState(initialCourses);
-    const [courseComponents, setCourseComponents] = useState([]);
     const [courseClos, setCourseClos] = useState([]);
     const [classes, setClasses] = useState([]);
     const [semesters, setSemesters] = useState([]);
     const [loadingClasses, setLoadingClasses] = useState(false);
-    const [showCloMatrixModal, setShowCloMatrixModal] = useState(false);
     const [confirmAction, setConfirmAction] = useState(null);
     const [blueprintAvailability, setBlueprintAvailability] = useState({});
     const [checkingAvailability, setCheckingAvailability] = useState(false);
 
     const resolvedInitialCourseId = editData?.course_id
         || editData?.courseId
-        || (defaultCourseId ? String(defaultCourseId) : '')
-        || (initialCourses[0]?.id ? String(initialCourses[0].id) : '');
+        || (defaultCourseId ? String(defaultCourseId) : '');
 
     const [form, setForm] = useState({
         title: editData?.title || '',
@@ -535,7 +628,6 @@ export default function TeacherQuizWizard({
         status: editData?.status || 'draft',
         course_id: resolvedInitialCourseId ? String(resolvedInitialCourseId) : '',
         scope: editData?.scope || 'class',
-        assessment_component_id: editData?.assessment_component_id || editData?.assessmentComponentId || '',
         class_id: editData?.class_id || editData?.classId || '',
         semester_id: editData?.semester_id || editData?.semesterId || '',
         exam_type: editData?.exam_type || editData?.examType || 'quiz',
@@ -546,6 +638,9 @@ export default function TeacherQuizWizard({
             : (editData?.isStrictRoster !== undefined ? !!editData.isStrictRoster : true),
     });
     const [settings, setSettings] = useState(buildInitialSettings(editData?.settings || {}));
+    const [rubricLevels, setRubricLevels] = useState(() => (
+        normalizeQuizRubricLevels(editData?.rubric_levels || editData?.rubricLevels)
+    ));
     const [baselineSnapshot, setBaselineSnapshot] = useState(null);
 
     const selectedIds = useMemo(() => new Set(selectedOrder), [selectedOrder]);
@@ -560,176 +655,40 @@ export default function TeacherQuizWizard({
         [courses, form.course_id]
     );
 
-    const selectedComponent = useMemo(
-        () => courseComponents.find((c) => String(c.id) === String(form.assessment_component_id)) || null,
-        [courseComponents, form.assessment_component_id]
-    );
+    const currentSemester = useMemo(() => {
+        if (!semesters.length) return null;
+        return semesters.find((s) => s.is_current_by_date && s.is_active)
+            || semesters.find((s) => s.is_active)
+            || semesters[0];
+    }, [semesters]);
 
     const selectedClass = useMemo(
         () => classes.find((c) => String(c.id) === String(form.class_id)) || null,
         [classes, form.class_id]
     );
 
+    const resolvedSemester = useMemo(() => {
+        if (selectedClass?.semester_id) {
+            return semesters.find((s) => String(s.id) === String(selectedClass.semester_id))
+                || { id: selectedClass.semester_id, name: selectedClass.semester_name || 'Học kỳ của lớp' };
+        }
+        if (form.semester_id) {
+            const matched = semesters.find((s) => String(s.id) === String(form.semester_id));
+            if (matched) return matched;
+        }
+        return currentSemester;
+    }, [currentSemester, form.semester_id, selectedClass, semesters]);
+
     const filteredClasses = useMemo(() => {
-        if (!form.course_id) return classes;
-        return classes.filter((c) => String(c.course_id) === String(form.course_id));
-    }, [classes, form.course_id]);
-
-    // Real-time Dynamic US056 CLO Matrix calculation for modal and QZ-01 guard
-    const activeCpiMatrixData = useMemo(() => {
-        if (!selectedComponent) {
-            return {
-                quiz: {
-                    title: form.title,
-                    totalQuizPoints: 0,
-                    totalQuestions: selectedQuestions.length,
-                },
-                matrix: [],
-                summary: { isFullyCovered: true, missingCount: 0, warnings: [], missingClos: [] },
-            };
-        }
-
-        const allocations = selectedComponent.allocations || [];
-        const cloMap = new Map();
-
-        allocations.forEach((alloc) => {
-            cloMap.set(Number(alloc.clo_id), {
-                cloId: Number(alloc.clo_id),
-                cloCode: alloc.clo_code,
-                cloDescription: alloc.clo_description,
-                bloomLevel: alloc.bloom_level || '',
-                allocatedWeight: Number(alloc.percent || 0),
-                questionTypes: new Set(),
-                questionNumbers: [],
-                questionCount: 0,
-                maxPoints: 0,
-            });
-        });
-
-        let totalPoints = 0;
-
-        if (useBlueprint) {
-            blueprintRules.forEach((rule) => {
-                const pts = Number(rule.questionCount || 0) * Number(rule.points || 1);
-                totalPoints += pts;
-                if (rule.clo_id) {
-                    const cloId = Number(rule.clo_id);
-                    if (!cloMap.has(cloId)) {
-                        const cloObj = courseClos.find((c) => Number(c.id) === cloId);
-                        cloMap.set(cloId, {
-                            cloId,
-                            cloCode: cloObj?.code || `CLO #${cloId}`,
-                            cloDescription: cloObj?.description || '',
-                            bloomLevel: rule.bloom_level || cloObj?.bloom_level || '',
-                            allocatedWeight: 0,
-                            questionTypes: new Set(),
-                            questionNumbers: [],
-                            questionCount: 0,
-                            maxPoints: 0,
-                        });
-                    }
-                    const item = cloMap.get(cloId);
-                    item.maxPoints += pts;
-                    item.questionCount += Number(rule.questionCount || 0);
-                    item.questionNumbers.push(`${rule.questionCount} câu (Ma trận)`);
-                    item.questionTypes.add('Trắc nghiệm (Ma trận)');
-                }
-            });
-        } else {
-            const seenQuestionIds = new Set();
-            selectedQuestions.forEach((q, index) => {
-                const score = Number(questionScores[q.id] || 1);
-                if (!seenQuestionIds.has(q.id)) {
-                    seenQuestionIds.add(q.id);
-                    totalPoints += score;
-                }
-                const clos = Array.isArray(q.clos) && q.clos.length ? q.clos : q.clo ? [q.clo] : [];
-                clos.forEach((c) => {
-                    const cloId = Number(c.clo_id || c.id);
-                    if (!cloMap.has(cloId)) {
-                        cloMap.set(cloId, {
-                            cloId,
-                            cloCode: c.code || `CLO #${cloId}`,
-                            cloDescription: c.description || '',
-                            bloomLevel: q.bloom_level || c.bloom_level || '',
-                            allocatedWeight: 0,
-                            questionTypes: new Set(),
-                            questionNumbers: [],
-                            questionCount: 0,
-                            maxPoints: 0,
-                        });
-                    }
-                    const item = cloMap.get(cloId);
-                    const weightFactor = Number(c.weight || 100) / 100;
-                    item.maxPoints += score * weightFactor;
-                    item.questionCount += 1;
-                    item.questionNumbers.push(index + 1);
-                    item.questionTypes.add(q.question_type === 'multiple_choice' ? 'Nhiều lựa chọn' : 'Một lựa chọn');
-                });
-            });
-        }
-
-        const matrix = Array.from(cloMap.values()).map((item) => {
-            const weightPercent = totalPoints > 0 ? (item.maxPoints / totalPoints) * 100 : 0;
-            const delta = item.allocatedWeight > 0 ? weightPercent - item.allocatedWeight : 0;
-            const status = item.maxPoints <= 0 ? 'missing' : Math.abs(delta) > 5 ? 'warning' : 'covered';
-
-            return {
-                ...item,
-                questionTypes: Array.from(item.questionTypes).join(', ') || 'Chưa có',
-                weightPercent: Math.round(weightPercent * 10) / 10,
-                weightDelta: Math.round(delta * 10) / 10,
-                questionNumbers: item.questionNumbers.length
-                    ? (item.questionNumbers[0]?.toString().includes('Ma trận')
-                        ? item.questionNumbers.join(', ')
-                        : `Câu ${item.questionNumbers.join(', ')}`)
-                    : 'Chưa có câu hỏi',
-                maxPoints: Math.round(item.maxPoints * 100) / 100,
-                status,
-            };
-        });
-
-        const missingClos = matrix.filter((row) => row.status === 'missing' && row.allocatedWeight > 0);
-        const warnings = [];
-
-        const unassignedQuestions = selectedQuestions.filter((q) => !q.clos?.length && !q.clo);
-        if (unassignedQuestions.length > 0 && !useBlueprint) {
-            warnings.push({
-                type: 'QZ-02',
-                message: `Có ${unassignedQuestions.length} câu hỏi trong đề chưa được gắn Chuẩn đầu ra (CLO).`,
-            });
-        }
-
-        matrix.forEach((row) => {
-            if (row.allocatedWeight > 0 && Math.abs(row.weightDelta) > 5) {
-                warnings.push({
-                    type: 'QZ-03',
-                    message: `Trọng số CLO ${row.cloCode} (${row.weightPercent}%) lệch ${row.weightDelta > 0 ? '+' : ''}${row.weightDelta}% so với phân bổ đề cương (${row.allocatedWeight}%).`,
-                });
-            }
-        });
-
-        return {
-            quiz: {
-                title: form.title,
-                courseCode: selectedCourse?.code,
-                courseName: selectedCourse?.name,
-                componentName: selectedComponent?.name,
-                totalQuizPoints: Math.round(totalPoints * 100) / 100,
-                totalQuestions: useBlueprint
-                    ? blueprintRules.reduce((sum, r) => sum + Number(r.questionCount || 0), 0)
-                    : selectedQuestions.length,
-            },
-            matrix,
-            summary: {
-                isFullyCovered: missingClos.length === 0,
-                missingCount: missingClos.length,
-                warningCount: warnings.length,
-                missingClos,
-                warnings,
-            },
-        };
-    }, [blueprintRules, courseClos, form.title, questionScores, selectedComponent, selectedCourse, selectedQuestions, useBlueprint]);
+        if (!form.course_id) return [];
+        const courseClasses = classes.filter((c) => String(c.course_id) === String(form.course_id));
+        if (!currentSemester) return courseClasses;
+        const inCurrentSem = courseClasses.filter((c) => (
+            String(c.semester_id) === String(currentSemester.id)
+            || (isEdit && String(c.id) === String(form.class_id))
+        ));
+        return inCurrentSem.length > 0 ? inCurrentSem : courseClasses;
+    }, [classes, currentSemester, form.class_id, form.course_id, isEdit]);
 
     const wizardSnapshot = useMemo(() => JSON.stringify({
         form,
@@ -737,8 +696,9 @@ export default function TeacherQuizWizard({
         selectedOrder,
         questionScores,
         useBlueprint,
+        examSetCount,
         blueprintRules,
-    }), [blueprintRules, form, questionScores, selectedOrder, settings, useBlueprint]);
+    }), [blueprintRules, examSetCount, form, questionScores, selectedOrder, settings, useBlueprint]);
     const isDirty = baselineSnapshot !== null && baselineSnapshot !== wizardSnapshot;
 
     useEffect(() => {
@@ -824,28 +784,32 @@ export default function TeacherQuizWizard({
         return () => { ignore = true; };
     }, []);
 
-    // Load components and CLOs when course_id changes
+    // Load CLOs when course_id changes
     useEffect(() => {
         if (!form.course_id) {
-            setCourseComponents([]);
             setCourseClos([]);
             return;
         }
         let ignore = false;
         async function loadCourseOutcomes() {
             try {
-                const [compRes, cloRes] = await Promise.all([
-                    api.getComponents(form.course_id).catch(() => ({ data: [] })),
-                    api.getCourseClos(form.course_id).catch(() => ({ data: [] })),
-                ]);
+                const cloRes = await api.getCourseClos(form.course_id).catch(() => ({ data: [] }));
                 if (!ignore) {
-                    const comps = compRes?.components || compRes?.data || (Array.isArray(compRes) ? compRes : []);
                     const clos = cloRes?.clos || cloRes?.data || (Array.isArray(cloRes) ? cloRes : []);
-                    setCourseComponents(comps);
                     setCourseClos(clos);
+                    if (clos.length > 0) {
+                        setBlueprintRules((prev) => {
+                            const allEmptyClo = prev.every((r) => !r.clo_id);
+                            if (!allEmptyClo) return prev;
+                            return prev.map((r, idx) => ({
+                                ...r,
+                                clo_id: String(clos[idx]?.id || clos[0].id),
+                            }));
+                        });
+                    }
                 }
             } catch (err) {
-                console.error('Lỗi tải thành phần đánh giá hoặc CLO:', err);
+                console.error('Lỗi tải CLO học phần:', err);
             }
         }
         loadCourseOutcomes();
@@ -892,7 +856,6 @@ export default function TeacherQuizWizard({
                     status: quiz.status || 'draft',
                     course_id: quiz.course_id ? String(quiz.course_id) : '',
                     scope: quiz.scope || (quiz.class_id ? 'class' : 'common'),
-                    assessment_component_id: quiz.assessment_component_id ? String(quiz.assessment_component_id) : '',
                     class_id: quiz.class_id ? String(quiz.class_id) : '',
                     semester_id: quiz.semester_id ? String(quiz.semester_id) : '',
                     exam_type: quiz.exam_type || 'quiz',
@@ -907,6 +870,7 @@ export default function TeacherQuizWizard({
                     open_at: quiz.open_time || quiz.open_at || quiz.settings?.open_at,
                     close_at: quiz.close_time || quiz.close_at || quiz.settings?.close_at,
                 }));
+                setRubricLevels(normalizeQuizRubricLevels(quiz.rubric_levels || quiz.rubricLevels));
                 setSelectedOrder(questionIds);
                 setQuestionScores(Object.fromEntries(
                     (quiz.questions || []).map((question) => [question.id, Number(question.score || 1)])
@@ -914,6 +878,26 @@ export default function TeacherQuizWizard({
                 if (nextBlueprintRules.length) {
                     setUseBlueprint(true);
                     setBlueprintRules(nextBlueprintRules);
+                    const loadedSetCount = Number(quiz.exam_set_count || quiz.examSetCount || 5);
+                    setExamSetCount(loadedSetCount);
+                    if (Array.isArray(quiz.examSets) && quiz.examSets.length > 0) {
+                        setGeneratedExamSets(quiz.examSets);
+                        setActiveSetIndex(0);
+                        lastGeneratedSignatureRef.current = JSON.stringify({
+                            useBlueprint: true,
+                            courseId: String(quiz.course_id || ''),
+                            examSetCount: loadedSetCount,
+                            rules: nextBlueprintRules.map((r) => ({
+                                clo_id: String(r.clo_id || ''),
+                                bloom_level: String(r.bloom_level || ''),
+                                difficulty: String(r.difficulty || 'all'),
+                                questionCount: Number(r.questionCount || 1),
+                                points: Number(r.points || 1),
+                            })),
+                        });
+                    }
+                } else if (questionIds.length > 0) {
+                    setUseBlueprint(false);
                 }
 
                 const details = await Promise.all(questionIds.map((id) => api.getQuestion(id).then((result) => result.data).catch(() => null)));
@@ -935,6 +919,13 @@ export default function TeacherQuizWizard({
     }, [categories, editData?.id, isEdit]);
 
     useEffect(() => {
+        if (!form.course_id) {
+            setQuestionPool([]);
+            setPoolPagination({ page: 1, limit: 10, total: 0, totalPages: 1 });
+            setPoolError('');
+            setPoolLoading(false);
+            return undefined;
+        }
         let ignore = false;
         const timer = setTimeout(async () => {
             setPoolLoading(true);
@@ -942,12 +933,11 @@ export default function TeacherQuizWizard({
             try {
                 const queryParams = {
                     ...poolFilters,
+                    course_id: form.course_id,
+                    review_status: 'approved',
                     page: poolPage,
                     limit: poolLimit,
                 };
-                if (form.course_id) {
-                    queryParams.course_id = form.course_id;
-                }
                 const res = await api.getQuestions(queryParams);
                 if (!ignore) {
                     setQuestionPool(res.data || []);
@@ -970,7 +960,10 @@ export default function TeacherQuizWizard({
 
     // Pre-flight check availability for blueprint rules
     useEffect(() => {
-        if (!useBlueprint || !blueprintRules?.length) return;
+        if (!useBlueprint || !form.course_id || !blueprintRules?.length) {
+            setBlueprintAvailability({});
+            return undefined;
+        }
         let ignore = false;
         const timer = setTimeout(async () => {
             setCheckingAvailability(true);
@@ -986,8 +979,8 @@ export default function TeacherQuizWizard({
                 }));
 
                 const res = await api.checkBlueprintAvailability({
-                    courseId: form.course_id ? Number(form.course_id) : null,
-                    course_id: form.course_id ? Number(form.course_id) : null,
+                    courseId: Number(form.course_id),
+                    course_id: Number(form.course_id),
                     categoryId: form.category_id ? Number(form.category_id) : null,
                     category_id: form.category_id ? Number(form.category_id) : null,
                     blueprintRules: normalizedRules,
@@ -1012,6 +1005,69 @@ export default function TeacherQuizWizard({
             clearTimeout(timer);
         };
     }, [blueprintRules, form.category_id, form.course_id, useBlueprint]);
+
+    const handleGenerateFixedSets = useCallback(async (customCount = examSetCount) => {
+        if (!useBlueprint || !form.course_id || !blueprintRules?.length) return;
+        const resolvedCount = Math.min(Math.max(Number(customCount) || 5, 1), 20);
+        setLoadingExamSets(true);
+        setExamSetsError('');
+        try {
+            const normalizedRules = (blueprintRules || []).map((rule) => ({
+                topic: rule.topic || null,
+                difficulty: rule.difficulty || 'all',
+                questionCount: Number(rule.questionCount || rule.count || 1),
+                count: Number(rule.questionCount || rule.count || 1),
+                points: Number(rule.points || 1),
+                clo_id: rule.clo_id ? Number(rule.clo_id) : null,
+                bloom_level: rule.bloom_level && rule.bloom_level !== 'all' ? rule.bloom_level : null,
+            }));
+
+            const res = await api.generateBlueprintSamplePreview({
+                courseId: Number(form.course_id),
+                course_id: Number(form.course_id),
+                categoryId: form.category_id ? Number(form.category_id) : null,
+                category_id: form.category_id ? Number(form.category_id) : null,
+                blueprintRules: normalizedRules,
+                rules: normalizedRules,
+                setCount: resolvedCount,
+                examSetCount: resolvedCount,
+            });
+            const sets = res.data?.examSets || [];
+            setGeneratedExamSets(sets);
+            setActiveSetIndex((prev) => (prev < sets.length ? prev : 0));
+            if (!sets.length) {
+                setExamSetsError('Ngân hàng câu hỏi đã duyệt của học phần hiện chưa có câu nào thỏa mãn quy tắc ma trận.');
+            }
+        } catch (err) {
+            setExamSetsError(err.message || 'Không thể kết tinh bộ đề cố định từ ngân hàng.');
+        } finally {
+            setLoadingExamSets(false);
+        }
+    }, [blueprintRules, examSetCount, form.category_id, form.course_id, useBlueprint]);
+
+    const blueprintSignature = useMemo(() => JSON.stringify({
+        useBlueprint,
+        courseId: String(form.course_id || ''),
+        examSetCount: Number(examSetCount || 5),
+        rules: (blueprintRules || []).map((r) => ({
+            clo_id: String(r.clo_id || ''),
+            bloom_level: String(r.bloom_level || ''),
+            difficulty: String(r.difficulty || 'all'),
+            questionCount: Number(r.questionCount || 1),
+            points: Number(r.points || 1),
+        })),
+    }), [useBlueprint, form.course_id, examSetCount, blueprintRules]);
+
+    useEffect(() => {
+        if (hydrating || !useBlueprint || !form.course_id || !blueprintRules?.length) return undefined;
+        if (!examSetCount || Number(examSetCount) < 1) return undefined;
+        if (lastGeneratedSignatureRef.current === blueprintSignature) return undefined;
+        const timer = setTimeout(() => {
+            lastGeneratedSignatureRef.current = blueprintSignature;
+            handleGenerateFixedSets(Number(examSetCount));
+        }, 380);
+        return () => clearTimeout(timer);
+    }, [hydrating, useBlueprint, form.course_id, blueprintRules, examSetCount, blueprintSignature, handleGenerateFixedSets]);
 
     const handleFilterChange = (key, val) => {
         setPoolFilters((cur) => ({ ...cur, [key]: val }));
@@ -1064,6 +1120,16 @@ export default function TeacherQuizWizard({
 
     const handleCourseChange = (event) => {
         const val = event.target.value;
+        lastGeneratedSignatureRef.current = '';
+        setSelectedOrder([]);
+        setGeneratedExamSets([]);
+        setExamSetsError('');
+        setBlueprintAvailability({});
+        setPoolPage(1);
+        setBlueprintRules([
+            { difficulty: 'all', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
+            { difficulty: 'all', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
+        ]);
         setForm((current) => {
             const nextClassId = current.class_id && classes.find((c) => String(c.id) === String(current.class_id))?.course_id !== (val ? Number(val) : null)
                 ? ''
@@ -1071,7 +1137,6 @@ export default function TeacherQuizWizard({
             return {
                 ...current,
                 course_id: val,
-                assessment_component_id: '',
                 class_id: nextClassId,
             };
         });
@@ -1204,22 +1269,25 @@ export default function TeacherQuizWizard({
                 category_id: resolvedCategoryId ? Number(resolvedCategoryId) : null,
                 course_id: form.course_id ? Number(form.course_id) : null,
                 scope: form.scope || (form.class_id ? 'class' : (selectedCourse ? 'common' : 'class')),
-                assessment_component_id: form.assessment_component_id ? Number(form.assessment_component_id) : null,
+                assessment_component_id: null,
                 class_id: form.class_id ? Number(form.class_id) : null,
-                semester_id: form.semester_id ? Number(form.semester_id) : null,
-                exam_type: form.exam_type || (selectedComponent
-                    ? (selectedComponent.name?.toLowerCase().includes('giữa kỳ') || selectedComponent.name?.toLowerCase().includes('midterm')
-                        ? 'midterm'
-                        : selectedComponent.name?.toLowerCase().includes('cuối kỳ') || selectedComponent.name?.toLowerCase().includes('final')
-                            ? 'final'
-                            : 'quiz')
-                    : (form.quiz_type === 'practice' ? 'practice' : 'quiz')),
+                semester_id: Number(selectedClass?.semester_id || resolvedSemester?.id || form.semester_id) || null,
+                exam_type: form.exam_type || (form.quiz_type === 'practice' ? 'practice' : 'quiz'),
                 open_time: openTimeIso,
                 close_time: closeTimeIso,
                 is_strict_roster: form.is_strict_roster !== undefined ? !!form.is_strict_roster : true,
                 duration: Number(form.duration) || 20,
                 passing_score: 40,
                 difficulty: form.difficulty || 'medium',
+                rubric_levels: rubricLevels.map((lvl, idx) => ({
+                    level: Number(lvl.level || idx + 1),
+                    code: lvl.code || `L${idx + 1}`,
+                    label: String(lvl.label || `Mức ${idx + 1}`).trim(),
+                    min_percent: Math.max(0, Math.min(100, Number(lvl.min_percent ?? 0))),
+                    max_percent: Math.max(0, Math.min(100, Number(lvl.max_percent ?? 100))),
+                    tone: lvl.tone || ['danger', 'warning', 'info', 'success'][idx] || 'info',
+                    description: String(lvl.description || '').trim(),
+                })),
                 settings: {
                     ...settings,
                     show_result_after: normalizeResultVisibility(settings.show_result_after, settings.show_explanation),
@@ -1243,7 +1311,7 @@ export default function TeacherQuizWizard({
                 persistedQuizIdRef.current = quizId;
             }
 
-            await api.updateQuizQuestions(quizId, {
+            const resQuestions = await api.updateQuizQuestions(quizId, {
                 questionIds: useBlueprint ? [] : selectedOrder,
                 questions: useBlueprint ? [] : selectedOrder.map((id) => ({
                     id,
@@ -1257,7 +1325,25 @@ export default function TeacherQuizWizard({
                     clo_id: rule.clo_id ? Number(rule.clo_id) : null,
                     bloom_level: rule.bloom_level || null,
                 })) : [],
+                exam_set_count: useBlueprint ? Number(examSetCount || 5) : 1,
+                examSetCount: useBlueprint ? Number(examSetCount || 5) : 1,
+                examSets: useBlueprint && generatedExamSets.length === Number(examSetCount || 5)
+                    ? generatedExamSets.map((s) => ({
+                        set_number: s.set_number,
+                        set_code: s.set_code,
+                        label: s.label,
+                        questions: (s.questions || []).map((q, idx) => ({
+                            id: Number(q.id || q.question_id),
+                            question_id: Number(q.question_id || q.id),
+                            order_number: Number(q.order_number || idx + 1),
+                            score: Number(q.score || 1),
+                        })),
+                    }))
+                    : undefined,
             });
+            if (Array.isArray(resQuestions?.examSets) && resQuestions.examSets.length > 0) {
+                setGeneratedExamSets(resQuestions.examSets);
+            }
 
             if (finalStatus !== 'draft') {
                 await api.updateQuiz(quizId, payload);
@@ -1278,18 +1364,6 @@ export default function TeacherQuizWizard({
     const saveQuiz = async (statusOverride = form.status) => {
         const finalStatus = statusOverride || form.status;
         if (!validateInfo()) return;
-
-        // Rule QZ-01 Check: Chặn xuất bản nếu thiếu CLO
-        if (finalStatus === 'published' && selectedComponent) {
-            const missing = activeCpiMatrixData.summary.missingClos;
-            if (missing.length > 0) {
-                toast.error(
-                    `Không thể xuất bản (Quy tắc QZ-01): Chuẩn đầu ra ${missing[0].cloCode} của thành phần "${selectedComponent.name}" chưa có câu hỏi nào đo lường. Hãy bổ sung câu hỏi hoặc lưu ở dạng "Bản nháp".`
-                );
-                setStep(1);
-                return;
-            }
-        }
 
         if (finalStatus === 'published' && !useBlueprint && selectedOrder.length === 0) {
             toast.error('Cần chọn ít nhất 1 câu hỏi hoặc bật sinh đề theo ma trận trước khi xuất bản.');
@@ -1355,8 +1429,26 @@ export default function TeacherQuizWizard({
     };
 
     const canGoNext = () => {
-        if (step === 0) return !!form.title.trim();
+        if (step === 0) {
+            if (!form.title.trim()) {
+                toast.warning('Vui lòng nhập Tên bài thi trước khi sang bước tiếp theo.');
+                return false;
+            }
+            if (!form.course_id) {
+                toast.warning('Vui lòng chọn Học phần đào tạo trước khi cấu hình câu hỏi.');
+                return false;
+            }
+        }
         return true;
+    };
+
+    const handleStepClick = (targetIndex) => {
+        if (targetIndex > 0 && !form.course_id) {
+            toast.warning('Vui lòng chọn Học phần đào tạo ở Bước 1 trước khi chuyển sang bước Câu hỏi.');
+            setStep(0);
+            return;
+        }
+        setStep(targetIndex);
     };
 
     return (
@@ -1383,7 +1475,7 @@ export default function TeacherQuizWizard({
                                 type="button"
                                 key={item.title}
                                 className={index === step ? 'is-active' : index < step ? 'is-done' : ''}
-                                onClick={() => setStep(index)}
+                                onClick={() => handleStepClick(index)}
                             >
                                 <span className="twizard-step-num">
                                     {index < step ? <Check size={13} strokeWidth={2.5} /> : index + 1}
@@ -1459,13 +1551,6 @@ export default function TeacherQuizWizard({
                                             </select>
                                         </div>
                                     </div>
-
-                                    <div className="twizard-field-hint-card" style={{ marginTop: 4 }}>
-                                        <span className="twizard-field-hint-badge">Quy chế tín chỉ</span>
-                                        <span>
-                                            Đạt học phần ≥ 4.0/10 theo thang 8 bậc chữ (A–F). Độ khó và bậc Bloom được phân bổ chi tiết ở từng câu hỏi &amp; ma trận đề.
-                                        </span>
-                                    </div>
                                 </div>
 
                                 {/* Cột phải: Liên kết Học phần OBE, Lớp & Lịch mở ca */}
@@ -1513,41 +1598,6 @@ export default function TeacherQuizWizard({
                                         </div>
 
                                         <div className="twizard-field">
-                                            <label>Thành phần đánh giá *</label>
-                                            <select
-                                                name="assessment_component_id"
-                                                value={form.assessment_component_id}
-                                                onChange={updateForm}
-                                                disabled={!selectedCourse}
-                                            >
-                                                <option value="">
-                                                    {selectedCourse ? '-- Chọn thành phần đánh giá --' : '-- Chọn học phần trước --'}
-                                                </option>
-                                                {courseComponents.map((cmp) => (
-                                                    <option key={cmp.id} value={cmp.id}>
-                                                        {cmp.name} ({componentGroupLabels[cmp.group_type] || cmp.group_type} - {cmp.weight}%)
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    {selectedCourse && (
-                                        <div className="twizard-obe-inline-tags">
-                                            <span className="twizard-course-pill">Mã HP: <strong>{selectedCourse.code}</strong></span>
-                                            <span className="twizard-course-pill">TC: <strong>{selectedCourse.credits}</strong></span>
-                                            <span className="twizard-course-pill">θ: <strong>{selectedCourse.student_threshold}%</strong></span>
-                                            <span className="twizard-course-pill">τ: <strong>{selectedCourse.class_target}%</strong></span>
-                                            {selectedComponent?.allocations?.map((alloc) => (
-                                                <span key={alloc.clo_id} className="twizard-course-pill twizard-course-pill--clo">
-                                                    <strong>{alloc.clo_code}</strong>: {alloc.percent}%
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
-
-                                    <div className="twizard-two-cols">
-                                        <div className="twizard-field">
                                             <label>
                                                 Lớp học phần dự thi
                                                 {loadingClasses && <Loader2 size={12} className="teacher-spin" style={{ marginLeft: 6 }} />}
@@ -1557,8 +1607,15 @@ export default function TeacherQuizWizard({
                                                     Áp dụng chung toàn học phần
                                                 </div>
                                             ) : (
-                                                <select name="class_id" value={form.class_id} onChange={handleClassChange}>
-                                                    <option value="">-- Chọn lớp học phần --</option>
+                                                <select
+                                                    name="class_id"
+                                                    value={form.class_id}
+                                                    onChange={handleClassChange}
+                                                    disabled={!selectedCourse}
+                                                >
+                                                    <option value="">
+                                                        {selectedCourse ? '-- Chọn lớp học phần --' : '-- Chọn học phần trước --'}
+                                                    </option>
                                                     {filteredClasses.map((cls) => (
                                                         <option key={cls.id} value={cls.id}>
                                                             {cls.class_code} - {cls.class_name} ({cls.student_count || 0} SV)
@@ -1567,19 +1624,21 @@ export default function TeacherQuizWizard({
                                                 </select>
                                             )}
                                         </div>
-
-                                        <div className="twizard-field">
-                                            <label>Học kỳ đào tạo</label>
-                                            <select name="semester_id" value={form.semester_id} onChange={updateForm}>
-                                                <option value="">-- Tự động theo lớp / HK hiện tại --</option>
-                                                {semesters.map((sem) => (
-                                                    <option key={sem.id} value={sem.id}>
-                                                        {sem.code} - {sem.name} {sem.is_active ? '★' : ''}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
                                     </div>
+
+                                    {selectedCourse && (
+                                        <div className="twizard-obe-inline-tags">
+                                            <span className="twizard-course-pill">Mã HP: <strong>{selectedCourse.code}</strong></span>
+                                            <span className="twizard-course-pill">TC: <strong>{selectedCourse.credits}</strong></span>
+                                            {resolvedSemester && (
+                                                <span className="twizard-course-pill" title="Học kỳ tự động đồng bộ theo lớp học phần / học kỳ đang diễn ra">
+                                                    Học kỳ: <strong>{resolvedSemester.name}</strong>
+                                                </span>
+                                            )}
+                                            <span className="twizard-course-pill">θ: <strong>{selectedCourse.student_threshold}%</strong></span>
+                                            <span className="twizard-course-pill">τ: <strong>{selectedCourse.class_target}%</strong></span>
+                                        </div>
+                                    )}
 
                                     <div className="twizard-field">
                                         <label>Khung giờ ca thi (Mở ca — Đóng ca)</label>
@@ -1627,59 +1686,109 @@ export default function TeacherQuizWizard({
                         )}
 
                         {step === 1 && (
+                            !form.course_id ? (
+                                <div className="twizard-empty" style={{ margin: '24px 0', padding: '40px 24px' }}>
+                                    <GraduationCap size={36} style={{ color: '#2563eb' }} />
+                                    <strong>Chưa chọn Học phần đào tạo</strong>
+                                    <span>
+                                        Vui lòng chọn Học phần ở Bước 1 trước để hệ thống nạp đúng Chuẩn đầu ra (CLO) và Ngân hàng câu hỏi đã thẩm định của học phần đó.
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="twizard-btn twizard-btn--primary twizard-btn--sm"
+                                        style={{ marginTop: 12 }}
+                                        onClick={() => setStep(0)}
+                                    >
+                                        <ArrowLeft size={14} /> Quay lại Bước 1 chọn Học phần
+                                    </button>
+                                </div>
+                            ) : (
                             <div className="twizard-question-layout">
                                 <div className="twizard-section">
-                                    {/* Bộ chuyển phương thức ra đề */}
-                                    <div className="twizard-mode-switcher">
-                                        <button
-                                            type="button"
-                                            className={`twizard-mode-btn ${!useBlueprint ? 'is-active' : ''}`}
-                                            onClick={() => setUseBlueprint(false)}
-                                        >
-                                            <div className="twizard-mode-radio">
-                                                <span className="twizard-mode-radio-inner"></span>
-                                            </div>
-                                            <div className="twizard-mode-btn__icon">
-                                                <ListChecks size={17} />
-                                            </div>
-                                            <div className="twizard-mode-btn__text">
-                                                <strong>Chọn thủ công ({selectedQuestions.length} câu)</strong>
-                                                <small>Cố định đề cho tất cả sinh viên</small>
-                                            </div>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={`twizard-mode-btn ${useBlueprint ? 'is-active' : ''}`}
-                                            onClick={() => setUseBlueprint(true)}
-                                        >
-                                            <div className="twizard-mode-radio">
-                                                <span className="twizard-mode-radio-inner"></span>
-                                            </div>
-                                            <div className="twizard-mode-btn__icon">
-                                                <Shuffle size={17} />
-                                            </div>
-                                            <div className="twizard-mode-btn__text">
-                                                <strong>
-                                                    Sinh đề theo ma trận
-                                                    <span className="twizard-formula-badge">CLO × Bloom</span>
-                                                </strong>
-                                                <small>Rút ngẫu nhiên độc lập cho mỗi SV</small>
-                                            </div>
-                                        </button>
-                                    </div>
+                                    {/* Thanh chuyển chế độ gọn trên 1 dòng + Ô chỉnh số lượng mã đề linh hoạt (1..20 mã đề) */}
+                                    <div className="twizard-mode-topbar">
+                                        <div className="twizard-mode-switcher" role="tablist" aria-label="Phương thức tạo đề">
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={useBlueprint}
+                                                className={`twizard-mode-btn ${useBlueprint ? 'is-active' : ''}`}
+                                                onClick={() => setUseBlueprint(true)}
+                                            >
+                                                <Shuffle size={14} />
+                                                <span>Sinh đề theo ma trận</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={!useBlueprint}
+                                                className={`twizard-mode-btn ${!useBlueprint ? 'is-active' : ''}`}
+                                                onClick={() => setUseBlueprint(false)}
+                                            >
+                                                <ListChecks size={14} />
+                                                <span>Chọn thủ công ({selectedQuestions.length} câu)</span>
+                                            </button>
+                                        </div>
 
-                                    {/* Thanh đo độ phủ chuẩn đầu ra CLO */}
-                                    {selectedComponent && (
-                                        <CloCoverageBar
-                                            component={selectedComponent}
-                                            courseClos={courseClos}
-                                            selectedQuestions={selectedQuestions}
-                                            blueprintRules={blueprintRules}
-                                            useBlueprint={useBlueprint}
-                                            matrixData={activeCpiMatrixData}
-                                            onOpenMatrix={() => setShowCloMatrixModal(true)}
-                                        />
-                                    )}
+                                        {useBlueprint && (
+                                            <div className="twizard-setcount-bar">
+                                                <span className="twizard-setcount-label">
+                                                    <Layers size={13} style={{ color: '#2563eb' }} />
+                                                    Số mã đề:
+                                                </span>
+                                                <div className="twizard-setcount-stepper">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setExamSetCount((prev) => Math.max(1, Number(prev || 5) - 1))}
+                                                        disabled={Number(examSetCount) <= 1}
+                                                        aria-label="Giảm số mã đề"
+                                                    >
+                                                        −
+                                                    </button>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        max="20"
+                                                        value={examSetCount}
+                                                        onChange={(e) => {
+                                                            const raw = e.target.value;
+                                                            if (raw === '') {
+                                                                setExamSetCount('');
+                                                                return;
+                                                            }
+                                                            const val = Math.min(Math.max(Number(raw) || 1, 1), 20);
+                                                            setExamSetCount(val);
+                                                        }}
+                                                        onBlur={() => {
+                                                            if (!examSetCount || Number(examSetCount) < 1) {
+                                                                setExamSetCount(5);
+                                                            }
+                                                        }}
+                                                        aria-label="Số lượng mã đề cố định"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setExamSetCount((prev) => Math.min(20, Number(prev || 5) + 1))}
+                                                        disabled={Number(examSetCount) >= 20}
+                                                        aria-label="Tăng số mã đề"
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    className="twizard-btn twizard-btn--outline twizard-btn--sm"
+                                                    onClick={() => handleGenerateFixedSets(Number(examSetCount) || 5)}
+                                                    disabled={loadingExamSets}
+                                                    title="Kết tinh lại bộ đề mới từ ngân hàng câu hỏi"
+                                                    style={{ background: '#ffffff', height: 28, padding: '0 10px', minWidth: 98, justifyContent: 'center' }}
+                                                >
+                                                    <Shuffle size={12} />
+                                                    <span>{loadingExamSets ? 'Đang tạo...' : 'Đổi bộ đề'}</span>
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
 
                                     {useBlueprint && (
                                         <div className="twizard-blueprint-table">
@@ -1776,9 +1885,18 @@ export default function TeacherQuizWizard({
                                             <button
                                                 type="button"
                                                 className="twizard-blueprint-add-btn"
-                                                onClick={() => setBlueprintRules((items) => [...items, { difficulty: 'medium', questionCount: 1, points: 1, clo_id: '', bloom_level: '' }])}
+                                                onClick={() => setBlueprintRules((items) => [
+                                                    ...items,
+                                                    {
+                                                        difficulty: 'all',
+                                                        questionCount: 2,
+                                                        points: 1,
+                                                        clo_id: courseClos[0]?.id ? String(courseClos[0].id) : '',
+                                                        bloom_level: '',
+                                                    },
+                                                ])}
                                             >
-                                                <Plus size={14} /> Thêm dòng ma trận (<span className="twizard-formula-badge">CLO × Bloom</span>)
+                                                <Plus size={14} /> Thêm dòng ma trận
                                             </button>
                                         </div>
                                     )}
@@ -2008,11 +2126,11 @@ export default function TeacherQuizWizard({
                                             <CheckCircle2 size={17} style={{ color: '#16a34a' }} />
                                             <div>
                                                 <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>
-                                                    {useBlueprint ? 'Ma trận đề thi' : `Đã chọn (${selectedOrder.length})`}
+                                                    {useBlueprint ? `Ngân hàng ${examSetCount} Mã đề cố định` : `Đã chọn (${selectedOrder.length})`}
                                                 </h3>
                                                 <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: '#64748b' }}>
                                                     {useBlueprint
-                                                        ? `${blueprintRules.reduce((sum, rule) => sum + Number(rule.questionCount || 0), 0)} câu được rút cho mỗi lượt`
+                                                        ? `${blueprintRules.reduce((sum, rule) => sum + Number(rule.questionCount || 0), 0)} câu / mã đề • Sinh viên trúng 1 trong ${examSetCount} mã đề`
                                                         : `Tổng điểm: ${selectedQuestions.reduce((sum, q) => sum + Number(questionScores[q.id] || 1), 0).toFixed(1)} điểm`}
                                                 </p>
                                             </div>
@@ -2030,11 +2148,82 @@ export default function TeacherQuizWizard({
                                     </div>
 
                                     {useBlueprint ? (
-                                        <div className="twizard-empty">
-                                            <Shuffle size={24} />
-                                            <strong>Mỗi sinh viên nhận một tập câu khác nhau</strong>
-                                            <span>Hệ thống rút câu ngẫu nhiên theo ma trận <span className="twizard-formula-badge">CLO × Bloom</span> ngay khi bắt đầu làm bài.</span>
-                                        </div>
+                                        loadingExamSets ? (
+                                            <div className="twizard-empty">
+                                                <Loader2 size={24} className="teacher-spin" style={{ color: '#2563eb' }} />
+                                                <strong>Đang kết tinh {examSetCount} bộ đề cố định...</strong>
+                                                <span>Hệ thống đang rút câu hỏi đã duyệt từ ngân hàng học phần.</span>
+                                            </div>
+                                        ) : examSetsError ? (
+                                            <div className="twizard-empty">
+                                                <AlertTriangle size={24} style={{ color: '#dc2626' }} />
+                                                <strong>Chưa đủ câu hỏi đã duyệt</strong>
+                                                <span>{examSetsError}</span>
+                                            </div>
+                                        ) : generatedExamSets.length === 0 ? (
+                                            <div className="twizard-empty">
+                                                <Layers size={24} />
+                                                <strong>Chưa kết tinh mã đề</strong>
+                                                <span>Bấm &quot;Đổi bộ đề&quot; để sinh {examSetCount} mã đề cố định từ ngân hàng học phần.</span>
+                                            </div>
+                                        ) : (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                                {/* Tabs chọn xem từng Mã đề cố định (MĐ-01 .. MĐ-0N) */}
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '0 4px' }}>
+                                                    {generatedExamSets.map((setItem, idx) => {
+                                                        const isActive = idx === activeSetIndex;
+                                                        return (
+                                                            <button
+                                                                key={setItem.set_code || idx}
+                                                                type="button"
+                                                                onClick={() => setActiveSetIndex(idx)}
+                                                                style={{
+                                                                    padding: '4px 10px',
+                                                                    borderRadius: 7,
+                                                                    fontSize: 11.5,
+                                                                    fontWeight: 700,
+                                                                    cursor: 'pointer',
+                                                                    border: isActive ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                                                                    background: isActive ? '#eff6ff' : '#ffffff',
+                                                                    color: isActive ? '#1d4ed8' : '#475569',
+                                                                }}
+                                                            >
+                                                                {setItem.set_code}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                <div className="twizard-selected-list">
+                                                    {((generatedExamSets[activeSetIndex] || generatedExamSets[0])?.questions || []).map((question, index) => (
+                                                        <div className="twizard-selected-item" key={`${question.id}-${index}`} title={question.content}>
+                                                            <span className="twizard-selected-num">{index + 1}</span>
+                                                            <div className="twizard-selected-body">
+                                                                <p><MathRenderer content={question.content} inline /></p>
+                                                                <div className="twizard-qbadge-group" style={{ marginTop: 3 }}>
+                                                                    {(question.clos || []).map((c) => (
+                                                                        <span key={c.clo_id || c.id} className="twizard-qbadge-clo">{c.code}</span>
+                                                                    ))}
+                                                                    {question.difficulty && (
+                                                                        <span className={`twizard-diff-badge ${question.difficulty}`}>
+                                                                            {difficultyLabels[question.difficulty] || question.difficulty}
+                                                                        </span>
+                                                                    )}
+                                                                    {question.bloom_level && (
+                                                                        <span className="twizard-qbadge-bloom" style={{ color: bloomColors[question.bloom_level] || '#64748b' }}>
+                                                                            {bloomShortLabels[question.bloom_level] || question.bloom_level}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                            <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569', flexShrink: 0 }}>
+                                                                {question.score || 1}đ
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )
                                     ) : selectedQuestions.length === 0 ? (
                                         <div className="twizard-empty">
                                             <ClipboardList size={24} />
@@ -2105,6 +2294,7 @@ export default function TeacherQuizWizard({
                                     )}
                                 </div>
                             </div>
+                            )
                         )}
 
                         {step === 2 && (
@@ -2268,6 +2458,113 @@ export default function TeacherQuizWizard({
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Hàng 3 - Toàn chiều rộng: Thang đánh giá Rubric của Bài thi (4 mức) */}
+                                <div className="twizard-settings-card twizard-rubric-card">
+                                    <div className="twizard-settings-card__head twizard-rubric-card__head">
+                                        <div className="twizard-rubric-card__title">
+                                            <Layers size={16} />
+                                            <h3>Thang đánh giá Rubric bài thi (4 mức)</h3>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="twizard-rubric-reset-btn"
+                                            onClick={() => setRubricLevels(DEFAULT_QUIZ_RUBRIC_LEVELS.map((item) => ({ ...item })))}
+                                        >
+                                            Khôi phục mặc định
+                                        </button>
+                                    </div>
+                                    <div className="twizard-rubric-grid">
+                                        {rubricLevels.map((lvl, idx) => {
+                                            const toneMeta = RUBRIC_TONE_META[lvl.tone] || RUBRIC_TONE_META.info;
+                                            const minPctNum = Number(lvl.min_percent) || 0;
+                                            const maxPctNum = Number(lvl.max_percent) || 0;
+                                            const minScore10 = (Math.floor(minPctNum) / 10).toFixed(1);
+                                            const maxScore10 = (maxPctNum >= 100 ? 10 : Math.floor(maxPctNum) / 10).toFixed(1);
+                                            return (
+                                                <div
+                                                    key={lvl.level || idx}
+                                                    className="twizard-rubric-item"
+                                                    style={{
+                                                        background: toneMeta.bg,
+                                                        borderColor: toneMeta.border,
+                                                    }}
+                                                >
+                                                    <div className="twizard-rubric-item__top">
+                                                        <span
+                                                            className="twizard-rubric-item__badge"
+                                                            style={{
+                                                                background: toneMeta.badgeBg,
+                                                                color: toneMeta.badgeColor,
+                                                            }}
+                                                        >
+                                                            Mức {lvl.level}
+                                                        </span>
+                                                        <input
+                                                            type="text"
+                                                            className="twizard-rubric-item__label-input"
+                                                            value={lvl.label}
+                                                            placeholder={`Tên mức ${lvl.level}`}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setRubricLevels((prev) => prev.map((item, i) => (
+                                                                    i === idx ? { ...item, label: val } : item
+                                                                )));
+                                                            }}
+                                                        />
+                                                        <div className="twizard-rubric-item__range">
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                max="100"
+                                                                step="0.01"
+                                                                value={lvl.min_percent}
+                                                                aria-label={`Ngưỡng dưới mức ${lvl.level}`}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value;
+                                                                    setRubricLevels((prev) => prev.map((item, i) => (
+                                                                        i === idx ? { ...item, min_percent: val } : item
+                                                                    )));
+                                                                }}
+                                                            />
+                                                            <span>–</span>
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                max="100"
+                                                                step="0.01"
+                                                                value={lvl.max_percent}
+                                                                aria-label={`Ngưỡng trên mức ${lvl.level}`}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value;
+                                                                    setRubricLevels((prev) => prev.map((item, i) => (
+                                                                        i === idx ? { ...item, max_percent: val } : item
+                                                                    )));
+                                                                }}
+                                                            />
+                                                            <span className="twizard-rubric-item__unit">%</span>
+                                                            <span className="twizard-rubric-item__score10" title="Quy đổi thang điểm 10">
+                                                                ({minScore10}–{maxScore10}đ)
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <input
+                                                        type="text"
+                                                        className="twizard-rubric-item__desc-input"
+                                                        value={lvl.description}
+                                                        placeholder="Mô tả tiêu chí đạt mức năng lực này trong bài thi..."
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            setRubricLevels((prev) => prev.map((item, i) => (
+                                                                i === idx ? { ...item, description: val } : item
+                                                            )));
+                                                        }}
+                                                    />
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             </div>
                         )}
 
@@ -2278,10 +2575,15 @@ export default function TeacherQuizWizard({
                                 selectedQuestions={selectedQuestions}
                                 categories={categoryOptions}
                                 course={selectedCourse}
-                                component={selectedComponent}
                                 targetClass={selectedClass}
                                 useBlueprint={useBlueprint}
-                                blueprintRules={blueprintRules}
+                                examSetCount={examSetCount}
+                                generatedExamSets={generatedExamSets}
+                                activeSetIndex={activeSetIndex}
+                                onSelectSetIndex={setActiveSetIndex}
+                                onRegenerateSets={() => handleGenerateFixedSets(examSetCount)}
+                                loadingSets={loadingExamSets}
+                                setsError={examSetsError}
                             />
                         )}
                     </div>
@@ -2293,11 +2595,6 @@ export default function TeacherQuizWizard({
                         <small>{useBlueprint
                             ? blueprintRules.reduce((sum, rule) => sum + Number(rule.questionCount || 0), 0)
                             : selectedOrder.length} câu hỏi • {form.duration} phút</small>
-                        {selectedComponent && activeCpiMatrixData.summary.missingClos.length > 0 && form.status === 'published' && (
-                            <span style={{ marginLeft: '10px', color: '#dc2626', fontSize: '0.75rem', fontWeight: 600 }}>
-                                (QZ-01: Thiếu {activeCpiMatrixData.summary.missingClos.length} CLO)
-                            </span>
-                        )}
                     </div>
                     <div className="twizard-footer__actions">
                         <button type="button" className="qform-btn qform-btn--cancel twizard-btn twizard-btn--ghost" onClick={requestClose}>Hủy</button>
@@ -2327,17 +2624,6 @@ export default function TeacherQuizWizard({
                     </div>
                 </div>
             </div>
-
-            {/* US056 6-Column CLO Matrix Modal */}
-            <CloMatrixModal
-                isOpen={showCloMatrixModal}
-                onClose={() => setShowCloMatrixModal(false)}
-                matrixData={activeCpiMatrixData}
-                quizTitle={form.title}
-                courseName={selectedCourse?.name}
-                courseCode={selectedCourse?.code}
-                componentName={selectedComponent?.name}
-            />
 
             <ConfirmModal
                 isOpen={!!confirmAction}

@@ -130,10 +130,14 @@ exports.getDashboardStats = async (req, res, next) => {
                        c.created_by = ?
                        OR EXISTS (
                            SELECT 1 FROM course_teacher_assignments cta
-                           WHERE cta.course_id = c.id AND cta.teacher_id = ?
+                           WHERE cta.course_id = c.id AND cta.teacher_id = ? AND cta.role IN ('author', 'reviewer')
+                       )
+                       OR EXISTS (
+                           SELECT 1 FROM course_classes cc
+                           WHERE cc.course_id = c.id AND cc.teacher_id = ? AND cc.status = 'active'
                        )
                    )`,
-                [teacherId, teacherId]
+                [teacherId, teacherId, teacherId]
             ),
             db.query(
                 `SELECT COUNT(*) AS total
@@ -206,9 +210,16 @@ exports.getDashboardStats = async (req, res, next) => {
                         'Học kỳ hiện tại'
                     ) AS "semesterName",
                     COALESCE(
-                        (SELECT ARRAY_REMOVE(ARRAY_AGG(DISTINCT cta.role), NULL)
-                         FROM course_teacher_assignments cta
-                         WHERE cta.course_id = c.id AND cta.teacher_id = ?),
+                        (SELECT ARRAY_REMOVE(ARRAY_AGG(DISTINCT role_union.role), NULL)
+                         FROM (
+                             SELECT cta.role
+                             FROM course_teacher_assignments cta
+                             WHERE cta.course_id = c.id AND cta.teacher_id = ? AND cta.role IN ('author', 'reviewer')
+                             UNION
+                             SELECT 'instructor' AS role
+                             FROM course_classes cc_r
+                             WHERE cc_r.course_id = c.id AND cc_r.teacher_id = ? AND cc_r.status = 'active'
+                         ) role_union),
                         ARRAY[]::text[]
                     ) AS roles,
                     COALESCE(
@@ -235,7 +246,7 @@ exports.getDashboardStats = async (req, res, next) => {
                    )
                  ORDER BY c.code ASC
                  LIMIT 8`,
-                [teacherId, teacherId, teacherId, teacherId, teacherId]
+                [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId]
             ),
         ]);
 

@@ -76,7 +76,14 @@ async function listUsers({
                    (SELECT COUNT(DISTINCT cta.course_id) FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id) AS assigned_courses_count,
                    (SELECT COALESCE(STRING_AGG(DISTINCT cta.role, ','), '') FROM course_teacher_assignments cta WHERE cta.teacher_id = u.id) AS assigned_roles,
                    (SELECT COUNT(*) FROM course_classes cc WHERE cc.teacher_id = u.id) AS classes_count,
-                   (SELECT COUNT(*) FROM class_enrollments ce WHERE ce.student_id = u.id AND ce.status = 'enrolled') AS enrollment_count,
+                   (SELECT COUNT(*)
+                    FROM class_enrollments ce
+                    WHERE ce.status = 'enrolled'
+                      AND (
+                          ce.student_id = u.id
+                          OR LOWER(ce.email) = LOWER(u.email)
+                          OR (u.student_code IS NOT NULL AND TRIM(u.student_code) <> '' AND LOWER(ce.student_code) = LOWER(u.student_code))
+                      )) AS enrollment_count,
                    COALESCE(
                        (SELECT json_agg(ca_item ORDER BY ca_item.course_code ASC)
                         FROM (

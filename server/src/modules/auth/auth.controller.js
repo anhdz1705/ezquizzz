@@ -873,8 +873,17 @@ exports.changePassword = async (req, res, next) => {
             [hashedPassword, userId]
         );
         await db.query(
-            'UPDATE class_enrollments SET initial_password = NULL WHERE student_id = ?',
-            [userId]
+            `UPDATE class_enrollments
+             SET student_id = ?,
+                 initial_password = NULL,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE student_id = ?
+                OR LOWER(email) = LOWER(?)
+                OR (
+                    ? <> ''
+                    AND LOWER(student_code) = LOWER(?)
+                )`,
+            [userId, userId, user.email || '', String(user.student_code || '').trim(), String(user.student_code || '').trim()]
         );
 
         if (req.user?.sessionId) {

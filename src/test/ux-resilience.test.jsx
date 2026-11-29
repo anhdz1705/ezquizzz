@@ -79,6 +79,8 @@ test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
     const question = {
         id: 11,
         content: 'Câu hỏi kiểm thử thứ tự lưu',
+        courseId: 10,
+        course_id: 10,
         categoryName: 'UX',
         difficulty: 'easy',
         optionCount: 2,
@@ -95,6 +97,14 @@ test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
         />,
         {
             routes: [
+                {
+                    url: '/api/teacher/courses',
+                    method: 'GET',
+                    body: {
+                        success: true,
+                        courses: [{ id: 10, code: 'CS101', name: 'Hệ cơ sở dữ liệu', status: 'approved' }],
+                    },
+                },
                 { url: '/api/teacher/questions?', method: 'GET', body: { data: [question] } },
                 { url: /\/api\/teacher\/quizzes$/, method: 'POST', body: { quizId: 501 } },
                 { url: '/api/teacher/quizzes/501/questions', method: 'PUT', body: { success: true } },
@@ -103,9 +113,12 @@ test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
         }
     );
 
+    await screen.findByRole('option', { name: /CS101/ });
     await user.type(screen.getByPlaceholderText(/Kiểm tra 15 phút/), 'Đề UX an toàn');
+    await user.selectOptions(document.querySelector('select[name="course_id"]'), '10');
     await user.selectOptions(document.querySelector('select[name="status"]'), 'published');
     await user.click(screen.getByRole('button', { name: 'Tiếp' }));
+    await user.click(screen.getByText(/Chọn thủ công/));
     await user.click((await screen.findByText(question.content)).closest('button'));
     await user.click(screen.getByRole('button', { name: 'Tiếp' }));
     await user.click(screen.getByRole('button', { name: 'Tiếp' }));

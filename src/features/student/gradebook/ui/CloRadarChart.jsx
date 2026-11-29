@@ -9,20 +9,6 @@ import {
 } from 'recharts';
 import { AlertCircle, Award, CheckCircle2, Info, Sparkles, TrendingUp } from 'lucide-react';
 
-const RUBRIC_TONE_STYLES = {
-    danger: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca' },
-    warning: { bg: '#fffbeb', color: '#d97706', border: '#fde68a' },
-    info: { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
-    success: { bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' },
-};
-
-function getRubricTone(evalObj) {
-    if (!evalObj) return RUBRIC_TONE_STYLES.info;
-    if (evalObj.tone && RUBRIC_TONE_STYLES[evalObj.tone]) return RUBRIC_TONE_STYLES[evalObj.tone];
-    const idx = Math.max(0, Math.min(3, Number(evalObj.level || 1) - 1));
-    return Object.values(RUBRIC_TONE_STYLES)[idx];
-}
-
 /**
  * Custom Tooltip cho Radar Chart — Đảm bảo KHÔNG có bóng mờ xám/xanh bao quanh khi hover.
  */
@@ -35,8 +21,6 @@ function CustomRadarTooltip({ active, payload }) {
     const score = Number(data.studentScore || 0);
     const target = Number(data.target || 70);
     const threshold = Number(data.threshold || 50);
-    const rubricEval = data.rubricEvaluation || null;
-    const rubricTone = rubricEval ? getRubricTone(rubricEval) : null;
 
     const isExceeded = score >= target;
     const isMet = score >= threshold;
@@ -55,12 +39,6 @@ function CustomRadarTooltip({ active, payload }) {
                         {score}%
                     </strong>
                 </div>
-                {rubricEval && rubricTone && (
-                    <div className="clo-radar-tooltip__row">
-                        <span>Xếp loại Rubric:</span>
-                        <strong style={{ color: rubricTone.color }}>{rubricEval.label}</strong>
-                    </div>
-                )}
                 <div className="clo-radar-tooltip__row">
                     <span>Mục tiêu lớp (τ):</span>
                     <strong>{target}%</strong>
@@ -119,9 +97,6 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                         <TrendingUp size={18} className="clo-radar-icon" />
                         Đa giác Năng lực Chuẩn đầu ra (CLO Radar)
                     </h4>
-                    <p>
-                        Trực quan hóa mức độ hấp thu kiến thức & kỹ năng của bạn đối với từng Chuẩn đầu ra của môn <strong>[{course?.code}] {course?.name}</strong>.
-                    </p>
                 </div>
                 {summary && (
                     <div className="clo-radar-metric-pill">
@@ -190,49 +165,26 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                 </div>
             </div>
 
-            {/* Bảng phân tích chi tiết từng CLO kèm Đánh giá Rubric 4 mức */}
+            {/* Bảng phân tích chi tiết từng CLO */}
             <div className="clo-breakdown-list">
                 <h5 className="clo-breakdown-title">
                     <Award size={15} />
-                    Đánh giá Năng lực từng Chuẩn đầu ra theo Thang Rubric (4 mức)
+                    Phân tích chi tiết Mức độ đạt từng Chuẩn đầu ra (CLO)
                 </h5>
                 <div className="clo-breakdown-grid">
                     {radarData.map((clo) => {
                         const score = Number(clo.studentScore || 0);
                         const isExceeded = score >= targetVal;
                         const isMet = score >= thresholdVal;
-                        const rubricEval = clo.rubricEvaluation || null;
-                        const rubricLevels = Array.isArray(clo.rubricLevels) ? clo.rubricLevels : [];
-                        const rubricTone = rubricEval ? getRubricTone(rubricEval) : null;
-                        const nextLevel = rubricEval && rubricLevels.length > 0
-                            ? rubricLevels.find((lvl) => Number(lvl.level) === Number(rubricEval.level) + 1)
-                            : null;
 
                         return (
                             <div key={clo.code} className={`clo-breakdown-card is-${clo.status || 'met'}`}>
                                 <div className="clo-breakdown-card__top">
                                     <span className="clo-breakdown-pill">{clo.code}</span>
                                     <span className="clo-breakdown-bloom">{clo.bloomLevel}</span>
-                                    {rubricEval && rubricTone ? (
-                                        <span
-                                            style={{
-                                                marginLeft: 'auto',
-                                                padding: '2px 8px',
-                                                borderRadius: 999,
-                                                fontSize: 11,
-                                                fontWeight: 750,
-                                                background: rubricTone.bg,
-                                                color: rubricTone.color,
-                                                border: `1px solid ${rubricTone.border}`,
-                                            }}
-                                        >
-                                            {rubricEval.label}
-                                        </span>
-                                    ) : (
-                                        <span className={`clo-breakdown-status is-${clo.status || 'met'}`}>
-                                            {clo.status === 'pending' ? 'Chưa đánh giá' : isExceeded ? 'Vượt chỉ tiêu' : isMet ? 'Đạt chuẩn' : 'Cần cải thiện'}
-                                        </span>
-                                    )}
+                                    <span className={`clo-breakdown-status is-${clo.status || 'met'}`}>
+                                        {clo.status === 'pending' ? 'Chưa đánh giá' : isExceeded ? 'Vượt chỉ tiêu' : isMet ? 'Đạt chuẩn' : 'Cần cải thiện'}
+                                    </span>
                                 </div>
 
                                 <p className="clo-breakdown-desc">{clo.fullDescription}</p>
@@ -255,68 +207,8 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                                     </div>
                                 </div>
 
-                                {/* Thang 4 mức Rubric trực quan cho sinh viên */}
-                                {rubricLevels.length > 0 && (
-                                    <div
-                                        style={{
-                                            display: 'grid',
-                                            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                                            gap: 4,
-                                            marginTop: 8,
-                                            marginBottom: 8,
-                                        }}
-                                    >
-                                        {rubricLevels.map((lvl) => {
-                                            const isCurrent = rubricEval && Number(rubricEval.level) === Number(lvl.level);
-                                            const tone = getRubricTone(lvl);
-                                            return (
-                                                <div
-                                                    key={lvl.level}
-                                                    title={`${lvl.label} (${lvl.min_percent}%–${Math.round(lvl.max_percent)}%): ${lvl.description}`}
-                                                    style={{
-                                                        padding: '4px 6px',
-                                                        borderRadius: 6,
-                                                        textAlign: 'center',
-                                                        fontSize: 10.5,
-                                                        fontWeight: isCurrent ? 800 : 600,
-                                                        background: isCurrent ? tone.bg : '#f8fafc',
-                                                        color: isCurrent ? tone.color : '#94a3b8',
-                                                        border: `1.5px solid ${isCurrent ? tone.border : '#e2e8f0'}`,
-                                                    }}
-                                                >
-                                                    Mức {lvl.level}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-
-                                <div
-                                    className="clo-breakdown-advice"
-                                    style={
-                                        rubricEval && rubricTone
-                                            ? {
-                                                background: rubricTone.bg,
-                                                borderColor: rubricTone.border,
-                                                color: '#334155',
-                                            }
-                                            : undefined
-                                    }
-                                >
-                                    {rubricEval ? (
-                                        <div style={{ display: 'grid', gap: 4 }}>
-                                            <div>
-                                                <strong style={{ color: rubricTone?.color }}>Nhận định năng lực ({rubricEval.label}): </strong>
-                                                <span>{rubricEval.description}</span>
-                                            </div>
-                                            {nextLevel && (
-                                                <div style={{ fontSize: 11.5, color: '#475569' }}>
-                                                    <strong>Mục tiêu nâng lên Mức {nextLevel.level}: </strong>
-                                                    <span>{nextLevel.description}</span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ) : clo.status === 'pending' ? (
+                                <div className="clo-breakdown-advice">
+                                    {clo.status === 'pending' ? (
                                         <span>Chưa có dữ liệu bài thi được chấm cho chuẩn đầu ra này.</span>
                                     ) : isExceeded ? (
                                         <span>Bạn nắm vững kiến thức ở chuẩn đầu ra này. Tiếp tục duy trì phong độ cho các kỳ thi tiếp theo.</span>

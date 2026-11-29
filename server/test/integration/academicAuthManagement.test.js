@@ -23,8 +23,13 @@ beforeEach(async () => {
 afterEach(async () => {
     if (pool) {
         try {
+            await pool.query('DELETE FROM class_enrollments');
+            await pool.query('DELETE FROM course_classes');
+            await pool.query('DELETE FROM course_teacher_assignments');
+            await pool.query("DELETE FROM courses WHERE code IN ('AUTH201', 'RBAC202')");
+            await pool.query("DELETE FROM academic_semesters WHERE code IN ('HK_AUTH_P2', 'HK_RBAC_G2')");
             await pool.query(
-                "DELETE FROM users WHERE email IN ('test_academic_teacher@university.edu.vn', 'test_academic_student@university.edu.vn', 'an.nv@dau.edu.vn', 'binh.tt@dau.edu.vn', 'cuong.lm@dau.edu.vn')"
+                "DELETE FROM users WHERE email IN ('test_academic_teacher@university.edu.vn', 'test_academic_student@university.edu.vn', 'an.nv@dau.edu.vn', 'binh.tt@dau.edu.vn', 'cuong.lm@dau.edu.vn') OR student_code IN ('SV22CT1099', '2251220988')"
             );
         } catch (_err) {
             // best effort
@@ -93,9 +98,9 @@ test('Phase 2: Admin creates teacher and student, MSSV login, password change & 
     assert.ok(teacherLoginRes.body.token);
     assert.equal(teacherLoginRes.body.user.must_change_password, true);
 
-    // 3. Admin creates a Student with MSSV and Cohort class
+    // 3. Direct manual student user creation in /api/admin/users is blocked (provisioned via class roster)
     const studentCode = 'SV22CT1099';
-    const createStudentRes = await api('/api/admin/users', {
+    const directStudentRes = await api('/api/admin/users', {
         method: 'POST',
         token: fixture.adminToken,
         body: {
@@ -106,14 +111,55 @@ test('Phase 2: Admin creates teacher and student, MSSV login, password change & 
             cohort_class: '22CT112',
         },
     });
-    assert.equal(createStudentRes.status, 201, JSON.stringify(createStudentRes.body));
-    assert.ok(createStudentRes.body.temporaryPassword);
-    assert.equal(createStudentRes.body.user.student_code, studentCode);
-    assert.equal(createStudentRes.body.user.cohort_class, '22CT112');
-    assert.equal(createStudentRes.body.user.must_change_password, true);
+    assert.equal(directStudentRes.status, 400, JSON.stringify(directStudentRes.body));
 
-    const studentTempPassword = createStudentRes.body.temporaryPassword;
-    const studentUserId = createStudentRes.body.user.id;
+    // 3b. Provision Student via Class Roster and verify temporary password + MSSV login
+    const [semRowsP2] = await pool.query(
+        `INSERT INTO academic_semesters (code, name, academic_year, is_active)
+         VALUES ('HK_AUTH_P2', 'Học kỳ Auth Phase 2', '2025-2026', TRUE)
+         RETURNING id`
+    );
+    const p2SemesterId = semRowsP2[0]?.id || semRowsP2.insertId;
+    const p2CourseRes = await api('/api/teacher/courses', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: { code: 'AUTH201', name: 'Xác thực Khảo thí', credits: 3 },
+    });
+    assert.equal(p2CourseRes.status, 201, JSON.stringify(p2CourseRes.body));
+    const p2CourseId = p2CourseRes.body.course.id;
+
+    const p2ClassRes = await api('/api/teacher/classes', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            course_id: p2CourseId,
+            semester_id: p2SemesterId,
+            teacher_id: fixture.teacherId,
+            class_code: '22CT112',
+            class_name: 'Lớp Xác thực Khảo thí',
+        },
+    });
+    assert.equal(p2ClassRes.status, 201, JSON.stringify(p2ClassRes.body));
+    const p2ClassId = p2ClassRes.body.class?.id || p2ClassRes.body.data?.id;
+
+    const createStudentRes = await api(`/api/teacher/classes/${p2ClassId}/students`, {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            student_code: studentCode,
+            full_name: 'Trần Thị Mai',
+            email: 'test_academic_student@university.edu.vn',
+            cohort_class: '22CT112',
+        },
+    });
+    assert.equal(createStudentRes.status, 201, JSON.stringify(createStudentRes.body));
+    const enrolledStudent = createStudentRes.body.student || createStudentRes.body.data;
+    assert.ok(enrolledStudent.initial_password);
+    assert.equal(enrolledStudent.student_code, studentCode);
+    assert.equal(enrolledStudent.cohort_class, '22CT112');
+
+    const studentTempPassword = enrolledStudent.initial_password;
+    const studentUserId = enrolledStudent.student_id;
 
     // 4. Student logs in USING MSSV (student_code) instead of email!
     const studentLoginMssvRes = await api('/api/auth/login', {
@@ -299,7 +345,7 @@ test('Goi 2 RBAC hardening: syllabus lock, author/reviewer/instructor separation
         assert.equal(createCourseRes.status, 201, JSON.stringify(createCourseRes.body));
         adminCourseId = createCourseRes.body.course.id;
 
-        // 2. Admin assigns teacher as 'author' + 'instructor', and otherTeacher as 'reviewer'
+        // 2. Admin assigns teacher as 'author', and otherTeacher as 'reviewer' (course-level 'instructor' role is rejected)
         const assignAuthor = await api(`/api/admin/courses/${adminCourseId}/assignments`, {
             method: 'POST',
             token: fixture.adminToken,
@@ -321,7 +367,7 @@ test('Goi 2 RBAC hardening: syllabus lock, author/reviewer/instructor separation
                 role: 'instructor',
             },
         });
-        assert.equal(assignInstructor.status, 201, JSON.stringify(assignInstructor.body));
+        assert.equal(assignInstructor.status, 400, JSON.stringify(assignInstructor.body));
 
         const assignReviewer = await api(`/api/admin/courses/${adminCourseId}/assignments`, {
             method: 'POST',
@@ -383,19 +429,20 @@ test('Goi 2 RBAC hardening: syllabus lock, author/reviewer/instructor separation
         });
         assert.equal(crossCourseHijack.status, 403, JSON.stringify(crossCourseHijack.body));
 
-        // 6. Instructor opens an official class, and Admin can still revoke the 'author' assignment freely
+        // 6. Admin opens an official class assigned to teacher, and Admin can revoke the 'author' assignment freely
         const createClassRes = await api('/api/teacher/classes', {
             method: 'POST',
-            token: fixture.teacherToken,
+            token: fixture.adminToken,
             body: {
                 course_id: adminCourseId,
                 semester_id: semesterId,
+                teacher_id: fixture.teacherId,
                 class_code: 'RBAC202_01',
                 class_name: 'Lớp An toàn Hệ thống 01',
             },
         });
         assert.equal(createClassRes.status, 201, JSON.stringify(createClassRes.body));
-        classId = createClassRes.body.data.id;
+        classId = createClassRes.body.data?.id || createClassRes.body.class?.id;
 
         const revokeAuthorRes = await api(`/api/admin/academic/assignments/${authorAssignmentId}`, {
             method: 'DELETE',

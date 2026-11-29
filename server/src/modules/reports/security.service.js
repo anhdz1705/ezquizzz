@@ -22,6 +22,7 @@ function mapSecurityAttempt(row) {
         studentCode: row.student_code || null,
         cohortClass: row.cohort_class || null,
         classCode: row.class_code || null,
+        examSetCode: row.exam_set_code || null,
         studentName: row.student_name,
         studentEmail: row.student_email,
         score: row.score === null || row.score === undefined ? null : Number(row.score),

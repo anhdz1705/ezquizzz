@@ -6,6 +6,10 @@ const {
     computeRubricDistribution,
 } = require('./clos.service');
 const {
+    ensureFixedExamSetsSchema,
+    normalizeQuizRubricLevels,
+} = require('../quizzes/quizzes.service');
+const {
     getLetterGrade,
     isCoursePassed,
     createEmptyGradeDistribution,
@@ -20,9 +24,12 @@ function roundOne(val) {
  * Được sử dụng trong tab "Chuẩn đầu ra (CLO)" của màn hình Báo cáo bài thi (ReportPanel).
  */
 async function calculateQuizCloAttainment(quizId, teacherId) {
+    await ensureFixedExamSetsSchema();
     // 1. Kiểm tra quyền sở hữu bài thi và lấy thông tin bài thi + học phần
     const [quizRows] = await db.query(
         `SELECT q.id, q.title, q.course_id, q.assessment_component_id, q.passing_score,
+                q.rubric_levels, q.parent_quiz_id,
+                (SELECT pq.rubric_levels FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_levels,
                 c.code AS course_code, c.name AS course_name,
                 c.student_threshold, c.class_target, c.attempt_policy,
                 ac.name AS component_name, ac.weight AS component_weight, ac.group_type
@@ -55,6 +62,7 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
     const threshold = Number(quiz.student_threshold || 50);
     const target = Number(quiz.class_target || 70);
     const attemptPolicy = quiz.attempt_policy || 'latest';
+    const quizRubricLevels = normalizeQuizRubricLevels(quiz.rubric_levels || quiz.parent_rubric_levels);
 
     // 2. Lấy danh sách CLO của học phần (nếu có liên kết học phần)
     let courseClos = [];
@@ -104,6 +112,8 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
             totalStudents: 0,
             threshold,
             target,
+            rubricLevels: quizRubricLevels,
+            rubricDistribution: computeRubricDistribution([], quizRubricLevels),
             clos: courseClos.map((c) => ({
                 id: c.id,
                 code: c.code,
@@ -322,10 +332,16 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
             attemptId: s.attemptId,
             quizScore: s.score,
             quizPercentage: s.percentage,
+            rubricEvaluation: evaluateRubricLevel(s.score, quizRubricLevels),
             submittedAt: s.submittedAt,
             clos: cloDetails,
         };
     });
+
+    const quizRubricDistribution = computeRubricDistribution(
+        validAttempts.map((a) => Number(a.score || 0)),
+        quizRubricLevels
+    );
 
     // 8. Cảnh báo phương pháp luận
     const warnings = [];
@@ -354,6 +370,8 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
         totalStudents: validAttempts.length,
         threshold,
         target,
+        rubricLevels: quizRubricLevels,
+        rubricDistribution: quizRubricDistribution,
         clos: evaluatedClos,
         studentResults,
         warnings,
@@ -599,27 +617,18 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
         }
     }
 
-    // 6. Xây dựng cấu trúc dữ liệu theo:
-    // Sinh viên -> Thành phần đánh giá -> CLO:
-    // studentComponentCloScores: Map(userId => Map(componentId => Map(cloId => { earned, max })))
-    // componentCloMaxPoints: Map(componentId => Map(cloId => maxPoints))
-    // componentTotalPoints: Map(componentId => totalMaxPoints)
-    const studentComponentCloScores = new Map();
-    const componentCloMaxPoints = new Map();
-    const componentTotalPoints = new Map();
-
+    // 6. Xây dựng cấu trúc dữ liệu trực tiếp theo từng Bài thi (Quiz) -> CLO:
+    // studentQuizCloScores: Map(userId => Map(quizId => Map(cloId => { earned, max })))
+    const studentQuizCloScores = new Map();
     const attemptLookup = new Map(validAttempts.map((a) => [a.id, a]));
 
     for (const row of questionRows) {
         const att = attemptLookup.get(row.attempt_id);
-        if (!att || !att.assessment_component_id) continue;
+        if (!att) continue;
 
-        const compId = Number(att.assessment_component_id);
+        const qId = Number(att.quiz_id);
         const questionPoints = Number(row.points || 1);
         const isCorrect = row.is_correct === 1 || row.is_correct === true;
-
-        if (!componentTotalPoints.has(compId)) componentTotalPoints.set(compId, 0);
-        componentTotalPoints.set(compId, componentTotalPoints.get(compId) + questionPoints);
 
         let cloList = row.clo_snapshot;
         if (typeof cloList === 'string') {
@@ -637,18 +646,12 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
             const cloMaxPoints = questionPoints * weightFraction;
             const cloEarnedPoints = isCorrect ? cloMaxPoints : 0;
 
-            // Cập nhật max points của thành phần
-            if (!componentCloMaxPoints.has(compId)) componentCloMaxPoints.set(compId, new Map());
-            const compCloMap = componentCloMaxPoints.get(compId);
-            compCloMap.set(cloId, (compCloMap.get(cloId) || 0) + cloMaxPoints);
-
-            // Cập nhật điểm của sinh viên
-            if (!studentComponentCloScores.has(att.user_id)) {
-                studentComponentCloScores.set(att.user_id, new Map());
+            if (!studentQuizCloScores.has(att.user_id)) {
+                studentQuizCloScores.set(att.user_id, new Map());
             }
-            const sCompMap = studentComponentCloScores.get(att.user_id);
-            if (!sCompMap.has(compId)) sCompMap.set(compId, new Map());
-            const sCloMap = sCompMap.get(compId);
+            const sQuizMap = studentQuizCloScores.get(att.user_id);
+            if (!sQuizMap.has(qId)) sQuizMap.set(qId, new Map());
+            const sCloMap = sQuizMap.get(qId);
 
             if (!sCloMap.has(cloId)) sCloMap.set(cloId, { earned: 0, max: 0 });
             const sScore = sCloMap.get(cloId);
@@ -657,90 +660,54 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
         }
     }
 
-    // 7. Tính trọng số hiệu dụng (Effective Weights) w_{c,k} cho từng (CLO c, Thành phần k)
-    // Tôn trọng courses.aggregation_method ('equal_components' vs 'effective_weight').
-    const useEqualComponents = String(course.aggregation_method || 'effective_weight').toLowerCase() === 'equal_components';
-    const effectiveWeights = new Map(); // key: `${cloId}_${compId}` => weight
-    const cloComponentWeights = new Map(); // cloId => Map(compId => w_{c,k})
-
-    for (const clo of clos) {
-        cloComponentWeights.set(clo.id, new Map());
-
-        for (const comp of components) {
-            const W_k = Number(comp.weight || 0); // e.g. 30 (30%)
-            const compId = comp.id;
-            const M_ck = componentCloMaxPoints.get(compId)?.get(clo.id) || 0;
-            const T_k = componentTotalPoints.get(compId) || 0;
-
-            let w_ck = 0;
-            if (T_k > 0 && M_ck > 0) {
-                w_ck = useEqualComponents ? 1 : W_k * (M_ck / T_k);
-            } else {
-                // Fallback nếu không có câu hỏi thực tế trong component: dùng tỷ lệ phân bổ khai báo
-                const declaredPercent = allocationsByComponent.get(compId)?.get(clo.id) || 0;
-                if (declaredPercent > 0) {
-                    w_ck = useEqualComponents ? 1 : (W_k * declaredPercent) / 100;
-                }
-            }
-
-            effectiveWeights.set(`${clo.id}_${compId}`, w_ck);
-            cloComponentWeights.get(clo.id).set(compId, w_ck);
-        }
-    }
-
-    // 8. Tính điểm gộp CLO A_{s,c} cho từng sinh viên:
-    // A_{s,c} = sum_k(w_{c,k} * A_{s,c,k}) / sum_k(w_{c,k})
+    // 7. Tính điểm đạt CLO A_{s,c} cho từng sinh viên trực tiếp từ các Bài thi trong học phần:
     const studentsReport = [];
 
     for (const userId of allStudentIds) {
         const studentInfo = studentsInfo.get(userId);
-        const sCompMap = studentComponentCloScores.get(userId) || new Map();
+        const sQuizMap = studentQuizCloScores.get(userId) || new Map();
 
         const closAttainment = {};
         let totalWeightedAttainment = 0;
         let totalCloWeights = 0;
 
         for (const clo of clos) {
-            let sumNumerator = 0;
-            let sumDenominator = 0;
-            const compBreakdown = [];
+            let sumEarned = 0;
+            let sumMax = 0;
+            const quizBreakdown = [];
 
-            for (const comp of components) {
-                const compId = comp.id;
-                const w_ck = cloComponentWeights.get(clo.id)?.get(compId) || 0;
-                const sScore = sCompMap.get(compId)?.get(clo.id);
+            for (const q of quizzes) {
+                const qId = Number(q.id);
+                const sScore = sQuizMap.get(qId)?.get(clo.id);
 
-                let A_sck = 0;
+                let quizCloPercent = 0;
                 let hasAttempt = false;
 
                 if (sScore && sScore.max > 0) {
-                    A_sck = (sScore.earned / sScore.max) * 100;
+                    quizCloPercent = (sScore.earned / sScore.max) * 100;
                     hasAttempt = true;
+                    sumEarned += sScore.earned;
+                    sumMax += sScore.max;
                 }
 
-                if (w_ck > 0 && hasAttempt) {
-                    sumNumerator += w_ck * A_sck;
-                    sumDenominator += w_ck;
+                if (hasAttempt) {
+                    quizBreakdown.push({
+                        quizId: qId,
+                        componentId: qId,
+                        quizTitle: q.title,
+                        componentName: q.title,
+                        earnedPoints: roundOne(sScore.earned),
+                        maxPoints: roundOne(sScore.max),
+                        attainment: roundOne(quizCloPercent),
+                        evaluated: true,
+                    });
                 }
-
-                compBreakdown.push({
-                    componentId: compId,
-                    componentName: comp.name,
-                    componentWeight: comp.weight,
-                    effectiveWeight: roundOne(w_ck),
-                    earnedPoints: sScore ? roundOne(sScore.earned) : 0,
-                    maxPoints: sScore ? roundOne(sScore.max) : 0,
-                    attainment: roundOne(A_sck),
-                    evaluated: hasAttempt,
-                });
             }
 
             const cloThreshold = Number(clo.threshold || threshold);
-            const overallA = sumDenominator > 0 ? sumNumerator / sumDenominator : 0;
-            const finalPercent = roundOne(overallA);
-            const isPassed = sumDenominator > 0 && finalPercent >= cloThreshold;
-            const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
-            const rubricEvaluation = sumDenominator > 0 ? evaluateRubricLevel(finalPercent, rubricLevels) : null;
+            const hasAssessment = sumMax > 0;
+            const finalPercent = hasAssessment ? roundOne((sumEarned / sumMax) * 100) : 0;
+            const isPassed = hasAssessment && finalPercent >= cloThreshold;
 
             closAttainment[clo.code] = {
                 cloId: clo.id,
@@ -748,12 +715,11 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
                 percent: finalPercent,
                 isPassed,
                 threshold: cloThreshold,
-                assessed: sumDenominator > 0,
-                rubricEvaluation,
-                components: compBreakdown,
+                assessed: hasAssessment,
+                components: quizBreakdown,
             };
 
-            if (sumDenominator > 0) {
+            if (hasAssessment) {
                 totalWeightedAttainment += finalPercent;
                 totalCloWeights += 1;
             }
@@ -809,12 +775,6 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
         if (assessedStudentsCount === 0) status = 'unassessed';
         else if (!isMet) status = 'not_met';
 
-        // Tổng trọng số hiệu dụng của CLO trên học phần
-        let totalEffectiveWeight = 0;
-        for (const comp of components) {
-            totalEffectiveWeight += cloComponentWeights.get(clo.id)?.get(comp.id) || 0;
-        }
-
         return {
             id: clo.id,
             code: clo.code,
@@ -831,7 +791,7 @@ async function calculateCourseCloAttainment(courseId, teacherId, options = {}) {
             passCount,
             passRate,
             averageAttainment,
-            effectiveWeight: roundOne(totalEffectiveWeight),
+            effectiveWeight: 0,
             isMet,
             status,
         };
@@ -1125,6 +1085,8 @@ function buildEmptyClassAttainmentResult({
             userId: en.student_id || en.linked_user_id || null,
             isAssessed: false,
             componentScores: compScores,
+            quizScores: {},
+            completedQuizzesCount: 0,
             finalGrade10: null,
             letterGrade: '—',
             averageCloAttainment: 0,
@@ -1163,7 +1125,16 @@ function buildEmptyClassAttainmentResult({
             totalClos: clos.length,
             metClosCount: 0,
             overallAttainmentRate: 0,
+            totalQuizzes: quizzes.length,
         },
+        quizzes: quizzes.map((q) => ({
+            id: q.id,
+            title: q.title,
+            status: q.status,
+            attemptCount: 0,
+            averageScore10: 0,
+            passRate: 0,
+        })),
         components: components.map((c) => ({
             id: c.id,
             name: c.name,
@@ -1259,13 +1230,18 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
     const [enrollmentRows] = await db.query(
         `SELECT ce.id AS enrollment_id, ce.class_id, ce.student_id, ce.student_code,
                 ce.full_name, ce.dob, ce.gender,
-                ce.cohort_class, ce.email, ce.status,
+                COALESCE(NULLIF(TRIM(ce.cohort_class), ''), ?) AS cohort_class,
+                ce.email, ce.status,
                 u.id AS linked_user_id, u.avatar AS user_avatar
          FROM class_enrollments ce
-         LEFT JOIN users u ON (u.id = ce.student_id OR LOWER(u.email) = LOWER(ce.email))
+         LEFT JOIN users u ON (
+             u.id = ce.student_id
+             OR LOWER(u.email) = LOWER(ce.email)
+             OR (u.student_code IS NOT NULL AND TRIM(u.student_code) <> '' AND LOWER(u.student_code) = LOWER(ce.student_code))
+         )
          WHERE ce.class_id = ? AND ce.status = 'enrolled'
          ORDER BY ce.student_code ASC`,
-        [classId]
+        [classRecord.class_code || null, classId]
     );
 
     // 3. Lấy danh sách CLO của học phần
@@ -1303,11 +1279,12 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
 
     // 6. Lấy các bài thi của lớp học phần này
     const [quizzes] = await db.query(
-        `SELECT q.id, q.title, q.assessment_component_id, q.class_id, q.status,
+        `SELECT q.id, q.title, q.assessment_component_id, q.class_id, q.status, q.passing_score,
                 ac.name AS component_name, ac.weight AS component_weight
          FROM quizzes q
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
-         WHERE q.course_id = ? AND (q.class_id = ? OR q.class_id IS NULL)`,
+         WHERE q.course_id = ? AND (q.class_id = ? OR q.class_id IS NULL)
+         ORDER BY q.id ASC`,
         [courseId, classId]
     );
 
@@ -1418,22 +1395,16 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
         }
     }
 
-    // 9. Tính điểm theo Thành phần đánh giá & CLO
-    const studentComponentCloScores = new Map();
-    const componentCloMaxPoints = new Map();
-    const componentTotalPoints = new Map();
+    // 9. Tính điểm đạt CLO trực tiếp theo các Bài thi (Quizzes) của lớp học phần
+    const studentCloTotals = new Map(); // userId => Map(cloId => { earned, max })
     const attemptLookup = new Map(validAttempts.map((a) => [a.id, a]));
 
     for (const row of questionRows) {
         const att = attemptLookup.get(row.attempt_id);
-        if (!att || !att.assessment_component_id) continue;
+        if (!att) continue;
 
-        const compId = Number(att.assessment_component_id);
         const questionPoints = Number(row.points || 1);
         const isCorrect = row.is_correct === 1 || row.is_correct === true;
-
-        if (!componentTotalPoints.has(compId)) componentTotalPoints.set(compId, 0);
-        componentTotalPoints.set(compId, componentTotalPoints.get(compId) + questionPoints);
 
         let cloList = row.clo_snapshot;
         if (typeof cloList === 'string') {
@@ -1451,18 +1422,11 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
             const cloMaxPoints = questionPoints * weightFraction;
             const cloEarnedPoints = isCorrect ? cloMaxPoints : 0;
 
-            if (!componentCloMaxPoints.has(compId)) componentCloMaxPoints.set(compId, new Map());
-            const compCloMap = componentCloMaxPoints.get(compId);
-            compCloMap.set(cloId, (compCloMap.get(cloId) || 0) + cloMaxPoints);
-
             const userId = Number(att.user_id);
-            if (!studentComponentCloScores.has(userId)) {
-                studentComponentCloScores.set(userId, new Map());
+            if (!studentCloTotals.has(userId)) {
+                studentCloTotals.set(userId, new Map());
             }
-            const sCompMap = studentComponentCloScores.get(userId);
-            if (!sCompMap.has(compId)) sCompMap.set(compId, new Map());
-            const sCloMap = sCompMap.get(compId);
-
+            const sCloMap = studentCloTotals.get(userId);
             if (!sCloMap.has(cloId)) sCloMap.set(cloId, { earned: 0, max: 0 });
             const sScore = sCloMap.get(cloId);
             sScore.earned += cloEarnedPoints;
@@ -1470,44 +1434,59 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
         }
     }
 
-    // 10. Tính trọng số hiệu dụng w_{c,k} cho từng (CLO c, Thành phần k)
-    const useEqualComponents = String(classRecord.aggregation_method || 'effective_weight').toLowerCase() === 'equal_components';
-    const cloComponentWeights = new Map();
-    for (const clo of clos) {
-        cloComponentWeights.set(clo.id, new Map());
-        for (const comp of components) {
-            const W_k = Number(comp.weight || 0);
-            const compId = comp.id;
-            const M_ck = componentCloMaxPoints.get(compId)?.get(clo.id) || 0;
-            const T_k = componentTotalPoints.get(compId) || 0;
+    // 10. Tính điểm từng bài thi (theo nguyên tắc "của bài nào ra bài đó") & thống kê lớp
+    const userQuizScores = new Map();
+    const userQuizMap = new Map();
+    const quizStatsMap = new Map();
+    for (const q of quizzes) {
+        quizStatsMap.set(Number(q.id), {
+            sumScore10: 0,
+            count: 0,
+            passCount: 0,
+            passingScore: Number(q.passing_score || 40),
+        });
+    }
+    for (const att of validAttempts) {
+        const userId = Number(att.user_id);
+        const quizId = Number(att.quiz_id);
+        const scorePercent = Number(att.score || 0);
+        const score10 = roundOne(scorePercent / 10);
 
-            let w_ck = 0;
-            if (T_k > 0 && M_ck > 0) {
-                w_ck = useEqualComponents ? 1 : W_k * (M_ck / T_k);
-            } else {
-                const declaredPercent = allocationsByComponent.get(compId)?.get(clo.id) || 0;
-                if (declaredPercent > 0) {
-                    w_ck = useEqualComponents ? 1 : (W_k * declaredPercent) / 100;
-                }
-            }
-            cloComponentWeights.get(clo.id).set(compId, w_ck);
+        if (!userQuizScores.has(userId)) userQuizScores.set(userId, []);
+        userQuizScores.get(userId).push(scorePercent);
+
+        const qStat = quizStatsMap.get(quizId);
+        const passingThreshold = qStat ? qStat.passingScore : 40;
+        const isPassed = scorePercent >= passingThreshold;
+
+        if (!userQuizMap.has(userId)) userQuizMap.set(userId, {});
+        userQuizMap.get(userId)[quizId] = {
+            quizId,
+            score10,
+            percent: roundOne(scorePercent),
+            isPassed,
+        };
+
+        if (qStat) {
+            qStat.sumScore10 += score10;
+            qStat.count += 1;
+            if (isPassed) qStat.passCount += 1;
         }
     }
 
-    // 11. Tính điểm các thành phần kiểm tra cho từng sinh viên
-    const userComponentScores = new Map();
-    for (const att of validAttempts) {
-        const userId = Number(att.user_id);
-        const compId = Number(att.assessment_component_id);
-        if (!compId) continue;
+    const quizzesSummary = quizzes.map((q) => {
+        const st = quizStatsMap.get(Number(q.id)) || { sumScore10: 0, count: 0, passCount: 0 };
+        return {
+            id: q.id,
+            title: q.title,
+            status: q.status,
+            attemptCount: st.count,
+            averageScore10: st.count > 0 ? roundOne(st.sumScore10 / st.count) : 0,
+            passRate: st.count > 0 ? roundOne((st.passCount / st.count) * 100) : 0,
+        };
+    });
 
-        if (!userComponentScores.has(userId)) userComponentScores.set(userId, new Map());
-        const compMap = userComponentScores.get(userId);
-        if (!compMap.has(compId)) compMap.set(compId, { scores: [] });
-        compMap.get(compId).scores.push(Number(att.score || 0));
-    }
-
-    // 12. Tổng hợp bảng điểm và mức đạt CLO cho từng sinh viên trong danh sách lớp
+    // 11. Tổng hợp mức đạt CLO cho từng sinh viên trong danh sách lớp
     const gradeDistribution = createEmptyGradeDistribution();
     let sumClassScore10 = 0;
     let assessedCountForScore = 0;
@@ -1518,44 +1497,14 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
         const userId = effectiveUserId ? Number(effectiveUserId) : null;
         const isAssessed = userId ? assessedUserIds.has(userId) : false;
 
-        // Điểm từng thành phần
         const componentScores = {};
-        let weightedScore10Sum = 0;
-        let totalCompWeight = 0;
-
-        for (const comp of components) {
-            const compId = comp.id;
-            const userScores = userId ? userComponentScores.get(userId)?.get(compId)?.scores : null;
-            if (userScores && userScores.length > 0) {
-                const avgPercent = userScores.reduce((a, b) => a + b, 0) / userScores.length;
-                const score10 = roundOne(avgPercent / 10);
-                componentScores[compId] = {
-                    componentId: compId,
-                    componentName: comp.name,
-                    weight: Number(comp.weight),
-                    score10,
-                    percent: roundOne(avgPercent),
-                    isAssessed: true,
-                };
-                weightedScore10Sum += (score10 * Number(comp.weight));
-                totalCompWeight += Number(comp.weight);
-            } else {
-                componentScores[compId] = {
-                    componentId: compId,
-                    componentName: comp.name,
-                    weight: Number(comp.weight),
-                    score10: null,
-                    percent: null,
-                    isAssessed: false,
-                };
-            }
-        }
-
-        // Điểm tổng kết hệ 10 & Điểm chữ
+        const quizScores = userId ? (userQuizMap.get(userId) || {}) : {};
         let finalGrade10 = null;
         let letterGrade = '—';
-        if (isAssessed && totalCompWeight > 0) {
-            finalGrade10 = roundOne(weightedScore10Sum / totalCompWeight);
+        const quizPercents = userId ? (userQuizScores.get(userId) || []) : [];
+        if (isAssessed && quizPercents.length > 0) {
+            const avgPercent = quizPercents.reduce((a, b) => a + b, 0) / quizPercents.length;
+            finalGrade10 = roundOne(avgPercent / 10);
             letterGrade = getLetterGrade(finalGrade10);
             gradeDistribution[letterGrade] = (gradeDistribution[letterGrade] || 0) + 1;
             sumClassScore10 += finalGrade10;
@@ -1568,40 +1517,26 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
         // Tính CLO cho sinh viên này
         const closAttainment = {};
         let failedClosCount = 0;
+        let passedClosCount = 0;
         let totalStudentCloAttainment = 0;
         let assessedCloCount = 0;
+        const totalClosCount = clos.length;
 
-        const sCompMap = userId ? studentComponentCloScores.get(userId) : null;
+        const sCloMap = userId ? studentCloTotals.get(userId) : null;
 
         for (const clo of clos) {
             const cloThreshold = Number(clo.threshold || threshold);
-            let sumNumerator = 0;
-            let sumDenominator = 0;
-
-            if (sCompMap) {
-                for (const comp of components) {
-                    const compId = comp.id;
-                    const w_ck = cloComponentWeights.get(clo.id)?.get(compId) || 0;
-                    const sScore = sCompMap.get(compId)?.get(clo.id);
-
-                    if (sScore && sScore.max > 0 && w_ck > 0) {
-                        const A_sck = (sScore.earned / sScore.max) * 100;
-                        sumNumerator += w_ck * A_sck;
-                        sumDenominator += w_ck;
-                    }
-                }
-            }
-
-            const hasAssessment = sumDenominator > 0;
-            const attainmentPercent = hasAssessment ? roundOne(sumNumerator / sumDenominator) : 0;
+            const sScore = sCloMap ? sCloMap.get(clo.id) : null;
+            const hasAssessment = Boolean(sScore && sScore.max > 0);
+            const attainmentPercent = hasAssessment ? roundOne((sScore.earned / sScore.max) * 100) : 0;
             const isPassed = hasAssessment && attainmentPercent >= cloThreshold;
-            const rubricLevels = normalizeRubricLevels(clo.rubric_levels, clo);
-            const rubricEvaluation = hasAssessment ? evaluateRubricLevel(attainmentPercent, rubricLevels) : null;
 
             if (hasAssessment) {
                 assessedCloCount += 1;
                 totalStudentCloAttainment += attainmentPercent;
-                if (!isPassed) {
+                if (isPassed) {
+                    passedClosCount += 1;
+                } else {
                     failedClosCount += 1;
                 }
             }
@@ -1613,16 +1548,22 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
                 isPassed,
                 threshold: cloThreshold,
                 assessed: hasAssessment,
-                rubricEvaluation,
             };
         }
 
         const avgCloPercent = assessedCloCount > 0 ? roundOne(totalStudentCloAttainment / assessedCloCount) : 0;
 
-        // Trạng thái đạt chuẩn của sinh viên
+        // Trạng thái đạt chuẩn của sinh viên:
+        // Chỉ công nhận 'passed' (Đạt chuẩn) khi đã được đánh giá đầy đủ tất cả CLO của học phần và không trượt CLO nào.
         let status = 'unassessed';
-        if (isAssessed) {
-            status = failedClosCount === 0 ? 'passed' : 'needs_remediation';
+        if (isAssessed && assessedCloCount > 0) {
+            if (failedClosCount > 0) {
+                status = 'needs_remediation';
+            } else if (totalClosCount > 0 && assessedCloCount < totalClosCount) {
+                status = 'in_progress';
+            } else {
+                status = 'passed';
+            }
         }
 
         const names = (enrollment.first_name && enrollment.last_name)
@@ -1642,12 +1583,17 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
             userId,
             isAssessed,
             componentScores,
+            quizScores,
+            completedQuizzesCount: quizPercents.length,
             finalGrade10,
             letterGrade,
             averageCloAttainment: avgCloPercent,
             clos: closAttainment,
             status,
             failedClosCount,
+            passedClosCount,
+            assessedCloCount,
+            totalClosCount,
         };
     });
 
@@ -1770,7 +1716,9 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
             totalClos: clos.length,
             metClosCount: closSummary.filter((c) => c.isMet).length,
             overallAttainmentRate: clos.length > 0 ? roundOne((closSummary.filter((c) => c.isMet).length / clos.length) * 100) : 0,
+            totalQuizzes: quizzesSummary.length,
         },
+        quizzes: quizzesSummary,
         components: components.map((c) => ({
             id: c.id,
             name: c.name,

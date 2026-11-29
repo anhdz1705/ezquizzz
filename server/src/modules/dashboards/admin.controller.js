@@ -75,14 +75,12 @@ exports.getDashboard = async (req, res, next) => {
                     (SELECT COUNT(*) FROM quiz_attempts WHERE DATE(started_at) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)) AS attemptsYesterday,
                     (SELECT COALESCE(ROUND(AVG(CASE WHEN score > 10 THEN score / 10.0 ELSE score END), 1), 0) FROM quiz_attempts WHERE status = 'submitted' AND score IS NOT NULL) AS avgScore
             `),
-            // 4. Current active semester
-            db.query(`
-                SELECT id, code, name, academic_year, start_date, end_date, is_active
-                FROM academic_semesters
-                WHERE is_active = TRUE
-                ORDER BY academic_year DESC, code ASC
-                LIMIT 1
-            `),
+            // 4. Current active semester (resolved by real-time start_date & end_date)
+            (async () => {
+                const { getCurrentActiveSemester } = require('../academic/semesters.service');
+                const currentSem = await getCurrentActiveSemester(db);
+                return [currentSem ? [currentSem] : []];
+            })(),
             // 5. Bloom taxonomy breakdown
             db.query(`
                 SELECT LOWER(bloom_level) AS bloom_level, COUNT(*) AS count

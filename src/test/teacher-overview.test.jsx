@@ -48,7 +48,7 @@ test('Teacher Overview có việc tiếp theo và hiển thị đủ các bài t
     expect(screen.getByRole('heading', { name: 'Phân tích Ngân hàng Câu hỏi & Cấu trúc Độ khó' })).toBeInTheDocument();
     expect(screen.getByText('Tỷ trọng độ khó câu hỏi')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Dễ: 20/ })).toBeInTheDocument();
-    expect(screen.getByText('/10')).toBeInTheDocument();
+    expect(screen.getByText('Sinh viên & Lượt nộp')).toBeInTheDocument();
     expect(screen.getByText('2 ca đang mở · 1 bản nháp')).toBeInTheDocument();
     expect(screen.getByText('Đề kiểm tra chương 3')).toBeInTheDocument();
     expect(screen.getByText('Đề không hiển thị')).toBeInTheDocument();

@@ -138,7 +138,7 @@ exports.downloadQuestionImportTemplate = async (req, res, next) => {
         );
         res.setHeader(
             'Content-Disposition',
-            'attachment; filename="mau_nhap_cau_hoi_ezquizzz.xlsx"'
+            'attachment; filename="mau_nhap_cau_hoi_clo.xlsx"'
         );
         await workbook.xlsx.write(res);
         return res.end();

@@ -112,7 +112,7 @@ export default function Navbar() {
                     <Link to={homePath} className="nav-logo-link">
                         <img
                             src={myLogo}
-                            alt="EZQuizz Logo"
+                            alt="Logo Hệ thống Khảo thí"
                             style={{ height: '46px', maxHeight: '100%', width: 'auto', objectFit: 'contain', display: 'block' }}
                         />
                     </Link>

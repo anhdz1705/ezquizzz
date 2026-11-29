@@ -34,7 +34,7 @@ export const downloadQuestionImportTemplate = async () => {
     const downloadUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = downloadUrl;
-    link.download = 'mau_nhap_cau_hoi_ezquizzz.xlsx';
+    link.download = 'mau_nhap_cau_hoi_clo.xlsx';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

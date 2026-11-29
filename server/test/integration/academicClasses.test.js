@@ -116,7 +116,7 @@ test('Academic Lifecycle: Semesters, Assignments, Classes and Student Roster Man
         body: {
             teacher_id: fixture.teacherId,
             semester_id: semester.id,
-            role: 'primary_instructor',
+            role: 'author',
         },
     });
     assert.equal(assignRes.status, 201);
@@ -130,13 +130,14 @@ test('Academic Lifecycle: Semesters, Assignments, Classes and Student Roster Man
     const semestersList = teacherSemestersRes.body.semesters;
     assert.ok(semestersList.some((s) => s.id === semester.id));
 
-    // 5. Teacher creates a course class
+    // 5. Admin creates a course class and assigns teacher
     const createClassRes = await request('/api/teacher/classes', {
         method: 'POST',
-        token: fixture.teacherToken,
+        token: fixture.adminToken,
         body: {
             course_id: course.id,
             semester_id: semester.id,
+            teacher_id: fixture.teacherId,
             class_code: 'TEST_CS101_01',
             class_name: 'Lớp Lập trình C++ - Nhóm 01',
             room: 'A2-301',
@@ -199,7 +200,7 @@ test('Academic Lifecycle: Semesters, Assignments, Classes and Student Roster Man
     // Header row
     ws.addRow(['STT', 'Mã sinh viên', 'Họ và tên', 'Email', 'Ngày sinh', 'Giới tính', 'Lớp sinh hoạt', 'Ghi chú']);
     // Rows
-    ws.addRow([1, 'SV2024001', 'Nguyen Van An Cap Nhat', studentEmail, '2004-05-15', 'Nam', 'K18_CNTT1', '']);
+    ws.addRow([1, 'SV2024001', 'Nguyen Van An', studentEmail, '2004-05-15', 'Nam', 'K18_CNTT1', '']);
     ws.addRow([2, 'SV2024002', 'Tran Thi Bich', 'bich.tran@univ.edu.vn', '2004-08-20', 'Nữ', 'K18_CNTT2', '']);
     ws.addRow([3, 'SV2024003', 'Le Hoang Nam', 'nam.le@univ.edu.vn', '2004-11-10', 'Nam', 'K18_CNTT1', '']);
 

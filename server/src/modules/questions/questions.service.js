@@ -51,7 +51,7 @@ async function getTeacherCoursePermissions(teacherId, courseId, connection = db)
         String(row.assigned_roles_csv)
             .split(',')
             .map((r) => r.trim())
-            .filter(Boolean)
+            .filter((r) => r === 'author' || r === 'reviewer')
             .forEach((r) => rolesSet.add(r));
     }
     if (Number(row.teaches_class_count || 0) > 0) {
@@ -60,13 +60,9 @@ async function getTeacherCoursePermissions(teacherId, courseId, connection = db)
     const isCourseCreator = Number(row.created_by) === Number(teacherId);
     if (rolesSet.size === 0 && isCourseCreator) {
         rolesSet.add('author');
-        rolesSet.add('instructor');
     }
     const roles = Array.from(rolesSet);
-    const canAuthor = isAdmin
-        || roles.includes('author')
-        || roles.includes('course_lead')
-        || roles.includes('primary_instructor');
+    const canAuthor = isAdmin || roles.includes('author');
     const canReview = isAdmin || roles.includes('reviewer');
     const canView = isAdmin || roles.length > 0 || isCourseCreator;
 
@@ -1051,8 +1047,8 @@ async function deleteQuestion(teacherId, questionId) {
     }
 }
 
-async function reviewQuestion(reviewerId, questionId, { action, comment = '' }) {
-    const cleanComment = String(comment || '').trim();
+async function reviewQuestion(reviewerId, questionId, { action, comment = '', review_comment = '' }) {
+    const cleanComment = String(comment || review_comment || '').trim();
     if (['request_revision', 'reject'].includes(action) && cleanComment.length < 3) {
         const err = new Error(
             action === 'request_revision'
@@ -1137,15 +1133,16 @@ async function reviewQuestion(reviewerId, questionId, { action, comment = '' }) 
     };
 }
 
-async function bulkReviewQuestions(reviewerId, { question_ids = [], action, comment = '' }) {
+async function bulkReviewQuestions(reviewerId, { question_ids = [], action, comment = '', review_comment = '' }) {
     if (!Array.isArray(question_ids) || !question_ids.length) {
         const err = new Error('Danh sách câu hỏi phản biện không được để trống.');
         err.statusCode = 400;
         throw err;
     }
+    const cleanComment = String(comment || review_comment || '').trim();
     const results = [];
     for (const qId of question_ids) {
-        const res = await reviewQuestion(reviewerId, qId, { action, comment });
+        const res = await reviewQuestion(reviewerId, qId, { action, comment: cleanComment });
         results.push(res);
     }
     return {

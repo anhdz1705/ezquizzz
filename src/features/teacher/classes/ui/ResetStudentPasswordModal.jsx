@@ -295,7 +295,7 @@ export default function ResetStudentPasswordModal({
                             <div style={{ padding: '11px 13px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
                                 {issueResult.mode === 'bypass_code' ? (
                                     <>
-                                        💡 <strong>Hướng dẫn cho sinh viên tại phòng thi:</strong> Trên trang Đăng nhập Sinh viên, chọn tab <strong>&ldquo;Mã cứu hộ phòng thi&rdquo;</strong> (hoặc nhập trực tiếp vào ô mật khẩu), điền MSSV <code>{student.student_code}</code> và mã 6 số ở trên để vào thi ngay. Sau ca thi, sinh viên có thể dùng tính năng <em>Quên mật khẩu qua Email</em> để tự đặt lại mật khẩu cá nhân.
+                                        💡 <strong>Hướng dẫn cho sinh viên tại phòng thi:</strong> Trên trang Đăng nhập Sinh viên, chọn tab <strong>&ldquo;Mã cứu hộ phòng thi&rdquo;</strong>, điền MSSV <code>{student.student_code}</code> và mã 6 số ở trên để vào thi ngay. Sau ca thi, nếu quên hẳn mật khẩu cá nhân, sinh viên liên hệ <strong>Phòng Đào tạo &amp; Khảo thí (Quản trị viên)</strong> để được cấp mật khẩu tạm thời mới.
                                     </>
                                 ) : (
                                     <>

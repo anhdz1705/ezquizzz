@@ -135,8 +135,8 @@
 }
 
 .student-dashboard .student-overview-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
 }
 
 .student-dashboard .student-overview-metric {
@@ -171,51 +171,72 @@
     border-radius: 7px;
 }
 
-.student-dashboard .student-overview-metric__progress {
+.student-dashboard .student-overview-metric .student-overview-metric__progress {
     position: relative;
-    display: grid;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     grid-column: 2;
     grid-row: 1;
-    place-items: center;
     width: 38px;
     height: 38px;
     color: #d97706;
 }
 
-.student-dashboard .student-overview-metric__progress svg {
+.student-dashboard .student-overview-metric .student-overview-metric__progress-ring {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
+    width: 38px;
+    height: 38px;
     overflow: visible;
     transform: rotate(-90deg);
 }
 
-.student-dashboard .student-overview-metric__progress circle {
+.student-dashboard .student-overview-metric .student-overview-metric__progress-ring circle {
     fill: none;
-    stroke-width: 4;
+    stroke-width: 3.5;
 }
 
-.student-dashboard .student-overview-metric__progress-track {
+.student-dashboard .student-overview-metric .student-overview-metric__progress-icon {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    color: currentColor;
+    line-height: 1;
+}
+
+.student-dashboard .student-overview-metric .student-overview-metric__progress-icon svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+    position: static;
+    transform: none;
+}
+
+.student-dashboard .student-overview-metric .student-overview-metric__progress-track {
     stroke: #edf1f6;
 }
 
-.student-dashboard .student-overview-metric__progress-value {
+.student-dashboard .student-overview-metric .student-overview-metric__progress-value {
     stroke: currentColor;
     stroke-dasharray: 100;
     stroke-linecap: round;
     transition: stroke-dashoffset 360ms ease;
 }
 
-.student-dashboard .student-overview-metric__progress.is-low {
+.student-dashboard .student-overview-metric .student-overview-metric__progress.is-low {
     color: #dc5a49;
 }
 
-.student-dashboard .student-overview-metric__progress.is-medium {
+.student-dashboard .student-overview-metric .student-overview-metric__progress.is-medium {
     color: #d97706;
 }
 
-.student-dashboard .student-overview-metric__progress.is-high {
+.student-dashboard .student-overview-metric .student-overview-metric__progress.is-high {
     color: #059669;
 }
 
@@ -244,6 +265,15 @@
     color: #8b9ab0;
     font-size: 10px;
     font-weight: 600;
+}
+
+.student-dashboard .student-overview-metric__hint {
+    display: block;
+    margin-top: 2px;
+    color: #7a8aa1;
+    font-size: 9.5px;
+    font-weight: 650;
+    line-height: 1.2;
 }
 
 .student-dashboard .student-overview-metric__action {
@@ -636,7 +666,17 @@
 
 @media (max-width: 820px) {
     .student-dashboard .student-overview-metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .student-dashboard .student-overview-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .student-dashboard .student-overview-metrics > .student-overview-metric:nth-child(3):last-child {
+        grid-column: 1 / -1;
     }
 }
 
@@ -660,10 +700,6 @@
         grid-template-columns: minmax(0, 1fr) auto;
     }
 
-    .student-dashboard .student-overview-metrics {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
     .student-dashboard .student-overview-list-card .student-panel__head {
         align-items: center;
         flex-direction: row;
@@ -677,6 +713,10 @@
 @media (max-width: 390px) {
     .student-dashboard .student-overview-metrics {
         grid-template-columns: 1fr;
+    }
+
+    .student-dashboard .student-overview-metrics > .student-overview-metric:nth-child(3):last-child {
+        grid-column: auto;
     }
 }
 

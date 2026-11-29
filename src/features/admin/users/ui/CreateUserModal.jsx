@@ -9,7 +9,7 @@ function generateRandomPassword() {
     for (let i = 0; i < 6; i++) {
         rand += chars.charAt(Math.floor(Math.random() * chars.length));
     }
-    return `EzQuiz@${rand}`;
+    return `KhaoThi@${rand}`;
 }
 
 function buildStudentDauEmail(fullName = '', studentCode = '') {
@@ -54,7 +54,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreated, defaultRol
 
     const handleCopyCredentials = () => {
         if (!createdResult) return;
-        const text = `Hệ thống EZQuizz - Thông tin tài khoản được cấp:\n` +
+        const text = `Hệ thống Khảo thí & Đánh giá Chuẩn đầu ra - Thông tin tài khoản được cấp:\n` +
             `- Vai trò: ${createdResult.user.role === 'teacher' ? 'Giảng viên' : 'Sinh viên'}\n` +
             `- Họ và tên: ${createdResult.user.name}\n` +
             `- Email: ${createdResult.user.email}\n` +

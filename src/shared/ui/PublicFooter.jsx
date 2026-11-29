@@ -64,13 +64,13 @@ export default function PublicFooter({ className = '' }) {
                 <div className="public-footer__col">
                     <strong>Phòng Khảo thí</strong>
                     <a href="tel:0788633677">0788 633 677</a>
-                    <a href="mailto:contact@ezquizz.vn">contact@ezquizz.vn</a>
+                    <a href="mailto:khaothi@edu.vn">khaothi@edu.vn</a>
                     <span>Đảm bảo chất lượng & Khảo thí</span>
                 </div>
             </div>
 
             <div className="public-footer__bottom">
-                <span>© 2026 EZQuizz - Hệ thống Khảo thí & Chuẩn đầu ra Đại học. All rights reserved.</span>
+                <span>© 2026 Hệ thống Khảo thí & Chuẩn đầu ra Đại học. All rights reserved.</span>
                 <div>
                     <Link to="/#about">Quy chế thi</Link>
                     <Link to="/#about">Bảo mật dữ liệu</Link>

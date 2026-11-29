@@ -68,6 +68,17 @@ exports.deleteClass = async (req, res, next) => {
 };
 
 // Class Students / Enrollments
+exports.lookupStudent = async (req, res, next) => {
+    try {
+        const studentCode = req.query.student_code || req.query.code || '';
+        const classId = req.query.class_id ? Number(req.query.class_id) : null;
+        const result = await classesService.lookupStudentProfileByCode(studentCode, classId);
+        res.json({ success: true, ...result });
+    } catch (err) {
+        next(err);
+    }
+};
+
 exports.getStudents = async (req, res, next) => {
     try {
         const students = await classesService.getEnrolledStudents(

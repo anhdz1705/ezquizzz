@@ -49,12 +49,35 @@ export default function AiQuestionModalV2({
     onClose,
     onSaved,
 }) {
-    const initialSaved = useMemo(() => loadSavedAiDrafts(), []);
     const resolvedDefaultCourseId = (
         defaultCourseId && defaultCourseId !== 'all' && defaultCourseId !== 'unassigned'
             ? String(defaultCourseId)
             : (initialCourses[0]?.id ? String(initialCourses[0].id) : '')
     );
+    const resolvedDefaultCloId = (
+        defaultClo?.id
+            ? String(defaultClo.id)
+            : (defaultCloId && defaultCloId !== 'all' && defaultCloId !== 'unassigned' ? String(defaultCloId) : '')
+    );
+
+    const initialSaved = useMemo(() => {
+        const saved = loadSavedAiDrafts();
+        if (!saved) return null;
+        if (
+            resolvedDefaultCourseId &&
+            saved.form?.course_id &&
+            String(saved.form.course_id) !== String(resolvedDefaultCourseId)
+        ) {
+            return null;
+        }
+        if (
+            resolvedDefaultCloId &&
+            String(saved.form?.clo_id || '') !== String(resolvedDefaultCloId)
+        ) {
+            return null;
+        }
+        return saved;
+    }, [resolvedDefaultCourseId, resolvedDefaultCloId]);
 
     const [form, setForm] = useState(() => {
         if (initialSaved?.form) {
@@ -62,14 +85,16 @@ export default function AiQuestionModalV2({
                 ...initialSaved.form,
                 category_id: initialSaved.form.category_id || categories[0]?.id || '',
                 course_id: initialSaved.form.course_id || resolvedDefaultCourseId,
+                clo_id: resolvedDefaultCloId || initialSaved.form.clo_id || '',
                 topic: initialSaved.form.topic || (defaultClo ? `${defaultClo.code}: ${defaultClo.description}` : ''),
             };
         }
         return {
             category_id: categories[0]?.id || '',
             course_id: resolvedDefaultCourseId,
+            clo_id: resolvedDefaultCloId,
             topic: defaultClo ? `${defaultClo.code}: ${defaultClo.description}` : '',
-            difficulty: 'medium',
+            difficulty: resolvedDefaultCloId ? 'mixed' : 'medium',
             questionType: 'auto',
             language: 'auto',
             count: 5,
@@ -79,6 +104,7 @@ export default function AiQuestionModalV2({
     });
 
     const [courses, setCourses] = useState(initialCourses);
+    const [clos, setClos] = useState(() => (defaultClo?.id ? [defaultClo] : []));
 
     useEffect(() => {
         if (initialCourses.length > 0) {
@@ -99,6 +125,43 @@ export default function AiQuestionModalV2({
             .catch((err) => console.error('Lỗi tải học phần trong AI modal:', err));
         return () => { mounted = false; };
     }, [initialCourses]);
+
+    useEffect(() => {
+        if (!form.course_id) {
+            setClos([]);
+            return undefined;
+        }
+        let mounted = true;
+        if (typeof api.getCourseClos === 'function') {
+            api.getCourseClos(form.course_id)
+                .then((res) => {
+                    if (!mounted) return;
+                    const list = res?.clos || res?.data || (Array.isArray(res) ? res : []);
+                    const activeList = list.filter((c) => c.is_active !== false);
+                    if (activeList.length > 0) {
+                        setClos(activeList);
+                    } else if (defaultClo?.id && String(defaultClo.course_id || form.course_id) === String(form.course_id)) {
+                        setClos([defaultClo]);
+                    } else {
+                        setClos([]);
+                    }
+                })
+                .catch(() => {
+                    if (mounted && defaultClo?.id) {
+                        setClos([defaultClo]);
+                    }
+                });
+        }
+        return () => { mounted = false; };
+    }, [form.course_id, defaultClo]);
+
+    const selectedClo = useMemo(() => {
+        if (!form.clo_id) return null;
+        return (
+            clos.find((c) => String(c.id) === String(form.clo_id))
+            || (defaultClo && String(defaultClo.id) === String(form.clo_id) ? defaultClo : null)
+        );
+    }, [clos, form.clo_id, defaultClo]);
 
     const [drafts, setDrafts] = useState(() => initialSaved?.drafts || []);
     const [providerInfo, setProviderInfo] = useState(() => initialSaved?.providerInfo || null);
@@ -245,6 +308,23 @@ export default function AiQuestionModalV2({
                     ...current,
                     difficulty: value,
                     distribution: { easy, medium, hard },
+                };
+            }
+            if (field === 'course_id') {
+                return {
+                    ...current,
+                    course_id: value,
+                    clo_id: String(value) === String(resolvedDefaultCourseId) ? resolvedDefaultCloId : '',
+                };
+            }
+            if (field === 'clo_id') {
+                const nextClo = clos.find((c) => String(c.id) === String(value));
+                return {
+                    ...current,
+                    clo_id: value,
+                    topic: nextClo && (!current.topic || current.topic.startsWith('CLO'))
+                        ? `${nextClo.code}: ${nextClo.description}`
+                        : current.topic,
                 };
             }
             return {
@@ -515,10 +595,12 @@ export default function AiQuestionModalV2({
         setProviderInfo(null);
         try {
             const safeCount = Math.max(1, Math.min(Number(form.count) || 5, allowedMaxPerRequest));
+            const targetCloId = form.clo_id ? Number(form.clo_id) : undefined;
             const result = await api.generateQuestionsWithAI(
                 {
                     categoryId: form.category_id ? Number(form.category_id) : undefined,
                     courseId: Number(form.course_id),
+                    cloId: targetCloId,
                     topic: form.topic.trim(),
                     difficulty: form.difficulty,
                     distribution: form.difficulty === 'mixed' ? form.distribution : undefined,
@@ -536,7 +618,28 @@ export default function AiQuestionModalV2({
                 toast.error('AI chưa trả về câu hỏi hợp lệ. Vui lòng thử lại với nội dung cụ thể hơn.');
                 return;
             }
-            const newDrafts = generated.map((question, index) => normalizeAIDraft(question, index, form.difficulty === 'mixed' ? 'medium' : form.difficulty));
+            const newDrafts = generated.map((question, index) => {
+                const normalizedDraft = normalizeAIDraft(
+                    question,
+                    index,
+                    form.difficulty === 'mixed' ? 'medium' : form.difficulty
+                );
+                if (selectedClo) {
+                    return {
+                        ...normalizedDraft,
+                        cloId: Number(selectedClo.id),
+                        cloCode: selectedClo.code,
+                        bloomLevel: selectedClo.bloom_level || normalizedDraft.bloomLevel || 'understand',
+                    };
+                }
+                if (targetCloId) {
+                    return {
+                        ...normalizedDraft,
+                        cloId: targetCloId,
+                    };
+                }
+                return normalizedDraft;
+            });
             setDrafts(newDrafts);
             const newProvider = {
                 provider: result.provider || result.meta?.provider,
@@ -611,8 +714,12 @@ export default function AiQuestionModalV2({
                         svgDiagram: draft.svgDiagram || null,
                         imageUrl: draft.imageUrl || null,
                         courseId: draft.courseId || Number(form.course_id),
-                        cloId: draft.cloId || (defaultCloId && defaultCloId !== 'all' ? Number(defaultCloId) : undefined),
-                        bloomLevel: draft.bloomLevel || defaultClo?.bloom_level || undefined,
+                        cloId: draft.cloId
+                            ? Number(draft.cloId)
+                            : (form.clo_id
+                                ? Number(form.clo_id)
+                                : (defaultCloId && defaultCloId !== 'all' ? Number(defaultCloId) : undefined)),
+                        bloomLevel: draft.bloomLevel || selectedClo?.bloom_level || defaultClo?.bloom_level || undefined,
                         options: draft.options.map((option) => ({
                             optionText: option.optionText.trim(),
                             isCorrect: !!option.isCorrect,
@@ -688,8 +795,20 @@ export default function AiQuestionModalV2({
                                     </select>
                                 </div>
                                 <div className="qform-field">
-                                    <label htmlFor="aiq-topic">Chủ đề / Tiêu đề bài học</label>
-                                    <input id="aiq-topic" value={form.topic} onChange={(event) => update('topic', event.target.value)} placeholder="VD: SQL JOIN, Cấu trúc dữ liệu..." />
+                                    <label htmlFor="aiq-clo">Chuẩn đầu ra (CLO) mục tiêu</label>
+                                    <select
+                                        id="aiq-clo"
+                                        value={form.clo_id || ''}
+                                        onChange={(event) => update('clo_id', event.target.value)}
+                                        disabled={!form.course_id}
+                                    >
+                                        <option value="">-- Tất cả CLO học phần --</option>
+                                        {clos.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.code} — {c.description}
+                                            </option>
+                                        ))}
+                                    </select>
                                 </div>
                                 <div className="qform-field">
                                     <label htmlFor="aiq-question-type">Loại câu hỏi *</label>
@@ -707,10 +826,10 @@ export default function AiQuestionModalV2({
                                 <div className="qform-field">
                                     <label htmlFor="aiq-difficulty">Độ khó *</label>
                                     <select id="aiq-difficulty" value={form.difficulty} onChange={(event) => update('difficulty', event.target.value)}>
+                                        <option value="mixed">Đủ 3 mức độ trong CLO (Dễ / Trung bình / Khó)</option>
                                         <option value="easy">Dễ (100% câu dễ)</option>
                                         <option value="medium">Trung bình (100% câu vừa)</option>
                                         <option value="hard">Khó (100% câu nâng cao)</option>
-                                        <option value="mixed">Phân bổ ma trận (Dễ / Vừa / Khó)</option>
                                     </select>
                                 </div>
                                 <div className="qform-field">
@@ -733,23 +852,19 @@ export default function AiQuestionModalV2({
                                 background: '#f8fafc',
                                 border: '1px solid #e2e8f0',
                                 borderRadius: '10px',
-                                padding: '12px 16px',
-                                marginBottom: '14px',
+                                padding: '10px 14px',
                             }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
-                                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
+                                    <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <Sparkles size={14} style={{ color: '#6366f1' }} />
-                                        Ma trận phân bổ độ khó (Tổng: {form.count} câu)
-                                    </span>
-                                    <span style={{ fontSize: '11px', color: '#64748b' }}>
-                                        Gợi ý chuẩn: 30% Dễ · 50% Trung bình · 20% Khó
+                                        Ma trận phân bổ độ khó {selectedClo ? `(${selectedClo.code})` : ''} — Tổng: {form.count} câu
                                     </span>
                                 </div>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#16a34a', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }}></span>
-                                            Dễ (Nhận biết)
+                                <div className="aiq-distribution-inputs" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#16a34a', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }}></span>
+                                            Dễ
                                         </label>
                                         <input
                                             type="number"
@@ -758,19 +873,20 @@ export default function AiQuestionModalV2({
                                             value={form.distribution?.easy ?? 0}
                                             onChange={(e) => updateDistribution('easy', e.target.value)}
                                             style={{
-                                                padding: '7px 10px',
+                                                height: '34px',
+                                                padding: '5px 10px',
                                                 borderRadius: '6px',
                                                 border: '1px solid #cbd5e1',
-                                                fontSize: '14px',
-                                                fontWeight: 500,
+                                                fontSize: '13px',
+                                                fontWeight: 600,
                                                 background: '#fff',
                                             }}
                                         />
                                     </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#d97706', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }}></span>
-                                            Trung bình (Vận dụng)
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#d97706', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }}></span>
+                                            Trung bình
                                         </label>
                                         <input
                                             type="number"
@@ -779,19 +895,20 @@ export default function AiQuestionModalV2({
                                             value={form.distribution?.medium ?? 0}
                                             onChange={(e) => updateDistribution('medium', e.target.value)}
                                             style={{
-                                                padding: '7px 10px',
+                                                height: '34px',
+                                                padding: '5px 10px',
                                                 borderRadius: '6px',
                                                 border: '1px solid #cbd5e1',
-                                                fontSize: '14px',
-                                                fontWeight: 500,
+                                                fontSize: '13px',
+                                                fontWeight: 600,
                                                 background: '#fff',
                                             }}
                                         />
                                     </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                        <label style={{ fontSize: '12px', fontWeight: 600, color: '#dc2626', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }}></span>
-                                            Khó (Vận dụng cao)
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#dc2626', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }}></span>
+                                            Khó
                                         </label>
                                         <input
                                             type="number"
@@ -800,11 +917,12 @@ export default function AiQuestionModalV2({
                                             value={form.distribution?.hard ?? 0}
                                             onChange={(e) => updateDistribution('hard', e.target.value)}
                                             style={{
-                                                padding: '7px 10px',
+                                                height: '34px',
+                                                padding: '5px 10px',
                                                 borderRadius: '6px',
                                                 border: '1px solid #cbd5e1',
-                                                fontSize: '14px',
-                                                fontWeight: 500,
+                                                fontSize: '13px',
+                                                fontWeight: 600,
                                                 background: '#fff',
                                             }}
                                         />
@@ -823,7 +941,7 @@ export default function AiQuestionModalV2({
                                     id="aiq-source"
                                     value={form.sourceText}
                                     onChange={(event) => update('sourceText', event.target.value.slice(0, AI_CONTENT_LIMIT))}
-                                    rows="9"
+                                    rows="6"
                                     placeholder="Dán giáo trình, ghi chú bài giảng hoặc nội dung cần tạo câu hỏi..."
                                 />
                             </div>
@@ -1020,6 +1138,28 @@ export default function AiQuestionModalV2({
                                             )}
                                         </div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                            {clos.length > 0 && (
+                                                <select
+                                                    aria-label={`Chuẩn đầu ra CLO câu ${index + 1}`}
+                                                    value={draft.cloId || form.clo_id || ''}
+                                                    onChange={(event) => {
+                                                        const nextCloId = event.target.value ? Number(event.target.value) : null;
+                                                        const matchedClo = clos.find((c) => Number(c.id) === Number(nextCloId));
+                                                        updateDraft(draft.tempId, {
+                                                            cloId: nextCloId,
+                                                            cloCode: matchedClo?.code || null,
+                                                            bloomLevel: matchedClo?.bloom_level || draft.bloomLevel,
+                                                        });
+                                                    }}
+                                                    title="Chuẩn đầu ra (CLO)"
+                                                    style={{ fontSize: '12px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 600 }}
+                                                >
+                                                    <option value="">-- CLO --</option>
+                                                    {clos.map((c) => (
+                                                        <option key={c.id} value={c.id}>{c.code}</option>
+                                                    ))}
+                                                </select>
+                                            )}
                                             <select
                                                 aria-label={`Mức Bloom câu ${index + 1}`}
                                                 value={draft.bloomLevel || ''}

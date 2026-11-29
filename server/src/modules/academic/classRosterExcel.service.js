@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const ExcelJS = require('exceljs');
 const bcrypt = require('bcryptjs');
 const db = require('../../infrastructure/database/pool');
-const { ensureClassAccess } = require('./classes.service');
+const { ensureClassAccess, reconcileClassEnrollments, isSamePersonName } = require('./classes.service');
 
 const MAX_ROSTER_FILE_BYTES = 5 * 1024 * 1024; // 5MB
 
@@ -106,7 +106,7 @@ function normalizeGender(raw) {
 async function generateTemplateWorkbook({ classCode = '' } = {}) {
     const defaultClass = String(classCode || '').trim() || '22CT1';
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizz Examination Platform';
+    workbook.creator = 'Academic Examination Platform';
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Danh sách sinh viên', {
@@ -399,23 +399,100 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
         throw error;
     }
 
-    // 5. Tìm các tài khoản sinh viên đã đăng ký trên ezquizzz theo danh sách email hoặc mã sinh viên
+    // 5. Tìm các tài khoản sinh viên & hồ sơ đã có trên hệ thống theo danh sách email hoặc mã sinh viên
     const emails = validStudents.map((s) => s.email);
     const studentCodes = validStudents.map((s) => s.student_code);
-    const [matchedUsers] = await db.query(
-        `SELECT id, LOWER(email) AS email, student_code, must_change_password
-         FROM users
-         WHERE role = 'student'
-           AND (LOWER(email) IN (${emails.map(() => '?').join(',')})
-                OR student_code IN (${studentCodes.map(() => '?').join(',')}))`,
-        [...emails, ...studentCodes]
-    );
+    const [[matchedUsers], [existingEnrollments], [sameCourseConflicts]] = await Promise.all([
+        db.query(
+            `SELECT id, name, LOWER(email) AS email, student_code, cohort_class, must_change_password
+             FROM users
+             WHERE role = 'student'
+               AND (LOWER(email) IN (${emails.map(() => '?').join(',')})
+                    OR LOWER(COALESCE(student_code, '')) IN (${studentCodes.map(() => 'LOWER(?)').join(',')}))`,
+            [...emails, ...studentCodes]
+        ),
+        db.query(
+            `SELECT student_id, student_code, full_name, LOWER(email) AS email, dob, gender, cohort_class
+             FROM class_enrollments
+             WHERE LOWER(student_code) IN (${studentCodes.map(() => 'LOWER(?)').join(',')})
+             ORDER BY updated_at DESC, id DESC`,
+            studentCodes
+        ),
+        db.query(
+            `SELECT ce.student_code, cc.class_code
+             FROM class_enrollments ce
+             JOIN course_classes cc ON cc.id = ce.class_id
+             WHERE ce.status = 'enrolled'
+               AND cc.course_id = ?
+               AND cc.semester_id = ?
+               AND cc.id <> ?
+               AND LOWER(ce.student_code) IN (${studentCodes.map(() => 'LOWER(?)').join(',')})`,
+            [classRecord.course_id, classRecord.semester_id, classId, ...studentCodes]
+        ),
+    ]);
+
     const emailToUser = new Map();
     const codeToUser = new Map();
     matchedUsers.forEach((u) => {
-        if (u.email) emailToUser.set(u.email, u);
-        if (u.student_code) codeToUser.set(u.student_code, u);
+        if (u.email) emailToUser.set(u.email.toLowerCase(), u);
+        if (u.student_code) codeToUser.set(u.student_code.toUpperCase(), u);
     });
+
+    const codeToExistingEnrollment = new Map();
+    existingEnrollments.forEach((en) => {
+        const key = String(en.student_code || '').trim().toUpperCase();
+        if (key && !codeToExistingEnrollment.has(key)) {
+            codeToExistingEnrollment.set(key, en);
+        }
+    });
+
+    const codeToSameCourseClass = new Map();
+    sameCourseConflicts.forEach((row) => {
+        const key = String(row.student_code || '').trim().toUpperCase();
+        if (key) codeToSameCourseClass.set(key, row.class_code);
+    });
+
+    // Kiểm tra xung đột danh tính & trùng lớp cùng môn cùng kỳ trước khi ghi vào DB
+    const verifiedStudents = [];
+    for (const s of validStudents) {
+        const codeKey = s.student_code.toUpperCase();
+        const conflictClassCode = codeToSameCourseClass.get(codeKey);
+        if (conflictClassCode) {
+            rowErrors.push(
+                `MSSV ${s.student_code} (${s.full_name}): Đã đăng ký học phần này tại lớp ${conflictClassCode} trong cùng học kỳ.`
+            );
+            continue;
+        }
+
+        const existingUser = codeToUser.get(codeKey);
+        const existingEn = codeToExistingEnrollment.get(codeKey);
+        const canonicalName = existingUser?.name || existingEn?.full_name || null;
+        const canonicalEmail = existingUser?.email || existingEn?.email || null;
+
+        if (canonicalName && !isSamePersonName(s.full_name, canonicalName)) {
+            rowErrors.push(
+                `MSSV ${s.student_code}: Xung đột danh tính — MSSV này thuộc về "${canonicalName}" (${canonicalEmail || 'đã có trên hệ thống'}), không khớp với tên "${s.full_name}" trong file.`
+            );
+            continue;
+        }
+
+        verifiedStudents.push({
+            ...s,
+            full_name: canonicalName || s.full_name,
+            email: canonicalEmail || s.email,
+            cohort_class: existingUser?.cohort_class || existingEn?.cohort_class || s.cohort_class,
+            dob: s.dob || (existingEn?.dob ? String(existingEn.dob).slice(0, 10) : null),
+            gender: s.gender || existingEn?.gender || null,
+        });
+    }
+
+    if (verifiedStudents.length === 0) {
+        const error = new Error(
+            `Không có sinh viên nào hợp lệ để nạp vào lớp.${rowErrors.length ? ' Chi tiết: ' + rowErrors.slice(0, 3).join(' | ') : ''}`
+        );
+        error.statusCode = 409;
+        throw error;
+    }
 
     // 6. Thực hiện Import & Upsert vào bảng class_enrollments trong Transaction
     const connection = await db.getConnection();
@@ -427,7 +504,7 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
     let existingLinkedCount = 0;
 
     try {
-        for (const s of validStudents) {
+        for (const s of verifiedStudents) {
             let user = codeToUser.get(s.student_code) || emailToUser.get(s.email) || null;
             let studentId = user ? user.id : null;
             let initialPassword = null;
@@ -446,6 +523,13 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
                 studentId = createdUser.id;
                 initialPassword = tempPassword;
                 autoCreatedCount += 1;
+
+                await connection.query(
+                    `INSERT INTO student_profiles (user_id, join_date)
+                     VALUES (?, CURRENT_DATE)
+                     ON CONFLICT (user_id) DO NOTHING`,
+                    [studentId]
+                );
 
                 const newUserRecord = {
                     id: studentId,
@@ -526,6 +610,7 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
  */
 async function generateCredentialsHandoutWorkbook(classId, userId, userRole) {
     const classRecord = await ensureClassAccess(classId, userId, userRole);
+    await reconcileClassEnrollments(classId, classRecord.class_code, userId);
 
     const [students] = await db.query(
         `SELECT ce.student_code,
@@ -537,14 +622,18 @@ async function generateCredentialsHandoutWorkbook(classId, userId, userRole) {
                 u.status AS user_status,
                 u.id AS user_id
          FROM class_enrollments ce
-         LEFT JOIN users u ON u.id = ce.student_id
+         LEFT JOIN users u ON (
+             u.id = ce.student_id
+             OR LOWER(u.email) = LOWER(ce.email)
+             OR (u.student_code IS NOT NULL AND TRIM(u.student_code) <> '' AND LOWER(u.student_code) = LOWER(ce.student_code))
+         )
          WHERE ce.class_id = ? AND ce.status = 'enrolled'
          ORDER BY ce.student_code ASC`,
         [classId]
     );
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'EZQuizz Examination Platform';
+    workbook.creator = 'Academic Examination Platform';
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Bàn giao tài khoản SV', {

@@ -69,7 +69,7 @@ export default function ContactPage() {
                         </div>
                         <div>
                             <span>Email tiếp nhận</span>
-                            <strong>contact@ezquizz.vn</strong>
+                            <strong>khaothi@edu.vn</strong>
                         </div>
                         <div className="contact-details__wide">
                             <span>Địa chỉ làm việc</span>

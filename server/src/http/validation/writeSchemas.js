@@ -90,6 +90,16 @@ const quizSettings = Joi.object({
     violation_action: Joi.string().valid('log', 'warn', 'auto_submit', 'lock'),
 }).unknown(false);
 
+const quizRubricLevelItem = Joi.object({
+    level: Joi.number().integer().min(1).max(10).required(),
+    code: Joi.string().trim().max(20).allow('', null).optional(),
+    label: Joi.string().trim().min(1).max(120).required(),
+    min_percent: Joi.number().min(0).max(100).required(),
+    max_percent: Joi.number().min(0).max(100).required(),
+    tone: Joi.string().valid('danger', 'warning', 'info', 'success').allow('', null).optional(),
+    description: Joi.string().trim().max(1000).allow('', null).optional(),
+});
+
 const quizFields = {
     title: Joi.string().trim().min(1).max(255),
     description: Joi.string().trim().max(5000).allow('', null),
@@ -109,6 +119,8 @@ const quizFields = {
     is_strict_roster: Joi.boolean(),
     scope: Joi.string().valid('common', 'class').default('class'),
     parent_quiz_id: id.allow(null),
+    exam_set_count: Joi.number().integer().min(1).max(20).optional(),
+    rubric_levels: Joi.array().items(quizRubricLevelItem).min(2).max(6).allow(null).optional(),
 };
 
 const categoryFields = {
@@ -211,6 +223,8 @@ const schemas = Object.freeze({
         category_id: id.allow(null).optional(),
         courseId: id.allow(null).optional(),
         course_id: id.allow(null).optional(),
+        cloId: id.allow(null).optional(),
+        clo_id: id.allow(null).optional(),
         topic: shortText.allow('', null),
         difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed'),
         distribution: Joi.object({
@@ -223,8 +237,8 @@ const schemas = Object.freeze({
         language: Joi.string().valid('auto', 'vi', 'en').default('auto'),
         questionCount: Joi.number().integer().min(1).max(50),
         count: Joi.number().integer().min(1).max(50),
-        content: Joi.string().trim().min(80).max(300000),
-        sourceText: Joi.string().trim().min(80).max(300000),
+        content: Joi.string().trim().min(50).max(300000),
+        sourceText: Joi.string().trim().min(50).max(300000),
     })
         .or('content', 'sourceText')
         .unknown(false),
@@ -271,6 +285,20 @@ const schemas = Object.freeze({
             clo_id: id.allow(null),
             bloom_level: Joi.string().valid('remember', 'understand', 'apply', 'analyze', 'evaluate', 'create', 'all').allow('', null),
         }).unknown(false)).max(30).default([]),
+        exam_set_count: Joi.number().integer().min(1).max(20).optional(),
+        examSetCount: Joi.number().integer().min(1).max(20).optional(),
+        regenerateSets: Joi.boolean().optional(),
+        examSets: Joi.array().items(Joi.object({
+            set_number: Joi.number().integer().min(1).max(20).optional(),
+            set_code: Joi.string().trim().max(30).optional(),
+            label: Joi.string().trim().max(100).optional(),
+            questions: Joi.array().items(Joi.object({
+                id: id.optional(),
+                question_id: id.optional(),
+                order_number: Joi.number().integer().min(1).optional(),
+                score: Joi.number().positive().max(1000).default(1).optional(),
+            }).unknown(true)).min(1).required(),
+        }).unknown(true)).max(20).optional(),
     }).or('questionIds', 'questions', 'blueprintRules').unknown(false),
     invalidateAttempt: Joi.object({
         reason: Joi.string().trim().min(1).max(500).required(),
@@ -487,21 +515,24 @@ const schemas = Object.freeze({
     }).min(1).unknown(false),
     assignTeacherCourse: Joi.object({
         course_id: id.optional(),
-        teacher_id: id.required(),
+        teacher_id: id.optional(),
+        teacher_ids: Joi.array().items(id).min(1).max(50).optional(),
         semester_id: id.required(),
-        role: Joi.string().valid('author', 'reviewer', 'instructor', 'course_lead', 'primary_instructor', 'lecturer', 'teaching_assistant').default('instructor'),
+        role: Joi.string().valid('author', 'reviewer').default('author'),
         roles: Joi.array().items(
-            Joi.string().valid('author', 'reviewer', 'instructor', 'course_lead', 'primary_instructor', 'teaching_assistant')
-        ).min(1).max(5).optional(),
-    }).unknown(false),
+            Joi.string().valid('author', 'reviewer')
+        ).min(1).max(2).optional(),
+    }).or('teacher_id', 'teacher_ids').unknown(false),
     reviewQuestion: Joi.object({
         action: Joi.string().valid('approve', 'request_revision', 'reject').required(),
         comment: Joi.string().trim().max(2000).allow('', null).optional(),
+        review_comment: Joi.string().trim().max(2000).allow('', null).optional(),
     }).unknown(false),
     bulkReviewQuestions: Joi.object({
         question_ids: Joi.array().items(id).min(1).max(200).required(),
         action: Joi.string().valid('approve', 'request_revision', 'reject').required(),
         comment: Joi.string().trim().max(2000).allow('', null).optional(),
+        review_comment: Joi.string().trim().max(2000).allow('', null).optional(),
     }).unknown(false),
     reassignClassTeacher: Joi.object({
         teacher_id: id.required(),
@@ -551,6 +582,7 @@ const schemas = Object.freeze({
     }).unknown(false),
     scheduleCommonQuiz: Joi.object({
         class_id: id.required(),
+        title: Joi.string().trim().min(1).max(255).optional(),
         open_time: Joi.date().iso().allow('', null),
         close_time: Joi.date().iso().allow('', null),
         duration: Joi.number().integer().min(1).max(1440).optional(),

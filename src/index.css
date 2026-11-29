@@ -500,7 +500,6 @@ body {
 .feat-blueprint-toggle small { margin-top: 3px; color: #64748b; }
 .feat-blueprint-rules { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .feat-score-input { width: 58px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 6px; }
-.feat-scoring-settings { grid-column: 1 / -1; }
 .quiz-fill-answer { display: grid; gap: 8px; }
 .quiz-fill-answer label { color: #475569; font-weight: 650; }
 .quiz-fill-answer input { width: 100%; min-height: 52px; padding: 12px 15px; border: 2px solid #dbe3ef; border-radius: 12px; font-size: 16px; }

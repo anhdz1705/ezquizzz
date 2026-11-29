@@ -1,23 +1,73 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Award,
+    BarChart3,
     BookOpen,
     CheckCircle2,
+    ChevronDown,
+    ChevronRight,
     Eye,
-    GraduationCap,
-    Printer,
+    FileCheck2,
     RefreshCw,
     Search,
     TrendingUp,
     X,
 } from 'lucide-react';
 import { getCachedStudentGradebookData, getStudentGradebook } from '../api/gradebookApi';
-import { printCourseTranscript } from '../lib/printCourseTranscript';
 import CourseGradebookDetailModal from './CourseGradebookDetailModal';
 import './Gradebook.css';
 
-// Bộ nhớ đệm bảng điểm theo phiên sinh viên để chuyển qua lại giữa các tab mượt tức thì (0ms, không nhảy khung)
+// Bộ nhớ đệm bảng điểm theo phiên sinh viên để chuyển qua lại giữa các tab mượt tức thì
 const gradebookCache = new Map();
+
+const RUBRIC_BADGE_TONES = {
+    danger: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca' },
+    warning: { bg: '#fffbeb', color: '#d97706', border: '#fde68a' },
+    info: { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
+    success: { bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' },
+};
+
+function deriveFallbackExamRubric(score10) {
+    if (score10 === null || score10 === undefined) return null;
+    const s = Number(score10);
+    if (!Number.isFinite(s)) return null;
+    if (s >= 8.0) return { level: 4, label: 'Mức 4 - Giỏi / Xuất sắc', tone: 'success' };
+    if (s >= 5.5) return { level: 3, label: 'Mức 3 - Khá / Đạt chuẩn', tone: 'info' };
+    if (s >= 4.0) return { level: 2, label: 'Mức 2 - Đạt yêu cầu', tone: 'warning' };
+    return { level: 1, label: 'Mức 1 - Chưa đạt', tone: 'danger' };
+}
+
+function getCourseExams(course) {
+    const raw = Array.isArray(course?.exams)
+        ? course.exams
+        : (Array.isArray(course?.components) ? course.components : []);
+    return raw.map((item, idx) => {
+        const score10 = item?.score10 !== null && item?.score10 !== undefined ? Number(item.score10) : null;
+        const classAverageScore10 = item?.classAverageScore10 !== null && item?.classAverageScore10 !== undefined
+            ? Number(item.classAverageScore10)
+            : (course?.classAverageScore10 !== null && course?.classAverageScore10 !== undefined
+                ? Number(course.classAverageScore10)
+                : score10);
+        const scorePercent = item?.scorePercent !== null && item?.scorePercent !== undefined
+            ? Number(item.scorePercent)
+            : (score10 !== null ? Math.round(score10 * 100) / 10 : null);
+        const isPassed = item?.isPassed !== undefined
+            ? Boolean(item.isPassed)
+            : (score10 !== null ? score10 >= 4.0 : false);
+        const rubricEvaluation = item?.rubricEvaluation || deriveFallbackExamRubric(score10);
+        return {
+            ...item,
+            quizId: item?.quizId || item?.componentId || idx + 1,
+            displayTitle: item?.quizTitle || item?.name || `Bài thi #${idx + 1}`,
+            score10,
+            classAverageScore10,
+            scorePercent,
+            isPassed,
+            isAssessed: score10 !== null,
+            rubricEvaluation,
+        };
+    });
+}
 
 export default function GradebookPanel({ user }) {
     const cacheKey = String(user?.id || user?.email || 'current');
@@ -29,9 +79,19 @@ export default function GradebookPanel({ user }) {
     );
     const [error, setError] = useState('');
     const [search, setSearch] = useState('');
+    const [courseFilter, setCourseFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [semesterFilter, setSemesterFilter] = useState('');
     const [selectedCourse, setSelectedCourse] = useState(null);
+    const [collapsedCourseIds, setCollapsedCourseIds] = useState({});
+    const [showExamChart, setShowExamChart] = useState(false);
+
+    const toggleCourseCollapse = useCallback((courseId) => {
+        setCollapsedCourseIds((prev) => ({
+            ...prev,
+            [courseId]: !prev[courseId],
+        }));
+    }, []);
 
     const loadGradebook = useCallback(async () => {
         if (!gradebookCache.has(cacheKey)) {
@@ -46,7 +106,7 @@ export default function GradebookPanel({ user }) {
             }
             setGradebookData(nextData);
         } catch (err) {
-            setError(err.message || 'Không thể tải bảng điểm học phần.');
+            setError(err.message || 'Không thể tải bảng điểm bài thi.');
         } finally {
             setLoading(false);
         }
@@ -61,7 +121,7 @@ export default function GradebookPanel({ user }) {
         loadGradebook();
     }, [cacheKey, loadGradebook]);
 
-    const summary = gradebookData?.summary || {};
+    const summary = useMemo(() => gradebookData?.summary || {}, [gradebookData]);
     const studentIdentity = useMemo(() => ({
         ...(user || {}),
         ...(gradebookData?.student || {}),
@@ -78,48 +138,97 @@ export default function GradebookPanel({ user }) {
         return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
     }, [courses]);
 
-    const filteredCourses = useMemo(() => {
-        return courses.filter((c) => {
-            const semKey = c.semesterCode || c.semesterName || 'HK1 - 2026-2027';
-            const matchesSemester = !semesterFilter || semKey === semesterFilter;
+    const summaryStatsMeta = useMemo(() => {
+        let totalExams = 0;
+        let completedExamsCount = 0;
+        let passedExamsCount = 0;
+        let highestScore10 = null;
 
-            const matchesSearch =
-                !search.trim() ||
-                c.courseCode?.toLowerCase().includes(search.toLowerCase()) ||
-                c.classCode?.toLowerCase().includes(search.toLowerCase()) ||
-                c.courseName?.toLowerCase().includes(search.toLowerCase());
-
-            const matchesStatus =
-                !statusFilter ||
-                (statusFilter === 'passed' && c.isPassed) ||
-                (statusFilter === 'in_progress' && c.finalScore10 == null) ||
-                (statusFilter === 'failed' && c.finalScore10 != null && !c.isPassed);
-
-            return matchesSemester && matchesSearch && matchesStatus;
+        courses.forEach((c) => {
+            const exams = getCourseExams(c);
+            exams.forEach((ex) => {
+                totalExams += 1;
+                if (ex.score10 !== null) {
+                    completedExamsCount += 1;
+                    if (ex.isPassed) passedExamsCount += 1;
+                    if (highestScore10 === null || ex.score10 > highestScore10) {
+                        highestScore10 = ex.score10;
+                    }
+                }
+            });
         });
-    }, [courses, search, semesterFilter, statusFilter]);
 
-    const groupedBySemester = useMemo(() => {
-        const groups = [];
-        const map = new Map();
-        filteredCourses.forEach((course) => {
-            const key = course.semesterCode || course.semesterName || 'HK1 - 2026-2027';
-            const label = course.semesterName || course.semesterCode || 'HK1 - 2026-2027';
-            if (!map.has(key)) {
-                const group = { key, label, items: [] };
-                map.set(key, group);
-                groups.push(group);
-            }
-            map.get(key).items.push(course);
+        return {
+            totalExams: summary.totalExams ?? totalExams,
+            completedExamsCount: summary.completedExamsCount ?? completedExamsCount,
+            passedExamsCount: summary.passedExamsCount ?? passedExamsCount,
+            highestExamScore10: summary.highestExamScore10 !== undefined ? summary.highestExamScore10 : highestScore10,
+        };
+    }, [courses, summary]);
+
+    const filteredCoursesWithExams = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return courses
+            .map((c) => {
+                const semKey = c.semesterCode || c.semesterName || 'HK1 - 2026-2027';
+                if (semesterFilter && semKey !== semesterFilter) return null;
+                if (courseFilter && String(c.courseId) !== String(courseFilter)) return null;
+
+                const courseMatched = !q
+                    || c.courseCode?.toLowerCase().includes(q)
+                    || c.classCode?.toLowerCase().includes(q)
+                    || c.courseName?.toLowerCase().includes(q);
+
+                const exams = getCourseExams(c).filter((ex) => {
+                    const examSearchMatched = courseMatched || ex.displayTitle?.toLowerCase().includes(q);
+                    if (!examSearchMatched) return false;
+                    if (statusFilter === 'passed') return ex.isAssessed && ex.isPassed;
+                    if (statusFilter === 'failed') return ex.isAssessed && !ex.isPassed;
+                    if (statusFilter === 'pending') return !ex.isAssessed;
+                    return true;
+                });
+
+                if (exams.length === 0 && (q || statusFilter)) return null;
+                return {
+                    ...c,
+                    filteredExams: exams,
+                };
+            })
+            .filter(Boolean);
+    }, [courseFilter, courses, search, semesterFilter, statusFilter]);
+
+    const totalVisibleExamsCount = useMemo(
+        () => filteredCoursesWithExams.reduce((sum, c) => sum + c.filteredExams.length, 0),
+        [filteredCoursesWithExams]
+    );
+
+    const flatVisibleExams = useMemo(() => {
+        const items = [];
+        filteredCoursesWithExams.forEach((course) => {
+            const displayClassCode = course.classCode && course.classCode !== 'Lớp học phần'
+                ? course.classCode
+                : course.courseCode;
+            course.filteredExams.forEach((exam) => {
+                items.push({
+                    ...exam,
+                    courseRef: course,
+                    courseCode: course.courseCode,
+                    courseName: course.courseName,
+                    displayClassCode,
+                });
+            });
         });
-        return groups;
-    }, [filteredCourses]);
+        return items;
+    }, [filteredCoursesWithExams]);
 
     const clearFilters = () => {
         setSearch('');
+        setCourseFilter('');
         setStatusFilter('');
         setSemesterFilter('');
     };
+
+    const hasFilters = Boolean(search || courseFilter || statusFilter || semesterFilter);
 
     return (
         <div className="student-view student-gradebook-view">
@@ -129,8 +238,8 @@ export default function GradebookPanel({ user }) {
                     <Award size={16} />
                 </span>
                 <div className="student-page-head__copy">
-                    <h1>Bảng điểm Học phần & Chuẩn đầu ra (CLO)</h1>
-                    <p>Theo dõi kết quả học tập chi tiết, các cột điểm thành phần có trọng số và đa giác năng lực chuẩn đầu ra của từng môn học.</p>
+                    <h1>Bảng điểm Bài thi &amp; Chuẩn đầu ra (CLO)</h1>
+                    <p>Tra cứu điểm số độc lập của từng bài thi (&ldquo;của bài nào ra bài đó&rdquo;), đánh giá Rubric bài thi và kết quả chuẩn đầu ra CLO.</p>
                 </div>
             </header>
 
@@ -141,22 +250,32 @@ export default function GradebookPanel({ user }) {
                 </div>
             )}
 
-            {/* KPI Metric Strip — Đồng bộ 100% kích thước, font và khoảng cách với Lịch sử nộp bài */}
-            <div className="student-stat-strip student-history-stats student-gradebook-stats" aria-label="Tóm tắt bảng điểm và chuẩn đầu ra">
+            {/* KPI Metric Strip — Trên có tiêu đề, dưới chỉ hiển thị số đồng bộ toàn hệ thống */}
+            <div className="student-stat-strip student-history-stats student-gradebook-stats" aria-label="Tóm tắt bảng điểm bài thi">
                 <div className="student-stat-card student-stat-card--blue">
                     <div className="student-stat-card__main">
-                        <span>Tín chỉ tích lũy</span>
-                        <strong>{summary.accumulatedCredits ?? 0} / {summary.totalCredits ?? 0} TC</strong>
-                        <small className="student-stat-card__hint">Đã tích lũy theo chương trình</small>
+                        <span>Bài thi đã có điểm</span>
+                        <strong>{summaryStatsMeta.completedExamsCount}</strong>
                     </div>
-                    <span className="student-stat-card__icon"><GraduationCap size={18} /></span>
+                    <span className="student-stat-card__icon"><FileCheck2 size={18} /></span>
                 </div>
 
                 <div className="student-stat-card student-stat-card--green">
                     <div className="student-stat-card__main">
-                        <span>Điểm TB (Hệ 10)</span>
-                        <strong>{summary.gpa10 != null ? `${summary.gpa10} đ` : '—'}</strong>
-                        <small className="student-stat-card__hint">Thang điểm 10 tích lũy</small>
+                        <span>Bài thi đạt yêu cầu</span>
+                        <strong>{summaryStatsMeta.passedExamsCount} / {summaryStatsMeta.completedExamsCount}</strong>
+                    </div>
+                    <span className="student-stat-card__icon"><CheckCircle2 size={18} /></span>
+                </div>
+
+                <div className="student-stat-card student-stat-card--amber">
+                    <div className="student-stat-card__main">
+                        <span>Điểm bài thi cao nhất</span>
+                        <strong>
+                            {summaryStatsMeta.highestExamScore10 != null
+                                ? `${Number(summaryStatsMeta.highestExamScore10).toFixed(1)} / 10`
+                                : '—'}
+                        </strong>
                     </div>
                     <span className="student-stat-card__icon"><Award size={18} /></span>
                 </div>
@@ -165,242 +284,320 @@ export default function GradebookPanel({ user }) {
                     <div className="student-stat-card__main">
                         <span>Mức độ đạt chuẩn CLO</span>
                         <strong>{summary.overallAttainmentRate ?? 0}%</strong>
-                        <small className="student-stat-card__hint">{summary.totalClosMet ?? 0}/{summary.totalClosAssessed ?? 0} chuẩn đầu ra đã đạt</small>
-                    </div>
-                    <span className="student-stat-card__icon"><CheckCircle2 size={18} /></span>
-                </div>
-
-                <div className="student-stat-card student-stat-card--amber student-stat-card--highlight">
-                    <div className="student-stat-card__main">
-                        <span>GPA (Hệ 4) & Xếp loại</span>
-                        <strong>
-                            {summary.gpa4 != null ? `${summary.gpa4}` : '—'} ({summary.overallLetterGrade || '—'})
-                        </strong>
-                        <small className="student-stat-card__hint">Thang điểm 4 & xếp loại chữ</small>
                     </div>
                     <span className="student-stat-card__icon"><TrendingUp size={18} /></span>
                 </div>
             </div>
 
-            {/* Khung thanh lọc đồng bộ 100% với Lịch sử nộp bài */}
-            <div className="student-history-toolbar student-gradebook-filterbar" aria-label="Danh sách học phần bảng điểm">
-                <label className="student-history-field student-history-field--search">
-                    <span>Tìm học phần</span>
-                    <span className="student-search">
-                        <Search size={15} aria-hidden="true" />
-                        <input
-                            type="search"
-                            placeholder="Nhập mã môn, mã lớp hoặc tên học phần..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            aria-label="Tìm kiếm theo mã hoặc tên học phần"
-                        />
-                    </span>
+            {/* Thanh bộ lọc gọn trên 1 dòng duy nhất */}
+            <div className="student-gradebook-filterbar" aria-label="Bộ lọc bảng điểm bài thi">
+                <label className="student-search student-gradebook-filterbar__search">
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                        type="search"
+                        placeholder="Nhập tên bài thi, mã môn hoặc lớp học phần..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        aria-label="Tìm kiếm theo bài thi hoặc học phần"
+                    />
                 </label>
 
-                <label className="student-history-field">
-                    <span>Học kỳ</span>
-                    <select
-                        value={semesterFilter}
-                        onChange={(e) => setSemesterFilter(e.target.value)}
-                        aria-label="Lọc theo học kỳ"
+                <select
+                    className="student-gradebook-filterbar__select"
+                    value={courseFilter}
+                    onChange={(e) => setCourseFilter(e.target.value)}
+                    aria-label="Lọc theo học phần"
+                >
+                    <option value="">Tất cả học phần ({courses.length})</option>
+                    {courses.map((c) => (
+                        <option key={c.courseId} value={c.courseId}>
+                            [{c.courseCode}] {c.courseName}
+                        </option>
+                    ))}
+                </select>
+
+                <select
+                    className="student-gradebook-filterbar__select"
+                    value={semesterFilter}
+                    onChange={(e) => setSemesterFilter(e.target.value)}
+                    aria-label="Lọc theo học kỳ"
+                >
+                    <option value="">Tất cả học kỳ ({semesterList.length || 1})</option>
+                    {semesterList.map((sem) => (
+                        <option key={sem.value} value={sem.value}>
+                            {sem.label}
+                        </option>
+                    ))}
+                </select>
+
+                <select
+                    className="student-gradebook-filterbar__select"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    aria-label="Lọc theo kết quả bài thi"
+                >
+                    <option value="">Tất cả kết quả</option>
+                    <option value="passed">Đạt yêu cầu</option>
+                    <option value="failed">Chưa đạt</option>
+                    <option value="pending">Chưa thi / Chờ điểm</option>
+                </select>
+
+                {hasFilters && (
+                    <button
+                        type="button"
+                        className="student-history-collapse-btn"
+                        onClick={clearFilters}
+                        title="Xóa các bộ lọc"
                     >
-                        <option value="">Tất cả học kỳ ({semesterList.length || 1})</option>
-                        {semesterList.map((sem) => (
-                            <option key={sem.value} value={sem.value}>
-                                {sem.label}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                        <X size={13} />
+                        <span>Xóa lọc</span>
+                    </button>
+                )}
 
-                <label className="student-history-field">
-                    <span>Kết quả</span>
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        aria-label="Lọc theo kết quả"
+                {flatVisibleExams.length > 0 && (
+                    <button
+                        type="button"
+                        className={`student-history-collapse-btn ${showExamChart ? 'is-active' : ''}`}
+                        onClick={() => setShowExamChart((prev) => !prev)}
+                        aria-expanded={showExamChart}
                     >
-                        <option value="">Tất cả kết quả</option>
-                        <option value="passed">Đạt học phần</option>
-                        <option value="in_progress">Đang học</option>
-                        <option value="failed">Chưa đạt</option>
-                    </select>
-                </label>
+                        <BarChart3 size={13} />
+                        <span>{showExamChart ? 'Ẩn biểu đồ' : 'Biểu đồ điểm'}</span>
+                    </button>
+                )}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {(search || statusFilter || semesterFilter) && (
-                        <button
-                            type="button"
-                            className="student-history-collapse-btn"
-                            onClick={clearFilters}
-                            title="Xóa các bộ lọc"
-                        >
-                            <X size={13} />
-                            <span>Xóa lọc</span>
-                        </button>
-                    )}
-                    <span className="student-history-result-count">
-                        {filteredCourses.length}/{courses.length} học phần
-                    </span>
-                </div>
+                <span className="student-gradebook-filterbar__count">
+                    {filteredCoursesWithExams.length} môn · {totalVisibleExamsCount} bài thi
+                </span>
             </div>
 
+            {/* Ngăn kéo Biểu đồ thanh ngang so sánh điểm từng bài thi (Mặc định thu gọn, bấm 'Biểu đồ điểm' mới mở) */}
+            {showExamChart && flatVisibleExams.length > 0 && (
+                <section className="student-panel student-gradebook-hchart" aria-label="Biểu đồ điểm thống kê theo từng bài thi">
+                    <div className="student-gradebook-hchart__head">
+                        <div className="student-gradebook-hchart__title">
+                            <BarChart3 size={15} />
+                            <strong>Biểu đồ Điểm theo từng Bài thi (Hệ 10)</strong>
+                        </div>
+                        <div className="student-gradebook-hchart__legend">
+                            <span><i className="is-student" />Điểm của bạn</span>
+                            <span><i className="is-class" />Điểm TB lớp</span>
+                        </div>
+                    </div>
+
+                    <div className="student-gradebook-hchart__list">
+                        {flatVisibleExams.map((exam, idx) => {
+                            const studentPct = exam.score10 !== null ? Math.min(100, Math.max(0, Number(exam.score10) * 10)) : 0;
+                            const classAvg10 = exam.classAverageScore10 !== null && exam.classAverageScore10 !== undefined
+                                ? Number(exam.classAverageScore10)
+                                : null;
+                            const classPct = classAvg10 !== null ? Math.min(100, Math.max(0, classAvg10 * 10)) : null;
+
+                            return (
+                                <div
+                                    key={`${exam.courseRef.courseId}_${exam.quizId}_${idx}`}
+                                    className="student-gradebook-hchart__item"
+                                    onClick={() => setSelectedCourse(exam.courseRef)}
+                                    role="button"
+                                    tabIndex={0}
+                                >
+                                    <div className="student-gradebook-hchart__meta">
+                                        <span className="student-gradebook-hchart__code">{exam.courseCode}</span>
+                                        <strong className="student-gradebook-hchart__name">{exam.displayTitle}</strong>
+                                        <span className="student-gradebook-hchart__scores">
+                                            <b>{exam.score10 !== null ? `${Number(exam.score10).toFixed(1)}/10` : 'Chưa thi'}</b>
+                                            {classAvg10 !== null && (
+                                                <small>TB lớp: {classAvg10.toFixed(1)}</small>
+                                            )}
+                                        </span>
+                                    </div>
+                                    <div className="student-gradebook-hchart__track">
+                                        <div
+                                            className={`student-gradebook-hchart__fill ${exam.score10 === null ? 'is-pending' : exam.isPassed ? 'is-pass' : 'is-fail'}`}
+                                            style={{ width: `${studentPct}%` }}
+                                        />
+                                        {classPct !== null && (
+                                            <span
+                                                className="student-gradebook-hchart__marker"
+                                                style={{ left: `${classPct}%` }}
+                                                title={`Điểm TB lớp: ${classAvg10.toFixed(1)}/10`}
+                                            />
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
+
             {loading && !gradebookData ? (
-                <div className="student-gradebook-table-card" style={{ padding: '44px 16px', textAlign: 'center', color: '#64748b', fontSize: 12 }}>
+                <div className="student-history-card" style={{ padding: '44px 16px', textAlign: 'center', color: '#64748b', fontSize: 12 }}>
                     <RefreshCw size={22} className="teacher-spin" style={{ margin: '0 auto 10px' }} />
-                    <div>Đang nạp bảng điểm học phần &amp; chuẩn đầu ra...</div>
+                    <div>Đang nạp bảng điểm bài thi &amp; chuẩn đầu ra...</div>
                 </div>
-            ) : filteredCourses.length === 0 ? (
+            ) : filteredCoursesWithExams.length === 0 ? (
                 <div className="student-gradebook-empty">
                     <BookOpen size={36} className="student-gradebook-empty__icon" />
-                    <h4>Chưa tìm thấy học phần nào</h4>
+                    <h4>Chưa tìm thấy bài thi hoặc học phần phù hợp</h4>
                     <p>Thử đổi điều kiện tìm kiếm hoặc bạn chưa được ghi danh vào lớp học phần nào trong học kỳ này.</p>
-                    {(search || statusFilter || semesterFilter) && (
+                    {hasFilters && (
                         <button type="button" className="student-gradebook-btn-reset" onClick={clearFilters}>
                             Xóa bộ lọc
                         </button>
                     )}
                 </div>
             ) : (
-                <div className="student-gradebook-table-card">
-                    <div className="student-gradebook-table-scroll">
-                        <table className="student-gradebook-table" aria-label="Bảng điểm học phần">
-                            <thead>
-                                <tr>
-                                    <th style={{ width: '44px', textAlign: 'center' }}>STT</th>
-                                    <th style={{ width: '112px', textAlign: 'center' }}>Mã lớp học phần</th>
-                                    <th style={{ textAlign: 'left' }}>Tên môn học/học phần</th>
-                                    <th style={{ width: '74px', textAlign: 'center' }}>Số tín chỉ</th>
-                                    <th style={{ width: '104px', textAlign: 'center' }}>Điểm tổng kết</th>
-                                    <th style={{ width: '94px', textAlign: 'center' }}>Thang điểm 4</th>
-                                    <th style={{ width: '78px', textAlign: 'center' }}>Điểm chữ</th>
-                                    <th style={{ width: '92px', textAlign: 'center' }}>Đạt CLO</th>
-                                    <th style={{ width: '60px', textAlign: 'center' }}>Đạt</th>
-                                    <th style={{ width: '158px', textAlign: 'center' }}>Thao tác</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {groupedBySemester.map((group) => (
-                                    <Fragment key={group.key}>
-                                        <tr className="student-gradebook-semester-row">
-                                            <td colSpan={10}>{group.label}</td>
-                                        </tr>
-                                        {group.items.map((c, index) => {
-                                            const displayClassCode = c.classCode && c.classCode !== 'Lớp học phần'
-                                                ? c.classCode
-                                                : c.courseCode;
+                <div className="student-history-card student-gradebook-card" aria-label="Bảng điểm theo từng bài thi">
+                    {filteredCoursesWithExams.map((c) => {
+                        const displayClassCode = c.classCode && c.classCode !== 'Lớp học phần'
+                            ? c.classCode
+                            : c.courseCode;
+                        const isCollapsed = Boolean(collapsedCourseIds[c.courseId]);
+
+                        return (
+                            <div key={c.courseId} className="student-history-course-group">
+                                <div className="student-history-course-banner">
+                                    <button
+                                        type="button"
+                                        className="student-history-course-banner__toggle"
+                                        onClick={() => toggleCourseCollapse(c.courseId)}
+                                        aria-expanded={!isCollapsed}
+                                    >
+                                        <span className="student-history-course-banner__chevron">
+                                            {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                                        </span>
+                                        <span className="student-history-course-banner__code gradebook-code-pill">{c.courseCode}</span>
+                                        <strong className="student-history-course-banner__name">{c.courseName}</strong>
+                                        <span className="student-history-course-pill">
+                                            Lớp {displayClassCode}
+                                        </span>
+                                    </button>
+                                </div>
+
+                                {!isCollapsed && (c.filteredExams.length === 0 ? (
+                                    <div style={{ textAlign: 'center', color: '#64748b', padding: '14px', fontSize: '11.5px' }}>
+                                        Học phần này hiện chưa có bài thi nào được tổ chức.
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="student-history-head student-gradebook-head">
+                                            <span style={{ textAlign: 'center' }}>STT</span>
+                                            <span>Bài thi</span>
+                                            <span style={{ textAlign: 'center' }}>Mã đề</span>
+                                            <span>Điểm (Hệ 10)</span>
+                                            <span>Xếp loại Rubric</span>
+                                            <span>Trạng thái</span>
+                                            <span style={{ textAlign: 'right' }}>Chi tiết</span>
+                                        </div>
+                                        {c.filteredExams.map((exam, idx) => {
+                                            const rEval = exam.rubricEvaluation;
+                                            const rTone = rEval
+                                                ? (RUBRIC_BADGE_TONES[rEval.tone] || RUBRIC_BADGE_TONES.info)
+                                                : null;
+                                            const scorePct = exam.scorePercent != null
+                                                ? Number(exam.scorePercent)
+                                                : (exam.score10 != null ? Number(exam.score10) * 10 : 0);
+                                            const scoreTone = scorePct >= 70 ? 'high' : scorePct >= 40 ? 'medium' : 'low';
+                                            const subtitleParts = [
+                                                exam.correctAnswers != null && exam.questionCount > 0
+                                                    ? `Đúng ${exam.correctAnswers}/${exam.questionCount} câu`
+                                                    : null,
+                                            ].filter(Boolean).join(' · ');
+
                                             return (
-                                                <tr key={c.courseId} className="student-gradebook-row">
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        <span className="student-history-stt">{index + 1}</span>
-                                                    </td>
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        <div className="gradebook-classcode-stack">
-                                                            <span className="gradebook-code-pill">{displayClassCode}</span>
-                                                            {displayClassCode !== c.courseCode && (
-                                                                <small className="gradebook-subcode">{c.courseCode}</small>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td style={{ textAlign: 'left' }}>
-                                                        <div className="gradebook-course-cell">
-                                                            <button
-                                                                type="button"
-                                                                className="gradebook-course-name"
-                                                                onClick={() => setSelectedCourse(c)}
-                                                                title="Mở xem bảng điểm chi tiết & CLO"
-                                                            >
-                                                                {c.courseName}
-                                                            </button>
-                                                            <span className="gradebook-course-sub">
-                                                                GV: {c.teacherName}
+                                                <div key={`${c.courseId}_${exam.quizId}_${idx}`} className="student-history-row student-gradebook-grid-row">
+                                                    <span className="student-history-stt" data-label="STT">
+                                                        {idx + 1}
+                                                    </span>
+
+                                                    <div className="student-history-title">
+                                                        <strong
+                                                            style={{ cursor: 'pointer' }}
+                                                            onClick={() => setSelectedCourse(c)}
+                                                        >
+                                                            {exam.displayTitle}
+                                                        </strong>
+                                                        {subtitleParts && <small>{subtitleParts}</small>}
+                                                    </div>
+
+                                                    <span data-label="Mã đề" style={{ textAlign: 'center' }}>
+                                                        {exam.examSetCode ? (
+                                                            <span className="gradebook-examset-pill">{exam.examSetCode}</span>
+                                                        ) : (
+                                                            <span className="gradebook-null">—</span>
+                                                        )}
+                                                    </span>
+
+                                                    <div data-label="Điểm (Hệ 10)" className={`student-history-score is-${exam.score10 != null ? scoreTone : 'pending'}`}>
+                                                        <strong>
+                                                            {exam.score10 != null ? `${Number(exam.score10).toFixed(1)}/10` : '—'}
+                                                        </strong>
+                                                        {exam.score10 != null && (
+                                                            <span aria-hidden="true">
+                                                                <i style={{ width: `${Math.min(Math.max(scorePct, 0), 100)}%` }} />
                                                             </span>
-                                                        </div>
-                                                    </td>
-                                                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#3d4d64' }}>
-                                                        {c.credits}
-                                                    </td>
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        {c.finalScore10 != null ? (
-                                                            <strong className={`gradebook-score-num ${Number(c.finalScore10) >= 4 ? 'is-pass' : 'is-fail'}`}>
-                                                                {Number(c.finalScore10).toFixed(2)}
-                                                            </strong>
-                                                        ) : (
-                                                            <span className="gradebook-null">—</span>
                                                         )}
-                                                    </td>
-                                                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#3d4d64' }}>
-                                                        {c.gpa4 != null ? Number(c.gpa4).toFixed(2) : '—'}
-                                                    </td>
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        {c.letterGrade && c.letterGrade !== '—' ? (
-                                                            <span className="gradebook-letter-pill">{c.letterGrade}</span>
-                                                        ) : (
-                                                            <span className="gradebook-null">—</span>
-                                                        )}
-                                                    </td>
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        {c.cloSummary && Number(c.cloSummary.totalClos) > 0 ? (
-                                                            <span className="gradebook-clo-pill">
-                                                                {c.cloSummary.metClos ?? 0}/{c.cloSummary.totalClos} CLO
+                                                    </div>
+
+                                                    <div data-label="Xếp loại Rubric">
+                                                        {rEval && rTone ? (
+                                                            <span
+                                                                className="gradebook-rubric-pill"
+                                                                title={rEval.description || ''}
+                                                                style={{
+                                                                    background: rTone.bg,
+                                                                    color: rTone.color,
+                                                                    border: `1px solid ${rTone.border}`,
+                                                                }}
+                                                            >
+                                                                {rEval.label}
                                                             </span>
-                                                        ) : c.showCloToStudents === false ? (
-                                                            <span className="gradebook-null" title="Học phần chưa bật công bố CLO cho sinh viên">Chưa công bố</span>
-                                                        ) : (
-                                                            <span className="gradebook-null" title="Học phần chưa thiết lập chuẩn đầu ra CLO">Chưa có CLO</span>
-                                                        )}
-                                                    </td>
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        {c.finalScore10 != null ? (
-                                                            c.isPassed ? (
-                                                                <span className="gradebook-pass-check is-passed" title="Đạt học phần" aria-label="Đạt học phần">
-                                                                    <CheckCircle2 size={15} />
-                                                                </span>
-                                                            ) : (
-                                                                <span className="gradebook-pass-check is-failed" title="Chưa đạt học phần" aria-label="Chưa đạt học phần">
-                                                                    <X size={14} />
-                                                                </span>
-                                                            )
                                                         ) : (
                                                             <span className="gradebook-null">—</span>
                                                         )}
-                                                    </td>
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        <div className="gradebook-row-actions">
-                                                            <button
-                                                                type="button"
-                                                                className="gradebook-action-btn"
-                                                                onClick={() => setSelectedCourse(c)}
-                                                                title="Xem bảng điểm thành phần chi tiết & Radar CLO"
-                                                            >
-                                                                <Eye size={13} />
-                                                                <span>Chi tiết</span>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="gradebook-action-btn gradebook-action-btn--print"
-                                                                onClick={() => printCourseTranscript(c, studentIdentity)}
-                                                                title={`In Phiếu kết quả học phần ${c.courseCode}`}
-                                                                aria-label={`In phiếu điểm ${c.courseCode}`}
-                                                            >
-                                                                <Printer size={13} />
-                                                                <span>In phiếu</span>
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
+                                                    </div>
+
+                                                    <div className="student-history-status-cell" data-label="Trạng thái">
+                                                        {exam.score10 != null ? (
+                                                            <span className={`student-status ${exam.isPassed ? 'student-status--submitted' : 'student-status--failed'}`}>
+                                                                {exam.isPassed ? 'Đạt' : 'Chưa đạt'}
+                                                            </span>
+                                                        ) : exam.isPendingRelease ? (
+                                                            <span className="student-status student-status--pending">
+                                                                Chờ công bố
+                                                            </span>
+                                                        ) : (
+                                                            <span className="student-status student-status--pending">
+                                                                Chưa thi
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="student-history-review-cell" data-label="Chi tiết">
+                                                        <button
+                                                            type="button"
+                                                            className="student-history-eye-button"
+                                                            title="Xem chi tiết bảng điểm bài thi, biểu đồ điểm và chuẩn đầu ra CLO"
+                                                            aria-label="Chi tiết"
+                                                            onClick={() => setSelectedCourse(c)}
+                                                        >
+                                                            <Eye size={14} />
+                                                            <span>Chi tiết</span>
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             );
                                         })}
-                                    </Fragment>
+                                    </>
                                 ))}
-                            </tbody>
-                        </table>
-                    </div>
+                            </div>
+                        );
+                    })}
                 </div>
             )}
 
-            {/* Modal Chi tiết Bảng điểm & Radar */}
+            {/* Modal Chi Tiết Học Phần (Bảng điểm từng bài thi & CLO Radar) */}
             <CourseGradebookDetailModal
                 course={selectedCourse}
                 student={studentIdentity}

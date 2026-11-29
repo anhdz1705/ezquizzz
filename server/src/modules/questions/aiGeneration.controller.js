@@ -10,6 +10,7 @@ const { logAIQuestionGeneration } = require('./aiGeneration.service');
 const aiGenerateRequestSchema = Joi.object({
     categoryId: Joi.number().integer().positive().optional().allow(null),
     courseId: Joi.number().integer().positive().allow(null).optional(),
+    cloId: Joi.number().integer().positive().allow(null).optional(),
     topic: Joi.string().trim().max(255).allow('', null),
     difficulty: Joi.string().valid('easy', 'medium', 'hard', 'mixed').default('medium'),
     distribution: Joi.object({
@@ -36,6 +37,7 @@ function normalizeAIQuestionPayload(body = {}) {
     return {
         categoryId: body.categoryId ?? body.category_id ?? null,
         courseId: body.courseId ?? body.course_id ?? null,
+        cloId: body.cloId ?? body.clo_id ?? null,
         topic: body.topic || '',
         difficulty: body.difficulty || 'medium',
         distribution: body.distribution || null,
@@ -83,7 +85,12 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
                  ORDER BY sort_order ASC, id ASC`,
                 [value.courseId]
             );
-            courseClos = closRows;
+            if (value.cloId) {
+                const matchedTargetClo = closRows.find((c) => Number(c.id) === Number(value.cloId));
+                courseClos = matchedTargetClo ? [matchedTargetClo] : closRows;
+            } else {
+                courseClos = closRows;
+            }
         }
 
         const result = await aiQuestionService.generateQuestionsWithAI({

@@ -5,7 +5,7 @@ import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
 
 const STUDENT_TAB_LABELS = [
     'Tổng quan',
-    'Bài thi & Tự luyện',
+    'Bài thi học phần',
     'Bảng điểm & CLO',
     'Lịch sử nộp bài',
     'Hồ sơ sinh viên',

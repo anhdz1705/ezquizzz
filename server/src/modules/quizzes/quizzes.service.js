@@ -1,4 +1,5 @@
 const db = require('../../infrastructure/database/pool');
+const crypto = require('crypto');
 const { incrementQuizContentVersions } = require('./versioning.service');
 const {
     safeNotifyStudents,
@@ -6,6 +7,115 @@ const {
     safeCreateNotifications,
 } = require('../notifications/notifications.service');
 const { normalizeViolationAction } = require('../../shared/antiCheatUtils');
+
+let fixedExamSetsSchemaReady = false;
+async function ensureFixedExamSetsSchema(connection = db) {
+    if (fixedExamSetsSchemaReady) return;
+    try {
+        await connection.query(`
+            ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_set_count INT NOT NULL DEFAULT 5;
+            ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_sets_json JSONB DEFAULT NULL;
+            ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rubric_levels JSONB DEFAULT NULL;
+            ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS exam_set_code VARCHAR(30) DEFAULT NULL;
+            ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS rubric_levels JSONB DEFAULT NULL;
+        `);
+        fixedExamSetsSchemaReady = true;
+    } catch (err) {
+        console.warn('ensureFixedExamSetsSchema warning:', err.message);
+    }
+}
+
+const DEFAULT_QUIZ_RUBRIC_LEVELS = Object.freeze([
+    {
+        level: 1,
+        code: 'L1',
+        label: 'Mức 1 - Chưa đạt',
+        min_percent: 0,
+        max_percent: 39.99,
+        tone: 'danger',
+        description: 'Chưa đạt yêu cầu bài thi (0.0 – 3.9 điểm). Cần ôn tập lại kiến thức cốt lõi của bài kiểm tra.',
+    },
+    {
+        level: 2,
+        code: 'L2',
+        label: 'Mức 2 - Đạt yêu cầu',
+        min_percent: 40,
+        max_percent: 54.99,
+        tone: 'warning',
+        description: 'Đạt ngưỡng tối thiểu của bài thi (4.0 – 5.4 điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.',
+    },
+    {
+        level: 3,
+        code: 'L3',
+        label: 'Mức 3 - Khá / Đạt chuẩn',
+        min_percent: 55,
+        max_percent: 79.99,
+        tone: 'info',
+        description: 'Đạt chuẩn kỳ vọng bài thi (5.5 – 7.9 điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.',
+    },
+    {
+        level: 4,
+        code: 'L4',
+        label: 'Mức 4 - Giỏi / Xuất sắc',
+        min_percent: 80,
+        max_percent: 100,
+        tone: 'success',
+        description: 'Hoàn thành xuất sắc bài thi (8.0 – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.',
+    },
+]);
+
+function normalizeQuizRubricLevels(rawLevels) {
+    let parsed = rawLevels;
+    if (typeof parsed === 'string') {
+        try {
+            parsed = JSON.parse(parsed);
+        } catch {
+            parsed = null;
+        }
+    }
+    if (!Array.isArray(parsed) || parsed.length < 2) {
+        return DEFAULT_QUIZ_RUBRIC_LEVELS.map((item) => ({ ...item }));
+    }
+    const tones = ['danger', 'warning', 'info', 'success'];
+    return parsed
+        .map((item, idx) => {
+            const levelNum = Number(item?.level || idx + 1);
+            const fallback = DEFAULT_QUIZ_RUBRIC_LEVELS[Math.min(idx, DEFAULT_QUIZ_RUBRIC_LEVELS.length - 1)];
+            return {
+                level: levelNum,
+                code: String(item?.code || `L${levelNum}`).trim(),
+                label: String(item?.label || fallback?.label || `Mức ${levelNum}`).trim(),
+                min_percent: Math.max(0, Math.min(100, Number(item?.min_percent ?? fallback?.min_percent ?? 0))),
+                max_percent: Math.max(0, Math.min(100, Number(item?.max_percent ?? fallback?.max_percent ?? 100))),
+                tone: item?.tone || tones[Math.min(idx, tones.length - 1)],
+                description: String(item?.description ?? fallback?.description ?? '').trim(),
+            };
+        })
+        .sort((a, b) => a.level - b.level);
+}
+
+function shuffleArray(items = []) {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+        const j = crypto.randomInt(i + 1);
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+}
+
+function parseExamSetsJson(rawValue) {
+    if (!rawValue) return [];
+    if (Array.isArray(rawValue)) return rawValue;
+    if (typeof rawValue === 'string') {
+        try {
+            const parsed = JSON.parse(rawValue);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+    return [];
+}
 
 const RESULT_VISIBILITY_VALUES = new Set(['immediately', 'after_close', 'never']);
 
@@ -107,6 +217,7 @@ async function listQuizzes(teacherId, {
     status = 'all',
     search = '',
 }) {
+    await ensureFixedExamSetsSchema();
     await syncExpiredQuizzes();
 
     const conds = [`(
@@ -164,6 +275,10 @@ async function listQuizzes(teacherId, {
                    q.content_version, q.scope, q.parent_quiz_id,
                    q.course_id, q.assessment_component_id,
                    q.class_id, q.semester_id, q.exam_type, q.open_time, q.close_time, q.is_strict_roster,
+                   COALESCE(
+                       NULLIF(q.exam_set_count, 0),
+                       CASE WHEN EXISTS (SELECT 1 FROM quiz_blueprint_rules qbr WHERE qbr.quiz_id = q.id) THEN 5 ELSE 1 END
+                   ) AS exam_set_count,
                    co.code AS "courseCode", co.name AS "courseName",
                    ac.name AS "assessmentComponentName",
                    cc.class_code AS "classCode", cc.class_name AS "className",
@@ -191,7 +306,108 @@ async function listQuizzes(teacherId, {
     return { rows, total };
 }
 
+async function hydrateExamSetsDetails(rawSets = [], connection = db) {
+    const sets = parseExamSetsJson(rawSets);
+    if (!sets.length) return [];
+
+    const allQIdsSet = new Set();
+    sets.forEach((setItem) => {
+        (setItem.questions || []).forEach((q) => {
+            const qId = Number(q.question_id || q.id);
+            if (qId > 0) allQIdsSet.add(qId);
+        });
+    });
+    const allQIds = Array.from(allQIdsSet);
+    if (!allQIds.length) return [];
+
+    const [[qRows], [optRows], [cloRows]] = await Promise.all([
+        connection.query(
+            `SELECT id, content, question_type, difficulty, bloom_level, explanation
+             FROM questions
+             WHERE id IN (?)`,
+            [allQIds]
+        ),
+        connection.query(
+            `SELECT id, question_id, option_text, is_correct, sort_order
+             FROM question_options
+             WHERE question_id IN (?)
+             ORDER BY sort_order ASC, id ASC`,
+            [allQIds]
+        ),
+        connection.query(
+            `SELECT qc.question_id, qc.clo_id, qc.weight, c.code, c.description, c.bloom_level
+             FROM question_clos qc
+             JOIN course_clos c ON c.id = qc.clo_id
+             WHERE qc.question_id IN (?)`,
+            [allQIds]
+        ),
+    ]);
+
+    const qById = new Map(qRows.map((q) => [Number(q.id), q]));
+    const optionsByQ = new Map();
+    optRows.forEach((o) => {
+        const qId = Number(o.question_id);
+        if (!optionsByQ.has(qId)) optionsByQ.set(qId, []);
+        optionsByQ.get(qId).push({
+            id: o.id,
+            text: o.option_text,
+            option_text: o.option_text,
+            correct: !!o.is_correct,
+            is_correct: !!o.is_correct,
+        });
+    });
+    const closByQ = new Map();
+    cloRows.forEach((c) => {
+        const qId = Number(c.question_id);
+        if (!closByQ.has(qId)) closByQ.set(qId, []);
+        closByQ.get(qId).push({
+            id: Number(c.clo_id),
+            clo_id: Number(c.clo_id),
+            code: c.code,
+            description: c.description,
+            weight: Number(c.weight),
+            bloomLevel: c.bloom_level,
+            bloom_level: c.bloom_level,
+        });
+    });
+
+    return sets.map((setItem, setIdx) => {
+        const setNumber = Number(setItem.set_number || setIdx + 1);
+        const setCode = setItem.set_code || `MĐ-${String(setNumber).padStart(2, '0')}`;
+        const label = setItem.label || `Mã đề ${String(setNumber).padStart(2, '0')}`;
+        const hydratedQuestions = (setItem.questions || [])
+            .map((item, qIdx) => {
+                const qId = Number(item.question_id || item.id);
+                const fullQ = qById.get(qId);
+                if (!fullQ) return null;
+                return {
+                    id: fullQ.id,
+                    question_id: fullQ.id,
+                    content: fullQ.content,
+                    question_type: fullQ.question_type,
+                    difficulty: fullQ.difficulty,
+                    bloom_level: fullQ.bloom_level,
+                    explanation: fullQ.explanation,
+                    score: Number(item.score || 1),
+                    order_number: Number(item.order_number || qIdx + 1),
+                    options: optionsByQ.get(qId) || [],
+                    clos: closByQ.get(qId) || [],
+                };
+            })
+            .filter(Boolean);
+
+        return {
+            set_number: setNumber,
+            set_code: setCode,
+            label,
+            question_count: hydratedQuestions.length,
+            questions: hydratedQuestions,
+        };
+    });
+}
+
 async function getQuizDetail(teacherId, quizId) {
+    await ensureFixedExamSetsSchema();
     await syncExpiredQuizzes();
     const [qRows] = await db.query(
         `SELECT q.*, COALESCE(c.name, co.name, 'Học phần') AS "categoryName",
@@ -269,8 +485,38 @@ async function getQuizDetail(teacherId, quizId) {
         [quizId]
     );
 
+    const quizRecord = qRows[0];
+    let rawExamSets = parseExamSetsJson(quizRecord.exam_sets_json);
+    let rawRubricLevels = quizRecord.rubric_levels;
+    if ((!rawExamSets.length || !rawRubricLevels) && quizRecord.parent_quiz_id) {
+        const [parentRows] = await db.query(
+            'SELECT exam_set_count, exam_sets_json, rubric_levels FROM quizzes WHERE id = ? LIMIT 1',
+            [quizRecord.parent_quiz_id]
+        );
+        if (parentRows.length) {
+            if (!rawExamSets.length) {
+                rawExamSets = parseExamSetsJson(parentRows[0].exam_sets_json);
+            }
+            if (!rawRubricLevels && parentRows[0].rubric_levels) {
+                rawRubricLevels = parentRows[0].rubric_levels;
+            }
+        }
+    }
+    const hydratedExamSets = await hydrateExamSetsDetails(rawExamSets, db);
+    const resolvedSetCount = Number(
+        quizRecord.exam_set_count
+        || hydratedExamSets.length
+        || (blueprintRules.length > 0 ? 5 : 1)
+    );
+    const normalizedRubricLevels = normalizeQuizRubricLevels(rawRubricLevels);
+
     return {
-        ...qRows[0],
+        ...quizRecord,
+        exam_set_count: resolvedSetCount,
+        examSetCount: resolvedSetCount,
+        examSets: hydratedExamSets,
+        rubric_levels: normalizedRubricLevels,
+        rubricLevels: normalizedRubricLevels,
         settings: settings[0] || {},
         questions: enhancedQuestions,
         blueprintRules,
@@ -401,7 +647,9 @@ async function createQuiz(teacherId, {
     is_strict_roster,
     scope,
     parent_quiz_id,
+    rubric_levels,
 }) {
+    await ensureFixedExamSetsSchema();
     const openTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
     const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
     validateSchedule(openTime, closeTime);
@@ -415,6 +663,23 @@ async function createQuiz(teacherId, {
         }
     }
 
+    let resolvedSemesterId = semester_id ? Number(semester_id) : null;
+    if (class_id) {
+        const [clsSemRows] = await db.query('SELECT semester_id FROM course_classes WHERE id = ? LIMIT 1', [class_id]);
+        if (clsSemRows[0]?.semester_id) {
+            resolvedSemesterId = Number(clsSemRows[0].semester_id);
+        }
+    }
+    if (!resolvedSemesterId) {
+        const { getCurrentActiveSemester } = require('../academic/semesters.service');
+        const activeSem = await getCurrentActiveSemester(db);
+        if (activeSem?.id) {
+            resolvedSemesterId = Number(activeSem.id);
+        }
+    }
+
+    const normalizedRubricJson = JSON.stringify(normalizeQuizRubricLevels(rubric_levels));
+
     const [result] = await db.query(`
         INSERT INTO quizzes (
             title, description, category_id, difficulty,
@@ -422,9 +687,9 @@ async function createQuiz(teacherId, {
             course_id, assessment_component_id,
             class_id, semester_id, exam_type,
             open_time, close_time, is_strict_roster,
-            scope, parent_quiz_id
+            scope, parent_quiz_id, rubric_levels
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
         title.trim(),
         description?.trim() || null,
@@ -437,13 +702,14 @@ async function createQuiz(teacherId, {
         course_id || null,
         assessment_component_id || null,
         class_id || null,
-        semester_id || null,
+        resolvedSemesterId,
         exam_type || 'quiz',
         openTime,
         closeTime,
         is_strict_roster !== undefined ? !!is_strict_roster : true,
         scope || 'class',
         parent_quiz_id || null,
+        normalizedRubricJson,
     ]);
 
     const quizId = result.insertId;
@@ -548,7 +814,9 @@ async function updateQuiz(teacherId, quizId, {
     open_time,
     close_time,
     is_strict_roster,
+    rubric_levels,
 }, previousQuiz) {
+    await ensureFixedExamSetsSchema();
     if (open_time !== undefined || close_time !== undefined) {
         const resolvedOpen = open_time !== undefined
             ? (normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null)
@@ -630,6 +898,10 @@ async function updateQuiz(teacherId, quizId, {
         if (is_strict_roster !== undefined) {
             updateFields.push('is_strict_roster = ?');
             updateParams.push(Boolean(is_strict_roster));
+        }
+        if (rubric_levels !== undefined) {
+            updateFields.push('rubric_levels = ?');
+            updateParams.push(JSON.stringify(normalizeQuizRubricLevels(rubric_levels)));
         }
 
         updateParams.push(quizId);
@@ -824,14 +1096,16 @@ async function deleteQuiz(quizId) {
 }
 
 async function setQuizQuestions(quizId, questionIds, options = {}) {
+    await ensureFixedExamSetsSchema();
     let connection;
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
-        await connection.query(
-            'SELECT id FROM quizzes WHERE id = ? LIMIT 1 FOR UPDATE',
+        const [quizMetaRows] = await connection.query(
+            'SELECT id, course_id, category_id, created_by, exam_set_count, exam_sets_json FROM quizzes WHERE id = ? LIMIT 1 FOR UPDATE',
             [quizId]
         );
+        const quizMeta = quizMetaRows[0] || {};
         const [currentRows] = await connection.query(
             `SELECT question_id, score
              FROM quiz_questions
@@ -845,6 +1119,10 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
         const blueprintRules = Array.isArray(options.blueprintRules)
             ? options.blueprintRules
             : [];
+        const requestedSetCount = blueprintRules.length > 0
+            ? Math.min(Math.max(Number(options.examSetCount || quizMeta.exam_set_count || 5), 1), 20)
+            : 1;
+        const currentExamSets = parseExamSetsJson(quizMeta.exam_sets_json);
         const [currentBlueprintRows] = await connection.query(
             `SELECT topic, difficulty, question_count, points, clo_id, bloom_level
              FROM quiz_blueprint_rules
@@ -879,14 +1157,25 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
             && currentRows.some((row) => (
                 Number(row.score || 1) !== (scoreByQuestion.get(Number(row.question_id)) || 1)
             ));
+        const setCountChanged = Number(quizMeta.exam_set_count || 0) !== requestedSetCount
+            || (blueprintRules.length > 0 && currentExamSets.length !== requestedSetCount);
+        const hasProvidedSets = Array.isArray(options.examSets) && options.examSets.length > 0;
         const changed = currentIds.length !== nextIds.length
             || currentIds.some((questionId, index) => questionId !== nextIds[index])
             || nextBlueprintSignature !== currentBlueprintSignature
-            || scoresChanged;
+            || scoresChanged
+            || setCountChanged
+            || Boolean(options.regenerateSets)
+            || hasProvidedSets;
 
         if (!changed) {
             await connection.commit();
-            return { changed: false };
+            const hydrated = await hydrateExamSetsDetails(currentExamSets, db);
+            return {
+                changed: false,
+                examSetCount: requestedSetCount,
+                examSets: hydrated,
+            };
         }
 
         await connection.query(`DELETE FROM quiz_questions WHERE quiz_id = ?`, [quizId]);
@@ -919,13 +1208,86 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
             );
         }
 
+        let compactSets = [];
+        let hydratedSets = [];
+        if (blueprintRules.length > 0) {
+            if (hasProvidedSets && !options.regenerateSets && options.examSets.length === requestedSetCount) {
+                compactSets = options.examSets.map((s, idx) => {
+                    const num = Number(s.set_number || idx + 1);
+                    return {
+                        set_number: num,
+                        set_code: s.set_code || `MĐ-${String(num).padStart(2, '0')}`,
+                        label: s.label || `Mã đề ${String(num).padStart(2, '0')}`,
+                        questions: (s.questions || []).map((q, qIdx) => ({
+                            question_id: Number(q.question_id || q.id),
+                            order_number: Number(q.order_number || qIdx + 1),
+                            score: Number(q.score || 1),
+                        })).filter((q) => q.question_id > 0),
+                    };
+                });
+                hydratedSets = await hydrateExamSetsDetails(compactSets, connection);
+            } else {
+                const generated = await generateFixedExamSetsFromBlueprint(
+                    options.teacherId || quizMeta.created_by,
+                    {
+                        courseId: options.courseId || quizMeta.course_id || null,
+                        categoryId: options.categoryId || quizMeta.category_id || null,
+                        rules: blueprintRules,
+                        setCount: requestedSetCount,
+                    },
+                    connection
+                );
+                hydratedSets = generated.examSets || [];
+                compactSets = hydratedSets.map((s) => ({
+                    set_number: s.set_number,
+                    set_code: s.set_code,
+                    label: s.label,
+                    questions: (s.questions || []).map((q, qIdx) => ({
+                        question_id: Number(q.id || q.question_id),
+                        order_number: Number(q.order_number || qIdx + 1),
+                        score: Number(q.score || 1),
+                    })),
+                }));
+            }
+        } else if (questionIds.length > 0) {
+            compactSets = [
+                {
+                    set_number: 1,
+                    set_code: 'MĐ-01',
+                    label: 'Mã đề 01',
+                    questions: questionIds.map((qId, idx) => ({
+                        question_id: Number(qId),
+                        order_number: idx + 1,
+                        score: scoreByQuestion.get(Number(qId)) || 1,
+                    })),
+                },
+            ];
+            hydratedSets = await hydrateExamSetsDetails(compactSets, connection);
+        }
+
         const questionCount = blueprintRules.length
             ? blueprintRules.reduce((total, rule) => total + Number(rule.questionCount), 0)
             : questionIds.length;
-        await connection.query(`UPDATE quizzes SET question_count = ? WHERE id = ?`, [questionCount, quizId]);
+        await connection.query(
+            `UPDATE quizzes
+             SET question_count = ?,
+                 exam_set_count = ?,
+                 exam_sets_json = ?
+             WHERE id = ?`,
+            [
+                questionCount,
+                requestedSetCount,
+                compactSets.length ? JSON.stringify(compactSets) : null,
+                quizId,
+            ]
+        );
         await incrementQuizContentVersions([quizId], connection);
         await connection.commit();
-        return { changed: true };
+        return {
+            changed: true,
+            examSetCount: requestedSetCount,
+            examSets: hydratedSets,
+        };
     } catch (error) {
         if (connection) await connection.rollback();
         throw error;
@@ -1329,12 +1691,19 @@ async function checkBlueprintAvailability(teacherId, { courseId = null, category
     return results;
 }
 
-async function generateBlueprintSamplePreview(teacherId, { courseId = null, categoryId = null, rules = [] }) {
-    const selectedRows = [];
-    const selectedIds = [];
+async function generateFixedExamSetsFromBlueprint(
+    teacherId,
+    { courseId = null, categoryId = null, rules = [], setCount = 5 },
+    connection = db
+) {
+    const resolvedSetCount = Math.min(Math.max(Number(setCount) || 5, 1), 20);
+    const usageCountByQuestionId = new Map();
+    const rawSets = [];
+    const allSelectedQuestionIds = new Set();
 
+    // Tải trước danh sách ứng viên câu hỏi đã duyệt cho từng rule để xoay vòng tối ưu giữa N bộ đề
+    const candidatesByRule = [];
     for (const rule of rules) {
-        const exclusions = selectedIds.length ? 'AND q.id NOT IN (?)' : '';
         const cloJoin = rule.clo_id ? 'JOIN question_clos qc ON qc.question_id = q.id AND qc.clo_id = ?' : '';
         const bloomCondition = rule.bloom_level && rule.bloom_level !== 'all' ? 'AND q.bloom_level = ?' : '';
         const topicCondition = rule.topic ? 'AND q.topic = ?' : '';
@@ -1343,123 +1712,124 @@ async function generateBlueprintSamplePreview(teacherId, { courseId = null, cate
         let scopeCondition = '';
         const scopeParams = [];
         if (courseId) {
-            scopeCondition = 'AND q.course_id = ?';
+            scopeCondition = 'q.course_id = ?';
             scopeParams.push(Number(courseId));
         } else if (categoryId) {
-            scopeCondition = 'AND q.category_id = ?';
+            scopeCondition = 'q.category_id = ?';
             scopeParams.push(Number(categoryId));
+        } else {
+            scopeCondition = `(
+                q.created_by = ?
+                OR EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+                OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+            )`;
+            scopeParams.push(teacherId, teacherId, teacherId, teacherId);
         }
 
-        const count = Number(rule.questionCount || rule.count || 1);
         const parameters = [
-            Number(rule.points || rule.target_score || 1),
             ...(rule.clo_id ? [Number(rule.clo_id)] : []),
-            teacherId,
-            teacherId,
-            teacherId,
-            teacherId,
             ...scopeParams,
             ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
             ...(rule.topic ? [rule.topic] : []),
             ...(rule.bloom_level && rule.bloom_level !== 'all' ? [rule.bloom_level] : []),
-            ...(selectedIds.length ? [selectedIds] : []),
-            count,
         ];
 
-        const [rows] = await db.query(
-            `SELECT q.id, q.content, q.question_type, q.difficulty, q.explanation,
-                    q.bloom_level, ? AS score
+        const [rows] = await connection.query(
+            `SELECT DISTINCT q.id, q.content, q.question_type, q.difficulty, q.explanation, q.bloom_level
              FROM questions q
              ${cloJoin}
-             WHERE (
-                 q.created_by = ?
-                 OR EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
-                 OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
-                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
-             )
-               ${scopeCondition}
+             WHERE ${scopeCondition}
                ${difficultyCondition}
                AND q.status = 'active'
                AND COALESCE(q.review_status, 'approved') = 'approved'
                ${topicCondition}
-               ${bloomCondition}
-               ${exclusions}
-             ORDER BY RANDOM()
-             LIMIT ?`,
+               ${bloomCondition}`,
             parameters
         );
 
-        rows.forEach((row) => {
-            selectedIds.push(Number(row.id));
-            selectedRows.push({
-                ...row,
-                ruleCloId: rule.clo_id || null,
-                ruleBloom: rule.bloom_level || null,
+        candidatesByRule.push({
+            rule,
+            count: Math.max(Number(rule.questionCount || rule.count || 1), 1),
+            score: Number(rule.points || rule.target_score || 1),
+            candidates: rows,
+        });
+    }
+
+    for (let setIdx = 0; setIdx < resolvedSetCount; setIdx += 1) {
+        const setNumber = setIdx + 1;
+        const setCode = `MĐ-${String(setNumber).padStart(2, '0')}`;
+        const label = `Mã đề ${String(setNumber).padStart(2, '0')}`;
+        const pickedInThisSet = new Set();
+        const setQuestions = [];
+
+        for (const item of candidatesByRule) {
+            const available = item.candidates.filter((q) => !pickedInThisSet.has(Number(q.id)));
+            // Xáo trộn ngẫu nhiên trước, sau đó ưu tiên câu hỏi ít xuất hiện ở các mã đề trước nhất
+            const shuffled = shuffleArray(available);
+            shuffled.sort((a, b) => {
+                const useA = usageCountByQuestionId.get(Number(a.id)) || 0;
+                const useB = usageCountByQuestionId.get(Number(b.id)) || 0;
+                return useA - useB;
             });
-        });
+
+            const chosen = shuffled.slice(0, item.count);
+            chosen.forEach((q) => {
+                const qId = Number(q.id);
+                pickedInThisSet.add(qId);
+                allSelectedQuestionIds.add(qId);
+                usageCountByQuestionId.set(qId, (usageCountByQuestionId.get(qId) || 0) + 1);
+                setQuestions.push({
+                    ...q,
+                    question_id: qId,
+                    score: item.score,
+                    order_number: setQuestions.length + 1,
+                });
+            });
+        }
+
+        if (setQuestions.length > 0) {
+            rawSets.push({
+                set_number: setNumber,
+                set_code: setCode,
+                label,
+                question_count: setQuestions.length,
+                questions: setQuestions,
+            });
+        }
     }
 
-    if (!selectedRows.length) {
-        return [];
+    if (!rawSets.length || !allSelectedQuestionIds.size) {
+        return { questions: [], examSets: [], examSetCount: resolvedSetCount };
     }
 
-    const qIds = selectedRows.map((r) => r.id);
-    const [optRows] = await db.query(
-        `SELECT id, question_id, option_text, is_correct, sort_order
-         FROM question_options
-         WHERE question_id IN (?)
-         ORDER BY sort_order ASC, id ASC`,
-        [qIds]
-    );
+    const hydratedSets = await hydrateExamSetsDetails(rawSets, connection);
+    return {
+        questions: hydratedSets[0]?.questions || [],
+        examSets: hydratedSets,
+        examSetCount: hydratedSets.length || resolvedSetCount,
+    };
+}
 
-    const [cloRows] = await db.query(
-        `SELECT qc.question_id, qc.clo_id, qc.weight, c.code, c.description, c.bloom_level
-         FROM question_clos qc
-         JOIN course_clos c ON c.id = qc.clo_id
-         WHERE qc.question_id IN (?)`,
-        [qIds]
-    );
-
-    const optionsByQ = new Map();
-    optRows.forEach((o) => {
-        if (!optionsByQ.has(o.question_id)) optionsByQ.set(o.question_id, []);
-        optionsByQ.get(o.question_id).push({
-            id: o.id,
-            text: o.option_text,
-            option_text: o.option_text,
-            correct: !!o.is_correct,
-            is_correct: !!o.is_correct,
-        });
+async function generateBlueprintSamplePreview(teacherId, { courseId = null, categoryId = null, rules = [], setCount = 5 }) {
+    return generateFixedExamSetsFromBlueprint(teacherId, {
+        courseId,
+        categoryId,
+        rules,
+        setCount,
     });
-
-    const closByQ = new Map();
-    cloRows.forEach((c) => {
-        if (!closByQ.has(c.question_id)) closByQ.set(c.question_id, []);
-        closByQ.get(c.question_id).push(c);
-    });
-
-    return selectedRows.map((q, idx) => ({
-        id: q.id,
-        content: q.content,
-        question_type: q.question_type,
-        difficulty: q.difficulty,
-        bloom_level: q.bloom_level,
-        explanation: q.explanation,
-        score: q.score,
-        order_number: idx + 1,
-        options: optionsByQ.get(q.id) || [],
-        clos: closByQ.get(q.id) || [],
-    }));
 }
 
 async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
     class_id,
+    title,
     open_time,
     close_time,
     duration,
     exam_type,
     is_strict_roster,
 }) {
+    await ensureFixedExamSetsSchema();
     const connection = await db.getConnection();
     try {
         await connection.beginTransaction();
@@ -1527,11 +1897,11 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                 class_id, semester_id, exam_type,
                 open_time, close_time, is_strict_roster,
                 scope, parent_quiz_id, join_code, join_enabled,
-                quiz_type, access_type
+                quiz_type, access_type, exam_set_count, exam_sets_json, rubric_levels
             )
-            VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'class', ?, ?, TRUE, ?, 'code')`,
+            VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'class', ?, ?, TRUE, ?, 'code', ?, ?, ?)`,
             [
-                `${commonQuiz.title} - ${classInfo.class_code}`,
+                (title && String(title).trim()) || `${commonQuiz.title} - ${classInfo.class_code}`,
                 commonQuiz.description || null,
                 commonQuiz.category_id,
                 commonQuiz.difficulty || 'medium',
@@ -1549,6 +1919,13 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                 commonQuiz.id,
                 joinCode,
                 commonQuiz.quiz_type || 'standard',
+                Number(commonQuiz.exam_set_count || 5),
+                commonQuiz.exam_sets_json
+                    ? (typeof commonQuiz.exam_sets_json === 'string'
+                        ? commonQuiz.exam_sets_json
+                        : JSON.stringify(commonQuiz.exam_sets_json))
+                    : null,
+                JSON.stringify(normalizeQuizRubricLevels(commonQuiz.rubric_levels)),
             ]
         );
 
@@ -1654,6 +2031,11 @@ module.exports = {
     validateQuizCloCoverage,
     getQuizCloMatrix,
     checkBlueprintAvailability,
+    generateFixedExamSetsFromBlueprint,
     generateBlueprintSamplePreview,
     scheduleCommonQuizForClass,
+    ensureFixedExamSetsSchema,
+    parseExamSetsJson,
+    DEFAULT_QUIZ_RUBRIC_LEVELS,
+    normalizeQuizRubricLevels,
 };

@@ -343,13 +343,12 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         });
     }, [semesters, searchSemester, semesterStatusFilter]);
 
-    // Filtered data for Assignments
+    // Filtered data for Assignments (Cấp Học phần chỉ gồm Biên soạn & Phản biện Ngân hàng Đề)
     const filteredAssignments = useMemo(() => {
         return assignments.filter((a) => {
+            if (a.role !== 'author' && a.role !== 'reviewer') return false;
             const matchRole =
                 assignmentRoleFilter === 'all' ||
-                (assignmentRoleFilter === 'instructor' &&
-                    ['instructor', 'course_lead', 'primary_instructor'].includes(a.role)) ||
                 a.role === assignmentRoleFilter;
             if (!matchRole) return false;
             if (!searchAssignment.trim()) return true;
@@ -361,6 +360,35 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
             );
         });
     }, [assignments, searchAssignment, assignmentRoleFilter]);
+
+    // Danh sách Lớp học phần của môn đang chọn trong tab Phân công (Mỗi lớp 01 Giảng viên giảng dạy)
+    const courseClassesForAssignment = useMemo(() => {
+        return masterClasses.filter((cls) => {
+            if (selectedAssignmentCourseId && String(cls.course_id) !== String(selectedAssignmentCourseId)) {
+                return false;
+            }
+            if (selectedAssignmentSemesterId && String(cls.semester_id) !== String(selectedAssignmentSemesterId)) {
+                return false;
+            }
+            if (!searchAssignment.trim()) return true;
+            const q = searchAssignment.toLowerCase();
+            return (
+                (cls.class_code && cls.class_code.toLowerCase().includes(q)) ||
+                (cls.class_name && cls.class_name.toLowerCase().includes(q)) ||
+                (cls.teacher_name && cls.teacher_name.toLowerCase().includes(q)) ||
+                (cls.teacher_email && cls.teacher_email.toLowerCase().includes(q))
+            );
+        });
+    }, [masterClasses, selectedAssignmentCourseId, selectedAssignmentSemesterId, searchAssignment]);
+
+    const authorTeachersCount = useMemo(
+        () => new Set(assignments.filter((a) => a.role === 'author').map((a) => a.teacher_id)).size,
+        [assignments]
+    );
+    const reviewerTeachersCount = useMemo(
+        () => new Set(assignments.filter((a) => a.role === 'reviewer').map((a) => a.teacher_id)).size,
+        [assignments]
+    );
 
     // Filter active flags
     const hasCourseFilters = Boolean(searchCourse.trim() || courseTermFilter || courseStatusFilter !== 'all');
@@ -382,8 +410,6 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
     const activeClassesCount = masterClasses.filter((c) => c.status === 'active').length;
     const totalEnrolledStudentsCount = masterClasses.reduce((sum, c) => sum + Number(c.student_count || 0), 0);
     const classesWithTeacherCount = masterClasses.filter((c) => Boolean(c.teacher_name)).length;
-    const uniqueAssignedTeachersCount = new Set(assignments.map((a) => a.teacher_id)).size;
-    const assignedCourseClassesCount = assignments.reduce((sum, a) => sum + Number(a.classes_count || 0), 0);
 
     const kpiCards = useMemo(() => {
         const displayTotalCourses = courses.length || dashboardStats?.totalCourses || 0;
@@ -412,9 +438,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         }
         if (subTab === 'assignments') {
             return [
-                { label: 'Phân công của môn', value: formatNumber(assignments.length), icon: UserCheck, tone: 'blue' },
-                { label: 'Giảng viên tham gia', value: formatNumber(uniqueAssignedTeachersCount), icon: Users, tone: 'green' },
-                { label: 'Lớp đang phụ trách', value: formatNumber(assignedCourseClassesCount), icon: Layers, tone: 'amber' },
+                { label: 'GV Biên soạn ngân hàng đề', value: formatNumber(authorTeachersCount), icon: Edit3, tone: 'blue' },
+                { label: 'GV Phản biện ngân hàng đề', value: formatNumber(reviewerTeachersCount), icon: UserCheck, tone: 'amber' },
+                { label: 'Lớp học phần của môn', value: formatNumber(courseClassesForAssignment.length), icon: Layers, tone: 'green' },
                 { label: 'Tổng học phần toàn trường', value: formatNumber(displayTotalCourses), icon: BookOpen, tone: 'violet' },
             ];
         }
@@ -435,9 +461,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         activeCoursesCount,
         totalClosCount,
         coursesWithCloCount,
-        assignments.length,
-        uniqueAssignedTeachersCount,
-        assignedCourseClassesCount,
+        authorTeachersCount,
+        reviewerTeachersCount,
+        courseClassesForAssignment.length,
         totalClassesCount,
         activeClassesCount,
         totalEnrolledStudentsCount,
@@ -628,16 +654,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                 </td>
                                                 <td style={{ color: '#334155', fontSize: '12.5px' }}>
                                                     {c.academic_term_name || c.academic_term ? (
-                                                        <div>
-                                                            <span style={{ fontWeight: 550, color: '#1e293b' }}>
-                                                                {c.academic_term_name || c.academic_term}
-                                                            </span>
-                                                            {c.academic_term && c.academic_term_name && c.academic_term !== c.academic_term_name && (
-                                                                <span style={{ display: 'block', fontSize: '11px', color: '#64748b' }}>
-                                                                    {c.academic_term}
-                                                                </span>
-                                                            )}
-                                                        </div>
+                                                        <span style={{ fontWeight: 550, color: '#1e293b' }}>
+                                                            {c.academic_term_name || semesters.find((s) => s.code === c.academic_term)?.name || c.academic_term}
+                                                        </span>
                                                     ) : (
                                                         <span style={{ color: '#94a3b8' }}>Chưa thiết lập</span>
                                                     )}
@@ -742,7 +761,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                         className="admin-academic-badge admin-academic-badge--primary"
                                                         style={{ cursor: 'pointer', border: '1px solid #bfdbfe' }}
                                                         onClick={() => setSelectedCourseId(c.id)}
-                                                        title="Bấm để xem Chuẩn đầu ra CLO, Rubric và Đội ngũ Giảng viên của học phần này"
+                                                        title="Bấm để xem Chuẩn đầu ra CLO và Đội ngũ Giảng viên của học phần này"
                                                     >
                                                         <strong>{Number(c.clos_count ?? c.active_clo_count ?? 0)}</strong> CLO &raquo;
                                                     </button>
@@ -1207,14 +1226,14 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
 
             {/* SUBTAB 3: ASSIGNMENTS OVERVIEW */}
             {subTab === 'assignments' && (
-                <section className="admin-academic-workspace" aria-label="Danh sách phân công giảng viên">
+                <section className="admin-academic-workspace" aria-label="Danh sách phân công giảng viên ngân hàng đề học phần">
                     <header className="admin-academic-toolbar">
                         <div className="admin-academic-toolbar__intro">
                             <span className="admin-academic-toolbar__icon" aria-hidden="true">
                                 <GraduationCap size={16} />
                             </span>
                             <div className="admin-academic-toolbar__title-wrap">
-                                <strong>Phân công Giảng viên</strong>
+                                <strong>Phân công ngân hàng đề</strong>
                                 <span className="admin-academic-count-pill">{formatNumber(filteredAssignments.length)} kết quả</span>
                             </div>
                         </div>
@@ -1251,12 +1270,11 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 className="admin-academic-select admin-academic-select--status"
                                 value={assignmentRoleFilter}
                                 onChange={(e) => setAssignmentRoleFilter(e.target.value)}
-                                aria-label="Lọc theo vai trò chuyên môn"
+                                aria-label="Lọc theo vai trò ngân hàng đề"
                             >
                                 <option value="all">Tất cả vai trò</option>
-                                <option value="author">Người tạo ngân hàng</option>
-                                <option value="reviewer">Người phản biện</option>
-                                <option value="instructor">Giảng viên giảng dạy</option>
+                                <option value="author">Tạo ngân hàng đề</option>
+                                <option value="reviewer">Phản biện đề</option>
                             </select>
 
                             <div className="admin-academic-search">
@@ -1292,7 +1310,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 onClick={() => setAssignModal({ isOpen: true })}
                             >
                                 <Plus size={15} />
-                                <span>Phân công giảng viên</span>
+                                <span>Phân công ngân hàng đề</span>
                             </button>
                         </div>
                     </header>
@@ -1300,13 +1318,13 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                     {(assignmentsLoading || loading) && !assignments.length ? (
                         <LoadingBlock
                             label="Đang tải danh sách phân công giảng viên..."
-                            subLabel="Đang tra cứu quyền trưởng môn và giảng viên phụ trách..."
+                            subLabel="Đang tra cứu giảng viên biên soạn và phản biện ngân hàng đề..."
                         />
                     ) : filteredAssignments.length === 0 ? (
                         <EmptyBlock
                             icon={UserCheck}
                             title="Chưa có phân công nào"
-                            description="Chưa có giảng viên nào được phân công phụ trách học phần và học kỳ đã chọn. Bấm nút bên trên để tạo phân công mới."
+                            description="Chưa có giảng viên nào được phân công tạo hoặc phản biện ngân hàng đề cho học phần đã chọn."
                         />
                     ) : (
                         <div className="admin-academic-table-wrap">
@@ -1314,9 +1332,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 <thead>
                                     <tr>
                                         <th>Giảng viên</th>
-                                        <th style={{ width: '220px' }}>Học kỳ áp dụng</th>
-                                        <th style={{ width: '220px' }}>Vai trò phụ trách</th>
-                                        <th style={{ width: '130px', textAlign: 'center' }}>Lớp đang dạy</th>
+                                        <th style={{ width: '210px' }}>Học kỳ áp dụng</th>
+                                        <th style={{ width: '240px' }}>Vai trò phụ trách</th>
+                                        <th style={{ width: '160px', textAlign: 'center' }}>Đóng góp câu hỏi</th>
                                         <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
                                     </tr>
                                 </thead>
@@ -1330,21 +1348,16 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                     </div>
                                                     <div className="admin-academic-user-meta">
                                                         <strong className="admin-academic-user-name">{a.teacher_name}</strong>
-                                                        <span className="admin-academic-user-email">{a.teacher_email}</span>
-                                                        {a.school && (
-                                                            <span style={{ fontSize: '11px', color: '#64748b' }}>
-                                                                {a.school}
-                                                            </span>
-                                                        )}
+                                                        <span className="admin-academic-user-email">
+                                                            {a.teacher_email}
+                                                            {a.teacher_department ? ` · ${a.teacher_department}` : ''}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td>
-                                                <span className="admin-academic-code-pill" style={{ marginRight: '6px' }}>
-                                                    {a.semester_code}
-                                                </span>
-                                                <span style={{ fontSize: '12px', color: '#475569' }}>
-                                                    {a.semester_name}
+                                                <span style={{ fontSize: '12.5px', fontWeight: 550, color: '#1e293b' }}>
+                                                    {a.semester_name || a.semester_code}
                                                 </span>
                                             </td>
                                             <td>
@@ -1357,9 +1370,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                             border: '1px solid #bfdbfe',
                                                         }}
                                                     >
-                                                        ✍️ Người tạo ngân hàng câu hỏi
+                                                        ✍️ Người tạo ngân hàng đề
                                                     </span>
-                                                ) : a.role === 'reviewer' ? (
+                                                ) : (
                                                     <span
                                                         className="admin-academic-role"
                                                         style={{
@@ -1370,23 +1383,18 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                     >
                                                         🔍 Người phản biện ngân hàng
                                                     </span>
-                                                ) : (
-                                                    <span
-                                                        className="admin-academic-role admin-academic-role--primary"
-                                                        style={{
-                                                            background: '#ecfdf5',
-                                                            color: '#047857',
-                                                            border: '1px solid #a7f3d0',
-                                                        }}
-                                                    >
-                                                        🏫 Giảng viên phụ trách giảng dạy
-                                                    </span>
                                                 )}
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
-                                                <span className="admin-academic-badge admin-academic-badge--neutral">
-                                                    <strong>{formatNumber(a.classes_count || 0)}</strong> lớp
-                                                </span>
+                                                {a.role === 'author' ? (
+                                                    <span className="admin-academic-badge admin-academic-badge--neutral">
+                                                        <strong>{formatNumber(a.authored_questions_count || 0)}</strong> câu đã soạn
+                                                    </span>
+                                                ) : (
+                                                    <span className="admin-academic-badge admin-academic-badge--neutral">
+                                                        <strong>{formatNumber(a.reviewed_questions_count || 0)}</strong> câu đã duyệt
+                                                    </span>
+                                                )}
                                             </td>
                                             <td style={{ textAlign: 'center' }}>
                                                 <button
@@ -1664,7 +1672,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                 : 'Giảng viên phụ trách giảng dạy'}
                                     </strong>
                                 </div>
-                                <div>Học kỳ: <strong>{deleteTargetAssignment.semester_code} - {deleteTargetAssignment.semester_name}</strong></div>
+                                <div>Học kỳ: <strong>{deleteTargetAssignment.semester_name || deleteTargetAssignment.semester_code}</strong></div>
                             </div>
                         </div>
                     )
@@ -1768,11 +1776,15 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                             {(facultyModalCourse.teachers_summary || []).map((t, index) => {
                                                 const rolesArr = Array.isArray(t.roles) ? t.roles : [];
                                                 const uniqueRoles = Array.from(new Set(rolesArr));
-                                                const teacherClasses = masterClasses.filter(
-                                                    (cls) =>
-                                                        String(cls.course_id) === String(facultyModalCourse.id) &&
-                                                        String(cls.teacher_id) === String(t.teacher_id)
-                                                );
+                                                const teacherClassCodes = Array.isArray(t.class_codes) && t.class_codes.length > 0
+                                                    ? t.class_codes
+                                                    : masterClasses
+                                                        .filter(
+                                                            (cls) =>
+                                                                String(cls.course_id) === String(facultyModalCourse.id) &&
+                                                                String(cls.teacher_id) === String(t.teacher_id)
+                                                        )
+                                                        .map((cls) => cls.class_code);
                                                 return (
                                                     <tr key={t.teacher_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                                                         <td style={{ padding: '11px 12px', fontWeight: 700, color: '#64748b' }}>
@@ -1798,10 +1810,10 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                                     const isAuthor = roleKey === 'author';
                                                                     const isReviewer = roleKey === 'reviewer';
                                                                     const label = isAuthor
-                                                                        ? '✍️ Biên soạn đề'
+                                                                        ? '✍️ Biên soạn đề (Cấp HP)'
                                                                         : isReviewer
-                                                                            ? '🔍 Phản biện đề'
-                                                                            : '🏫 Giảng dạy';
+                                                                            ? '🔍 Phản biện đề (Cấp HP)'
+                                                                            : '🏫 Giảng dạy (Theo Lớp HP)';
                                                                     return (
                                                                         <span
                                                                             key={roleKey}
@@ -1822,16 +1834,16 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                             </div>
                                                         </td>
                                                         <td style={{ padding: '11px 12px' }}>
-                                                            {teacherClasses.length > 0 ? (
+                                                            {teacherClassCodes.length > 0 ? (
                                                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                                                                    {teacherClasses.map((cls) => (
-                                                                        <span key={cls.id} className="admin-academic-code-pill" style={{ fontSize: '11px' }}>
-                                                                            {cls.class_code}
+                                                                    {teacherClassCodes.map((code) => (
+                                                                        <span key={code} className="admin-academic-code-pill" style={{ fontSize: '11px' }}>
+                                                                            {code}
                                                                         </span>
                                                                     ))}
                                                                 </div>
                                                             ) : (
-                                                                <span style={{ color: '#94a3b8', fontSize: '11.5px' }}>Hội đồng chuyên môn</span>
+                                                                <span style={{ color: '#94a3b8', fontSize: '11.5px' }}>Hội đồng Ngân hàng Đề</span>
                                                             )}
                                                         </td>
                                                     </tr>

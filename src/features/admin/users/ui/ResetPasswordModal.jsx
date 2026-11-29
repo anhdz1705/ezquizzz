@@ -9,7 +9,7 @@ function generateRandomPassword() {
     for (let i = 0; i < 6; i++) {
         rand += chars.charAt(Math.floor(Math.random() * chars.length));
     }
-    return `EzQuiz#${rand}`;
+    return `KhaoThi#${rand}`;
 }
 
 export default function ResetPasswordModal({ user, isOpen, onClose, onResetCompleted }) {

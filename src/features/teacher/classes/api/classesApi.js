@@ -28,6 +28,8 @@ export const deleteClass = (id) => req(`${API}/classes/${id}`, {
 });
 
 // Class Students / Enrollments
+export const lookupStudentByCode = (studentCode, classId = null) =>
+    req(withQuery(`${API}/classes/students/lookup`, { student_code: studentCode, class_id: classId }));
 export const getClassStudents = (classId, params = {}) => req(withQuery(`${API}/classes/${classId}/students`, params));
 export const addStudentToClass = (classId, data) => req(`${API}/classes/${classId}/students`, {
     method: 'POST',

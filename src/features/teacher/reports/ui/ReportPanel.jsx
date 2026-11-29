@@ -79,32 +79,26 @@ const passTone = (rate) => {
 
 const academicGradeMeta = (scorePercent) => {
     const score = Number(scorePercent || 0);
-    if (score >= 85) return { label: 'Xuất sắc · A', tone: 'is-excellent' };
-    if (score >= 80) return { label: 'Giỏi · B+', tone: 'is-excellent' };
-    if (score >= 70) return { label: 'Khá · B', tone: 'is-good' };
-    if (score >= 55) return { label: 'Trung bình · C', tone: 'is-average' };
-    if (score >= 40) return { label: 'TB yếu · D', tone: 'is-low' };
-    return { label: 'Chưa đạt · F', tone: 'is-fail' };
+    if (score >= 80) return { label: 'Mức 4 · Giỏi / Xuất sắc', tone: 'is-excellent' };
+    if (score >= 55) return { label: 'Mức 3 · Khá / Đạt chuẩn', tone: 'is-good' };
+    if (score >= 40) return { label: 'Mức 2 · Đạt yêu cầu', tone: 'is-average' };
+    return { label: 'Mức 1 · Chưa đạt', tone: 'is-fail' };
 };
 
 const convertScorePercentToUniversityScale = (scorePercent) => {
-    const score10 = Math.round((Number(scorePercent || 0) / 10) * 100) / 100;
-    if (score10 >= 9.0) return { score10: score10.toFixed(2), gpa4: '4.00', letter: 'A+', classification: 'Xuất sắc', bg: '#dcfce7', fg: '#15803d', border: '#86efac' };
-    if (score10 >= 8.5) return { score10: score10.toFixed(2), gpa4: '4.00', letter: 'A', classification: 'Giỏi', bg: '#dcfce7', fg: '#15803d', border: '#86efac' };
-    if (score10 >= 8.0) return { score10: score10.toFixed(2), gpa4: '3.50', letter: 'B+', classification: 'Khá giỏi', bg: '#dbeafe', fg: '#1d4ed8', border: '#93c5fd' };
-    if (score10 >= 7.0) return { score10: score10.toFixed(2), gpa4: '3.00', letter: 'B', classification: 'Khá', bg: '#dbeafe', fg: '#1d4ed8', border: '#93c5fd' };
-    if (score10 >= 6.5) return { score10: score10.toFixed(2), gpa4: '2.50', letter: 'C+', classification: 'Trung bình khá', bg: '#e0e7ff', fg: '#4338ca', border: '#a5b4fc' };
-    if (score10 >= 5.5) return { score10: score10.toFixed(2), gpa4: '2.00', letter: 'C', classification: 'Trung bình', bg: '#fef3c7', fg: '#b45309', border: '#fcd34d' };
-    if (score10 >= 5.0) return { score10: score10.toFixed(2), gpa4: '1.50', letter: 'D+', classification: 'Trung bình yếu', bg: '#ffedd5', fg: '#c2410c', border: '#fdba74' };
-    if (score10 >= 4.0) return { score10: score10.toFixed(2), gpa4: '1.00', letter: 'D', classification: 'Đạt tối thiểu', bg: '#ffedd5', fg: '#c2410c', border: '#fdba74' };
-    return { score10: score10.toFixed(2), gpa4: '0.00', letter: 'F', classification: 'Không đạt', bg: '#fee2e2', fg: '#b91c1c', border: '#fca5a5' };
+    const pct = Math.max(0, Math.min(100, Number(scorePercent || 0)));
+    const score10 = Math.round((pct / 10) * 100) / 100;
+    if (pct >= 80) return { score10: score10.toFixed(2), percent: pct.toFixed(1), rubricLabel: 'Mức 4 - Giỏi / Xuất sắc', classification: 'Giỏi / Xuất sắc', bg: '#dcfce7', fg: '#15803d', border: '#86efac' };
+    if (pct >= 55) return { score10: score10.toFixed(2), percent: pct.toFixed(1), rubricLabel: 'Mức 3 - Khá / Đạt chuẩn', classification: 'Khá / Đạt chuẩn', bg: '#dbeafe', fg: '#1d4ed8', border: '#93c5fd' };
+    if (pct >= 40) return { score10: score10.toFixed(2), percent: pct.toFixed(1), rubricLabel: 'Mức 2 - Đạt yêu cầu', classification: 'Đạt yêu cầu', bg: '#fef3c7', fg: '#b45309', border: '#fcd34d' };
+    return { score10: score10.toFixed(2), percent: pct.toFixed(1), rubricLabel: 'Mức 1 - Chưa đạt', classification: 'Chưa đạt', bg: '#fee2e2', fg: '#b91c1c', border: '#fca5a5' };
 };
 
 const GRADE_TIERS = [
-    { key: 'excellent', label: 'Giỏi / Xuất sắc (A, A+ · ≥ 8.5)', shortLabel: 'Giỏi / XS', color: '#10b981' },
-    { key: 'good', label: 'Khá (B, B+ · 7.0 – 8.4)', shortLabel: 'Khá', color: '#3b82f6' },
-    { key: 'average', label: 'Trung bình (C, D · 4.0 – 6.9)', shortLabel: 'Trung bình', color: '#f59e0b' },
-    { key: 'fail', label: 'Chưa đạt (F · < 4.0)', shortLabel: 'Chưa đạt', color: '#ef4444' },
+    { key: 'excellent', label: 'Mức 4 · Giỏi / Xuất sắc (8.0 – 10.0đ)', shortLabel: 'Mức 4 · Giỏi/XS', color: '#10b981' },
+    { key: 'good', label: 'Mức 3 · Khá / Đạt chuẩn (5.5 – 7.9đ)', shortLabel: 'Mức 3 · Khá', color: '#3b82f6' },
+    { key: 'average', label: 'Mức 2 · Đạt yêu cầu (4.0 – 5.4đ)', shortLabel: 'Mức 2 · Đạt YC', color: '#f59e0b' },
+    { key: 'fail', label: 'Mức 1 · Chưa đạt (< 4.0đ)', shortLabel: 'Mức 1 · Chưa đạt', color: '#ef4444' },
 ];
 
 const splitQuizAxisLabel = (title) => {
@@ -166,6 +160,10 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
     const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
     const [releasingResults, setReleasingResults] = useState(false);
     const [exportingExcel, setExportingExcel] = useState(false);
+    const [attemptKeyword, setAttemptKeyword] = useState('');
+    const [attemptResultFilter, setAttemptResultFilter] = useState('all');
+    const [attemptRubricFilter, setAttemptRubricFilter] = useState('all');
+    const [attemptExamSetFilter, setAttemptExamSetFilter] = useState('all');
     const handledInitialQuizRef = useRef('');
 
     useEffect(() => {
@@ -336,13 +334,55 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         const studentsCount = filteredReports.reduce((sum, item) => sum + Number(item.unique_students || 0), 0);
         const weightedScore = filteredReports.reduce((sum, item) => sum + (Number(item.average_score || 0) * Number(item.total_attempts || 0)), 0);
         const passed = filteredReports.reduce((sum, item) => sum + Number(item.passed_attempts || 0), 0);
+        const activeQuizzesCount = filteredReports.filter((item) => Number(item.total_attempts || 0) > 0).length;
+        const openQuizzesCount = filteredReports.filter((item) => item.status === 'published').length;
+        const releasedQuizzesCount = filteredReports.filter((item) => (
+            item.results_released === true || item.results_released === 1 || item.results_released === '1'
+        )).length;
+        const unreleasedQuizzesCount = filteredReports.filter((item) => {
+            const isRel = item.results_released === true || item.results_released === 1 || item.results_released === '1';
+            return !isRel && Number(item.total_attempts || 0) > 0;
+        }).length;
+        const highViolationTotal = filteredReports.reduce((sum, item) => sum + Number(item.high_violation_count || 0), 0);
+        const classSet = new Set();
+        filteredReports.forEach((item) => {
+            if (item.class_id != null) classSet.add(`id:${item.class_id}`);
+            else if (item.class_code) classSet.add(`code:${item.class_code}`);
+        });
+
         return {
             attemptsCount,
             studentsCount,
+            passedCount: passed,
+            failCount: Math.max(0, attemptsCount - passed),
+            activeQuizzesCount,
+            openQuizzesCount,
+            releasedQuizzesCount,
+            unreleasedQuizzesCount,
+            highViolationTotal,
+            activeClassesCount: classSet.size,
             averageScore: attemptsCount ? Math.round((weightedScore / attemptsCount) * 10) / 10 : 0,
             passRate: attemptsCount ? Math.round((passed / attemptsCount) * 100) : 0,
         };
     }, [filteredReports]);
+
+    const statusTabCounts = useMemo(() => {
+        const base = reports.filter((item) => {
+            if (courseFilter !== 'all' && String(item.course_id) !== courseFilter) return false;
+            if (classFilter !== 'all' && String(item.class_id) !== classFilter) return false;
+            return true;
+        });
+        return {
+            all: base.length,
+            published: base.filter((i) => i.status === 'published').length,
+            unreleased: base.filter((i) => {
+                const isRel = i.results_released === true || i.results_released === 1 || i.results_released === '1';
+                return !isRel && Number(i.total_attempts || 0) > 0;
+            }).length,
+            released: base.filter((i) => i.results_released === true || i.results_released === 1 || i.results_released === '1').length,
+            violations: base.filter((i) => Number(i.high_violation_count || 0) > 0).length,
+        };
+    }, [reports, courseFilter, classFilter]);
 
     const chartData = useMemo(() => filteredReports
         .filter((item) => Number(item.total_attempts || 0) > 0)
@@ -382,9 +422,9 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                 totals.fail += Number(item.tier_fail || 0);
             } else {
                 const avg = Number(item.average_score || 0);
-                if (avg >= 80) totals.excellent += attempts;
-                else if (avg >= 65) totals.good += attempts;
-                else if (avg >= 50) totals.average += attempts;
+                if (avg >= 85) totals.excellent += attempts;
+                else if (avg >= 70) totals.good += attempts;
+                else if (avg >= 40) totals.average += attempts;
                 else totals.fail += attempts;
             }
         });
@@ -454,6 +494,10 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         setLoadingAttempts(true);
         if (loadRelated) {
             setReportView('results');
+            setAttemptKeyword('');
+            setAttemptResultFilter('all');
+            setAttemptRubricFilter('all');
+            setAttemptExamSetFilter('all');
             setSecurityFilter('all');
             setSecurityKeyword('');
             setSecurityDetail(null);
@@ -525,7 +569,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         setExportingExcel(true);
         try {
             await api.downloadQuizReportExcel(selectedQuiz.id, selectedQuiz.title);
-            toast.success('Đã xuất bảng điểm Excel (.xlsx) thành công.');
+            toast.success('Đã xuất báo cáo bài thi & CLO (.xlsx) thành công.');
         } catch (error) {
             toast.error(error.message || 'Không thể xuất file Excel báo cáo.');
         } finally {
@@ -550,7 +594,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
     const summaryCards = [
         {
             key: 'studentsCount',
-            label: 'Sinh viên làm bài',
+            label: 'Sinh viên dự thi',
             value: reportSummary.studentsCount,
             icon: Users,
             tone: 'blue',
@@ -558,7 +602,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         },
         {
             key: 'attemptsCount',
-            label: 'Lượt nộp bài',
+            label: 'Tổng lượt nộp bài',
             value: reportSummary.attemptsCount,
             icon: TrendingUp,
             tone: 'violet',
@@ -566,7 +610,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         },
         {
             key: 'averageScore',
-            label: 'Điểm trung bình',
+            label: 'Điểm trung bình (Hệ 10)',
             value: formatScoreScale10(reportSummary.averageScore, { decimals: 2 }),
             icon: BarChart3,
             tone: 'amber',
@@ -574,7 +618,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
         },
         {
             key: 'passRate',
-            label: 'Tỷ lệ đạt',
+            label: 'Tỷ lệ đạt chuẩn (≥ 4.0đ)',
             value: `${reportSummary.passRate}%`,
             icon: Target,
             tone: reportSummary.attemptsCount > 0 && reportSummary.passRate < 50 ? 'danger' : 'green',
@@ -601,12 +645,12 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                     : 0
             )
         );
+        const passedAttemptsForQuiz = Number(
+            selectedQuiz.passed_attempts
+            ?? attempts.filter((attempt) => attempt.result === 'passed').length
+        );
         const passRate = totalAttemptsForQuiz
-            ? Math.round(
-                (Number(selectedQuiz.passed_attempts
-                    ?? attempts.filter((attempt) => attempt.result === 'passed').length)
-                    / totalAttemptsForQuiz) * 100
-            )
+            ? Math.round((passedAttemptsForQuiz / totalAttemptsForQuiz) * 100)
             : 0;
         const resultsReleased = selectedQuiz.results_released === true
             || selectedQuiz.results_released === 1
@@ -617,6 +661,54 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                 : selectedQuiz.course_name,
             selectedQuiz.class_code ? `Lớp ${selectedQuiz.class_code}` : null,
         ].filter(Boolean).join(' • ');
+
+        const closList = Array.isArray(cloReportData?.clos) ? cloReportData.clos : [];
+        const studentResultsList = Array.isArray(cloReportData?.studentResults) ? cloReportData.studentResults : [];
+        const metClosCount = closList.filter((c) => c.isMet).length;
+        const quizAverageMeta = convertScorePercentToUniversityScale(averageScore);
+
+        const examSetOptions = Array.from(
+            new Set(
+                attempts
+                    .map((a) => a.exam_set_code || a.examSetCode)
+                    .filter(Boolean)
+            )
+        ).sort();
+
+        const findMatchedCloStudent = (attemptRow) => {
+            if (!attemptRow || studentResultsList.length === 0) return null;
+            return studentResultsList.find(
+                (s) =>
+                    (attemptRow.user_id && String(s.userId) === String(attemptRow.user_id)) ||
+                    (attemptRow.email && s.studentEmail === attemptRow.email) ||
+                    (attemptRow.student_code && s.studentCode === attemptRow.student_code) ||
+                    s.studentName === attemptRow.name
+            ) || null;
+        };
+
+        const getAttemptRubricKey = (scoreVal) => {
+            const pct = Number(scoreVal || 0);
+            if (pct >= 80) return '4';
+            if (pct >= 55) return '3';
+            if (pct >= 40) return '2';
+            return '1';
+        };
+
+        const filteredAttemptsForTable = attempts.filter((a) => {
+            if (attemptResultFilter === 'passed' && a.result !== 'passed') return false;
+            if (attemptResultFilter === 'failed' && a.result === 'passed') return false;
+            if (attemptRubricFilter !== 'all' && getAttemptRubricKey(a.score) !== attemptRubricFilter) return false;
+            const code = a.exam_set_code || a.examSetCode || '';
+            if (attemptExamSetFilter !== 'all' && code !== attemptExamSetFilter) return false;
+            const kw = attemptKeyword.trim().toLowerCase();
+            if (!kw) return true;
+            const hay = `${a.name || ''} ${a.student_code || ''} ${a.email || ''} ${code}`.toLowerCase();
+            return hay.includes(kw);
+        });
+
+        const exportBtnLabel = reportView === 'security'
+            ? 'Xuất Báo cáo Giám sát (.xlsx)'
+            : 'Xuất Bảng điểm & CLO (.xlsx)';
 
         return (
             <div className="teacher-report-detail-page">
@@ -655,18 +747,22 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                     disabled={releasingResults}
                                 >
                                     {releasingResults ? <Loader2 size={15} className="teacher-spin" /> : <Sparkles size={15} />}
-                                    Trả điểm & đáp án
+                                    Trả điểm &amp; đáp án
                                 </button>
                             )}
-                            <button
-                                type="button"
-                                className="teacher-report-export-btn"
-                                onClick={exportSelectedReportExcel}
-                                disabled={exportingExcel}
-                            >
-                                {exportingExcel ? <Loader2 size={14} className="teacher-spin" /> : <FileSpreadsheet size={14} />}
-                                Xuất Excel (.xlsx)
-                            </button>
+                            {reportView !== 'monitor' && (
+                                <button
+                                    type="button"
+                                    className="teacher-report-export-btn"
+                                    onClick={exportSelectedReportExcel}
+                                    disabled={exportingExcel}
+                                    aria-label={`${exportBtnLabel} — Xuất Excel (.xlsx)`}
+                                    title={`Xuất hồ sơ dữ liệu bài thi "${selectedQuiz.title}" ra file Excel (.xlsx)`}
+                                >
+                                    {exportingExcel ? <Loader2 size={14} className="teacher-spin" /> : <FileSpreadsheet size={14} />}
+                                    {exportBtnLabel}
+                                </button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -688,133 +784,228 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
 
                 {reportView === 'results' ? (
                     <div className="teacher-report-results-layout">
-                        <div className="teacher-report-stat-bar" aria-label="Tổng quan kết quả bài thi">
+                        {/* 4-Card Compact Stat Strip */}
+                        <div className="teacher-report-stat-bar teacher-report-stat-bar--quad" aria-label="Tổng quan kết quả bài thi">
                             <div className="teacher-report-stat-card is-blue">
                                 <span className="teacher-report-stat-card__icon" aria-hidden="true">
-                                    <Users size={18} />
+                                    <Users size={17} />
                                 </span>
                                 <div className="teacher-report-stat-card__copy">
                                     <strong>{studentCount}</strong>
-                                    <span>Sinh viên làm bài</span>
+                                    <span>Sinh viên làm bài ({totalAttemptsForQuiz} lượt)</span>
                                 </div>
                             </div>
                             <div className="teacher-report-stat-card is-indigo">
                                 <span className="teacher-report-stat-card__icon" aria-hidden="true">
-                                    <BarChart3 size={18} />
+                                    <BarChart3 size={17} />
                                 </span>
                                 <div className="teacher-report-stat-card__copy">
                                     <strong>{formatScoreScale10(averageScore, { decimals: 2 })}</strong>
-                                    <span>Điểm trung bình</span>
+                                    <span>Điểm trung bình ({quizAverageMeta.classification})</span>
                                 </div>
                             </div>
                             <div className="teacher-report-stat-card is-emerald">
                                 <span className="teacher-report-stat-card__icon" aria-hidden="true">
-                                    <Target size={18} />
+                                    <Target size={17} />
                                 </span>
                                 <div className="teacher-report-stat-card__copy">
                                     <strong>{passRate}%</strong>
-                                    <span>Tỷ lệ đạt</span>
+                                    <span>Tỷ lệ đạt ({passedAttemptsForQuiz}/{totalAttemptsForQuiz} lượt)</span>
+                                </div>
+                            </div>
+                            <div className="teacher-report-stat-card is-amber">
+                                <span className="teacher-report-stat-card__icon" aria-hidden="true">
+                                    <GraduationCap size={17} />
+                                </span>
+                                <div className="teacher-report-stat-card__copy">
+                                    <strong>
+                                        {closList.length > 0 ? `${metClosCount} / ${closList.length}` : '—'}
+                                    </strong>
+                                    <span>CLO đạt mục tiêu lớp</span>
                                 </div>
                             </div>
                         </div>
 
+                        {/* CLO & Rubric Section */}
+                        <QuizCloReportSection quizId={selectedQuiz.id} onCloDataLoaded={setCloReportData} />
+
+                        {/* Student Gradebook & CLO Matrix Section */}
                         <section className="teacher-panel teacher-results-table-panel">
                             <div className="teacher-panel__head teacher-results-table-panel__head">
                                 <div>
-                                    <h3>Danh sách sinh viên</h3>
-                                    <p>Kết quả bài thi và đánh giá Chuẩn đầu ra (CLO). Bấm &ldquo;Chi tiết&rdquo; để xem điểm Hệ 10, Hệ 4, Điểm chữ và mức đạt từng CLO.</p>
-                                </div>
-                                <span>{attemptPagination.total || attempts.length} lượt</span>
-                            </div>
-                            <div className="teacher-attempts-table-wrap">
-                            {loadingAttempts ? (
-                                <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
-                            ) : (
-                                <table className="qbank-table teacher-attempts-table">
-                                    <thead>
-                                        <tr>
-                                            <th style={{ width: '52px', textAlign: 'center' }}>STT</th>
-                                            <th>Sinh viên</th>
-                                            <th>MSSV</th>
-                                            <th>Email</th>
-                                            <th className="teacher-attempts-table__numeric">Điểm số</th>
-                                            <th className="teacher-attempts-table__numeric">Thời gian</th>
-                                            <th>Kết quả</th>
-                                            <th>Vi phạm</th>
-                                            <th className="teacher-attempts-table__submitted">Nộp bài lúc</th>
-                                            <th style={{ width: '96px', textAlign: 'right' }}>Chi tiết</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {attempts.map((a, index) => {
-                                            const stt = (attemptPagination.page - 1) * (attemptPagination.limit || 50) + index + 1;
-                                            return (
-                                                <tr key={a.id}>
-                                                    <td data-label="STT" style={{ textAlign: 'center', fontWeight: 650, color: '#64748b' }}>{stt}</td>
-                                                    <td data-label="Sinh viên" style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</td>
-                                                    <td data-label="MSSV" className="teacher-attempts-table__student-meta">
-                                                        <span>{a.student_code || '—'}</span>
-                                                    </td>
-                                                    <td data-label="Email" style={{ fontSize: 13, color: '#64748b' }}>{a.email}</td>
-                                                    <td data-label="Điểm số" className="teacher-attempts-table__numeric teacher-attempts-table__score">
-                                                        {formatScoreOutOf100(a.score)}
-                                                    </td>
-                                                    <td data-label="Thời gian" className="teacher-attempts-table__numeric teacher-attempts-table__duration">
-                                                        {a.time_taken_seconds != null && Number.isFinite(Number(a.time_taken_seconds))
-                                                            ? `${Math.floor(Number(a.time_taken_seconds) / 60)}p ${Number(a.time_taken_seconds) % 60}s`
-                                                            : '—'}
-                                                    </td>
-                                                    <td data-label="Kết quả">
-                                                        <span className={`qbank-diff qbank-diff--${a.result === 'passed' ? 'easy' : 'hard'}`} style={{ fontSize: 12 }}>
-                                                            {a.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
-                                                        </span>
-                                                    </td>
-                                                    <td data-label="Vi phạm"><ViolationBadge level={a.violation_level} /></td>
-                                                    <td data-label="Nộp bài lúc" className="teacher-attempts-table__submitted">{formatDateTime(a.submitted_at)}</td>
-                                                    <td data-label="Chi tiết" style={{ textAlign: 'right' }}>
-                                                        <button
-                                                            type="button"
-                                                            className="teacher-security-link"
-                                                            onClick={() => setDetailAttemptModal(a)}
-                                                            aria-label={`Xem chi tiết điểm và CLO của ${a.name}`}
-                                                        >
-                                                            <Eye size={14} />
-                                                            <span>Chi tiết</span>
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                        {attempts.length === 0 && <tr><td colSpan="10" style={{ textAlign: 'center', padding: 20 }}>Chưa có sinh viên nào nộp bài.</td></tr>}
-                                    </tbody>
-                                </table>
-                            )}
-                            {!loadingAttempts && attemptPagination.totalPages > 1 && (
-                                <div className="qbank-pagination">
-                                    <span>
-                                        Đang hiển thị {attempts.length} / {attemptPagination.total} lượt làm
-                                    </span>
-                                    <div>
-                                        <button
-                                            disabled={attemptPagination.page <= 1}
-                                            onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page - 1, false)}
-                                        >
-                                            Trước
-                                        </button>
-                                        <span>{attemptPagination.page} / {attemptPagination.totalPages}</span>
-                                        <button
-                                            disabled={attemptPagination.page >= attemptPagination.totalPages}
-                                            onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page + 1, false)}
-                                        >
-                                            Sau
-                                        </button>
+                                    <div className="teacher-results-table-panel__title-row">
+                                        <h3>Danh sách sinh viên</h3>
+                                        <span className="teacher-results-table-panel__badge">
+                                            Bảng điểm Bài thi &amp; Mức đạt CLO
+                                        </span>
                                     </div>
                                 </div>
+                                <span>{filteredAttemptsForTable.length}/{attemptPagination.total || attempts.length} lượt</span>
+                            </div>
+
+                            {attempts.length > 0 && (
+                                <div className="teacher-attempts-filter-bar">
+                                    <label className="teacher-attempts-search">
+                                        <Search size={14} />
+                                        <input
+                                            type="search"
+                                            value={attemptKeyword}
+                                            onChange={(e) => setAttemptKeyword(e.target.value)}
+                                            placeholder="Tìm tên sinh viên, MSSV, email, mã đề..."
+                                        />
+                                    </label>
+
+                                    <select
+                                        value={attemptResultFilter}
+                                        onChange={(e) => setAttemptResultFilter(e.target.value)}
+                                        aria-label="Lọc theo kết quả đạt hay chưa đạt"
+                                    >
+                                        <option value="all">Tất cả kết quả</option>
+                                        <option value="passed">Đạt (≥ 4.0đ)</option>
+                                        <option value="failed">Chưa đạt (&lt; 4.0đ)</option>
+                                    </select>
+
+                                    <select
+                                        value={attemptRubricFilter}
+                                        onChange={(e) => setAttemptRubricFilter(e.target.value)}
+                                        aria-label="Lọc theo mức xếp loại Rubric"
+                                    >
+                                        <option value="all">Tất cả mức Rubric</option>
+                                        <option value="4">Mức 4 · Giỏi / Xuất sắc</option>
+                                        <option value="3">Mức 3 · Khá / Đạt chuẩn</option>
+                                        <option value="2">Mức 2 · Đạt yêu cầu</option>
+                                        <option value="1">Mức 1 · Chưa đạt</option>
+                                    </select>
+
+                                    {examSetOptions.length > 0 && (
+                                        <select
+                                            value={attemptExamSetFilter}
+                                            onChange={(e) => setAttemptExamSetFilter(e.target.value)}
+                                            aria-label="Lọc theo mã đề thi"
+                                        >
+                                            <option value="all">Tất cả mã đề ({examSetOptions.length})</option>
+                                            {examSetOptions.map((code) => (
+                                                <option key={code} value={code}>{code}</option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </div>
                             )}
+
+                            <div className="teacher-attempts-table-wrap">
+                                {loadingAttempts ? (
+                                    <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
+                                ) : (
+                                    <table className="qbank-table teacher-attempts-table">
+                                        <thead>
+                                            <tr>
+                                                <th style={{ width: '48px', textAlign: 'center' }}>STT</th>
+                                                <th>Sinh viên</th>
+                                                <th>MSSV</th>
+                                                <th style={{ textAlign: 'center' }}>Mã đề</th>
+                                                <th className="teacher-attempts-table__numeric">Điểm số</th>
+                                                <th>Xếp loại Rubric</th>
+                                                <th className="teacher-attempts-table__numeric">Thời gian</th>
+                                                <th style={{ width: '92px', textAlign: 'right' }}>Chi tiết</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {filteredAttemptsForTable.map((a, index) => {
+                                                const stt = (attemptPagination.page - 1) * (attemptPagination.limit || 50) + index + 1;
+                                                const examSetCode = a.exam_set_code || a.examSetCode || null;
+                                                const matchedCloStudent = findMatchedCloStudent(a);
+                                                const gradeMeta = convertScorePercentToUniversityScale(a.score);
+                                                const rubricLabel = matchedCloStudent?.rubricEvaluation?.label || gradeMeta.rubricLabel;
+
+                                                return (
+                                                    <tr key={a.id}>
+                                                        <td data-label="STT" style={{ textAlign: 'center', color: '#64748b' }}>{stt}</td>
+                                                        <td data-label="Sinh viên">
+                                                            <div style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</div>
+                                                            {a.email && <small style={{ fontSize: 11.5, color: '#64748b' }}>{a.email}</small>}
+                                                        </td>
+                                                        <td data-label="MSSV" className="teacher-attempts-table__student-meta">
+                                                            <span>{a.student_code || '—'}</span>
+                                                        </td>
+                                                        <td data-label="Mã đề" style={{ textAlign: 'center' }}>
+                                                            {examSetCode ? (
+                                                                <span className="teacher-exam-set-badge">{examSetCode}</span>
+                                                            ) : (
+                                                                <span style={{ color: '#cbd5e1' }}>—</span>
+                                                            )}
+                                                        </td>
+                                                        <td data-label="Điểm số" className="teacher-attempts-table__numeric">
+                                                            <span className="teacher-attempts-table__score">
+                                                                {formatScoreOutOf100(a.score)}
+                                                            </span>
+                                                        </td>
+                                                        <td data-label="Xếp loại Rubric">
+                                                            <span
+                                                                className="teacher-attempts-rubric-pill"
+                                                                style={{
+                                                                    background: gradeMeta.bg,
+                                                                    color: gradeMeta.fg,
+                                                                    borderColor: gradeMeta.border,
+                                                                }}
+                                                            >
+                                                                {rubricLabel}
+                                                            </span>
+                                                        </td>
+                                                        <td data-label="Thời gian" className="teacher-attempts-table__numeric teacher-attempts-table__duration">
+                                                            {a.time_taken_seconds != null && Number.isFinite(Number(a.time_taken_seconds))
+                                                                ? `${Math.floor(Number(a.time_taken_seconds) / 60)}p ${Number(a.time_taken_seconds) % 60}s`
+                                                                : '—'}
+                                                        </td>
+                                                        <td data-label="Chi tiết" style={{ textAlign: 'right' }}>
+                                                            <button
+                                                                type="button"
+                                                                className="teacher-security-link"
+                                                                onClick={() => setDetailAttemptModal(a)}
+                                                                aria-label={`Xem chi tiết điểm và CLO của ${a.name}`}
+                                                            >
+                                                                <Eye size={14} />
+                                                                <span>Chi tiết</span>
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                            {filteredAttemptsForTable.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={8} style={{ textAlign: 'center', padding: 22, color: '#64748b' }}>
+                                                        {attempts.length === 0
+                                                            ? 'Chưa có sinh viên nào nộp bài.'
+                                                            : 'Không tìm thấy sinh viên phù hợp với bộ lọc hiện tại.'}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                )}
+                                {!loadingAttempts && attemptPagination.totalPages > 1 && (
+                                    <div className="qbank-pagination">
+                                        <span>
+                                            Đang hiển thị {attempts.length} / {attemptPagination.total} lượt làm
+                                        </span>
+                                        <div>
+                                            <button
+                                                disabled={attemptPagination.page <= 1}
+                                                onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page - 1, false)}
+                                            >
+                                                Trước
+                                            </button>
+                                            <span>{attemptPagination.page} / {attemptPagination.totalPages}</span>
+                                            <button
+                                                disabled={attemptPagination.page >= attemptPagination.totalPages}
+                                                onClick={() => loadAttempts(selectedQuiz.id, attemptPagination.page + 1, false)}
+                                            >
+                                                Sau
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </section>
-
-                        <QuizCloReportSection quizId={selectedQuiz.id} onCloDataLoaded={setCloReportData} />
                     </div>
                 ) : reportView === 'security' ? (
                     <SecurityReportSection
@@ -837,19 +1028,23 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
 
                 {detailAttemptModal && (() => {
                     const gradeScale = convertScorePercentToUniversityScale(detailAttemptModal.score);
-                    const closList = Array.isArray(cloReportData?.clos) ? cloReportData.clos : [];
-                    const studentResults = Array.isArray(cloReportData?.studentResults) ? cloReportData.studentResults : [];
-                    const matchedCloStudent = studentResults.find(
-                        (s) =>
-                            (detailAttemptModal.user_id && String(s.userId) === String(detailAttemptModal.user_id)) ||
-                            (detailAttemptModal.email && s.studentEmail === detailAttemptModal.email) ||
-                            (detailAttemptModal.student_code && s.studentCode === detailAttemptModal.student_code) ||
-                            s.studentName === detailAttemptModal.name
-                    );
+                    const matchedCloStudent = findMatchedCloStudent(detailAttemptModal);
                     const durationText =
                         detailAttemptModal.time_taken_seconds != null && Number.isFinite(Number(detailAttemptModal.time_taken_seconds))
                             ? `${Math.floor(Number(detailAttemptModal.time_taken_seconds) / 60)}p ${Number(detailAttemptModal.time_taken_seconds) % 60}s`
                             : '—';
+                    const modalExamSetCode = detailAttemptModal.exam_set_code || detailAttemptModal.examSetCode || null;
+                    const hasCorrectCounts = detailAttemptModal.correct_count != null
+                        && detailAttemptModal.total_questions != null
+                        && Number(detailAttemptModal.total_questions) > 0;
+
+                    const assessedClos = closList.filter((clo) => {
+                        const sc = matchedCloStudent?.clos ? matchedCloStudent.clos[clo.code] : null;
+                        return sc && !sc.unassessed;
+                    });
+                    const passedClos = assessedClos.filter((clo) => matchedCloStudent?.clos?.[clo.code]?.isPassed);
+                    const rubricEval = matchedCloStudent?.rubricEvaluation || null;
+                    const cloThreshold = Number(cloReportData?.threshold || 50);
 
                     return (
                         <div
@@ -857,178 +1052,136 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                             aria-modal="true"
                             aria-label={`Chi tiết kết quả bài thi của ${detailAttemptModal.name}`}
                             onMouseDown={(e) => e.target === e.currentTarget && setDetailAttemptModal(null)}
-                            style={{
-                                position: 'fixed',
-                                inset: 0,
-                                zIndex: 1350,
-                                background: 'rgba(15, 23, 42, 0.48)',
-                                backdropFilter: 'blur(3px)',
-                                display: 'grid',
-                                placeItems: 'center',
-                                padding: '16px',
-                            }}
+                            className="qform-overlay"
                         >
-                            <div
-                                style={{
-                                    width: 'min(740px, calc(100vw - 32px))',
-                                    maxHeight: '86vh',
-                                    background: '#ffffff',
-                                    borderRadius: '14px',
-                                    border: '1px solid #e2e8f0',
-                                    boxShadow: '0 24px 60px rgba(15, 23, 42, 0.22)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    overflow: 'hidden',
-                                }}
-                            >
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: '12px',
-                                        padding: '15px 20px',
-                                        borderBottom: '1px solid #e2e8f0',
-                                        background: '#f8fafc',
-                                    }}
-                                >
-                                    <div>
-                                        <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 750, color: '#0f172a' }}>
-                                            Chi tiết Kết quả Bài thi &amp; Mức đạt CLO — {detailAttemptModal.name}
-                                        </h3>
-                                        <span style={{ fontSize: '12px', color: '#64748b' }}>
-                                            {detailAttemptModal.student_code ? `MSSV: ${detailAttemptModal.student_code} · ` : ''}
-                                            {detailAttemptModal.email} · Nộp lúc {formatDateTime(detailAttemptModal.submitted_at)}
-                                        </span>
+                            <div className="qform-modal teacher-attempt-detail-modal">
+                                <div className="qform-modal__head teacher-attempt-detail-modal__head">
+                                    <div className="teacher-attempt-detail-modal__title-block">
+                                        <div className="teacher-attempt-detail-modal__title-row">
+                                            <h3>Chi tiết Kết quả Bài thi &amp; Mức đạt CLO</h3>
+                                            {modalExamSetCode && (
+                                                <span className="teacher-exam-set-badge">Mã đề: {modalExamSetCode}</span>
+                                            )}
+                                            <span className={`qbank-diff qbank-diff--${detailAttemptModal.result === 'passed' ? 'easy' : 'hard'}`}>
+                                                {detailAttemptModal.result === 'passed' ? 'Đạt bài thi' : 'Chưa đạt'}
+                                            </span>
+                                        </div>
+                                        <p>
+                                            <strong>{detailAttemptModal.name}</strong>
+                                            {detailAttemptModal.student_code ? ` • MSSV: ${detailAttemptModal.student_code}` : ''}
+                                            {detailAttemptModal.class_code ? ` • Lớp: ${detailAttemptModal.class_code}` : ''}
+                                            {detailAttemptModal.email ? ` • ${detailAttemptModal.email}` : ''}
+                                            {detailAttemptModal.submitted_at ? ` • Nộp lúc ${formatDateTime(detailAttemptModal.submitted_at)}` : ''}
+                                        </p>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => setDetailAttemptModal(null)}
                                         aria-label="Đóng chi tiết kết quả"
-                                        style={{
-                                            width: 30,
-                                            height: 30,
-                                            borderRadius: 8,
-                                            border: '1px solid #cbd5e1',
-                                            background: '#ffffff',
-                                            color: '#475569',
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            cursor: 'pointer',
-                                        }}
                                     >
-                                        <X size={15} />
+                                        <X size={18} />
                                     </button>
                                 </div>
 
-                                <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'grid', gap: '16px' }}>
-                                    {/* 4 Thẻ Quy đổi Điểm Học vụ (Hệ 10, Hệ 4, Điểm Chữ, Thời gian & Kết quả) */}
-                                    <div
-                                        style={{
-                                            display: 'grid',
-                                            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                                            gap: '10px',
-                                        }}
-                                    >
-                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: '1px solid #bfdbfe', background: '#eff6ff' }}>
-                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: '#1e40af', textTransform: 'uppercase' }}>
-                                                Điểm Hệ 10
-                                            </span>
-                                            <strong style={{ display: 'block', marginTop: 3, fontSize: 20, fontWeight: 800, color: '#1d4ed8' }}>
-                                                {gradeScale.score10}<small style={{ fontSize: 12, fontWeight: 600 }}>/10</small>
+                                <div className="qform-modal__body teacher-attempt-detail-modal__body">
+                                    {/* 3 Compact Summary Cards */}
+                                    <div className="teacher-attempt-detail-kpi-grid teacher-attempt-detail-kpi-grid--triple">
+                                        <div className="teacher-attempt-detail-kpi is-blue">
+                                            <span>Điểm bài thi (Hệ 10)</span>
+                                            <strong>
+                                                {gradeScale.score10}<small>/10</small>
                                             </strong>
+                                            <p>
+                                                {hasCorrectCounts
+                                                    ? `Đúng ${detailAttemptModal.correct_count}/${detailAttemptModal.total_questions} câu`
+                                                    : `${gradeScale.percent}%`}
+                                                {durationText !== '—' ? ` • ${durationText}` : ''}
+                                            </p>
                                         </div>
 
-                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: '1px solid #c7d2fe', background: '#eef2ff' }}>
-                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: '#3730a3', textTransform: 'uppercase' }}>
-                                                Thang Điểm 4
-                                            </span>
-                                            <strong style={{ display: 'block', marginTop: 3, fontSize: 20, fontWeight: 800, color: '#4338ca' }}>
-                                                {gradeScale.gpa4}<small style={{ fontSize: 12, fontWeight: 600 }}>/4.0</small>
+                                        <div
+                                            className="teacher-attempt-detail-kpi"
+                                            style={{
+                                                background: gradeScale.bg,
+                                                borderColor: gradeScale.border,
+                                            }}
+                                        >
+                                            <span style={{ color: gradeScale.fg }}>Xếp loại Rubric</span>
+                                            <strong style={{ color: gradeScale.fg, fontSize: '14.5px' }}>
+                                                {rubricEval?.label || gradeScale.rubricLabel}
                                             </strong>
+                                            <p style={{ color: gradeScale.fg }}>
+                                                {detailAttemptModal.result === 'passed' ? 'Đạt chuẩn bài thi' : 'Chưa đạt ngưỡng bài thi'}
+                                            </p>
                                         </div>
 
-                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: `1px solid ${gradeScale.border}`, background: gradeScale.bg }}>
-                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: gradeScale.fg, textTransform: 'uppercase' }}>
-                                                Điểm Chữ &amp; Xếp loại
-                                            </span>
-                                            <strong style={{ display: 'block', marginTop: 3, fontSize: 18, fontWeight: 800, color: gradeScale.fg }}>
-                                                {gradeScale.letter} <small style={{ fontSize: 12, fontWeight: 650 }}>({gradeScale.classification})</small>
+                                        <div className="teacher-attempt-detail-kpi is-indigo">
+                                            <span>Mức đạt CLO</span>
+                                            <strong>
+                                                {assessedClos.length > 0 ? `${passedClos.length} / ${assessedClos.length}` : '—'}
                                             </strong>
-                                        </div>
-
-                                        <div style={{ padding: '11px 13px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
-                                            <span style={{ display: 'block', fontSize: 11, fontWeight: 650, color: '#475569', textTransform: 'uppercase' }}>
-                                                Thời gian &amp; Kết quả
-                                            </span>
-                                            <strong style={{ display: 'block', marginTop: 4, fontSize: 14, fontWeight: 750, color: '#0f172a' }}>
-                                                {durationText} · {detailAttemptModal.result === 'passed' ? 'Đạt' : 'Chưa đạt'}
-                                            </strong>
+                                            <p>Ngưỡng đạt θ ≥ {cloThreshold}%</p>
                                         </div>
                                     </div>
 
-                                    {/* Bảng Mức đạt từng Chuẩn đầu ra (CLO) của Sinh viên */}
-                                    <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                                            <strong style={{ fontSize: 13, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    {/* Per-CLO Attainment Table */}
+                                    <div className="teacher-attempt-clo-section">
+                                        <div className="teacher-attempt-clo-section__head">
+                                            <strong>
                                                 <GraduationCap size={15} style={{ color: '#2563eb' }} />
-                                                Chi tiết Mức đạt Chuẩn đầu ra (CLO) của Sinh viên trong Bài thi
+                                                Mức đạt Chuẩn đầu ra (CLO) trong bài thi
                                             </strong>
-                                            {cloReportData?.threshold && (
-                                                <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
-                                                    Ngưỡng đạt cá nhân θ ≥ {cloReportData.threshold}%
-                                                </span>
-                                            )}
+                                            <span>Ngưỡng đạt ≥ {cloThreshold}%</span>
                                         </div>
 
                                         {closList.length > 0 ? (
-                                            <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-                                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                                            <div className="teacher-attempt-clo-table-wrap">
+                                                <table className="teacher-attempt-clo-table">
                                                     <thead>
-                                                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '11px', textTransform: 'uppercase' }}>
-                                                            <th style={{ padding: '9px 12px', textAlign: 'left', width: '80px' }}>Mã CLO</th>
-                                                            <th style={{ padding: '9px 12px', textAlign: 'left' }}>Nội dung chuẩn đầu ra</th>
-                                                            <th style={{ padding: '9px 12px', textAlign: 'center', width: '115px' }}>Điểm CLO</th>
-                                                            <th style={{ padding: '9px 12px', textAlign: 'center', width: '110px' }}>Tỷ lệ đạt</th>
-                                                            <th style={{ padding: '9px 12px', textAlign: 'center', width: '120px' }}>Đánh giá</th>
+                                                        <tr>
+                                                            <th style={{ width: '84px' }}>Mã CLO</th>
+                                                            <th>Nội dung chuẩn đầu ra học phần</th>
+                                                            <th style={{ width: '115px', textAlign: 'center' }}>Số câu đúng</th>
+                                                            <th style={{ width: '175px', textAlign: 'center' }}>Mức đạt &amp; Tiến độ</th>
+                                                            <th style={{ width: '120px', textAlign: 'center' }}>Đánh giá</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         {closList.map((clo) => {
                                                             const sc = matchedCloStudent?.clos ? matchedCloStudent.clos[clo.code] : null;
                                                             const isUnassessed = !sc || sc.unassessed;
+                                                            const pct = isUnassessed ? 0 : Number(sc.percent || 0);
                                                             return (
-                                                                <tr key={clo.id || clo.code} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                                                    <td style={{ padding: '10px 12px', fontWeight: 800, color: '#4338ca' }}>
-                                                                        {clo.code}
-                                                                    </td>
-                                                                    <td style={{ padding: '10px 12px', color: '#334155' }}>
-                                                                        {clo.description}
-                                                                    </td>
-                                                                    <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+                                                                <tr key={clo.id || clo.code}>
+                                                                    <td className="is-code">{clo.code}</td>
+                                                                    <td className="is-desc">{clo.description}</td>
+                                                                    <td className="is-center is-points">
                                                                         {isUnassessed ? '—' : `${sc.earned}/${sc.max} đ`}
                                                                     </td>
-                                                                    <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 800, color: isUnassessed ? '#94a3b8' : sc.isPassed ? '#059669' : '#dc2626' }}>
-                                                                        {isUnassessed ? '—' : `${sc.percent}%`}
-                                                                    </td>
-                                                                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                                                                    <td className="is-center">
                                                                         {isUnassessed ? (
-                                                                            <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>
+                                                                            <span style={{ color: '#94a3b8' }}>—</span>
+                                                                        ) : (
+                                                                            <div className="teacher-attempt-clo-progress">
+                                                                                <div className="teacher-attempt-clo-progress__track">
+                                                                                    <div
+                                                                                        className={sc.isPassed ? 'is-pass' : 'is-fail'}
+                                                                                        style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                                                                                    />
+                                                                                </div>
+                                                                                <strong className={sc.isPassed ? 'is-pass' : 'is-fail'}>
+                                                                                    {pct}%
+                                                                                </strong>
+                                                                            </div>
+                                                                        )}
+                                                                    </td>
+                                                                    <td className="is-center">
+                                                                        {isUnassessed ? (
+                                                                            <span className="teacher-attempt-clo-status is-muted">
                                                                                 Không gắn câu
                                                                             </span>
                                                                         ) : (
-                                                                            <span
-                                                                                style={{
-                                                                                    display: 'inline-block',
-                                                                                    padding: '2px 8px',
-                                                                                    borderRadius: 999,
-                                                                                    fontSize: 11,
-                                                                                    fontWeight: 700,
-                                                                                    background: sc.isPassed ? '#dcfce7' : '#fee2e2',
-                                                                                    color: sc.isPassed ? '#15803d' : '#b91c1c',
-                                                                                }}
-                                                                            >
+                                                                            <span className={`teacher-attempt-clo-status ${sc.isPassed ? 'is-pass' : 'is-fail'}`}>
                                                                                 {sc.isPassed ? 'Đạt chuẩn' : 'Chưa đạt'}
                                                                             </span>
                                                                         )}
@@ -1040,22 +1193,14 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                                 </table>
                                             </div>
                                         ) : (
-                                            <div style={{ padding: '16px', borderRadius: 10, background: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: 12.5, textAlign: 'center' }}>
+                                            <div className="teacher-attempt-clo-empty">
                                                 Đề thi này chưa gắn câu hỏi với Chuẩn đầu ra (CLO) của học phần.
                                             </div>
                                         )}
                                     </div>
                                 </div>
 
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        justifyContent: 'flex-end',
-                                        padding: '12px 20px',
-                                        borderTop: '1px solid #e2e8f0',
-                                        background: '#f8fafc',
-                                    }}
-                                >
+                                <div className="teacher-attempt-detail-modal__foot">
                                     <button
                                         type="button"
                                         className="teacher-report-export-btn"
@@ -1191,7 +1336,7 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                 </div>
             </section>
 
-            {/* Tầng 2: 4 Thẻ chỉ số điều hành khảo thí (Executive Academic KPIs) */}
+            {/* Tầng 2: 4 Thẻ chỉ số điều hành khảo thí & OBE đa chiều (Executive Academic & OBE Intelligence Cards) */}
             <section className="teacher-report-summary-grid" aria-label="Tóm tắt báo cáo">
                 {summaryCards.map((card) => (
                     <article className={`teacher-report-summary-card teacher-report-summary-card--${card.tone}`} key={card.key}>
@@ -1202,6 +1347,9 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                             <span>{card.label}</span>
                             <div className="teacher-report-summary-card__value-row">
                                 <strong>{card.value}</strong>
+                                {card.unitLabel && (
+                                    <small className="teacher-report-summary-card__unit">{card.unitLabel}</small>
+                                )}
                                 {card.key === 'averageScore' && avgGradeBadge && (
                                     <em className={`teacher-report-grade-chip ${avgGradeBadge.tone}`}>
                                         {avgGradeBadge.label}
@@ -1209,6 +1357,31 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                 )}
                             </div>
                         </div>
+
+                        {Array.isArray(card.subMetrics) && card.subMetrics.length > 0 && (
+                            <div className="teacher-report-summary-card__submetrics">
+                                {card.subMetrics.map((sm, idx) => (
+                                    <span key={`${card.key}-sm-${idx}`} className={`teacher-report-submetric-pill is-${sm.tone || 'neutral'}`}>
+                                        {sm.label}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+
+                        {card.key === 'averageScore' && gradeDistribution.total > 0 && (
+                            <div className="teacher-report-rubric-minibar" aria-hidden="true" title="Tỷ lệ phân bố 4 mức Rubric">
+                                {gradeDistribution.items.map((tier) => (
+                                    tier.percent > 0 ? (
+                                        <span
+                                            key={tier.key}
+                                            style={{ width: `${tier.percent}%`, background: tier.color }}
+                                            title={`${tier.shortLabel}: ${tier.value} lượt (${tier.percent}%)`}
+                                        />
+                                    ) : null
+                                ))}
+                            </div>
+                        )}
+
                         {card.key === 'passRate' && (
                             <div className="teacher-report-kpi-bar" aria-hidden="true">
                                 <span
@@ -1393,9 +1566,29 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                 <div className="teacher-report-table-headbar">
                     <div>
                         <h3>Danh sách bài thi &amp; Ca thi học phần</h3>
-                        <p>Được phân tầng theo từng Học phần và Lớp học phần. Nhấn vào từng ca thi để xem bảng điểm, chống gian lận, phân tích CTT và chuẩn đầu ra CLO.</p>
                     </div>
                     <div className="teacher-report-table-headbar__actions">
+                        <div className="teacher-report-quick-tabs" role="tablist" aria-label="Lọc nhanh trạng thái ca thi">
+                            {[
+                                { id: 'all', label: 'Tất cả', count: statusTabCounts.all },
+                                { id: 'published', label: 'Đang mở', count: statusTabCounts.published },
+                                { id: 'unreleased', label: 'Chờ trả điểm', count: statusTabCounts.unreleased, tone: 'amber' },
+                                { id: 'released', label: 'Đã công bố', count: statusTabCounts.released, tone: 'emerald' },
+                                ...(statusTabCounts.violations > 0
+                                    ? [{ id: 'violations', label: 'Có cảnh báo', count: statusTabCounts.violations, tone: 'rose' }]
+                                    : []),
+                            ].map((tab) => (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    className={`teacher-report-quick-tab ${reportStatusFilter === tab.id ? 'is-active' : ''} ${tab.tone ? `is-${tab.tone}` : ''}`}
+                                    onClick={() => setReportStatusFilter(tab.id)}
+                                >
+                                    <span>{tab.label}</span>
+                                    <b>{tab.count}</b>
+                                </button>
+                            ))}
+                        </div>
                         {groupedReportsByCourse.length > 1 && (
                             <button
                                 type="button"
@@ -1447,22 +1640,10 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                                         <BookOpen size={12} />
                                                         <b>{group.items.length}</b> ca thi
                                                     </span>
-                                                    {group.classesSet.size > 0 && (
-                                                        <span className="qm-course-group-stat">
-                                                            <School size={12} />
-                                                            <b>{group.classesSet.size}</b> lớp ({Array.from(group.classesSet).slice(0, 3).join(', ')})
-                                                        </span>
-                                                    )}
                                                     <span className="qm-course-group-stat">
                                                         <Users size={12} />
                                                         <b>{group.totalAttempts}</b> lượt nộp
                                                     </span>
-                                                    {group.totalAttempts > 0 && (
-                                                        <span className="qm-course-group-stat is-live">
-                                                            <Target size={12} />
-                                                            TB môn: <b>{(group.avgScorePercent / 10).toFixed(1)} đ</b> ({group.passRate}% đạt)
-                                                        </span>
-                                                    )}
                                                 </div>
                                             </div>
                                         </td>
@@ -1479,32 +1660,12 @@ export default function ReportPanel({ initialQuizId = '', onInitialQuizHandled, 
                                             ? `[${report.course_code}] ${report.course_name || ''}`.trim()
                                             : (report.course_name || 'Chưa gắn học phần');
                                         const reportClassLabel = report.class_code ? ` · Lớp ${report.class_code}` : '';
-                                        const isReleased = report.results_released === true
-                                            || report.results_released === 1
-                                            || report.results_released === '1';
-                                        const highViolations = Number(report.high_violation_count || 0);
                                         return (
                                             <tr key={report.id}>
                                                 <td data-label="Bài thi">
                                                     <div className="teacher-report-table__quiz">
                                                         <strong>{report.title}</strong>
                                                         <span>{reportCourseLabel}{reportClassLabel}</span>
-                                                        {(totalAttempts > 0 || highViolations > 0) && (
-                                                            <div className="teacher-report-table__pills">
-                                                                {totalAttempts > 0 && (
-                                                                    <em className={`teacher-report-mini-pill ${isReleased ? 'is-released' : 'is-pending'}`}>
-                                                                        {isReleased ? <CheckCircle2 size={11} /> : <Clock size={11} />}
-                                                                        {isReleased ? 'Đã công bố điểm' : 'Chưa trả điểm'}
-                                                                    </em>
-                                                                )}
-                                                                {highViolations > 0 && (
-                                                                    <em className="teacher-report-mini-pill is-warning">
-                                                                        <ShieldAlert size={11} />
-                                                                        {highViolations} cảnh báo gian lận
-                                                                    </em>
-                                                                )}
-                                                            </div>
-                                                        )}
                                                     </div>
                                                 </td>
                                                 <td data-label="Trạng thái">

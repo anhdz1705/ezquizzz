@@ -1,11 +1,11 @@
-# EZQuizz — Hệ Thống Khảo Thí Trực Tuyến & Đo Lường Chuẩn Đầu Ra (CLO / OBE)
+# Hệ Thống Khảo Thí Trực Tuyến & Đo Lường Chuẩn Đầu Ra Học Phần (OBE / CLO)
 
 <p align="center">
-  <img src="public/logo.png" alt="EZQuizz Logo" width="100" height="100" style="border-radius: 18px;" />
+  <img src="public/logo.png" alt="Logo Hệ thống Khảo thí" width="96" height="96" style="border-radius: 18px;" />
 </p>
 
 <p align="center">
-  <strong>Nền tảng tổ chức thi trắc nghiệm trực tuyến tập trung, giám sát chống gian lận và đánh giá chuẩn đầu ra môn học dành cho Trường Đại học, Khoa và Bộ môn.</strong>
+  <strong>Nền tảng tổ chức thi trắc nghiệm trực tuyến tập trung, thẩm định ngân hàng câu hỏi và đo lường mức đạt Chuẩn đầu ra (CLO) theo mô hình Giáo dục dựa trên chuẩn đầu ra (OBE) dành cho Trường Đại học, Khoa và Bộ môn.</strong>
 </p>
 
 <p align="center">
@@ -22,77 +22,91 @@
 
 ## 1. Tổng quan Hệ thống
 
-**EZQuizz** là đồ án tốt nghiệp xây dựng hệ thống khảo thí đại học theo hướng giáo dục dựa trên chuẩn đầu ra (**OBE - Outcome-Based Education**), giải quyết 4 bài toán trọng tâm:
+Đồ án tốt nghiệp xây dựng **Hệ thống Khảo thí Trực tuyến & Đo lường Chuẩn đầu ra Học phần** theo mô hình **OBE (Outcome-Based Education)**, giải quyết 4 bài toán cốt lõi trong công tác khảo thí đại học:
 
-- **Quản trị đào tạo đồng bộ:** Tổ chức theo cấu trúc Học kỳ ➔ Học phần (Môn học) ➔ Lớp học phần ➔ Phân công giảng viên.
-- **Khảo thí bảo mật & Chống gian lận:** Khóa toàn màn hình (Full-screen), giám sát chuyển tab/mất focus, đóng băng đề thi (Immutable Attempt Snapshot), xáo trộn đề ngẫu nhiên cố định theo từng thí sinh và tự động lưu đáp án chống mất kết nối.
-- **Đo lường chuẩn đầu ra (CLO):** Gắn câu hỏi với ma trận CLO, tự động thống kê mức độ đạt chuẩn của sinh viên và lớp học phần qua biểu đồ Radar.
-- **Trợ lý AI Gemini (RAG-lite):** Phân tích tài liệu học phần dài, sinh câu hỏi theo ma trận nhận thức, lọc trùng lặp, hỗ trợ công thức Toán LaTeX và hình vẽ vector SVG.
-
----
-
-## 2. Tính năng Chính theo Cổng (Portals)
-
-### Cổng Sinh viên (`/login`)
-- Đăng nhập bằng **MSSV / Email** hoặc Google; bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên.
-- Vào phòng thi qua **Mã tham gia (Join Code)** 6 ký tự, liên kết `/join/:code` hoặc quét **QR Code**.
-- Làm bài chế độ toàn màn hình, tự động lưu đáp án (auto-save), khôi phục phiên thi khi tải lại trang hoặc rớt mạng.
-- Xem kết quả thi, sổ điểm học phần, biểu đồ **Radar năng lực CLO** và ôn tập thông minh (**Smart Review**) từ các câu từng làm sai.
-
-### Cổng Giảng viên (`/teacher/login`)
-- **Lớp học phần:** Quản lý danh sách lớp, import sinh viên từ file Excel (`.xlsx`), tự động cấp phát tài khoản và xuất danh sách thông tin đăng nhập.
-- **Ngân hàng câu hỏi:** Hỗ trợ 4 loại câu hỏi (*1 đáp án, nhiều đáp án, Đúng/Sai, Điền khuyết*), gắn chuẩn CLO, công thức LaTeX (KaTeX), sơ đồ SVG và import Excel/CSV.
-- **Sinh câu hỏi bằng AI:** Tải tài liệu môn học để AI Gemini trích xuất ngữ cảnh (RAG-lite) và tạo bộ câu hỏi nháp theo mức độ khó.
-- **Tổ chức thi & Báo cáo:** Thiết lập lịch thi, giới hạn số lần vi phạm quy chế, xoay vòng mã phòng thi, xem báo cáo chống gian lận chi tiết và xuất bảng điểm/báo cáo CLO ra Excel.
-
-### Cổng Quản trị viên (`/admin/login`)
-- **Quản trị Học vụ:** Quản lý Học kỳ, Môn học, Lớp học phần và phân công giảng viên phụ trách.
-- **Quản trị Người dùng:** Quản lý tài khoản theo vai trò (Admin, Giảng viên, Sinh viên), khóa/mở khóa, đặt lại mật khẩu và import sinh viên hàng loạt.
-- **Bảo mật & Kiểm toán:** Bắt buộc xác thực 2 lớp (**2FA TOTP** qua Google Authenticator), quản lý phiên đăng nhập và tra cứu Nhật ký kiểm toán hệ thống (**Audit Log**).
+1. **Quản trị Học vụ & Phân quyền Chuyên môn Chặt chẽ:**
+   - Tổ chức xuyên suốt theo phân cấp: **Học kỳ & Năm học ➔ Học phần & Chuẩn đầu ra (CLO) ➔ Hội đồng Ngân hàng Đề (Biên soạn / Phản biện) ➔ Lớp học phần (01 Giảng viên đứng lớp) ➔ Ca thi học phần**.
+   - Tách bạch rõ vai trò **Hội đồng Ngân hàng Câu hỏi cấp Học phần** (`author` / `reviewer`) và **Giảng viên Giảng dạy theo Lớp học phần**, kèm cơ chế kiểm soát xung đột lợi ích (*tác giả không tự thẩm định câu hỏi do chính mình biên soạn*).
+2. **Ngân hàng Câu hỏi CLO & Trợ lý AI Học thuật (Gemini RAG-lite):**
+   - Quản lý câu hỏi theo từng kho **CLO** độc lập, chuẩn hóa theo **6 bậc nhận thức Bloom (`C1` – `C6`)** và **3 mức độ khó (`Dễ` / `Trung bình` / `Khó`)**.
+   - Hỗ trợ 4 định dạng câu hỏi (*Một đáp án, Nhiều đáp án, Đúng/Sai, Điền khuyết*), công thức Toán học **LaTeX (KaTeX)** và sơ đồ vector **SVG**.
+   - Tích hợp **AI sinh câu hỏi theo CLO** từ giáo trình/bài giảng (PDF, DOCX, TXT) với ma trận phân bổ độ khó tự động và cảnh báo câu hỏi trùng lặp/tương đồng.
+3. **Khảo thí Bảo mật & Chống gian lận Thời gian thực:**
+   - Đóng băng đề thi tại thời điểm bắt đầu làm bài (**Immutable Attempt Snapshot**), sinh mã đề xáo trộn cố định theo từng sinh viên, tự động lưu đáp án tức thì (Auto-save) và khôi phục phiên thi khi mất kết nối.
+   - Giám sát chế độ Toàn màn hình (Full-screen), phát hiện chuyển tab/mất tiêu điểm, khóa đăng nhập đồng thời trên 1 thiết bị duy nhất và hỗ trợ **Mã cứu hộ phòng thi 1 lần (6 chữ số, hiệu lực 15 phút)** khi sinh viên quên mật khẩu tại phòng thi.
+4. **Đo lường Chuẩn đầu ra (OBE / CLO) & Rubric 4 Mức:**
+   - Tự động tính toán mức độ đạt từng CLO của cá nhân sinh viên ($\theta$) và tỷ lệ đạt mục tiêu của lớp học phần ($\tau$), phân loại theo **Rubric 4 mức năng lực** (*Mức 1 - Chưa đạt, Mức 2 - Đạt tối thiểu, Mức 3 - Đạt chuẩn, Mức 4 - Xuất sắc*).
+   - Phân tích chất lượng câu hỏi theo Lý thuyết khảo thí cổ điển (**CTT**: Chỉ số độ khó $P$ và độ phân cách $D$), cảnh báo sớm sinh viên chưa đạt chuẩn đầu ra và xuất báo cáo học vụ chuẩn `.xlsx`.
 
 ---
 
-## 3. Công nghệ Sử dụng
+## 2. Tính năng Chính theo 3 Phân hệ (Portals)
 
-| Phân hệ | Công nghệ chính |
+### 2.1. Cổng Sinh viên (`/login` & `/dashboard`)
+- **Xác thực định danh học vụ:** Đăng nhập bằng **MSSV hoặc Email trường**, bắt buộc kích hoạt mật khẩu cá nhân ở lần đăng nhập đầu tiên hoặc sử dụng **Mã cứu hộ phòng thi 6 số** trong ca thi.
+- **Tổng quan & Bài thi học phần:** Theo dõi lịch thi sắp diễn ra, ca thi đang mở theo từng Lớp học phần, tra cứu quy chế phòng thi và vào thi trực tuyến.
+- **Bảng điểm & CLO:** Tra cứu bảng điểm theo từng học phần và từng bài thi (Hệ 10), xem xếp loại **Rubric 4 mức**, biểu đồ so sánh điểm bài thi, **Đa giác năng lực chuẩn đầu ra (CLO Radar)** và in phiếu điểm học phần.
+- **Lịch sử nộp bài:** Xem lại chi tiết từng lượt làm bài, thời gian hoàn thành, đáp án đã chọn và lời giải học thuật khi giảng viên công bố kết quả.
+
+### 2.2. Cổng Giảng viên (`/teacher/login` & `/teacher/dashboard`)
+- **Tổng quan Giảng viên:** Theo dõi nhanh số học phần & lớp phụ trách, tiến độ ngân hàng câu hỏi CLO, tỷ trọng độ khó và danh sách ca thi các lớp giảng dạy.
+- **Đề cương & CLO:** Tra cứu cấu trúc Chuẩn đầu ra (CLO), thang đo Bloom, ngưỡng đạt cá nhân ($\theta$), chỉ tiêu lớp ($\tau$), bảng kết quả OBE cấp học phần và danh sách Hội đồng Giảng viên & Lớp học phần.
+- **Ngân hàng câu hỏi & Thẩm định phản biện:**
+  - Biên soạn câu hỏi theo từng kho CLO, nhập hàng loạt từ file mẫu Excel (`.xlsx`) hoặc sử dụng **AI sinh câu hỏi theo ma trận độ khó trong CLO**.
+  - Quy trình thẩm định độc lập: *Phê duyệt đưa vào ngân hàng đề*, *Yêu cầu chỉnh sửa kèm nhận xét*, hoặc *Từ chối*.
+- **Đề thi & Ca thi:** Thiết kế đề thi từ ma trận CLO (Blueprint), kiểm tra độ phủ ngân hàng câu hỏi đã duyệt, lên lịch ca thi cho từng lớp học phần và cấu hình giám sát chống gian lận.
+- **Lớp học phần:** Quản lý danh sách sinh viên, nạp danh sách lớp từ Excel (`.xlsx`) kèm kiểm tra chống xung đột danh tính MSSV toàn trường, xuất phiếu bàn giao tài khoản, cấp mã cứu hộ phòng thi 6 số và theo dõi **Bảng điểm & Đạt chuẩn CLO** kèm cảnh báo học vụ.
+- **Kết quả & Thống kê OBE:** Phân tích phổ điểm ca thi, bảng điểm bài thi & mức đạt CLO, nhật ký chống gian lận chi tiết, phân tích chỉ số câu hỏi CTT ($P$, $D$) và xuất báo cáo Excel.
+
+### 2.3. Cổng Quản trị viên — Phòng Đào tạo & Khảo thí (`/admin/login` & `/admin/dashboard`)
+- **Tổng quan Hệ thống:** Giám sát quy mô người dùng, học kỳ đang mở, biểu đồ quy mô Ngân hàng câu hỏi & Đề thi theo từng Học phần và luồng sự kiện vận hành.
+- **Quản trị Học vụ (4 phân mục):**
+  - *Học kỳ & Năm học:* Thiết lập niên khóa, thời gian áp dụng và trạng thái kích hoạt học kỳ.
+  - *Học phần & CLO:* Quản lý danh mục học phần toàn trường, cấu hình số tín chỉ, ngưỡng đạt CLO và định nghĩa chuẩn đầu ra theo thang đo Bloom & Rubric 4 mức.
+  - *Lớp học phần:* Mở lớp học phần theo học kỳ, phân công/điều chuyển 01 giảng viên đứng lớp và giám sát sĩ số sinh viên ghi danh.
+  - *Phân công ngân hàng đề:* Phân công giảng viên vào Hội đồng Biên soạn (`author`) và Hội đồng Phản biện (`reviewer`) ngân hàng câu hỏi của từng học phần.
+- **Quản trị Người dùng:** Quản lý tài khoản Quản trị viên, Giảng viên (hỗ trợ nạp danh sách giảng viên hàng loạt từ Excel và xuất phiếu bàn giao) và Sinh viên (tra cứu theo lớp niên khóa, trạng thái kích hoạt, khóa/mở khóa và đặt lại mật khẩu).
+- **Nhật ký Kiểm toán & Bảo mật:** Tra cứu lịch sử thao tác toàn hệ thống (**Audit Log**) và thiết lập xác thực 2 lớp (**2FA TOTP** qua Google Authenticator), quản lý phiên đăng nhập đang hoạt động.
+
+---
+
+## 3. Công nghệ & Kiến trúc Hệ thống
+
+| Tầng kiến trúc | Công nghệ sử dụng |
 | :--- | :--- |
-| **Frontend** | React 19, Vite 7, Tailwind CSS 4, React Router 7, Recharts, KaTeX, Lucide React, Joi |
-| **Backend** | Node.js 20+, Express 4, PostgreSQL 16 (`pg`), JWT (Access + Refresh Token rotation), Bcrypt.js |
-| **AI & Tiện ích** | Google Gemini API (`@google/genai`), ExcelJS (`.xlsx`), Mammoth / PDF.js, Nodemailer, Node-cron |
-| **Bảo mật & Test** | Helmet, Express Rate Limit, TOTP 2FA, Vitest + React Testing Library, Node Test Runner |
+| **Frontend** | React 19, Vite 7, Tailwind CSS 4, React Router 7, Recharts, KaTeX (LaTeX Math), Lucide React, Joi |
+| **Backend** | Node.js 20+, Express 4 (Modular Monolith), PostgreSQL 16 (`pg`), JWT (Access + Refresh Token rotation), Bcrypt.js |
+| **AI & Xử lý Tài liệu** | Google Gemini API (`@google/genai`), RAG-lite TF-IDF Chunking, PDF.js, Mammoth (`.docx`), ExcelJS (`.xlsx`) |
+| **Bảo mật & Kiểm thử** | Helmet, Express Rate Limit (Draft-7), TOTP 2FA, Vitest + React Testing Library (100 tests), Node Integration Test Runner (179 tests) |
 
----
-
-## 4. Cấu trúc Thư mục
-
+### Cấu trúc thư mục
 ```text
 ezquizzz/
-├── docs/                        # Tài liệu kiến trúc (ADRs, Anti-cheat, RBAC, Deployment)
-├── public/                      # Tài nguyên tĩnh (logo, hình ảnh minh họa)
-├── samples/                     # File mẫu CSV/Excel import câu hỏi
-├── scripts/                     # Tiện ích dọn dẹp môi trường local
+├── .github/workflows/           # Pipeline CI tự động (Frontend Build/Test + Clean Migrations + Backend Integration Tests)
+├── docs/                        # Tài liệu kiến trúc (RBAC, Anti-cheat Model, Data Integrity, Deployment)
+├── public/                      # Tài nguyên tĩnh (logo, icons)
 ├── src/                         # Frontend (Feature-Sliced Architecture)
 │   ├── app/                     # Providers & Router Guards
-│   ├── features/                # Nghiệp vụ theo phân quyền (admin, auth, student, teacher)
-│   ├── pages/                   # Các trang giao diện (public, auth, student, teacher, admin)
-│   ├── shared/                  # API client, UI components dùng chung, LaTeX/SVG renderers
-│   ├── widgets/                 # Khung điều hướng (Dashboard Shells, Navbar)
-│   └── test/                    # Bộ kiểm thử giao diện (Vitest)
+│   ├── features/                # Nghiệp vụ theo phân hệ (admin, auth, student, teacher)
+│   ├── pages/                   # Các trang giao diện & hệ thống CSS responsive
+│   ├── shared/                  # API client, UI components dùng chung, MathRenderer (KaTeX), SvgRenderer
+│   ├── widgets/                 # Khung điều hướng (Admin / Teacher / Student Dashboard Shells)
+│   └── test/                    # Bộ kiểm thử giao diện & nghiệp vụ Frontend (Vitest)
 └── server/                      # Backend (Modular Monolith)
-    ├── database/                # Schema PostgreSQL 16 & danh mục Migrations
-    ├── scripts/                 # Script chạy migration, backup DB và seed dữ liệu mẫu
+    ├── database/                # Schema PostgreSQL 16 & 31 bản Migrations tuần tự
+    ├── scripts/                 # Công cụ chạy migration, kiểm tra clean schema, backup DB và seed dữ liệu
     ├── src/
-    │   ├── config/              # Cấu hình và kiểm tra biến môi trường
-    │   ├── http/                # Routes, Middleware bảo mật & Joi validation schemas
-    │   ├── infrastructure/      # Kết nối PostgreSQL, tích hợp Gemini AI, Mailer, Cronjob
-    │   ├── modules/             # Các module nghiệp vụ (academic, attempts, outcomes, quizzes...)
-    │   └── shared/              # Tiện ích chống gian lận, ghi log kiểm toán, SSE
-    └── test/                    # Bộ kiểm thử tích hợp Backend & Database
+    │   ├── config/              # Quản lý cấu hình & biến môi trường
+    │   ├── http/                # Routes theo Portal, Middleware bảo mật & Joi validation schemas
+    │   ├── infrastructure/      # Kết nối PostgreSQL Pool, Gemini AI Service, Mailer, Cronjobs
+    │   ├── modules/             # Module nghiệp vụ (academic, attempts, auth, dashboards, outcomes, questions, quizzes, reports, users)
+    │   └── shared/              # Tiện ích chống gian lận, Audit Log, SSE
+    └── test/                    # Bộ kiểm thử tích hợp Backend & hợp đồng API (179 integration tests)
 ```
 
 ---
 
-## 5. Hướng dẫn Cài đặt & Khởi chạy
+## 4. Hướng dẫn Cài đặt & Khởi chạy
 
 ### Bước 1: Cài đặt thư viện
 ```bash
@@ -101,21 +115,22 @@ cd server && npm install && cd ..
 ```
 
 ### Bước 2: Khởi động PostgreSQL 16 & Cấu hình `.env`
-Khởi chạy container PostgreSQL bằng Docker Compose:
+Khởi chạy container PostgreSQL 16 qua Docker Compose (hoặc sử dụng PostgreSQL 16 cài đặt sẵn trên máy):
 ```bash
 docker compose up -d
 ```
 
-Sao chép file môi trường mẫu và cập nhật thông tin (như `JWT_SECRET`, `GEMINI_API_KEY`):
+Sao chép file môi trường mẫu và cập nhật cấu hình kết nối cơ sở dữ liệu, `JWT_SECRET` và `GEMINI_API_KEY`:
 ```powershell
 copy server\.env.example server\.env
 ```
 
-### Bước 3: Chạy Migration & Tạo dữ liệu mẫu (Demo)
+### Bước 3: Chạy Migration & Khởi tạo Dữ liệu Mẫu (Seed)
 ```bash
 npm run db:migrate --prefix server
 npm run db:seed:demo --prefix server
 ```
+> **Lưu ý:** Script [`server/scripts/seed_demo_data.js`](server/scripts/seed_demo_data.js) sử dụng cơ chế **Idempotent Upsert** trên PostgreSQL 16: tự động khởi tạo đầy đủ 2 học kỳ, 2 học phần (`[DBS201] Hệ cơ sở dữ liệu`, `[BAE10123] Tiếng Anh cơ bản 1`), 6 chuẩn đầu ra CLO kèm Rubric 4 mức, 5 phân công Hội đồng Ngân hàng Đề, 3 lớp học phần (`22CT1`, `22CT2`, `22TA1`), 27 câu hỏi CLO (đủ 4 loại câu hỏi, công thức LaTeX, sơ đồ SVG và trạng thái thẩm định) cùng ca thi mẫu và kết quả bài làm của sinh viên. Nếu tài khoản đã tồn tại trong DB, script giữ nguyên mật khẩu hiện tại (có thể truyền cờ `--reset-passwords` nếu muốn đặt lại mật khẩu mặc định).
 
 ### Bước 4: Khởi chạy ứng dụng
 ```bash
@@ -126,37 +141,44 @@ Truy cập ứng dụng tại: **`http://localhost:5173`**
 
 ---
 
-## 6. Tài khoản Demo
+## 5. Tài khoản Mẫu (Sau khi chạy `db:seed:demo`)
 
-Sau khi chạy lệnh `db:seed:demo`, sử dụng các tài khoản sau để trải nghiệm:
-
-| Vai trò | Đường dẫn đăng nhập | Tài khoản | Mật khẩu |
-| :--- | :--- | :--- | :--- |
-| **Quản trị viên** | `/admin/login` | `admin@ezquizzz.local` | `admin123` |
-| **Giảng viên** | `/teacher/login` | `teacher@ezquizzz.local` | `teacher123` |
-| **Sinh viên** | `/login` | `student@ezquizzz.local` | `student123` |
-
-- **Mã phòng thi mẫu:** `SQL101` (Cơ sở dữ liệu) và `JAVA01` (Lập trình hướng đối tượng Java).
+| Vai trò | Đường dẫn đăng nhập | Tài khoản (Email / MSSV) | Mật khẩu mặc định (khi tạo mới) | Ghi chú vai trò |
+| :--- | :--- | :--- | :--- | :--- |
+| **Quản trị viên** | `/admin/login` | `admin@gmail.com` | `Admin@123456` | Phòng Đào tạo & Khảo thí |
+| **Giảng viên 1** | `/teacher/login` | `teacher@gmail.com` | `Teacher@123456` | GV giảng dạy `22CT1`, `22CT2`, `22TA1`; Biên soạn & Phản biện `DBS201`; Phản biện `BAE10123` |
+| **Giảng viên 2** | `/teacher/login` | `cuongntp@dau.edu.vn` | `Teacher@123456` | ThS Nguyễn Tất Phú Cường — Biên soạn ngân hàng đề `DBS201` & `BAE10123` |
+| **Sinh viên 1** | `/login` | `2251220067` *(hoặc `anh_2251220067@dau.edu.vn`)* | `Student@123456` | Lê Ngọc Ánh — Lớp `22CT2` (Đã hoàn thành bài thi mẫu `DBS201`) |
+| **Sinh viên 2** | `/login` | `2251220053` *(hoặc `hau_2251220053@dau.edu.vn`)* | `Student@123456` | Lê Văn Hậu — Lớp `22CT2` (Đã hoàn thành bài thi mẫu `DBS201`) |
+| **Sinh viên 3** | `/login` | `2251220068` *(hoặc `an_2251220068@dau.edu.vn`)* | `Student@123456` | Nguyễn Văn An — Lớp `22CT2` & `22TA1` |
+| **Sinh viên 4** | `/login` | `2251220099` *(hoặc `anh_2251220099@dau.edu.vn`)* | `Student@123456` | Lê Tuấn Anh — Lớp `22CT2` |
 
 ---
 
-## 7. Kiểm thử & Tài liệu Kỹ thuật
+## 6. Kiểm thử & Đảm bảo Chất lượng (CI / Verification)
 
-Chạy toàn bộ quy trình kiểm tra chất lượng mã nguồn (Lint + Unit Test + Build + Backend Integration Test):
+Hệ thống được bảo vệ bởi pipeline kiểm thử tự động toàn diện:
+
 ```bash
+# 1. Kiểm tra quy chuẩn mã nguồn (ESLint)
+npm run lint
+
+# 2. Chạy bộ kiểm thử giao diện & nghiệp vụ Frontend (Vitest - 27 suites / 100 tests)
+npm run test
+
+# 3. Kiểm tra khởi tạo sạch 31 bản Migrations trên PostgreSQL
+npm run db:migrate:verify-clean --prefix server
+
+# 4. Chạy bộ kiểm thử tích hợp Backend & Database (179 integration tests)
+npm run test:backend
+
+# 5. Chạy toàn bộ quy trình xác minh (Lint + Frontend Tests + Build + Backend Integration Tests)
 npm run verify
 ```
 
-**Tài liệu kỹ thuật chi tiết trong thư mục [`docs/`](docs/):**
-- [Ma trận phân quyền RBAC](docs/authorization-matrix.md)
-- [Mô hình chống gian lận phòng thi](docs/EXAM_ANTICHEAT_MODEL.md)
-- [Mô hình toàn vẹn dữ liệu khảo thí](docs/DATA_INTEGRITY_MODEL.md)
-- [Quy chuẩn mã nguồn & Kiến trúc](docs/CODING_GUIDE.md)
-- [Hướng dẫn triển khai Production](docs/DEPLOYMENT.md)
-
 ---
 
-## 8. Thông tin Đồ án
+## 7. Thông tin Đồ án Tốt nghiệp
 
-- **Đề tài:** Hệ thống Khảo thí Trực tuyến & Đo lường Chuẩn đầu ra Môn học (EZQuizz)
-- **Sinh viên thực hiện:** Lê Ngọc Ánh — MSSV: `2251220067`
+- **Đề tài:** Xây dựng Hệ thống Khảo thí Trực tuyến và Đo lường Chuẩn đầu ra Học phần (CLO / OBE)
+- **Sinh viên thực hiện:** Lê Ngọc Ánh — **MSSV:** `2251220067`

@@ -42,7 +42,7 @@ async function generateTeacherTemplateWorkbook() {
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Danh sách giảng viên', {
-        views: [{ showGridLines: true }],
+        views: [{ state: 'frozen', ySplit: 5, showGridLines: true }],
     });
 
     const indigoHeaderFill = {
@@ -112,10 +112,12 @@ async function generateTeacherTemplateWorkbook() {
         const dataRow = ws.getRow(6 + rowIdx);
         dataRow.values = row;
         dataRow.height = 24;
+        const rowBg = rowIdx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
 
         row.forEach((_, colIdx) => {
             const cell = dataRow.getCell(colIdx + 1);
             cell.font = { name: 'Arial', size: 10, color: { argb: 'FF1E293B' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
             cell.border = thinBorder;
             if (colIdx === 0 || colIdx === 4) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -133,6 +135,78 @@ async function generateTeacherTemplateWorkbook() {
         { width: 22 }, // SĐT
         { width: 30 }, // Ghi chú
     ];
+
+    const guideSheet = workbook.addWorksheet('Hướng dẫn quy cách', {
+        views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+    });
+    guideSheet.getColumn(1).width = 26;
+    guideSheet.getColumn(2).width = 18;
+    guideSheet.getColumn(3).width = 56;
+    guideSheet.getColumn(4).width = 28;
+
+    guideSheet.mergeCells('A1:D1');
+    const gTitle = guideSheet.getCell('A1');
+    gTitle.value = 'HƯỚNG DẪN QUY CÁCH NẠP DANH SÁCH GIẢNG VIÊN HỆ THỐNG';
+    gTitle.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF312E81' } };
+    gTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+    guideSheet.getRow(1).height = 34;
+
+    guideSheet.mergeCells('A2:D2');
+    const gSub = guideSheet.getCell('A2');
+    gSub.value = 'Hệ thống tự động kiểm tra định dạng Email công vụ, khởi tạo mật khẩu tạm thời (GV@xxxxxx) và xuất phiếu bàn giao tài khoản.';
+    gSub.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+    gSub.alignment = { horizontal: 'center', vertical: 'middle' };
+    guideSheet.getRow(2).height = 22;
+
+    guideSheet.getRow(3).height = 8;
+
+    const gHeaders = ['Tên cột trong Excel', 'Mức độ yêu cầu', 'Quy cách nhập liệu hợp lệ', 'Ví dụ minh họa'];
+    const gHeaderRow = guideSheet.getRow(4);
+    gHeaderRow.values = gHeaders;
+    gHeaderRow.height = 28;
+    gHeaders.forEach((_, idx) => {
+        const cell = gHeaderRow.getCell(idx + 1);
+        cell.fill = indigoHeaderFill;
+        cell.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+    });
+
+    const guideItems = [
+        ['Họ và tên giảng viên *', 'Bắt buộc (*)', 'Họ và tên đầy đủ của giảng viên (có thể kèm học hàm, học vị TS., ThS.).', 'TS. Nguyễn Văn An'],
+        ['Email công vụ *', 'Bắt buộc (*)', 'Địa chỉ Email duy nhất dùng làm tên đăng nhập vào Cổng Giảng viên.', 'an.nv@dau.edu.vn'],
+        ['Khoa / Bộ môn', 'Tùy chọn', 'Tên Khoa hoặc Bộ môn quản lý chuyên môn của giảng viên.', 'Khoa Công nghệ Thông tin'],
+        ['Số điện thoại (Tùy chọn)', 'Tùy chọn', 'Số điện thoại liên hệ của giảng viên (9 - 15 chữ số).', '0905123456'],
+        ['Ghi chú', 'Tùy chọn', 'Ghi chú nhiệm vụ chuyên môn (GV cơ hữu, Biên soạn đề, Phản biện...).', 'Giảng viên cơ hữu'],
+    ];
+
+    guideItems.forEach((item, index) => {
+        const row = guideSheet.getRow(5 + index);
+        row.values = item;
+        row.height = 30;
+        const isReq = item[1].includes('Bắt buộc');
+        const rowBg = index % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+        item.forEach((_, colIdx) => {
+            const cell = row.getCell(colIdx + 1);
+            cell.border = thinBorder;
+            cell.alignment = {
+                horizontal: colIdx === 1 ? 'center' : 'left',
+                vertical: 'middle',
+                wrapText: true,
+            };
+            cell.font = {
+                name: 'Arial',
+                size: 10,
+                bold: colIdx === 0 || colIdx === 1,
+                color: { argb: colIdx === 1 && isReq ? 'FFB91C1C' : 'FF1E293B' },
+            };
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: colIdx === 1 && isReq ? 'FFFEF2F2' : rowBg },
+            };
+        });
+    });
 
     return workbook;
 }

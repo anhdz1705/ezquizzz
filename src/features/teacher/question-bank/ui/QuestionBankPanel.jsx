@@ -537,8 +537,8 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                             <h2>{isReviewMode ? 'Thẩm định & Phản biện Ngân hàng Câu hỏi' : 'Ngân hàng Câu hỏi Học phần theo Chuẩn đầu ra (CLO)'}</h2>
                             <p>
                                 {isReviewMode
-                                    ? 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.'
-                                    : 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần.'}
+                                    ? 'Rà soát nội dung chuyên môn và phê duyệt câu hỏi theo chuẩn đầu ra (CLO).'
+                                    : 'Quản lý và biên soạn ngân hàng câu hỏi theo từng chuẩn đầu ra học phần (CLO).'}
                             </p>
                         </div>
                     </div>
@@ -583,10 +583,10 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                         </h2>
                         <p>
                             {isReviewMode
-                                ? 'Rà soát nội dung chuyên môn, đối chiếu mức độ đáp ứng chuẩn đầu ra (CLO) và phê duyệt câu hỏi đưa vào ngân hàng đề thi.'
+                                ? 'Rà soát nội dung chuyên môn và phê duyệt câu hỏi theo chuẩn đầu ra (CLO).'
                                 : activeCloId && currentCloBank
-                                    ? 'Biên soạn, chuẩn hóa câu hỏi trắc nghiệm theo bậc nhận thức Bloom & độ khó (Dễ / TB / Khó) và cập nhật nội dung theo kết quả thẩm định chuyên môn.'
-                                    : 'Quản lý và biên soạn hệ thống câu hỏi đánh giá năng lực người học tương ứng với từng chuẩn đầu ra học phần.'}
+                                    ? 'Biên soạn và chuẩn hóa câu hỏi trắc nghiệm theo bậc nhận thức Bloom & độ khó.'
+                                    : 'Quản lý và biên soạn ngân hàng câu hỏi theo từng chuẩn đầu ra học phần (CLO).'}
                         </p>
                     </div>
                 </div>
@@ -624,29 +624,14 @@ export default function QuestionBankPanel({ mode = 'author' }) {
             </div>
 
             {/* Thanh chọn Học phần & Thống kê tổng quan học phần */}
-            <div
-                style={{
-                    background: '#ffffff',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 12,
-                    padding: '11px 16px',
-                    marginBottom: 14,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 12,
-                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
-                }}
-            >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <label htmlFor="qbank-assigned-course-select" style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>
+            <div className="qbank-course-bar">
+                <div className="qbank-course-bar__selector">
+                    <label htmlFor="qbank-assigned-course-select" className="qbank-course-bar__label">
                         Học phần:
                     </label>
                     <select
                         id="qbank-assigned-course-select"
-                        className="qbank-select"
-                        style={{ minWidth: 280, fontWeight: 700, color: '#0f172a' }}
+                        className="qbank-select qbank-course-bar__select"
                         value={selectedCourseId}
                         onChange={(e) => {
                             setSelectedCourseId(e.target.value);
@@ -662,58 +647,18 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                     </select>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span
-                        style={{
-                            padding: '4px 10px',
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: '#f8fafc',
-                            border: '1px solid #cbd5e1',
-                            color: '#334155',
-                        }}
-                    >
+                <div className="qbank-course-bar__stats">
+                    <span className="qbank-course-pill qbank-course-pill--neutral">
                         {cloBanksData.cloBanks.length} Chuẩn đầu ra (CLO)
                     </span>
-                    <span
-                        style={{
-                            padding: '4px 10px',
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: '#ecfdf5',
-                            border: '1px solid #a7f3d0',
-                            color: '#047857',
-                        }}
-                    >
+                    <span className="qbank-course-pill qbank-course-pill--approved">
                         Đã phê duyệt: {courseBankTotals.approved}
                     </span>
-                    <span
-                        style={{
-                            padding: '4px 10px',
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: '#fffbeb',
-                            border: '1px solid #fde68a',
-                            color: '#b45309',
-                        }}
-                    >
+                    <span className="qbank-course-pill qbank-course-pill--pending">
                         Chờ thẩm định: {courseBankTotals.pending}
                     </span>
                     {courseBankTotals.revision > 0 && (
-                        <span
-                            style={{
-                                padding: '4px 10px',
-                                borderRadius: 999,
-                                fontSize: 12,
-                                fontWeight: 700,
-                                background: '#fff7ed',
-                                border: '1px solid #fed7aa',
-                                color: '#c2410c',
-                            }}
-                        >
+                        <span className="qbank-course-pill qbank-course-pill--revision">
                             Yêu cầu sửa: {courseBankTotals.revision}
                         </span>
                     )}
@@ -1061,37 +1006,13 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                ═══════════════════════════════════════════════════════════════════════ */}
             {(isReviewMode || activeCloId !== null) && (
                 <section className="qbank-workspace" aria-label="Không gian quản lý câu hỏi theo CLO">
-                    <div
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: 10,
-                            paddingBottom: 12,
-                            marginBottom: 12,
-                            borderBottom: '1px solid #e2e8f0',
-                        }}
-                    >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div className="qbank-clo-bar">
+                        <div className="qbank-clo-bar__tabs">
                             {!isReviewMode && (
                                 <button
                                     type="button"
+                                    className="qbank-clo-back-btn"
                                     onClick={() => handleSelectCloBank(null)}
-                                    style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 5,
-                                        padding: '6px 11px',
-                                        borderRadius: 8,
-                                        border: '1px solid #cbd5e1',
-                                        background: '#f8fafc',
-                                        color: '#0f172a',
-                                        fontSize: 12.5,
-                                        fontWeight: 700,
-                                        cursor: 'pointer',
-                                        marginRight: 4,
-                                    }}
                                 >
                                     <ArrowLeft size={14} />
                                     <span>Danh mục CLO</span>
@@ -1101,19 +1022,11 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                             {isReviewMode && (
                                 <button
                                     type="button"
+                                    className={`qbank-clo-tab ${activeCloId === 'all' ? 'is-active' : ''}`}
                                     onClick={() => handleSelectCloBank('all')}
-                                    style={{
-                                        padding: '6px 12px',
-                                        borderRadius: 8,
-                                        border: `1px solid ${activeCloId === 'all' ? '#2563eb' : '#cbd5e1'}`,
-                                        background: activeCloId === 'all' ? '#eff6ff' : '#ffffff',
-                                        color: activeCloId === 'all' ? '#1d4ed8' : '#475569',
-                                        fontSize: 12.5,
-                                        fontWeight: 700,
-                                        cursor: 'pointer',
-                                    }}
                                 >
-                                    Tất cả CLO ({courseBankTotals.total})
+                                    <span>Tất cả CLO</span>
+                                    <span className="qbank-clo-tab__count">{courseBankTotals.total}</span>
                                 </button>
                             )}
 
@@ -1124,32 +1037,12 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                     <button
                                         key={bank.id}
                                         type="button"
+                                        className={`qbank-clo-tab ${isActive ? 'is-active' : ''}`}
                                         onClick={() => handleSelectCloBank(String(bank.id))}
-                                        style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 6,
-                                            padding: '6px 12px',
-                                            borderRadius: 8,
-                                            border: `1px solid ${isActive ? '#2563eb' : '#cbd5e1'}`,
-                                            background: isActive ? '#2563eb' : '#ffffff',
-                                            color: isActive ? '#ffffff' : '#334155',
-                                            fontSize: 12.5,
-                                            fontWeight: 700,
-                                            cursor: 'pointer',
-                                        }}
                                         title={bank.description}
                                     >
                                         <span>{bank.code}</span>
-                                        <span
-                                            style={{
-                                                padding: '1px 6px',
-                                                borderRadius: 999,
-                                                fontSize: 11,
-                                                background: isActive ? 'rgba(255,255,255,0.22)' : '#f1f5f9',
-                                                color: isActive ? '#ffffff' : '#475569',
-                                            }}
-                                        >
+                                        <span className="qbank-clo-tab__count">
                                             {isReviewMode ? `${badgeCount} chờ` : badgeCount}
                                         </span>
                                     </button>
@@ -1158,23 +1051,26 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                         </div>
 
                         {currentCloBank && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 650, color: '#334155', flexWrap: 'wrap' }}>
-                                <span style={{ color: '#0f172a', fontWeight: 700 }}>
+                            <div className="qbank-clo-bar__meta">
+                                <span className="qbank-clo-bar__desc">
                                     {currentCloBank.description}
                                 </span>
-                                {currentCloBank.bloom_level && (
-                                    <span style={{ padding: '2px 8px', borderRadius: 6, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
-                                        Bậc Bloom: {getBloomLabel(currentCloBank.bloom_level)}
-                                    </span>
-                                )}
+                                {currentCloBank.bloom_level && (() => {
+                                    const bInfo = getBloomInfo(currentCloBank.bloom_level);
+                                    return (
+                                        <span className="qbank-clo-bar__bloom">
+                                            Bậc Bloom: {bInfo ? `${bInfo.shortCode} - ${bInfo.shortLabel}` : getBloomLabel(currentCloBank.bloom_level)}
+                                        </span>
+                                    );
+                                })()}
                             </div>
                         )}
                     </div>
 
                     {/* Thanh lọc Trạng thái thẩm định + Tìm kiếm + Độ khó */}
-                    <header className="qbank-toolbar">
-                        <div className="qbank-toolbar__top" style={{ flexWrap: 'wrap', gap: 10 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <header className="qbank-toolbar qbank-toolbar--clo">
+                        <div className="qbank-toolbar__top">
+                            <div className="qbank-status-tabs" role="tablist" aria-label="Lọc trạng thái thẩm định">
                                 {[
                                     { key: 'all', label: 'Tất cả' },
                                     { key: 'pending_review', label: 'Chờ thẩm định' },
@@ -1187,17 +1083,10 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                         <button
                                             key={tabItem.key}
                                             type="button"
+                                            role="tab"
+                                            aria-selected={isActive}
+                                            className={`qbank-status-tab ${isActive ? 'is-active' : ''}`}
                                             onClick={() => setFilters((f) => ({ ...f, review_status: tabItem.key }))}
-                                            style={{
-                                                padding: '5px 11px',
-                                                borderRadius: 7,
-                                                border: `1px solid ${isActive ? '#2563eb' : '#cbd5e1'}`,
-                                                background: isActive ? '#eff6ff' : '#ffffff',
-                                                color: isActive ? '#1d4ed8' : '#475569',
-                                                fontSize: 12,
-                                                fontWeight: 700,
-                                                cursor: 'pointer',
-                                            }}
                                         >
                                             {tabItem.label}
                                         </button>
@@ -1205,7 +1094,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                 })}
                             </div>
 
-                            <div className="qbank-toolbar__actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <div className="qbank-toolbar__actions">
                                 <label className="qbank-search qbank-search--question">
                                     <span className="sr-only">Tìm kiếm câu hỏi</span>
                                     <Search size={15} aria-hidden="true" />
@@ -1218,8 +1107,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                 </label>
 
                                 <select
-                                    className="qbank-select"
-                                    style={{ width: 135 }}
+                                    className="qbank-select qbank-toolbar__select"
                                     value={filters.difficulty}
                                     onChange={(e) => setFilters((f) => ({ ...f, difficulty: e.target.value }))}
                                     aria-label="Lọc theo độ khó"
@@ -1231,8 +1119,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                 </select>
 
                                 <select
-                                    className="qbank-select"
-                                    style={{ width: 150 }}
+                                    className="qbank-select qbank-toolbar__select qbank-toolbar__select--bloom"
                                     value={filters.bloom_level}
                                     onChange={(e) => setFilters((f) => ({ ...f, bloom_level: e.target.value }))}
                                     aria-label="Lọc theo bậc Bloom"
@@ -1315,7 +1202,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                         </div>
                     ) : isReviewMode ? (
                         /* ─── GIAO DIỆN THẨM ĐỊNH & PHẢN BIỆN CÂU HỎI (GỌN, CHUYÊN NGHIỆP) ─── */
-                        <div style={{ display: 'grid', gap: 10, padding: '6px 0' }}>
+                        <div className="qbank-review-list">
                             {questions.map((q) => {
                                 const questionId = `Q-${String(q.id).padStart(4, '0')}`;
                                 const isSelected = selectedIds.includes(q.id);

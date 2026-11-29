@@ -1,3 +1,0 @@
-﻿question_type,content,option_A,option_B,option_C,option_D,correct,category,difficulty,topic,explanation,course,clo_code,bloom_level
-single_choice,HTTP là viết tắt của cụm từ nào?,HyperText Transfer Protocol,High Transfer Text Process,Home Tool Transfer Protocol,Hyperlink Text Transfer Page,A,Toán học,easy,Mạng máy tính,HTTP là giao thức truyền tải siêu văn bản.,CS101,CLO1,Remember
-multiple_choice,Chọn các kiểu dữ liệu nguyên trong Java.,byte,int,float,String,A|B,Toán học,medium,Java cơ bản,byte và int là các kiểu số nguyên.,CS101,CLO1:60;CLO2:40,Understand

@@ -691,10 +691,11 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
         studentId = matchedUser[0].id;
         await db.query(
             `UPDATE users
-             SET student_code = COALESCE(NULLIF(TRIM(student_code), ''), ?),
+             SET name = CASE WHEN student_code IS NULL OR TRIM(student_code) = '' THEN ? ELSE name END,
+                 student_code = COALESCE(NULLIF(TRIM(student_code), ''), ?),
                  cohort_class = COALESCE(NULLIF(TRIM(cohort_class), ''), ?)
              WHERE id = ?`,
-            [cleanCode, resolvedCohortClass, studentId]
+            [canonicalName, cleanCode, resolvedCohortClass, studentId]
         );
     } else {
         // Tự động tạo tài khoản sinh viên (CSPRNG)

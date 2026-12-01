@@ -214,6 +214,9 @@ const seedCourses = [
                 level_text: 'C2',
                 is_core: true,
                 sort_order: 1,
+                quota_easy: 3,
+                quota_medium: 2,
+                quota_hard: 1,
                 rubric_levels: [
                     {
                         code: 'L1',
@@ -262,6 +265,9 @@ const seedCourses = [
                 level_text: 'C3',
                 is_core: true,
                 sort_order: 2,
+                quota_easy: 2,
+                quota_medium: 4,
+                quota_hard: 2,
                 rubric_levels: [
                     {
                         code: 'L1',
@@ -310,6 +316,9 @@ const seedCourses = [
                 level_text: 'C4',
                 is_core: false,
                 sort_order: 3,
+                quota_easy: 1,
+                quota_medium: 1,
+                quota_hard: 2,
                 rubric_levels: [
                     {
                         code: 'L1',
@@ -373,6 +382,9 @@ const seedCourses = [
                 level_text: 'C2',
                 is_core: true,
                 sort_order: 1,
+                quota_easy: 2,
+                quota_medium: 2,
+                quota_hard: 1,
             },
             {
                 key: 'bae_clo2',
@@ -383,6 +395,9 @@ const seedCourses = [
                 level_text: 'C3',
                 is_core: true,
                 sort_order: 2,
+                quota_easy: 2,
+                quota_medium: 2,
+                quota_hard: 1,
             },
             {
                 key: 'bae_clo3',
@@ -393,16 +408,18 @@ const seedCourses = [
                 level_text: 'C4',
                 is_core: true,
                 sort_order: 3,
+                quota_easy: 1,
+                quota_medium: 2,
+                quota_hard: 1,
             },
         ],
     },
 ];
 
-// ─── 5. PHÂN CÔNG HỘI ĐỒNG NGÂN HÀNG ĐỀ (AUTHOR / REVIEWER) ─────────────────
+// ─── 5. PHÂN CÔNG HỘI ĐỒNG NGÂN HÀNG ĐỀ (AUTHOR / REVIEWER — ĐỘC LẬP VAI TRÒ TRÊN MỖI HỌC PHẦN) ─────────────────
 const seedCourseAssignments = [
     { courseKey: 'dbs201', teacherKey: 'teacher_minh', semesterKey: 'hk1_2627', role: 'author' },
-    { courseKey: 'dbs201', teacherKey: 'teacher_minh', semesterKey: 'hk1_2627', role: 'reviewer' },
-    { courseKey: 'dbs201', teacherKey: 'teacher_cuong', semesterKey: 'hk1_2627', role: 'author' },
+    { courseKey: 'dbs201', teacherKey: 'teacher_cuong', semesterKey: 'hk1_2627', role: 'reviewer' },
     { courseKey: 'bae10123', teacherKey: 'teacher_minh', semesterKey: 'hk1_2627', role: 'reviewer' },
     { courseKey: 'bae10123', teacherKey: 'teacher_cuong', semesterKey: 'hk1_2627', role: 'author' },
 ];
@@ -539,7 +556,7 @@ const seedQuestions = [
         cloKey: 'dbs201_clo1',
         createdByKey: 'teacher_minh',
         topic: 'SQL JOIN',
-        difficulty: 'easy',
+        difficulty: 'medium',
         bloom_level: 'understand',
         question_type: 'single_choice',
         review_status: 'approved',
@@ -559,7 +576,7 @@ const seedQuestions = [
         cloKey: 'dbs201_clo1',
         createdByKey: 'teacher_minh',
         topic: 'Key',
-        difficulty: 'easy',
+        difficulty: 'hard',
         bloom_level: 'understand',
         question_type: 'single_choice',
         review_status: 'approved',
@@ -573,7 +590,7 @@ const seedQuestions = [
         ],
     },
 
-    // DBS201 — CLO2 (10 câu)
+    // DBS201 — CLO2 (8 câu: 2 Dễ, 4 TB, 2 Khó)
     {
         key: 'dbs_q7',
         courseKey: 'dbs201',
@@ -601,7 +618,7 @@ const seedQuestions = [
         cloKey: 'dbs201_clo2',
         createdByKey: 'teacher_minh',
         topic: 'SQL Filter',
-        difficulty: 'medium',
+        difficulty: 'easy',
         bloom_level: 'apply',
         question_type: 'single_choice',
         review_status: 'approved',
@@ -701,8 +718,8 @@ const seedQuestions = [
         cloKey: 'dbs201_clo2',
         createdByKey: 'teacher_minh',
         topic: 'Đại số quan hệ',
-        difficulty: 'medium',
-        bloom_level: 'understand',
+        difficulty: 'hard',
+        bloom_level: 'apply',
         question_type: 'fill_blank',
         review_status: 'approved',
         content: 'Phép chọn (Selection) trong các phép toán quan hệ chính là phép rút trích dữ liệu theo yếu tố nào? [...]',
@@ -715,11 +732,11 @@ const seedQuestions = [
         key: 'dbs_q14',
         courseKey: 'dbs201',
         categoryKey: 'database',
-        cloKey: 'dbs201_clo2',
+        cloKey: 'dbs201_clo3',
         createdByKey: 'teacher_minh',
         topic: 'Ràng buộc toàn vẹn',
-        difficulty: 'medium',
-        bloom_level: 'understand',
+        difficulty: 'easy',
+        bloom_level: 'analyze',
         question_type: 'multiple_choice',
         review_status: 'approved',
         content: 'Việc kiểm tra các ràng buộc toàn vẹn trong hệ quản trị cơ sở dữ liệu có thể được tiến hành vào những thời điểm nào? (Chọn các phương án đúng)',
@@ -735,11 +752,11 @@ const seedQuestions = [
         key: 'dbs_q15',
         courseKey: 'dbs201',
         categoryKey: 'database',
-        cloKey: 'dbs201_clo2',
+        cloKey: 'dbs201_clo3',
         createdByKey: 'teacher_minh',
         topic: 'Ràng buộc toàn vẹn',
         difficulty: 'medium',
-        bloom_level: 'understand',
+        bloom_level: 'analyze',
         question_type: 'true_false',
         review_status: 'approved',
         content: 'Phát biểu sau đây về thao tác cập nhật vi phạm ràng buộc toàn vẹn là Đúng hay Sai? "Nếu một thao tác cập nhật vi phạm ràng buộc toàn vẹn thì nó bị coi là không hợp lệ và sẽ bị hệ thống hủy bỏ (hoặc có một xử lý thích hợp nào đó)."',
@@ -1015,7 +1032,7 @@ const seedExams = [
         quiz_type: 'exam',
         scope: 'class',
         is_strict_roster: true,
-        exam_set_count: 5,
+        exam_set_count: 2,
         open_time: '2026-11-21T07:10:00.000Z',
         close_time: '2026-11-30T08:10:00.000Z',
         questionKeys: ['dbs_q1', 'dbs_q2', 'dbs_q3'],
@@ -1287,6 +1304,9 @@ async function upsertCourseAndClos(connection, course, createdById) {
                      level_text = ?,
                      is_core = ?,
                      sort_order = ?,
+                     quota_easy = ?,
+                     quota_medium = ?,
+                     quota_hard = ?,
                      is_active = TRUE,
                      rubric_levels = COALESCE(rubric_levels, ?::jsonb)
                  WHERE id = ?`,
@@ -1297,6 +1317,9 @@ async function upsertCourseAndClos(connection, course, createdById) {
                     clo.level_text,
                     Boolean(clo.is_core),
                     clo.sort_order,
+                    Number(clo.quota_easy || 0),
+                    Number(clo.quota_medium || 0),
+                    Number(clo.quota_hard || 0),
                     clo.rubric_levels ? JSON.stringify(clo.rubric_levels) : null,
                     cloId,
                 ]
@@ -1304,8 +1327,8 @@ async function upsertCourseAndClos(connection, course, createdById) {
         } else {
             const [insertedClo] = await connection.query(
                 `INSERT INTO course_clos
-                    (course_id, code, description, domain, bloom_level, level_text, is_core, sort_order, is_active, rubric_levels)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?::jsonb)
+                    (course_id, code, description, domain, bloom_level, level_text, is_core, sort_order, quota_easy, quota_medium, quota_hard, is_active, rubric_levels)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?::jsonb)
                  RETURNING id`,
                 [
                     courseId,
@@ -1316,6 +1339,9 @@ async function upsertCourseAndClos(connection, course, createdById) {
                     clo.level_text,
                     Boolean(clo.is_core),
                     clo.sort_order,
+                    Number(clo.quota_easy || 0),
+                    Number(clo.quota_medium || 0),
+                    Number(clo.quota_hard || 0),
                     clo.rubric_levels ? JSON.stringify(clo.rubric_levels) : null,
                 ]
             );
@@ -1328,6 +1354,12 @@ async function upsertCourseAndClos(connection, course, createdById) {
 }
 
 async function upsertCourseAssignment(connection, courseId, teacherId, semesterId, role) {
+    // Đảm bảo 1 giảng viên chỉ giữ duy nhất 1 vai trò (author hoặc reviewer) trên 1 học phần
+    await connection.query(
+        `DELETE FROM course_teacher_assignments
+         WHERE course_id = ? AND teacher_id = ? AND role != ?`,
+        [courseId, teacherId, role]
+    );
     const [existing] = await connection.query(
         `SELECT id FROM course_teacher_assignments
          WHERE course_id = ? AND teacher_id = ? AND semester_id = ? AND role = ?
@@ -1516,11 +1548,18 @@ async function upsertCloQuestion(connection, q, courseId, categoryId, cloId, cre
     }
 
     if (cloId) {
+        await connection.query('DELETE FROM question_clos WHERE question_id = ?', [questionId]);
         await connection.query(
             `INSERT INTO question_clos (question_id, clo_id, weight)
              VALUES (?, ?, 100)
              ON CONFLICT (question_id, clo_id) DO UPDATE SET weight = 100`,
             [questionId, cloId]
+        );
+        await connection.query(
+            `UPDATE questions
+             SET bloom_level = COALESCE((SELECT bloom_level FROM course_clos WHERE id = ?), bloom_level)
+             WHERE id = ?`,
+            [cloId, questionId]
         );
     }
 

@@ -5234,6 +5234,29 @@ div.clo-desktop-only {
     }
 }
 
+.clo-modal-top-grid {
+    display: grid;
+    grid-template-columns: 120px 1fr 1.2fr;
+    gap: 10px;
+}
+
+.clo-modal-quota-threshold-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 10px;
+}
+
+@media (max-width: 640px) {
+    .clo-modal-top-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .clo-modal-quota-threshold-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+
 
 
 

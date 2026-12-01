@@ -45,8 +45,8 @@ export const TABS = [
         key: 'assignments',
         label: 'Phân công ngân hàng đề',
         icon: UserCheck,
-        group: 'academic',
-        description: 'Phân công giảng viên biên soạn và phản biện ngân hàng câu hỏi CLO theo từng học phần.',
+        group: 'examination',
+        description: 'Phân công giảng viên biên soạn và phản biện ngân hàng câu hỏi CLO thống nhất theo từng học phần.',
     },
     {
         key: 'quizzes',
@@ -100,14 +100,14 @@ export const ADMIN_TREE_GROUPS = [
         title: 'Đào tạo & Học vụ',
         icon: GraduationCap,
         defaultOpen: true,
-        items: ['semesters', 'courses', 'classes', 'assignments'],
+        items: ['semesters', 'courses', 'classes'],
     },
     {
         id: 'examination',
         title: 'Tổ chức Khảo thí',
         icon: ClipboardList,
         defaultOpen: true,
-        items: ['quizzes', 'results'],
+        items: ['assignments', 'quizzes', 'results'],
     },
     {
         id: 'system',

@@ -32,6 +32,8 @@ export const createAdminCourse = (data) => req(`${API}/courses`, {
 export const getAvailableTeachers = () => req(`${API}/academic/teachers`);
 export const getCourseAssignments = (courseId, semesterId = null) =>
     req(withQuery(`${API}/courses/${courseId}/assignments`, { semester_id: semesterId }));
+export const getCourseCloBanks = (courseId) =>
+    req(`${API_BASE_URL}/teacher/courses/${courseId}/clo-banks`);
 export const assignTeacherToCourse = (courseId, data) => req(`${API}/courses/${courseId}/assignments`, {
     method: 'POST',
     body: JSON.stringify(data),

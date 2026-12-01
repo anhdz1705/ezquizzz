@@ -500,9 +500,21 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                 acc.pending += Number(bank.pending_review_count || 0);
                 acc.revision += Number(bank.needs_revision_count || 0);
                 acc.rejected += Number(bank.rejected_count || 0);
+                const qE = Number(bank.quota_easy || 0);
+                const qM = Number(bank.quota_medium || 0);
+                const qH = Number(bank.quota_hard || 0);
+                const qTotal = qE + qM + qH;
+                const aE = Number(bank.approved_difficulty_breakdown?.easy ?? bank.difficulty_breakdown?.easy ?? 0);
+                const aM = Number(bank.approved_difficulty_breakdown?.medium ?? bank.difficulty_breakdown?.medium ?? 0);
+                const aH = Number(bank.approved_difficulty_breakdown?.hard ?? bank.difficulty_breakdown?.hard ?? 0);
+                acc.quotaTotal += qTotal;
+                acc.quotaMetCount += Math.min(aE, qE) + Math.min(aM, qM) + Math.min(aH, qH);
+                if (qTotal > 0 && qE >= 1 && qM >= 1 && qH >= 1 && aE >= qE && aM >= qM && aH >= qH) {
+                    acc.metClosCount += 1;
+                }
                 return acc;
             },
-            { total: 0, approved: 0, pending: 0, revision: 0, rejected: 0 }
+            { total: 0, approved: 0, pending: 0, revision: 0, rejected: 0, quotaTotal: 0, quotaMetCount: 0, metClosCount: 0 }
         );
     }, [cloBanksData.cloBanks]);
 
@@ -652,8 +664,20 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                         {cloBanksData.cloBanks.length} Chuẩn đầu ra (CLO)
                     </span>
                     <span className="qbank-course-pill qbank-course-pill--approved">
-                        Đã phê duyệt: {courseBankTotals.approved}
+                        Đã phê duyệt: {courseBankTotals.approved} câu
                     </span>
+                    {courseBankTotals.quotaTotal > 0 && (
+                        <span
+                            className={`qbank-course-pill ${
+                                courseBankTotals.metClosCount === cloBanksData.cloBanks.length
+                                    ? 'qbank-course-pill--approved'
+                                    : 'qbank-course-pill--pending'
+                            }`}
+                            title="Số câu đạt định mức (không lấy câu dư của mức độ này bù cho mức độ đang thiếu)"
+                        >
+                            Định mức đủ 3 mức: {courseBankTotals.quotaMetCount}/{courseBankTotals.quotaTotal} ({courseBankTotals.metClosCount}/{cloBanksData.cloBanks.length} CLO đạt)
+                        </span>
+                    )}
                     <span className="qbank-course-pill qbank-course-pill--pending">
                         Chờ thẩm định: {courseBankTotals.pending}
                     </span>
@@ -872,6 +896,54 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                             </strong>
                                                         </div>
                                                     </div>
+
+                                                    {(() => {
+                                                        const qE = Number(bank.quota_easy || 0);
+                                                        const qM = Number(bank.quota_medium || 0);
+                                                        const qH = Number(bank.quota_hard || 0);
+                                                        const qTotal = qE + qM + qH;
+                                                        if (qTotal <= 0) return null;
+                                                        const aE = Number(bank.approved_difficulty_breakdown?.easy ?? bank.difficulty_breakdown?.easy ?? 0);
+                                                        const aM = Number(bank.approved_difficulty_breakdown?.medium ?? bank.difficulty_breakdown?.medium ?? 0);
+                                                        const aH = Number(bank.approved_difficulty_breakdown?.hard ?? bank.difficulty_breakdown?.hard ?? 0);
+                                                        const metCount = Math.min(aE, qE) + Math.min(aM, qM) + Math.min(aH, qH);
+                                                        const metLevels =
+                                                            (qE > 0 && aE >= qE ? 1 : 0) +
+                                                            (qM > 0 && aM >= qM ? 1 : 0) +
+                                                            (qH > 0 && aH >= qH ? 1 : 0);
+                                                        const isMet = qE >= 1 && qM >= 1 && qH >= 1 && aE >= qE && aM >= qM && aH >= qH;
+                                                        return (
+                                                            <div
+                                                                style={{
+                                                                    marginTop: 8,
+                                                                    padding: '6px 10px',
+                                                                    borderRadius: 8,
+                                                                    background: isMet ? '#ecfdf5' : '#fffbeb',
+                                                                    border: `1px solid ${isMet ? '#a7f3d0' : '#fde68a'}`,
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'space-between',
+                                                                    flexWrap: 'wrap',
+                                                                    gap: 6,
+                                                                    fontSize: 11.5,
+                                                                }}
+                                                                title="Mỗi CLO cần đạt đủ định mức ở cả 3 mức độ Dễ, Trung bình và Khó"
+                                                            >
+                                                                <strong style={{ color: isMet ? '#065f46' : '#92400e' }}>
+                                                                    {isMet
+                                                                        ? `✓ Đạt định mức (${metCount}/${qTotal} · Đủ 3/3 mức):`
+                                                                        : `Định mức (${metCount}/${qTotal} · Đạt ${metLevels}/3 mức):`}
+                                                                </strong>
+                                                                <span style={{ color: '#334155', fontWeight: 650 }}>
+                                                                    Dễ <strong style={{ color: aE >= qE ? '#047857' : '#b91c1c' }}>{aE}/{qE}</strong>
+                                                                    {' · '}
+                                                                    TB <strong style={{ color: aM >= qM ? '#047857' : '#b91c1c' }}>{aM}/{qM}</strong>
+                                                                    {' · '}
+                                                                    Khó <strong style={{ color: aH >= qH ? '#047857' : '#b91c1c' }}>{aH}/{qH}</strong>
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </div>
                                             </div>
 
@@ -1055,6 +1127,33 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                 <span className="qbank-clo-bar__desc">
                                     {currentCloBank.description}
                                 </span>
+                                {(() => {
+                                    const qE = Number(currentCloBank.quota_easy || 0);
+                                    const qM = Number(currentCloBank.quota_medium || 0);
+                                    const qH = Number(currentCloBank.quota_hard || 0);
+                                    const qTotal = qE + qM + qH;
+                                    if (qTotal <= 0) return null;
+                                    const aE = Number(currentCloBank.approved_difficulty_breakdown?.easy ?? 0);
+                                    const aM = Number(currentCloBank.approved_difficulty_breakdown?.medium ?? 0);
+                                    const aH = Number(currentCloBank.approved_difficulty_breakdown?.hard ?? 0);
+                                    const metLevels =
+                                        (qE > 0 && aE >= qE ? 1 : 0) +
+                                        (qM > 0 && aM >= qM ? 1 : 0) +
+                                        (qH > 0 && aH >= qH ? 1 : 0);
+                                    const isMet = qE >= 1 && qM >= 1 && qH >= 1 && aE >= qE && aM >= qM && aH >= qH;
+                                    return (
+                                        <span
+                                            className="qbank-clo-bar__bloom"
+                                            style={{
+                                                background: isMet ? '#ecfdf5' : '#fffbeb',
+                                                borderColor: isMet ? '#a7f3d0' : '#fde68a',
+                                                color: isMet ? '#065f46' : '#92400e',
+                                            }}
+                                        >
+                                            {isMet ? '✓ Đủ 3/3 mức' : `Đạt ${metLevels}/3 mức`}: Dễ {aE}/{qE} · TB {aM}/{qM} · Khó {aH}/{qH}
+                                        </span>
+                                    );
+                                })()}
                                 {currentCloBank.bloom_level && (() => {
                                     const bInfo = getBloomInfo(currentCloBank.bloom_level);
                                     return (
@@ -1116,20 +1215,6 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                     <option value="easy">Dễ</option>
                                     <option value="medium">Trung bình</option>
                                     <option value="hard">Khó</option>
-                                </select>
-
-                                <select
-                                    className="qbank-select qbank-toolbar__select qbank-toolbar__select--bloom"
-                                    value={filters.bloom_level}
-                                    onChange={(e) => setFilters((f) => ({ ...f, bloom_level: e.target.value }))}
-                                    aria-label="Lọc theo bậc Bloom"
-                                >
-                                    <option value="all">Tất cả bậc Bloom</option>
-                                    {BLOOM_LEVELS.map((b) => (
-                                        <option key={b.value} value={b.value}>
-                                            {b.label}
-                                        </option>
-                                    ))}
                                 </select>
                             </div>
                         </div>
@@ -1579,7 +1664,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                         </th>
                                         <th className="qbank-col-question">Nội dung câu hỏi &amp; Ý kiến thẩm định</th>
                                         <th style={{ width: '150px' }}>Trạng thái</th>
-                                        <th className="qbank-col-difficulty" style={{ width: '160px' }}>Bloom &amp; Độ khó</th>
+                                        <th className="qbank-col-difficulty" style={{ width: '130px' }}>Độ khó</th>
                                         <th className="qbank-actions-col" style={{ width: '120px' }}>Thao tác</th>
                                     </tr>
                                 </thead>
@@ -1660,19 +1745,8 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                 <td data-label="Trạng thái">
                                                     <ReviewStatusBadge status={q.review_status} />
                                                 </td>
-                                                <td className="qbank-col-difficulty" data-label="Bloom & Độ khó">
+                                                <td className="qbank-col-difficulty" data-label="Độ khó">
                                                     <div className="qbank-bloom-diff-cell">
-                                                        {q.bloom_level ? (
-                                                            <span
-                                                                className="qbank-bloom-badge"
-                                                                style={{ '--bloom-color': getBloomInfo(q.bloom_level)?.color || '#2563eb' }}
-                                                                title={getBloomLabel(q.bloom_level)}
-                                                            >
-                                                                {getBloomInfo(q.bloom_level)?.shortLabel || q.bloom_level}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="qbank-bloom-badge qbank-bloom-badge--none">Chưa gán Bloom</span>
-                                                        )}
                                                         <span className={`qbank-diff qbank-diff--${q.difficulty}`}>
                                                             {diffLabel[q.difficulty] || q.difficulty}
                                                         </span>

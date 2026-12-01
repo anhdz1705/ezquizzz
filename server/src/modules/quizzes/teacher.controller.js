@@ -255,7 +255,7 @@ exports.updateQuizQuestions = async (req, res, next) => {
         const questionIds = req.body.questionIds
             || (req.body.questions || []).map((question) => question.id);
         const blueprintRules = req.body.blueprintRules || [];
-        const examSetCount = Number(req.body.exam_set_count || req.body.examSetCount || 5);
+        const examSetCount = Number(req.body.exam_set_count || req.body.examSetCount || 2);
         const examSets = Array.isArray(req.body.examSets) ? req.body.examSets : null;
         const regenerateSets = Boolean(req.body.regenerateSets);
 
@@ -327,7 +327,7 @@ exports.generateSamplePreview = async (req, res, next) => {
         const teacherId = req.user.id;
         const courseId = req.body.courseId || req.body.course_id || null;
         const categoryId = req.body.categoryId || req.body.category_id || null;
-        const setCount = Math.min(Math.max(Number(req.body.examSetCount || req.body.exam_set_count || req.body.setCount || 5), 1), 20);
+        const setCount = Math.min(Math.max(Number(req.body.examSetCount || req.body.exam_set_count || req.body.setCount || 2), 1), 20);
         const rawRules = req.body.blueprintRules || req.body.rules || [];
         const normalizedRules = rawRules.map((r) => ({
             ...r,

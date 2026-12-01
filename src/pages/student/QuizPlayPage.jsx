@@ -70,6 +70,7 @@ export default function QuizPlayPage() {
         loading,
         error,
         attemptId,
+        examSetCode,
         questions,
         duration,
         deadlineAt,
@@ -376,6 +377,11 @@ export default function QuizPlayPage() {
                     <header className="quiz-topbar">
                         <div className="quiz-progress-context">
                             <span>Câu {current + 1} / {questions.length} • {duration} phút</span>
+                            {examSetCode && (
+                                <span className="quiz-exam-set-pill" title="Mã đề thi được cấp phát cho lượt thi này">
+                                    Mã đề: {examSetCode}
+                                </span>
+                            )}
                         </div>
                         <div className={`quiz-save-status-text ${saveStatus.tone}`} role="status" aria-live="polite">
                             <SaveIcon size={13} className={saveState === 'saving' ? 'quiz-spin' : ''} />

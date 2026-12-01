@@ -13,7 +13,7 @@ async function ensureFixedExamSetsSchema(connection = db) {
     if (fixedExamSetsSchemaReady) return;
     try {
         await connection.query(`
-            ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_set_count INT NOT NULL DEFAULT 5;
+            ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_set_count INT NOT NULL DEFAULT 2;
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_sets_json JSONB DEFAULT NULL;
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rubric_levels JSONB DEFAULT NULL;
             ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS exam_set_code VARCHAR(30) DEFAULT NULL;
@@ -277,7 +277,7 @@ async function listQuizzes(teacherId, {
                    q.class_id, q.semester_id, q.exam_type, q.open_time, q.close_time, q.is_strict_roster,
                    COALESCE(
                        NULLIF(q.exam_set_count, 0),
-                       CASE WHEN EXISTS (SELECT 1 FROM quiz_blueprint_rules qbr WHERE qbr.quiz_id = q.id) THEN 5 ELSE 1 END
+                       CASE WHEN EXISTS (SELECT 1 FROM quiz_blueprint_rules qbr WHERE qbr.quiz_id = q.id) THEN 2 ELSE 1 END
                    ) AS exam_set_count,
                    co.code AS "courseCode", co.name AS "courseName",
                    ac.name AS "assessmentComponentName",
@@ -506,7 +506,7 @@ async function getQuizDetail(teacherId, quizId) {
     const resolvedSetCount = Number(
         quizRecord.exam_set_count
         || hydratedExamSets.length
-        || (blueprintRules.length > 0 ? 5 : 1)
+        || (blueprintRules.length > 0 ? 2 : 1)
     );
     const normalizedRubricLevels = normalizeQuizRubricLevels(rawRubricLevels);
 
@@ -717,12 +717,12 @@ async function createQuiz(teacherId, {
     const {
         open_at,
         close_at,
-        shuffle_questions = false,
-        shuffle_options = false,
+        shuffle_questions = true,
+        shuffle_options = true,
         scoring_policy = 'equal_weight_percent',
         negative_marking_rate = 0,
-        max_attempts = 0,
-        show_explanation = true,
+        max_attempts = 1,
+        show_explanation = false,
         show_result_after,
         anti_cheat_enabled = false,
         max_tab_switches = 5,
@@ -1120,7 +1120,7 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
             ? options.blueprintRules
             : [];
         const requestedSetCount = blueprintRules.length > 0
-            ? Math.min(Math.max(Number(options.examSetCount || quizMeta.exam_set_count || 5), 1), 20)
+            ? Math.min(Math.max(Number(options.examSetCount || quizMeta.exam_set_count || 2), 1), 20)
             : 1;
         const currentExamSets = parseExamSetsJson(quizMeta.exam_sets_json);
         const [currentBlueprintRows] = await connection.query(
@@ -1693,10 +1693,10 @@ async function checkBlueprintAvailability(teacherId, { courseId = null, category
 
 async function generateFixedExamSetsFromBlueprint(
     teacherId,
-    { courseId = null, categoryId = null, rules = [], setCount = 5 },
+    { courseId = null, categoryId = null, rules = [], setCount = 2 },
     connection = db
 ) {
-    const resolvedSetCount = Math.min(Math.max(Number(setCount) || 5, 1), 20);
+    const resolvedSetCount = Math.min(Math.max(Number(setCount) || 2, 1), 20);
     const usageCountByQuestionId = new Map();
     const rawSets = [];
     const allSelectedQuestionIds = new Set();
@@ -1811,7 +1811,7 @@ async function generateFixedExamSetsFromBlueprint(
     };
 }
 
-async function generateBlueprintSamplePreview(teacherId, { courseId = null, categoryId = null, rules = [], setCount = 5 }) {
+async function generateBlueprintSamplePreview(teacherId, { courseId = null, categoryId = null, rules = [], setCount = 2 }) {
     return generateFixedExamSetsFromBlueprint(teacherId, {
         courseId,
         categoryId,
@@ -1918,8 +1918,8 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                 strictRoster,
                 commonQuiz.id,
                 joinCode,
-                commonQuiz.quiz_type || 'standard',
-                Number(commonQuiz.exam_set_count || 5),
+                commonQuiz.quiz_type || 'exam',
+                Number(commonQuiz.exam_set_count || 2),
                 commonQuiz.exam_sets_json
                     ? (typeof commonQuiz.exam_sets_json === 'string'
                         ? commonQuiz.exam_sets_json
@@ -1948,8 +1948,8 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
                 commonQuiz.scoring_policy || 'equal_weight_percent',
                 Number(commonQuiz.negative_marking_rate || 0),
                 commonQuiz.max_attempts || 1,
-                commonQuiz.show_result_after || 'immediately',
-                commonQuiz.show_explanation !== false,
+                commonQuiz.show_result_after || 'never',
+                Boolean(commonQuiz.show_explanation),
                 Boolean(commonQuiz.anti_cheat_enabled),
                 Number(commonQuiz.max_tab_switches) || 5,
                 Boolean(commonQuiz.fullscreen_mode),

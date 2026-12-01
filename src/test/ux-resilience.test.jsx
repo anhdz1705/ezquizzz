@@ -105,6 +105,14 @@ test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
                         courses: [{ id: 10, code: 'CS101', name: 'Hệ cơ sở dữ liệu', status: 'approved' }],
                     },
                 },
+                {
+                    url: '/api/teacher/classes',
+                    method: 'GET',
+                    body: {
+                        success: true,
+                        classes: [{ id: 20, course_id: 10, class_code: '22CT1', class_name: 'Lớp 22CT1', student_count: 30 }],
+                    },
+                },
                 { url: '/api/teacher/questions?', method: 'GET', body: { data: [question] } },
                 { url: /\/api\/teacher\/quizzes$/, method: 'POST', body: { quizId: 501 } },
                 { url: '/api/teacher/quizzes/501/questions', method: 'PUT', body: { success: true } },
@@ -116,6 +124,8 @@ test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
     await screen.findByRole('option', { name: /CS101/ });
     await user.type(screen.getByPlaceholderText(/Kiểm tra 15 phút/), 'Đề UX an toàn');
     await user.selectOptions(document.querySelector('select[name="course_id"]'), '10');
+    await screen.findByRole('option', { name: /22CT1/ });
+    await user.selectOptions(document.querySelector('select[name="class_id"]'), '20');
     await user.selectOptions(document.querySelector('select[name="status"]'), 'published');
     await user.click(screen.getByRole('button', { name: 'Tiếp' }));
     await user.click(screen.getByText(/Chọn thủ công/));
@@ -132,7 +142,7 @@ test('wizard tạo draft, gắn câu hỏi rồi mới publish', async () => {
             method: (options.method || 'GET').toUpperCase(),
             body: options.body ? JSON.parse(options.body) : null,
         }))
-        .filter(({ url }) => url.includes('/api/teacher/quizzes'));
+        .filter(({ url }) => /\/api\/teacher\/quizzes(\/501(\/questions)?)?$/.test(url));
 
     expect(saveCalls.map(({ method }) => method)).toEqual(['POST', 'PUT', 'PATCH']);
     expect(saveCalls[0].body.status).toBe('draft');

@@ -895,7 +895,8 @@ INSERT INTO schema_migrations (name, checksum, status, execution_ms) VALUES
 ('migrate_remove_saas_and_academic_schema_v2.sql', 'migration', 'applied', 10),
 ('migrate_teacher_department.sql', 'migration', 'applied', 10),
 ('migrate_university_exam_workflow_v3.sql', 'migration', 'applied', 10),
-('migrate_schema_cleanup_and_indexes_v4.sql', 'migration', 'applied', 10)
+('migrate_schema_cleanup_and_indexes_v4.sql', 'migration', 'applied', 10),
+('migrate_clo_question_quotas.sql', 'migration', 'applied', 10)
 ON CONFLICT (name) DO NOTHING;
 
 -- ============================================================================
@@ -937,6 +938,9 @@ CREATE TABLE IF NOT EXISTS course_clos (
     is_core       BOOLEAN NOT NULL DEFAULT FALSE,
     threshold     DECIMAL(5,2) DEFAULT NULL CHECK (threshold IS NULL OR (threshold BETWEEN 0 AND 100)),
     target        DECIMAL(5,2) DEFAULT NULL CHECK (target IS NULL OR (target BETWEEN 0 AND 100)),
+    quota_easy    INT NOT NULL DEFAULT 0,
+    quota_medium  INT NOT NULL DEFAULT 0,
+    quota_hard    INT NOT NULL DEFAULT 0,
     rubric_levels JSONB DEFAULT NULL,
     sort_order    SMALLINT NOT NULL DEFAULT 0,
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,

@@ -428,6 +428,9 @@ const schemas = Object.freeze({
         is_core: Joi.boolean().default(false),
         threshold: Joi.number().min(0).max(100).allow(null).optional(),
         target: Joi.number().min(0).max(100).allow(null).optional(),
+        quota_easy: Joi.number().integer().min(0).max(5000).default(0).optional(),
+        quota_medium: Joi.number().integer().min(0).max(5000).default(0).optional(),
+        quota_hard: Joi.number().integer().min(0).max(5000).default(0).optional(),
         rubric_levels: Joi.array().items(Joi.object({
             level: Joi.number().integer().min(1).max(10).required(),
             code: Joi.string().trim().max(20).optional(),
@@ -448,6 +451,9 @@ const schemas = Object.freeze({
         is_core: Joi.boolean().optional(),
         threshold: Joi.number().min(0).max(100).allow(null).optional(),
         target: Joi.number().min(0).max(100).allow(null).optional(),
+        quota_easy: Joi.number().integer().min(0).max(5000).optional(),
+        quota_medium: Joi.number().integer().min(0).max(5000).optional(),
+        quota_hard: Joi.number().integer().min(0).max(5000).optional(),
         rubric_levels: Joi.array().items(Joi.object({
             level: Joi.number().integer().min(1).max(10).required(),
             code: Joi.string().trim().max(20).optional(),
@@ -517,7 +523,7 @@ const schemas = Object.freeze({
         course_id: id.optional(),
         teacher_id: id.optional(),
         teacher_ids: Joi.array().items(id).min(1).max(50).optional(),
-        semester_id: id.required(),
+        semester_id: id.allow('', null).optional(),
         role: Joi.string().valid('author', 'reviewer').default('author'),
         roles: Joi.array().items(
             Joi.string().valid('author', 'reviewer')

@@ -13,6 +13,7 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [attemptId, setAttemptId] = useState(null);
+    const [examSetCode, setExamSetCode] = useState(null);
     const [questions, setQuestions] = useState([]);
     const [duration, setDuration] = useState(30);
     const [deadlineAt, setDeadlineAt] = useState(null);
@@ -90,6 +91,7 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
                     : Date.now() + clockOffsetRef.current + (remainingSeconds * 1000);
 
                 setAttemptId(res.attemptId);
+                setExamSetCode(res.examSetCode || null);
                 setQuestions(loadedQuestions);
                 setDuration(quizDuration);
                 setDeadlineAt(resolvedDeadline);
@@ -131,6 +133,7 @@ export default function useQuizAttempt({ id, saveTimeoutRef, onRestored }) {
         loading,
         error,
         attemptId,
+        examSetCode,
         questions,
         duration,
         deadlineAt,

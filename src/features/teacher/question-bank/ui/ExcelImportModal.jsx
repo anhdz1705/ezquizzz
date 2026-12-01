@@ -15,13 +15,12 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5MB
 
 const SCHEMA_COLUMNS = [
     { key: 'Mã học phần (*)', desc: 'Mã học phần (nếu để trống sẽ dùng Học phần mục tiêu chọn bên trái)' },
-    { key: 'Mã CLO (*)', desc: 'Mã chuẩn đầu ra của câu hỏi (VD: CLO1, CLO2, CLO3)' },
+    { key: 'Mã CLO (*)', desc: 'Mã chuẩn đầu ra của câu hỏi (VD: CLO1, CLO2, CLO3) — tự động kế thừa bậc Bloom từ CLO' },
     { key: 'Loại câu hỏi', desc: 'single_choice (mặc định), multiple_choice, true_false, fill_blank' },
     { key: 'Nội dung câu hỏi (*)', desc: 'Nội dung đề bài (bắt buộc, hỗ trợ công thức LaTeX $...$)' },
     { key: 'Đáp án A..D (*)', desc: 'Các phương án lựa chọn (hỗ trợ mở rộng tới Đáp án H)' },
     { key: 'Đáp án đúng (*)', desc: 'Chữ cái đáp án đúng: A hoặc A|B|D (nhiều đáp án). Không dùng dấu * trong phương án' },
     { key: 'Độ khó', desc: 'Dễ (easy), Trung bình (medium), Khó (hard)' },
-    { key: 'Bậc Bloom', desc: 'C1 - Nhớ (Remember) → C6 - Sáng tạo (Create), tự suy từ CLO nếu trống' },
     { key: 'Giải thích / Lời giải', desc: 'Lời giải học thuật hiển thị sau khi nộp bài (tùy chọn)' },
 ];
 

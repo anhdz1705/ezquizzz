@@ -26,7 +26,7 @@ import * as api from '@/features/teacher/api';
 import MathRenderer from '@/shared/ui/MathRenderer';
 import SvgRenderer from '@/shared/ui/SvgRenderer';
 import { hasMath, hasRichContent } from '@/shared/lib/mathParser';
-import { BLOOM_LEVELS, getBloomInfo } from '@/features/teacher/shared/lib/labels';
+import { getBloomInfo } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 import {
     AI_CONTENT_LIMIT,
@@ -1148,30 +1148,23 @@ export default function AiQuestionModalV2({
                                                         updateDraft(draft.tempId, {
                                                             cloId: nextCloId,
                                                             cloCode: matchedClo?.code || null,
-                                                            bloomLevel: matchedClo?.bloom_level || draft.bloomLevel,
+                                                            bloomLevel: matchedClo?.bloom_level || '',
                                                         });
                                                     }}
-                                                    title="Chuẩn đầu ra (CLO)"
+                                                    title="Chuẩn đầu ra (CLO) — bậc Bloom tự động kế thừa"
                                                     style={{ fontSize: '12px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 600 }}
                                                 >
                                                     <option value="">-- CLO --</option>
-                                                    {clos.map((c) => (
-                                                        <option key={c.id} value={c.id}>{c.code}</option>
-                                                    ))}
+                                                    {clos.map((c) => {
+                                                        const bInfo = c.bloom_level ? getBloomInfo(c.bloom_level) : null;
+                                                        return (
+                                                            <option key={c.id} value={c.id}>
+                                                                {c.code}{bInfo ? ` (${bInfo.shortLabel || bInfo.label})` : ''}
+                                                            </option>
+                                                        );
+                                                    })}
                                                 </select>
                                             )}
-                                            <select
-                                                aria-label={`Mức Bloom câu ${index + 1}`}
-                                                value={draft.bloomLevel || ''}
-                                                onChange={(event) => updateDraft(draft.tempId, { bloomLevel: event.target.value })}
-                                                title="Thang đo Bloom"
-                                                style={{ fontSize: '12px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                                            >
-                                                <option value="">Bloom</option>
-                                                {BLOOM_LEVELS.map((b) => (
-                                                    <option key={b.value} value={b.value}>{b.shortLabel || b.label}</option>
-                                                ))}
-                                            </select>
                                             <select aria-label={`Độ khó câu ${index + 1}`} value={draft.difficulty} onChange={(event) => updateDraft(draft.tempId, { difficulty: event.target.value })}>
                                                 <option value="easy">Dễ</option>
                                                 <option value="medium">Trung bình</option>

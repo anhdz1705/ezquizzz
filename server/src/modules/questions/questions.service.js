@@ -239,6 +239,20 @@ function normalizeClosPayload(payload = {}) {
     return [];
 }
 
+async function resolveInheritedBloomLevel(cloList = [], fallbackBloomLevel = null, connection = db) {
+    const primaryCloId = Number(cloList?.[0]?.clo_id || 0);
+    if (primaryCloId > 0) {
+        const [rows] = await connection.query(
+            'SELECT bloom_level FROM course_clos WHERE id = ? LIMIT 1',
+            [primaryCloId]
+        );
+        if (rows[0]?.bloom_level) {
+            return rows[0].bloom_level;
+        }
+    }
+    return fallbackBloomLevel || null;
+}
+
 async function listQuestions(
     teacherId,
     {
@@ -560,8 +574,8 @@ async function createQuestion(teacherId, {
     try {
         await connection.beginTransaction();
 
-        const normalizedBloomLevel = bloom_level || null;
         const cloList = normalizeClosPayload({ clo_id, clos, weight });
+        const normalizedBloomLevel = await resolveInheritedBloomLevel(cloList, bloom_level, connection);
 
         const perms = await getTeacherCoursePermissions(teacherId, normalizedCourseId, connection);
         if (!perms.canView) {
@@ -711,7 +725,12 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
             }
             const initialStatus = 'active';
             const initialReviewStatus = qPerms.isAdmin ? 'approved' : 'pending_review';
-            const bloomLevel = question.bloomLevel || question.bloom_level || null;
+            const cloId = Number(question.cloId ?? question.clo_id);
+            const bloomLevel = await resolveInheritedBloomLevel(
+                cloId ? [{ clo_id: cloId }] : [],
+                question.bloomLevel || question.bloom_level || null,
+                connection
+            );
 
             const [result] = await connection.query(
                 `INSERT INTO questions (content, category_id, topic, difficulty, question_type, explanation, created_by, course_id, bloom_level, status, review_status, submitted_for_review_at, reviewed_by, reviewed_at)
@@ -749,7 +768,6 @@ async function bulkCreateQuestions(teacherId, categoryId, rawQuestions, topic, {
                 );
             }
 
-            const cloId = Number(question.cloId ?? question.clo_id);
             if (cloId && qCourseId) {
                 await connection.query(
                     `INSERT INTO question_clos (question_id, clo_id, weight)
@@ -846,11 +864,12 @@ async function updateQuestion(teacherId, questionId, {
             const normalizedCourseId = course_id !== undefined
                 ? Number(course_id)
                 : Number(access.question.course_id);
-            const normalizedBloomLevel = bloom_level !== undefined
-                ? (bloom_level || null)
-                : (access.question.bloom_level || null);
             const hasCloPayload = clo_id !== undefined || clos !== undefined;
             const cloList = hasCloPayload ? normalizeClosPayload({ clo_id, clos, weight }) : [];
+            const fallbackBloom = bloom_level !== undefined
+                ? (bloom_level || null)
+                : (access.question.bloom_level || null);
+            const normalizedBloomLevel = await resolveInheritedBloomLevel(cloList, fallbackBloom, connection);
 
             await validateQuestionCloIntegrity(teacherId, normalizedCourseId, cloList, connection);
 
@@ -953,12 +972,13 @@ async function bulkAssignClo(teacherId, { question_ids = [], course_id, clo_id, 
 
         await validateQuestionCloIntegrity(teacherId, normalizedCourseId, cloList, connection);
 
-        if (bloom_level) {
+        const resolvedBloom = await resolveInheritedBloomLevel(cloList, bloom_level, connection);
+        if (resolvedBloom) {
             await connection.query(
                 `UPDATE questions
                  SET course_id = ?, bloom_level = ?
                  WHERE id IN (?)`,
-                [normalizedCourseId, bloom_level, question_ids]
+                [normalizedCourseId, resolvedBloom, question_ids]
             );
         } else {
             await connection.query(
@@ -1172,7 +1192,8 @@ async function getCourseCloBanksSummary(userId, courseId) {
 
     const [clos] = await db.query(
         `SELECT cc.id, cc.course_id, cc.code, cc.description, cc.domain, cc.bloom_level, cc.level_text,
-                cc.is_core, cc.threshold, cc.target, cc.rubric_levels, cc.sort_order, cc.is_active,
+                cc.is_core, cc.threshold, cc.target, cc.quota_easy, cc.quota_medium, cc.quota_hard,
+                cc.rubric_levels, cc.sort_order, cc.is_active,
                 COUNT(q.id) AS total_questions,
                 COUNT(CASE WHEN q.id IS NOT NULL AND COALESCE(q.review_status, 'approved') = 'approved' THEN 1 END) AS approved_count,
                 COUNT(CASE WHEN q.id IS NOT NULL AND q.review_status = 'pending_review' THEN 1 END) AS pending_review_count,
@@ -1180,7 +1201,10 @@ async function getCourseCloBanksSummary(userId, courseId) {
                 COUNT(CASE WHEN q.id IS NOT NULL AND q.review_status = 'rejected' THEN 1 END) AS rejected_count,
                 COUNT(CASE WHEN q.id IS NOT NULL AND q.difficulty = 'easy' THEN 1 END) AS easy_count,
                 COUNT(CASE WHEN q.id IS NOT NULL AND q.difficulty = 'medium' THEN 1 END) AS medium_count,
-                COUNT(CASE WHEN q.id IS NOT NULL AND q.difficulty = 'hard' THEN 1 END) AS hard_count
+                COUNT(CASE WHEN q.id IS NOT NULL AND q.difficulty = 'hard' THEN 1 END) AS hard_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND COALESCE(q.review_status, 'approved') = 'approved' AND q.difficulty = 'easy' THEN 1 END) AS approved_easy_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND COALESCE(q.review_status, 'approved') = 'approved' AND q.difficulty = 'medium' THEN 1 END) AS approved_medium_count,
+                COUNT(CASE WHEN q.id IS NOT NULL AND COALESCE(q.review_status, 'approved') = 'approved' AND q.difficulty = 'hard' THEN 1 END) AS approved_hard_count
          FROM course_clos cc
          LEFT JOIN question_clos qc ON qc.clo_id = cc.id
          LEFT JOIN questions q ON q.id = qc.question_id AND q.status != 'inactive' AND q.course_id = cc.course_id
@@ -1202,30 +1226,44 @@ async function getCourseCloBanksSummary(userId, courseId) {
         course: courseRows[0],
         permissions: perms,
         unassignedCount: Number(unassignedRows[0]?.count || 0),
-        cloBanks: clos.map((row) => ({
-            id: row.id,
-            course_id: row.course_id,
-            code: row.code,
-            description: row.description,
-            domain: row.domain,
-            bloom_level: row.bloom_level,
-            level_text: row.level_text,
-            is_core: Boolean(row.is_core),
-            threshold: row.threshold !== null ? Number(row.threshold) : Number(courseRows[0].student_threshold || 50),
-            target: row.target !== null ? Number(row.target) : Number(courseRows[0].class_target || 70),
-            rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
-            sort_order: Number(row.sort_order || 0),
-            total_questions: Number(row.total_questions || 0),
-            approved_count: Number(row.approved_count || 0),
-            pending_review_count: Number(row.pending_review_count || 0),
-            needs_revision_count: Number(row.needs_revision_count || 0),
-            rejected_count: Number(row.rejected_count || 0),
-            difficulty_breakdown: {
-                easy: Number(row.easy_count || 0),
-                medium: Number(row.medium_count || 0),
-                hard: Number(row.hard_count || 0),
-            },
-        })),
+        cloBanks: clos.map((row) => {
+            const quotaEasy = Math.max(0, Number(row.quota_easy || 0));
+            const quotaMedium = Math.max(0, Number(row.quota_medium || 0));
+            const quotaHard = Math.max(0, Number(row.quota_hard || 0));
+            return {
+                id: row.id,
+                course_id: row.course_id,
+                code: row.code,
+                description: row.description,
+                domain: row.domain,
+                bloom_level: row.bloom_level,
+                level_text: row.level_text,
+                is_core: Boolean(row.is_core),
+                threshold: row.threshold !== null ? Number(row.threshold) : Number(courseRows[0].student_threshold || 50),
+                target: row.target !== null ? Number(row.target) : Number(courseRows[0].class_target || 70),
+                quota_easy: quotaEasy,
+                quota_medium: quotaMedium,
+                quota_hard: quotaHard,
+                quota_total: quotaEasy + quotaMedium + quotaHard,
+                rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
+                sort_order: Number(row.sort_order || 0),
+                total_questions: Number(row.total_questions || 0),
+                approved_count: Number(row.approved_count || 0),
+                pending_review_count: Number(row.pending_review_count || 0),
+                needs_revision_count: Number(row.needs_revision_count || 0),
+                rejected_count: Number(row.rejected_count || 0),
+                difficulty_breakdown: {
+                    easy: Number(row.easy_count || 0),
+                    medium: Number(row.medium_count || 0),
+                    hard: Number(row.hard_count || 0),
+                },
+                approved_difficulty_breakdown: {
+                    easy: Number(row.approved_easy_count || 0),
+                    medium: Number(row.approved_medium_count || 0),
+                    hard: Number(row.approved_hard_count || 0),
+                },
+            };
+        }),
     };
 }
 

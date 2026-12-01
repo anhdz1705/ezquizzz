@@ -252,7 +252,8 @@ async function getCourseById(teacherId, courseId) {
     const course = await ensureTeacherOwnsCourse(teacherId, courseId);
     const [clos] = await db.query(
         `SELECT id, course_id, code, description, domain, bloom_level, level_text,
-                is_core, threshold, target, rubric_levels, sort_order, is_active, created_at, updated_at
+                is_core, threshold, target, quota_easy, quota_medium, quota_hard,
+                rubric_levels, sort_order, is_active, created_at, updated_at
          FROM course_clos
          WHERE course_id = ?
          ORDER BY sort_order ASC, code ASC`,
@@ -379,15 +380,24 @@ async function getCourseById(teacherId, courseId) {
             ...cls,
             student_count: Number(cls.student_count || 0),
         })),
-        clos: clos.map((clo) => ({
-            ...clo,
-            is_core: Boolean(clo.is_core),
-            is_active: Boolean(clo.is_active),
-            threshold: clo.threshold !== null ? Number(clo.threshold) : null,
-            target: clo.target !== null ? Number(clo.target) : null,
-            rubric_levels: parseRubricLevels(clo.rubric_levels),
-            sort_order: Number(clo.sort_order || 0),
-        })),
+        clos: clos.map((clo) => {
+            const quotaEasy = Math.max(0, Number(clo.quota_easy || 0));
+            const quotaMedium = Math.max(0, Number(clo.quota_medium || 0));
+            const quotaHard = Math.max(0, Number(clo.quota_hard || 0));
+            return {
+                ...clo,
+                is_core: Boolean(clo.is_core),
+                is_active: Boolean(clo.is_active),
+                threshold: clo.threshold !== null ? Number(clo.threshold) : null,
+                target: clo.target !== null ? Number(clo.target) : null,
+                quota_easy: quotaEasy,
+                quota_medium: quotaMedium,
+                quota_hard: quotaHard,
+                quota_total: quotaEasy + quotaMedium + quotaHard,
+                rubric_levels: parseRubricLevels(clo.rubric_levels),
+                sort_order: Number(clo.sort_order || 0),
+            };
+        }),
         components: components.map((cmp) => ({
             ...cmp,
             weight: Number(cmp.weight),

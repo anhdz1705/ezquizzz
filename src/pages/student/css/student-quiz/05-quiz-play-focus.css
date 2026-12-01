@@ -32,6 +32,8 @@
 .quiz-progress-context {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
     min-width: 0;
 }
 
@@ -39,6 +41,19 @@
     font-size: 12px;
     font-weight: 550;
     letter-spacing: 0.01em;
+}
+
+.quiz-progress-context .quiz-exam-set-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
 .quiz-save-status-text {

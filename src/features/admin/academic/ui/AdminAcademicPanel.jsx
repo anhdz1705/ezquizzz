@@ -21,6 +21,7 @@ import {
     getAdminSemesters,
     deleteAdminSemester,
     getCourseAssignments,
+    getCourseCloBanks,
     removeCourseAssignment,
     getAdminClasses,
     deleteAdminClass,
@@ -63,6 +64,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
     const [semesters, setSemesters] = useState(() => cachedData?.semesters || []);
     const [courses, setCourses] = useState(() => cachedData?.courses || []);
     const [assignments, setAssignments] = useState(() => cachedData?.assignments || []);
+    const [courseCloBanks, setCourseCloBanks] = useState([]);
     const [masterClasses, setMasterClasses] = useState(() => cachedData?.masterClasses || []);
     const [loading, setLoading] = useState(() => !cachedData);
     const [assignmentsLoading, setAssignmentsLoading] = useState(false);
@@ -179,17 +181,19 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         }
     }, [subTab, loadMasterClasses]);
 
-    // Load assignments when course or semester filter changes
+    // Load assignments when course changes (1 Course = 1 Unified Question Bank Council)
     const loadAssignments = useCallback(async () => {
         if (!selectedAssignmentCourseId) return;
         setAssignmentsLoading(true);
         try {
-            const res = await getCourseAssignments(
-                selectedAssignmentCourseId,
-                selectedAssignmentSemesterId || null
-            );
+            const [res, cloBanksRes] = await Promise.all([
+                getCourseAssignments(selectedAssignmentCourseId),
+                getCourseCloBanks(selectedAssignmentCourseId).catch(() => null),
+            ]);
             const nextAssignments = res.assignments || res || [];
+            const nextCloBanks = cloBanksRes?.data?.cloBanks || cloBanksRes?.cloBanks || [];
             setAssignments(nextAssignments);
+            setCourseCloBanks(Array.isArray(nextCloBanks) ? nextCloBanks : []);
             onCacheUpdate?.({
                 assignments: nextAssignments,
                 selectedAssignmentCourseId,
@@ -199,7 +203,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         } finally {
             setAssignmentsLoading(false);
         }
-    }, [onCacheUpdate, selectedAssignmentCourseId, selectedAssignmentSemesterId]);
+    }, [onCacheUpdate, selectedAssignmentCourseId]);
 
     useEffect(() => {
         if (subTab === 'assignments') {
@@ -1253,20 +1257,6 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                             </select>
 
                             <select
-                                className="admin-academic-select admin-academic-select--semester"
-                                value={selectedAssignmentSemesterId}
-                                onChange={(e) => setSelectedAssignmentSemesterId(e.target.value)}
-                                aria-label="Chọn học kỳ"
-                            >
-                                <option value="">Tất cả học kỳ</option>
-                                {semesters.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {formatSemesterLabel(s)}
-                                    </option>
-                                ))}
-                            </select>
-
-                            <select
                                 className="admin-academic-select admin-academic-select--status"
                                 value={assignmentRoleFilter}
                                 onChange={(e) => setAssignmentRoleFilter(e.target.value)}
@@ -1315,6 +1305,48 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                         </div>
                     </header>
 
+                    {courseCloBanks.length > 0 && (
+                        <div className="admin-academic-clo-quota-bar">
+                            <span className="admin-academic-clo-quota-bar__label">
+                                <Target size={14} style={{ color: '#2563eb' }} />
+                                Định mức Ngân hàng CLO:
+                            </span>
+                            <div className="admin-academic-clo-quota-bar__list">
+                                {courseCloBanks.map((bank) => {
+                                    const qE = Number(bank.quota_easy || 0);
+                                    const qM = Number(bank.quota_medium || 0);
+                                    const qH = Number(bank.quota_hard || 0);
+                                    const qTotal = qE + qM + qH;
+                                    const aE = Number(bank.approved_difficulty_breakdown?.easy ?? 0);
+                                    const aM = Number(bank.approved_difficulty_breakdown?.medium ?? 0);
+                                    const aH = Number(bank.approved_difficulty_breakdown?.hard ?? 0);
+                                    const metCount = Math.min(aE, qE) + Math.min(aM, qM) + Math.min(aH, qH);
+                                    const isMet = qTotal > 0
+                                        ? (qE >= 1 && qM >= 1 && qH >= 1 && aE >= qE && aM >= qM && aH >= qH)
+                                        : bank.approved_count > 0;
+                                    return (
+                                        <div
+                                            key={bank.id}
+                                            className={`admin-academic-clo-quota-item ${isMet ? 'is-met' : 'is-pending'}`}
+                                            title={bank.description}
+                                        >
+                                            <strong>
+                                                {isMet ? '✓' : '•'} {bank.code} {qTotal > 0 ? `(${metCount}/${qTotal})` : `(${bank.approved_count})`}:
+                                            </strong>
+                                            {qTotal > 0 ? (
+                                                <span>
+                                                    Dễ <strong>{aE}/{qE}</strong> · TB <strong>{aM}/{qM}</strong> · Khó <strong>{aH}/{qH}</strong>
+                                                </span>
+                                            ) : (
+                                                <span>Chưa đặt định mức</span>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
                     {(assignmentsLoading || loading) && !assignments.length ? (
                         <LoadingBlock
                             label="Đang tải danh sách phân công giảng viên..."
@@ -1332,10 +1364,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 <thead>
                                     <tr>
                                         <th>Giảng viên</th>
-                                        <th style={{ width: '210px' }}>Học kỳ áp dụng</th>
-                                        <th style={{ width: '240px' }}>Vai trò phụ trách</th>
-                                        <th style={{ width: '160px', textAlign: 'center' }}>Đóng góp câu hỏi</th>
-                                        <th style={{ width: '90px', textAlign: 'center' }}>Thao tác</th>
+                                        <th style={{ width: '250px' }}>Vai trò phụ trách</th>
+                                        <th style={{ width: '210px', textAlign: 'center' }}>Đóng góp câu hỏi</th>
+                                        <th style={{ width: '100px', textAlign: 'center' }}>Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1354,11 +1385,6 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                                         </span>
                                                     </div>
                                                 </div>
-                                            </td>
-                                            <td>
-                                                <span style={{ fontSize: '12.5px', fontWeight: 550, color: '#1e293b' }}>
-                                                    {a.semester_name || a.semester_code}
-                                                </span>
                                             </td>
                                             <td>
                                                 {a.role === 'author' ? (

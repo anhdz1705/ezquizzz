@@ -292,27 +292,26 @@ async function generateQuestionTemplateWorkbook(teacherId) {
         { header: 'Mã học phần (*)', width: 16, center: true },
         { header: 'Mã CLO (*)', width: 14, center: true },
         { header: 'Loại câu hỏi', width: 18, center: true },
-        { header: 'Nội dung câu hỏi (*)', width: 50, center: false },
-        { header: 'Đáp án A (*)', width: 25, center: false },
-        { header: 'Đáp án B', width: 25, center: false },
-        { header: 'Đáp án C', width: 25, center: false },
-        { header: 'Đáp án D', width: 25, center: false },
+        { header: 'Nội dung câu hỏi (*)', width: 52, center: false },
+        { header: 'Đáp án A (*)', width: 26, center: false },
+        { header: 'Đáp án B', width: 26, center: false },
+        { header: 'Đáp án C', width: 26, center: false },
+        { header: 'Đáp án D', width: 26, center: false },
         { header: 'Đáp án đúng (*)', width: 16, center: true },
         { header: 'Độ khó', width: 15, center: true },
-        { header: 'Bậc Bloom', width: 16, center: true },
-        { header: 'Giải thích / Lời giải', width: 38, center: false },
+        { header: 'Giải thích / Lời giải', width: 40, center: false },
     ];
 
-    ws.mergeCells('A1:L1');
+    ws.mergeCells('A1:K1');
     const titleCell = ws.getCell('A1');
     titleCell.value = 'BIỂU MẪU NHẬP NGÂN HÀNG CÂU HỎI HỌC PHẦN THEO CHUẨN ĐẦU RA (CLO)';
     titleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A8A' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 34;
 
-    ws.mergeCells('A2:L2');
+    ws.mergeCells('A2:K2');
     const guideCell = ws.getCell('A2');
-    guideCell.value = 'Hướng dẫn: Giữ nguyên dòng tiêu đề tại Dòng 4. Nhập câu hỏi từ Dòng 5 trở đi (tối đa 500 câu/lần). Xem chi tiết quy cách tại trang tính "Hướng dẫn quy cách".';
+    guideCell.value = 'Hướng dẫn: Giữ nguyên dòng tiêu đề tại Dòng 4. Nhập câu hỏi từ Dòng 5 trở đi (tối đa 500 câu/lần). Bậc nhận thức Bloom được tự động kế thừa từ Mã CLO.';
     guideCell.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
     guideCell.alignment = { horizontal: 'center', vertical: 'middle' };
     guideCell.fill = subBannerFill;
@@ -347,7 +346,6 @@ async function generateQuestionTemplateWorkbook(teacherId) {
             'Bắt buộc phải có kiểu dữ liệu chuỗi ký tự (VARCHAR)',
             'A',
             'Dễ',
-            'C1 - Nhớ',
             'Khóa chính dùng để định danh duy nhất mỗi bản ghi trong bảng và luôn có ràng buộc NOT NULL.',
         ],
         [
@@ -361,7 +359,6 @@ async function generateQuestionTemplateWorkbook(teacherId) {
             'Durability (Tính bền vững)',
             'A|B|D',
             'Trung bình',
-            'C2 - Hiểu',
             'Bốn tính chất ACID của giao dịch gồm: Atomicity, Consistency, Isolation và Durability.',
         ],
         [
@@ -375,7 +372,6 @@ async function generateQuestionTemplateWorkbook(teacherId) {
             '',
             'A',
             'Dễ',
-            'C2 - Hiểu',
             'Một quan hệ có thể chứa nhiều khóa ngoại để liên kết tham chiếu tới nhiều quan hệ khác nhau.',
         ],
         [
@@ -389,7 +385,6 @@ async function generateQuestionTemplateWorkbook(teacherId) {
             '',
             'A',
             'Trung bình',
-            'C3 - Vận dụng',
             'Cú pháp SELECT DISTINCT giúp loại bỏ các dòng trùng lặp hoàn toàn trong bảng kết quả truy vấn.',
         ],
     ];
@@ -471,7 +466,7 @@ async function generateQuestionTemplateWorkbook(teacherId) {
         [
             'Mã CLO (*)',
             'Khuyên dùng',
-            'Mã chuẩn đầu ra thuộc học phần để phân loại câu hỏi vào đúng kho CLO.',
+            'Mã chuẩn đầu ra thuộc học phần để phân loại câu hỏi vào đúng kho CLO. Hệ thống tự động kế thừa bậc nhận thức Bloom từ CLO đã gán.',
             `${firstClo}, ${secondClo}`,
         ],
         [
@@ -503,12 +498,6 @@ async function generateQuestionTemplateWorkbook(teacherId) {
             'Tùy chọn',
             'Chấp nhận tiếng Việt hoặc tiếng Anh: Dễ (easy), Trung bình (medium), Khó (hard). Để trống mặc định là Trung bình.',
             'Dễ / Trung bình / Khó',
-        ],
-        [
-            'Bậc Bloom',
-            'Tùy chọn',
-            'Chấp nhận mã C1..C6 hoặc tên bậc: C1 (Nhớ / Remember), C2 (Hiểu / Understand), C3 (Vận dụng / Apply), C4 (Phân tích / Analyze), C5 (Đánh giá / Evaluate), C6 (Sáng tạo / Create). Nếu để trống sẽ tự suy theo bậc Bloom của CLO.',
-            'C2 - Hiểu hoặc Understand',
         ],
         [
             'Giải thích / Lời giải',
@@ -718,10 +707,9 @@ async function importQuestionsFromExcel(teacherId, fileBuffer, { courseId = null
             }
 
             const rawBloom = cellAt(cells, header.bloom);
-            let bloomLevel = normalizeBloomLevel(rawBloom);
-            if (!bloomLevel && resolvedClos.length > 0 && resolvedClos[0].bloomLevel) {
-                bloomLevel = resolvedClos[0].bloomLevel;
-            }
+            const bloomLevel = (resolvedClos.length > 0 && resolvedClos[0].bloomLevel)
+                ? resolvedClos[0].bloomLevel
+                : normalizeBloomLevel(rawBloom);
 
             return {
                 rowNumber,

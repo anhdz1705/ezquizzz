@@ -213,9 +213,13 @@ async function listCourseClos(teacherId, courseId, { includeInactive = true } = 
 
     const [rows] = await db.query(
         `SELECT id, course_id, code, description, domain, bloom_level, level_text,
-                is_core, threshold, target, rubric_levels, sort_order, is_active, created_at, updated_at,
+                is_core, threshold, target, quota_easy, quota_medium, quota_hard,
+                rubric_levels, sort_order, is_active, created_at, updated_at,
                 (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive') AS question_count,
                 (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND COALESCE(q.review_status, 'approved') = 'approved') AS approved_question_count,
+                (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND COALESCE(q.review_status, 'approved') = 'approved' AND q.difficulty = 'easy') AS approved_easy_count,
+                (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND COALESCE(q.review_status, 'approved') = 'approved' AND q.difficulty = 'medium') AS approved_medium_count,
+                (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND COALESCE(q.review_status, 'approved') = 'approved' AND q.difficulty = 'hard') AS approved_hard_count,
                 (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND q.review_status = 'pending_review') AS pending_question_count,
                 (SELECT COUNT(*) FROM question_clos qc JOIN questions q ON q.id = qc.question_id WHERE qc.clo_id = course_clos.id AND q.status != 'inactive' AND q.review_status = 'needs_revision') AS revision_question_count,
                 (SELECT COUNT(*) FROM component_clo_allocations WHERE clo_id = course_clos.id) AS component_count
@@ -225,20 +229,32 @@ async function listCourseClos(teacherId, courseId, { includeInactive = true } = 
         vals
     );
 
-    return rows.map((row) => ({
-        ...row,
-        is_core: Boolean(row.is_core),
-        is_active: Boolean(row.is_active),
-        threshold: row.threshold !== null ? Number(row.threshold) : null,
-        target: row.target !== null ? Number(row.target) : null,
-        rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
-        sort_order: Number(row.sort_order || 0),
-        question_count: Number(row.question_count || 0),
-        approved_question_count: Number(row.approved_question_count || 0),
-        pending_question_count: Number(row.pending_question_count || 0),
-        revision_question_count: Number(row.revision_question_count || 0),
-        component_count: Number(row.component_count || 0),
-    }));
+    return rows.map((row) => {
+        const quotaEasy = Math.max(0, Number(row.quota_easy || 0));
+        const quotaMedium = Math.max(0, Number(row.quota_medium || 0));
+        const quotaHard = Math.max(0, Number(row.quota_hard || 0));
+        return {
+            ...row,
+            is_core: Boolean(row.is_core),
+            is_active: Boolean(row.is_active),
+            threshold: row.threshold !== null ? Number(row.threshold) : null,
+            target: row.target !== null ? Number(row.target) : null,
+            quota_easy: quotaEasy,
+            quota_medium: quotaMedium,
+            quota_hard: quotaHard,
+            quota_total: quotaEasy + quotaMedium + quotaHard,
+            rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
+            sort_order: Number(row.sort_order || 0),
+            question_count: Number(row.question_count || 0),
+            approved_question_count: Number(row.approved_question_count || 0),
+            approved_easy_count: Number(row.approved_easy_count || 0),
+            approved_medium_count: Number(row.approved_medium_count || 0),
+            approved_hard_count: Number(row.approved_hard_count || 0),
+            pending_question_count: Number(row.pending_question_count || 0),
+            revision_question_count: Number(row.revision_question_count || 0),
+            component_count: Number(row.component_count || 0),
+        };
+    });
 }
 
 async function getCloById(teacherId, cloId, { requireManageSyllabus = false } = {}) {
@@ -264,12 +280,20 @@ async function getCloById(teacherId, cloId, { requireManageSyllabus = false } = 
         await ensureTeacherOwnsCourse(teacherId, row.course_id);
     }
 
+    const quotaEasy = Math.max(0, Number(row.quota_easy || 0));
+    const quotaMedium = Math.max(0, Number(row.quota_medium || 0));
+    const quotaHard = Math.max(0, Number(row.quota_hard || 0));
+
     return {
         ...row,
         is_core: Boolean(row.is_core),
         is_active: Boolean(row.is_active),
         threshold: row.threshold !== null ? Number(row.threshold) : null,
         target: row.target !== null ? Number(row.target) : null,
+        quota_easy: quotaEasy,
+        quota_medium: quotaMedium,
+        quota_hard: quotaHard,
+        quota_total: quotaEasy + quotaMedium + quotaHard,
         rubric_levels: normalizeRubricLevels(row.rubric_levels, row),
         sort_order: Number(row.sort_order || 0),
     };
@@ -310,6 +334,9 @@ async function createClo(teacherId, courseId, data) {
     const isCore = Boolean(data.is_core);
     const threshold = data.threshold != null ? Math.max(0, Math.min(100, Number(data.threshold))) : null;
     const target = data.target != null ? Math.max(0, Math.min(100, Number(data.target))) : null;
+    const quotaEasy = Math.max(0, Math.min(5000, Math.trunc(Number(data.quota_easy ?? 0) || 0)));
+    const quotaMedium = Math.max(0, Math.min(5000, Math.trunc(Number(data.quota_medium ?? 0) || 0)));
+    const quotaHard = Math.max(0, Math.min(5000, Math.trunc(Number(data.quota_hard ?? 0) || 0)));
     const rubricLevelsJson = JSON.stringify(
         normalizeRubricLevels(data.rubric_levels, { description, bloom_level: bloomLevel })
     );
@@ -324,8 +351,9 @@ async function createClo(teacherId, courseId, data) {
     const [result] = await db.query(
         `INSERT INTO course_clos (
             course_id, code, description, domain, bloom_level, level_text,
-            is_core, threshold, target, rubric_levels, sort_order, is_active
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, TRUE)`,
+            is_core, threshold, target, quota_easy, quota_medium, quota_hard,
+            rubric_levels, sort_order, is_active
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, TRUE)`,
         [
             courseId,
             code,
@@ -336,6 +364,9 @@ async function createClo(teacherId, courseId, data) {
             isCore,
             threshold,
             target,
+            quotaEasy,
+            quotaMedium,
+            quotaHard,
             rubricLevelsJson,
             sortOrder,
         ]
@@ -433,6 +464,21 @@ async function updateClo(teacherId, cloId, data) {
         values.push(target);
     }
 
+    if (data.quota_easy !== undefined) {
+        updates.push('quota_easy = ?');
+        values.push(Math.max(0, Math.min(5000, Math.trunc(Number(data.quota_easy) || 0))));
+    }
+
+    if (data.quota_medium !== undefined) {
+        updates.push('quota_medium = ?');
+        values.push(Math.max(0, Math.min(5000, Math.trunc(Number(data.quota_medium) || 0))));
+    }
+
+    if (data.quota_hard !== undefined) {
+        updates.push('quota_hard = ?');
+        values.push(Math.max(0, Math.min(5000, Math.trunc(Number(data.quota_hard) || 0))));
+    }
+
     if (data.is_active !== undefined) {
         updates.push('is_active = ?');
         values.push(Boolean(data.is_active));
@@ -451,6 +497,18 @@ async function updateClo(teacherId, cloId, data) {
     values.push(cloId);
 
     await db.query(`UPDATE course_clos SET ${updates.join(', ')} WHERE id = ?`, values);
+
+    // Đồng bộ tự động bậc Bloom xuống toàn bộ câu hỏi thuộc CLO này nếu bậc Bloom của CLO thay đổi
+    if (data.bloom_level !== undefined) {
+        const nextBloom = VALID_BLOOMS.includes(data.bloom_level) ? data.bloom_level : null;
+        await db.query(
+            `UPDATE questions
+             SET bloom_level = ?
+             WHERE id IN (SELECT question_id FROM question_clos WHERE clo_id = ?)`,
+            [nextBloom, cloId]
+        );
+    }
+
     return getCloById(teacherId, cloId);
 }
 

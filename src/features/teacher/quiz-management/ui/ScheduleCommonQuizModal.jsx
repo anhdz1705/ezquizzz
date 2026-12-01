@@ -30,13 +30,14 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
     const [loadingClasses, setLoadingClasses] = useState(true);
     const [saving, setSaving] = useState(false);
 
+    const initialExamType = ['midterm', 'final', 'quiz'].includes(quiz?.exam_type) ? quiz.exam_type : 'midterm';
     const [form, setForm] = useState({
         class_id: '',
         title: quiz?.title ? `${quiz.title} - ` : '',
         duration: Number(quiz?.duration || 60),
         open_time: toDateTimeLocal(quiz?.open_time || quiz?.settings?.open_at),
         close_time: toDateTimeLocal(quiz?.close_time || quiz?.settings?.close_at),
-        exam_type: quiz?.exam_type || 'midterm',
+        exam_type: initialExamType,
         is_strict_roster: true,
     });
 
@@ -125,7 +126,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
 
     return (
         <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-            <div className="twizard-modal" style={{ maxWidth: '620px' }}>
+            <div className="twizard-modal twizard-schedule-modal">
                 <div className="twizard-head">
                     <div className="twizard-head__info">
                         <span className="twizard-head__badge" style={{ background: '#ede9fe', color: '#6d28d9' }}>
@@ -133,8 +134,8 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                             Đề thi chung của môn
                         </span>
                         <h2>Lên lịch thi cho Lớp học phần</h2>
-                        <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>
-                            Tạo ca thi cho lớp của bạn từ cấu trúc đề chung <strong>{quiz?.title}</strong>
+                        <p className="twizard-schedule-modal__sub">
+                            Tạo ca thi cho lớp từ cấu trúc đề chung <strong>{quiz?.title}</strong>
                         </p>
                     </div>
                     <button type="button" className="twizard-head__close-btn" onClick={onClose} aria-label="Đóng">
@@ -142,16 +143,16 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} style={{ padding: '20px 24px' }}>
-                    <div className="twizard-field" style={{ marginBottom: '16px' }}>
+                <form onSubmit={handleSubmit} className="twizard-schedule-form">
+                    <div className="twizard-field">
                         <label>
                             Lớp học phần phụ trách *
                             {loadingClasses && <Loader2 size={13} className="teacher-spin" style={{ marginLeft: 6 }} />}
                         </label>
                         {loadingClasses ? (
-                            <div style={{ padding: '8px 12px', color: '#64748b', fontSize: '13px' }}>Đang nạp danh sách lớp...</div>
+                            <div className="twizard-schedule-loading">Đang nạp danh sách lớp...</div>
                         ) : classes.length === 0 ? (
-                            <div style={{ padding: '12px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', color: '#b45309', fontSize: '13px' }}>
+                            <div className="twizard-schedule-empty-warn">
                                 Học phần này hiện chưa có lớp học phần nào được khởi tạo. Vui lòng tạo lớp học phần và nạp danh sách sinh viên trước khi xếp lịch thi.
                             </div>
                         ) : (
@@ -160,7 +161,6 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                                 value={form.class_id}
                                 onChange={handleClassChange}
                                 required
-                                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                             >
                                 {classes.map((cls) => (
                                     <option key={cls.id} value={cls.id}>
@@ -171,7 +171,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                         )}
                     </div>
 
-                    <div className="twizard-field" style={{ marginBottom: '16px' }}>
+                    <div className="twizard-field">
                         <label>Tên bài thi cho lớp *</label>
                         <input
                             type="text"
@@ -179,11 +179,10 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                             onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
                             placeholder="Ví dụ: Thi giữa kỳ - Lớp CNTT01"
                             required
-                            style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                         />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '16px' }}>
+                    <div className="twizard-two-cols">
                         <div className="twizard-field">
                             <label><Clock3 size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời lượng (phút) *</label>
                             <input
@@ -193,32 +192,28 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                                 value={form.duration}
                                 onChange={(e) => setForm((prev) => ({ ...prev, duration: e.target.value }))}
                                 required
-                                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                             />
                         </div>
                         <div className="twizard-field">
-                            <label><GraduationCap size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Kỳ thi</label>
+                            <label><GraduationCap size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Loại kỳ thi</label>
                             <select
                                 value={form.exam_type}
                                 onChange={(e) => setForm((prev) => ({ ...prev, exam_type: e.target.value }))}
-                                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                             >
                                 <option value="midterm">Thi giữa kỳ</option>
                                 <option value="final">Thi kết thúc học phần</option>
                                 <option value="quiz">Kiểm tra thường xuyên</option>
-                                <option value="practice">Ôn tập / Thi thử</option>
                             </select>
                         </div>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '16px' }}>
+                    <div className="twizard-two-cols">
                         <div className="twizard-field">
                             <label><Calendar size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời gian mở đề</label>
                             <input
                                 type="datetime-local"
                                 value={form.open_time}
                                 onChange={(e) => setForm((prev) => ({ ...prev, open_time: e.target.value }))}
-                                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                             />
                         </div>
                         <div className="twizard-field">
@@ -227,24 +222,29 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                                 type="datetime-local"
                                 value={form.close_time}
                                 onChange={(e) => setForm((prev) => ({ ...prev, close_time: e.target.value }))}
-                                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                             />
                         </div>
                     </div>
 
-                    <div style={{ marginBottom: '20px', padding: '12px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
+                    <label className={`twizard-toggle-row ${form.is_strict_roster ? 'is-active' : ''}`}>
+                        <div className="twizard-toggle-text">
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <ShieldCheck size={15} style={{ color: '#059669' }} />
+                                <strong>Kiểm soát danh sách sinh viên lớp</strong>
+                            </div>
+                            <small>Chỉ sinh viên thuộc danh sách lớp học phần mới được vào phòng thi.</small>
+                        </div>
+                        <span className="twizard-switch">
                             <input
                                 type="checkbox"
                                 checked={form.is_strict_roster}
                                 onChange={(e) => setForm((prev) => ({ ...prev, is_strict_roster: e.target.checked }))}
                             />
-                            <ShieldCheck size={16} style={{ color: '#059669' }} />
-                            Kiểm soát danh sách sinh viên lớp (Chỉ SV có trong lớp mới được vào thi)
-                        </label>
-                    </div>
+                            <span className="twizard-switch-slider"></span>
+                        </span>
+                    </label>
 
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '14px', borderTop: '1px solid #e2e8f0' }}>
+                    <div className="twizard-schedule-footer">
                         <button
                             type="button"
                             className="teacher-btn-secondary"

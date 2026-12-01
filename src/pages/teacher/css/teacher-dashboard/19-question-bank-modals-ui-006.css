@@ -2208,5 +2208,18 @@
     border-top: 1px solid #f1f5f9;
 }
 
+.qquestion-settings-grid--outcomes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 12px;
+}
+
+@media (max-width: 768px) {
+    .qquestion-settings-grid--outcomes {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+
 
 

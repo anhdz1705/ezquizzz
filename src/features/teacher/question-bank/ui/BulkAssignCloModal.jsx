@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
-import { BLOOM_LEVELS } from '@/features/teacher/shared/lib/labels';
+import { getBloomInfo } from '@/features/teacher/shared/lib/labels';
 
 export default function BulkAssignCloModal({
     selectedIds = [],
@@ -28,7 +28,6 @@ export default function BulkAssignCloModal({
     // Helper lấy an toàn các trường
     const getQuestionCourseId = (q) => q?.course_id ?? q?.courseId ?? null;
     const getQuestionCloId = (q) => q?.clo?.clo_id ?? q?.clos?.[0]?.clo_id ?? null;
-    const getQuestionBloom = (q) => q?.bloom_level ?? null;
 
     // 1. Kiểm tra xem tất cả các câu hỏi được chọn có cùng chung 1 học phần hay không.
     // Điều kiện:
@@ -68,18 +67,6 @@ export default function BulkAssignCloModal({
         return isHomogeneous ? String(firstCloId) : '';
     }, [selectedQuestions]);
 
-    // 3. Xác định xem tất cả câu hỏi có chung Bloom hay không (tất cả đều có Bloom và chung 1 Bloom)
-    const commonBloom = useMemo(() => {
-        if (!selectedQuestions || selectedQuestions.length === 0) return '';
-        const firstBloom = getQuestionBloom(selectedQuestions[0]);
-        if (!firstBloom) return '';
-        const isHomogeneous = selectedQuestions.every((q) => {
-            const b = getQuestionBloom(q);
-            return b && String(b) === String(firstBloom);
-        });
-        return isHomogeneous ? String(firstBloom) : '';
-    }, [selectedQuestions]);
-
     // Danh sách các course_id khác nhau trong số các câu ĐÃ ĐƯỢC GÁN
     const assignedCourseIds = useMemo(() => {
         return [...new Set((selectedQuestions || []).map((q) => getQuestionCourseId(q)).filter(Boolean))];
@@ -88,7 +75,6 @@ export default function BulkAssignCloModal({
     const [form, setForm] = useState({
         course_id: commonCourseId ? String(commonCourseId) : '',
         clo_id: commonCloId ? String(commonCloId) : '',
-        bloom_level: commonBloom ? String(commonBloom) : '',
     });
 
     // 1. Tải danh sách tất cả học phần hoạt động
@@ -136,24 +122,25 @@ export default function BulkAssignCloModal({
         return () => { mounted = false; };
     }, [form.course_id]);
 
+    const selectedClo = useMemo(
+        () => clos.find((c) => String(c.id) === String(form.clo_id)) || null,
+        [clos, form.clo_id]
+    );
+    const inheritedBloomInfo = selectedClo?.bloom_level ? getBloomInfo(selectedClo.bloom_level) : null;
+
     const handleCourseChange = (e) => {
         const nextCourseId = e.target.value;
         setForm({
             course_id: nextCourseId,
             clo_id: '',
-            bloom_level: '',
         });
     };
 
     const handleCloChange = (e) => {
         const nextCloId = e.target.value;
-        const selectedClo = clos.find((c) => String(c.id) === String(nextCloId));
-
         setForm((prev) => ({
             ...prev,
             clo_id: nextCloId,
-            // Tự động gán Bloom level theo CLO nếu có
-            bloom_level: selectedClo?.bloom_level || prev.bloom_level,
         }));
     };
 
@@ -174,7 +161,6 @@ export default function BulkAssignCloModal({
             const payload = {
                 question_ids: selectedIds,
                 course_id: Number(form.course_id),
-                bloom_level: form.bloom_level || undefined,
             };
 
             if (form.clo_id === 'remove') {
@@ -203,7 +189,7 @@ export default function BulkAssignCloModal({
                             <Target size={19} color="#2563eb" />
                             Thiết lập Chuẩn đầu ra (CLO)
                         </h2>
-                        <p>Liên kết học phần, chuẩn đầu ra và bậc Bloom cho các câu hỏi đã chọn.</p>
+                        <p>Liên kết học phần và chuẩn đầu ra (bậc Bloom tự động kế thừa theo CLO).</p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Đóng">
                         <X size={19} />
@@ -257,64 +243,47 @@ export default function BulkAssignCloModal({
                         </select>
                     </div>
 
-                    <div className="qform-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '8px' }}>
-                        {/* Chuẩn đầu ra CLO */}
-                        <div className="qform-field" style={{ marginBottom: 0 }}>
-                            <label htmlFor="qbulk-clo" className="qbulk-field-label">
-                                <Target size={14} />
-                                <span>Chuẩn đầu ra (CLO)</span>
-                            </label>
-                            <select
-                                id="qbulk-clo"
-                                value={form.clo_id}
-                                onChange={handleCloChange}
-                                disabled={!form.course_id || loadingClos || saving}
-                            >
-                                <option value="">
-                                    {!form.course_id
-                                        ? '-- Hãy chọn học phần trước --'
-                                        : loadingClos
-                                        ? '-- Đang tải danh sách CLO... --'
-                                        : '-- Giữ nguyên / Không thay đổi CLO --'}
-                                </option>
-                                <option value="remove" style={{ color: '#dc2626' }}>
-                                    🚫 Gỡ bỏ liên kết CLO (Không gán CLO nào)
-                                </option>
-                                {clos.map((c) => (
+                    {/* Chuẩn đầu ra CLO (bậc Bloom tự động kế thừa theo CLO) */}
+                    <div className="qform-field" style={{ marginBottom: '10px' }}>
+                        <label htmlFor="qbulk-clo" className="qbulk-field-label">
+                            <Target size={14} />
+                            <span>Chuẩn đầu ra (CLO)</span>
+                        </label>
+                        <select
+                            id="qbulk-clo"
+                            value={form.clo_id}
+                            onChange={handleCloChange}
+                            disabled={!form.course_id || loadingClos || saving}
+                        >
+                            <option value="">
+                                {!form.course_id
+                                    ? '-- Hãy chọn học phần trước --'
+                                    : loadingClos
+                                    ? '-- Đang tải danh sách CLO... --'
+                                    : '-- Giữ nguyên / Không thay đổi CLO --'}
+                            </option>
+                            <option value="remove" style={{ color: '#dc2626' }}>
+                                Gỡ bỏ liên kết CLO (Không gán CLO nào)
+                            </option>
+                            {clos.map((c) => {
+                                const bInfo = c.bloom_level ? getBloomInfo(c.bloom_level) : null;
+                                return (
                                     <option key={c.id} value={c.id}>
-                                        {c.code} {c.bloom_level ? `(${c.bloom_level})` : ''} - {c.description?.slice(0, 32)}
-                                        {c.description?.length > 32 ? '...' : ''}
+                                        {c.code}{bInfo ? ` (${bInfo.shortLabel || bInfo.label})` : ''} - {c.description?.slice(0, 48)}
+                                        {c.description?.length > 48 ? '...' : ''}
                                     </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Thang đo Bloom */}
-                        <div className="qform-field" style={{ marginBottom: 0 }}>
-                            <label htmlFor="qbulk-bloom" className="qbulk-field-label">
-                                <Sparkles size={14} />
-                                <span>Thang đo Bloom</span>
-                            </label>
-                            <select
-                                id="qbulk-bloom"
-                                value={form.bloom_level}
-                                onChange={(e) => setForm((prev) => ({ ...prev, bloom_level: e.target.value }))}
-                                disabled={saving}
-                            >
-                                <option value="">-- Tự động theo CLO / Giữ nguyên --</option>
-                                {BLOOM_LEVELS.map((b) => (
-                                    <option key={b.value} value={b.value}>
-                                        {b.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                                );
+                            })}
+                        </select>
                     </div>
 
-                    {form.clo_id && form.clo_id !== 'remove' && (
+                    {selectedClo && (
                         <div className="qbulk-smart-hint">
                             <Sparkles size={13} />
-                            <span>Đã đồng bộ bậc Bloom tương ứng theo chuẩn đầu ra vừa chọn.</span>
+                            <span>
+                                Bậc nhận thức Bloom tự động kế thừa từ <strong>{selectedClo.code}</strong>:{' '}
+                                <strong>{inheritedBloomInfo ? inheritedBloomInfo.label : 'Chưa gắn bậc Bloom'}</strong>.
+                            </span>
                         </div>
                     )}
 

@@ -28,9 +28,8 @@ async function loadSnapshotQuestions(connection, attemptId, { includeExplanation
                 aqs.original_question_id AS originalQuestionId,
                 aqs.question_text AS content,
                 aqs.question_type AS questionType,
-                aqs.difficulty,
                 ${includeExplanation ? 'aqs.explanation,' : ''}
-                ${includeCloSnapshot ? 'aqs.bloom_level AS bloomLevel, aqs.clo_snapshot AS cloSnapshot,' : ''}
+                ${includeCloSnapshot ? 'aqs.difficulty, aqs.bloom_level AS bloomLevel, aqs.clo_snapshot AS cloSnapshot,' : ''}
                 aqs.points,
                 aqs.display_order AS questionOrder
          FROM attempt_question_snapshots aqs
@@ -161,7 +160,7 @@ async function loadSourceQuestionRows(connection, quizId, attemptId = null) {
 
     // Nếu đề thi có ma trận nhưng chưa kết tinh N bộ đề cố định (đề cũ), kết tinh ngay N bộ đề và lưu cố định vào bài thi
     if (!rawSets.length && blueprintRules.length > 0 && quizMeta) {
-        const setCount = Math.min(Math.max(Number(quizMeta.exam_set_count || 5), 1), 20);
+        const setCount = Math.min(Math.max(Number(quizMeta.exam_set_count || 2), 1), 20);
         const generated = await generateFixedExamSetsFromBlueprint(
             quizMeta.created_by,
             {
@@ -552,6 +551,7 @@ async function loadInProgressAttemptSnapshot(connection, studentId, quizId) {
                 acs.fullscreen_mode,
                 acs.violation_action,
                 acs.owner_user_id AS created_by,
+                acs.exam_set_code,
                 acs.snapshot_source,
                 NOW(3) AS server_now,
                 CASE
@@ -682,6 +682,7 @@ async function loadPlayableAttemptPayload(connection, attempt, options = {}) {
     return {
         success: true,
         attemptId: attempt.id,
+        examSetCode: attempt.exam_set_code || null,
         quizVersion: Number(attempt.quiz_version || 1),
         duration: Number(attempt.duration || 0),
         remainingSeconds: Math.max((Number(attempt.duration || 0) * 60) - elapsedSeconds, 0),

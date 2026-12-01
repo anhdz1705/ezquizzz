@@ -22,6 +22,14 @@ async function purgeLegacyCourseInstructorAssignments() {
             `DELETE FROM course_teacher_assignments
              WHERE role NOT IN ('author', 'reviewer')`
         );
+        // Không cho phép 1 giảng viên vừa là author vừa là reviewer trên cùng 1 học phần
+        await db.query(
+            `DELETE FROM course_teacher_assignments a
+             USING course_teacher_assignments b
+             WHERE a.course_id = b.course_id
+               AND a.teacher_id = b.teacher_id
+               AND a.id > b.id`
+        );
     } catch (err) {
         console.warn('purgeLegacyCourseInstructorAssignments warning:', err.message);
     }
@@ -71,12 +79,20 @@ async function listCourseAssignments(courseId, semesterId = null) {
     sql += ' ORDER BY s.academic_year DESC, u.name ASC, cta.role ASC';
 
     const [rows] = await db.query(sql, params);
-    return rows.map((r) => ({
-        ...r,
-        classes_count: Number(r.classes_count || 0),
-        authored_questions_count: Number(r.authored_questions_count || 0),
-        reviewed_questions_count: Number(r.reviewed_questions_count || 0),
-    }));
+    const seen = new Set();
+    const deduplicated = [];
+    for (const r of rows) {
+        const key = semesterId ? `${r.id}` : `${r.course_id}:${r.teacher_id}:${r.role}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        deduplicated.push({
+            ...r,
+            classes_count: Number(r.classes_count || 0),
+            authored_questions_count: Number(r.authored_questions_count || 0),
+            reviewed_questions_count: Number(r.reviewed_questions_count || 0),
+        });
+    }
+    return deduplicated;
 }
 
 /**
@@ -138,12 +154,21 @@ async function assignTeacherToCourse({ course_id, teacher_id, teacher_ids = null
         throw error;
     }
 
+    if (requestedRoles.length > 1) {
+        const error = new Error(
+            'Mỗi giảng viên chỉ được đảm nhận duy nhất 01 vai trò (Người tạo ngân hàng đề hoặc Người phản biện ngân hàng) trên cùng một học phần để đảm bảo độc lập thẩm định.'
+        );
+        error.statusCode = 400;
+        error.code = 'MULTIPLE_ROLES_PER_COURSE_FORBIDDEN';
+        throw error;
+    }
+
     const targetTeacherIds = Array.isArray(teacher_ids) && teacher_ids.length > 0
         ? Array.from(new Set(teacher_ids.map((idVal) => Number(idVal)).filter(Boolean)))
         : (teacher_id ? [Number(teacher_id)] : []);
 
     if (targetTeacherIds.length === 0) {
-        const error = new Error('Vui lòng chọn ít nhất một giảng viên để phân công.');
+        const error = new Error('Vui lòng chọn giảng viên để phân công.');
         error.statusCode = 400;
         throw error;
     }
@@ -167,33 +192,57 @@ async function assignTeacherToCourse({ course_id, teacher_id, teacher_ids = null
         throw error;
     }
 
-    // 3. Kiểm tra học kỳ
-    const [semesters] = await db.query('SELECT id, name, is_active FROM academic_semesters WHERE id = ?', [semester_id]);
-    if (!semesters.length) {
-        const error = new Error('Học kỳ không tồn tại.');
-        error.statusCode = 404;
-        throw error;
-    }
-
-    // 4. Nếu chỉ phân công 1 giảng viên & 1 vai trò thì kiểm tra trùng lặp để báo rõ
-    if (targetTeacherIds.length === 1 && requestedRoles.length === 1) {
-        const normalizedRole = requestedRoles[0];
-        const [existingRows] = await db.query(
-            `SELECT id, role FROM course_teacher_assignments
-             WHERE course_id = ? AND teacher_id = ? AND semester_id = ? AND role = ?
-             LIMIT 1`,
-            [course_id, targetTeacherIds[0], semester_id, normalizedRole]
+    // 3. Kiểm tra hoặc tự động chọn học kỳ hiện hành (Ngân hàng đề cấp học phần dùng chung xuyên suốt các khóa)
+    let semesters = [];
+    if (semester_id) {
+        [semesters] = await db.query('SELECT id, name, is_active FROM academic_semesters WHERE id = ?', [semester_id]);
+        if (!semesters.length) {
+            const error = new Error('Học kỳ không tồn tại.');
+            error.statusCode = 404;
+            throw error;
+        }
+    } else {
+        [semesters] = await db.query(
+            'SELECT id, name, is_active FROM academic_semesters ORDER BY is_active DESC, id DESC LIMIT 1'
         );
+        if (!semesters.length) {
+            const error = new Error('Hệ thống chưa có học kỳ nào để ghi nhận phân công.');
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+    const effectiveSemesterId = semesters[0].id;
 
-        if (existingRows.length > 0) {
-            const roleLabel = ROLE_LABELS[normalizedRole] || normalizedRole;
+    // 4. Kiểm tra trùng vai trò hoặc kiêm nhiệm 2 vai trò (vừa biên soạn vừa phản biện) trên cùng học phần
+    const normalizedRole = requestedRoles[0];
+    const [existingRows] = await db.query(
+        `SELECT id, teacher_id, role
+         FROM course_teacher_assignments
+         WHERE course_id = ? AND teacher_id IN (?) AND role IN ('author', 'reviewer')`,
+        [course_id, targetTeacherIds]
+    );
+
+    if (existingRows.length > 0) {
+        const conflictRow = existingRows[0];
+        const conflictTeacher = teachers.find((t) => Number(t.id) === Number(conflictRow.teacher_id)) || teachers[0];
+        const existingRoleLabel = ROLE_LABELS[conflictRow.role] || conflictRow.role;
+        const requestedRoleLabel = ROLE_LABELS[normalizedRole] || normalizedRole;
+
+        if (conflictRow.role === normalizedRole) {
             const error = new Error(
-                `Giảng viên "${teachers[0].name}" đã được phân công nhiệm vụ "${roleLabel}" cho học phần [${courses[0].code}] trong học kỳ "${semesters[0].name}".`
+                `Giảng viên "${conflictTeacher.name}" đã được phân công nhiệm vụ "${requestedRoleLabel}" trong Hội đồng Ngân hàng đề của học phần [${courses[0].code}].`
             );
             error.statusCode = 409;
             error.code = 'ASSIGNMENT_ALREADY_EXISTS';
             throw error;
         }
+
+        const error = new Error(
+            `Giảng viên "${conflictTeacher.name}" đã đảm nhận vai trò "${existingRoleLabel}" của học phần [${courses[0].code}]. Một giảng viên không thể vừa tạo ngân hàng đề vừa phản biện trên cùng một học phần.`
+        );
+        error.statusCode = 409;
+        error.code = 'ASSIGNMENT_ROLE_CONFLICT';
+        throw error;
     }
 
     // 5. Lưu phân công giảng viên theo từng vai trò
@@ -207,7 +256,7 @@ async function assignTeacherToCourse({ course_id, teacher_id, teacher_ids = null
                  ON CONFLICT (course_id, teacher_id, semester_id, role)
                  DO UPDATE SET role = EXCLUDED.role
                  RETURNING *`,
-                [course_id, tId, semester_id, r]
+                [course_id, tId, effectiveSemesterId, r]
             );
             lastInserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId, role: r };
             insertedCount += 1;
@@ -334,7 +383,11 @@ async function removeTeacherAssignment(assignmentId) {
         throw error;
     }
 
-    await db.query('DELETE FROM course_teacher_assignments WHERE id = ?', [assignmentId]);
+    const target = rows[0];
+    await db.query(
+        'DELETE FROM course_teacher_assignments WHERE course_id = ? AND teacher_id = ? AND role = ?',
+        [target.course_id, target.teacher_id, target.role]
+    );
     return { success: true, message: 'Đã hủy phân công nhiệm vụ ngân hàng đề của giảng viên.' };
 }
 

@@ -219,6 +219,9 @@
     background: #ffffff;
     padding: 18px 20px;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .twizard-section__head {
@@ -794,24 +797,6 @@
 .twizard-setcount-stepper input::-webkit-inner-spin-button {
     -webkit-appearance: none;
     margin: 0;
-}
-
-@media (max-width: 640px) {
-    .twizard-mode-topbar {
-        flex-direction: column;
-        align-items: stretch;
-    }
-    .twizard-mode-switcher {
-        width: 100%;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-    }
-    .twizard-mode-btn {
-        justify-content: center;
-    }
-    .twizard-setcount-bar {
-        justify-content: space-between;
-    }
 }
 
 /* ─── Blueprint Matrix Rules ─────────────────────────────────────────── */
@@ -2354,6 +2339,200 @@
     max-width: 320px;
 }
 
+.twizard-regen-sets-btn {
+    background: #ffffff;
+    height: 28px;
+    padding: 0 10px;
+    min-width: 96px;
+    justify-content: center;
+}
+
+/* ─── 2D Matrix (CLO × Difficulty) & Schedule Modal ───────────────────── */
+.twizard-matrix-card {
+    padding: 0;
+    overflow: hidden;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.twizard-matrix-head {
+    padding: 10px 14px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.twizard-matrix-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.twizard-matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+}
+
+.twizard-matrix-table thead tr {
+    background: #f1f5f9;
+    border-bottom: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.twizard-matrix-th--clo {
+    padding: 9px 12px;
+    text-align: left;
+    font-weight: 750;
+    min-width: 170px;
+}
+
+.twizard-matrix-th--diff {
+    padding: 9px 6px;
+    text-align: center;
+    width: 106px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.twizard-matrix-th--total {
+    padding: 9px 10px;
+    text-align: center;
+    width: 92px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.twizard-matrix-td--clo {
+    padding: 10px 12px;
+    vertical-align: middle;
+}
+
+.twizard-matrix-clo-desc {
+    font-size: 12px;
+    color: #475569;
+    line-height: 1.35;
+}
+
+.twizard-matrix-td--diff {
+    padding: 8px 6px;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.twizard-matrix-td--total {
+    padding: 8px 10px;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.twizard-matrix-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.twizard-matrix-input {
+    width: 68px;
+    height: 32px;
+    text-align: center;
+    border-radius: 7px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 700;
+    font-size: 13px;
+    box-sizing: border-box;
+}
+
+.twizard-matrix-input.is-active {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+.twizard-matrix-input.is-short {
+    border-color: #ef4444;
+    background: #fef2f2;
+}
+
+.twizard-matrix-avail {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.twizard-matrix-avail.is-short {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.twizard-matrix-overlap-warn {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 13px;
+    background: #fffbeb;
+    border-top: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 11.8px;
+    line-height: 1.45;
+}
+
+.twizard-schedule-modal {
+    max-width: 620px;
+    max-height: 92vh;
+    overflow-y: auto;
+}
+
+.twizard-schedule-modal__sub {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+    line-height: 1.4;
+}
+
+.twizard-schedule-form {
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.twizard-schedule-loading {
+    padding: 8px 12px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.twizard-schedule-empty-warn {
+    padding: 10px 12px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 8px;
+    color: #b45309;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.twizard-schedule-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+}
+
 /* Responsive adjustments */
 @media (max-width: 992px) {
     .twizard-info-grid,
@@ -2361,7 +2540,7 @@
     .twizard-question-layout,
     .twizard-settings-grid,
     .twizard-rubric-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
     .twizard-spec-col + .twizard-spec-col {
         border-left: 0;
@@ -2369,10 +2548,256 @@
     }
     .twizard-selected {
         position: static;
+        min-width: 0;
     }
 }
 
 @media (max-width: 640px) {
+    .twizard-overlay {
+        padding: 8px;
+    }
+    .twizard-modal {
+        width: calc(100vw - 16px);
+        height: calc(100dvh - 16px);
+        max-height: calc(100dvh - 16px);
+        border-radius: 14px;
+    }
+    .twizard-head {
+        padding: 10px 14px;
+        gap: 10px;
+    }
+    .twizard-head__badge {
+        font-size: 10px;
+    }
+    .twizard-head h2 {
+        font-size: 15.5px;
+    }
+    .twizard-head__close-btn {
+        width: 30px;
+        height: 30px;
+    }
+
+    /* Compact 4-column single-row stepper on mobile */
+    .twizard-steps {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 5px;
+        padding: 7px 12px;
+    }
+    .twizard-steps button {
+        flex-direction: column;
+        justify-content: center;
+        text-align: center;
+        gap: 3px;
+        padding: 6px 3px;
+        font-size: 10.5px;
+        line-height: 1.15;
+        border-radius: 8px;
+    }
+    .twizard-steps button .twizard-step-num {
+        width: 20px;
+        height: 20px;
+        font-size: 10px;
+    }
+    .twizard-steps button span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+    }
+
+    .twizard-body {
+        padding: 10px 12px;
+    }
+    .twizard-section {
+        padding: 12px;
+        border-radius: 10px;
+    }
+
+    /* Mode switcher + Setcount bar fit cleanly within viewport */
+    .twizard-mode-topbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+    .twizard-mode-switcher {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        box-sizing: border-box;
+    }
+    .twizard-mode-btn {
+        justify-content: center;
+        padding: 6px 6px;
+        font-size: 11.5px;
+        gap: 4px;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.25;
+        min-width: 0;
+    }
+    .twizard-setcount-bar {
+        width: 100%;
+        justify-content: space-between;
+        padding: 6px 8px;
+        gap: 6px;
+        flex-wrap: nowrap;
+        box-sizing: border-box;
+    }
+    .twizard-setcount-label {
+        font-size: 11.5px;
+        gap: 4px;
+    }
+    .twizard-setcount-stepper {
+        height: 28px;
+    }
+    .twizard-setcount-stepper input {
+        width: 32px !important;
+    }
+    .twizard-regen-sets-btn {
+        min-width: auto;
+        padding: 0 8px;
+        font-size: 11.5px;
+        gap: 4px;
+    }
+
+    /* Mobile Card Layout for 2D Matrix (Zero Horizontal Scroll) */
+    .twizard-matrix-head {
+        padding: 10px;
+    }
+    .twizard-matrix-head strong {
+        font-size: 12.5px !important;
+        line-height: 1.35;
+    }
+    .twizard-matrix-head span {
+        font-size: 11px !important;
+    }
+    .twizard-matrix-scroll {
+        overflow-x: visible;
+    }
+    .twizard-matrix-table,
+    .twizard-matrix-table tbody {
+        display: block;
+        width: 100%;
+    }
+    .twizard-matrix-table thead {
+        display: none;
+    }
+    .twizard-matrix-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px;
+        background: #f8fafc;
+    }
+    .twizard-matrix-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px 6px;
+        padding: 10px;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 10px;
+        background: #ffffff !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .twizard-matrix-td--clo {
+        grid-column: 1 / 3;
+        grid-row: 1;
+        padding: 0;
+    }
+    .twizard-matrix-td--total {
+        grid-column: 3 / 4;
+        grid-row: 1;
+        padding: 0;
+        text-align: right;
+        display: flex;
+        justify-content: flex-end;
+        align-items: flex-start;
+    }
+    .twizard-matrix-td--total > div {
+        align-items: flex-end !important;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 3px 8px;
+    }
+    .twizard-matrix-clo-desc {
+        font-size: 11.5px;
+    }
+    .twizard-matrix-td--diff {
+        grid-row: 2;
+        padding: 6px 4px;
+        border-radius: 8px;
+        background: #f8fafc;
+        border: 1px solid #eef2f7;
+    }
+    .twizard-matrix-td--diff::before {
+        content: attr(data-diff);
+        display: block;
+        font-size: 10.5px;
+        font-weight: 750;
+        margin-bottom: 4px;
+        text-align: center;
+    }
+    .twizard-matrix-td--diff.is-easy::before {
+        color: #047857;
+    }
+    .twizard-matrix-td--diff.is-medium::before {
+        color: #b45309;
+    }
+    .twizard-matrix-td--diff.is-hard::before {
+        color: #b91c1c;
+    }
+    .twizard-matrix-input {
+        width: 100%;
+        max-width: 68px;
+        height: 30px;
+        font-size: 12.5px;
+    }
+    .twizard-matrix-avail {
+        font-size: 10px;
+        padding: 1px 5px;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.25;
+    }
+
+    /* Clean compact footer on mobile */
+    .twizard-footer {
+        padding: 10px 12px;
+        gap: 8px;
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .twizard-footer__meta {
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .twizard-footer__meta small {
+        font-size: 11.5px;
+    }
+    .twizard-footer .twizard-footer__actions {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 6px;
+        width: 100%;
+    }
+    .twizard-footer__actions .twizard-btn {
+        height: 36px;
+        padding: 0 9px;
+        font-size: 12px;
+        gap: 4px;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .twizard-footer__actions .twizard-btn--ghost {
+        flex: 0 0 auto;
+        padding: 0 8px;
+    }
+    .twizard-footer__actions .twizard-btn--primary {
+        flex: 1.25 1 auto;
+        padding: 0 12px;
+    }
+
     .twizard-rubric-item__top {
         flex-direction: column;
         align-items: stretch;
@@ -2382,5 +2807,19 @@
     }
     .twizard-rubric-item__range {
         justify-content: space-between;
+    }
+    .twizard-schedule-form {
+        padding: 14px 14px 16px;
+        gap: 12px;
+    }
+    .twizard-schedule-form .twizard-two-cols {
+        grid-template-columns: 1fr;
+    }
+    .twizard-schedule-footer {
+        flex-direction: column-reverse;
+    }
+    .twizard-schedule-footer button {
+        width: 100%;
+        justify-content: center;
     }
 }

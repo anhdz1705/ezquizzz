@@ -11,6 +11,15 @@ const DEFAULT_OPTIONS = [
     { text: '', correct: false },
 ];
 
+const BLOOM_DISPLAY_LABELS = {
+    remember: 'C1 - Nhớ',
+    understand: 'C2 - Hiểu',
+    apply: 'C3 - Vận dụng',
+    analyze: 'C4 - Phân tích',
+    evaluate: 'C5 - Đánh giá',
+    create: 'C6 - Sáng tạo',
+};
+
 const getDefaultOptions = () => DEFAULT_OPTIONS.map((option) => ({ ...option }));
 
 export default function QuestionFormModal({
@@ -95,6 +104,13 @@ export default function QuestionFormModal({
                     const cloList = res?.clos || res?.data || (Array.isArray(res) ? res : []);
                     const activeClos = cloList.filter((c) => c.is_active !== false);
                     setClos(activeClos);
+                    setForm((prev) => {
+                        const matched = activeClos.find((c) => String(c.id) === String(prev.clo_id));
+                        if (matched?.bloom_level) {
+                            return { ...prev, bloom_level: matched.bloom_level };
+                        }
+                        return prev;
+                    });
                 }
             } catch (err) {
                 console.error('Failed to load course CLOs', err);
@@ -113,27 +129,17 @@ export default function QuestionFormModal({
             ...current,
             course_id: nextCourseId,
             clo_id: '',
+            bloom_level: '',
         }));
     };
 
     const handleCloChange = (event) => {
         const nextCloId = event.target.value;
         const selectedClo = clos.find((c) => String(c.id) === String(nextCloId));
-        setForm((current) => {
-            const nextBloom = selectedClo?.bloom_level || current.bloom_level;
-            return {
-                ...current,
-                clo_id: nextCloId,
-                bloom_level: nextBloom || current.bloom_level,
-            };
-        });
-    };
-
-    const handleBloomChange = (event) => {
-        const nextBloom = event.target.value;
         setForm((current) => ({
             ...current,
-            bloom_level: nextBloom,
+            clo_id: nextCloId,
+            bloom_level: selectedClo?.bloom_level || '',
         }));
     };
 
@@ -331,7 +337,7 @@ export default function QuestionFormModal({
                         <div className="qquestion-metadata-panel">
                             <div className="qquestion-metadata-panel__title">
                                 <strong>Chuẩn đầu ra & Phân loại học phần</strong>
-                                <span>Gắn học phần, chuẩn đầu ra CLO, thang đo Bloom và mức độ khó</span>
+                                <span>Gắn học phần, chuẩn đầu ra CLO (tự động kế thừa bậc Bloom từ CLO) và mức độ khó</span>
                             </div>
 
                             <div className="qform-row qquestion-settings-grid qquestion-settings-grid--outcomes">
@@ -353,7 +359,7 @@ export default function QuestionFormModal({
                                     </select>
                                 </div>
                                 <div className="qform-field">
-                                    <label htmlFor="qquestion-clo">Chuẩn đầu ra (CLO)</label>
+                                    <label htmlFor="qquestion-clo">Chuẩn đầu ra (CLO) &amp; Bậc Bloom</label>
                                     <select
                                         id="qquestion-clo"
                                         name="clo_id"
@@ -364,21 +370,9 @@ export default function QuestionFormModal({
                                         <option value="">{form.course_id ? '-- Chọn CLO --' : '-- Chọn học phần trước --'}</option>
                                         {clos.map((c) => (
                                             <option key={c.id} value={c.id}>
-                                                {c.code} {c.bloom_level ? `(${c.bloom_level})` : ''} - {c.description.slice(0, 36)}{c.description.length > 36 ? '...' : ''}
+                                                {c.code} {c.bloom_level ? `[${BLOOM_DISPLAY_LABELS[c.bloom_level] || c.bloom_level}]` : ''} - {c.description.slice(0, 38)}{c.description.length > 38 ? '...' : ''}
                                             </option>
                                         ))}
-                                    </select>
-                                </div>
-                                <div className="qform-field">
-                                    <label htmlFor="qquestion-bloom">Thang Bloom</label>
-                                    <select id="qquestion-bloom" name="bloom_level" value={form.bloom_level} onChange={handleBloomChange}>
-                                        <option value="">-- Tự động theo CLO / Chưa gắn --</option>
-                                        <option value="remember">Nhớ (Remember)</option>
-                                        <option value="understand">Hiểu (Understand)</option>
-                                        <option value="apply">Vận dụng (Apply)</option>
-                                        <option value="analyze">Phân tích (Analyze)</option>
-                                        <option value="evaluate">Đánh giá (Evaluate)</option>
-                                        <option value="create">Sáng tạo (Create)</option>
                                     </select>
                                 </div>
                                 <div className="qform-field">
@@ -390,8 +384,6 @@ export default function QuestionFormModal({
                                     </select>
                                 </div>
                             </div>
-
-
                         </div>
                     </div>
 

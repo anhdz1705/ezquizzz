@@ -114,11 +114,16 @@ exports.updateUserStatus = async (req, res, next) => {
             to: status,
             email: user.email,
         });
+        const statusLabelVi = {
+            active: 'đang hoạt động',
+            locked: 'đã khóa',
+            inactive: 'ngừng hoạt động',
+        }[status] || status;
         await safeCreateNotification(userId, {
             title: status === 'locked' ? 'Tài khoản đã bị khóa' : 'Trạng thái tài khoản đã được cập nhật',
             message: status === 'locked'
                 ? 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên nếu cần hỗ trợ.'
-                : `Tài khoản của bạn đã được chuyển sang trạng thái ${status}.`,
+                : `Tài khoản của bạn đã được chuyển sang trạng thái ${statusLabelVi}.`,
             type: status === 'locked' ? 'warning' : 'system',
             link: '/',
         });

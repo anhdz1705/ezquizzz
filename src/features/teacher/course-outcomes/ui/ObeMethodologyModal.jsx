@@ -77,23 +77,36 @@ export default function ObeMethodologyModal({
             for (const clo of attainmentData.clos) {
                 const sClo = student.clos?.[clo.code];
                 if (sClo?.assessed && Array.isArray(sClo.components) && sClo.components.length > 0) {
+                    const totalRealMax = sClo.components.reduce(
+                        (sum, cmp) => sum + (Number(cmp.maxPoints) > 0 ? Number(cmp.maxPoints) : 0),
+                        0
+                    );
                     list.push({
                         key: `${student.userId}-${clo.code}`,
-                        label: `${student.name} — ${clo.code} (${sClo.percent}%)`,
+                        label: `${student.name || student.fullName} — ${clo.code} (${sClo.percent}%)`,
                         threshold: Number(clo.threshold ?? course?.student_threshold ?? 50),
                         target: Number(clo.target ?? course?.class_target ?? 70),
                         passedCount: Number(clo.passCount ?? 1),
                         totalStudents: Number(clo.totalStudents ?? 1),
-                        components: sClo.components.map((cmp, idx) => ({
-                            id: `real-${idx}`,
-                            name: cmp.componentName || `Thành phần ${idx + 1}`,
-                            syllabusWeight: Number(cmp.componentWeight || 0),
-                            examTotalPoints: Number(cmp.maxPoints || 10) > 0 ? Number(cmp.maxPoints || 10) : 10,
-                            cloMaxPoints: Number(cmp.maxPoints || 0) > 0 ? Number(cmp.maxPoints) : 10,
-                            studentEarnedPoints: Number(cmp.earnedPoints || 0),
-                            effectiveWeightOverride: Number(cmp.effectiveWeight || 0),
-                            evaluated: Boolean(cmp.evaluated),
-                        })),
+                        components: sClo.components.map((cmp, idx) => {
+                            const maxPts = Number(cmp.maxPoints || 0) > 0 ? Number(cmp.maxPoints) : 10;
+                            const hasExplicitWeight = Number(cmp.componentWeight || 0) > 0;
+                            const derivedWeight = totalRealMax > 0
+                                ? Math.round((maxPts / totalRealMax) * 1000) / 10
+                                : Math.round((100 / Math.max(1, sClo.components.length)) * 10) / 10;
+                            return {
+                                id: `real-${idx}`,
+                                name: cmp.quizTitle || cmp.componentName || `Bài thi ${idx + 1}`,
+                                syllabusWeight: hasExplicitWeight ? Number(cmp.componentWeight) : derivedWeight,
+                                examTotalPoints: maxPts,
+                                cloMaxPoints: maxPts,
+                                studentEarnedPoints: Number(cmp.earnedPoints || 0),
+                                effectiveWeightOverride: Number(cmp.effectiveWeight || 0) > 0
+                                    ? Number(cmp.effectiveWeight)
+                                    : maxPts,
+                                evaluated: Boolean(cmp.evaluated),
+                            };
+                        }),
                     });
                 }
             }
@@ -292,15 +305,15 @@ export default function ObeMethodologyModal({
                                     </div>
                                     <div className="obe-method-step__content">
                                         <p className="obe-method-step__desc">
-                                            Mỗi thành phần đánh giá <MathRenderer text="$k$" /> có trọng số đề cương học phần <MathRenderer text="$W_k$" /> (<MathRenderer text="$\sum_k W_k = 100\%$" />) và tổng điểm đề thi <MathRenderer text="$T_k = \sum_{i \in Q_k} p_i$" />. Trọng số đóng góp thực tế <MathRenderer text="$w_{c,k}$" /> của thành phần <MathRenderer text="$k$" /> cho chuẩn đầu ra <MathRenderer text="$c$" /> được chuẩn hóa theo tỷ trọng điểm câu hỏi:
+                                            Trong mô hình tổng hợp trực tiếp theo từng bài thi hiện hành của hệ thống, trọng số hiệu dụng của bài thi <MathRenderer text="$k$" /> cho chuẩn đầu ra <MathRenderer text="$c$" /> được tính trực tiếp theo tổng điểm câu hỏi đo lường CLO đó (<MathRenderer text="$w_{c,k} = M_{c,k}$" />), giúp <MathRenderer text="$A_{s,c} = \frac{\sum_k E_{s,c,k}}{\sum_k M_{c,k}} \times 100\%$" />. Khi học phần có khai báo thêm trọng số đề cương thành phần <MathRenderer text="$W_k$" /> (<MathRenderer text="$\sum_k W_k = 100\%$" />) với tổng điểm đề <MathRenderer text="$T_k = \sum_{i \in Q_k} p_i$" />, hệ thống chuẩn hóa tổng quát theo công thức:
                                         </p>
                                         <div className="obe-method-formula-box">
                                             <MathRenderer
-                                                text="$$w_{c,k} = W_k \times \frac{M_{c,k}}{T_k}$$"
+                                                text="$$w_{c,k} = \begin{cases} M_{c,k} & \text{(tổng hợp trực tiếp theo bài thi)} \\ W_k \times \dfrac{M_{c,k}}{T_k} & \text{(khi có trọng số thành phần } W_k\text{)} \end{cases}$$"
                                             />
                                         </div>
                                         <p className="obe-method-step__note">
-                                            * Trường hợp thành phần đánh giá đã khai báo tỷ lệ ma trận đề cương <MathRenderer text="$\alpha_{c,k}\%$" /> nhưng chưa gắn câu hỏi trắc nghiệm, hệ thống tự động nội suy <MathRenderer text="$w_{c,k} = \frac{W_k \cdot \alpha_{c,k}}{100}$" />.
+                                            * Trường hợp học phần dùng trọng số đề cương có khai báo tỷ lệ ma trận <MathRenderer text="$\alpha_{c,k}\%$" /> nhưng chưa gắn câu hỏi trắc nghiệm, hệ thống nội suy <MathRenderer text="$w_{c,k} = \frac{W_k \cdot \alpha_{c,k}}{100}$" />.
                                         </p>
                                     </div>
                                 </section>

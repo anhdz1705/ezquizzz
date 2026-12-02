@@ -60,7 +60,9 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
         ? course.exams
         : (Array.isArray(course.components) ? course.components : []);
     const assessedExams = exams.filter((e) => e?.score10 !== null && e?.score10 !== undefined);
-    const passedExams = assessedExams.filter((e) => e.isPassed !== false && Number(e.score10) >= 4);
+    const passedExams = assessedExams.filter((e) => (
+        e.isPassed !== undefined ? Boolean(e.isPassed) : Number(e.score10) >= 4
+    ));
     const highestExamScore10 = assessedExams.length > 0
         ? Math.max(...assessedExams.map((e) => Number(e.score10 || 0))).toFixed(1)
         : null;
@@ -203,7 +205,7 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                                     <td data-label="Điểm bài thi (/10)" style={{ textAlign: 'center' }}>
                                                         {score != null ? (
                                                             <div>
-                                                                <strong className={`gradebook-score-num ${Number(score) >= 4 ? 'is-pass' : 'is-fail'}`}>
+                                                                <strong className={`gradebook-score-num ${(exam.isPassed !== undefined ? Boolean(exam.isPassed) : Number(score) >= 4) ? 'is-pass' : 'is-fail'}`}>
                                                                     {Number(score).toFixed(1)}
                                                                 </strong>
                                                                 {exam.scorePercent != null && (
@@ -219,13 +221,9 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                                     <td data-label="Đánh giá Rubric" style={{ textAlign: 'center' }}>
                                                         {rEval && rTone ? (
                                                             <span
+                                                                className="gradebook-rubric-pill"
                                                                 title={rEval.description || ''}
                                                                 style={{
-                                                                    display: 'inline-block',
-                                                                    padding: '3px 9px',
-                                                                    borderRadius: 999,
-                                                                    fontSize: 11.5,
-                                                                    fontWeight: 700,
                                                                     background: rTone.bg,
                                                                     color: rTone.color,
                                                                     border: `1px solid ${rTone.border}`,
@@ -244,10 +242,16 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                                     </td>
                                                     <td data-label="Trạng thái" style={{ textAlign: 'center' }}>
                                                         {score != null ? (
-                                                            <span className="gradebook-status-tag is-passed">
-                                                                <CheckCircle2 size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
-                                                                Đã chấm
-                                                            </span>
+                                                            (exam.isPassed !== undefined ? Boolean(exam.isPassed) : Number(score) >= 4) ? (
+                                                                <span className="gradebook-status-tag is-passed">
+                                                                    <CheckCircle2 size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
+                                                                    Đạt yêu cầu
+                                                                </span>
+                                                            ) : (
+                                                                <span className="gradebook-status-tag is-failed">
+                                                                    Chưa đạt
+                                                                </span>
+                                                            )
                                                         ) : exam.isPendingRelease ? (
                                                             <span className="gradebook-status-tag is-in_progress">
                                                                 <Clock size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
@@ -285,7 +289,7 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                             const score10 = exam.score10 !== null && exam.score10 !== undefined ? Number(exam.score10) : null;
                                             const classAvg10 = exam.classAverageScore10 !== null && exam.classAverageScore10 !== undefined
                                                 ? Number(exam.classAverageScore10)
-                                                : score10;
+                                                : null;
                                             const studentPct = score10 !== null ? Math.min(100, Math.max(0, score10 * 10)) : 0;
                                             const classPct = classAvg10 !== null ? Math.min(100, Math.max(0, classAvg10 * 10)) : null;
                                             const title = exam.quizTitle || exam.name || `Bài thi #${idx + 1}`;

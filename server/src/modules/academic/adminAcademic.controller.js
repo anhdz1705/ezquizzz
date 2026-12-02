@@ -46,6 +46,9 @@ exports.updateSemester = async (req, res, next) => {
 exports.deleteSemester = async (req, res, next) => {
     try {
         const result = await semestersService.deleteSemester(req.params.id);
+        await logActivity(req, 'admin_semester_deleted', 'semester', Number(req.params.id) || null, {
+            message: result?.message,
+        });
         res.json({ success: true, ...result });
     } catch (err) {
         next(err);
@@ -110,6 +113,9 @@ exports.assignTeacher = async (req, res, next) => {
 exports.removeAssignment = async (req, res, next) => {
     try {
         const result = await assignmentsService.removeTeacherAssignment(req.params.id);
+        await logActivity(req, 'admin_assignment_removed', 'assignment', Number(req.params.id) || null, {
+            message: result?.message,
+        });
         res.json({ success: true, ...result });
     } catch (err) {
         next(err);
@@ -136,6 +142,11 @@ exports.getClasses = async (req, res, next) => {
 exports.reassignClassTeacher = async (req, res, next) => {
     try {
         const updated = await classesService.reassignClassTeacher(req.params.id, req.body.teacher_id);
+        await logActivity(req, 'admin_class_reassigned', 'class', Number(req.params.id) || null, {
+            class_code: updated?.class_code,
+            teacher_id: updated?.teacher_id,
+            teacher_name: updated?.teacher_name,
+        });
         res.json({
             success: true,
             message: `Đã điều chuyển lớp học phần ${updated.class_code} sang giảng viên ${updated.teacher_name}.`,

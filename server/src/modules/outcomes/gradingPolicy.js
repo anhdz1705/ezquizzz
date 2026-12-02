@@ -61,7 +61,7 @@ function isQuizResultReleased(settings = {}) {
     const showResultAfter = settings.show_result_after || 'immediately';
     if (showResultAfter === 'never' || showResultAfter === 'manual') return false;
     if (showResultAfter === 'after_close') {
-        const closeRef = settings.close_at || settings.close_time || null;
+        const closeRef = settings.close_at || settings.close_time || settings.closeTime || null;
         if (!closeRef) return false;
         const closeAtMs = new Date(closeRef).getTime();
         return Number.isFinite(closeAtMs) && closeAtMs <= Date.now();

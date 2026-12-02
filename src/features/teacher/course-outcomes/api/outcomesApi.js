@@ -65,10 +65,11 @@ export const getCourseClassesComparison = (courseId, params = {}) => req(withQue
 export const getQuizCloAttainment = (quizId) => req(`${API}/quizzes/${quizId}/clo-report`);
 export const exportCourseAttainment = (courseId) => req(`${API}/courses/${courseId}/attainment/export`);
 
-export const downloadCourseAttainmentExcel = async (courseId, courseCode = 'CLO') => {
+export const downloadCourseAttainmentExcel = async (courseId, courseCode = 'CLO', options = {}) => {
     const { getToken } = await import('@/shared/api/client');
     const token = getToken();
-    const url = `${API}/courses/${courseId}/attainment/export?format=xlsx`;
+    const query = { format: 'xlsx', ...(options?.classId ? { classId: options.classId } : {}) };
+    const url = withQuery(`${API}/courses/${courseId}/attainment/export`, query);
     const response = await fetch(url, {
         headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -83,8 +84,9 @@ export const downloadCourseAttainmentExcel = async (courseId, courseCode = 'CLO'
     const blob = await response.blob();
     const downloadUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
+    const classSuffix = options?.classCode ? `_${options.classCode}` : '';
     link.href = downloadUrl;
-    link.download = `Bao_cao_kiem_dinh_${courseCode}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    link.download = `Bao_cao_kiem_dinh_${courseCode}${classSuffix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

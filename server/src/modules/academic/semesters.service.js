@@ -298,6 +298,17 @@ async function deleteSemester(id) {
         throw error;
     }
 
+    const [assignments] = await db.query(
+        'SELECT COUNT(*) as count FROM course_teacher_assignments WHERE semester_id = ?',
+        [id]
+    );
+    if (Number(assignments[0]?.count || 0) > 0) {
+        const error = new Error('Không thể xóa học kỳ đang có phân công hội đồng ngân hàng câu hỏi. Hãy gỡ phân công trước khi xóa.');
+        error.statusCode = 400;
+        error.code = 'SEMESTER_HAS_ASSIGNMENTS';
+        throw error;
+    }
+
     await db.query('DELETE FROM academic_semesters WHERE id = ?', [id]);
     return { success: true, message: `Đã xóa học kỳ ${semester.name}.` };
 }

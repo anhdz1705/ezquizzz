@@ -313,7 +313,7 @@ export default function ExamRoomMonitor({ quizId }) {
         if (!bypassResult?.bypassCode) return;
         navigator.clipboard.writeText(bypassResult.bypassCode);
         setCopiedBypass(true);
-        toast.info('Đã sao chép Mã cứu hộ 6 chữ số vào clipboard!');
+        toast.info('Đã sao chép Mã cứu hộ 6 chữ số vào bộ nhớ tạm!');
         setTimeout(() => setCopiedBypass(false), 2500);
     };
 
@@ -343,7 +343,7 @@ export default function ExamRoomMonitor({ quizId }) {
                             ? <span className="teacher-live-pulse" aria-hidden="true" />
                             : <Radio size={18} />}
                     <span>
-                        {connectionState === 'live' ? 'Đang realtime' : 'Đang nối lại'}
+                        {connectionState === 'live' ? 'Đang trực tiếp' : 'Đang nối lại'}
                     </span>
                 </div>
             </div>
@@ -713,7 +713,7 @@ export default function ExamRoomMonitor({ quizId }) {
                                         <strong>Tác động của lệnh Mở khóa / Cho làm tiếp:</strong>
                                         <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
                                             <li>Khôi phục trạng thái lượt thi về <strong>Đang làm bài</strong> (giữ nguyên toàn bộ câu trả lời đã lưu).</li>
-                                            <li>Đặt lại bộ đếm rời tab về <code>0</code> và xóa khóa thiết bị (<code>device_token</code>) để sinh viên có thể tiếp tục trên máy hiện tại hoặc đổi sang máy tính dự phòng.</li>
+                                            <li>Đặt lại bộ đếm rời tab về <code>0</code> và xóa phiên gắn thiết bị hiện tại để sinh viên có thể tiếp tục trên máy này hoặc đổi sang máy tính dự phòng.</li>
                                         </ul>
                                     </div>
 

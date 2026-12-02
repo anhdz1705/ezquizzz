@@ -26,13 +26,6 @@ function formatDateTime(isoString) {
            date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 }
 
-const examTypeLabels = {
-    quiz: 'Kiểm tra thường xuyên',
-    midterm: 'Thi giữa kỳ',
-    final: 'Thi cuối kỳ',
-    practice: 'Bài tự luyện lớp',
-};
-
 function normalizeCode(value = '') {
     return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
 }
@@ -49,7 +42,7 @@ function JoinState({ type = 'loading', title, message }) {
                 {isRosterBlocked && (
                     <div style={{ marginTop: 12, padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: '0.85rem', color: '#991b1b', lineHeight: 1.5 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 4 }}>
-                            <ShieldAlert size={14} /> Kiểm soát danh sách lớp nghiêm ngặt (Strict Roster)
+                            <ShieldAlert size={14} /> Kiểm soát danh sách lớp nghiêm ngặt
                         </div>
                         Bài thi chỉ dành cho các sinh viên nằm trong danh sách lớp học phần do giảng viên nhập. Nếu bạn là sinh viên của lớp này, vui lòng liên hệ giảng viên phụ trách để cập nhật mã sinh viên hoặc email của bạn vào danh sách lớp.
                     </div>
@@ -146,7 +139,7 @@ export default function JoinQuizPage() {
                             </span>
                         )}
                         <span className="join-badge-exam">
-                            {quiz.assessmentComponentName || examTypeLabels[quiz.examType] || 'Bài kiểm tra'}
+                            {quiz.assessmentComponentName || 'Bài thi chính thức'}
                         </span>
                     </div>
                     <h1>{quiz.title}</h1>

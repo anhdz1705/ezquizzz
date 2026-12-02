@@ -50,9 +50,9 @@ export default function ShareQuizModal({ quiz, onClose, onChanged }) {
             setCopied(key);
             if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
             copyTimerRef.current = setTimeout(() => setCopied(''), 1600);
-            toast.success(`Đã copy ${label}.`);
+            toast.success(`Đã sao chép ${label}.`);
         } catch {
-            toast.error(`Không thể copy ${label}.`);
+            toast.error(`Không thể sao chép ${label}.`);
         }
     };
 

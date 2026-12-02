@@ -1025,7 +1025,7 @@ const seedExams = [
         exam_type: 'quiz',
         difficulty: 'medium',
         duration: 20,
-        passing_score: 40,
+        passing_score: 50,
         status: 'published',
         accent: '#2563eb',
         access_type: 'private',

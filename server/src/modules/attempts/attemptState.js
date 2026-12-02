@@ -59,14 +59,14 @@ function getActionError(attemptOrStatus, action) {
         return {
             statusCode: 409,
             code: 'ATTEMPT_INVALIDATED',
-            message: 'Luot thi da bi vo hieu hoa va khong the tiep tuc.',
+            message: 'Lượt thi đã bị vô hiệu hóa và không thể tiếp tục.',
         };
     }
     if (status === ATTEMPT_STATUS.EXPIRED) {
         return {
             statusCode: 409,
             code: 'ATTEMPT_EXPIRED',
-            message: 'Luot thi da het han.',
+            message: 'Lượt thi đã hết hạn.',
         };
     }
     if (status === ATTEMPT_STATUS.SUBMITTED) {
@@ -74,22 +74,22 @@ function getActionError(attemptOrStatus, action) {
             statusCode: 409,
             code: 'ATTEMPT_ALREADY_SUBMITTED',
             message: action === 'review'
-                ? 'Ket qua luot thi da san sang de xem lai.'
-                : 'Luot thi da duoc nop va khong the thay doi.',
+                ? 'Kết quả lượt thi đã sẵn sàng để xem lại.'
+                : 'Lượt thi đã được nộp và không thể thay đổi.',
         };
     }
     if (status === ATTEMPT_STATUS.IN_PROGRESS && action === 'review') {
         return {
             statusCode: 409,
             code: 'ATTEMPT_NOT_SUBMITTED',
-            message: 'Luot thi chua duoc nop.',
+            message: 'Lượt thi chưa được nộp.',
         };
     }
 
     return {
         statusCode: 409,
         code: 'INVALID_ATTEMPT_STATE',
-        message: 'Trang thai luot thi khong cho phep thao tac nay.',
+        message: 'Trạng thái lượt thi không cho phép thao tác này.',
     };
 }
 
@@ -98,7 +98,7 @@ function assertTransition(attempt, targetStatus) {
     if (!canTransition(fromStatus, targetStatus)) {
         throw new AttemptStateError(
             'INVALID_ATTEMPT_TRANSITION',
-            `Khong the chuyen luot thi tu ${fromStatus || 'unknown'} sang ${targetStatus}.`,
+            `Không thể chuyển lượt thi từ ${fromStatus || 'không xác định'} sang ${targetStatus}.`,
             { attemptId: attempt?.id, fromStatus, targetStatus }
         );
     }

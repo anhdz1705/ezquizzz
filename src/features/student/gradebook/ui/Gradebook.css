@@ -1912,21 +1912,49 @@
         display: none;
     }
 
-    .gradebook-subtable-row td[data-label="Thành phần"] {
+    .gradebook-subtable-row td[data-label="Thành phần"],
+    .gradebook-subtable-row td[data-label="Bài thi"] {
         grid-column: 1 / -1;
         padding-bottom: 6px !important;
         border-bottom: 1px solid #f1f5f9 !important;
+        text-align: left !important;
+        justify-content: flex-start;
     }
 
-    .gradebook-subtable-row td[data-label="Thành phần"]::before {
+    .gradebook-subtable-row td[data-label="Thành phần"]::before,
+    .gradebook-subtable-row td[data-label="Bài thi"]::before {
         display: none;
     }
 
-    .gradebook-subtable-row td[data-label="Bài thi liên kết"] {
+    .gradebook-subtable-row td[data-label="Bài thi liên kết"],
+    .gradebook-subtable-row td[data-label="Đánh giá Rubric"] {
         grid-column: 1 / -1;
+        padding: 4px 0 !important;
+    }
+
+    .gradebook-subtable-row td[data-label="Đánh giá Rubric"]::before {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
+    .gradebook-rubric-pill {
+        max-width: 100%;
     }
 
     .clo-radar-chart-container {
         height: 250px !important;
     }
+}
+
+.gradebook-rubric-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
 }

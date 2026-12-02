@@ -5,8 +5,8 @@ export const difficultyLabel = {
 };
 
 export const examTypeLabel = {
-    practice: 'Tự luyện lớp',
-    quiz: 'Kiểm tra thường xuyên',
+    practice: 'Bài kiểm tra',
+    quiz: 'Bài thi chính thức',
     midterm: 'Thi giữa kỳ',
     final: 'Thi cuối kỳ',
 };

@@ -42,8 +42,17 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
         route: '/quiz/7/play',
         routes: [
             ...DEFAULT_API_ROUTES,
-            { url: '/api/student-dashboard/quiz/7/start', method: 'POST', body: START_QUIZ_RESPONSE },
+            {
+                url: '/api/student-dashboard/quiz/7/start',
+                method: 'POST',
+                body: {
+                    ...START_QUIZ_RESPONSE,
+                    security: { antiCheatEnabled: true, maxTabSwitches: 5, fullscreenMode: false },
+                },
+            },
             { url: '/api/student-dashboard/quiz/save-answer', method: 'POST', body: { success: true } },
+            { url: '/api/student-dashboard/quiz/heartbeat', method: 'POST', body: { success: true } },
+            { url: '/api/student-dashboard/quiz/security-event', method: 'POST', body: { success: true } },
         ],
     });
 

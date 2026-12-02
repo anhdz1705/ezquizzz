@@ -310,17 +310,16 @@ async function listQuestions(
             vals.push(status);
         }
     } else {
-        // course_id === 'all'
+        // course_id === 'all' — tuyệt đối không cho phép GV chỉ đứng lớp (course_classes) xem ngân hàng & đáp án
         conds.push(`(
             q.created_by = ?
             OR (q.course_id IN (
                 SELECT cta.course_id FROM course_teacher_assignments cta WHERE cta.teacher_id = ?
             ))
             OR (q.course_id IN (SELECT c.id FROM courses c WHERE c.created_by = ?))
-            OR (q.course_id IN (SELECT cc.course_id FROM course_classes cc WHERE cc.teacher_id = ?))
             OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
         )`);
-        vals.push(teacherId, teacherId, teacherId, teacherId, teacherId);
+        vals.push(teacherId, teacherId, teacherId, teacherId);
 
         if (status && status !== 'all' && status !== 'active') {
             conds.push('q.status = ?');
@@ -333,7 +332,7 @@ async function listQuestions(
         vals.push(review_status);
     }
 
-    if (search.trim()) { const kw = `%${search.trim()}%`; conds.push('q.content LIKE ?'); vals.push(kw); }
+    if (search.trim()) { const kw = `%${search.trim().toLowerCase()}%`; conds.push("LOWER(COALESCE(q.content, '')) LIKE ?"); vals.push(kw); }
     if (category && category !== 'all') { conds.push('q.category_id = ?'); vals.push(category); }
     if (difficulty && difficulty !== 'all') { conds.push('q.difficulty = ?'); vals.push(difficulty); }
     if (clo_id && clo_id !== 'all') {
@@ -461,15 +460,42 @@ async function listQuestions(
                 is_correct: Boolean(opt.is_correct),
             });
         });
+        let allViewIsAdmin = false;
+        const courseRolesByCourseId = new Map();
+        if (!coursePerms) {
+            const [[userRoleRows], [assignRows]] = await Promise.all([
+                db.query(`SELECT role FROM users WHERE id = ? LIMIT 1`, [teacherId]),
+                db.query(
+                    `SELECT course_id, role FROM course_teacher_assignments WHERE teacher_id = ?`,
+                    [teacherId]
+                ),
+            ]);
+            allViewIsAdmin = userRoleRows[0]?.role === 'admin';
+            assignRows.forEach((ar) => {
+                const cId = Number(ar.course_id);
+                if (!courseRolesByCourseId.has(cId)) courseRolesByCourseId.set(cId, new Set());
+                courseRolesByCourseId.get(cId).add(ar.role);
+            });
+        }
+
         rows.forEach((r) => {
             r.clos = cloMap.get(r.id) || [];
             r.clo = r.clos[0] || null;
             r.options = optMap.get(r.id) || [];
             r.is_own = Number(r.created_by) === Number(teacherId);
-            r.can_edit = coursePerms ? coursePerms.canAuthor : true;
-            r.can_review = coursePerms
-                ? (coursePerms.canReview && (coursePerms.isAdmin || Number(r.created_by) !== Number(teacherId)))
-                : false;
+            if (coursePerms) {
+                r.can_edit = coursePerms.canAuthor;
+                r.can_review = coursePerms.canReview && (coursePerms.isAdmin || !r.is_own);
+            } else if (r.course_id) {
+                const roleSet = courseRolesByCourseId.get(Number(r.course_id));
+                const rowCanAuthor = allViewIsAdmin || Boolean(roleSet?.has('author'));
+                const rowCanReview = allViewIsAdmin || Boolean(roleSet?.has('reviewer'));
+                r.can_edit = rowCanAuthor;
+                r.can_review = rowCanReview && (allViewIsAdmin || !r.is_own);
+            } else {
+                r.can_edit = allViewIsAdmin || r.is_own;
+                r.can_review = false;
+            }
         });
     }
 
@@ -963,6 +989,13 @@ async function bulkAssignClo(teacherId, { question_ids = [], course_id, clo_id, 
         connection = await db.getConnection();
         await connection.beginTransaction();
 
+        const coursePerms = await getTeacherCoursePermissions(teacherId, normalizedCourseId, connection);
+        if (!coursePerms.isAdmin && !coursePerms.canAuthor) {
+            const err = new Error('Chỉ giảng viên biên soạn (Author) hoặc Quản trị viên mới có quyền gán/sửa CLO cho câu hỏi.');
+            err.statusCode = 403;
+            throw err;
+        }
+
         const ownsQuestions = await ensureTeacherQuestions(teacherId, question_ids, connection, normalizedCourseId);
         if (!ownsQuestions) {
             const err = new Error('Một số câu hỏi không tồn tại hoặc không thuộc quyền sở hữu của bạn.');
@@ -976,16 +1009,25 @@ async function bulkAssignClo(teacherId, { question_ids = [], course_id, clo_id, 
         if (resolvedBloom) {
             await connection.query(
                 `UPDATE questions
-                 SET course_id = ?, bloom_level = ?
+                 SET course_id = ?,
+                     bloom_level = ?,
+                     review_status = CASE
+                         WHEN ? = 0 AND COALESCE(review_status, 'approved') = 'approved' THEN 'pending_review'
+                         ELSE review_status
+                     END
                  WHERE id IN (?)`,
-                [normalizedCourseId, resolvedBloom, question_ids]
+                [normalizedCourseId, resolvedBloom, coursePerms.isAdmin ? 1 : 0, question_ids]
             );
         } else {
             await connection.query(
                 `UPDATE questions
-                 SET course_id = ?
+                 SET course_id = ?,
+                     review_status = CASE
+                         WHEN ? = 0 AND COALESCE(review_status, 'approved') = 'approved' THEN 'pending_review'
+                         ELSE review_status
+                     END
                  WHERE id IN (?)`,
-                [normalizedCourseId, question_ids]
+                [normalizedCourseId, coursePerms.isAdmin ? 1 : 0, question_ids]
             );
         }
 
@@ -1141,7 +1183,7 @@ async function reviewQuestion(reviewerId, questionId, { action, comment = '', re
             title: `Kết quả phản biện câu hỏi [${q.course_code || 'Học phần'}]`,
             message: `Câu hỏi "${preview}..." ${actionLabels[nextReviewStatus]}.`,
             type: nextReviewStatus === 'approved' ? 'success' : (nextReviewStatus === 'needs_revision' ? 'warning' : 'error'),
-            link: '/teacher/dashboard?tab=question-authoring',
+            link: '/teacher/dashboard?tab=questions',
         }]);
     }
 

@@ -97,9 +97,43 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
 
     const clos = data?.clos || [];
     const rubricDistribution = Array.isArray(data?.rubricDistribution) ? data.rubricDistribution : [];
+    const warnings = Array.isArray(data?.warnings) ? data.warnings : [];
+    const anomalies = Array.isArray(data?.anomalies) ? data.anomalies : [];
 
     return (
         <div className="clo-quiz-report-section">
+            {/* Cảnh báo bất thường phân bố (UC94) & Lưu ý phương pháp luận */}
+            {(anomalies.length > 0 || warnings.length > 0) && (
+                <div className="clo-quiz-alerts-stack">
+                    {anomalies.length > 0 && (
+                        <div className="clo-quiz-alert-card clo-quiz-alert-card--anomaly" role="alert">
+                            <div className="clo-quiz-alert-card__head">
+                                <AlertTriangle size={15} aria-hidden="true" />
+                                <strong>Phát hiện bất thường phân bố CLO</strong>
+                            </div>
+                            <ul>
+                                {anomalies.map((msg, idx) => (
+                                    <li key={`anom-${idx}`}>{msg}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    {warnings.length > 0 && (
+                        <div className="clo-quiz-alert-card clo-quiz-alert-card--warning" role="status">
+                            <div className="clo-quiz-alert-card__head">
+                                <AlertCircle size={15} aria-hidden="true" />
+                                <strong>Lưu ý phương pháp luận &amp; Chất lượng đo lường ({warnings.length})</strong>
+                            </div>
+                            <ul>
+                                {warnings.map((msg, idx) => (
+                                    <li key={`warn-${idx}`}>{msg}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* Sleek Horizontal 4-Tier Exam Rubric Strip with Stacked Proportion Bar */}
             {rubricDistribution.length > 0 && (
                 <div className="clo-rubric-strip-card">

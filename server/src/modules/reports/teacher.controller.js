@@ -43,8 +43,11 @@ function quizAccessParams(teacherId) {
 }
 
 async function ensureTeacherReportQuiz(teacherId, quizId, connection = db) {
+    await ensureFixedExamSetsSchema(connection);
     const [rows] = await connection.query(
         `SELECT q.id, q.title, q.status, q.course_id, q.class_id, q.scope, q.passing_score, q.duration,
+                q.rubric_levels, q.parent_quiz_id,
+                (SELECT pq.rubric_levels FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_levels,
                 co.code AS course_code, co.name AS course_name,
                 cc.class_code, cc.class_name
          FROM quizzes q
@@ -67,9 +70,16 @@ function violationLabel(level) {
 exports.getReports = async (req, res, next) => {
     try {
         const teacherId = req.user.id;
-        const reportWindow = resolveReportWindow(req.query);
-        const currentBounds = [reportWindow.currentStart, reportWindow.currentEnd];
-        const previousBounds = [reportWindow.previousStart, reportWindow.previousEnd];
+        const reportWindow = resolveReportWindow({
+            ...req.query,
+            period: req.query.period || 'all',
+        });
+        const isAllTime = reportWindow.period === 'all';
+        const currentBounds = isAllTime ? [] : [reportWindow.currentStart, reportWindow.currentEnd];
+        const previousBounds = isAllTime ? [] : [reportWindow.previousStart, reportWindow.previousEnd];
+        const attemptWindowSql = isAllTime
+            ? ''
+            : '\n                AND a.submitted_at >= ?\n                AND a.submitted_at < ?';
         const { course_id = 'all', class_id = 'all' } = req.query;
 
         const extraConds = [];
@@ -84,9 +94,11 @@ exports.getReports = async (req, res, next) => {
         }
         const extraWhereSql = extraConds.length ? ` AND ${extraConds.join(' AND ')}` : '';
 
+        await ensureFixedExamSetsSchema();
         const [rows] = await db.query(`
             SELECT q.id, q.title, q.status,
                    q.course_id, q.class_id, q.scope, q.exam_type, q.passing_score, q.duration,
+                   q.rubric_levels,
                    MAX(co.code) AS course_code,
                    MAX(co.name) AS course_name,
                    MAX(cc.class_code) AS class_code,
@@ -107,76 +119,89 @@ exports.getReports = async (req, res, next) => {
                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts,
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 85 THEN 1 ELSE 0 END) AS tier_excellent,
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 70 AND a.score < 85 THEN 1 ELSE 0 END) AS tier_good,
-                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 40 AND a.score < 70 THEN 1 ELSE 0 END) AS tier_average,
-                   SUM(CASE WHEN a.id IS NOT NULL AND a.score < 40 THEN 1 ELSE 0 END) AS tier_fail,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 50 AND a.score < 70 THEN 1 ELSE 0 END) AS tier_average,
+                   SUM(CASE WHEN a.id IS NOT NULL AND a.score < 50 THEN 1 ELSE 0 END) AS tier_fail,
                    SUM(CASE WHEN es.violation_level = 'high' THEN 1 ELSE 0 END) AS high_violation_count
             FROM quizzes q
             LEFT JOIN courses co ON co.id = q.course_id
             LEFT JOIN course_classes cc ON cc.id = q.class_id
             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
             LEFT JOIN quiz_attempts a ON a.quiz_id = q.id
-                AND a.status = 'submitted'
-                AND a.submitted_at >= ?
-                AND a.submitted_at < ?
+                AND a.status = 'submitted'${attemptWindowSql}
             LEFT JOIN exam_sessions es ON es.attempt_id = a.id
             WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
             GROUP BY q.id, qs.show_explanation, qs.show_result_after, qs.close_at
             ORDER BY q.created_at DESC
         `, [...currentBounds, ...quizAccessParams(teacherId), ...extraParams]);
 
-        const [trendRows] = await db.query(`
-            SELECT
-                COUNT(CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                    THEN a.id END
-                ) AS current_attempts,
-                COUNT(CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                    THEN a.id END
-                ) AS previous_attempts,
-                COUNT(DISTINCT CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                    THEN a.user_id END
-                ) AS current_students,
-                COUNT(DISTINCT CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                    THEN a.user_id END
-                ) AS previous_students,
-                COALESCE(ROUND(AVG(CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                    THEN a.score END
-                ), 1), 0) AS current_average_score,
-                COALESCE(ROUND(AVG(CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                    THEN a.score END
-                ), 1), 0) AS previous_average_score,
-                SUM(CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                     AND a.result = 'passed'
-                    THEN 1 ELSE 0 END
-                ) AS current_passed_attempts,
-                SUM(CASE
-                    WHEN a.submitted_at >= ? AND a.submitted_at < ?
-                     AND a.result = 'passed'
-                    THEN 1 ELSE 0 END
-                ) AS previous_passed_attempts
-            FROM quizzes q
-            LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
-            WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
-        `, [
-            ...currentBounds,
-            ...previousBounds,
-            ...currentBounds,
-            ...previousBounds,
-            ...currentBounds,
-            ...previousBounds,
-            ...currentBounds,
-            ...previousBounds,
-            ...quizAccessParams(teacherId),
-            ...extraParams,
-        ]);
+        let trend = {};
+        if (isAllTime) {
+            const [allRows] = await db.query(`
+                SELECT
+                    COUNT(a.id) AS current_attempts,
+                    COUNT(DISTINCT a.user_id) AS current_students,
+                    COALESCE(ROUND(AVG(a.score), 1), 0) AS current_average_score,
+                    SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS current_passed_attempts
+                FROM quizzes q
+                LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
+                WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
+            `, [...quizAccessParams(teacherId), ...extraParams]);
+            trend = allRows[0] || {};
+        } else {
+            const [trendRows] = await db.query(`
+                SELECT
+                    COUNT(CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                        THEN a.id END
+                    ) AS current_attempts,
+                    COUNT(CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                        THEN a.id END
+                    ) AS previous_attempts,
+                    COUNT(DISTINCT CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                        THEN a.user_id END
+                    ) AS current_students,
+                    COUNT(DISTINCT CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                        THEN a.user_id END
+                    ) AS previous_students,
+                    COALESCE(ROUND(AVG(CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                        THEN a.score END
+                    ), 1), 0) AS current_average_score,
+                    COALESCE(ROUND(AVG(CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                        THEN a.score END
+                    ), 1), 0) AS previous_average_score,
+                    SUM(CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                         AND a.result = 'passed'
+                        THEN 1 ELSE 0 END
+                    ) AS current_passed_attempts,
+                    SUM(CASE
+                        WHEN a.submitted_at >= ? AND a.submitted_at < ?
+                         AND a.result = 'passed'
+                        THEN 1 ELSE 0 END
+                    ) AS previous_passed_attempts
+                FROM quizzes q
+                LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
+                WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
+            `, [
+                ...currentBounds,
+                ...previousBounds,
+                ...currentBounds,
+                ...previousBounds,
+                ...currentBounds,
+                ...previousBounds,
+                ...currentBounds,
+                ...previousBounds,
+                ...quizAccessParams(teacherId),
+                ...extraParams,
+            ]);
+            trend = trendRows[0] || {};
+        }
 
-        const trend = trendRows[0] || {};
         const currentAttempts = Number(trend.current_attempts || 0);
         const previousAttempts = Number(trend.previous_attempts || 0);
         const currentPassRate = currentAttempts
@@ -190,12 +215,14 @@ exports.getReports = async (req, res, next) => {
             success: true,
             data: rows,
             summary: {
-                trends: {
-                    studentsCount: percentChange(trend.current_students, trend.previous_students),
-                    attemptsCount: percentChange(currentAttempts, previousAttempts),
-                    averageScore: pointChange(trend.current_average_score, trend.previous_average_score),
-                    passRate: pointChange(currentPassRate, previousPassRate),
-                },
+                trends: isAllTime
+                    ? { studentsCount: 0, attemptsCount: 0, averageScore: 0, passRate: 0 }
+                    : {
+                        studentsCount: percentChange(trend.current_students, trend.previous_students),
+                        attemptsCount: percentChange(currentAttempts, previousAttempts),
+                        averageScore: pointChange(trend.current_average_score, trend.previous_average_score),
+                        passRate: pointChange(currentPassRate, previousPassRate),
+                    },
                 trendLabels: {
                     studentsCount: reportWindow.comparisonLabel,
                     attemptsCount: reportWindow.comparisonLabel,
@@ -238,8 +265,9 @@ exports.exportQuizReport = async (req, res, next) => {
 
         let cloReport = null;
         try {
-            cloReport = await attainmentService.calculateQuizCloAttainment(quizId, req.user);
-        } catch (_err) {
+            cloReport = await attainmentService.calculateQuizCloAttainment(quizId, teacherId);
+        } catch (err) {
+            console.warn('exportQuizReport: calculateQuizCloAttainment fallback:', err.message);
             cloReport = null;
         }
 
@@ -249,6 +277,10 @@ exports.exportQuizReport = async (req, res, next) => {
 
         const findCloStudent = (row) => {
             if (!cloStudentResults.length) return null;
+            const byAttempt = row.attempt_id
+                ? cloStudentResults.find((s) => s.attemptId && String(s.attemptId) === String(row.attempt_id))
+                : null;
+            if (byAttempt) return byAttempt;
             return cloStudentResults.find(
                 (s) =>
                     (row.user_id && String(s.userId) === String(row.user_id)) ||
@@ -258,11 +290,16 @@ exports.exportQuizReport = async (req, res, next) => {
             ) || null;
         };
 
+        const { evaluateRubricLevel } = require('../outcomes/clos.service');
+        const { normalizeQuizRubricLevels } = require('../quizzes/quizzes.service');
+        const effectiveQuizRubric = normalizeQuizRubricLevels(quiz.rubric_levels || quiz.parent_rubric_levels);
         const resolveDefaultRubricLabel = (rawPercent) => {
+            const evaluated = evaluateRubricLevel(Number(rawPercent || 0), effectiveQuizRubric);
+            if (evaluated?.label) return evaluated.label;
             const pct = Number(rawPercent || 0);
-            if (pct >= 80) return 'Mức 4 - Giỏi / Xuất sắc';
-            if (pct >= 55) return 'Mức 3 - Khá / Đạt chuẩn';
-            if (pct >= 40) return 'Mức 2 - Đạt yêu cầu';
+            if (pct >= 85) return 'Mức 4 - Giỏi / Xuất sắc';
+            if (pct >= 70) return 'Mức 3 - Khá / Đạt chuẩn';
+            if (pct >= 50) return 'Mức 2 - Đạt yêu cầu';
             return 'Mức 1 - Chưa đạt';
         };
 
@@ -299,6 +336,10 @@ exports.exportQuizReport = async (req, res, next) => {
                     a.submitted_at,
                     COALESCE(es.tab_switch_count, 0) AS tab_switch_count,
                     COALESCE(es.copy_count, 0) AS copy_count,
+                    COALESCE(es.fullscreen_exits, 0) AS fullscreen_exits,
+                    COALESCE(es.right_click_count, 0) AS right_click_count,
+                    COALESCE(es.presence_gap_seconds, 0) AS presence_gap_seconds,
+                    COALESCE(es.concurrent_session_count, 0) AS concurrent_session_count,
                     COALESCE(es.violation_level, 'none') AS violation_level
              FROM quiz_attempts a
              JOIN users u ON u.id = a.user_id
@@ -403,10 +444,13 @@ exports.exportQuizReport = async (req, res, next) => {
             const rawPercent = Number(attempt.score || 0);
             const scale10 = Math.round((rawPercent / 10) * 100) / 100;
             const submittedAtStr = attempt.submitted_at
-                ? new Date(attempt.submitted_at).toISOString().replace('T', ' ').slice(0, 19)
+                ? new Date(attempt.submitted_at).toLocaleString('vi-VN', {
+                    timeZone: 'Asia/Ho_Chi_Minh',
+                    hour12: false,
+                })
                 : '';
             const matchedClo = findCloStudent(attempt);
-            const rubricLabel = matchedClo?.rubricEvaluation?.label || resolveDefaultRubricLabel(rawPercent);
+            const rubricLabel = resolveDefaultRubricLabel(rawPercent);
 
             const cloCellValues = closList.map((clo) => {
                 const sc = matchedClo?.clos ? matchedClo.clos[clo.code] : null;
@@ -585,6 +629,85 @@ exports.exportQuizReport = async (req, res, next) => {
                 });
             }
         }
+
+        // Sheet 3: Giám sát & Chống gian lận (đủ chỉ số toàn màn hình, chuột phải, mất tín hiệu, đa thiết bị)
+        const ws3 = workbook.addWorksheet('Giám sát & Chống gian lận', {
+            views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+        });
+        const secCols = [
+            { header: 'STT', width: 7 },
+            { header: 'MSSV', width: 15 },
+            { header: 'Họ và tên', width: 26 },
+            { header: 'Mã đề', width: 12 },
+            { header: 'Rời tab', width: 11 },
+            { header: 'Thoát toàn màn hình', width: 18 },
+            { header: 'Sao chép / Dán', width: 15 },
+            { header: 'Chuột phải', width: 12 },
+            { header: 'Mất tín hiệu (s)', width: 15 },
+            { header: 'Thiết bị đồng thời', width: 16 },
+            { header: 'Mức độ rủi ro', width: 16 },
+            { header: 'Thời điểm nộp bài', width: 20 },
+        ];
+        secCols.forEach((c, idx) => { ws3.getColumn(idx + 1).width = c.width; });
+        ws3.mergeCells('A1:L1');
+        ws3.getCell('A1').value = `BÁO CÁO GIÁM SÁT & CHỐNG GIAN LẬN: ${String(quiz.title || '').toUpperCase()}`;
+        ws3.getCell('A1').font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+        ws3.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
+        ws3.getRow(1).height = 28;
+        ws3.mergeCells('A2:L2');
+        ws3.getCell('A2').value = `Học phần: ${courseInfo}   |   Tổng số lượt nộp: ${attemptRows.length}`;
+        ws3.getCell('A2').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+        ws3.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+        ws3.getRow(2).height = 20;
+
+        const secHeaderRow = ws3.getRow(4);
+        secHeaderRow.values = secCols.map((c) => c.header);
+        secHeaderRow.height = 26;
+        secCols.forEach((_, idx) => {
+            const cell = secHeaderRow.getCell(idx + 1);
+            cell.fill = navyHeaderFill;
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = thinBorder;
+        });
+
+        attemptRows.forEach((attempt, idx) => {
+            const r = ws3.getRow(5 + idx);
+            const submittedAtStr = attempt.submitted_at
+                ? new Date(attempt.submitted_at).toLocaleString('vi-VN', {
+                    timeZone: 'Asia/Ho_Chi_Minh',
+                    hour12: false,
+                })
+                : '';
+            r.values = [
+                idx + 1,
+                attempt.student_code || '—',
+                attempt.student_name || '',
+                attempt.exam_set_code || '—',
+                Number(attempt.tab_switch_count || 0),
+                Number(attempt.fullscreen_exits || 0),
+                Number(attempt.copy_count || 0),
+                Number(attempt.right_click_count || 0),
+                Number(attempt.presence_gap_seconds || 0),
+                Number(attempt.concurrent_session_count || 0),
+                violationLabel(attempt.violation_level),
+                submittedAtStr,
+            ];
+            r.height = 21;
+            for (let i = 1; i <= 12; i += 1) {
+                const cell = r.getCell(i);
+                cell.font = {
+                    name: 'Arial',
+                    size: 9.5,
+                    bold: i === 11 && attempt.violation_level === 'high',
+                    color: i === 11 && attempt.violation_level === 'high'
+                        ? { argb: 'FFDC2626' }
+                        : { argb: 'FF0F172A' },
+                };
+                cell.alignment = { horizontal: i === 3 ? 'left' : 'center', vertical: 'middle' };
+                cell.border = thinBorder;
+            }
+        });
 
         const safeCode = String(quiz.class_code || quiz.course_code || `quiz_${quizId}`).replace(/[^a-zA-Z0-9_-]/g, '_');
         const filename = `Bang_diem_${safeCode}_bai_${quizId}.xlsx`;
@@ -789,6 +912,13 @@ exports.invalidateQuizAttempt = async (req, res, next) => {
 
         await connection.commit();
         transactionOpen = false;
+
+        await logActivity(req, 'proctor_invalidate_attempt', 'attempt', invalidatedAttempt.id, {
+            quiz_id: quizId,
+            student_id: attempt.user_id,
+            previous_status: attempt.status,
+            reason,
+        });
 
         return res.json({
             success: true,
@@ -1142,6 +1272,12 @@ exports.proctorAttemptAction = async (req, res, next) => {
             await connection.commit();
             transactionOpen = false;
 
+            await logActivity(req, 'proctor_issue_bypass_code', 'attempt', attempt.id, {
+                quiz_id: quizId,
+                student_id: attempt.user_id,
+                expires_in_minutes: expiresInMinutes,
+            });
+
             return res.json({
                 success: true,
                 action: 'issue_bypass_code',
@@ -1472,6 +1608,8 @@ exports.getQuizItemAnalysis = async (req, res, next) => {
             scoreDistribution: analysis.scoreDistribution,
             attemptsCount: analysis.attemptsCount,
             cohortSize: analysis.cohortSize,
+            examStats: analysis.examStats,
+            sampleInfo: analysis.sampleInfo,
         });
     } catch (error) {
         return next(error);

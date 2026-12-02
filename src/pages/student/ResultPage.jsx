@@ -181,6 +181,8 @@ export default function ResultPage() {
     ].filter(Boolean).join(' · ');
 
     const showClassBenchmark = Boolean(classBenchmark && !classBenchmark.isPracticeMode);
+    const canDisplayClassStats = showClassBenchmark
+        && (classBenchmark.canShowClassComparison ?? (safeNumber(classBenchmark.totalParticipants) >= 10));
 
     const goToHistory = () => {
         navigate('/dashboard?tab=history');
@@ -199,7 +201,7 @@ export default function ResultPage() {
         );
     }
 
-    if (reviewError && stateData?.score === undefined && !waitingForFeedback) {
+    if (reviewError && stateData?.score == null && !waitingForFeedback) {
         return (
             <main className="result-shell result-shell--center">
                 <div className="result-state-card">
@@ -212,7 +214,7 @@ export default function ResultPage() {
         );
     }
 
-    if (loadingReview && stateData?.score === undefined && stateData?.canReviewAnswers !== false) {
+    if (loadingReview && stateData?.score == null && stateData?.canReviewAnswers !== false) {
         return (
             <main className="result-shell result-shell--center">
                 <div className="result-state-card">
@@ -281,7 +283,7 @@ export default function ResultPage() {
                                 <div>
                                     <span>Hệ 10</span>
                                     <strong>{formatScore10WithMax(score)}</strong>
-                                    <small className="result-score-percent">Đúng {Math.round(score)}%</small>
+                                    <small className="result-score-percent">Đạt {Math.round(score)}%</small>
                                 </div>
                             </div>
 
@@ -325,7 +327,7 @@ export default function ResultPage() {
                             {canRetake ? (
                                 <Link to={`/quiz/${id}/play`} className="result-action result-action--primary">
                                     <RotateCcw size={15} />
-                                    {retakePolicy?.isPracticeMode ? 'Luyện lại đề này' : 'Làm lại bài'}
+                                    Làm lại bài
                                 </Link>
                             ) : (
                                 <Link to="/dashboard?tab=gradebook" className="result-action result-action--primary">
@@ -340,71 +342,136 @@ export default function ResultPage() {
 
                     <div className="result-overview-ranking">
                         {showClassBenchmark ? (
-                            <>
-                                <div className="result-overview-section-title">
-                                    <BarChart3 size={17} />
-                                    <div>
-                                        <h2>Tương quan lớp học phần</h2>
-                                        <span>
-                                            {safeNumber(classBenchmark.totalParticipants)} sinh viên đã nộp bài
-                                        </span>
+                            canDisplayClassStats ? (
+                                <>
+                                    <div className="result-overview-section-title">
+                                        <BarChart3 size={17} />
+                                        <div>
+                                            <h2>Tương quan lớp học phần</h2>
+                                            <span>
+                                                {safeNumber(classBenchmark.totalParticipants)} sinh viên đã nộp bài
+                                            </span>
+                                        </div>
                                     </div>
-                                </div>
 
-                                <div className="result-benchmark-panel">
-                                    {[
-                                        {
-                                            label: 'Điểm của bạn',
-                                            scoreVal: score,
-                                            tone: passed ? 'me-pass' : 'me-fail',
-                                        },
-                                        {
-                                            label: 'Trung bình lớp',
-                                            scoreVal: safeNumber(classBenchmark.classAverageScore),
-                                            tone: 'avg',
-                                        },
-                                        {
-                                            label: 'Cao nhất lớp',
-                                            scoreVal: safeNumber(classBenchmark.highestScore),
-                                            tone: 'top',
-                                        },
-                                    ].map((bar) => (
-                                        <div className="result-benchmark-row" key={bar.label}>
-                                            <div className="result-benchmark-row__head">
-                                                <span>{bar.label}</span>
-                                                <strong>{formatScore10WithMax(bar.scoreVal)}</strong>
+                                    <div className="result-benchmark-panel">
+                                        {[
+                                            {
+                                                label: 'Điểm của bạn',
+                                                scoreVal: score,
+                                                tone: passed ? 'me-pass' : 'me-fail',
+                                            },
+                                            {
+                                                label: 'Trung bình lớp',
+                                                scoreVal: safeNumber(classBenchmark.classAverageScore),
+                                                tone: 'avg',
+                                            },
+                                            {
+                                                label: 'Cao nhất lớp',
+                                                scoreVal: safeNumber(classBenchmark.highestScore),
+                                                tone: 'top',
+                                            },
+                                        ].map((bar) => (
+                                            <div className="result-benchmark-row" key={bar.label}>
+                                                <div className="result-benchmark-row__head">
+                                                    <span>{bar.label}</span>
+                                                    <strong>{formatScore10WithMax(bar.scoreVal)}</strong>
+                                                </div>
+                                                <div className="result-benchmark-track">
+                                                    <span
+                                                        className={`result-benchmark-fill is-${bar.tone}`}
+                                                        style={{ width: `${Math.min(Math.max(bar.scoreVal, 0), 100)}%` }}
+                                                    />
+                                                </div>
                                             </div>
-                                            <div className="result-benchmark-track">
-                                                <span
-                                                    className={`result-benchmark-fill is-${bar.tone}`}
-                                                    style={{ width: `${Math.min(Math.max(bar.scoreVal, 0), 100)}%` }}
-                                                />
+                                        ))}
+
+                                        <div className="result-benchmark-foot">
+                                            <ShieldCheck size={14} />
+                                            {classBenchmark.myRank ? (
+                                                <span>
+                                                    Xếp hạng: <strong>#{classBenchmark.myRank}/{classBenchmark.totalParticipants}</strong>
+                                                    {classBenchmark.topPercent ? ` (Top ${classBenchmark.topPercent}%)` : ''} • Bảo mật danh tính lớp
+                                                </span>
+                                            ) : (
+                                                <span>
+                                                    Điểm cá nhân trong lớp được ẩn danh theo quy chế khảo thí.
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="result-overview-section-title">
+                                        <ShieldCheck size={17} />
+                                        <div>
+                                            <h2>Tương quan lớp học phần</h2>
+                                            <span>Bảo mật theo quy chế khảo thí</span>
+                                        </div>
+                                    </div>
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: '10px',
+                                            padding: '14px 16px',
+                                            borderRadius: '11px',
+                                            border: '1px solid #e2e8f0',
+                                            background: '#f8fafc',
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                                            <span
+                                                style={{
+                                                    width: '30px',
+                                                    height: '30px',
+                                                    borderRadius: '8px',
+                                                    background: '#eff6ff',
+                                                    color: '#2563eb',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    flexShrink: 0,
+                                                }}
+                                            >
+                                                <ShieldCheck size={16} />
+                                            </span>
+                                            <div style={{ fontSize: '0.82rem', color: '#334155', lineHeight: 1.5 }}>
+                                                <strong style={{ display: 'block', color: '#0f172a', marginBottom: '2px' }}>
+                                                    Tạm ẩn thống kê so sánh lớp ({safeNumber(classBenchmark.totalParticipants)}/10 sinh viên)
+                                                </strong>
+                                                Điểm trung bình và xếp hạng lớp chỉ hiển thị khi có từ <strong>10 sinh viên</strong> nộp bài trở lên nhằm bảo vệ quyền riêng tư dữ liệu cá nhân.
                                             </div>
                                         </div>
-                                    ))}
-
-                                    <div className="result-benchmark-foot">
-                                        <ShieldCheck size={14} />
-                                        {classBenchmark.totalParticipants >= 5 && classBenchmark.myRank ? (
-                                            <span>
-                                                Xếp hạng: <strong>#{classBenchmark.myRank}/{classBenchmark.totalParticipants}</strong>
-                                                {classBenchmark.topPercent ? ` (Top ${classBenchmark.topPercent}%)` : ''} • Bảo mật danh tính lớp
-                                            </span>
-                                        ) : (
-                                            <span>
-                                                Điểm cá nhân trong lớp được ẩn danh theo quy chế khảo thí.
-                                            </span>
-                                        )}
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                flexWrap: 'wrap',
+                                                gap: '8px',
+                                                paddingTop: '9px',
+                                                borderTop: '1px dashed #cbd5e1',
+                                                fontSize: '0.8rem',
+                                                color: '#475569',
+                                            }}
+                                        >
+                                            <span>Ngưỡng đạt yêu cầu của đề thi:</span>
+                                            <strong style={{ color: '#0f172a' }}>
+                                                {percentToScale10(passingScore).toFixed(1)}/10 ({passingScore}%)
+                                            </strong>
+                                        </div>
                                     </div>
-                                </div>
-                            </>
+                                </>
+                            )
                         ) : (
                             <>
                                 <div className="result-overview-section-title">
                                     <Trophy size={17} />
                                     <div>
-                                        <h2>Bảng xếp hạng tự luyện</h2>
-                                        <span>Top kết quả tốt nhất</span>
+                                        <h2>Thống kê điểm bài thi</h2>
+                                        <span>Top kết quả cao nhất</span>
                                     </div>
                                 </div>
                                 {leaderboard.length === 0 ? (

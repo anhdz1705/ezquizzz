@@ -77,6 +77,8 @@ export default function TeacherDashboardPage() {
             {activeTab === 'results' && (
                 <ReportPanel
                     initialQuizId={requestedQuizId}
+                    initialView={searchParams.get('view') || ''}
+                    initialCourseId={searchParams.get('courseId') || ''}
                     onInitialQuizHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
                 />
             )}

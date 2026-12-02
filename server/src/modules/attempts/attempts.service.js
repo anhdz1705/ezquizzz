@@ -116,9 +116,9 @@ function isWithinSubmitGracePeriod(attempt = {}, graceSeconds = 10) {
 
 function getAttemptDeadlineMessage(attempt = {}) {
     if (Number(attempt.quiz_closed || 0) === 1) {
-        return 'Bai thi da dong, khong the tiep tuc ghi nhan cau tra loi.';
+        return 'Bài thi đã đóng, không thể tiếp tục ghi nhận câu trả lời.';
     }
-    return 'Da het thoi gian lam bai, khong the tiep tuc ghi nhan cau tra loi.';
+    return 'Đã hết thời gian làm bài, không thể tiếp tục ghi nhận câu trả lời.';
 }
 
 function getAttemptDeadlineReason(attempt = {}) {
@@ -148,7 +148,7 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
     if (!snapshotQuestions.length) {
         throw createAttemptLifecycleError(
             'ATTEMPT_SNAPSHOT_UNAVAILABLE',
-            'Luot thi chua co du lieu snapshot de cham diem.'
+            'Lượt thi chưa có dữ liệu đề thi để chấm điểm.'
         );
     }
     const allowedQuestionIds = new Set(snapshotQuestions.map((question) => Number(question.id)));
@@ -171,7 +171,7 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
             if (!questionOptions.has(selectedId)) {
                 throw createAttemptLifecycleError(
                     'INVALID_ATTEMPT_ANSWER',
-                    'Dap an khong thuoc cau hoi trong luot thi.',
+                    'Đáp án không thuộc câu hỏi trong lượt thi.',
                     400
                 );
             }

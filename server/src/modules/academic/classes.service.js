@@ -18,7 +18,7 @@ async function ensureClassAccess(classId, userId, userRole, connection = db) {
          FROM course_classes cc
          JOIN courses c ON c.id = cc.course_id
          JOIN academic_semesters s ON s.id = cc.semester_id
-         JOIN users u ON u.id = cc.teacher_id
+         LEFT JOIN users u ON u.id = cc.teacher_id
          WHERE cc.id = ?`,
         [classId]
     );
@@ -73,7 +73,7 @@ async function listClasses({ teacherId = null, userRole = 'teacher', semester_id
         FROM course_classes cc
         JOIN courses c ON c.id = cc.course_id
         JOIN academic_semesters s ON s.id = cc.semester_id
-        JOIN users u ON u.id = cc.teacher_id
+        LEFT JOIN users u ON u.id = cc.teacher_id
         WHERE 1=1
     `;
     const params = [];
@@ -113,8 +113,14 @@ async function listClasses({ teacherId = null, userRole = 'teacher', semester_id
 
     if (search && search.trim()) {
         const term = `%${search.trim().toLowerCase()}%`;
-        sql += ' AND (LOWER(cc.class_code) LIKE ? OR LOWER(cc.class_name) LIKE ? OR LOWER(c.code) LIKE ? OR LOWER(c.name) LIKE ?)';
-        params.push(term, term, term, term);
+        sql += ` AND (
+            LOWER(COALESCE(cc.class_code, '')) LIKE ?
+            OR LOWER(COALESCE(cc.class_name, '')) LIKE ?
+            OR LOWER(COALESCE(cc.room, '')) LIKE ?
+            OR LOWER(COALESCE(c.code, '')) LIKE ?
+            OR LOWER(COALESCE(c.name, '')) LIKE ?
+        )`;
+        params.push(term, term, term, term, term);
     }
 
     sql += ' ORDER BY s.academic_year DESC, s.code ASC, cc.class_code ASC';

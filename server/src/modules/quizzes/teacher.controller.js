@@ -263,10 +263,27 @@ exports.updateQuizQuestions = async (req, res, next) => {
 
         const quiz = await quizzesService.findOwnQuiz(teacherId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
-        if (!await ensureTeacherQuestions(teacherId, questionIds, undefined, quiz.course_id)) {
+
+        const examSetQuestionIds = Array.isArray(examSets)
+            ? Array.from(new Set(
+                examSets.flatMap((set) => (
+                    Array.isArray(set?.questions)
+                        ? set.questions
+                            .map((q) => Number(q?.question_id || q?.id))
+                            .filter((id) => Number.isInteger(id) && id > 0)
+                        : []
+                ))
+            ))
+            : [];
+        const allQuestionIdsToValidate = Array.from(new Set([
+            ...questionIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0),
+            ...examSetQuestionIds,
+        ]));
+
+        if (!await ensureTeacherQuestions(teacherId, allQuestionIdsToValidate, undefined, quiz.course_id)) {
             return res.status(403).json({ message: 'Danh sách câu hỏi chứa câu hỏi không thuộc ngân hàng học phần của bạn.' });
         }
-        await validateApprovedQuizQuestions(questionIds, quiz.course_id);
+        await validateApprovedQuizQuestions(allQuestionIdsToValidate, quiz.course_id);
 
         const result = await quizzesService.setQuizQuestions(quizId, questionIds, {
             teacherId,

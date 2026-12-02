@@ -71,9 +71,10 @@ test('Báo cáo thống kê có bộ lọc, xu hướng, biểu đồ và phân 
 
     expect(await screen.findByRole('heading', { name: 'Báo cáo & Thống kê' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Báo cáo & Thống kê' }).parentElement).toHaveClass('teacher-heading-text--portal-page');
-    expect(screen.getByText('Tăng 12% so với tháng trước')).toBeInTheDocument();
     expect(screen.getByText('Giảm 2% so với tháng trước')).toBeInTheDocument();
     expect(screen.getByText('Tăng 0.31 điểm')).toBeInTheDocument();
+    expect(screen.getByText('Tỷ lệ đạt yêu cầu')).toBeInTheDocument();
+    expect(screen.getByText('Cần xử lý ngay')).toBeInTheDocument();
     expect(container.querySelector('.teacher-report-summary-card--danger')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Biểu đồ thanh ngang lượt nộp theo bài thi' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Báo cáo theo bài thi' })).toBeInTheDocument();
@@ -83,13 +84,14 @@ test('Báo cáo thống kê có bộ lọc, xu hướng, biểu đồ và phân 
 
     const courseSelect = screen.getByLabelText('Lọc báo cáo theo học phần');
     expect(screen.getByText('Học phần', { selector: '.teacher-report-filter-field > span' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Lọc báo cáo theo trạng thái ca thi')).not.toBeInTheDocument();
     expect(screen.queryByText(/danh mục/i)).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: '[EN201] Tiếng Anh chuyên ngành' })).toBeInTheDocument();
 
     await user.selectOptions(courseSelect, '20');
     expect(screen.queryByText('Kiểm tra Java căn bản')).not.toBeInTheDocument();
     expect(screen.getByText('English Advanced')).toBeInTheDocument();
-    expect(screen.getAllByText('Theo bộ lọc hiện tại')).toHaveLength(4);
+    expect(screen.getAllByText('Theo bộ lọc hiện tại')).toHaveLength(3);
 
     await user.selectOptions(screen.getByLabelText('Lọc báo cáo theo thời gian'), '7d');
     await waitFor(() => {

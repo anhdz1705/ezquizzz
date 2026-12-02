@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     Calendar,
     Layers,
@@ -39,7 +39,7 @@ import AdminClassModal from './AdminClassModal';
 import SemesterModal from './SemesterModal';
 import AssignTeacherModal from './AssignTeacherModal';
 import ReassignTeacherModal from './ReassignTeacherModal';
-import { formatNumber, formatDate, getInitial } from '@/features/admin/shared/lib/format';
+import { formatNumber, formatDateOnly, getInitial } from '@/features/admin/shared/lib/format';
 import { LoadingBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
 // eslint-disable-next-line no-restricted-imports
@@ -119,6 +119,17 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         setCourseModalOpen(true);
     };
 
+    const selectedAssignmentCourseIdRef = useRef(selectedAssignmentCourseId);
+    const hasActiveClassFiltersRef = useRef(false);
+    useEffect(() => {
+        selectedAssignmentCourseIdRef.current = selectedAssignmentCourseId;
+    }, [selectedAssignmentCourseId]);
+    useEffect(() => {
+        hasActiveClassFiltersRef.current = Boolean(
+            selectedClassSemesterId || selectedClassCourseId || searchClass.trim()
+        );
+    }, [selectedClassSemesterId, selectedClassCourseId, searchClass]);
+
     // Fetch Semesters & Courses & Master Classes
     const loadCoreData = useCallback(async () => {
         setLoading(true);
@@ -133,16 +144,19 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
             const classList = classesRes.classes || classesRes || [];
             setSemesters(semList);
             setCourses(courseList);
-            setMasterClasses(classList);
+            if (!hasActiveClassFiltersRef.current) {
+                setMasterClasses(classList);
+            }
 
-            const nextAssignmentCourseId = selectedAssignmentCourseId || (courseList.length > 0 ? String(courseList[0].id) : '');
-            if (courseList.length > 0 && !selectedAssignmentCourseId) {
+            const currentCourseId = selectedAssignmentCourseIdRef.current;
+            const nextAssignmentCourseId = currentCourseId || (courseList.length > 0 ? String(courseList[0].id) : '');
+            if (courseList.length > 0 && !currentCourseId) {
                 setSelectedAssignmentCourseId(nextAssignmentCourseId);
             }
             onCacheUpdate?.({
                 semesters: semList,
                 courses: courseList,
-                masterClasses: classList,
+                ...(hasActiveClassFiltersRef.current ? {} : { masterClasses: classList }),
                 selectedAssignmentCourseId: nextAssignmentCourseId,
             });
         } catch (err) {
@@ -150,7 +164,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         } finally {
             setLoading(false);
         }
-    }, [onCacheUpdate, selectedAssignmentCourseId]);
+    }, [onCacheUpdate]);
 
     useEffect(() => {
         loadCoreData();
@@ -943,9 +957,9 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                             <td style={{ color: '#64748b', fontSize: '12px' }}>
                                                 {sem.start_date || sem.end_date ? (
                                                     <span>
-                                                        {sem.start_date ? formatDate(sem.start_date) : '—'}
+                                                        {sem.start_date ? formatDateOnly(sem.start_date) : '—'}
                                                         {' → '}
-                                                        {sem.end_date ? formatDate(sem.end_date) : '—'}
+                                                        {sem.end_date ? formatDateOnly(sem.end_date) : '—'}
                                                     </span>
                                                 ) : (
                                                     <span style={{ color: '#94a3b8' }}>Chưa thiết lập</span>

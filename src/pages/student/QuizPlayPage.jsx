@@ -105,6 +105,9 @@ export default function QuizPlayPage() {
                 timeTakenSeconds: autoSubmitResult.timeTakenSeconds,
                 result: autoSubmitResult.result,
                 passingScore: autoSubmitResult.passingScore,
+                canReviewAnswers: autoSubmitResult.canReviewAnswers,
+                feedbackStatus: autoSubmitResult.feedbackStatus,
+                feedbackMessage: autoSubmitResult.feedbackMessage,
                 submittedByTimer: true,
             },
         });
@@ -249,20 +252,17 @@ export default function QuizPlayPage() {
     }, [current, goToQuestion, mobileSheetOpen, showConfirm, submitting]);
 
     const handleSelect = (optionId) => {
-        setAnswers((previous) => {
-            const currentValue = previous[current];
-            const nextValue = currentQuestion.questionType === 'multiple_choice'
-                ? (() => {
-                    const selected = new Set(Array.isArray(currentValue) ? currentValue : []);
-                    if (selected.has(optionId)) selected.delete(optionId);
-                    else selected.add(optionId);
-                    return [...selected];
-                })()
-                : optionId;
-            const next = { ...previous, [current]: nextValue };
-            scheduleSave(current, nextValue, flagged[current]);
-            return next;
-        });
+        const currentValue = answers[current];
+        const nextValue = currentQuestion.questionType === 'multiple_choice'
+            ? (() => {
+                const selected = new Set(Array.isArray(currentValue) ? currentValue : []);
+                if (selected.has(optionId)) selected.delete(optionId);
+                else selected.add(optionId);
+                return [...selected];
+            })()
+            : optionId;
+        setAnswers((previous) => ({ ...previous, [current]: nextValue }));
+        scheduleSave(current, nextValue, flagged[current]);
     };
 
     const handleTextAnswer = (value) => {
@@ -271,12 +271,9 @@ export default function QuizPlayPage() {
     };
 
     const toggleFlag = () => {
-        setFlagged((previous) => {
-            const nextFlag = !previous[current];
-            const next = { ...previous, [current]: nextFlag };
-            scheduleSave(current, answers[current], nextFlag);
-            return next;
-        });
+        const nextFlag = !flagged[current];
+        setFlagged((previous) => ({ ...previous, [current]: nextFlag }));
+        scheduleSave(current, answers[current], nextFlag);
     };
 
     const handleSubmit = useCallback(async (reason = 'manual') => {
@@ -309,6 +306,9 @@ export default function QuizPlayPage() {
                     timeTakenSeconds: result.timeTakenSeconds,
                     result: result.result,
                     passingScore: result.passingScore,
+                    canReviewAnswers: result.canReviewAnswers,
+                    feedbackStatus: result.feedbackStatus,
+                    feedbackMessage: result.feedbackMessage,
                     submittedByTimer: reason === 'timeup',
                 },
             });
@@ -336,7 +336,7 @@ export default function QuizPlayPage() {
     }, []);
 
     const saveStatus = useMemo(() => {
-        if (!online || saveState === 'offline') return { icon: CloudOff, label: 'Offline', tone: 'is-offline' };
+        if (!online || saveState === 'offline') return { icon: CloudOff, label: 'Mất kết nối', tone: 'is-offline' };
         if (saveState === 'saving') return { icon: Loader2, label: 'Đang lưu...', tone: 'is-saving' };
         if (saveState === 'saved') return { icon: Cloud, label: lastSavedAt ? `Đã lưu ${lastSavedAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'Đã lưu', tone: 'is-saved' };
         if (saveState === 'error') return { icon: AlertTriangle, label: 'Lưu lỗi', tone: 'is-error' };
@@ -392,7 +392,7 @@ export default function QuizPlayPage() {
                     {securitySettings.fullscreenMode && !fullscreenSupported && (
                         <div className="quiz-inline-alert is-security" role="status">
                             <ShieldAlert size={16} />
-                            Thiết bị này không hỗ trợ Fullscreen API. Phiên thi vẫn tiếp tục với giám sát rời tab, sao chép và heartbeat; nên dùng máy tính để có chế độ bảo vệ đầy đủ.
+                            Thiết bị này không hỗ trợ chế độ toàn màn hình. Phiên thi vẫn tiếp tục với giám sát rời tab, sao chép và kiểm tra kết nối; nên dùng máy tính để có chế độ bảo vệ đầy đủ.
                         </div>
                     )}
 

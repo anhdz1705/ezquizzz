@@ -1,4 +1,5 @@
 import { Activity, BarChart3, BookOpenCheck, FolderTree, GraduationCap, School, Target, Users } from 'lucide-react';
+import { getAuditActionMeta } from '@/features/admin/security/lib/auditDisplay';
 
 export function formatLocalDateKey(date) {
     const year = date.getFullYear();
@@ -78,14 +79,32 @@ export function getActivityTitle(activity) {
     if (action === 'quiz_created') return `Bài thi học thuật: ${activity.title}`;
     if (action === 'attempt_submitted') return `Nộp bài thi: ${activity.title}`;
     if (action === 'user_locked') return `Đã khóa tài khoản: ${activity.title}`;
+    if (action === 'user_status_updated') return `Cập nhật trạng thái tài khoản: ${activity.title}`;
     if (action === 'password_changed') return `Đổi mật khẩu: ${activity.title}`;
     if (action === 'admin_created_user') return `Tạo tài khoản: ${activity.title}`;
     if (action === 'admin_reset_user_password') return `Cấp lại mật khẩu: ${activity.title}`;
     if (action === 'admin_batch_import_students') return `Nạp sinh viên Excel: ${activity.title}`;
+    if (action === 'admin_batch_import_teachers') return `Nạp giảng viên Excel: ${activity.title}`;
     if (action === 'admin_semester_created') return `Học kỳ mới: ${activity.title}`;
+    if (action === 'admin_semester_status_updated') return `Cập nhật học kỳ: ${activity.title}`;
+    if (action === 'admin_semester_deleted') return `Xóa học kỳ: ${activity.title}`;
     if (action === 'admin_course_created') return `Học phần mới: ${activity.title}`;
     if (action === 'admin_assignment_created') return `Phân công học phần: ${activity.title}`;
+    if (action === 'admin_assignment_removed') return `Gỡ phân công học phần: ${activity.title}`;
     if (action === 'admin_class_reassigned') return `Điều chuyển giảng viên: ${activity.title}`;
+    if (action.startsWith('proctor_') || action.startsWith('admin_')) {
+        const meta = getAuditActionMeta(action);
+        return activity.title ? `${meta.label}: ${activity.title}` : meta.label;
+    }
     return activity.title || 'Hoạt động hệ thống';
+}
+
+export function getActivitySubtitle(activity) {
+    const rawSubtitle = String(activity.subtitle || '').trim();
+    const rawAction = String(activity.action || '').trim();
+    if (!rawSubtitle || rawSubtitle === rawAction || /^[a-z0-9]+_[a-z0-9_]+$/i.test(rawSubtitle)) {
+        return getAuditActionMeta(rawAction).label;
+    }
+    return rawSubtitle;
 }
 

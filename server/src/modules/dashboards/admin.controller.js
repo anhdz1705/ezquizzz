@@ -39,6 +39,7 @@ exports.getDashboard = async (req, res, next) => {
             [activityRows],
             [courseBankRows],
             [scoreBandRows],
+            [opsQueueRows],
         ] = await Promise.all([
             // 1. User metrics
             db.query(`
@@ -97,6 +98,7 @@ exports.getDashboard = async (req, res, next) => {
                 FROM course_classes cc
                 JOIN courses c ON c.id = cc.course_id
                 LEFT JOIN users u ON u.id = cc.teacher_id
+                WHERE cc.status = 'active'
                 ORDER BY cc.id DESC
                 LIMIT 6
             `),
@@ -183,23 +185,34 @@ exports.getDashboard = async (req, res, next) => {
                 ORDER BY createdAt DESC
                 LIMIT 10
             `),
-            // 11. Course Question Bank & Published Exam Scale by Course
+            // 11. Course Question Bank & Published Exam Scale by Course (all active courses)
             db.query(`
                 SELECT
                     c.id,
                     c.code,
                     c.name,
-                    COUNT(DISTINCT CASE WHEN q.status = 'active' AND q.review_status = 'approved' THEN q.id END) AS approved_questions,
-                    COUNT(DISTINCT CASE WHEN q.status = 'active' AND (q.review_status IS NULL OR q.review_status != 'approved') THEN q.id END) AS pending_questions,
+                    COUNT(DISTINCT CASE WHEN q.status = 'active' AND COALESCE(q.review_status, 'approved') = 'approved' THEN q.id END) AS approved_questions,
+                    COUNT(DISTINCT CASE WHEN q.status = 'active' AND q.review_status = 'pending_review' THEN q.id END) AS pending_questions,
+                    COUNT(DISTINCT CASE WHEN q.status = 'active' AND q.review_status IN ('needs_revision', 'rejected') THEN q.id END) AS revision_questions,
                     COUNT(DISTINCT CASE WHEN q.status = 'active' THEN q.id END) AS total_questions,
                     COUNT(DISTINCT qz.id) AS total_quizzes,
-                    COUNT(DISTINCT CASE WHEN qz.status = 'published' THEN qz.id END) AS published_quizzes
+                    COUNT(DISTINCT CASE WHEN qz.status = 'published' THEN qz.id END) AS published_quizzes,
+                    COALESCE((
+                        SELECT SUM(COALESCE(cc.quota_easy, 0) + COALESCE(cc.quota_medium, 0) + COALESCE(cc.quota_hard, 0))
+                        FROM course_clos cc
+                        WHERE cc.course_id = c.id AND cc.is_active = TRUE
+                    ), 0) AS quota_total,
+                    COALESCE((
+                        SELECT COUNT(*)
+                        FROM course_clos cc
+                        WHERE cc.course_id = c.id AND cc.is_active = TRUE
+                    ), 0) AS clo_count
                 FROM courses c
                 LEFT JOIN questions q ON q.course_id = c.id
                 LEFT JOIN quizzes qz ON qz.course_id = c.id
+                WHERE c.status = 'active'
                 GROUP BY c.id, c.code, c.name
                 ORDER BY COUNT(DISTINCT q.id) DESC, COUNT(DISTINCT qz.id) DESC, c.code ASC
-                LIMIT 8
             `),
             // 12. Credit Score Distribution (Thang điểm tín chỉ đại học 10 -> 5 nhóm chữ F, D/D+, C/C+, B/B+, A/A+)
             db.query(`
@@ -225,6 +238,44 @@ exports.getDashboard = async (req, res, next) => {
                         WHEN s10 < 8.5 THEN 'B'
                         ELSE 'A'
                     END
+            `),
+            // 13. Actionable Operational Alerts Queue
+            db.query(`
+                SELECT
+                    (
+                        SELECT COUNT(*)
+                        FROM (
+                            SELECT q.id
+                            FROM quizzes q
+                            LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+                            JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.status = 'submitted'
+                            WHERE NOT (
+                                COALESCE(qs.show_explanation, TRUE) = TRUE
+                                AND (
+                                    COALESCE(qs.show_result_after, 'immediately') = 'immediately'
+                                    OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                                )
+                            )
+                            GROUP BY q.id
+                        ) unreleased_q
+                    ) AS unreleased_quizzes,
+                    (
+                        SELECT COUNT(DISTINCT qa.quiz_id)
+                        FROM exam_sessions es
+                        JOIN quiz_attempts qa ON qa.id = es.attempt_id
+                        WHERE es.violation_level = 'high' AND qa.status = 'submitted'
+                    ) AS high_violation_quizzes,
+                    (
+                        SELECT COUNT(*)
+                        FROM exam_sessions es
+                        JOIN quiz_attempts qa ON qa.id = es.attempt_id
+                        WHERE es.violation_level = 'high' AND qa.status = 'submitted'
+                    ) AS high_violation_attempts,
+                    (
+                        SELECT COUNT(*)
+                        FROM course_classes cc
+                        WHERE cc.status = 'active' AND cc.teacher_id IS NULL
+                    ) AS classes_without_teacher
             `),
         ]);
 
@@ -271,6 +322,8 @@ exports.getDashboard = async (req, res, next) => {
                 code: semesterRows[0].code,
                 name: semesterRows[0].name,
                 academicYear: semesterRows[0].academic_year,
+                start_date: semesterRows[0].start_date || null,
+                end_date: semesterRows[0].end_date || null,
                 isActive: Boolean(semesterRows[0].is_active),
             }
             : null;
@@ -285,16 +338,48 @@ exports.getDashboard = async (req, res, next) => {
             studentCount: toNumber(c.student_count),
         }));
 
-        const courseBankDistribution = (courseBankRows || []).map((row) => ({
-            courseId: row.id,
-            courseCode: row.code,
-            courseName: row.name,
-            approvedQuestions: toNumber(row.approved_questions),
-            pendingQuestions: toNumber(row.pending_questions),
-            totalQuestions: toNumber(row.total_questions),
-            totalQuizzes: toNumber(row.total_quizzes),
-            publishedQuizzes: toNumber(row.published_quizzes),
-        }));
+        const allCourseBanks = (courseBankRows || []).map((row) => {
+            const approvedQuestions = toNumber(row.approved_questions);
+            const pendingQuestions = toNumber(row.pending_questions);
+            const revisionQuestions = toNumber(row.revision_questions);
+            const quotaTotal = toNumber(row.quota_total);
+            const cloCount = toNumber(row.clo_count);
+            const isUnderQuota = cloCount === 0
+                || (quotaTotal > 0 ? approvedQuestions < quotaTotal : approvedQuestions === 0);
+            return {
+                courseId: row.id,
+                courseCode: row.code,
+                courseName: row.name,
+                approvedQuestions,
+                pendingQuestions,
+                revisionQuestions,
+                totalQuestions: toNumber(row.total_questions),
+                totalQuizzes: toNumber(row.total_quizzes),
+                publishedQuizzes: toNumber(row.published_quizzes),
+                quotaTotal,
+                cloCount,
+                isUnderQuota,
+            };
+        });
+
+        const courseBankDistribution = allCourseBanks.slice(0, 8);
+        const underQuotaCourses = allCourseBanks.filter((c) => c.isUnderQuota);
+        const pendingReviewQuestions = allCourseBanks.reduce((sum, c) => sum + c.pendingQuestions, 0);
+        const revisionQuestionsTotal = allCourseBanks.reduce((sum, c) => sum + c.revisionQuestions, 0);
+        const pendingReviewCoursesCount = allCourseBanks.filter((c) => c.pendingQuestions > 0).length;
+        const opsQueue = opsQueueRows[0] || {};
+
+        const actionQueue = {
+            coursesUnderQuota: underQuotaCourses.length,
+            underQuotaCourseCodes: underQuotaCourses.slice(0, 3).map((c) => c.courseCode),
+            pendingReviewQuestions,
+            pendingReviewCoursesCount,
+            revisionQuestions: revisionQuestionsTotal,
+            unreleasedQuizzes: toNumber(opsQueue.unreleased_quizzes),
+            highViolationQuizzes: toNumber(opsQueue.high_violation_quizzes),
+            highViolationAttempts: toNumber(opsQueue.high_violation_attempts),
+            classesWithoutTeacher: toNumber(opsQueue.classes_without_teacher),
+        };
 
         const scoreBandMap = new Map();
         let totalScoredAttempts = 0;
@@ -350,6 +435,7 @@ exports.getDashboard = async (req, res, next) => {
             },
             bloomDistribution,
             courseBankDistribution,
+            actionQueue,
             scoreDistribution,
             topClasses,
             attemptTrend: (trendRows || []).map((row) => ({

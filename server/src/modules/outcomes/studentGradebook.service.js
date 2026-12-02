@@ -7,6 +7,7 @@ const {
     normalizeQuizRubricLevels,
 } = require('../quizzes/quizzes.service');
 const {
+    DEFAULT_PASSING_SCORE_PERCENT,
     calculateLetterGrade,
     isQuizResultReleased,
     selectQuizAttemptForPolicy,
@@ -253,7 +254,7 @@ async function getStudentGradebook(studentId) {
         cohortClass: studentRow.cohort_class || '',
     };
 
-    // 1. Tìm các lớp học phần và môn học sinh viên tham gia
+    // 1. Tìm các lớp học phần và môn học sinh viên tham gia (ưu tiên lớp có ghi danh hợp lệ status = 'enrolled')
     const [courses] = await db.query(
         `SELECT DISTINCT
             c.id AS course_id,
@@ -271,10 +272,14 @@ async function getStudentGradebook(studentId) {
             COALESCE(s.code, '2026-2027_HK1') AS semester_code,
             COALESCE(s.name, 'Học kỳ 1 (2026-2027)') AS semester_name,
             COALESCE(u.name, 'Giảng viên phụ trách') AS teacher_name,
-            u.email AS teacher_email
+            u.email AS teacher_email,
+            CASE WHEN ce.id IS NOT NULL THEN 0 ELSE 1 END AS is_enrolled_rank
          FROM courses c
          LEFT JOIN course_classes cc ON cc.course_id = c.id
-         LEFT JOIN class_enrollments ce ON (ce.class_id = cc.id AND (ce.student_id = ? OR LOWER(ce.email) = LOWER((SELECT email FROM users WHERE id = ?))))
+         LEFT JOIN class_enrollments ce
+                ON ce.class_id = cc.id
+               AND ce.status = 'enrolled'
+               AND (ce.student_id = ? OR LOWER(ce.email) = LOWER((SELECT email FROM users WHERE id = ?)))
          LEFT JOIN academic_semesters s ON s.id = cc.semester_id
          LEFT JOIN users u ON u.id = cc.teacher_id
          WHERE ce.id IS NOT NULL
@@ -284,7 +289,7 @@ async function getStudentGradebook(studentId) {
                 WHERE q.course_id = c.id AND qp.student_id = ?
             )
             OR c.id IN (SELECT DISTINCT q.course_id FROM quizzes q JOIN quiz_attempts qa ON qa.quiz_id = q.id WHERE qa.user_id = ?)
-         ORDER BY c.code ASC`,
+         ORDER BY c.code ASC, is_enrolled_rank ASC, class_id DESC`,
         [studentId, studentId, studentId, studentId]
     );
 
@@ -319,12 +324,13 @@ async function getStudentGradebook(studentId) {
             `SELECT q.id, q.title, q.question_count, q.duration, q.passing_score, q.scope, q.class_id,
                     q.status AS quiz_status, q.rubric_levels, q.parent_quiz_id,
                     (SELECT pq.rubric_levels FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_levels,
-                    (SELECT ROUND(AVG(qa_all.score), 1) FROM quiz_attempts qa_all WHERE qa_all.quiz_id = q.id AND qa_all.status = 'submitted') AS class_avg_score_percent,
+                    (SELECT COUNT(DISTINCT qa_all.user_id) FROM quiz_attempts qa_all WHERE qa_all.quiz_id = q.id AND qa_all.status = 'submitted' AND qa_all.invalidated_at IS NULL) AS class_participant_count,
+                    (SELECT ROUND(AVG(qa_all.score), 1) FROM quiz_attempts qa_all WHERE qa_all.quiz_id = q.id AND qa_all.status = 'submitted' AND qa_all.invalidated_at IS NULL) AS class_avg_score_percent,
                     qs.show_result_after, qs.show_explanation,
                     COALESCE(q.close_time, qs.close_at) AS close_at,
                     qa.id AS attempt_id, qa.score, qa.correct_answers, qa.total_questions,
-                    qa.status AS attempt_status, qa.submitted_at,
-                    acs.exam_set_code
+                    qa.status AS attempt_status, qa.result AS attempt_result, qa.submitted_at,
+                    acs.exam_set_code, acs.passing_score AS snapshot_passing_score
              FROM quizzes q
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted'
@@ -387,11 +393,23 @@ async function getStudentGradebook(studentId) {
             }
 
             const score10 = scorePercent !== null ? convertTo10Scale(scorePercent) : null;
-            const classAverageScore10 = qMeta.class_avg_score_percent !== null && qMeta.class_avg_score_percent !== undefined
+            const classParticipantCount = Number(qMeta.class_participant_count || 0);
+            const canShowClassComparison = classParticipantCount >= 10 && isQuizResultReleased(qMeta);
+            const classAverageScore10 = canShowClassComparison
+                && qMeta.class_avg_score_percent !== null
+                && qMeta.class_avg_score_percent !== undefined
                 ? convertTo10Scale(qMeta.class_avg_score_percent)
-                : score10;
-            const passingPercent = Number(qMeta.passing_score ?? 50);
-            const isPassed = scorePercent !== null ? scorePercent >= passingPercent : false;
+                : null;
+            const passingPercent = Number(
+                chosenAttempt?.snapshot_passing_score
+                ?? qMeta.passing_score
+                ?? DEFAULT_PASSING_SCORE_PERCENT
+            );
+            const isPassed = scorePercent !== null
+                ? (attemptPolicy !== 'average' && chosenAttempt?.attempt_result
+                    ? chosenAttempt.attempt_result === 'passed'
+                    : scorePercent >= passingPercent)
+                : false;
             const rubricEvaluation = scorePercent !== null ? evaluateRubricLevel(scorePercent, rubricLevels) : null;
             const questionCount = Number(chosenAttempt?.total_questions || qMeta.question_count || 0);
             const correctAnswers = hasReleased && chosenAttempt?.correct_answers != null
@@ -485,10 +503,12 @@ async function getStudentGradebook(studentId) {
                 };
             });
 
-            totalClosAssessed += clos.length;
+            const evaluatedClosCount = cloDetails.filter((item) => item.status !== 'pending').length;
+            totalClosAssessed += evaluatedClosCount;
             totalClosMet += courseMetClos;
         }
 
+        const evaluatedClosInCourse = cloDetails.filter((item) => item.status !== 'pending').length;
         const assessedExamsInCourse = courseExams.filter((e) => e.score10 !== null);
         const passedExamsInCourse = assessedExamsInCourse.filter((e) => e.isPassed);
 
@@ -516,8 +536,9 @@ async function getStudentGradebook(studentId) {
             clos: cloDetails,
             cloSummary: showCloToStudents && clos.length > 0 ? {
                 totalClos: clos.length,
+                evaluatedClos: evaluatedClosInCourse,
                 metClos: courseMetClos,
-                attainmentRate: clos.length > 0 ? Math.round((courseMetClos / clos.length) * 100) : 0,
+                attainmentRate: evaluatedClosInCourse > 0 ? Math.round((courseMetClos / evaluatedClosInCourse) * 100) : 0,
             } : null,
         });
     }

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
     ArrowLeft,
+    ArrowRight,
     Award,
     BarChart3,
     Edit3,
@@ -15,15 +17,22 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import CloManagementTab from './CloManagementTab';
-import CourseAttainmentTab from './CourseAttainmentTab';
 import CourseFormModal from './CourseFormModal';
 
 export default function CourseDetailView({ courseId, onBack }) {
+    const navigate = useNavigate();
+    const location = useLocation();
     const [course, setCourse] = useState(null);
     const [clos, setClos] = useState([]);
     const [loading, setLoading] = useState(true);
     const [activeSubTab, setActiveSubTab] = useState('clos');
     const [editModalOpen, setEditModalOpen] = useState(false);
+
+    const handleOpenObeReport = () => {
+        const isAdminPortal = location.pathname.startsWith('/admin');
+        const basePath = isAdminPortal ? '/admin/dashboard' : '/teacher/dashboard';
+        navigate(`${basePath}?tab=results&view=obe&courseId=${courseId}`);
+    };
 
     const loadCourseData = useCallback(async () => {
         setLoading(true);
@@ -95,8 +104,18 @@ export default function CourseDetailView({ courseId, onBack }) {
                         )}
                     </div>
 
-                    {canManageSyllabus && (
-                        <div className="clo-unified-hero__actions">
+                    <div className="clo-unified-hero__actions">
+                        <button
+                            type="button"
+                            className="clo-btn-compact-primary"
+                            onClick={handleOpenObeReport}
+                            title="Mở báo cáo tổng hợp OBE & so sánh lớp của học phần này trong mục Báo cáo & Thống kê"
+                        >
+                            <BarChart3 size={13} />
+                            <span>Xem báo cáo OBE</span>
+                            <ArrowRight size={13} />
+                        </button>
+                        {canManageSyllabus && (
                             <button
                                 type="button"
                                 className="clo-btn-compact-secondary"
@@ -106,8 +125,8 @@ export default function CourseDetailView({ courseId, onBack }) {
                                 <Edit3 size={13} />
                                 <span>Cấu hình</span>
                             </button>
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
 
                 {/* Hàng 2: Dải thông số cốt lõi gọn nhẹ */}
@@ -132,7 +151,7 @@ export default function CourseDetailView({ courseId, onBack }) {
                     </div>
                 </div>
 
-                {/* Hàng 3: Thanh điều hướng 3 Tab ngắn gọn */}
+                {/* Hàng 3: Thanh điều hướng 2 Tab cấu hình Học phần */}
                 <div className="clo-unified-hero__tabs" role="tablist">
                     <button
                         type="button"
@@ -144,17 +163,6 @@ export default function CourseDetailView({ courseId, onBack }) {
                         <Target size={15} />
                         <span>Chuẩn đầu ra (CLO)</span>
                         <span className="clo-tab-count">{clos.length}</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeSubTab === 'attainment'}
-                        className={`clo-tab-item ${activeSubTab === 'attainment' ? 'is-active' : ''}`}
-                        onClick={() => setActiveSubTab('attainment')}
-                    >
-                        <BarChart3 size={15} />
-                        <span>Kết quả OBE</span>
                     </button>
 
                     <button
@@ -178,15 +186,6 @@ export default function CourseDetailView({ courseId, onBack }) {
                         clos={clos}
                         canManageSyllabus={canManageSyllabus}
                         onRefresh={loadCourseData}
-                    />
-                )}
-
-                {activeSubTab === 'attainment' && (
-                    <CourseAttainmentTab
-                        course={course}
-                        courseId={courseId}
-                        closList={clos}
-                        onSwitchTab={setActiveSubTab}
                     />
                 )}
 
@@ -244,7 +243,7 @@ export default function CourseDetailView({ courseId, onBack }) {
                                             <div className="clo-empty-state" style={{ minHeight: '180px' }}>
                                                 <Users size={28} className="clo-empty-icon" />
                                                 <h4>Chưa phân công Hội đồng Ngân hàng Đề</h4>
-                                                <p>Quản trị viên có thể phân công các giảng viên biên soạn và phản biện ngân hàng câu hỏi cho học phần này tại mục Phân công Giảng viên.</p>
+                                                <p>Quản trị viên có thể phân công các giảng viên biên soạn và phản biện ngân hàng câu hỏi cho học phần này tại mục Phân công ngân hàng đề.</p>
                                             </div>
                                         )}
                                     </section>

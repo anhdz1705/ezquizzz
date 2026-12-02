@@ -1,9 +1,11 @@
 const ExcelJS = require('exceljs');
 
 const DOMAIN_LABELS = {
-    cognitive: 'Nhận thức (Cognitive)',
-    psychomotor: 'Kỹ năng (Psychomotor)',
-    affective: 'Thái độ (Affective)',
+    cognitive: 'Nhận thức',
+    skill: 'Kỹ năng',
+    attitude: 'Thái độ',
+    psychomotor: 'Kỹ năng',
+    affective: 'Thái độ',
 };
 
 const BLOOM_LABELS = {
@@ -197,9 +199,12 @@ async function generateCourseAttainmentExcel(data) {
         const domainText = DOMAIN_LABELS[c.domain] || c.domain || 'Nhận thức';
         const bloomText = BLOOM_LABELS[c.bloomLevel] || c.bloomLevel || 'Hiểu (Understand)';
         const targetVal = Number(c.target ?? classTarget);
+        const isUnassessed = c.status === 'unassessed'
+            || c.isAssessed === false
+            || Number(c.assessedCount ?? c.totalStudents ?? 1) === 0;
         const passRateVal = Number(c.passRate ?? 0);
         const avgScoreVal = Number(c.averageAttainment ?? 0);
-        const isMet = Boolean(c.isMet || passRateVal >= targetVal);
+        const isMet = !isUnassessed && Boolean(c.isMet || passRateVal >= targetVal);
 
         row.getCell(1).value = index + 1;
         row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -220,27 +225,27 @@ async function generateCourseAttainmentExcel(data) {
         row.getCell(6).value = `${targetVal.toFixed(1)}%`;
         row.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
 
-        row.getCell(7).value = `${passRateVal.toFixed(1)}%`;
-        row.getCell(7).font = { name: 'Segoe UI', size: 10, bold: true };
+        row.getCell(7).value = isUnassessed ? '—' : `${passRateVal.toFixed(1)}%`;
+        row.getCell(7).font = { name: 'Segoe UI', size: 10, bold: !isUnassessed };
         row.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
 
-        row.getCell(8).value = `${avgScoreVal.toFixed(1)}%`;
+        row.getCell(8).value = isUnassessed ? '—' : `${avgScoreVal.toFixed(1)}%`;
         row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
 
         // Cột kết luận với Badge màu sắc
         const statusCell = row.getCell(9);
-        statusCell.value = isMet ? '✓ ĐẠT CHỈ TIÊU' : '✗ CHƯA ĐẠT';
+        statusCell.value = isUnassessed ? 'Chưa đo lường' : (isMet ? '✓ ĐẠT CHỈ TIÊU' : '✗ CHƯA ĐẠT');
         statusCell.font = {
             name: 'Segoe UI',
             size: 10,
             bold: true,
-            color: { argb: isMet ? 'FF166534' : 'FF991B1B' },
+            color: { argb: isUnassessed ? 'FF64748B' : (isMet ? 'FF166534' : 'FF991B1B') },
         };
         statusCell.alignment = { horizontal: 'center', vertical: 'middle' };
         statusCell.fill = {
             type: 'pattern',
             pattern: 'solid',
-            fgColor: { argb: isMet ? 'FFDCFCE7' : 'FFFEE2E2' },
+            fgColor: { argb: isUnassessed ? 'FFF1F5F9' : (isMet ? 'FFDCFCE7' : 'FFFEE2E2') },
         };
 
         for (let colIdx = 1; colIdx <= 9; colIdx++) {
@@ -270,17 +275,22 @@ async function generateCourseAttainmentExcel(data) {
     totalRow.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
     totalRow.getCell(6).font = valBoldFont;
 
-    const avgPassRate = clos.length > 0
-        ? Math.round(clos.reduce((acc, cur) => acc + Number(cur.passRate || 0), 0) / clos.length)
+    const assessedClos = clos.filter((c) => !(
+        c.status === 'unassessed'
+        || c.isAssessed === false
+        || Number(c.assessedCount ?? c.totalStudents ?? 1) === 0
+    ));
+    const avgPassRate = assessedClos.length > 0
+        ? Math.round(assessedClos.reduce((acc, cur) => acc + Number(cur.passRate || 0), 0) / assessedClos.length)
         : 0;
-    totalRow.getCell(7).value = `${avgPassRate}%`;
+    totalRow.getCell(7).value = assessedClos.length > 0 ? `${avgPassRate}%` : '—';
     totalRow.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
     totalRow.getCell(7).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF1D4ED8' } };
 
-    const avgAttainment = clos.length > 0
-        ? Math.round(clos.reduce((acc, cur) => acc + Number(cur.averageAttainment || 0), 0) / clos.length)
+    const avgAttainment = assessedClos.length > 0
+        ? Math.round(assessedClos.reduce((acc, cur) => acc + Number(cur.averageAttainment || 0), 0) / assessedClos.length)
         : 0;
-    totalRow.getCell(8).value = `${avgAttainment}%`;
+    totalRow.getCell(8).value = assessedClos.length > 0 ? `${avgAttainment}%` : '—';
     totalRow.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
     totalRow.getCell(8).font = valBoldFont;
 
@@ -310,12 +320,25 @@ async function generateCourseAttainmentExcel(data) {
     currentRow1++;
 
     const recommendationLines = [];
-    if (metClosCount === totalClosCount) {
+    const unassessedClos = clos.filter((c) => !assessedClos.includes(c));
+    const failedAssessedClos = assessedClos.filter((c) => !c.isMet);
+
+    if (totalClosCount === 0) {
+        recommendationLines.push('• Học phần chưa khai báo Chuẩn đầu ra (CLO). Vui lòng thiết lập danh mục CLO để thực hiện đo lường kiểm định.');
+    } else if (assessedClos.length === 0) {
+        recommendationLines.push('• Chưa có dữ liệu bài thi đo lường các Chuẩn đầu ra (CLO) của học phần này.');
+    } else if (failedAssessedClos.length === 0 && unassessedClos.length === 0) {
         recommendationLines.push(`• 100% Chuẩn đầu ra học phần đều đạt chỉ tiêu lớp (≥ ${classTarget}%). Chất lượng đào tạo và phân bổ ngân hàng câu hỏi đáp ứng rất tốt chuẩn đầu ra.`);
     } else {
-        const failedClos = clos.filter((c) => !c.isMet).map((c) => c.code).join(', ');
-        recommendationLines.push(`• Cần cải tiến các Chuẩn đầu ra chưa đạt chỉ tiêu: ${failedClos}.`);
-        recommendationLines.push(`• Đề xuất: Giảng viên tăng cường bài tập thực hành, bổ sung câu hỏi ôn tập ở các bậc nhận thức tương ứng và hỗ trợ phụ đạo sinh viên yếu.`);
+        if (failedAssessedClos.length > 0) {
+            const failedCodes = failedAssessedClos.map((c) => c.code).join(', ');
+            recommendationLines.push(`• Cần cải tiến các Chuẩn đầu ra chưa đạt chỉ tiêu: ${failedCodes}.`);
+            recommendationLines.push('• Đề xuất: Giảng viên tăng cường bài tập thực hành, bổ sung câu hỏi ôn tập ở các bậc nhận thức tương ứng và hỗ trợ phụ đạo sinh viên yếu.');
+        }
+        if (unassessedClos.length > 0) {
+            const unassessedCodes = unassessedClos.map((c) => c.code).join(', ');
+            recommendationLines.push(`• Các Chuẩn đầu ra chưa có dữ liệu đo lường (${unassessedClos.length}): ${unassessedCodes}. Cần bổ sung câu hỏi gắn mã CLO tương ứng vào đề thi.`);
+        }
     }
 
     if (warnings && warnings.length > 0) {
@@ -458,7 +481,8 @@ async function generateCourseAttainmentExcel(data) {
 
             if (sClo && sClo.assessed) {
                 const p = Number(sClo.percent ?? 0);
-                const isPassed = p >= studentThreshold;
+                const cloThreshold = Number(sClo.threshold ?? c.threshold ?? studentThreshold);
+                const isPassed = p >= cloThreshold;
                 cloCell.value = `${p.toFixed(1)}%`;
                 cloCell.font = {
                     name: 'Segoe UI',
@@ -884,24 +908,41 @@ async function generateClassGradebookExcel(data) {
     // Tỷ lệ đạt từng CLO
     clos.forEach((c) => {
         const cell = avgRow.getCell(summaryColIdx++);
-        cell.value = `${Number(c.passRate || 0).toFixed(1)}%`;
+        const isUnassessed = c.status === 'unassessed'
+            || c.isAssessed === false
+            || Number(c.assessedCount ?? c.totalStudents ?? 1) === 0;
+        cell.value = isUnassessed ? '—' : `${Number(c.passRate || 0).toFixed(1)}%`;
         cell.font = {
             name: 'Segoe UI',
             size: 9.5,
-            bold: true,
-            color: { argb: c.isMet ? 'FF166534' : 'FF991B1B' },
+            bold: !isUnassessed,
+            color: { argb: isUnassessed ? 'FF64748B' : (c.isMet ? 'FF166534' : 'FF991B1B') },
         };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.fill = {
             type: 'pattern',
             pattern: 'solid',
-            fgColor: { argb: c.isMet ? 'FFDCFCE7' : 'FFFEE2E2' },
+            fgColor: { argb: isUnassessed ? 'FFF1F5F9' : (c.isMet ? 'FFDCFCE7' : 'FFFEE2E2') },
         };
     });
 
-    // TB Mức đạt CLO chung
+    // TB Mức đạt CLO chung của sinh viên trong lớp (không dùng tỷ lệ % CLO đạt chỉ tiêu)
+    const studentsWithCloAvg = (students || []).filter(
+        (st) => st.averageAttainment !== null && st.averageAttainment !== undefined
+            && Number(st.assessedClosCount ?? 1) > 0
+    );
+    const assessedClosForClassAvg = clos.filter((c) => !(
+        c.status === 'unassessed'
+        || c.isAssessed === false
+        || Number(c.assessedCount ?? c.totalStudents ?? 1) === 0
+    ));
+    const classMeanCloAttainment = studentsWithCloAvg.length > 0
+        ? Math.round((studentsWithCloAvg.reduce((sum, st) => sum + Number(st.averageAttainment || 0), 0) / studentsWithCloAvg.length) * 10) / 10
+        : (assessedClosForClassAvg.length > 0
+            ? Math.round((assessedClosForClassAvg.reduce((sum, c) => sum + Number(c.averageAttainment || 0), 0) / assessedClosForClassAvg.length) * 10) / 10
+            : null);
     const avgCloSummaryCell = avgRow.getCell(summaryColIdx++);
-    avgCloSummaryCell.value = `${summary.overallAttainmentRate || 0}%`;
+    avgCloSummaryCell.value = classMeanCloAttainment !== null ? `${classMeanCloAttainment}%` : '—';
     avgCloSummaryCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF0F766E' } };
     avgCloSummaryCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -926,7 +967,7 @@ async function generateClassGradebookExcel(data) {
     distRowTitle.height = 24;
     ws1.mergeCells(`A${currentRow}:G${currentRow}`);
     const distTitle = ws1.getCell(`A${currentRow}`);
-    distTitle.value = 'THỐNG KÊ KẾT QUẢ TỪNG BÀI THI CỦA LỚP HỌC PHẦN ("CỦA BÀI NÀO RA BÀI ĐÓ")';
+    distTitle.value = 'THỐNG KÊ KẾT QUẢ TỪNG BÀI THI CỦA LỚP HỌC PHẦN';
     distTitle.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
     distTitle.alignment = { vertical: 'middle', indent: 1 };
     distTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };

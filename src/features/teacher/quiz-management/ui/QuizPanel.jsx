@@ -564,8 +564,8 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                         <td className="qm-cell-name">
                                                             <div className="qm-cell-name__title">{q.title}</div>
                                                             <div className="qm-cell-name__subline">
-                                                                <span className={`qm-exam-kind-tag ${q.quiz_type === 'practice' ? 'is-practice' : 'is-official'}`}>
-                                                                    {q.quiz_type === 'practice' ? 'Bài tự luyện lớp' : 'Ca thi / Kiểm tra chính thức'}
+                                                                <span className="qm-exam-kind-tag is-official">
+                                                                    Ca thi / Kiểm tra chính thức
                                                                 </span>
                                                                 {q.parent_quiz_id && (
                                                                     <span className="qm-exam-kind-tag is-derived">

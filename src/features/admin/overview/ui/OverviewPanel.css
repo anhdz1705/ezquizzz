@@ -512,6 +512,287 @@
     flex-shrink: 0;
 }
 
+.admin-overview__tooltip-divider {
+    height: 1px;
+    background: #f1f5f9;
+    margin: 5px 0;
+}
+
+/* --------------------------------------------------------------------------
+   4B. Operational Action Queue (Hàng đợi điều hành khảo thí)
+   -------------------------------------------------------------------------- */
+.admin-overview__queue-panel {
+    background: #ffffff;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+    padding: 11px 14px 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+}
+
+.admin-overview__queue-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.admin-overview__queue-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.admin-overview__queue-title h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+    color: #27364d;
+    letter-spacing: -0.01em;
+}
+
+.admin-overview__queue-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.admin-overview__queue-badge--warn {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.admin-overview__queue-badge--ok {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.admin-overview__queue-pill-alert {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid #fed7aa;
+    background: #fff7ed;
+    color: #c2410c;
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-overview__queue-pill-alert:hover {
+    background: #ffedd5;
+    border-color: #fdba74;
+}
+
+.admin-overview__queue-all-clear {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.admin-overview__queue-all-clear svg {
+    flex-shrink: 0;
+    color: #16a34a;
+}
+
+.admin-overview__queue-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.admin-overview__queue-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 7px;
+    text-align: left;
+    padding: 10px 11px;
+    border-radius: 8px;
+    border: 1px solid #e5eaf0;
+    border-left-width: 3px;
+    background: #fbfcfe;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    min-width: 0;
+}
+
+.admin-overview__queue-card:hover {
+    transform: translateY(-1px);
+    background: #ffffff;
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.055);
+}
+
+.admin-overview__queue-card--warning {
+    border-left-color: #d97706;
+    background: #fffdf7;
+}
+
+.admin-overview__queue-card--info {
+    border-left-color: #2563eb;
+    background: #f8fbff;
+}
+
+.admin-overview__queue-card--indigo {
+    border-left-color: #4f46e5;
+    background: #fafaff;
+}
+
+.admin-overview__queue-card--danger {
+    border-left-color: #dc2626;
+    background: #fff8f8;
+}
+
+.admin-overview__queue-card--ok {
+    border-left-color: #cbd5e1;
+    background: #f8fafc;
+    opacity: 0.85;
+}
+
+.admin-overview__queue-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.admin-overview__queue-card-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.admin-overview__queue-card--warning .admin-overview__queue-card-icon {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.admin-overview__queue-card--info .admin-overview__queue-card-icon {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.admin-overview__queue-card--indigo .admin-overview__queue-card-icon {
+    background: #e0e7ff;
+    color: #4338ca;
+}
+
+.admin-overview__queue-card--danger .admin-overview__queue-card-icon {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.admin-overview__queue-card--ok .admin-overview__queue-card-icon {
+    background: #e2e8f0;
+    color: #64748b;
+}
+
+.admin-overview__queue-card-count {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-overview__queue-card-count strong {
+    font-size: 18px;
+    font-weight: 750;
+    color: #0f172a;
+    line-height: 1;
+}
+
+.admin-overview__queue-card--danger .admin-overview__queue-card-count strong {
+    color: #b91c1c;
+}
+
+.admin-overview__queue-card-count small {
+    font-size: 10.5px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.admin-overview__queue-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.admin-overview__queue-card-body strong {
+    font-size: 12px;
+    font-weight: 650;
+    color: #1e293b;
+    line-height: 1.3;
+}
+
+.admin-overview__queue-card-body span {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.admin-overview__queue-card-foot {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 650;
+    color: #2563eb;
+    margin-top: 2px;
+}
+
+.admin-overview__queue-card--ok .admin-overview__queue-card-foot {
+    color: #64748b;
+}
+
+.admin-overview__semester-text {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.admin-overview__semester-dates {
+    color: #64748b;
+    font-weight: 600;
+    font-size: 11px;
+}
+
+.admin-overview__intro-text {
+    min-width: 0;
+}
+
+.admin-overview__metric-copy {
+    min-width: 0;
+}
+
 /* --------------------------------------------------------------------------
    5. Bloom Taxonomy Breakdown (Right Panel)
    -------------------------------------------------------------------------- */
@@ -771,7 +1052,8 @@
    8. Responsive Layout
    -------------------------------------------------------------------------- */
 @media (max-width: 1200px) {
-    .admin-overview__metrics {
+    .admin-overview__metrics,
+    .admin-overview__queue-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
@@ -800,23 +1082,104 @@
 
     .admin-overview__toolbar {
         padding: 10px 12px;
+        gap: 10px;
     }
 
     .admin-overview__context-actions {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .admin-overview__refresh-btn {
-        justify-content: center;
-    }
-
-    .admin-overview__metrics {
-        grid-template-columns: 1fr;
+        width: 100%;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
         gap: 8px;
     }
 
+    .admin-overview__semester-chip {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 6px 9px;
+        font-size: 11.5px;
+    }
+
+    .admin-overview__semester-dates {
+        display: none;
+    }
+
+    .admin-overview__refresh-btn {
+        flex-shrink: 0;
+        padding: 6px 10px;
+    }
+
+    .admin-overview__metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .admin-overview__metric {
+        padding: 10px 10px 9px;
+    }
+
+    .admin-overview__metric-label {
+        font-size: 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
     .admin-overview__metric-value {
-        font-size: 20px;
+        font-size: 19px;
+    }
+
+    .admin-overview__metric-icon {
+        width: 28px;
+        height: 28px;
+    }
+
+    .admin-overview__metric-footer p {
+        font-size: 10.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .admin-overview__queue-panel {
+        padding: 10px 11px;
+    }
+
+    .admin-overview__queue-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .admin-overview__queue-card {
+        padding: 9px 9px;
+        gap: 5px;
+    }
+
+    .admin-overview__queue-card-count strong {
+        font-size: 16px;
+    }
+
+    .admin-overview__queue-card-body strong {
+        font-size: 11.5px;
+    }
+
+    .admin-overview__queue-card-body span {
+        font-size: 10.5px;
+    }
+
+    .admin-overview .admin-panel__head {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 11px !important;
+    }
+
+    .admin-overview__chart-frame {
+        min-height: 210px;
+    }
+}
+
+@media (max-width: 390px) {
+    .admin-overview__queue-grid {
+        grid-template-columns: 1fr;
     }
 }

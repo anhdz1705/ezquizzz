@@ -48,13 +48,14 @@ function buildJoinLookupPayload(row, participant = null, isEnrolled = true) {
     const maxUses = Number(row.joinMaxUses || 0);
     const useCount = Number(row.joinUseCount || 0);
     const capacityAvailable = maxUses === 0 || useCount < maxUses || !!participant;
-    const isBeforeOpen = row.openTime && Date.now() < new Date(row.openTime).getTime();
     const isAfterClose = row.closeTime && Date.now() > new Date(row.closeTime).getTime();
     const rosterAllowed = !row.classId || !row.isStrictRoster || isEnrolled;
 
+    // Sinh viên được phép tham gia (ghi danh vào phòng chờ) trước giờ mở ca thi;
+    // việc bắt đầu làm bài trước giờ mở vẫn được chặn nghiêm ngặt tại startQuiz.
     const valid = Boolean(
         joinEnabled && published && codeAccess && !expired && capacityAvailable &&
-        !isBeforeOpen && !isAfterClose && rosterAllowed
+        !isAfterClose && rosterAllowed
     );
 
     const reason = !row
@@ -67,8 +68,6 @@ function buildJoinLookupPayload(row, participant = null, isEnrolled = true) {
                     ? 'Mã tham gia đã hết hạn.'
                     : !capacityAvailable
                         ? 'Mã tham gia đã đủ số lượt sử dụng.'
-                    : isBeforeOpen
-                        ? 'Ca thi chưa đến thời gian mở.'
                     : isAfterClose
                         ? 'Ca thi đã kết thúc thời gian làm bài.'
                     : !rosterAllowed
@@ -126,7 +125,9 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
                 q.join_max_uses AS joinMaxUses,
                 q.quiz_type AS quizType, qs.max_attempts AS attemptLimit,
                 q.class_id AS classId, q.semester_id AS semesterId, q.exam_type AS examType,
-                q.open_time AS openTime, q.close_time AS closeTime, q.is_strict_roster AS isStrictRoster,
+                COALESCE(q.open_time, qs.open_at) AS openTime,
+                COALESCE(q.close_time, qs.close_at) AS closeTime,
+                q.is_strict_roster AS isStrictRoster,
                 cc.class_code AS classCode, cc.class_name AS className,
                 ac.name AS assessmentComponentName,
                 u.name AS teacherName,

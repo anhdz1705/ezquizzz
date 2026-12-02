@@ -171,7 +171,7 @@ export default function SessionManager() {
             <div className="auth-session-manager__foot">
                 <div className="auth-session-manager__security-tip">
                     <ShieldAlert size={14} />
-                    <span>Trong thời gian làm bài thi có giám sát, hệ thống chỉ cho phép duy nhất 1 thiết bị hoạt động để chống gian lận.</span>
+                    <span>Nên thu hồi các phiên đăng nhập trên thiết bị lạ hoặc không còn sử dụng. Khi dự thi có giám sát, hệ thống chỉ cho phép 1 thiết bị hoạt động duy nhất.</span>
                 </div>
                 {sessions.some((session) => !session.current) && (
                     <button type="button" className="auth-session-manager__revoke-all" onClick={revokeOthers} disabled={busy === 'others'}>

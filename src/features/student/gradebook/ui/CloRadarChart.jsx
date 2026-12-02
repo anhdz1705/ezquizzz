@@ -18,12 +18,13 @@ function CustomRadarTooltip({ active, payload }) {
     const data = payload[0]?.payload;
     if (!data) return null;
 
+    const isPending = data.status === 'pending';
     const score = Number(data.studentScore || 0);
-    const target = Number(data.target || 70);
-    const threshold = Number(data.threshold || 50);
+    const target = Number(data.targetScore ?? data.target ?? 70);
+    const threshold = Number(data.thresholdScore ?? data.threshold ?? 50);
 
-    const isExceeded = score >= target;
-    const isMet = score >= threshold;
+    const isExceeded = !isPending && score >= target;
+    const isMet = !isPending && score >= threshold;
 
     return (
         <div className="clo-radar-custom-tooltip">
@@ -35,8 +36,8 @@ function CustomRadarTooltip({ active, payload }) {
             <div className="clo-radar-tooltip__scores">
                 <div className="clo-radar-tooltip__row">
                     <span>Điểm năng lực của bạn:</span>
-                    <strong style={{ color: isExceeded ? '#15803d' : isMet ? '#2563eb' : '#dc2626' }}>
-                        {score}%
+                    <strong style={{ color: isPending ? '#64748b' : isExceeded ? '#15803d' : isMet ? '#2563eb' : '#dc2626' }}>
+                        {isPending ? 'Chưa đánh giá' : `${score}%`}
                     </strong>
                 </div>
                 <div className="clo-radar-tooltip__row">
@@ -49,7 +50,11 @@ function CustomRadarTooltip({ active, payload }) {
                 </div>
             </div>
             <div className={`clo-radar-tooltip__status is-${data.status || 'met'}`}>
-                {isExceeded ? (
+                {isPending ? (
+                    <>
+                        <Info size={12} /> Chưa có bài thi đo lường CLO này
+                    </>
+                ) : isExceeded ? (
                     <>
                         <Sparkles size={12} /> Vượt chỉ tiêu kỳ vọng
                     </>
@@ -80,13 +85,13 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
     const targetVal = Number(course?.classTarget || 70);
     const thresholdVal = Number(course?.studentThreshold || 50);
 
-    // Format data cho Radar Chart
+    // Format data cho Radar Chart (tôn trọng ngưỡng riêng từng CLO nếu có)
     const chartData = radarData.map((item) => ({
         ...item,
         subject: item.code,
-        studentScore: Number(item.studentScore || 0),
-        targetScore: targetVal,
-        thresholdScore: thresholdVal,
+        studentScore: item.status === 'pending' ? 0 : Number(item.studentScore || 0),
+        targetScore: Number(item.target ?? targetVal),
+        thresholdScore: Number(item.threshold ?? thresholdVal),
     }));
 
     return (
@@ -95,7 +100,7 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                 <div className="clo-radar-header__titles">
                     <h4>
                         <TrendingUp size={18} className="clo-radar-icon" />
-                        Đa giác Năng lực Chuẩn đầu ra (CLO Radar)
+                        Đa giác Năng lực Chuẩn đầu ra (CLO)
                     </h4>
                 </div>
                 {summary && (
@@ -131,6 +136,15 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                             strokeDasharray="4 4"
                             fill="#10b981"
                             fillOpacity={0.08}
+                        />
+                        {/* Radar Threshold (Student minimum passing θ) */}
+                        <Radar
+                            name="Ngưỡng đạt tối thiểu (θ)"
+                            dataKey="thresholdScore"
+                            stroke="#f59e0b"
+                            strokeWidth={1.5}
+                            strokeDasharray="2 3"
+                            fill="none"
                         />
                         {/* Radar Student Attainment */}
                         <Radar
@@ -174,8 +188,10 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                 <div className="clo-breakdown-grid">
                     {radarData.map((clo) => {
                         const score = Number(clo.studentScore || 0);
-                        const isExceeded = score >= targetVal;
-                        const isMet = score >= thresholdVal;
+                        const cloThreshold = Number(clo.threshold ?? thresholdVal);
+                        const cloTarget = Number(clo.target ?? targetVal);
+                        const isExceeded = clo.status !== 'pending' && score >= cloTarget;
+                        const isMet = clo.status !== 'pending' && score >= cloThreshold;
 
                         return (
                             <div key={clo.code} className={`clo-breakdown-card is-${clo.status || 'met'}`}>
@@ -192,7 +208,7 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                                 <div className="clo-breakdown-progress-wrap">
                                     <div className="clo-breakdown-progress-labels">
                                         <span>Đạt: <strong>{clo.status === 'pending' ? '—' : `${score}%`}</strong></span>
-                                        <small>Ngưỡng θ: {thresholdVal}% | Chỉ tiêu τ: {targetVal}%</small>
+                                        <small>Ngưỡng θ: {cloThreshold}% | Chỉ tiêu τ: {cloTarget}%</small>
                                     </div>
                                     <div className="clo-breakdown-progress-track">
                                         <div
@@ -201,8 +217,8 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                                         />
                                         <span
                                             className="clo-threshold-marker"
-                                            style={{ left: `${thresholdVal}%` }}
-                                            title={`Ngưỡng đạt ${thresholdVal}%`}
+                                            style={{ left: `${cloThreshold}%` }}
+                                            title={`Ngưỡng đạt ${cloThreshold}%`}
                                         />
                                     </div>
                                 </div>

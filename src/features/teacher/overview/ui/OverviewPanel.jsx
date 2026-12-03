@@ -46,6 +46,12 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     const questions = Number(s.questions || 0);
     const approvedQuestions = Number(s.approvedQuestions ?? questions);
     const pendingQuestions = Number(s.pendingQuestions || 0);
+    const needsRevisionQuestions = Number(s.needsRevisionQuestions || 0);
+    const rejectedQuestions = Number(s.rejectedQuestions || 0);
+    const otherStatusQuestions = Math.max(
+        0,
+        questions - approvedQuestions - pendingQuestions - needsRevisionQuestions - rejectedQuestions
+    );
     const attempts = Number(s.attempts || 0);
     const avgScore10 = Math.round((Number(s.avgScore || 0) / 10) * 10) / 10;
     const assignedCourses = useMemo(
@@ -200,6 +206,20 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
     const pendingReviewBadge = Number(workQueue.pendingReviewToApprove || 0);
     const unreleasedCount = Number(workQueue.unreleasedQuizzes || 0);
 
+    const questionSubtextParts = [`${formatNumber(approvedQuestions)} đã duyệt`];
+    if (pendingQuestions > 0 || (needsRevisionQuestions === 0 && rejectedQuestions === 0 && otherStatusQuestions === 0)) {
+        questionSubtextParts.push(`${formatNumber(pendingQuestions)} chờ duyệt`);
+    }
+    if (needsRevisionQuestions > 0) {
+        questionSubtextParts.push(`${formatNumber(needsRevisionQuestions)} cần sửa`);
+    }
+    if (rejectedQuestions > 0) {
+        questionSubtextParts.push(`${formatNumber(rejectedQuestions)} từ chối`);
+    }
+    if (otherStatusQuestions > 0) {
+        questionSubtextParts.push(`${formatNumber(otherStatusQuestions)} khác`);
+    }
+
     const statCards = [
         {
             key: 'courses',
@@ -227,7 +247,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
             value: formatNumber(questions),
             Icon: FileSpreadsheet,
             tone: 'amber',
-            subtext: `${formatNumber(approvedQuestions)} đã duyệt · ${formatNumber(pendingQuestions)} chờ duyệt`,
+            subtext: questionSubtextParts.join(' · '),
             tab: 'questions',
         },
         {

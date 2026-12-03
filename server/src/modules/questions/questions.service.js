@@ -1109,6 +1109,97 @@ async function deleteQuestion(teacherId, questionId) {
     }
 }
 
+async function bulkDeleteQuestions(teacherId, questionIds = []) {
+    const uniqueIds = [...new Set(
+        (Array.isArray(questionIds) ? questionIds : [])
+            .map((rawId) => Number(rawId))
+            .filter((n) => Number.isInteger(n) && n > 0)
+    )];
+
+    if (uniqueIds.length === 0) {
+        const err = new Error('Vui lòng chọn ít nhất 1 câu hỏi để xóa.');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        const deletableIds = [];
+        const skipped = [];
+        const affectedQuizIdSet = new Set();
+
+        for (const qId of uniqueIds) {
+            const access = await canTeacherEditQuestion(teacherId, qId, connection);
+            if (!access.allowed) {
+                skipped.push({
+                    id: qId,
+                    statusCode: access.statusCode || 403,
+                    reason: access.message || 'Không có quyền xóa câu hỏi này.',
+                });
+                continue;
+            }
+
+            if (!access.isAdmin) {
+                const [pubQuizRows] = await connection.query(
+                    `SELECT COUNT(*) AS cnt
+                     FROM quiz_questions qq
+                     JOIN quizzes q ON q.id = qq.quiz_id
+                     WHERE qq.question_id = ? AND q.status = 'published'`,
+                    [qId]
+                );
+                if (Number(pubQuizRows[0]?.cnt || 0) > 0) {
+                    skipped.push({
+                        id: qId,
+                        statusCode: 409,
+                        code: 'QUESTION_IN_PUBLISHED_QUIZ',
+                        reason: 'Câu hỏi đang nằm trong đề thi đã phát hành.',
+                    });
+                    continue;
+                }
+            }
+
+            const qQuizIds = await getQuestionQuizIds(qId, teacherId, connection, { lock: true });
+            qQuizIds.forEach((quizId) => affectedQuizIdSet.add(quizId));
+            deletableIds.push(qId);
+        }
+
+        if (deletableIds.length === 0) {
+            const firstSkipped = skipped[0];
+            const err = new Error(
+                firstSkipped?.code === 'QUESTION_IN_PUBLISHED_QUIZ'
+                    ? 'Không thể xóa vì tất cả câu hỏi đã chọn đều đang nằm trong đề thi đã phát hành.'
+                    : (firstSkipped?.reason || 'Không thể xóa các câu hỏi đã chọn.')
+            );
+            err.statusCode = firstSkipped?.statusCode || 403;
+            if (firstSkipped?.code) err.code = firstSkipped.code;
+            throw err;
+        }
+
+        const placeholders = deletableIds.map(() => '?').join(', ');
+        await connection.query(
+            `UPDATE questions SET status = 'inactive' WHERE id IN (${placeholders})`,
+            deletableIds
+        );
+        await incrementQuizContentVersions([...affectedQuizIdSet], connection);
+        await connection.commit();
+
+        return {
+            deletedCount: deletableIds.length,
+            deletedIds: deletableIds,
+            skippedCount: skipped.length,
+            skipped,
+        };
+    } catch (error) {
+        if (connection) await connection.rollback();
+        throw error;
+    } finally {
+        if (connection) connection.release();
+    }
+}
+
 async function reviewQuestion(reviewerId, questionId, { action, comment = '', review_comment = '' }) {
     const cleanComment = String(comment || review_comment || '').trim();
     if (['request_revision', 'reject'].includes(action) && cleanComment.length < 3) {
@@ -1323,6 +1414,7 @@ module.exports = {
     canTeacherEditQuestion,
     updateQuestion,
     deleteQuestion,
+    bulkDeleteQuestions,
     getTeacherCourseRole,
     getTeacherCoursePermissions,
     reviewQuestion,

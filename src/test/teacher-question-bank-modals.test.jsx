@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'react-toastify';
 import AiQuestionModalV2 from '@/features/teacher/question-bank/ui/AiQuestionModalV2';
 import ExcelImportModal from '@/features/teacher/question-bank/ui/ExcelImportModal';
 import QuestionFormModal from '@/features/teacher/question-bank/ui/QuestionFormModal';
@@ -204,8 +205,8 @@ test('AI modal hiển thị nhãn trùng lặp, cảnh báo tương tự và t�
     expect(screen.getByText(/Phát hiện trùng lặp 95%/)).toBeInTheDocument();
     expect(screen.getByText(/"Khóa chính trong cơ sở dữ liệu dùng để làm gì\?"/)).toBeInTheDocument();
 
-    // Câu 2 có nhãn Mới
-    expect(screen.getByText('Mới')).toBeInTheDocument();
+    // Câu 2 là câu mới (không trùng) nên không hiện nhãn cảnh báo dư thừa
+    expect(screen.queryByText('Mới')).not.toBeInTheDocument();
 });
 
 test('AI modal tôn trọng giới hạn trần sinh câu hỏi học thuật (tối đa 10 câu/lần)', async () => {
@@ -345,10 +346,10 @@ test('Giai đoạn 4: flow hoàn chỉnh upload file tài liệu → sinh AI →
     // Câu 1 (duplicate) mặc định bỏ chọn -> Chỉ có 2 câu được chọn lưu
     expect(screen.getByText('Đã chọn 2 câu để lưu')).toBeInTheDocument();
 
-    // Kiểm tra các tag hiển thị
+    // Kiểm tra các tag cảnh báo hiển thị (câu bình thường không gắn nhãn "Mới" gây rối)
     expect(screen.getAllByText(/Trùng 92%/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Tương tự 68%/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Mới')).toBeInTheDocument();
+    expect(screen.queryByText('Mới')).not.toBeInTheDocument();
 
     // 4. Bấm "Lưu 2 câu đã chọn"
     await user.click(screen.getByRole('button', { name: 'Lưu 2 câu đã chọn' }));
@@ -433,6 +434,114 @@ test('AI modal bảo vệ câu hỏi khi lỡ tay bấm ra ngoài và tự khôi
     expect(screen.getAllByText(/Tính tích phân/).length).toBeGreaterThanOrEqual(1);
 
     // Dọn dẹp
+    localStorage.clear();
+});
+
+test('Đợt 3: AI modal cho phép tạo lại riêng 1 câu hỏi và giữ nguyên các câu còn lại', async () => {
+    seedAuth('teacher');
+    localStorage.clear();
+    const user = userEvent.setup();
+    let genCall = 0;
+    let regenPayload = null;
+
+    renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            courses={courses}
+            onClose={() => {}}
+            onSaved={() => {}}
+        />,
+        {
+            routes: [{
+                method: 'POST',
+                url: '/api/teacher/ai/generate-questions',
+                body: (_url, options) => {
+                    genCall += 1;
+                    const body = JSON.parse(options?.body || '{}');
+                    if (genCall === 1) {
+                        return {
+                            provider: 'gemini',
+                            detectedLanguage: 'vi',
+                            questions: [
+                                {
+                                    tempId: 'q-1',
+                                    questionText: 'Câu hỏi gốc số 1 cần tạo lại',
+                                    questionType: 'single_choice',
+                                    difficulty: 'easy',
+                                    grounding: { status: 'partial', score: 0.35 },
+                                    options: [
+                                        { optionText: 'A1', isCorrect: true },
+                                        { optionText: 'B1', isCorrect: false },
+                                        { optionText: 'C1', isCorrect: false },
+                                        { optionText: 'D1', isCorrect: false },
+                                    ],
+                                },
+                                {
+                                    tempId: 'q-2',
+                                    questionText: 'Câu hỏi số 2 giữ nguyên',
+                                    questionType: 'single_choice',
+                                    difficulty: 'medium',
+                                    grounding: { status: 'verified', score: 0.95 },
+                                    options: [
+                                        { optionText: 'A2', isCorrect: true },
+                                        { optionText: 'B2', isCorrect: false },
+                                        { optionText: 'C2', isCorrect: false },
+                                        { optionText: 'D2', isCorrect: false },
+                                    ],
+                                },
+                            ],
+                        };
+                    }
+                    regenPayload = body;
+                    return {
+                        provider: 'gemini',
+                        detectedLanguage: 'vi',
+                        questions: [
+                            {
+                                tempId: 'q-1-new',
+                                questionText: 'Câu hỏi thay thế hoàn toàn mới cho câu 1',
+                                questionType: 'single_choice',
+                                difficulty: 'easy',
+                                grounding: { status: 'verified', score: 0.92 },
+                                options: [
+                                    { optionText: 'New A', isCorrect: true },
+                                    { optionText: 'New B', isCorrect: false },
+                                    { optionText: 'New C', isCorrect: false },
+                                    { optionText: 'New D', isCorrect: false },
+                                ],
+                            },
+                        ],
+                    };
+                },
+            }],
+        }
+    );
+
+    await user.type(screen.getByLabelText('Nội dung tài liệu / bài giảng *'), 'Nội dung bài giảng cơ sở dữ liệu quan hệ, chuẩn hóa 1NF, 2NF, 3NF và phụ thuộc hàm đầy đủ.');
+    await user.click(screen.getByRole('button', { name: 'Tạo câu hỏi' }));
+
+    expect(await screen.findByText('2 câu hỏi nháp')).toBeInTheDocument();
+    expect(screen.getByText('1/2 bám tài liệu')).toBeInTheDocument();
+    expect(screen.getByText('Bám một phần')).toBeInTheDocument();
+
+    const toastSpy = vi.spyOn(toast, 'success');
+    // Kiểm tra nút Tạo lại có class riêng .aiq-regen-btn (không bị bó width 32px của icon button)
+    const regenBtn1 = screen.getByRole('button', { name: 'Tạo lại câu 1' });
+    expect(regenBtn1).toHaveClass('aiq-regen-btn');
+    expect(screen.getByRole('button', { name: 'Xóa câu 1' })).toHaveClass('aiq-remove-btn');
+
+    // Bấm tạo lại riêng câu 1
+    await user.click(regenBtn1);
+
+    expect(await screen.findByDisplayValue('Câu hỏi thay thế hoàn toàn mới cho câu 1')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Câu hỏi số 2 giữ nguyên')).toBeInTheDocument();
+    expect(screen.getByText('2/2 bám tài liệu')).toBeInTheDocument();
+    expect(toastSpy).toHaveBeenCalledWith('Đã thay mới Câu 1 thành công.');
+    toastSpy.mockRestore();
+    expect(regenPayload.questionCount).toBe(1);
+    expect(regenPayload.excludeQuestions).toContain('Câu hỏi gốc số 1 cần tạo lại');
+    expect(regenPayload.excludeQuestions).toContain('Câu hỏi số 2 giữ nguyên');
+
     localStorage.clear();
 });
 

@@ -19,7 +19,7 @@ export function ProtectedRoute({ children, allowedRoles, loginPath = '/login' })
 }
 
 /**
- * Chặn người đã đăng nhập vào các trang khách (login/register/trang chủ).
+ * Chặn người đã đăng nhập vào các trang khách (đăng nhập).
  * Hợp nhất từ 3 bản trùng nhau byte-identical: GuestRoute, TeacherGuestRoute, AdminGuestRoute.
  */
 export function GuestRoute({ children }) {
@@ -67,5 +67,5 @@ export function NotFoundRedirect() {
   const { user, loading } = useAuth();
 
   if (loading) return <AppLoadingScreen />;
-  return <Navigate to={user ? getDefaultRouteByRole(user.role) : '/'} replace />;
+  return <Navigate to={user ? getDefaultRouteByRole(user.role) : '/login'} replace />;
 }

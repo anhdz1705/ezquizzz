@@ -142,6 +142,7 @@ module.exports = Object.freeze([
     'POST /api/teacher/questions/:id/review',
     'POST /api/teacher/questions/bulk-assign-clo',
     'POST /api/teacher/questions/bulk-create',
+    'POST /api/teacher/questions/bulk-delete',
     'POST /api/teacher/questions/bulk-review',
     'POST /api/teacher/questions/import-excel',
     'POST /api/teacher/quizzes',

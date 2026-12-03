@@ -10,6 +10,7 @@ export {
     importQuestionsExcel,
     updateQuestion,
     deleteQuestion,
+    bulkDeleteQuestions,
     generateQuestionsWithAI,
     getMyAssignments,
     getCourseCloBanks,

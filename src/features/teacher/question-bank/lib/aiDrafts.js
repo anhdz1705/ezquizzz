@@ -104,7 +104,17 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
         score: typeof question.similarity.score === 'number' ? question.similarity.score : 0,
         matchedQuestionId: question.similarity.matchedQuestionId ?? null,
         matchedContent: question.similarity.matchedContent ?? null,
+        matchedAnswer: question.similarity.matchedAnswer ?? null,
         matchSource: question.similarity.matchSource ?? null,
+        matchType: question.similarity.matchType ?? null,
+    } : null;
+
+    const grounding = question.grounding ? {
+        status: question.grounding.status || 'partial',
+        score: typeof question.grounding.score === 'number' ? question.grounding.score : 0,
+        citationMatchRatio: typeof question.grounding.citationMatchRatio === 'number' ? question.grounding.citationMatchRatio : 0,
+        contentMatchRatio: typeof question.grounding.contentMatchRatio === 'number' ? question.grounding.contentMatchRatio : 0,
+        exactCitationMatch: Boolean(question.grounding.exactCitationMatch),
     } : null;
 
     // Câu hỏi trùng lặp cao (status === 'duplicate') mặc định bỏ chọn để tránh trùng trong ngân hàng
@@ -149,6 +159,7 @@ export function normalizeAIDraft(question = {}, index = 0, fallbackDifficulty = 
         difficulty: safeDifficulty,
         explanation: question.explanation || '',
         similarity,
+        grounding,
         options: normalizedOptions,
         courseId: question.courseId || question.course_id || null,
         cloCode: question.cloCode || question.clo_code || null,
@@ -211,14 +222,29 @@ export function loadSavedAiDrafts() {
     }
 }
 
+const MAX_CACHED_SOURCE_CHARS = 12000;
+const MAX_CACHED_DATA_IMAGE_CHARS = 50000;
+
+function sanitizeDraftForStorage(draft, { stripAllImages = false } = {}) {
+    const rawImage = typeof draft?.imageUrl === 'string' ? draft.imageUrl : '';
+    const shouldDropImage = stripAllImages
+        || (rawImage.startsWith('data:image/') && rawImage.length > MAX_CACHED_DATA_IMAGE_CHARS);
+    return shouldDropImage
+        ? { ...draft, imageUrl: '' }
+        : draft;
+}
+
 export function saveAiDraftsToStorage(drafts, form, providerInfo) {
     try {
         if (!drafts || drafts.length === 0) {
             localStorage.removeItem(AI_DRAFTS_STORAGE_KEY);
             return;
         }
-        const data = {
-            drafts,
+        const safeSourceText = typeof form?.sourceText === 'string'
+            ? form.sourceText.slice(0, MAX_CACHED_SOURCE_CHARS)
+            : '';
+        const buildPayload = ({ includeSource = true, stripAllImages = false } = {}) => ({
+            drafts: drafts.map((draft) => sanitizeDraftForStorage(draft, { stripAllImages })),
             form: {
                 category_id: form?.category_id,
                 course_id: form?.course_id || '',
@@ -229,12 +255,22 @@ export function saveAiDraftsToStorage(drafts, form, providerInfo) {
                 language: form?.language || 'auto',
                 count: form?.count || 5,
                 distribution: form?.distribution,
-                sourceText: form?.sourceText || '',
+                sourceText: includeSource ? safeSourceText : '',
             },
             providerInfo: providerInfo || null,
             savedAt: Date.now(),
-        };
-        localStorage.setItem(AI_DRAFTS_STORAGE_KEY, JSON.stringify(data));
+        });
+
+        try {
+            localStorage.setItem(AI_DRAFTS_STORAGE_KEY, JSON.stringify(buildPayload()));
+        } catch (quotaError) {
+            // Nếu bộ nhớ trình duyệt gần đầy (QuotaExceededError), thử lưu bản gọn không kèm sourceText & ảnh inline
+            localStorage.setItem(
+                AI_DRAFTS_STORAGE_KEY,
+                JSON.stringify(buildPayload({ includeSource: false, stripAllImages: true }))
+            );
+            console.warn('[AiQuestionModal] Cached compact drafts after storage quota warning:', quotaError?.message);
+        }
     } catch (e) {
         console.warn('[AiQuestionModal] Failed to cache drafts:', e);
     }

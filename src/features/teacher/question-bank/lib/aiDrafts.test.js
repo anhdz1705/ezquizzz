@@ -5,6 +5,9 @@ import {
     inferQuestionType,
     normalizeAIDraft,
     validateAIDraft,
+    saveAiDraftsToStorage,
+    loadSavedAiDrafts,
+    clearSavedAiDrafts,
 } from './aiDrafts.js';
 
 test('VALID_QUESTION_TYPES and labels include all 4 types', () => {
@@ -215,5 +218,37 @@ test('Pha 4: normalizeAIDraft preserves visualHint, svgDiagram and imageUrl', ()
     });
     expect(draft.svgDiagram).toBe('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /></svg>');
     expect(draft.imageUrl).toBe('https://example.com/circle.png');
+});
+
+test('Đợt 2: normalizeAIDraft giữ nguyên grounding và saveAiDraftsToStorage cắt gọn sourceText & ảnh base64 lớn', () => {
+    const raw = {
+        questionText: 'Chuẩn hóa 3NF loại bỏ phụ thuộc bắc cầu.',
+        difficulty: 'medium',
+        grounding: {
+            status: 'verified',
+            score: 0.92,
+            citationMatchRatio: 0.9,
+            contentMatchRatio: 0.85,
+            exactCitationMatch: true,
+        },
+        imageUrl: `data:image/png;base64,${'A'.repeat(60000)}`,
+        options: [
+            { optionText: 'A', isCorrect: true },
+            { optionText: 'B', isCorrect: false },
+            { optionText: 'C', isCorrect: false },
+            { optionText: 'D', isCorrect: false },
+        ],
+    };
+
+    const draft = normalizeAIDraft(raw, 0);
+    expect(draft.grounding).toEqual(raw.grounding);
+
+    saveAiDraftsToStorage([draft], { sourceText: 'X'.repeat(30000), course_id: '1' }, { provider: 'gemini' });
+    const restored = loadSavedAiDrafts();
+    expect(restored.drafts.length).toBe(1);
+    expect(restored.drafts[0].grounding.status).toBe('verified');
+    expect(restored.drafts[0].imageUrl).toBe('');
+    expect(restored.form.sourceText.length).toBeLessThanOrEqual(12000);
+    clearSavedAiDrafts();
 });
 

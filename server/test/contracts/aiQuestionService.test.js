@@ -4,6 +4,9 @@ const {
     buildQuestionGenerationPrompt,
     buildContextualPrompt,
     buildEnglishContextualPrompt,
+    buildSystemInstruction,
+    buildQuestionResponseSchema,
+    buildDefaultMixedDistribution,
     detectContentLanguage,
     generateQuestionsWithAI,
     parseAndNormalizeAIResponse,
@@ -15,6 +18,8 @@ const {
     sanitizeAcademicExplanation,
     validateGeneratedQuestions,
     sanitizeSvgCode,
+    hasVietnameseDiacritics,
+    isForbiddenLazyOption,
 } = require('../../src/infrastructure/ai/aiQuestionValidator');
 const { schemas } = require('../../src/http/validation/writeSchemas');
 
@@ -30,7 +35,7 @@ test('buildContextualPrompt tạo đúng cấu trúc prompt kèm ngữ cảnh tr
     const prompt = buildContextualPrompt(input);
 
     assert.ok(prompt.includes('5 câu hỏi trắc nghiệm bằng tiếng Việt'), 'Contains question count');
-    assert.ok(prompt.includes('Độ khó: medium'), 'Contains difficulty');
+    assert.ok(prompt.includes('"difficulty": "medium"') && prompt.includes('100% Trung bình (medium)'), 'Contains strict medium difficulty');
     assert.ok(prompt.includes('Chủ đề: Lập trình Web RESTful API'), 'Contains topic');
     assert.ok(prompt.includes('Ngữ cảnh trích xuất từ tài liệu:'), 'Contains context section header');
     assert.ok(prompt.includes('Đoạn ngữ cảnh trích xuất từ tài liệu về RESTful API.'), 'Contains context text');
@@ -919,6 +924,428 @@ test('Pha 4: schemas.bulkQuestions chấp nhận visualHint, svgDiagram và imag
     assert.equal(error, undefined, 'Schema bulkQuestions không được báo lỗi với visualHint, svgDiagram, imageUrl');
     assert.equal(value.questions[0].svgDiagram, payload.questions[0].svgDiagram);
     assert.equal(value.questions[0].imageUrl, payload.questions[0].imageUrl);
+});
+
+test('generateQuestionsWithAI ánh xạ lỗi timeout (AI_TIMEOUT) thành 504 rõ ràng thay vì treo vô hạn', async () => {
+    const input = {
+        questionCount: 2,
+        difficulty: 'medium',
+        topic: 'Kiểm thử timeout AI',
+        content: 'Nội dung bài học mẫu đủ dài trên 50 ký tự để kiểm tra cơ chế timeout và báo lỗi rõ ràng.',
+    };
+
+    const timedOutCallGemini = async () => {
+        const err = new Error('Model timed out');
+        err.code = 'AI_TIMEOUT';
+        err.statusCode = 504;
+        throw err;
+    };
+
+    await assert.rejects(
+        async () => {
+            await generateQuestionsWithAI(input, { callGeminiFn: timedOutCallGemini });
+        },
+        (err) => {
+            assert.equal(err.statusCode, 504);
+            assert.equal(err.code, 'AI_TIMEOUT');
+            assert.ok(err.message.includes('quá thời gian chờ'));
+            return true;
+        }
+    );
+});
+
+test('generateQuestionsWithAI tự động bù thêm câu hỏi khi lượt đầu thiếu do lọc câu không hợp lệ', async () => {
+    const input = {
+        questionCount: 3,
+        difficulty: 'mixed',
+        distribution: { easy: 1, medium: 1, hard: 1 },
+        topic: 'Chuẩn hóa CSDL 3NF',
+        content: 'Chuẩn hóa cơ sở dữ liệu gồm 1NF loại bỏ nhóm lặp, 2NF loại bỏ phụ thuộc bộ phận và 3NF loại bỏ phụ thuộc bắc cầu để tránh dị thường dữ liệu.',
+    };
+
+    let callCount = 0;
+    const mockCallGemini = async (prompt) => {
+        callCount += 1;
+        if (callCount === 1) {
+            // Trả 3 câu nhưng 1 câu multiple_choice sai chuẩn (chỉ có 1 đáp án đúng) -> bị lọc còn 2 câu
+            return {
+                text: JSON.stringify({
+                    questions: [
+                        {
+                            questionText: 'Dạng chuẩn 1NF yêu cầu điều gì?',
+                            questionType: 'single_choice',
+                            difficulty: 'easy',
+                            explanation: 'Thuộc tính phải nguyên tố.',
+                            options: [
+                                { optionText: 'Giá trị nguyên tố', isCorrect: true },
+                                { optionText: 'Không có khóa chính', isCorrect: false },
+                                { optionText: 'Cho phép nhóm lặp', isCorrect: false },
+                                { optionText: 'Chỉ có 1 bảng', isCorrect: false },
+                            ],
+                        },
+                        {
+                            questionText: 'Dạng chuẩn 2NF loại bỏ loại phụ thuộc nào?',
+                            questionType: 'single_choice',
+                            difficulty: 'medium',
+                            explanation: '2NF loại bỏ phụ thuộc bộ phận.',
+                            options: [
+                                { optionText: 'Phụ thuộc bộ phận', isCorrect: true },
+                                { optionText: 'Phụ thuộc đầy đủ', isCorrect: false },
+                                { optionText: 'Khóa ngoại', isCorrect: false },
+                                { optionText: 'Ràng buộc miền', isCorrect: false },
+                            ],
+                        },
+                        {
+                            questionText: 'Câu lỗi định dạng multiple_choice chỉ có 1 đáp án đúng',
+                            questionType: 'multiple_choice',
+                            difficulty: 'hard',
+                            explanation: 'Sẽ bị validator loại bỏ.',
+                            options: [
+                                { optionText: 'A', isCorrect: true },
+                                { optionText: 'B', isCorrect: false },
+                                { optionText: 'C', isCorrect: false },
+                                { optionText: 'D', isCorrect: false },
+                            ],
+                        },
+                    ],
+                }),
+            };
+        }
+
+        // Lượt bù phải yêu cầu đúng 1 câu mức hard và chứa danh sách câu đã sinh để tránh trùng
+        assert.ok(prompt.includes('1 câu mức Khó (hard)'), 'Top-up prompt must request remaining hard difficulty');
+        assert.ok(prompt.includes('Dạng chuẩn 1NF yêu cầu điều gì?'), 'Top-up prompt must include existing stems');
+        return {
+            text: JSON.stringify({
+                questions: [
+                    {
+                        questionText: 'Dạng chuẩn 3NF loại bỏ loại phụ thuộc nào?',
+                        questionType: 'single_choice',
+                        difficulty: 'hard',
+                        explanation: '3NF loại bỏ phụ thuộc bắc cầu.',
+                        options: [
+                            { optionText: 'Phụ thuộc bắc cầu', isCorrect: true },
+                            { optionText: 'Phụ thuộc phản xạ', isCorrect: false },
+                            { optionText: 'Khóa ứng viên', isCorrect: false },
+                            { optionText: 'Toàn vẹn thực thể', isCorrect: false },
+                        ],
+                    },
+                ],
+            }),
+        };
+    };
+
+    const result = await generateQuestionsWithAI(input, { callGeminiFn: mockCallGemini });
+    assert.equal(callCount, 2, 'Should trigger exactly 1 top-up pass');
+    assert.equal(result.questions.length, 3, 'Should return exact requested count after top-up');
+    assert.equal(result.warning, undefined, 'No shortage warning when top-up fills exact count');
+});
+
+test('Đợt 1: detectContentLanguage nhận diện chuẩn tài liệu song ngữ Anh–Việt và tên/mã học phần Tiếng Anh', () => {
+    // 1. Mã học phần / tên học phần Tiếng Anh kể cả khi topic CLO viết bằng tiếng Việt
+    assert.equal(detectContentLanguage({
+        courseCode: 'ENG201',
+        courseName: 'Tiếng Anh chuyên ngành CNTT',
+        topic: 'CLO1: Đọc hiểu văn bản và từ vựng học thuật',
+        content: 'Tài liệu ôn tập học phần. Read the passage carefully.',
+    }), 'en');
+
+    // 2. Tài liệu song ngữ (bài đọc/ngữ pháp tiếng Anh có chú thích tiếng Việt) KHÔNG có tên môn tiếng Anh
+    const bilingualEnglishMaterial = `
+        Hướng dẫn ôn tập: Đọc kỹ đoạn văn và nắm cấu trúc ngữ pháp dưới đây.
+        Passage: In recent decades, renewable energy technologies have transformed how nations generate electricity.
+        Although fossil fuels were once the primary source of industrial power, solar and wind installations have become significantly more cost-effective.
+        Present Perfect is used when an action started in the past and continues to the present.
+        Lưu ý: Phân biệt với thì quá khứ đơn khi có mốc thời gian cụ thể.
+        Choose the correct answer based on the information provided above.
+    `;
+    assert.equal(detectContentLanguage({
+        topic: 'CLO2: Vận dụng ngữ pháp và đọc hiểu',
+        content: bilingualEnglishMaterial,
+    }), 'en');
+
+    // 3. Tài liệu CNTT tiếng Việt có xen thuật ngữ tiếng Anh phải vẫn là tiếng Việt
+    const vietnameseTechMaterial = `
+        Trong kiến trúc microservices, mỗi dịch vụ triển khai độc lập bằng Docker container và giao tiếp qua RESTful API hoặc message queue như Kafka.
+        Thuật toán QuickSort có độ phức tạp trung bình O(n log n), còn cơ sở dữ liệu quan hệ sử dụng chuẩn hóa 3NF để tránh dư thừa dữ liệu.
+    `;
+    assert.equal(detectContentLanguage({
+        courseCode: 'SE301',
+        courseName: 'Kiến trúc Phần mềm',
+        topic: 'CLO1: Thiết kế hệ thống',
+        content: vietnameseTechMaterial,
+    }), 'vi');
+});
+
+test('Đợt 1: validateGeneratedQuestions chặn rò rỉ tiếng Việt ở đề tiếng Anh, chặn đáp án trùng lặp và đáp án "Tất cả đều đúng"', () => {
+    assert.equal(hasVietnameseDiacritics('Which sentence is correct?'), false);
+    assert.equal(hasVietnameseDiacritics('Câu nào sau đây đúng?'), true);
+    assert.equal(isForbiddenLazyOption('Tất cả các đáp án trên'), true);
+    assert.equal(isForbiddenLazyOption('Cả A và B đều đúng.'), true);
+    assert.equal(isForbiddenLazyOption('All of the above'), true);
+    assert.equal(isForbiddenLazyOption('A distributed database'), false);
+
+    const rawMixed = [
+        // 1. Rò rỉ tiếng Việt trong đề tiếng Anh -> bị loại
+        {
+            questionText: 'What is the Present Perfect tense? (Thì hiện tại hoàn thành)',
+            questionType: 'single_choice',
+            difficulty: 'easy',
+            explanation: 'Dùng have/has + V3.',
+            options: [
+                { optionText: 'have/has + V3', isCorrect: true },
+                { optionText: 'had + V3', isCorrect: false },
+                { optionText: 'will + V', isCorrect: false },
+                { optionText: 'was + V-ing', isCorrect: false },
+            ],
+        },
+        // 2. Có 2 đáp án trùng nội dung trong cùng 1 câu -> bị loại
+        {
+            questionText: 'Which auxiliary verb is used with singular third-person subjects in Present Perfect?',
+            questionType: 'single_choice',
+            difficulty: 'easy',
+            explanation: 'Third-person singular subjects use "has".',
+            options: [
+                { optionText: 'has', isCorrect: true },
+                { optionText: 'has', isCorrect: false },
+                { optionText: 'have', isCorrect: false },
+                { optionText: 'had', isCorrect: false },
+            ],
+        },
+        // 3. Có phương án "All of the above" -> bị loại
+        {
+            questionText: 'Which of the following is a renewable energy source?',
+            questionType: 'single_choice',
+            difficulty: 'easy',
+            explanation: 'Solar energy is renewable.',
+            options: [
+                { optionText: 'Solar power', isCorrect: true },
+                { optionText: 'Coal', isCorrect: false },
+                { optionText: 'Natural gas', isCorrect: false },
+                { optionText: 'All of the above', isCorrect: false },
+            ],
+        },
+        // 4. Câu tiếng Anh thuần, chuẩn học thuật -> giữ lại
+        {
+            questionText: 'Which sentence correctly uses the Present Perfect tense?',
+            questionType: 'single_choice',
+            difficulty: 'easy',
+            explanation: 'Present Perfect combines "has" with the past participle "worked".',
+            options: [
+                { optionText: 'She has worked here since 2020.', isCorrect: true },
+                { optionText: 'She worked here since 2020.', isCorrect: false },
+                { optionText: 'She is working here since 2020.', isCorrect: false },
+                { optionText: 'She will work here since 2020.', isCorrect: false },
+            ],
+        },
+    ];
+
+    const validated = validateGeneratedQuestions(rawMixed, 4, { language: 'en' });
+    assert.equal(validated.length, 1);
+    assert.equal(validated[0].questionText, 'Which sentence correctly uses the Present Perfect tense?');
+});
+
+test('Đợt 1: buildDefaultMixedDistribution không bao giờ lệch tổng ở count = 1, 2 và buildSystemInstruction tách bảo vệ prompt injection', () => {
+    for (const count of [1, 2, 3, 5, 8, 10]) {
+        const dist = buildDefaultMixedDistribution(count);
+        assert.equal(dist.easy + dist.medium + dist.hard, count, `Sum must equal ${count}`);
+    }
+    const enSys = buildSystemInstruction('en');
+    assert.ok(enSys.includes('<source_material>'));
+    assert.ok(enSys.includes('ABSOLUTE LANGUAGE PURITY'));
+    const viSys = buildSystemInstruction('vi');
+    assert.ok(viSys.includes('<source_material>'));
+});
+
+test('Đợt 2: verifyQuestionGrounding phân biệt rõ câu bám sát tài liệu (verified) và câu ảo giác ngoài nguồn (unverified)', () => {
+    const { verifyQuestionGrounding } = require('../../src/infrastructure/ai/groundingVerifier');
+    const source = `
+        Hệ quản trị cơ sở dữ liệu quan hệ sử dụng chuẩn hóa 3NF để loại bỏ phụ thuộc bắc cầu giữa các thuộc tính không khóa.
+        Giao dịch ACID đảm bảo 4 tính chất: tính nguyên tử, tính nhất quán, tính cô lập và tính bền vững.
+    `;
+    const checked = verifyQuestionGrounding([
+        {
+            questionText: 'Chuẩn hóa 3NF trong cơ sở dữ liệu quan hệ giúp loại bỏ điều gì?',
+            citation: 'Hệ quản trị cơ sở dữ liệu quan hệ sử dụng chuẩn hóa 3NF để loại bỏ phụ thuộc bắc cầu giữa các thuộc tính không khóa.',
+            options: [{ optionText: 'Phụ thuộc bắc cầu', isCorrect: true }],
+        },
+        {
+            questionText: 'Nhiệt độ bề mặt của sao Hỏa vào mùa đông là bao nhiêu độ C?',
+            citation: 'Sao Hỏa có nhiệt độ trung bình âm 60 độ C với khí quyển chủ yếu là CO2.',
+            options: [{ optionText: '-60 độ C', isCorrect: true }],
+        },
+    ], source);
+
+    assert.equal(checked[0].grounding.status, 'verified');
+    assert.equal(checked[0].grounding.exactCitationMatch, true);
+    assert.ok(checked[0].grounding.score >= 0.85);
+
+    assert.equal(checked[1].grounding.status, 'unverified');
+    assert.equal(checked[1].grounding.exactCitationMatch, false);
+    assert.ok(checked[1].grounding.score < 0.22);
+});
+
+test('Đợt 2: createConcurrencyGuard giới hạn luồng đồng thời, xếp hàng mượt, hủy qua AbortSignal và trả 503 khi quá tải', async () => {
+    const { createConcurrencyGuard } = require('../../src/infrastructure/ai/aiConcurrencyGuard');
+    const guard = createConcurrencyGuard({ maxConcurrent: 2, queueTimeoutMs: 120 });
+
+    let activePeak = 0;
+    let currentActive = 0;
+    const hold = (ms) => guard.run(async () => {
+        currentActive += 1;
+        activePeak = Math.max(activePeak, currentActive);
+        await new Promise((r) => setTimeout(r, ms));
+        currentActive -= 1;
+        return 'ok';
+    });
+
+    // 1. 3 tác vụ cùng lúc với maxConcurrent=2 -> chạy mượt, peak không vượt quá 2
+    const results = await Promise.all([hold(40), hold(40), hold(20)]);
+    assert.deepEqual(results, ['ok', 'ok', 'ok']);
+    assert.equal(activePeak, 2);
+    assert.equal(guard.getStats().active, 0);
+
+    // 2. Quá thời gian chờ hàng đợi -> ném 503 AI_CONCURRENCY_BUSY
+    const blockers = [hold(220), hold(220)];
+    await assert.rejects(
+        () => guard.run(async () => 'late', { queueTimeoutMs: 60 }),
+        (err) => err.statusCode === 503 && err.code === 'AI_CONCURRENCY_BUSY'
+    );
+
+    // 3. Hủy yêu cầu đang chờ bằng AbortSignal -> dừng ngay với 499 CLIENT_ABORTED
+    const ac = new AbortController();
+    const pendingAbort = guard.run(async () => 'aborted', { signal: ac.signal, queueTimeoutMs: 500 });
+    ac.abort();
+    await assert.rejects(
+        () => pendingAbort,
+        (err) => err.statusCode === 499 && err.code === 'CLIENT_ABORTED'
+    );
+
+    await Promise.all(blockers);
+    assert.equal(guard.getStats().active, 0);
+    assert.equal(guard.getStats().queued, 0);
+});
+
+test('Regression: Khóa chặt độ khó (100% easy) ở prompt CLO, responseSchema enum và validator top-up', async () => {
+    const clo = { id: 10, code: 'CLO2', description: 'Thiết kế cơ sở dữ liệu quan hệ chuẩn hóa', bloom_level: 'apply' };
+    const promptEasy = buildContextualPrompt({
+        questionCount: 4,
+        difficulty: 'easy',
+        clos: [clo],
+        topic: 'Cơ sở dữ liệu',
+        content: 'Dư thừa dữ liệu xảy ra khi cùng một thông tin được lưu trữ lặp lại ở nhiều bảng khác nhau gây dị thường cập nhật.',
+    });
+
+    assert.match(promptEasy, /100% Dễ \(easy\)/i);
+    assert.match(promptEasy, /TUYỆT ĐỐI KHÔNG sinh bất kỳ câu hỏi nào có độ khó "medium" hay "hard"/i);
+    assert.doesNotMatch(promptEasy, /phải có đủ các câu hỏi mức Dễ \(easy\), Trung bình \(medium\) và Khó \(hard\)/i);
+
+    const mockType = { OBJECT: 'OBJECT', ARRAY: 'ARRAY', STRING: 'STRING', BOOLEAN: 'BOOLEAN' };
+    const lockedSchema = buildQuestionResponseSchema(mockType, {
+        difficulty: 'easy',
+        questionType: 'single_choice',
+    });
+    assert.deepEqual(lockedSchema.properties.questions.items.properties.difficulty.enum, ['easy']);
+    assert.deepEqual(lockedSchema.properties.questions.items.properties.questionType.enum, ['single_choice']);
+
+    const partialMixedSchema = buildQuestionResponseSchema(mockType, {
+        difficulty: 'mixed',
+        distribution: { easy: 3, medium: 0, hard: 2 },
+    });
+    assert.deepEqual(partialMixedSchema.properties.questions.items.properties.difficulty.enum, ['easy', 'hard']);
+
+    let callIdx = 0;
+    const mockCallGemini = async () => {
+        callIdx += 1;
+        if (callIdx === 1) {
+            return {
+                text: JSON.stringify({
+                    questions: [
+                        {
+                            questionText: 'Khóa chính trong bảng quan hệ dùng để làm gì?',
+                            questionType: 'single_choice',
+                            difficulty: 'easy',
+                            explanation: 'Khóa chính xác định duy nhất mỗi bản ghi trong bảng.',
+                            citation: 'Khóa chính xác định duy nhất mỗi bản ghi.',
+                            options: [
+                                { optionText: 'Định danh duy nhất mỗi bản ghi', isCorrect: true },
+                                { optionText: 'Sắp xếp thứ tự cột tự động', isCorrect: false },
+                                { optionText: 'Nén dung lượng tệp dữ liệu', isCorrect: false },
+                                { optionText: 'Mã hóa mật khẩu người dùng', isCorrect: false },
+                            ],
+                        },
+                        {
+                            questionText: 'Câu lệch độ khó phải bị lọc bỏ ngay',
+                            questionType: 'single_choice',
+                            difficulty: 'hard',
+                            explanation: 'Câu hỏi mức khó không khớp yêu cầu 100% dễ.',
+                            citation: 'Khóa chính xác định duy nhất mỗi bản ghi.',
+                            options: [
+                                { optionText: 'Phương án 1', isCorrect: true },
+                                { optionText: 'Phương án 2', isCorrect: false },
+                                { optionText: 'Phương án 3', isCorrect: false },
+                                { optionText: 'Phương án 4', isCorrect: false },
+                            ],
+                        },
+                    ],
+                }),
+            };
+        }
+        return {
+            text: JSON.stringify({
+                questions: [
+                    {
+                        questionText: 'Dư thừa dữ liệu là hiện tượng gì trong cơ sở dữ liệu?',
+                        questionType: 'single_choice',
+                        difficulty: 'easy',
+                        explanation: 'Dư thừa dữ liệu là việc lưu trữ lặp lại cùng một dữ liệu ở nhiều nơi.',
+                        citation: 'Dư thừa dữ liệu xảy ra khi cùng một thông tin được lưu trữ lặp lại.',
+                        options: [
+                            { optionText: 'Lưu trữ lặp lại cùng một thông tin ở nhiều nơi', isCorrect: true },
+                            { optionText: 'Xóa toàn bộ bảng dữ liệu cũ', isCorrect: false },
+                            { optionText: 'Tạo chỉ mục cho cột khóa ngoại', isCorrect: false },
+                            { optionText: 'Phân quyền truy cập cho quản trị viên', isCorrect: false },
+                        ],
+                    },
+                ],
+            }),
+        };
+    };
+
+    const result = await generateQuestionsWithAI({
+        questionCount: 2,
+        difficulty: 'easy',
+        questionType: 'single_choice',
+        clos: [clo],
+        content: 'Khóa chính xác định duy nhất mỗi bản ghi trong bảng. Dư thừa dữ liệu xảy ra khi cùng một thông tin được lưu trữ lặp lại ở nhiều bảng khác nhau gây dị thường cập nhật.',
+    }, { callGeminiFn: mockCallGemini, bypassConcurrencyGuard: true });
+
+    assert.equal(callIdx, 2, 'Phải lọc câu hard và bù thêm đúng 1 câu easy');
+    assert.equal(result.questions.length, 2);
+    assert.ok(result.questions.every((q) => q.difficulty === 'easy'), '100% câu hỏi trả về phải ở mức easy');
+});
+
+test('Regression: sanitizeAcademicExplanation làm sạch triệt để Tài liệu định nghĩa, Theo chương 5 và Trong phần..., tài liệu nêu rõ', () => {
+    assert.equal(
+        sanitizeAcademicExplanation('Tài liệu định nghĩa dư thừa dữ liệu là sự lặp lại dữ liệu ở nhiều nơi.'),
+        'Dư thừa dữ liệu là sự lặp lại dữ liệu ở nhiều nơi.'
+    );
+    assert.equal(
+        sanitizeAcademicExplanation('Theo chương 5, khóa ngoại đảm bảo tính toàn vẹn tham chiếu giữa các bảng.'),
+        'Khóa ngoại đảm bảo tính toàn vẹn tham chiếu giữa các bảng.'
+    );
+    assert.equal(
+        sanitizeAcademicExplanation('Trong phần phân tích ràng buộc toàn vẹn của ứng dụng quản lý đăng ký chuyên đề, tài liệu nêu rõ mỗi ngành học tối đa là 8 chuyên đề.'),
+        'Mỗi ngành học tối đa là 8 chuyên đề.'
+    );
+    assert.equal(
+        sanitizeAcademicExplanation('Khóa chính không được chứa giá trị NULL. Tài liệu định nghĩa khóa chính dùng để định danh duy nhất bản ghi.'),
+        'Khóa chính không được chứa giá trị NULL. Khóa chính dùng để định danh duy nhất bản ghi.'
+    );
+    assert.equal(
+        sanitizeAcademicQuestion('Theo chương 5, ràng buộc toàn vẹn nào áp dụng cho khóa ngoại?'),
+        'Ràng buộc toàn vẹn nào áp dụng cho khóa ngoại?'
+    );
 });
 
 

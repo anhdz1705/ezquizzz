@@ -167,6 +167,8 @@ export default function QuestionBankPanel({ mode = 'author' }) {
     const [questionPreview, setQuestionPreview] = useState(null);
     const [deleteTargetQuestion, setDeleteTargetQuestion] = useState(null);
     const [deletingQuestion, setDeletingQuestion] = useState(false);
+    const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
 
     useEffect(() => {
         setActiveCloId(isReviewMode ? 'all' : null);
@@ -370,6 +372,26 @@ export default function QuestionBankPanel({ mode = 'author' }) {
             toast.error(e.message || 'Không thể xóa câu hỏi.');
         } finally {
             setDeletingQuestion(false);
+        }
+    };
+
+    const handleConfirmBulkDelete = async () => {
+        if (selectedIds.length === 0) return;
+        setBulkDeleting(true);
+        try {
+            const res = await api.bulkDeleteQuestions({ question_ids: selectedIds });
+            if (res?.skippedCount > 0) {
+                toast.warning(res.message || `Đã xóa ${res.deletedCount} câu hỏi, bỏ qua ${res.skippedCount} câu.`);
+            } else {
+                toast.success(res?.message || `Đã xóa ${selectedIds.length} câu hỏi khỏi ngân hàng.`);
+            }
+            setShowBulkDeleteConfirm(false);
+            setSelectedIds([]);
+            refreshAllCurrentData(pagination.page);
+        } catch (e) {
+            toast.error(e.message || 'Không thể xóa các câu hỏi đã chọn.');
+        } finally {
+            setBulkDeleting(false);
         }
     };
 
@@ -1242,14 +1264,30 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                         <span>Phê duyệt {selectedIds.length} câu hỏi đã chọn</span>
                                     </button>
                                 ) : (
-                                    <button
-                                        type="button"
-                                        className="qbank-bulk-btn qbank-bulk-btn--assign"
-                                        onClick={() => setShowBulkAssign(true)}
-                                    >
-                                        <Layers size={15} />
-                                        <span>Gán chuẩn CLO</span>
-                                    </button>
+                                    <>
+                                        <button
+                                            type="button"
+                                            className="qbank-bulk-btn qbank-bulk-btn--assign"
+                                            onClick={() => setShowBulkAssign(true)}
+                                        >
+                                            <Layers size={15} />
+                                            <span>Gán chuẩn CLO</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="qbank-bulk-btn qbank-bulk-btn--delete"
+                                            style={{
+                                                background: '#fef2f2',
+                                                color: '#dc2626',
+                                                border: '1px solid #fecaca',
+                                            }}
+                                            disabled={bulkDeleting}
+                                            onClick={() => setShowBulkDeleteConfirm(true)}
+                                        >
+                                            {bulkDeleting ? <Loader2 size={15} className="teacher-spin" /> : <Trash2 size={15} />}
+                                            <span>Xóa ({selectedIds.length})</span>
+                                        </button>
+                                    </>
                                 )}
                                 <button
                                     type="button"
@@ -1939,6 +1977,29 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                 loading={deletingQuestion}
                 onConfirm={handleConfirmDeleteQuestion}
                 onClose={() => setDeleteTargetQuestion(null)}
+            />
+
+            <ConfirmModal
+                isOpen={showBulkDeleteConfirm}
+                title="Xác nhận xóa hàng loạt câu hỏi"
+                message={
+                    <div>
+                        <p style={{ margin: 0, color: '#334155' }}>
+                            Bạn có chắc chắn muốn xóa{' '}
+                            <strong style={{ color: '#dc2626' }}>{selectedIds.length} câu hỏi</strong>{' '}
+                            đã chọn khỏi ngân hàng câu hỏi?
+                        </p>
+                        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: '#64748b' }}>
+                            Các câu hỏi đang nằm trong đề thi đã phát hành (nếu có) sẽ được tự động giữ lại để bảo toàn dữ liệu kỳ thi.
+                        </p>
+                    </div>
+                }
+                confirmText={`Xóa ${selectedIds.length} câu hỏi`}
+                cancelText="Hủy bỏ"
+                variant="danger"
+                loading={bulkDeleting}
+                onConfirm={handleConfirmBulkDelete}
+                onClose={() => setShowBulkDeleteConfirm(false)}
             />
         </section>
     );

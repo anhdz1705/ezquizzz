@@ -1,4 +1,23 @@
 const VALID_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
+const VIETNAMESE_DIACRITIC_REGEX = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+const FORBIDDEN_OPTION_PATTERNS = [
+    /^tất cả (?:các )?(?:đáp án|phương án|ý|câu)(?: trên| ở trên| đều đúng| đều sai)?$/i,
+    /^cả [a-d](?:\s*,\s*[a-d])?\s+và\s+[a-d](?: đều đúng| đều sai)?$/i,
+    /^không có (?:đáp án|phương án|ý|câu) nào(?: trên| ở trên)? đúng$/i,
+    /^all of the above$/i,
+    /^none of the above$/i,
+    /^both [a-d] and [a-d]$/i,
+];
+
+function hasVietnameseDiacritics(text = '') {
+    return Boolean(text && typeof text === 'string' && VIETNAMESE_DIACRITIC_REGEX.test(text));
+}
+
+function isForbiddenLazyOption(text = '') {
+    const normalized = compactText(text).replace(/[.!?,;:]+$/g, '').trim();
+    if (!normalized) return false;
+    return FORBIDDEN_OPTION_PATTERNS.some((pattern) => pattern.test(normalized));
+}
 
 function compactText(value = '') {
     return String(value || '').replace(/\s+/g, ' ').trim();
@@ -62,9 +81,9 @@ function sanitizeAcademicQuestion(text = '') {
     let cleaned = text;
 
     // ── TIẾNG VIỆT ──
-    // 1. "Theo/Dựa vào/Căn cứ vào/Từ/Xét/Trong/Ở Bài tập 1.11 / Bài 4.2 / Phân đoạn 2 / Ví dụ 3.1..."
+    // 1. "Theo/Dựa vào/Căn cứ vào/Từ/Xét/Trong/Ở Chương 5 / Bài tập 1.11 / Bài 4.2 / Phân đoạn 2 / Ví dụ 3.1..."
     cleaned = cleaned.replace(
-        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào|Từ|Xét|Trong|Ở)\s+(?:nội dung\s+)?(?:bài tập|bài toán|bài|ví dụ|phân đoạn|phần|mục)\s+[0-9]+(?:\.[0-9]+)*(?:\s*\([a-z0-9]+\))?(?:,\s*|:\s*|\s+)/gi,
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào|Từ|Xét|Trong|Ở)\s+(?:nội dung\s+)?(?:chương|bài tập|bài toán|bài học|bài|ví dụ|phân đoạn|phần|mục)\s+[0-9ivx]+(?:\.[0-9]+)*(?:\s*\([a-z0-9]+\))?(?:\s+của\s+(?:tài liệu|giáo trình|bài giảng|sách))?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
@@ -191,9 +210,13 @@ function sanitizeAcademicQuestion(text = '') {
         ''
     );
 
-    // 19. Các cụm chêm tiếng Anh ở giữa hoặc cuối câu
+    // 19. Các cụm chêm tiếng Anh ở giữa hoặc cuối câu (giữ nguyên ngữ pháp khi đi sau to-be)
     cleaned = cleaned.replace(
-        /\s*(?:,\s*)?(?:as\s+)?(?:stated|mentioned|indicated|described|noted|discussed)\s+in\s+the\s+(?:reading\s+passage|reading\s+text|reading|passage|document|text|article|lesson|material)/gi,
+        /\b(is|are|was|were)\s+(?:(?:explicitly|clearly|directly|specifically)\s+)?(?:stated|mentioned|indicated|described|noted|discussed)\s+in\s+the\s+(?:reading\s+passage|reading\s+text|reading|passage|document|text|article|lesson|material)/gi,
+        '$1 accurate'
+    );
+    cleaned = cleaned.replace(
+        /\s*(?:,\s*)?(?:as\s+)?(?:(?:explicitly|clearly|directly|specifically)\s+)?(?:stated|mentioned|indicated|described|noted|discussed)\s+in\s+the\s+(?:reading\s+passage|reading\s+text|reading|passage|document|text|article|lesson|material)/gi,
         ''
     );
 
@@ -221,9 +244,9 @@ function sanitizeAcademicExplanation(text = '') {
     let cleaned = text;
 
     // ── TIẾNG VIỆT ──
-    // 1. "Theo/Dựa vào/Căn cứ vào/Từ/Xét/Trong/Ở bài tập 1.11,", "Dựa vào nội dung Bài tập 4.2,", "Theo Bài tập 4.3,"
+    // 1. "Theo/Dựa vào/Căn cứ vào/Từ/Xét/Trong/Ở Chương 5 / Bài tập 1.11 / Bài 4.2 / Phân đoạn 2 / Mục 3.1..."
     cleaned = cleaned.replace(
-        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào|Từ|Xét|Trong|Ở)\s+(?:nội dung\s+)?(?:bài tập|bài toán|bài|ví dụ|phân đoạn|phần|mục)\s+[0-9]+(?:\.[0-9]+)*(?:\s*\([a-z0-9]+\))?(?:,\s*|:\s*|\s+)/gi,
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào|Từ|Xét|Trong|Ở)\s+(?:nội dung\s+)?(?:chương|bài tập|bài toán|bài học|bài|ví dụ|phân đoạn|phần|mục)\s+[0-9ivx]+(?:\.[0-9]+)*(?:\s*\([a-z0-9]+\))?(?:\s+của\s+(?:tài liệu|giáo trình|bài giảng|sách))?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
@@ -233,15 +256,15 @@ function sanitizeAcademicExplanation(text = '') {
         ''
     );
 
-    // 3. "Nội dung bài tập 3.18 đề cập đến việc..."
+    // 3. "Nội dung bài tập 3.18 / chương 5 đề cập đến việc / cho biết / nêu rõ..."
     cleaned = cleaned.replace(
-        /(?:^|(?<=[.?!]\s*))(?:Nội dung\s+)?(?:bài tập|bài toán|bài|ví dụ|phân đoạn)\s+[0-9]+(?:\.[0-9]+)*\s+(?:đề cập đến việc|đề cập|cho biết|nêu rõ|nói về|yêu cầu)(?:,\s*|:\s*|\s+)/gi,
+        /(?:^|(?<=[.?!]\s*))(?:Nội dung\s+)?(?:chương|bài tập|bài toán|bài học|bài|ví dụ|phân đoạn)\s+[0-9ivx]+(?:\.[0-9]+)*\s+(?:đề cập đến việc|đề cập|cho biết|nêu rõ|chỉ rõ|khẳng định|định nghĩa|quy định|mô tả|trình bày|nói về|yêu cầu)(?:\s+rằng)?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
-    // 4. "Theo nội dung phân đoạn 2,"
+    // 4. "Theo nội dung phân đoạn 2 / tài liệu này / tài liệu..."
     cleaned = cleaned.replace(
-        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?(?:phân đoạn\s+[0-9]+(?:\/[0-9]+)?|phần cuối tài liệu|tài liệu này|tài liệu)(?:,\s*|:\s*|\s+)/gi,
+        /(?:^|(?<=[.?!]\s*))(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?(?:phân đoạn\s+[0-9]+(?:\/[0-9]+)?|phần cuối tài liệu|tài liệu(?: này| trên| được cung cấp)?|giáo trình|bài giảng|đoạn trích(?: trên)?)(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
@@ -251,39 +274,47 @@ function sanitizeAcademicExplanation(text = '') {
         ''
     );
 
-    // 5. "Các câu hỏi (b), (d), (e) trong phần cuối tài liệu sử dụng..." -> "Sử dụng..."
+    // 5b. "Các câu hỏi (b), (d), (e) trong phần cuối tài liệu sử dụng..." -> "Sử dụng..."
     cleaned = cleaned.replace(
         /(?:^|(?<=[.?!]\s*))(?:Các\s+)?câu\s+hỏi\s*\([a-z0-9]+\)(?:,\s*\([a-z0-9]+\))*(?:\s+trong\s+[^,;:.?!]+)?\s+(sử dụng|nêu|cho thấy|áp dụng)\s+/gi,
         (match, verb) => `${verb} `
     );
 
-    // 6. "Nội dung phần điều tra doanh thu hộ gia đình nêu rõ: "
+    // 6. "Trong/Ở/Tại phần [mô tả]..., tài liệu/giáo trình/bài giảng nêu rõ / định nghĩa / quy định..."
+    // VD: "Trong phần phân tích ràng buộc toàn vẹn của ứng dụng quản lý đăng ký chuyên đề, tài liệu nêu rõ mỗi ngành học tối đa là 8 chuyên đề."
     cleaned = cleaned.replace(
-        /(?:^|(?<=[.?!]\s*))(?:Nội dung\s+)?phần\s+[^,;:\n.?!]+?\s+(?:nêu rõ|chỉ rõ|cho biết|khẳng định)(?:,\s*|:\s*|\s+)/gi,
+        /(?:^|(?<=[.?!]\s*))(?:Trong|Ở|Tại|Theo)\s+(?:nội dung\s+)?(?:phần|mục|chương)\s+[^.?!\n]+?,\s*(?:tài liệu|giáo trình|bài giảng|đoạn trích|văn bản|nội dung bài học)\s+(?:nêu rõ|cho biết|chỉ rõ|chỉ ra|khẳng định|ghi rõ|đề cập|định nghĩa|mô tả|trình bày|giải thích|quy định|xác định|nhấn mạnh|liệt kê|cho thấy)(?:\s+rằng)?(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    // 6b. "Nội dung phần điều tra doanh thu hộ gia đình nêu rõ: "
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:Nội dung\s+)?(?:phần|mục)\s+[^,;:\n.?!]+?\s+(?:nêu rõ|chỉ rõ|chỉ ra|cho biết|khẳng định|định nghĩa|quy định|trình bày|mô tả)(?:\s+rằng)?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
     // 7. Các cụm chêm ở giữa hoặc cuối câu (đặt TRƯỚC khi xóa cụm tài liệu đơn lẻ):
     cleaned = cleaned.replace(
-        /\s*(?:,\s*)?(?:được\s+)?(?:nêu|ghi|đề cập|trích dẫn)\s+trong\s+(?:tài liệu|giáo trình|bài giảng)(?:\s+(?:này|trên))?/gi,
+        /\s*(?:,\s*)?(?:được\s+)?(?:nêu|ghi|đề cập|trích dẫn|quy định|định nghĩa)\s+trong\s+(?:tài liệu|giáo trình|bài giảng)(?:\s+(?:này|trên))?/gi,
         ''
     );
 
-    // 8. Cụm "trong phần cuối tài liệu"
+    // 8. Cụm "trong phần cuối tài liệu" / "trong tài liệu này"
     cleaned = cleaned.replace(/\s*(?:ở|tại|trong)\s+(?:phần cuối\s+)?tài liệu(?:\s+này)?/gi, '');
 
-    // 9. Các mẫu tiền tố cũ
+    // 9. "Tài liệu định nghĩa / nêu rõ / mô tả / quy định / trình bày..." (đầu câu hoặc đầu câu thứ 2 trở đi)
     cleaned = cleaned.replace(
-        /^(?:Tài liệu|Giáo trình|Bài giảng|Đoạn trích)\s+(?:nêu rõ(?:\s+rằng)?|cho biết(?:\s+rằng)?|chỉ rõ(?:\s+rằng)?|khẳng định(?:\s+rằng)?|ghi rõ(?:\s+rằng)?|đề cập(?:\s+rằng)?)(?:\s+giáo trình)?(?:,\s*|:\s*|\s+)/i,
+        /(?:^|(?<=[.?!]\s*))(?:Tài liệu|Giáo trình|Bài giảng|Đoạn trích|Văn bản|Nội dung bài học)\s+(?:nêu rõ|cho biết|chỉ rõ|chỉ ra|khẳng định|ghi rõ|đề cập|định nghĩa|mô tả|trình bày|giải thích|quy định|xác định|nhấn mạnh|liệt kê|cho thấy)(?:\s+rằng)?(?:\s+giáo trình)?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
+    // 9b. Cụm ", tài liệu nêu rõ / định nghĩa / cho biết..." xen giữa câu
     cleaned = cleaned.replace(
-        /^(?:Theo|Dựa vào|Căn cứ vào)\s+(?:nội dung\s+)?(?:tài liệu(?: này| trên| được cung cấp)?|giáo trình|bài giảng|đoạn trích)(?:,\s*|:\s*|\s+)/i,
-        ''
+        /,\s*(?:tài liệu|giáo trình|bài giảng|đoạn trích)\s+(?:nêu rõ|cho biết|chỉ rõ|chỉ ra|khẳng định|ghi rõ|đề cập|định nghĩa|mô tả|trình bày|giải thích|quy định|xác định|nhấn mạnh|cho thấy)(?:\s+rằng)?(?:,\s*|:\s*|\s+)/gi,
+        ', '
     );
 
-    cleaned = cleaned.replace(/^(?:Tài liệu|Giáo trình|Bài giảng)\s*:\s*/i, '');
+    cleaned = cleaned.replace(/(?:^|(?<=[.?!]\s*))(?:Tài liệu|Giáo trình|Bài giảng)\s*:\s*/gi, '');
 
     cleaned = cleaned.replace(
         /^tài liệu\s+(?:nêu rõ|chỉ rõ)\s+(?:giáo trình\s*)?/i,
@@ -292,21 +323,33 @@ function sanitizeAcademicExplanation(text = '') {
 
     // ── TIẾNG ANH ──
     cleaned = cleaned.replace(
-        /^(?:The\s+)?(?:reading\s+passage|reading\s+text|passage|reading|document|text|article)\s+(?:clearly\s+states|states|indicates|shows|mentions|points out|confirms)\s+(?:that\s+)?/i,
+        /(?:^|(?<=[.?!]\s*))(?:According to|Based on|In|From)\s+(?:Chapter|Section|Unit|Exercise|Problem)\s+[0-9ivx]+(?:\.[0-9]+)*(?:\s+of\s+the\s+(?:document|textbook|material|book))?(?:,\s*|:\s*|\s+)/gi,
         ''
     );
 
     cleaned = cleaned.replace(
-        /^(?:According to|Based on|As stated in|As mentioned in|As shown in)\s+the\s+(?:reading\s+passage|reading\s+text|passage|reading|document|text|article|lesson|material)(?:,\s*|:\s*|\s+)/i,
+        /(?:^|(?<=[.?!]\s*))(?:In|From)\s+(?:the\s+)?[^.?!\n]+?\s+section,\s*(?:the\s+)?(?:reading\s+passage|reading\s+text|passage|reading|document|text|textbook|article|material)\s+(?:clearly\s+states|states|indicates|shows|mentions|points out|confirms|defines|specifies|explains)\s+(?:that\s+)?/gi,
         ''
     );
 
     cleaned = cleaned.replace(
-        /\s*(?:,\s*)?(?:as\s+)?(?:stated|mentioned|indicated|described|noted)\s+in\s+the\s+(?:reading\s+passage|reading\s+text|passage|reading|document|text|article|lesson|material)/gi,
+        /(?:^|(?<=[.?!]\s*))(?:The\s+)?(?:reading\s+passage|reading\s+text|passage|reading|document|text|textbook|article|material)\s+(?:clearly\s+states|states|indicates|shows|mentions|points out|confirms|defines|specifies|explains|describes)\s+(?:that\s+)?/gi,
+        ''
+    );
+
+    cleaned = cleaned.replace(
+        /(?:^|(?<=[.?!]\s*))(?:According to|Based on|As stated in|As mentioned in|As shown in)\s+the\s+(?:reading\s+passage|reading\s+text|passage|reading|document|text|textbook|article|lesson|material)(?:,\s*|:\s*|\s+)/gi,
+        ''
+    );
+
+    cleaned = cleaned.replace(
+        /\s*(?:,\s*)?(?:as\s+)?(?:stated|mentioned|indicated|described|noted|defined)\s+in\s+the\s+(?:reading\s+passage|reading\s+text|passage|reading|document|text|textbook|article|lesson|material)/gi,
         ''
     );
 
     cleaned = cleaned.replace(/\s{2,}/g, ' ').trim();
+    // Viết hoa chữ cái đầu của câu đầu tiên và mọi câu sau dấu chấm kết thúc câu
+    cleaned = cleaned.replace(/(^|[.?!]\s+)(\p{Ll})/gu, (match, prefix, letter) => `${prefix}${letter.toUpperCase()}`);
     cleaned = capitalizeFirstChar(cleaned);
 
     return cleaned;
@@ -520,8 +563,25 @@ function validateGeneratedQuestions(questions, requestedCount = 10, options = {}
             errors.push('Một câu hỏi có độ khó không hợp lệ.');
             continue;
         }
+        // Ép chặt mức độ khó khi giảng viên chọn cố định 1 mức (easy / medium / hard) hoặc phân bổ có mức bằng 0
+        if (VALID_DIFFICULTIES.has(options.difficulty) && question.difficulty !== options.difficulty) {
+            errors.push(`Câu hỏi có độ khó "${question.difficulty}" không khớp mức độ yêu cầu "${options.difficulty}".`);
+            continue;
+        }
+        if (options.difficulty === 'mixed' && options.distribution && typeof options.distribution === 'object') {
+            const allowedInDist = ['easy', 'medium', 'hard'].filter((lvl) => Number(options.distribution[lvl]) > 0);
+            if (allowedInDist.length > 0 && !allowedInDist.includes(question.difficulty)) {
+                errors.push(`Câu hỏi có độ khó "${question.difficulty}" không nằm trong ma trận phân bổ yêu cầu.`);
+                continue;
+            }
+        }
         if (!VALID_QUESTION_TYPES.has(question.questionType)) {
             errors.push('Một câu hỏi có loại câu hỏi không hợp lệ.');
+            continue;
+        }
+        // Ép chặt loại câu hỏi khi giảng viên chọn cụ thể (không phải 'auto')
+        if (VALID_QUESTION_TYPES.has(options.questionType) && question.questionType !== options.questionType) {
+            errors.push(`Câu hỏi có định dạng "${question.questionType}" không khớp định dạng yêu cầu "${options.questionType}".`);
             continue;
         }
         if (!Array.isArray(question.options) || question.options.length === 0) {
@@ -530,6 +590,35 @@ function validateGeneratedQuestions(questions, requestedCount = 10, options = {}
         }
         if (question.options.some((option) => !option.optionText || option.optionText.length > 1000)) {
             errors.push('Một lựa chọn bị trống hoặc quá dài.');
+            continue;
+        }
+
+        // Kiểm tra tính thuần ngôn ngữ: đề thi tiếng Anh tuyệt đối không được rò rỉ tiếng Việt
+        if (options.language === 'en') {
+            const hasVietnameseLeak = hasVietnameseDiacritics(question.questionText)
+                || question.options.some((option) => hasVietnameseDiacritics(option.optionText))
+                || hasVietnameseDiacritics(question.explanation);
+            if (hasVietnameseLeak) {
+                errors.push('Câu hỏi tiếng Anh chứa nội dung tiếng Việt không hợp lệ.');
+                continue;
+            }
+        }
+
+        // Chặn trùng lặp nội dung giữa các phương án trong cùng 1 câu hỏi
+        if (question.options.length > 1) {
+            const uniqueOptionKeys = new Set(question.options.map((option) => dedupeKey(option.optionText)));
+            if (uniqueOptionKeys.size < question.options.length) {
+                errors.push('Một câu hỏi có các phương án lựa chọn bị trùng lặp nội dung.');
+                continue;
+            }
+        }
+
+        // Chặn phương án "Tất cả các đáp án trên" / "Cả A và B" / "All of the above"
+        if (
+            (question.questionType === 'single_choice' || question.questionType === 'multiple_choice')
+            && question.options.some((option) => isForbiddenLazyOption(option.optionText))
+        ) {
+            errors.push('Một câu hỏi chứa phương án không đạt chuẩn học thuật ("Tất cả các đáp án trên" / "All of the above").');
             continue;
         }
 
@@ -600,6 +689,8 @@ module.exports = {
     validateGeneratedQuestions,
     compactText,
     isEnglishText,
+    hasVietnameseDiacritics,
+    isForbiddenLazyOption,
     sanitizeAcademicQuestion,
     sanitizeAcademicExplanation,
     isJunkMetadataQuestion,

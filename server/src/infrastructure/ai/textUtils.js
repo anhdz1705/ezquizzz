@@ -41,6 +41,33 @@ const VIETNAMESE_STOP_WORDS = [
     'the', 'a', 'an', 'is', 'are', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'and', 'or',
 ];
 
+// Danh sách stop words tiếng Anh mở rộng để tránh trùng lặp giả trên câu hỏi tiếng Anh
+const ENGLISH_STOP_WORDS = [
+    'the', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+    'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'about', 'into',
+    'through', 'during', 'before', 'after', 'between', 'over', 'under', 'up', 'out',
+    'and', 'or', 'but', 'not', 'nor', 'so', 'if', 'then', 'than', 'because', 'while',
+    'although', 'however', 'therefore', 'as', 'that', 'this', 'these', 'those',
+    'which', 'what', 'who', 'whom', 'whose', 'when', 'where', 'why', 'how',
+    'do', 'does', 'did', 'have', 'has', 'had', 'will', 'would', 'shall', 'should',
+    'can', 'could', 'may', 'might', 'must', 'following', 'statement', 'statements',
+    'correct', 'incorrect', 'true', 'false', 'choose', 'select', 'best', 'most',
+    'more', 'some', 'any', 'each', 'every', 'all', 'both', 'such', 'only', 'very',
+    'also', 'just', 'its', 'their', 'our', 'your', 'his', 'her', 'they', 'them',
+    'we', 'you', 'he', 'she', 'it', 'one', 'used', 'using', 'based',
+];
+
+const LATEX_COMMAND_REGEX = /\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|iint|oint|lim|left|right|text|textbf|textit|mathrm|mathbf|mathcal|mathbb|cdot|times|div|pm|mp|leq|geq|le|ge|neq|ne|approx|equiv|sim|infty|to|rightarrow|leftarrow|Rightarrow|Leftarrow|bar|hat|vec|tilde|overline|underline|begin|end|displaystyle|quad|qquad|binom|choose)(?![a-zA-Z])/g;
+
+/**
+ * Loại bỏ tên lệnh định dạng LaTeX (\frac, \sqrt, \text, ...) trước khi tách từ
+ * để các bài toán khác dữ kiện không bị báo trùng giả chỉ vì dùng chung ký hiệu LaTeX.
+ */
+function stripLatexCommands(text = '') {
+    if (!text || typeof text !== 'string') return '';
+    return text.replace(LATEX_COMMAND_REGEX, ' ');
+}
+
 /**
  * Loại bỏ dấu tiếng Việt khỏi chuỗi văn bản.
  * Chuyển đổi "Cơ sở dữ liệu" -> "Co so du lieu", "đ/Đ" -> "d/D".
@@ -63,6 +90,7 @@ function removeDiacritics(text = '') {
 const STOP_WORDS_SET = new Set([
     ...VIETNAMESE_STOP_WORDS.map((word) => word.toLowerCase()),
     ...VIETNAMESE_STOP_WORDS.map((word) => removeDiacritics(word).toLowerCase()),
+    ...ENGLISH_STOP_WORDS.map((word) => word.toLowerCase()),
 ]);
 
 /**
@@ -95,7 +123,7 @@ function tokenize(text = '', options = {}) {
         customStopWords = null,
     } = options;
 
-    let processed = text;
+    let processed = stripLatexCommands(text);
     if (removeAccents) {
         processed = removeDiacritics(processed);
     }
@@ -134,8 +162,10 @@ function tokenizeToSet(text = '', options = {}) {
 
 module.exports = {
     removeDiacritics,
+    stripLatexCommands,
     tokenize,
     tokenizeToSet,
     VIETNAMESE_STOP_WORDS,
+    ENGLISH_STOP_WORDS,
     STOP_WORDS_SET,
 };

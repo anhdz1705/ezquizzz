@@ -45,7 +45,8 @@ exports.getDashboardStats = async (req, res, next) => {
                 `SELECT COUNT(*) AS total,
                         SUM(CASE WHEN COALESCE(q.review_status, 'approved') = 'approved' THEN 1 ELSE 0 END) AS approved,
                         SUM(CASE WHEN q.review_status = 'pending_review' THEN 1 ELSE 0 END) AS pending,
-                        SUM(CASE WHEN q.review_status = 'needs_revision' THEN 1 ELSE 0 END) AS needs_revision
+                        SUM(CASE WHEN q.review_status = 'needs_revision' THEN 1 ELSE 0 END) AS needs_revision,
+                        SUM(CASE WHEN q.review_status = 'rejected' THEN 1 ELSE 0 END) AS rejected
                  FROM questions q
                  WHERE ${questionScopeWhere}
                    AND q.status = 'active'`,
@@ -462,6 +463,7 @@ exports.getDashboardStats = async (req, res, next) => {
                 approvedQuestions: Number(qn.approved || 0),
                 pendingQuestions: Number(qn.pending || 0),
                 needsRevisionQuestions: Number(qn.needs_revision || 0),
+                rejectedQuestions: Number(qn.rejected || 0),
                 attempts: Number(at.total || 0),
                 avgScore: Number(at.avgScore || 0),
                 students: Number(at.uniqueStudents || 0),

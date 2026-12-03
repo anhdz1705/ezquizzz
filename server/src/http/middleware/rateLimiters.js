@@ -29,11 +29,15 @@ function createLimiter({
     message,
     keyGenerator,
     skipSuccessfulRequests = false,
+    skipFailedRequests = false,
+    requestWasSuccessful,
 }) {
     const limiter = rateLimit({
         windowMs,
         limit: resolveLimit(envName, limit),
         skipSuccessfulRequests,
+        skipFailedRequests,
+        ...(requestWasSuccessful ? { requestWasSuccessful } : {}),
         standardHeaders: 'draft-7',
         legacyHeaders: false,
         ...(keyGenerator ? { keyGenerator } : {}),
@@ -111,12 +115,14 @@ const contactLimiter = createLimiter({
     message: 'Bạn đã gửi quá nhiều liên hệ. Vui lòng chờ rồi gửi lại.',
 });
 
-// Endpoint tốn tiền thật (Gemini) — khóa theo tài khoản, không theo IP.
+// Endpoint tốn tiền thật (Gemini) — khóa theo tài khoản, không trừ lượt khi lỗi hệ thống 5xx.
 const aiGenerationLimiter = createLimiter({
     name: 'aiGenerationLimiter',
     envName: 'RATE_LIMIT_AI_GENERATION_LIMIT',
     windowMs: HOUR,
     limit: 10,
+    skipFailedRequests: true,
+    requestWasSuccessful: (_req, res) => res.statusCode < 500,
     keyGenerator: userOrIpKey,
     message: 'Bạn đã sinh câu hỏi bằng AI quá nhiều lần trong một giờ. Vui lòng thử lại sau.',
 });

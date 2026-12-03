@@ -10,41 +10,67 @@ import {
 } from 'recharts';
 import {
     Activity,
+    AlertTriangle,
     ArrowRight,
     BarChart3,
     BookOpenCheck,
     Calendar,
+    CheckCircle2,
     ChevronRight,
+    ClipboardCheck,
+    Clock3,
     GraduationCap,
     RefreshCw,
     School,
+    ShieldAlert,
     Target,
     Users,
 } from 'lucide-react';
 import { formatNumber, formatDate } from '@/features/admin/shared/lib/format';
 import { ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
-import { getActivityIcon, getActivityTitle } from '../lib/charts';
+import { getActivityIcon, getActivitySubtitle, getActivityTitle } from '../lib/charts';
 import './OverviewPanel.css';
 
 function CourseBankTooltip({ active, payload }) {
     if (!active || !payload?.length) return null;
     const data = payload[0]?.payload;
     if (!data) return null;
+    const approved = Number(data.approvedQuestions || 0);
+    const pending = Number(data.pendingQuestions || 0);
+    const revision = Number(data.revisionQuestions || 0);
+    const quota = Number(data.quotaTotal || 0);
+    const deficit = quota > 0 ? Math.max(0, quota - approved) : 0;
+
     return (
         <div className="admin-overview__custom-tooltip">
             <strong>{data.courseCode} — {data.courseName}</strong>
             <div className="admin-overview__tooltip-row">
                 <span className="admin-overview__tooltip-dot" style={{ background: '#4f46e5' }} />
-                <span>Câu hỏi đã duyệt (Approved):</span>
-                <b>{formatNumber(data.approvedQuestions)} câu</b>
+                <span>Đã duyệt sẵn sàng:</span>
+                <b>{formatNumber(approved)} câu</b>
             </div>
             <div className="admin-overview__tooltip-row">
                 <span className="admin-overview__tooltip-dot" style={{ background: '#f59e0b' }} />
-                <span>Câu hỏi chờ phản biện / nháp:</span>
-                <b>{formatNumber(data.pendingQuestions)} câu</b>
+                <span>Chờ phản biện:</span>
+                <b>{formatNumber(pending)} câu</b>
             </div>
+            {revision > 0 && (
+                <div className="admin-overview__tooltip-row">
+                    <span className="admin-overview__tooltip-dot" style={{ background: '#ef4444' }} />
+                    <span>Cần chỉnh sửa:</span>
+                    <b>{formatNumber(revision)} câu</b>
+                </div>
+            )}
+            <div className="admin-overview__tooltip-divider" />
+            {quota > 0 && (
+                <div className="admin-overview__tooltip-row">
+                    <span>Định mức học phần:</span>
+                    <b style={{ color: deficit > 0 ? '#d97706' : '#059669' }}>
+                        {formatNumber(approved)} / {formatNumber(quota)} câu
+                    </b>
+                </div>
+            )}
             <div className="admin-overview__tooltip-row">
-                <span className="admin-overview__tooltip-dot" style={{ background: '#10b981' }} />
                 <span>Đề thi đã phát hành:</span>
                 <b>{formatNumber(data.publishedQuizzes)} / {formatNumber(data.totalQuizzes)} đề</b>
             </div>
@@ -62,17 +88,19 @@ export default function OverviewPanel({
     const [chartAnimSeed, setChartAnimSeed] = useState(0);
     const stats = dashboard.stats;
     const currentSemester = dashboard.currentSemester;
+    const actionQueue = useMemo(() => dashboard.actionQueue || {}, [dashboard.actionQueue]);
 
     const handleRefreshClick = () => {
         setChartAnimSeed((prev) => prev + 1);
         onRefresh?.();
     };
+
     const courseBankDistribution = useMemo(
         () => dashboard.courseBankDistribution || [],
         [dashboard.courseBankDistribution]
     );
     const topClasses = dashboard.topClasses || [];
-    const recentActivities = dashboard.recentActivities || [];
+    const recentActivities = (dashboard.recentActivities || []).slice(0, 6);
 
     const attemptsDelta = Number(stats.attemptsTodayDelta || 0);
 
@@ -80,6 +108,84 @@ export default function OverviewPanel({
         () => courseBankDistribution.reduce((sum, item) => sum + Number(item.totalQuestions || 0), 0),
         [courseBankDistribution]
     );
+    const hasRevisionSeries = useMemo(
+        () => courseBankDistribution.some((item) => Number(item.revisionQuestions || 0) > 0),
+        [courseBankDistribution]
+    );
+
+    const queueItems = useMemo(() => {
+        const underQuotaCount = Number(actionQueue.coursesUnderQuota || 0);
+        const underQuotaCodes = Array.isArray(actionQueue.underQuotaCourseCodes)
+            ? actionQueue.underQuotaCourseCodes
+            : [];
+        const pendingReview = Number(actionQueue.pendingReviewQuestions || 0);
+        const pendingCourses = Number(actionQueue.pendingReviewCoursesCount || 0);
+        const revisionQuestions = Number(actionQueue.revisionQuestions || 0);
+        const unreleased = Number(actionQueue.unreleasedQuizzes || 0);
+        const highViolationQuizzes = Number(actionQueue.highViolationQuizzes || 0);
+        const highViolationAttempts = Number(actionQueue.highViolationAttempts || 0);
+
+        return [
+            {
+                key: 'quota',
+                label: 'Học phần chưa đủ kho câu hỏi',
+                count: underQuotaCount,
+                unit: 'môn',
+                detail: underQuotaCount > 0
+                    ? (underQuotaCodes.length > 0 ? `Gồm: ${underQuotaCodes.join(', ')}${underQuotaCount > underQuotaCodes.length ? '…' : ''}` : 'Cần bổ sung câu hỏi đã duyệt')
+                    : 'Các học phần đều đã có câu hỏi đạt chuẩn',
+                tone: underQuotaCount > 0 ? 'warning' : 'ok',
+                icon: AlertTriangle,
+                tabKey: 'courses',
+                cta: 'Kiểm tra',
+            },
+            {
+                key: 'review',
+                label: 'Câu hỏi chờ phản biện',
+                count: pendingReview,
+                unit: 'câu',
+                detail: pendingReview > 0
+                    ? `${pendingCourses} học phần${revisionQuestions > 0 ? ` · ${revisionQuestions} câu cần sửa` : ''}`
+                    : (revisionQuestions > 0 ? `${revisionQuestions} câu đang chờ GV chỉnh sửa` : 'Không có câu hỏi tồn đọng'),
+                tone: pendingReview > 0 ? 'info' : 'ok',
+                icon: ClipboardCheck,
+                tabKey: 'assignments',
+                cta: 'Điều phối',
+            },
+            {
+                key: 'unreleased',
+                label: 'Ca thi chờ công bố điểm',
+                count: unreleased,
+                unit: 'ca',
+                detail: unreleased > 0
+                    ? 'Đã có sinh viên nộp bài, chưa trả kết quả'
+                    : 'Mọi ca thi có bài nộp đã được công bố',
+                tone: unreleased > 0 ? 'indigo' : 'ok',
+                icon: Clock3,
+                tabKey: 'results',
+                cta: 'Trả điểm',
+            },
+            {
+                key: 'violations',
+                label: 'Cảnh báo gian lận mức cao',
+                count: highViolationQuizzes,
+                unit: 'ca',
+                detail: highViolationQuizzes > 0
+                    ? `${formatNumber(highViolationAttempts)} lượt thi cần rà soát biên bản`
+                    : 'Chưa ghi nhận vi phạm nghiêm trọng',
+                tone: highViolationQuizzes > 0 ? 'danger' : 'ok',
+                icon: ShieldAlert,
+                tabKey: 'results',
+                cta: 'Rà soát',
+            },
+        ];
+    }, [actionQueue]);
+
+    const totalActionNeeded = useMemo(
+        () => queueItems.reduce((sum, item) => sum + (item.count > 0 ? 1 : 0), 0),
+        [queueItems]
+    );
+    const classesWithoutTeacher = Number(actionQueue.classesWithoutTeacher || 0);
 
     if (error) return <ErrorBlock message={error} onRetry={onRefresh} />;
 
@@ -100,7 +206,7 @@ export default function OverviewPanel({
             value: stats.totalClasses,
             icon: School,
             tone: 'tone-emerald',
-            detail: `${formatNumber(stats.totalEnrollments)} SV ghi danh · ${stats.classesWithTeacherRate || 0}% có GV`,
+            detail: `${formatNumber(stats.totalEnrollments)} SV · ${stats.classesWithTeacherRate || 0}% có GV`,
             progress: stats.classesWithTeacherRate || 0,
             tabKey: 'classes',
         },
@@ -110,7 +216,7 @@ export default function OverviewPanel({
             value: stats.totalQuizzes,
             icon: BookOpenCheck,
             tone: 'tone-amber',
-            detail: `${stats.publishedQuizzes || 0} đang mở thi · ${formatNumber(stats.activeQuestions)} câu hỏi`,
+            detail: `${stats.publishedQuizzes || 0} đang mở · ${formatNumber(stats.activeQuestions)} câu hỏi`,
             progress: stats.totalQuizzes > 0 ? Math.round(((stats.publishedQuizzes || 0) / stats.totalQuizzes) * 100) : 0,
             tabKey: 'quizzes',
         },
@@ -121,24 +227,28 @@ export default function OverviewPanel({
             icon: Target,
             tone: 'tone-violet',
             detail: attemptsDelta === 0
-                ? 'Chưa có lượt thi mới hôm nay'
-                : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} lượt nộp trong hôm nay`,
+                ? (stats.attemptsToday > 0 ? `${formatNumber(stats.attemptsToday)} lượt trong hôm nay` : 'Chưa có lượt thi mới hôm nay')
+                : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} so với hôm qua`,
             progress: stats.submittedAttempts > 0 ? 100 : 12,
             tabKey: 'results',
         },
     ];
 
+    const semesterDateRange = currentSemester?.start_date && currentSemester?.end_date
+        ? `${new Date(currentSemester.start_date).toLocaleDateString('vi-VN')} – ${new Date(currentSemester.end_date).toLocaleDateString('vi-VN')}`
+        : '';
+
     return (
         <section className="admin-section admin-overview admin-overview--academic">
-            {/* Header: Thanh tiêu đề thanh lịch, thuần giáo dục */}
+            {/* Header: Thanh tiêu đề gọn, rõ mục tiêu điều hành */}
             <header className="admin-overview__toolbar">
                 <div className="admin-overview__intro">
                     <span className="admin-overview__intro-icon" aria-hidden="true">
                         <GraduationCap size={16} />
                     </span>
-                    <div>
-                        <h2>Tổng quan đào tạo & khảo thí</h2>
-                        <p>Theo dõi học kỳ hiện tại, quy mô ngân hàng câu hỏi học phần và phổ điểm tín chỉ toàn trường</p>
+                    <div className="admin-overview__intro-text">
+                        <h2>Tổng quan đào tạo &amp; khảo thí</h2>
+                        <p>Điều hành học kỳ hiện tại, theo dõi tiến độ ngân hàng câu hỏi CLO và các đầu việc khảo thí cần xử lý</p>
                     </div>
                 </div>
 
@@ -147,21 +257,23 @@ export default function OverviewPanel({
                         className="admin-overview__semester-chip"
                         title={
                             currentSemester
-                                ? `Học kỳ hiện tại theo thời gian thực${currentSemester.start_date && currentSemester.end_date ? ` (${new Date(currentSemester.start_date).toLocaleDateString('vi-VN')} – ${new Date(currentSemester.end_date).toLocaleDateString('vi-VN')})` : ''}`
+                                ? `Học kỳ hiện tại${semesterDateRange ? ` (${semesterDateRange})` : ''}`
                                 : 'Chưa kích hoạt học kỳ'
                         }
                     >
                         <Calendar size={14} />
-                        <span>
+                        <span className="admin-overview__semester-text">
                             Học kỳ: <strong>{currentSemester ? currentSemester.name : 'Chưa kích hoạt'}</strong>
-                            {currentSemester?.start_date && currentSemester?.end_date && (
-                                <small style={{ marginLeft: 6, color: '#64748b', fontWeight: 600 }}>
-                                    ({new Date(currentSemester.start_date).toLocaleDateString('vi-VN')} – {new Date(currentSemester.end_date).toLocaleDateString('vi-VN')})
-                                </small>
+                            {semesterDateRange && (
+                                <small className="admin-overview__semester-dates">({semesterDateRange})</small>
                             )}
                         </span>
                         {currentSemester && (
-                            <span className="admin-overview__live-indicator" aria-label="Đang diễn ra (Live)" title="Đang diễn ra theo khung thời gian học kỳ">
+                            <span
+                                className="admin-overview__live-indicator"
+                                aria-label="Đang diễn ra"
+                                title="Đang diễn ra theo khung thời gian học kỳ"
+                            >
                                 <span className="admin-overview__live-dot" />
                             </span>
                         )}
@@ -180,7 +292,7 @@ export default function OverviewPanel({
                 </div>
             </header>
 
-            {/* Bộ 4 Thẻ Chỉ số Cốt lõi (Vital KPIs) */}
+            {/* Tầng 1: 4 Thẻ Chỉ số Cốt lõi (2 cột trên mobile, 4 cột trên desktop) */}
             <div className="admin-overview__metrics">
                 {statCards.map((card) => {
                     const Icon = card.icon;
@@ -189,19 +301,25 @@ export default function OverviewPanel({
                             className={`admin-overview__metric admin-overview__metric--${card.tone}`}
                             key={card.key}
                             onClick={() => onNavigateTab && card.tabKey && onNavigateTab(card.tabKey)}
+                            onKeyDown={(e) => {
+                                if ((e.key === 'Enter' || e.key === ' ') && onNavigateTab && card.tabKey) {
+                                    e.preventDefault();
+                                    onNavigateTab(card.tabKey);
+                                }
+                            }}
                             role={onNavigateTab ? 'button' : undefined}
                             tabIndex={onNavigateTab ? 0 : undefined}
                             title={onNavigateTab ? `Nhấp để mở ${card.label}` : undefined}
                         >
                             <div className="admin-overview__metric-main">
-                                <div>
+                                <div className="admin-overview__metric-copy">
                                     <span className="admin-overview__metric-label">{card.label}</span>
                                     <strong className="admin-overview__metric-value">
                                         {formatNumber(card.value)}
                                     </strong>
                                 </div>
                                 <div className="admin-overview__metric-icon">
-                                    <Icon size={18} />
+                                    <Icon size={17} />
                                 </div>
                             </div>
 
@@ -221,34 +339,111 @@ export default function OverviewPanel({
                 })}
             </div>
 
-            {/* Hai Biểu đồ Trọng tâm: Quy mô Ngân hàng Câu hỏi & Phổ điểm Tín chỉ Đại học */}
+            {/* Tầng 2: Hàng đợi cần xử lý ngay (Operational Action Queue) */}
+            <section className="admin-overview__queue-panel" aria-label="Hàng đợi cần xử lý ngay">
+                <div className="admin-overview__queue-head">
+                    <div className="admin-overview__queue-title">
+                        {totalActionNeeded > 0 ? (
+                            <span className="admin-overview__queue-badge admin-overview__queue-badge--warn">
+                                {totalActionNeeded} đầu việc cần lưu ý
+                            </span>
+                        ) : (
+                            <span className="admin-overview__queue-badge admin-overview__queue-badge--ok">
+                                <CheckCircle2 size={12} /> Vận hành ổn định
+                            </span>
+                        )}
+                        <h3>Hàng đợi điều hành khảo thí</h3>
+                    </div>
+
+                    {classesWithoutTeacher > 0 && onNavigateTab && (
+                        <button
+                            type="button"
+                            className="admin-overview__queue-pill-alert"
+                            onClick={() => onNavigateTab('classes')}
+                        >
+                            <AlertTriangle size={12} />
+                            <span>{classesWithoutTeacher} lớp chưa phân công GV</span>
+                            <ChevronRight size={12} />
+                        </button>
+                    )}
+                </div>
+
+                {totalActionNeeded === 0 && classesWithoutTeacher === 0 ? (
+                    <div className="admin-overview__queue-all-clear">
+                        <CheckCircle2 size={16} />
+                        <span>
+                            Không có đầu việc khảo thí tồn đọng: kho câu hỏi các học phần đã sẵn sàng, không có ca thi chờ trả điểm hoặc cảnh báo gian lận mức cao.
+                        </span>
+                    </div>
+                ) : (
+                    <div className="admin-overview__queue-grid">
+                        {queueItems.map((item) => {
+                            const Icon = item.icon;
+                            const isActive = item.count > 0;
+                            return (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    className={`admin-overview__queue-card admin-overview__queue-card--${item.tone}`}
+                                    onClick={() => onNavigateTab && item.tabKey && onNavigateTab(item.tabKey)}
+                                >
+                                    <div className="admin-overview__queue-card-top">
+                                        <span className="admin-overview__queue-card-icon" aria-hidden="true">
+                                            <Icon size={15} />
+                                        </span>
+                                        <span className="admin-overview__queue-card-count">
+                                            <strong>{formatNumber(item.count)}</strong>
+                                            <small>{item.unit}</small>
+                                        </span>
+                                    </div>
+                                    <div className="admin-overview__queue-card-body">
+                                        <strong>{item.label}</strong>
+                                        <span>{item.detail}</span>
+                                    </div>
+                                    <div className="admin-overview__queue-card-foot">
+                                        <span>{isActive ? item.cta : 'Ổn định'}</span>
+                                        <ArrowRight size={12} />
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
+
+            {/* Tầng 3: Tiến độ Ngân hàng Câu hỏi theo Học phần & Lớp học phần đang vận hành */}
             <div className="admin-grid admin-overview__chart-grid">
-                {/* Biểu đồ 1: Quy mô Ngân hàng Câu hỏi & Đề thi theo Học phần */}
+                {/* Biểu đồ 1: Chỉ dùng 1 trục Y (số câu hỏi) — xếp chồng Đã duyệt / Chờ phản biện / Cần sửa */}
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
                         <div className="admin-overview__panel-heading">
-                            <h3><BarChart3 size={15} />Quy mô Ngân hàng Câu hỏi &amp; Đề thi theo Học phần</h3>
+                            <h3><BarChart3 size={15} />Tiến độ Ngân hàng Câu hỏi theo Học phần</h3>
                         </div>
                         <span className="admin-overview__panel-value">
-                            {formatNumber(totalBankQuestions || stats.activeQuestions)} câu hỏi · {formatNumber(stats.totalQuizzes)} đề
+                            {formatNumber(totalBankQuestions || stats.activeQuestions)} câu · {formatNumber(stats.totalQuizzes)} đề
                         </span>
                     </div>
                     <div className="admin-panel__body admin-overview__chart-body">
                         {courseBankDistribution.length > 0 ? (
                             <>
-                                <div className="admin-chart-frame admin-overview__chart-frame" key={`bank-${chartAnimSeed}`} aria-label="Biểu đồ quy mô ngân hàng câu hỏi và đề thi theo học phần">
-                                    <ResponsiveContainer width="100%" height="100%" minHeight={245}>
+                                <div
+                                    className="admin-chart-frame admin-overview__chart-frame"
+                                    key={`bank-${chartAnimSeed}`}
+                                    aria-label="Biểu đồ tiến độ ngân hàng câu hỏi theo học phần"
+                                >
+                                    <ResponsiveContainer width="100%" height="100%" minHeight={235}>
                                         <BarChart
                                             data={courseBankDistribution}
-                                            margin={{ top: 16, right: 16, left: -18, bottom: 6 }}
-                                            barGap={6}
+                                            margin={{ top: 14, right: 12, left: -18, bottom: 4 }}
+                                            barCategoryGap="24%"
                                         >
                                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                                             <XAxis
                                                 dataKey="courseCode"
                                                 axisLine={false}
                                                 tickLine={false}
-                                                tick={{ fontSize: 11.5, fill: '#334155', fontWeight: 600 }}
+                                                tick={{ fontSize: 11, fill: '#334155', fontWeight: 600 }}
+                                                interval={0}
                                                 dy={6}
                                             />
                                             <YAxis
@@ -256,49 +451,53 @@ export default function OverviewPanel({
                                                 tickLine={false}
                                                 tick={{ fontSize: 11, fill: '#94a3b8' }}
                                                 allowDecimals={false}
-                                                domain={[0, (dataMax) => Math.max(4, Math.ceil(dataMax * 1.14))]}
+                                                domain={[0, (dataMax) => Math.max(4, Math.ceil(dataMax * 1.15))]}
                                             />
                                             <Tooltip
-                                                cursor={false}
+                                                cursor={{ fill: 'rgba(241, 245, 249, 0.7)' }}
                                                 content={<CourseBankTooltip />}
                                             />
                                             <Bar
                                                 dataKey="approvedQuestions"
-                                                name="Câu hỏi đã duyệt"
+                                                stackId="bank"
+                                                name="Đã duyệt"
                                                 fill="#4f46e5"
-                                                radius={[5, 5, 0, 0]}
-                                                maxBarSize={36}
+                                                radius={hasRevisionSeries ? [0, 0, 0, 0] : [4, 4, 0, 0]}
+                                                maxBarSize={42}
                                                 isAnimationActive={true}
-                                                animationDuration={680}
-                                                animationEasing="ease-out"
+                                                animationDuration={650}
                                             />
                                             <Bar
                                                 dataKey="pendingQuestions"
+                                                stackId="bank"
                                                 name="Chờ phản biện"
                                                 fill="#f59e0b"
-                                                radius={[5, 5, 0, 0]}
-                                                maxBarSize={36}
+                                                radius={hasRevisionSeries ? [0, 0, 0, 0] : [4, 4, 0, 0]}
+                                                maxBarSize={42}
                                                 isAnimationActive={true}
-                                                animationDuration={760}
-                                                animationEasing="ease-out"
+                                                animationDuration={720}
                                             />
-                                            <Bar
-                                                dataKey="publishedQuizzes"
-                                                name="Đề thi mở"
-                                                fill="#10b981"
-                                                radius={[5, 5, 0, 0]}
-                                                maxBarSize={36}
-                                                isAnimationActive={true}
-                                                animationDuration={840}
-                                                animationEasing="ease-out"
-                                            />
+                                            {hasRevisionSeries && (
+                                                <Bar
+                                                    dataKey="revisionQuestions"
+                                                    stackId="bank"
+                                                    name="Cần chỉnh sửa"
+                                                    fill="#ef4444"
+                                                    radius={[4, 4, 0, 0]}
+                                                    maxBarSize={42}
+                                                    isAnimationActive={true}
+                                                    animationDuration={780}
+                                                />
+                                            )}
                                         </BarChart>
                                     </ResponsiveContainer>
                                 </div>
                                 <div className="admin-overview__chart-legend">
-                                    <span><i style={{ background: '#4f46e5' }} />Câu hỏi đã duyệt</span>
+                                    <span><i style={{ background: '#4f46e5' }} />Đã duyệt sẵn sàng</span>
                                     <span><i style={{ background: '#f59e0b' }} />Chờ phản biện</span>
-                                    <span><i style={{ background: '#10b981' }} />Đề thi đã phát hành</span>
+                                    {hasRevisionSeries && (
+                                        <span><i style={{ background: '#ef4444' }} />Cần chỉnh sửa</span>
+                                    )}
                                 </div>
                             </>
                         ) : (
@@ -364,7 +563,7 @@ export default function OverviewPanel({
                 </section>
             </div>
 
-            {/* Phân khu Dưới: Nhật ký Khảo thí & An ninh Vận hành */}
+            {/* Tầng 4: Nhật ký vận hành gần đây (6 sự kiện mới nhất) */}
             <div className="admin-grid admin-overview__lower-grid" style={{ gridTemplateColumns: '1fr' }}>
                 <section className="admin-panel admin-overview__panel">
                     <div className="admin-panel__head">
@@ -394,7 +593,7 @@ export default function OverviewPanel({
                                             </div>
                                             <div className="admin-activity__details">
                                                 <strong>{getActivityTitle(activity)}</strong>
-                                                <span>{activity.subtitle} · {formatDate(activity.createdAt)}</span>
+                                                <span>{getActivitySubtitle(activity)} · {formatDate(activity.createdAt)}</span>
                                             </div>
                                         </div>
                                     );

@@ -1,6 +1,160 @@
 .teacher-reports-overview {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.teacher-reports-overview > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* ── Top 2-Mode Switcher: Theo Bài thi vs Tổng hợp OBE theo Học phần ── */
+.teacher-report-mode-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid #dbe3ee;
+    background: #f8fafc;
+    justify-self: start;
+}
+
+.teacher-report-mode-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #475569;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.teacher-report-mode-tab:hover:not(.is-active) {
+    color: #0f172a;
+    background: #eef2f7;
+}
+
+.teacher-report-mode-tab.is-active {
+    background: #ffffff;
+    color: #1d4ed8;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.teacher-report-obe-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.teacher-report-obe-workspace .clo-attainment-container {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.teacher-report-obe-workspace .clo-obe-warnings-banner,
+.clo-obe-warnings-banner {
+    padding: 11px 14px !important;
+    border-radius: 10px !important;
+    border: 1px solid #fde68a !important;
+    border-left: 4px solid #d97706 !important;
+    background: #fffbeb !important;
+    color: #92400e !important;
+    font-size: 12.5px !important;
+    line-height: 1.5 !important;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.teacher-report-obe-workspace .clo-obe-warnings-banner__head,
+.clo-obe-warnings-banner__head {
+    display: flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+    margin-bottom: 5px !important;
+    color: #b45309 !important;
+}
+
+.teacher-report-obe-workspace .clo-obe-warnings-banner__head svg,
+.clo-obe-warnings-banner__head svg {
+    flex-shrink: 0;
+    color: #d97706 !important;
+}
+
+.teacher-report-obe-workspace .clo-obe-warnings-banner__head strong,
+.clo-obe-warnings-banner__head strong {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: #92400e !important;
+}
+
+.teacher-report-obe-workspace .clo-obe-warnings-banner ul,
+.clo-obe-warnings-banner ul {
+    margin: 0 !important;
+    padding-left: 18px !important;
+    list-style-type: disc !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+}
+
+.teacher-report-obe-workspace .clo-obe-warnings-banner li,
+.clo-obe-warnings-banner li {
+    font-size: 12px !important;
+    color: #78350f !important;
+    list-style-type: disc !important;
+}
+
+.teacher-report-obe-picker {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    background: #ffffff;
+    border: 1px solid #dbe3ee;
+    border-radius: 10px;
+}
+
+.teacher-report-obe-picker__select {
+    flex: 1 1 280px;
+    max-width: 460px;
+}
+
+.teacher-report-obe-picker__meta {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.teacher-report-obe-picker__meta span {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    font-size: 11.5px;
+}
+
+.teacher-report-obe-picker__meta strong {
+    color: #0f172a;
 }
 
 .teacher-reports-overview .teacher-heading--reports {
@@ -108,7 +262,7 @@
 }
 
 .teacher-report-toolbar__controls.has-class-filter {
-    grid-template-columns: 125px minmax(150px, 1.15fr) minmax(140px, 1fr) 150px minmax(175px, 1.15fr);
+    grid-template-columns: 184px minmax(160px, 1.15fr) minmax(150px, 1fr) minmax(185px, 1.2fr);
 }
 
 .teacher-report-filter-field {
@@ -229,6 +383,10 @@
 
 .teacher-report-summary-card--danger::before {
     background: linear-gradient(90deg, #dc2626, #f97316);
+}
+
+.teacher-report-summary-card--clickable {
+    cursor: pointer;
 }
 
 .teacher-report-summary-card:hover {
@@ -1112,6 +1270,28 @@
 @media (max-width: 640px) {
     .teacher-reports-overview {
         gap: 12px;
+    }
+
+    .teacher-report-mode-bar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        justify-self: stretch;
+    }
+
+    .teacher-report-mode-tab {
+        padding: 0 8px;
+        font-size: 11.5px;
+        gap: 5px;
+    }
+
+    .teacher-report-obe-picker {
+        padding: 10px 11px;
+        gap: 8px;
+    }
+
+    .teacher-report-obe-picker__select {
+        max-width: 100%;
     }
 
     .teacher-report-summary-grid {

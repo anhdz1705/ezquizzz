@@ -6,7 +6,6 @@ import { confirmActiveNavigation } from '@/shared/lib/navigationGuard';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import myLogo from '@/assets/images/logo.webp';
 import { useNotifications } from '../model/useNotifications';
-import GuestNavLinks from './GuestNavLinks';
 import NotificationsBell from './NotificationsBell';
 import ProfileMenu from './ProfileMenu';
 import MobileMenu from './MobileMenu';
@@ -42,28 +41,25 @@ export default function Navbar() {
     const rawAvatarUrl = user?.avatarUrl || user?.avatar;
     const avatarUrl = rawAvatarUrl?.startsWith('/uploads') ? toBackendUrl(rawAvatarUrl) : rawAvatarUrl;
 
-    const isActive = (path) => location.pathname === path;
-
     const homePath = authLoading
-        ? location.pathname || '/'
+        ? location.pathname || '/login'
         : user
             ? role === 'teacher'
                 ? '/teacher/dashboard'
                 : role === 'admin'
                     ? '/admin/dashboard'
                     : '/dashboard'
-            : '/';
+            : '/login';
     const profilePath = role === 'teacher'
         ? '/teacher/dashboard?tab=profile'
         : role === 'admin'
             ? '/admin/dashboard'
             : '/dashboard?tab=profile';
-    const toolsActive = location.pathname.startsWith('/tools');
 
     const handleLogout = () => {
         if (!confirmActiveNavigation()) return;
         logout();
-        navigate('/', { bypassGuard: true });
+        navigate('/login', { bypassGuard: true });
         setIsOpen(false);
         setShowNotifications(false);
         setShowProfileMenu(false);
@@ -117,15 +113,7 @@ export default function Navbar() {
                         />
                     </Link>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="nav-desktop">
-                        {!authLoading && !user && (
-                            <GuestNavLinks
-                                isActive={isActive}
-                                toolsActive={toolsActive}
-                                onNavigate={() => setIsOpen(false)}
-                            />
-                        )}
-                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }} className="nav-desktop" />
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} className="nav-desktop">
                         {authLoading ? (
@@ -157,7 +145,7 @@ export default function Navbar() {
                                     avatarUrl={avatarUrl}
                                     accentGradient={accentGradient}
                                     profilePath={profilePath}
-                                    
+
                                     onNavigate={handleProfileMenuNavigate}
                                     onLogoutRequest={() => {
                                         setShowProfileMenu(false);
@@ -165,22 +153,11 @@ export default function Navbar() {
                                     }}
                                 />
                             </>
-                        ) : (
-                            <Link to="/login" className="nav-guest-link nav-login-link" style={{
-                                padding: '10px 22px',
-                                fontSize: 14,
-                                fontWeight: 700,
-                                color: '#fff',
-                                textDecoration: 'none',
-                                borderRadius: 50,
-                                background: 'linear-gradient(90deg, #3E65FE, #6366F1)',
-                                boxShadow: '0 2px 8px rgba(62, 101, 254, 0.25)',
-                            }}>Đăng nhập hệ thống</Link>
-                        )}
+                        ) : null}
                     </div>
 
-                    <div className="nav-mobile-controls" style={{ display: 'none', alignItems: 'center', gap: 6 }}>
-                        {!authLoading && user && (
+                    {!authLoading && user && (
+                        <div className="nav-mobile-controls" style={{ display: 'none', alignItems: 'center', gap: 6 }}>
                             <NotificationsBell
                                 open={showNotifications}
                                 onOpen={handleOpenNotifications}
@@ -192,47 +169,40 @@ export default function Navbar() {
                                 onMarkAll={markAllAsRead}
                                 onItemClick={handleNotificationClick}
                             />
-                        )}
-                        <button
-                            onClick={() => {
-                                if (!authLoading) setIsOpen(!isOpen);
-                            }}
-                            className="nav-mobile-btn"
-                            disabled={authLoading}
-                            aria-label={isOpen ? 'Đóng menu' : 'Mở menu'}
-                            style={{
-                                padding: 8,
-                                background: 'none',
-                                border: 'none',
-                                cursor: authLoading ? 'default' : 'pointer',
-                                color: '#4a4a68',
-                                opacity: authLoading ? 0.45 : 1,
-                            }}
-                        >
-                            <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                {isOpen
-                                    ? <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                                    : <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />}
-                            </svg>
-                        </button>
-                    </div>
+                            <button
+                                onClick={() => setIsOpen(!isOpen)}
+                                className="nav-mobile-btn"
+                                aria-label={isOpen ? 'Đóng menu' : 'Mở menu'}
+                                style={{
+                                    padding: 8,
+                                    background: 'none',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    color: '#4a4a68',
+                                }}
+                            >
+                                <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    {isOpen
+                                        ? <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                        : <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />}
+                                </svg>
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {isOpen && !authLoading && (
+            {isOpen && !authLoading && user && (
                 <MobileMenu
                     user={user}
                     avatarUrl={avatarUrl}
                     accentGradient={accentGradient}
-                    toolsActive={toolsActive}
                     profilePath={profilePath}
-                    
                     onNavigate={handleProfileMenuNavigate}
                     onLogoutRequest={() => {
                         setIsOpen(false);
                         setShowLogoutConfirm(true);
                     }}
-                    onClose={() => setIsOpen(false)}
                 />
             )}
 

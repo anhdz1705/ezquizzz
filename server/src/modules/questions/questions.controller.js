@@ -282,6 +282,29 @@ exports.deleteQuestion = async (req, res, next) => {
     }
 };
 
+exports.bulkDeleteQuestions = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const result = await questionsService.bulkDeleteQuestions(teacherId, req.body.question_ids);
+        const message = result.skippedCount > 0
+            ? `Đã xóa ${result.deletedCount} câu hỏi. Giữ lại ${result.skippedCount} câu không thể xóa (đang thuộc đề thi đã phát hành hoặc không có quyền).`
+            : `Đã xóa ${result.deletedCount} câu hỏi khỏi ngân hàng.`;
+        return res.json({
+            success: true,
+            message,
+            ...result,
+        });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                ...(error.code ? { code: error.code } : {}),
+                message: error.message,
+            });
+        }
+        return next(error);
+    }
+};
+
 exports.reviewQuestion = async (req, res, next) => {
     try {
         const result = await questionsService.reviewQuestion(req.user.id, req.params.id, req.body);

@@ -27,12 +27,20 @@ export default function OverviewPanel({
         0
     );
 
-    // Chỉ lấy các bài thi chưa nộp và chưa đóng ca thi để nhắc nhở sinh viên
+    // Lấy các bài thi chưa nộp hoặc còn lượt làm lại (chưa đóng ca thi) để nhắc nhở sinh viên
     const actionableQuizzes = myQuizzes
         .filter((quiz) => {
-            if (quiz.participantStatus === 'submitted') return false;
             const isClosed = quiz.closeTime ? new Date() > new Date(quiz.closeTime) : false;
             if (isClosed) return false;
+            if (quiz.participantStatus === 'submitted') {
+                const maxAttempts = quiz.maxAttempts === undefined || quiz.maxAttempts === null
+                    ? 1
+                    : Number(quiz.maxAttempts);
+                const completed = Number(quiz.completedAttemptCount ?? 1);
+                const isPractice = quiz.examType === 'practice' || quiz.quizType === 'practice';
+                const canRetake = (maxAttempts === 0 && isPractice) || (maxAttempts > 1 && completed < maxAttempts);
+                return canRetake;
+            }
             return true;
         })
         .sort((a, b) => {
@@ -129,6 +137,7 @@ export default function OverviewPanel({
                         <div className="student-mini-list student-mini-list--overview">
                             {actionableQuizzes.map((quiz) => {
                                 const isInProgress = quiz.participantStatus === 'in_progress';
+                                const isBeforeOpen = quiz.openTime ? new Date() < new Date(quiz.openTime) : false;
                                 const classTag = [quiz.courseCode, quiz.classCode ? `Lớp ${quiz.classCode}` : null]
                                     .filter(Boolean)
                                     .join(' · ') || 'Lớp học phần';
@@ -136,7 +145,9 @@ export default function OverviewPanel({
                                     <button
                                         type="button"
                                         className="student-overview-row-item"
-                                        onClick={() => onStartQuiz(quiz)}
+                                        onClick={() => !isBeforeOpen && onStartQuiz(quiz)}
+                                        disabled={isBeforeOpen}
+                                        title={isBeforeOpen ? 'Chưa đến thời gian mở ca thi' : undefined}
                                         key={quiz.id}
                                     >
                                         <span className={`student-overview-item-icon ${isInProgress ? 'is-live' : ''}`} aria-hidden="true">
@@ -147,6 +158,9 @@ export default function OverviewPanel({
                                                 <strong>{quiz.title}</strong>
                                                 {isInProgress && (
                                                     <span className="student-overview-live-pill">Đang làm dở</span>
+                                                )}
+                                                {isBeforeOpen && !isInProgress && (
+                                                    <span className="student-overview-live-pill" style={{ background: '#f1f5f9', color: '#475569' }}>Chưa đến giờ</span>
                                                 )}
                                             </div>
                                             <span className="student-overview-practice-meta">

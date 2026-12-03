@@ -31,6 +31,7 @@ exports.getDashboardStats = async (req, res, next) => {
             [questionWeeklyRows],
             [attemptWeeklyRows],
             [assignedCoursesRows],
+            [workQueueRows],
         ] = await Promise.all([
             db.query(
                 `SELECT COUNT(*) AS total,
@@ -43,7 +44,9 @@ exports.getDashboardStats = async (req, res, next) => {
             db.query(
                 `SELECT COUNT(*) AS total,
                         SUM(CASE WHEN COALESCE(q.review_status, 'approved') = 'approved' THEN 1 ELSE 0 END) AS approved,
-                        SUM(CASE WHEN q.review_status = 'pending' THEN 1 ELSE 0 END) AS pending
+                        SUM(CASE WHEN q.review_status = 'pending_review' THEN 1 ELSE 0 END) AS pending,
+                        SUM(CASE WHEN q.review_status = 'needs_revision' THEN 1 ELSE 0 END) AS needs_revision,
+                        SUM(CASE WHEN q.review_status = 'rejected' THEN 1 ELSE 0 END) AS rejected
                  FROM questions q
                  WHERE ${questionScopeWhere}
                    AND q.status = 'active'`,
@@ -61,15 +64,27 @@ exports.getDashboardStats = async (req, res, next) => {
             ),
             db.query(
                 `SELECT q.id, q.title, q.status, q.difficulty, q.question_count, q.duration,
-                        q.quiz_type, q.access_type, q.join_code, q.join_enabled,
-                        q.scope, q.exam_type, q.course_id, q.class_id,
+                        q.access_type, q.join_code, q.join_enabled,
+                        q.scope, q.course_id, q.class_id,
                         co.code AS "courseCode", co.name AS "courseName",
                         cc.class_code AS "classCode", cc.class_name AS "className",
-                        q.created_at, c.name AS "categoryName",
+                        q.created_at,
+                        CASE
+                            WHEN COALESCE(qs.show_explanation, TRUE) = TRUE
+                             AND (
+                                 COALESCE(qs.show_result_after, 'immediately') = 'immediately'
+                                 OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                             )
+                            THEN TRUE ELSE FALSE
+                        END AS "resultsReleased",
                         (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS attempts,
-                        (SELECT COALESCE(ROUND(AVG(qa.score), 1), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS "avgScore"
+                        (SELECT COALESCE(ROUND(AVG(qa.score), 1), 0) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status = 'submitted') AS "avgScore",
+                        (SELECT COUNT(*)
+                         FROM exam_sessions es
+                         JOIN quiz_attempts qa2 ON qa2.id = es.attempt_id
+                         WHERE qa2.quiz_id = q.id AND qa2.status = 'submitted' AND es.violation_level = 'high') AS "highViolationCount"
                  FROM quizzes q
-                 LEFT JOIN quiz_categories c ON c.id = q.category_id
+                 LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
                  LEFT JOIN courses co ON co.id = q.course_id
                  LEFT JOIN course_classes cc ON cc.id = q.class_id
                  WHERE ${quizScopeWhere}
@@ -230,6 +245,14 @@ exports.getDashboardStats = async (req, res, next) => {
                     ) AS "classCodes",
                     (SELECT COUNT(*) FROM course_clos clo WHERE clo.course_id = c.id AND clo.is_active = TRUE) AS "cloCount",
                     (SELECT COUNT(*) FROM questions qn WHERE qn.course_id = c.id AND qn.status = 'active') AS "questionCount",
+                    (SELECT COUNT(*) FROM questions qn WHERE qn.course_id = c.id AND qn.status = 'active' AND COALESCE(qn.review_status, 'approved') = 'approved') AS "approvedCount",
+                    (SELECT COUNT(*) FROM questions qn WHERE qn.course_id = c.id AND qn.status = 'active' AND qn.review_status = 'pending_review') AS "pendingReviewCount",
+                    (SELECT COUNT(*) FROM questions qn WHERE qn.course_id = c.id AND qn.status = 'active' AND qn.review_status = 'needs_revision') AS "needsRevisionCount",
+                    COALESCE((
+                        SELECT SUM(COALESCE(clo.quota_easy, 0) + COALESCE(clo.quota_medium, 0) + COALESCE(clo.quota_hard, 0))
+                        FROM course_clos clo
+                        WHERE clo.course_id = c.id AND clo.is_active = TRUE
+                    ), 0) AS "quotaTotal",
                     (SELECT COUNT(*) FROM quizzes qz WHERE qz.course_id = c.id) AS "quizCount"
                  FROM courses c
                  WHERE c.status = 'active'
@@ -245,8 +268,71 @@ exports.getDashboardStats = async (req, res, next) => {
                        )
                    )
                  ORDER BY c.code ASC
-                 LIMIT 8`,
+                 LIMIT 20`,
                 [teacherId, teacherId, teacherId, teacherId, teacherId, teacherId]
+            ),
+            db.query(
+                `SELECT
+                    (
+                        SELECT COUNT(*)
+                        FROM questions q
+                        WHERE q.status = 'active'
+                          AND q.review_status = 'needs_revision'
+                          AND (
+                              q.created_by = ?
+                              OR q.course_id IN (
+                                  SELECT cta.course_id FROM course_teacher_assignments cta
+                                  WHERE cta.teacher_id = ? AND cta.role = 'author'
+                              )
+                          )
+                    ) AS "needsRevisionQuestions",
+                    (
+                        SELECT COUNT(*)
+                        FROM questions q
+                        WHERE q.status = 'active'
+                          AND q.review_status = 'pending_review'
+                          AND q.course_id IN (
+                              SELECT cta.course_id FROM course_teacher_assignments cta
+                              WHERE cta.teacher_id = ? AND cta.role = 'reviewer'
+                          )
+                    ) AS "pendingReviewToApprove",
+                    (
+                        SELECT COUNT(*)
+                        FROM (
+                            SELECT q.id
+                            FROM quizzes q
+                            LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+                            JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.status = 'submitted'
+                            WHERE ${quizScopeWhere}
+                              AND NOT (
+                                  COALESCE(qs.show_explanation, TRUE) = TRUE
+                                  AND (
+                                      COALESCE(qs.show_result_after, 'immediately') = 'immediately'
+                                      OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                                  )
+                              )
+                            GROUP BY q.id
+                        ) unreleased_t
+                    ) AS "unreleasedQuizzes",
+                    (
+                        SELECT COUNT(DISTINCT qa.quiz_id)
+                        FROM exam_sessions es
+                        JOIN quiz_attempts qa ON qa.id = es.attempt_id
+                        JOIN quizzes q ON q.id = qa.quiz_id
+                        WHERE ${quizScopeWhere}
+                          AND qa.status = 'submitted'
+                          AND es.violation_level = 'high'
+                    ) AS "highViolationQuizzes",
+                    (
+                        SELECT COUNT(*)
+                        FROM exam_sessions es
+                        JOIN quiz_attempts qa ON qa.id = es.attempt_id
+                        JOIN quizzes q ON q.id = qa.quiz_id
+                        WHERE ${quizScopeWhere}
+                          AND qa.status = 'submitted'
+                          AND es.violation_level = 'high'
+                    ) AS "highViolationAttempts"`,
+                [teacherId, teacherId, teacherId, ...quizScopeParams, ...quizScopeParams, ...quizScopeParams]
             ),
         ]);
 
@@ -333,6 +419,40 @@ exports.getDashboardStats = async (req, res, next) => {
             };
         });
 
+        const workQueueRaw = workQueueRows[0] || {};
+        const mappedAssignedCourses = (assignedCoursesRows || []).map((row) => ({
+            courseId: row.courseId,
+            courseCode: row.courseCode,
+            courseName: row.courseName,
+            credits: Number(row.credits || 3),
+            semesterName: row.semesterName || 'Học kỳ hiện tại',
+            roles: Array.isArray(row.roles) && row.roles.length > 0 ? row.roles : ['instructor'],
+            classCodes: Array.isArray(row.classCodes) ? row.classCodes : [],
+            cloCount: Number(row.cloCount || 0),
+            questionCount: Number(row.questionCount || 0),
+            approvedCount: Number(row.approvedCount || 0),
+            pendingReviewCount: Number(row.pendingReviewCount || 0),
+            needsRevisionCount: Number(row.needsRevisionCount || 0),
+            quotaTotal: Number(row.quotaTotal || 0),
+            quizCount: Number(row.quizCount || 0),
+        }));
+
+        const isAdminUser = req.user?.role === 'admin';
+        const canAuthor = isAdminUser || mappedAssignedCourses.some((c) => c.roles.includes('author'));
+        const canReview = isAdminUser || mappedAssignedCourses.some((c) => c.roles.includes('reviewer'));
+        const canTeach = Number(classesCountRows[0]?.total || 0) > 0
+            || mappedAssignedCourses.some((c) => c.roles.includes('instructor'));
+
+        const authorCoursesUnderQuota = mappedAssignedCourses.filter((c) => (
+            (isAdminUser || c.roles.includes('author'))
+            && c.quotaTotal > 0
+            && c.approvedCount < c.quotaTotal
+        ));
+        const missingQuotaQuestions = authorCoursesUnderQuota.reduce(
+            (sum, c) => sum + Math.max(0, c.quotaTotal - c.approvedCount),
+            0
+        );
+
         res.json({
             success: true,
             stats: {
@@ -342,23 +462,30 @@ exports.getDashboardStats = async (req, res, next) => {
                 questions: totalQuestions,
                 approvedQuestions: Number(qn.approved || 0),
                 pendingQuestions: Number(qn.pending || 0),
+                needsRevisionQuestions: Number(qn.needs_revision || 0),
+                rejectedQuestions: Number(qn.rejected || 0),
                 attempts: Number(at.total || 0),
                 avgScore: Number(at.avgScore || 0),
                 students: Number(at.uniqueStudents || 0),
                 coursesCount: Number(coursesCountRows[0]?.total || 0),
                 classesCount: Number(classesCountRows[0]?.total || 0),
-                assignedCourses: (assignedCoursesRows || []).map((row) => ({
-                    courseId: row.courseId,
-                    courseCode: row.courseCode,
-                    courseName: row.courseName,
-                    credits: Number(row.credits || 3),
-                    semesterName: row.semesterName || 'Học kỳ hiện tại',
-                    roles: Array.isArray(row.roles) && row.roles.length > 0 ? row.roles : ['instructor'],
-                    classCodes: Array.isArray(row.classCodes) ? row.classCodes : [],
-                    cloCount: Number(row.cloCount || 0),
-                    questionCount: Number(row.questionCount || 0),
-                    quizCount: Number(row.quizCount || 0),
-                })),
+                roleFlags: {
+                    canAuthor,
+                    canReview,
+                    canTeach,
+                },
+                workQueue: {
+                    needsRevisionQuestions: Number(workQueueRaw.needsRevisionQuestions || 0),
+                    pendingReviewToApprove: Number(workQueueRaw.pendingReviewToApprove || 0),
+                    authorCoursesUnderQuota: authorCoursesUnderQuota.length,
+                    authorUnderQuotaCodes: authorCoursesUnderQuota.slice(0, 3).map((c) => c.courseCode),
+                    missingQuotaQuestions,
+                    liveQuizzes: Number(qs.published || 0),
+                    unreleasedQuizzes: Number(workQueueRaw.unreleasedQuizzes || 0),
+                    highViolationQuizzes: Number(workQueueRaw.highViolationQuizzes || 0),
+                    highViolationAttempts: Number(workQueueRaw.highViolationAttempts || 0),
+                },
+                assignedCourses: mappedAssignedCourses.slice(0, 8),
                 weeklyComparison: {
                     quizzes: {
                         current: Number(quizWeekly.currentValue || 0),

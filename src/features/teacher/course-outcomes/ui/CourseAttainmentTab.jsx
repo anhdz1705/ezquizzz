@@ -47,6 +47,28 @@ import './CourseOutcomes.css';
 
 const CLASS_PALETTE = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#14b8a6', '#6366f1'];
 
+const BLOOM_VI_LABELS = {
+    remember: 'C1 · Nhớ',
+    understand: 'C2 · Hiểu',
+    apply: 'C3 · Vận dụng',
+    analyze: 'C4 · Phân tích',
+    evaluate: 'C5 · Đánh giá',
+    create: 'C6 · Sáng tạo',
+};
+
+const RUBRIC_BAR_COLORS = {
+    danger: '#ef4444',
+    warning: '#f59e0b',
+    info: '#3b82f6',
+    success: '#10b981',
+};
+
+function formatBloomLabel(level) {
+    if (!level) return '—';
+    const key = String(level).trim().toLowerCase();
+    return BLOOM_VI_LABELS[key] || level;
+}
+
 export default function CourseAttainmentTab({
     course,
     courseId,
@@ -67,9 +89,18 @@ export default function CourseAttainmentTab({
     // Classes & Comparison View
     const [classes, setClasses] = useState([]);
     const [selectedClassId, setSelectedClassId] = useState('');
+    const [selectedSemester, setSelectedSemester] = useState('all');
     const [activeSubView, setActiveSubView] = useState('attainment'); // 'attainment' | 'comparison'
     const [comparisonData, setComparisonData] = useState(null);
     const [comparisonLoading, setComparisonLoading] = useState(false);
+
+    useEffect(() => {
+        setSelectedClassId('');
+        setSelectedSemester('all');
+        setSearchQuery('');
+        setStudentFilter('all');
+        setPreviewEmptyLayout(false);
+    }, [courseId]);
 
     const loadAttainmentData = useCallback(async () => {
         setLoading(true);
@@ -129,16 +160,21 @@ export default function CourseAttainmentTab({
         return [];
     }, [classes, comparisonData]);
 
-    // Lọc danh sách sinh viên
+    // Lọc danh sách sinh viên (hỗ trợ cả shape toàn khóa & shape theo lớp)
     const filteredStudents = useMemo(() => {
         if (!data || !data.students) return [];
-        let list = data.students;
+        let list = data.students.map((s) => ({
+            ...s,
+            name: s.name || s.fullName || '—',
+            averageAttainment: s.averageAttainment ?? s.averageCloAttainment ?? 0,
+        }));
 
         if (searchQuery.trim()) {
             const query = searchQuery.trim().toLowerCase();
             list = list.filter((s) =>
                 (s.name && s.name.toLowerCase().includes(query)) ||
-                (s.email && s.email.toLowerCase().includes(query))
+                (s.email && s.email.toLowerCase().includes(query)) ||
+                (s.studentCode && String(s.studentCode).toLowerCase().includes(query))
             );
         }
 
@@ -159,26 +195,56 @@ export default function CourseAttainmentTab({
 
     // Thống kê tóm tắt
     const summaryMetrics = useMemo(() => {
-        if (!data) return { totalClos: 0, metClos: 0, avgScore: 0, totalStudents: 0 };
+        if (!data) return { totalClos: 0, metClos: 0, avgScore: 0, totalStudents: 0, atRiskCount: 0 };
         const clos = data.clos || [];
         const metClos = clos.filter((c) => c.isMet).length;
-        const totalScore = clos.reduce((acc, c) => acc + (c.averageAttainment || 0), 0);
-        const avgScore = clos.length > 0 ? Math.round((totalScore / clos.length) * 10) / 10 : 0;
+        const assessedClos = clos.filter((c) => c.status !== 'unassessed');
+        const totalScore = assessedClos.reduce((acc, c) => acc + (c.averageAttainment || 0), 0);
+        const avgScore = assessedClos.length > 0 ? Math.round((totalScore / assessedClos.length) * 10) / 10 : 0;
+        const totalStudents = Number(data.totalStudents ?? data.summary?.totalAssessed ?? 0);
+        const atRiskCount = (data.students || []).filter((s) =>
+            Object.values(s.clos || {}).some((c) => c.assessed && !c.isPassed)
+        ).length;
 
         return {
             totalClos: clos.length,
             metClos,
             avgScore,
-            totalStudents: data.totalStudents || 0,
+            totalStudents,
+            atRiskCount,
         };
     }, [data]);
 
+    // Danh sách học kỳ để lọc trong tab So sánh các lớp
+    const comparisonSemesters = useMemo(() => {
+        const list = comparisonData?.classes || [];
+        const seen = new Set();
+        const result = [];
+        list.forEach((cls) => {
+            const label = [cls.semesterName, cls.academicYear].filter(Boolean).join(' · ');
+            if (label && !seen.has(label)) {
+                seen.add(label);
+                result.push(label);
+            }
+        });
+        return result;
+    }, [comparisonData]);
+
+    const filteredComparisonClasses = useMemo(() => {
+        const list = comparisonData?.classes || [];
+        if (selectedSemester === 'all') return list;
+        return list.filter((cls) => {
+            const label = [cls.semesterName, cls.academicYear].filter(Boolean).join(' · ');
+            return label === selectedSemester;
+        });
+    }, [comparisonData, selectedSemester]);
+
     // Dữ liệu biểu đồ đối sánh giữa các lớp
     const comparisonChartData = useMemo(() => {
-        if (!comparisonData || !comparisonData.classes || comparisonData.classes.length === 0) return [];
+        if (!filteredComparisonClasses.length) return [];
 
         const cloMap = new Map();
-        for (const cls of comparisonData.classes) {
+        for (const cls of filteredComparisonClasses) {
             for (const clo of cls.clos || []) {
                 if (!cloMap.has(clo.code)) {
                     cloMap.set(clo.code, { cloCode: clo.code, target: clo.target });
@@ -188,18 +254,20 @@ export default function CourseAttainmentTab({
 
         return Array.from(cloMap.values()).map((item) => {
             const point = { cloCode: item.cloCode, target: item.target };
-            for (const cls of comparisonData.classes) {
+            for (const cls of filteredComparisonClasses) {
                 const foundClo = (cls.clos || []).find((c) => c.code === item.cloCode);
                 point[cls.classCode] = foundClo ? foundClo.passRate : 0;
             }
             return point;
         });
-    }, [comparisonData]);
+    }, [filteredComparisonClasses]);
 
+    // Tính KPI đối sánh gia quyền theo số SV đã thi (không bị kéo tụt bởi lớp chưa có bài thi)
     const comparisonSummary = useMemo(() => {
-        if (!comparisonData || !comparisonData.classes || comparisonData.classes.length === 0) {
+        if (!filteredComparisonClasses.length) {
             return {
                 totalClasses: 0,
+                assessedClassesCount: 0,
                 totalEnrolled: 0,
                 totalAssessed: 0,
                 avgScore: 0,
@@ -208,36 +276,54 @@ export default function CourseAttainmentTab({
                 minScoreClass: null,
             };
         }
-        const clsList = comparisonData.classes;
+        const clsList = filteredComparisonClasses;
+        const assessedClasses = clsList.filter((c) => Number(c.totalAssessed || 0) > 0);
         const totalEnrolled = clsList.reduce((acc, c) => acc + (c.totalEnrolled || 0), 0);
         const totalAssessed = clsList.reduce((acc, c) => acc + (c.totalAssessed || 0), 0);
-        const totalScore = clsList.reduce((acc, c) => acc + (c.averageScore10 || 0), 0);
-        const totalPassRate = clsList.reduce((acc, c) => acc + (c.coursePassRate || 0), 0);
+        const weightedScoreSum = assessedClasses.reduce(
+            (acc, c) => acc + (Number(c.averageScore10 || 0) * Number(c.totalAssessed || 0)),
+            0
+        );
+        const weightedPassSum = assessedClasses.reduce(
+            (acc, c) => acc + (Number(c.coursePassRate || 0) * Number(c.totalAssessed || 0)),
+            0
+        );
 
-        const sortedByScore = [...clsList].sort((a, b) => (b.averageScore10 || 0) - (a.averageScore10 || 0));
+        const sortedByScore = [...assessedClasses].sort((a, b) => (b.averageScore10 || 0) - (a.averageScore10 || 0));
 
         return {
             totalClasses: clsList.length,
+            assessedClassesCount: assessedClasses.length,
             totalEnrolled,
             totalAssessed,
-            avgScore: Math.round((totalScore / clsList.length) * 10) / 10,
-            avgPassRate: Math.round((totalPassRate / clsList.length) * 10) / 10,
-            maxScoreClass: sortedByScore[0],
-            minScoreClass: sortedByScore[sortedByScore.length - 1],
+            avgScore: totalAssessed > 0 ? Math.round((weightedScoreSum / totalAssessed) * 10) / 10 : 0,
+            avgPassRate: totalAssessed > 0 ? Math.round((weightedPassSum / totalAssessed) * 10) / 10 : 0,
+            maxScoreClass: sortedByScore[0] || null,
+            minScoreClass: sortedByScore[sortedByScore.length - 1] || null,
         };
-    }, [comparisonData]);
+    }, [filteredComparisonClasses]);
 
     const handleRefreshAll = () => {
         loadAttainmentData();
         loadComparisonData();
     };
 
-    // Xuất báo cáo kiểm định chất lượng (.xlsx)
+    // Xuất báo cáo kiểm định chất lượng (.xlsx) theo đúng phạm vi đang chọn (toàn khóa hoặc 1 lớp)
     const handleExport = async () => {
         setExporting(true);
         try {
-            await api.downloadCourseAttainmentExcel(courseId, course.code);
-            toast.success('Xuất báo cáo OBE (.xlsx) thành công!');
+            const activeClass = selectedClassId
+                ? effectiveClasses.find((c) => String(c.id) === String(selectedClassId))
+                : null;
+            await api.downloadCourseAttainmentExcel(courseId, course.code, {
+                classId: selectedClassId || undefined,
+                classCode: activeClass?.code || undefined,
+            });
+            toast.success(
+                activeClass
+                    ? `Xuất báo cáo OBE lớp ${activeClass.code} (.xlsx) thành công!`
+                    : 'Xuất báo cáo OBE Học phần (.xlsx) thành công!'
+            );
         } catch (err) {
             toast.error(err.message || 'Không thể xuất file Excel (.xlsx) lúc này.');
         } finally {
@@ -318,6 +404,22 @@ export default function CourseAttainmentTab({
                                     <option key={cls.id} value={cls.id}>
                                         {cls.code} — {cls.name}
                                     </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {activeSubView === 'comparison' && comparisonSemesters.length > 1 && (
+                        <div className="clo-scope-selector" title="Lọc đối sánh theo học kỳ">
+                            <Clock size={14} className="clo-scope-icon" />
+                            <select
+                                value={selectedSemester}
+                                onChange={(e) => setSelectedSemester(e.target.value)}
+                                className="clo-scope-select"
+                            >
+                                <option value="all">Tất cả học kỳ ({comparisonSemesters.length})</option>
+                                {comparisonSemesters.map((sem) => (
+                                    <option key={sem} value={sem}>{sem}</option>
                                 ))}
                             </select>
                         </div>
@@ -564,7 +666,7 @@ export default function CourseAttainmentTab({
                                                     strokeWidth={1.5}
                                                     label={{ value: `Mục tiêu (${course.class_target ?? 70}%)`, fill: '#ef4444', position: 'top', fontSize: 10, fontWeight: 700 }}
                                                 />
-                                                {comparisonData.classes.map((cls, idx) => (
+                                                {filteredComparisonClasses.map((cls, idx) => (
                                                     <Bar
                                                         key={cls.classId}
                                                         dataKey={cls.classCode}
@@ -583,11 +685,12 @@ export default function CourseAttainmentTab({
                                 <div className="clo-card">
                                     <div className="clo-card-header" style={{ padding: '12px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                                         <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: '#1e293b' }}>
-                                            Bảng tổng hợp kết quả theo Lớp học phần
+                                            Bảng tổng hợp kết quả theo Lớp học phần ({filteredComparisonClasses.length} lớp)
                                         </h4>
                                     </div>
 
-                                    <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
+                                    {/* Desktop Table */}
+                                    <div className="clo-table-wrapper clo-desktop-only" style={{ overflowX: 'auto' }}>
                                         <table className="clo-table" style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
                                             <thead>
                                                 <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #cbd5e1' }}>
@@ -598,88 +701,143 @@ export default function CourseAttainmentTab({
                                                     <th style={{ padding: '10px 12px', textAlign: 'center' }}>Đã thi / Sĩ số</th>
                                                     <th style={{ padding: '10px 12px', textAlign: 'center' }}>Điểm TB</th>
                                                     <th style={{ padding: '10px 12px', textAlign: 'center' }}>Qua môn</th>
-                                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>CLO đạt</th>
                                                     {(comparisonChartData || []).map((c) => (
                                                         <th key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center', background: '#f8fafc' }}>
                                                             {c.cloCode}
                                                         </th>
                                                     ))}
-                                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Tỷ lệ CLO đạt</th>
+                                                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Đạt CLO</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {comparisonData.classes.map((cls, idx) => (
-                                                    <tr key={cls.classId} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                                        <td style={{ padding: '10px 12px', color: '#94a3b8' }}>{idx + 1}</td>
-                                                        <td style={{ padding: '10px 12px', fontWeight: 700, color: '#1d4ed8' }}>
-                                                            {cls.classCode}
-                                                        </td>
-                                                        <td style={{ padding: '10px 12px', fontWeight: 600, color: '#1e293b' }}>
-                                                            {cls.className}
-                                                        </td>
-                                                        <td style={{ padding: '10px 12px', color: '#475569' }}>
-                                                            {cls.teacherName || '—'}
-                                                        </td>
-                                                        <td style={{ padding: '10px 12px', textAlign: 'center', color: '#334155' }}>
-                                                            {cls.totalAssessed} / {cls.totalEnrolled}
-                                                        </td>
-                                                        <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: cls.averageScore10 >= 7 ? '#15803d' : cls.averageScore10 >= 5 ? '#b45309' : '#b91c1c' }}>
-                                                            {cls.averageScore10}
-                                                        </td>
-                                                        <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: cls.coursePassRate >= 70 ? '#15803d' : '#b91c1c' }}>
-                                                            {cls.coursePassRate}%
-                                                        </td>
-                                                        <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700 }}>
-                                                            <span style={{ color: cls.metClosCount === cls.totalClosCount && cls.totalClosCount > 0 ? '#15803d' : '#d97706' }}>
-                                                                {cls.metClosCount} / {cls.totalClosCount}
-                                                            </span>
-                                                        </td>
-                                                        {(comparisonChartData || []).map((c) => {
-                                                            const cloItem = (cls.clos || []).find((x) => x.code === c.cloCode);
-                                                            if (!cloItem) {
+                                                {filteredComparisonClasses.map((cls, idx) => {
+                                                    const classTarget = Number(course.class_target ?? 70);
+                                                    const cloRate = cls.overallAttainmentRate ?? (cls.totalClosCount > 0 ? Math.round(((cls.metClosCount || 0) / cls.totalClosCount) * 100) : 0);
+                                                    return (
+                                                        <tr key={cls.classId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                                            <td style={{ padding: '10px 12px', color: '#94a3b8' }}>{idx + 1}</td>
+                                                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#1d4ed8', whiteSpace: 'nowrap' }}>
+                                                                {cls.classCode}
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px', fontWeight: 600, color: '#1e293b' }}>
+                                                                {cls.className}
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px', color: '#475569' }}>
+                                                                {cls.teacherName || '—'}
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px', textAlign: 'center', color: '#334155', whiteSpace: 'nowrap' }}>
+                                                                {cls.totalAssessed} / {cls.totalEnrolled}
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: cls.averageScore10 >= 7 ? '#15803d' : cls.averageScore10 >= 5 ? '#b45309' : '#b91c1c' }}>
+                                                                {cls.totalAssessed > 0 ? cls.averageScore10 : '—'}
+                                                            </td>
+                                                            <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: cls.coursePassRate >= classTarget ? '#15803d' : '#b91c1c' }}>
+                                                                {cls.totalAssessed > 0 ? `${cls.coursePassRate}%` : '—'}
+                                                            </td>
+                                                            {(comparisonChartData || []).map((c) => {
+                                                                const cloItem = (cls.clos || []).find((x) => x.code === c.cloCode);
+                                                                if (!cloItem || cls.totalAssessed === 0) {
+                                                                    return (
+                                                                        <td key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center', color: '#cbd5e1' }}>
+                                                                            —
+                                                                        </td>
+                                                                    );
+                                                                }
                                                                 return (
-                                                                    <td key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center', color: '#cbd5e1' }}>
-                                                                        —
+                                                                    <td key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center' }}>
+                                                                        <span
+                                                                            style={{
+                                                                                display: 'inline-block',
+                                                                                padding: '2px 7px',
+                                                                                borderRadius: '10px',
+                                                                                fontWeight: 700,
+                                                                                fontSize: '0.74rem',
+                                                                                background: cloItem.isMet ? '#dcfce7' : cloItem.passRate >= 50 ? '#fef3c7' : '#fee2e2',
+                                                                                color: cloItem.isMet ? '#15803d' : cloItem.passRate >= 50 ? '#b45309' : '#b91c1c',
+                                                                            }}
+                                                                        >
+                                                                            {cloItem.passRate}%
+                                                                        </span>
                                                                     </td>
                                                                 );
-                                                            }
-                                                            return (
-                                                                <td key={c.cloCode} style={{ padding: '10px 12px', textAlign: 'center' }}>
-                                                                    <span
-                                                                        style={{
-                                                                            display: 'inline-block',
-                                                                            padding: '2px 7px',
-                                                                            borderRadius: '10px',
-                                                                            fontWeight: 700,
-                                                                            fontSize: '0.74rem',
-                                                                            background: cloItem.isMet ? '#dcfce7' : cloItem.passRate >= 50 ? '#fef3c7' : '#fee2e2',
-                                                                            color: cloItem.isMet ? '#15803d' : cloItem.passRate >= 50 ? '#b45309' : '#b91c1c',
-                                                                        }}
-                                                                    >
-                                                                        {cloItem.passRate}%
-                                                                    </span>
-                                                                </td>
-                                                            );
-                                                        })}
-                                                        <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                                                            <span
-                                                                style={{
-                                                                    display: 'inline-block',
-                                                                    padding: '3px 9px',
-                                                                    borderRadius: '999px',
-                                                                    fontWeight: 700,
-                                                                    fontSize: '0.75rem',
-                                                                    background: (cls.overallAttainmentRate || 0) >= 70 ? '#dcfce7' : '#fef3c7',
-                                                                    color: (cls.overallAttainmentRate || 0) >= 70 ? '#166534' : '#92400e',
-                                                                }}
-                                                            >
-                                                                {cls.overallAttainmentRate ?? (cls.totalClosCount > 0 ? Math.round(((cls.metClosCount || 0) / cls.totalClosCount) * 100) : 0)}% CLO đạt
-                                                            </span>
-                                                        </td>
-                                                    </tr>
-                                                ))}
+                                                            })}
+                                                            <td style={{ padding: '10px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                                                <span
+                                                                    style={{
+                                                                        display: 'inline-block',
+                                                                        padding: '3px 9px',
+                                                                        borderRadius: '999px',
+                                                                        fontWeight: 700,
+                                                                        fontSize: '0.75rem',
+                                                                        background: cloRate >= classTarget ? '#dcfce7' : '#fef3c7',
+                                                                        color: cloRate >= classTarget ? '#166534' : '#92400e',
+                                                                    }}
+                                                                >
+                                                                    {cls.metClosCount}/{cls.totalClosCount} ({cloRate}%)
+                                                                </span>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
                                             </tbody>
                                         </table>
+                                    </div>
+
+                                    {/* Mobile Cards View cho So sánh các lớp */}
+                                    <div className="clo-mobile-comparison-list clo-mobile-only">
+                                        {filteredComparisonClasses.map((cls) => {
+                                            const classTarget = Number(course.class_target ?? 70);
+                                            const cloRate = cls.overallAttainmentRate ?? (cls.totalClosCount > 0 ? Math.round(((cls.metClosCount || 0) / cls.totalClosCount) * 100) : 0);
+                                            return (
+                                                <div key={cls.classId} className="clo-mobile-comparison-card">
+                                                    <div className="clo-mobile-comparison-card__head">
+                                                        <div>
+                                                            <span className="clo-code-pill">{cls.classCode}</span>
+                                                            <strong>{cls.className}</strong>
+                                                            <small>{cls.teacherName || 'Chưa phân công'}</small>
+                                                        </div>
+                                                        <span
+                                                            className="clo-mobile-comparison-card__badge"
+                                                            style={{
+                                                                background: cloRate >= classTarget ? '#dcfce7' : '#fef3c7',
+                                                                color: cloRate >= classTarget ? '#166534' : '#92400e',
+                                                            }}
+                                                        >
+                                                            {cls.metClosCount}/{cls.totalClosCount} CLO
+                                                        </span>
+                                                    </div>
+                                                    <div className="clo-mobile-comparison-card__stats">
+                                                        <div>
+                                                            <span>Đã thi</span>
+                                                            <strong>{cls.totalAssessed}/{cls.totalEnrolled}</strong>
+                                                        </div>
+                                                        <div>
+                                                            <span>Điểm TB</span>
+                                                            <strong>{cls.totalAssessed > 0 ? `${cls.averageScore10}/10` : '—'}</strong>
+                                                        </div>
+                                                        <div>
+                                                            <span>Qua môn</span>
+                                                            <strong>{cls.totalAssessed > 0 ? `${cls.coursePassRate}%` : '—'}</strong>
+                                                        </div>
+                                                    </div>
+                                                    {cls.totalAssessed > 0 && (cls.clos || []).length > 0 && (
+                                                        <div className="clo-mobile-comparison-card__clos">
+                                                            {cls.clos.map((cloItem) => (
+                                                                <span
+                                                                    key={cloItem.code}
+                                                                    style={{
+                                                                        background: cloItem.isMet ? '#dcfce7' : cloItem.passRate >= 50 ? '#fef3c7' : '#fee2e2',
+                                                                        color: cloItem.isMet ? '#15803d' : cloItem.passRate >= 50 ? '#b45309' : '#b91c1c',
+                                                                    }}
+                                                                >
+                                                                    {cloItem.code}: {cloItem.passRate}%
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             </div>
@@ -687,6 +845,21 @@ export default function CourseAttainmentTab({
                     ) : (
                         /* ─── Tổng hợp Mức đạt CLO Toàn khóa (Mặc định) ─── */
                         <>
+                            {/* Banner cảnh báo phương pháp luận & chất lượng từ Backend */}
+                            {Array.isArray(data?.warnings) && data.warnings.length > 0 && (
+                                <div className="clo-obe-warnings-banner" role="status">
+                                    <div className="clo-obe-warnings-banner__head">
+                                        <AlertTriangle size={15} aria-hidden="true" />
+                                        <strong>Lưu ý kiểm định &amp; phương pháp luận ({data.warnings.length})</strong>
+                                    </div>
+                                    <ul>
+                                        {data.warnings.map((msg, idx) => (
+                                            <li key={`obe-warn-${idx}`}>{msg}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+
                             {/* 4 Thẻ KPI gọn gàng, ngôn ngữ tự nhiên */}
                             <div className="clo-kpi-grid">
                                 <div className="clo-kpi-card">
@@ -879,6 +1052,7 @@ export default function CourseAttainmentTab({
                                                 <th style={{ padding: '10px 12px' }}>Bậc Bloom</th>
                                                 <th style={{ padding: '10px 12px', textAlign: 'center' }}>Điểm TB</th>
                                                 <th style={{ padding: '10px 12px', textAlign: 'center' }}>SV Đạt / Tỷ lệ</th>
+                                                <th style={{ padding: '10px 12px', textAlign: 'center', minWidth: '130px' }}>Phân bố Rubric</th>
                                                 <th style={{ padding: '10px 12px', textAlign: 'center' }}>Đánh giá</th>
                                             </tr>
                                         </thead>
@@ -889,12 +1063,12 @@ export default function CourseAttainmentTab({
                                                         {c.code}
                                                         {c.isCore && <span className="clo-badge clo-badge--core" style={{ marginLeft: 4, fontSize: '0.68rem' }}>Cốt lõi</span>}
                                                     </td>
-                                                    <td style={{ padding: '10px 12px', maxWidth: '300px', color: '#334155' }}>
+                                                    <td style={{ padding: '10px 12px', maxWidth: '280px', color: '#334155' }}>
                                                         {c.description}
                                                     </td>
-                                                    <td style={{ padding: '10px 12px' }}>
-                                                        <span className="clo-badge clo-badge--bloom" style={{ textTransform: 'capitalize', fontSize: '0.72rem' }}>
-                                                            {c.bloomLevel || '—'}
+                                                    <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                                                        <span className="clo-badge clo-badge--bloom" style={{ fontSize: '0.72rem' }}>
+                                                            {formatBloomLabel(c.bloomLevel)}
                                                         </span>
                                                     </td>
                                                     <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 700, color: '#1e293b' }}>
@@ -907,6 +1081,30 @@ export default function CourseAttainmentTab({
                                                         <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
                                                             {c.passCount}/{c.totalStudents} SV (≥ {c.threshold}%)
                                                         </div>
+                                                    </td>
+                                                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                                                        {Array.isArray(c.rubricDistribution) && c.rubricDistribution.length > 0 && c.totalStudents > 0 ? (
+                                                            <div className="clo-obe-rubric-mini">
+                                                                <div className="clo-obe-rubric-mini__bar" title={c.rubricDistribution.map((r) => `${r.label}: ${r.student_count} SV (${r.rate_percent}%)`).join(' · ')}>
+                                                                    {c.rubricDistribution.map((r, rIdx) => {
+                                                                        const rate = Number(r.rate_percent || 0);
+                                                                        if (rate <= 0) return null;
+                                                                        const tone = r.tone || ['danger', 'warning', 'info', 'success'][rIdx] || 'info';
+                                                                        return (
+                                                                            <span
+                                                                                key={`${c.id}-rb-${r.level || rIdx}`}
+                                                                                style={{ width: `${rate}%`, background: RUBRIC_BAR_COLORS[tone] || '#3b82f6' }}
+                                                                            />
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                                <small>
+                                                                    {c.averageRubricEvaluation?.label || '4 mức Rubric'}
+                                                                </small>
+                                                            </div>
+                                                        ) : (
+                                                            <span style={{ color: '#cbd5e1', fontSize: '0.74rem' }}>—</span>
+                                                        )}
                                                     </td>
                                                     <td style={{ padding: '10px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                                                         {c.status === 'unassessed' ? (
@@ -935,8 +1133,8 @@ export default function CourseAttainmentTab({
                                                 <div className="clo-code-wrapper">
                                                     <span className="clo-code-pill clo-code-pill--lg">{c.code}</span>
                                                     {c.isCore && <span className="clo-core-badge">Cốt lõi</span>}
-                                                    <span className="clo-badge clo-badge--bloom" style={{ textTransform: 'capitalize', fontSize: '0.7rem' }}>
-                                                        {c.bloomLevel || '—'}
+                                                    <span className="clo-badge clo-badge--bloom" style={{ fontSize: '0.7rem' }}>
+                                                        {formatBloomLabel(c.bloomLevel)}
                                                     </span>
                                                 </div>
                                                 <div>

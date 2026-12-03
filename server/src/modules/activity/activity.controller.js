@@ -24,11 +24,11 @@ exports.getActivityLogs = async (req, res, next) => {
             parameters.push(action);
         }
         if (search) {
-            clauses.push(`(u.name LIKE ? OR u.email LIKE ?
-                OR target_user.name LIKE ? OR target_user.email LIKE ?
-                OR target_quiz.title LIKE ? OR target_category.name LIKE ?
-                OR al.action LIKE ? OR al.target_type LIKE ?)`);
-            const keyword = `%${search.slice(0, 100)}%`;
+            clauses.push(`(LOWER(COALESCE(u.name, '')) LIKE ? OR LOWER(COALESCE(u.email, '')) LIKE ?
+                OR LOWER(COALESCE(target_user.name, '')) LIKE ? OR LOWER(COALESCE(target_user.email, '')) LIKE ?
+                OR LOWER(COALESCE(target_quiz.title, '')) LIKE ? OR LOWER(COALESCE(target_category.name, '')) LIKE ?
+                OR LOWER(COALESCE(al.action, '')) LIKE ? OR LOWER(COALESCE(al.target_type, '')) LIKE ?)`);
+            const keyword = `%${search.slice(0, 100).toLowerCase()}%`;
             parameters.push(keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword);
         }
         const where = clauses.join(' AND ');

@@ -552,7 +552,7 @@ export default function AdminClassModal({
                                     value={formData.status}
                                     onChange={handleChange}
                                 >
-                                    <option value="active">Đang mở (active)</option>
+                                    <option value="active">Đang mở</option>
                                     <option value="completed">Đã kết thúc</option>
                                 </select>
                             </div>

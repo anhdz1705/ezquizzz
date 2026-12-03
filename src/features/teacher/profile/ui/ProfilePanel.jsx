@@ -153,7 +153,7 @@ export default function ProfilePanel() {
         } catch (e) {
             setAvatarPreview('');
             setAvatarProgress(0);
-            toast.error(e.message || 'Upload ảnh đại diện thất bại.');
+            toast.error(e.message || 'Tải lên ảnh đại diện thất bại.');
         } finally {
             setAvatarUploading(false);
             setAvatarDragging(false);

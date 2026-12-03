@@ -1,13 +1,29 @@
 import { expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import SecurityReportSection from '@/features/teacher/reports/ui/SecurityReportSection';
 import ExamRoomMonitor from '@/features/teacher/reports/ui/ExamRoomMonitor';
 import ItemAnalysisSection from '@/features/teacher/reports/ui/ItemAnalysisSection';
 
 vi.mock('@/features/teacher/reports/api/reportsApi', () => ({
     getQuizItemAnalysis: vi.fn(() => Promise.resolve({
-        attemptsCount: 4,
-        cohortSize: 1,
+        attemptsCount: 15,
+        cohortSize: 4,
+        examStats: {
+            questionCount: 10,
+            mean10: 7.25,
+            median10: 7.5,
+            sd10: 1.42,
+            min10: 4.0,
+            max10: 9.5,
+            kr20: 0.78,
+            kr20Label: 'Tốt',
+            kr20Tone: 'good',
+        },
+        sampleInfo: {
+            status: 'small',
+            hideDiscrimination: false,
+            warning: 'Cỡ mẫu nhỏ (15 SV < 30): các chỉ số Độ khó (p), Độ phân biệt (D) và độ tin cậy KR-20 chỉ mang tính tham khảo định hướng.',
+        },
         scoreDistribution: Array.from({ length: 10 }, (_, index) => ({
             label: `${index * 10}-${index * 10 + 9}`,
             count: index + 1,
@@ -15,9 +31,18 @@ vi.mock('@/features/teacher/reports/api/reportsApi', () => ({
         data: [{
             id: 1,
             content: 'Câu hỏi kiểm tra độ phân biệt',
-            answered_count: 4,
-            difficultyIndex: 0.75,
+            difficulty: 'easy',
+            actualDifficulty: 'hard',
+            difficultyMismatch: 'harder_than_designed',
+            cloCodes: ['CLO1'],
+            answered_count: 15,
+            difficultyIndex: 0.4,
             discriminationIndex: 0.5,
+            distractorAlertsCount: 1,
+            distractors: [
+                { optionId: 11, letter: 'A', text: 'Đáp án đúng', isCorrect: true, selectedCount: 6, selectRate: 40, upperRate: 75, lowerRate: 25, flags: [] },
+                { optionId: 12, letter: 'B', text: 'Nhiễu chết', isCorrect: false, selectedCount: 0, selectRate: 0, upperRate: 0, lowerRate: 0, flags: ['non_functioning'] },
+            ],
         }],
     })),
     streamExamRoomMonitor: vi.fn((_quizId, { onEvent }) => {
@@ -28,26 +53,43 @@ vi.mock('@/features/teacher/reports/api/reportsApi', () => ({
     executeProctorAttemptAction: vi.fn(() => Promise.resolve({ success: true })),
 }));
 
-test('Bảng chống gian lận làm mờ số 0 và nhấn mạnh tín hiệu bất thường', () => {
+test('Bảng chống gian lận gom hành vi thành badge gọn và bỏ dropdown trùng lặp', () => {
     const { container } = render(
         <SecurityReportSection
             report={{
                 summary: {},
-                attempts: [{
-                    attemptId: 1,
-                    studentName: 'Học viên A',
-                    studentEmail: 'student@example.com',
-                    score: 80,
-                    timeSpent: 300,
-                    tabSwitchCount: 2,
-                    copyCount: 0,
-                    rightClickCount: 0,
-                    fullscreenExits: 0,
-                    presenceGapSeconds: 0,
-                    currentPresenceGapSeconds: 0,
-                    concurrentSessionCount: 0,
-                    violationLevel: 'low',
-                }],
+                attempts: [
+                    {
+                        attemptId: 1,
+                        studentName: 'Học viên A',
+                        studentEmail: 'student@example.com',
+                        score: 80,
+                        timeSpent: 300,
+                        tabSwitchCount: 2,
+                        copyCount: 0,
+                        rightClickCount: 0,
+                        fullscreenExits: 0,
+                        presenceGapSeconds: 0,
+                        currentPresenceGapSeconds: 0,
+                        concurrentSessionCount: 0,
+                        violationLevel: 'low',
+                    },
+                    {
+                        attemptId: 2,
+                        studentName: 'Học viên B',
+                        studentEmail: 'studentb@example.com',
+                        score: 90,
+                        timeSpent: 240,
+                        tabSwitchCount: 0,
+                        copyCount: 0,
+                        rightClickCount: 0,
+                        fullscreenExits: 0,
+                        presenceGapSeconds: 0,
+                        currentPresenceGapSeconds: 0,
+                        concurrentSessionCount: 0,
+                        violationLevel: 'none',
+                    },
+                ],
             }}
             loading={false}
             filter="all"
@@ -58,10 +100,11 @@ test('Bảng chống gian lận làm mờ số 0 và nhấn mạnh tín hiệu b
         />
     );
 
-    expect(container.querySelectorAll('.teacher-security-value.is-zero')).toHaveLength(5);
     expect(screen.getByText('8.00/10')).toBeInTheDocument();
-    expect(screen.getByText('2')).toHaveClass('is-alert');
+    expect(screen.getByText('Rời tab: 2')).toHaveClass('teacher-security-signal-chip');
+    expect(screen.getByText('Không phát hiện')).toBeInTheDocument();
     expect(container.querySelector('.teacher-violation-badge--low')).toHaveTextContent('Thấp');
+    expect(container.querySelector('select')).toBeNull();
 });
 
 test('Phòng thi realtime có empty state rõ ràng và tín hiệu pulse', async () => {
@@ -74,11 +117,19 @@ test('Phòng thi realtime có empty state rõ ràng và tín hiệu pulse', asyn
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
-test('Phân tích câu hỏi có histogram liên tục và tooltip giải thích độ phân biệt', async () => {
+test('Phân tích câu hỏi có KR-20, cảnh báo cỡ mẫu, đối chiếu độ khó và mở rộng phương án nhiễu', async () => {
     const { container } = render(<ItemAnalysisSection quizId="1" />);
 
     expect(await screen.findByText('Câu hỏi kiểm tra độ phân biệt')).toBeInTheDocument();
+    expect(screen.getByText('0.78')).toBeInTheDocument();
+    expect(screen.getByText('CLO1')).toBeInTheDocument();
+    expect(screen.getByText('Khó hơn thiết kế')).toBeInTheDocument();
+    expect(screen.getByText(/Cỡ mẫu nhỏ \(15 SV < 30\)/)).toBeInTheDocument();
     expect(container.querySelectorAll('.teacher-score-distribution__chart i')).toHaveLength(10);
     expect(screen.getByRole('button', { name: 'Giải thích chỉ số độ phân biệt' })).toBeInTheDocument();
     expect(screen.getByRole('tooltip')).toHaveTextContent('Từ 0,40 thường được xem là tốt');
+
+    fireEvent.click(screen.getByRole('button', { name: /Xem 2 phương án/i }));
+    expect(screen.getByText('Phân tích phương án nhiễu')).toBeInTheDocument();
+    expect(screen.getByText('Nhiễu chết (<5%)')).toBeInTheDocument();
 });

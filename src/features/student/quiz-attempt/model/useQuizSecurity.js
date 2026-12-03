@@ -37,6 +37,7 @@ export default function useQuizSecurity({
 
     const recordSecurityEvent = useCallback((eventType, message, metadata = {}) => {
         if (!attemptId || submittedRef.current) return;
+        if (!securitySettings.antiCheatEnabled && !securitySettings.fullscreenMode) return;
 
         const now = Date.now();
         if (now - (securityThrottleRef.current[eventType] || 0) < 2000) return;
@@ -60,8 +61,6 @@ export default function useQuizSecurity({
 
             return nextCounts;
         });
-
-        if (!securitySettings.antiCheatEnabled && !securitySettings.fullscreenMode) return;
 
         logQuizSecurityEvent({
             attemptId,
@@ -188,11 +187,11 @@ export default function useQuizSecurity({
             recordSecurityEvent('blocked_shortcut', 'Phím tắt trình duyệt đã bị chặn trong lúc làm bài.', { key });
         };
         const handleVisibilityChange = () => {
-            if (!document.hidden) return;
+            if (!securitySettings.antiCheatEnabled || !document.hidden) return;
             recordSecurityEvent('tab_switch', 'Hệ thống ghi nhận bạn vừa rời khỏi tab làm bài.', { hidden: true });
         };
         const handleWindowBlur = () => {
-            if (document.hidden) return;
+            if (!securitySettings.antiCheatEnabled || document.hidden) return;
             recordSecurityEvent('window_blur', 'Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.', { source: 'window_blur' });
         };
 

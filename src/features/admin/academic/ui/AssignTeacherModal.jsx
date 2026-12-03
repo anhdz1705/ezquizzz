@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, UserCheck, FileEdit, ClipboardCheck, Search, Check, ChevronDown } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { assignTeacherToCourse, getAvailableTeachers } from '../api/adminAcademicApi';
+import { assignTeacherToCourse, getAvailableTeachers, getCourseAssignments } from '../api/adminAcademicApi';
 
 const SPECIALIZED_ROLES = [
     {
@@ -33,6 +33,7 @@ export default function AssignTeacherModal({
     onSuccess,
 }) {
     const [teachers, setTeachers] = useState([]);
+    const [modalAssignments, setModalAssignments] = useState(existingAssignments);
     const [loadingTeachers, setLoadingTeachers] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [teacherSearch, setTeacherSearch] = useState('');
@@ -84,9 +85,33 @@ export default function AssignTeacherModal({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [dropdownOpen]);
 
+    useEffect(() => {
+        if (!isOpen || !formData.course_id) {
+            setModalAssignments(existingAssignments);
+            return undefined;
+        }
+        if (defaultCourseId && String(formData.course_id) === String(defaultCourseId)) {
+            setModalAssignments(existingAssignments);
+            return undefined;
+        }
+        let cancelled = false;
+        getCourseAssignments(formData.course_id)
+            .then((res) => {
+                if (!cancelled) {
+                    setModalAssignments(res.assignments || res || []);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setModalAssignments([]);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, formData.course_id, defaultCourseId, existingAssignments]);
+
     const existingRolesByTeacher = useMemo(() => {
         const map = new Map();
-        existingAssignments
+        modalAssignments
             .filter(
                 (a) =>
                     String(a.course_id) === String(formData.course_id)
@@ -100,7 +125,7 @@ export default function AssignTeacherModal({
                 }
             });
         return map;
-    }, [existingAssignments, formData.course_id]);
+    }, [modalAssignments, formData.course_id]);
 
     const selectedTeacher = useMemo(
         () => teachers.find((t) => String(t.id) === String(formData.teacher_id)) || null,

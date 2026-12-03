@@ -239,6 +239,7 @@ const schemas = Object.freeze({
         count: Joi.number().integer().min(1).max(50),
         content: Joi.string().trim().min(50).max(300000),
         sourceText: Joi.string().trim().min(50).max(300000),
+        excludeQuestions: Joi.array().items(Joi.string().trim().max(500)).max(30).optional(),
     })
         .or('content', 'sourceText')
         .unknown(false),
@@ -539,6 +540,9 @@ const schemas = Object.freeze({
         action: Joi.string().valid('approve', 'request_revision', 'reject').required(),
         comment: Joi.string().trim().max(2000).allow('', null).optional(),
         review_comment: Joi.string().trim().max(2000).allow('', null).optional(),
+    }).unknown(false),
+    bulkDeleteQuestions: Joi.object({
+        question_ids: Joi.array().items(id).min(1).max(200).required(),
     }).unknown(false),
     reassignClassTeacher: Joi.object({
         teacher_id: id.required(),

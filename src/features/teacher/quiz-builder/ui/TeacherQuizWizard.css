@@ -1898,6 +1898,33 @@
     box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
 }
 
+.twizard-rubric-pass-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.twizard-rubric-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 8px 11px;
+    border-radius: 8px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
 /* ─── Step 3: Student Live Simulation / Preview ──────────────────────── */
 .twizard-preview-container {
     display: flex;
@@ -2539,15 +2566,20 @@
     .twizard-spec-sheet,
     .twizard-question-layout,
     .twizard-settings-grid,
-    .twizard-rubric-grid {
+    .twizard-rubric-grid,
+    .twizard-sim-body {
         grid-template-columns: minmax(0, 1fr);
     }
     .twizard-spec-col + .twizard-spec-col {
         border-left: 0;
         border-top: 1px solid #e2e8f0;
     }
-    .twizard-selected {
+    .twizard-selected,
+    .twizard-sim-palette {
         position: static;
+        min-width: 0;
+    }
+    .twizard-sim-questions-list {
         min-width: 0;
     }
 }
@@ -2798,6 +2830,14 @@
         padding: 0 12px;
     }
 
+    .twizard-rubric-card__head {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .twizard-rubric-card__title {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
     .twizard-rubric-item__top {
         flex-direction: column;
         align-items: stretch;
@@ -2821,5 +2861,48 @@
     .twizard-schedule-footer button {
         width: 100%;
         justify-content: center;
+    }
+
+    /* Step 4 (StudentPreview) mobile polish */
+    .twizard-preview-container {
+        gap: 12px;
+    }
+    .twizard-sim-header {
+        padding: 12px 14px;
+        gap: 8px;
+    }
+    .twizard-sim-header__content {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .twizard-sim-title {
+        font-size: 15px;
+    }
+    .twizard-sim-timer-box {
+        padding: 5px 10px;
+        align-items: flex-start;
+    }
+    .twizard-sim-timer-val {
+        font-size: 15px;
+    }
+    .twizard-sim-body {
+        gap: 12px;
+    }
+    .twizard-sim-qcard {
+        padding: 12px;
+        gap: 8px;
+    }
+    .twizard-sim-qcard__content {
+        font-size: 13px;
+    }
+    .twizard-sim-option {
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+    .twizard-sim-palette {
+        padding: 11px 12px;
+    }
+    .twizard-sim-palette__grid {
+        grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
     }
 }

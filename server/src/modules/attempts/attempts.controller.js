@@ -99,7 +99,10 @@ exports.getQuizInfo = async (req, res, next) => {
 
         const [[attemptCountRows], [inProgressRows], [attemptHistoryRows]] = await Promise.all([
             db.query(
-                `SELECT COUNT(*) AS count FROM quiz_attempts WHERE user_id = ? AND quiz_id = ? AND status = 'submitted'`,
+                `SELECT COUNT(*) AS count
+                 FROM quiz_attempts
+                 WHERE user_id = ? AND quiz_id = ?
+                   AND status IN ('submitted', 'expired', 'invalidated')`,
                 [studentId, quizId]
             ),
             db.query(
@@ -242,7 +245,7 @@ exports.startQuiz = async (req, res, next) => {
         const presentedDeviceToken = req.body?.deviceToken;
 
         if (!quizId) {
-            return res.status(400).json({ message: 'Ma bai thi khong hop le.' });
+            return res.status(400).json({ message: 'Mã bài thi không hợp lệ.' });
         }
 
         connection = await db.getConnection();
@@ -312,7 +315,7 @@ exports.startQuiz = async (req, res, next) => {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
-            return res.status(404).json({ message: 'Bai thi khong ton tai hoac chua duoc cong khai.' });
+            return res.status(404).json({ message: 'Bài thi không tồn tại hoặc chưa được công khai.' });
         }
 
         const quiz = quizRows[0];
@@ -354,54 +357,20 @@ exports.startQuiz = async (req, res, next) => {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
-            return res.status(403).json({ message: 'Ban can tham gia bai kiem tra bang ma/link truoc khi bat dau.' });
+            return res.status(403).json({ message: 'Bạn cần tham gia bài kiểm tra bằng mã hoặc liên kết trước khi bắt đầu.' });
         }
 
         const quizVersion = Number(quiz.content_version || 1);
-        existingAttempt = await loadInProgressAttemptSnapshot(connection, studentId, quizId);
-        if (
-            existingAttempt
-            && attemptStateService.canResume(existingAttempt)
-            && !hasAttemptDeadlinePassed(existingAttempt)
-        ) {
-            const device = await attemptSecurityService.resolveAttemptDeviceSession(
-                connection,
-                existingAttempt,
-                presentedDeviceToken
-            );
-            if (!device.accepted) {
-                await connection.commit();
-                transactionOpen = false;
-                return res.status(409).json({
-                    code: 'ATTEMPT_ACTIVE_ELSEWHERE',
-                    message: 'Lượt thi đang hoạt động trên thiết bị khác.',
-                });
-            }
-            const payload = await loadPlayableAttemptPayload(connection, existingAttempt, {
-                deviceToken: device.deviceToken,
-                deviceWarning: device.mismatch,
-            });
-            await connection.commit();
-            transactionOpen = false;
-            return res.json(payload);
-        }
-        if (existingAttempt) {
-            const deadlineResult = await finalizeDeadlineAttempt(connection, existingAttempt);
-            if (deadlineResult.autoSubmitted) {
-                await notifyAttemptSubmitted(req, deadlineResult.attempt, connection);
-            }
-            finalizedExistingAttempt = true;
-        }
 
-        const isOfficialExam = ['midterm', 'final'].includes(String(quiz.exam_type || '').toLowerCase());
+        // Áp dụng quy chế thi thống nhất cho mọi bài thi: luôn đếm tổng số lượt thi
+        // xuyên suốt mọi phiên bản đề (kể cả khi Admin chỉnh sửa đề sau khi SV đã thi).
         const [attemptRows] = await connection.query(
             `SELECT a.id, a.status
              FROM quiz_attempts a
              WHERE a.user_id = ? AND a.quiz_id = ?
-               AND (a.quiz_version = ? OR ? = 1)
              ORDER BY FIELD(a.status, 'in_progress', 'submitted', 'expired', 'invalidated'), a.started_at DESC
              FOR UPDATE`,
-            [studentId, quizId, quizVersion, isOfficialExam ? 1 : 0]
+            [studentId, quizId]
         );
 
         if (Number(quiz.before_open || 0) === 1) {
@@ -579,7 +548,7 @@ exports.submitQuiz = async (req, res, next) => {
         if (!attemptRows.length) {
             await connection.rollback();
             transactionOpen = false;
-            return res.status(404).json({ message: 'Luot thi khong hop le.' });
+            return res.status(404).json({ message: 'Lượt thi không hợp lệ.' });
         }
 
         const attempt = attemptRows[0];
@@ -690,7 +659,7 @@ exports.saveAnswer = async (req, res, next) => {
         const safeTextAnswer = String(textAnswer || '').trim().slice(0, 1000);
 
         if (!safeAttemptId || !safeQuestionId) {
-            return res.status(400).json({ message: 'Du lieu cau tra loi khong hop le.' });
+            return res.status(400).json({ message: 'Dữ liệu câu trả lời không hợp lệ.' });
         }
 
         connection = await db.getConnection();
@@ -731,7 +700,7 @@ exports.saveAnswer = async (req, res, next) => {
         if (!attemptRows.length) {
             await connection.rollback();
             transactionOpen = false;
-            return res.status(404).json({ message: 'Luot thi khong hop le.' });
+            return res.status(404).json({ message: 'Lượt thi không hợp lệ.' });
         }
 
         const attempt = attemptRows[0];
@@ -769,7 +738,7 @@ exports.saveAnswer = async (req, res, next) => {
             if (deadlineResult.autoSubmitted) {
                 return res.status(409).json({
                     code: 'ATTEMPT_AUTO_SUBMITTED',
-                    message: 'Da het thoi gian. He thong da tu dong nop cac dap an duoc luu.',
+                    message: 'Đã hết thời gian. Hệ thống đã tự động nộp các đáp án đã lưu.',
                     result: buildSubmitResponse(deadlineResult.attempt, buildFeedbackGate(attempt)),
                 });
             }
@@ -786,7 +755,7 @@ exports.saveAnswer = async (req, res, next) => {
         if (!snapshotQuestion) {
             await connection.rollback();
             transactionOpen = false;
-            return res.status(400).json({ message: 'Cau hoi khong thuoc luot thi nay.' });
+            return res.status(400).json({ message: 'Câu hỏi không thuộc lượt thi này.' });
         }
 
         const optionMap = await loadSnapshotOptionMap(connection, attempt.id);
@@ -795,7 +764,7 @@ exports.saveAnswer = async (req, res, next) => {
             if (!questionOptions.has(selectedId)) {
                 await connection.rollback();
                 transactionOpen = false;
-                return res.status(400).json({ message: 'Dap an khong thuoc cau hoi trong luot thi.' });
+                return res.status(400).json({ message: 'Đáp án không thuộc câu hỏi trong lượt thi.' });
             }
         }
         if (
@@ -804,7 +773,7 @@ exports.saveAnswer = async (req, res, next) => {
         ) {
             await connection.rollback();
             transactionOpen = false;
-            return res.status(400).json({ message: 'Cau hoi nay chi chap nhan mot dap an.' });
+            return res.status(400).json({ message: 'Câu hỏi này chỉ chấp nhận một đáp án.' });
         }
         const snapshotOption = safeSelectedOptionIds.length
             ? questionOptions.get(safeSelectedOptionIds[0])
@@ -1087,7 +1056,6 @@ exports.reviewAttempt = async (req, res, next) => {
             questions = await attachReviewOptions(db, attempt.id, questions);
         }
 
-        const quizVersion = Number(attempt.quiz_version || 1);
         const [[quizMetaRows], [allRankedRows], [myAttemptCountRows]] = await Promise.all([
             db.query(
                 `SELECT q.status AS quizStatus,
@@ -1124,7 +1092,7 @@ exports.reviewAttempt = async (req, res, next) => {
                                          a.id ASC
                             ) AS bestRank
                      FROM quiz_attempts a
-                     WHERE a.quiz_id = ? AND a.quiz_version = ? AND a.status = 'submitted'
+                     WHERE a.quiz_id = ? AND a.status = 'submitted' AND a.invalidated_at IS NULL
                  ) ranked
                  JOIN users u ON u.id = ranked.user_id
                  WHERE ranked.bestRank = 1
@@ -1132,14 +1100,14 @@ exports.reviewAttempt = async (req, res, next) => {
                           COALESCE(ranked.time_taken_seconds, 2147483647) ASC,
                           ranked.submitted_at ASC,
                           ranked.attemptId ASC`,
-                [attempt.quiz_id, quizVersion]
+                [attempt.quiz_id]
             ),
             db.query(
                 `SELECT COUNT(*) AS completedCount
                  FROM quiz_attempts
-                 WHERE quiz_id = ? AND user_id = ? AND quiz_version = ?
+                 WHERE quiz_id = ? AND user_id = ?
                    AND status IN ('submitted', 'expired', 'invalidated')`,
-                [attempt.quiz_id, studentId, quizVersion]
+                [attempt.quiz_id, studentId]
             ),
         ]);
 
@@ -1153,33 +1121,36 @@ exports.reviewAttempt = async (req, res, next) => {
         const closeTs = (quizMeta.closeTime || attempt.close_at) ? new Date(quizMeta.closeTime || attempt.close_at).getTime() : null;
         const isBeforeOpen = Number.isFinite(openTs) && nowTs < openTs;
         const isClosed = Number.isFinite(closeTs) && nowTs > closeTs;
-        const isOfficialSingleAttempt = (resolvedExamType === 'midterm' || resolvedExamType === 'final') && maxAttempts <= 1;
+        const isOfficialSingleAttempt = !isPracticeMode && maxAttempts <= 1;
         const hasRemainingAttempts = isOfficialSingleAttempt
             ? completedAttempts < 1
             : (maxAttempts === 0 || completedAttempts < maxAttempts);
         const canRetake = quizMeta.quizStatus === 'published' && !isBeforeOpen && !isClosed && hasRemainingAttempts;
 
         const totalParticipants = allRankedRows.length;
+        const canShowClassComparison = totalParticipants >= 10;
         const participantScores = allRankedRows.map((item) => Number(item.score || 0));
-        const classAverageScore = totalParticipants > 0
+        const rawClassAverageScore = totalParticipants > 0
             ? Math.round((participantScores.reduce((sum, val) => sum + val, 0) / totalParticipants) * 10) / 10
             : Number(attempt.score || 0);
-        const highestScore = totalParticipants > 0
+        const rawHighestScore = totalParticipants > 0
             ? Math.max(...participantScores)
             : Number(attempt.score || 0);
         const myIndex = allRankedRows.findIndex((item) => Number(item.user_id) === studentId);
-        const myRank = myIndex >= 0 ? myIndex + 1 : null;
-        const topPercent = myRank && totalParticipants > 0
-            ? Math.max(1, Math.round((myRank / totalParticipants) * 100))
+        const rawMyRank = myIndex >= 0 ? myIndex + 1 : null;
+        const rawTopPercent = rawMyRank && totalParticipants > 0
+            ? Math.max(1, Math.round((rawMyRank / totalParticipants) * 100))
             : null;
 
+        // NFR09 (Luật 91/2025): Chỉ công bố thống kê so sánh & xếp hạng lớp khi có >= 10 sinh viên nộp bài
         const classBenchmark = {
             totalParticipants,
-            classAverageScore,
-            highestScore,
+            canShowClassComparison,
+            classAverageScore: canShowClassComparison ? rawClassAverageScore : null,
+            highestScore: canShowClassComparison ? rawHighestScore : null,
             myBestScore: myIndex >= 0 ? Number(allRankedRows[myIndex].score || 0) : Number(attempt.score || 0),
-            myRank,
-            topPercent,
+            myRank: canShowClassComparison ? rawMyRank : null,
+            topPercent: canShowClassComparison ? rawTopPercent : null,
             isPracticeMode,
         };
 
@@ -1198,7 +1169,7 @@ exports.reviewAttempt = async (req, res, next) => {
             componentName: quizMeta.componentName || null,
         };
 
-        const leaderboard = isPracticeMode
+        const leaderboard = isPracticeMode && canShowClassComparison
             ? allRankedRows.slice(0, 10).map((l) => ({
                 ...l,
                 isMe: Number(l.user_id) === studentId,

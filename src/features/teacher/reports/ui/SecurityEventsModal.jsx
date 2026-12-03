@@ -82,18 +82,26 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
     if (!detail) return null;
 
     const tabAndWindowTotal = Number(summary.tabSwitchCount || 0);
-    const windowBlurTotal = Number(summary.windowBlurCount || 0);
+    const windowBlurTotal = Number(summary.windowBlurCount || 0)
+        || events.filter((ev) => ev.eventType === 'window_blur').length;
     const fullscreenTotal = Number(summary.fullscreenExits || 0);
-    const copyCount = Number(summary.copyCount || 0);
-    const pasteCount = Number(summary.pasteCount || 0);
+    const exactCopyEvents = events.filter((ev) => ev.eventType === 'copy').length;
+    const pasteCount = Number(summary.pasteCount || 0)
+        || events.filter((ev) => ev.eventType === 'paste').length;
+    const shortcutCount = Number(summary.blockedShortcutCount || 0)
+        || events.filter((ev) => ev.eventType === 'blocked_shortcut').length;
+    const copyCount = exactCopyEvents > 0
+        ? exactCopyEvents
+        : Math.max(0, Number(summary.copyCount || 0) - pasteCount - shortcutCount);
     const copyPasteTotal = copyCount + pasteCount;
     const rightClickCount = Number(summary.rightClickCount || 0);
-    const shortcutCount = Number(summary.blockedShortcutCount || 0);
     const inputBlockedTotal = rightClickCount + shortcutCount;
     const presenceGapSec = Number(summary.presenceGapSeconds || 0);
-    const presenceGapCount = Number(summary.presenceGapCount || 0);
+    const presenceGapCount = Number(summary.presenceGapCount || 0)
+        || events.filter((ev) => ev.eventType === 'presence_gap').length;
     const concurrentCount = Number(summary.concurrentSessionCount || 0);
     const examSetCode = attempt.examSetCode || attempt.exam_set_code || null;
+    const isAutoSubmitted = Boolean(attempt.isAutoSubmitted ?? attempt.autoSubmitted);
 
     const telemetryCards = [
         {
@@ -107,7 +115,7 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
         },
         {
             key: 'fullscreen',
-            label: 'Thoát Fullscreen',
+            label: 'Thoát toàn màn hình',
             value: `${fullscreenTotal}`,
             unit: 'lần',
             sub: 'Rời chế độ toàn màn hình',
@@ -119,7 +127,7 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
             label: 'Sao chép / Dán',
             value: `${copyPasteTotal}`,
             unit: 'lần',
-            sub: `Copy: ${copyCount} • Paste: ${pasteCount}`,
+            sub: `Sao chép: ${copyCount} • Dán: ${pasteCount}`,
             isAlert: copyPasteTotal > 0,
             category: 'input',
         },
@@ -152,7 +160,7 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
         },
     ];
 
-    const submissionStatusLabel = attempt.autoSubmitted
+    const submissionStatusLabel = isAutoSubmitted
         ? 'Thu bài tự động / Hết giờ'
         : attempt.status === 'in_progress'
             ? 'Đang làm bài trong phòng thi'
@@ -196,7 +204,7 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
                         </div>
                         <div className="teacher-security-dossier-strip__item">
                             <span>Hình thức kết thúc</span>
-                            <strong className={attempt.autoSubmitted ? 'is-warning' : ''}>
+                            <strong className={isAutoSubmitted ? 'is-warning' : ''}>
                                 {submissionStatusLabel}
                             </strong>
                         </div>

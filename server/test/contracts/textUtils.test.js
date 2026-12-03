@@ -2,9 +2,11 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
     removeDiacritics,
+    stripLatexCommands,
     tokenize,
     tokenizeToSet,
     VIETNAMESE_STOP_WORDS,
+    ENGLISH_STOP_WORDS,
     STOP_WORDS_SET,
 } = require('../../src/infrastructure/ai/textUtils');
 
@@ -100,4 +102,24 @@ test('tokenizeToSet trả về Set các từ phân biệt, không trùng lặp',
     assert.ok(tokenSet.has('query'));
     assert.ok(tokenSet.has('database'));
     assert.ok(tokenSet.has('table'));
+});
+
+test('Đợt 2: stripLatexCommands và ENGLISH_STOP_WORDS chống trùng lặp giả trên câu Toán LaTeX và tiếng Anh', () => {
+    assert.ok(ENGLISH_STOP_WORDS.length >= 60);
+    assert.equal(stripLatexCommands('$\\frac{x^2}{2} + \\sqrt{y}$').includes('frac'), false);
+
+    const mathTokens = tokenize('Tính đạo hàm hàm số $\\int_0^1 \\frac{x^2}{2} dx + \\sqrt{4}$');
+    assert.ok(!mathTokens.includes('frac'), 'Không giữ tên lệnh \\frac làm từ khóa');
+    assert.ok(!mathTokens.includes('sqrt'), 'Không giữ tên lệnh \\sqrt làm từ khóa');
+    assert.ok(!mathTokens.includes('int'), 'Không giữ tên lệnh \\int làm từ khóa');
+    assert.ok(mathTokens.includes('dao'));
+    assert.ok(mathTokens.includes('ham'));
+
+    const enTokens = tokenize('Which of the following statements about Kubernetes pods is correct?');
+    assert.ok(!enTokens.includes('which'));
+    assert.ok(!enTokens.includes('following'));
+    assert.ok(!enTokens.includes('statements'));
+    assert.ok(!enTokens.includes('correct'));
+    assert.ok(enTokens.includes('kubernetes'));
+    assert.ok(enTokens.includes('pods'));
 });

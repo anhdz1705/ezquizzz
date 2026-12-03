@@ -71,7 +71,11 @@ async function scanAndSendExamReminders(force = false) {
                  FROM users u
                  WHERE u.role = 'student'
                    AND (
-                       u.id IN (SELECT ce.student_id FROM class_enrollments ce WHERE ce.class_id = ? AND ce.status = 'enrolled')
+                       EXISTS (
+                           SELECT 1 FROM class_enrollments ce
+                           WHERE ce.class_id = ? AND ce.status = 'enrolled'
+                             AND (ce.student_id = u.id OR LOWER(COALESCE(ce.email, '')) = LOWER(u.email))
+                       )
                        OR u.id IN (SELECT qp.student_id FROM quiz_participants qp WHERE qp.quiz_id = ?)
                    )
                    AND NOT EXISTS (
@@ -117,16 +121,23 @@ async function scanAndSendExamReminders(force = false) {
 async function getUpcomingExamsTimeline(studentId) {
     const [quizzes] = await db.query(
         `SELECT q.id, q.title, q.description, q.question_count, q.duration,
-                q.difficulty, q.open_time, q.close_time, q.exam_type, q.quiz_type,
+                q.difficulty,
+                COALESCE(q.open_time, qs.open_at) AS open_time,
+                COALESCE(q.close_time, qs.close_at) AS close_time,
+                q.exam_type, q.quiz_type,
                 c.id AS course_id, c.code AS course_code, c.name AS course_name,
                 cc.id AS class_id, cc.class_code, cc.class_name,
                 ac.name AS component_name,
                 u.name AS teacher_name,
-                qs.show_result_after, qs.show_explanation, qs.close_at,
+                qs.show_result_after, qs.show_explanation,
+                COALESCE(q.close_time, qs.close_at) AS close_at,
+                qs.fullscreen_mode,
                 COALESCE(qs.max_attempts, 1) AS max_attempts,
                 qa.id AS attempt_id, qa.status AS attempt_status, qa.score AS attempt_score,
                 qa.submitted_at, qa.started_at,
-                (SELECT COUNT(*) FROM quiz_attempts qa2 WHERE qa2.quiz_id = q.id AND qa2.user_id = ? AND qa2.status = 'submitted') AS completed_attempt_count
+                (SELECT COUNT(*) FROM quiz_attempts qa2
+                 WHERE qa2.quiz_id = q.id AND qa2.user_id = ?
+                   AND qa2.status IN ('submitted', 'expired', 'invalidated')) AS completed_attempt_count
          FROM quizzes q
          LEFT JOIN courses c ON c.id = q.course_id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
@@ -135,18 +146,23 @@ async function getUpcomingExamsTimeline(studentId) {
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.user_id = ?
          WHERE (
-             q.class_id IN (SELECT ce.class_id FROM class_enrollments ce WHERE ce.student_id = ? AND ce.status = 'enrolled')
+             q.class_id IN (
+                 SELECT ce.class_id FROM class_enrollments ce
+                 JOIN users ue ON ue.id = ?
+                 WHERE ce.status = 'enrolled'
+                   AND (ce.student_id = ue.id OR LOWER(COALESCE(ce.email, '')) = LOWER(ue.email))
+             )
              OR q.id IN (SELECT qp.quiz_id FROM quiz_participants qp WHERE qp.student_id = ?)
              OR qa.id IS NOT NULL
          )
          AND q.status = 'published'
          ORDER BY 
             CASE 
-                WHEN q.open_time IS NOT NULL AND NOW() BETWEEN q.open_time AND COALESCE(q.close_time, NOW() + INTERVAL '1 day') THEN 0
-                WHEN q.open_time IS NOT NULL AND q.open_time > NOW() THEN 1
+                WHEN COALESCE(q.open_time, qs.open_at) IS NOT NULL AND NOW() BETWEEN COALESCE(q.open_time, qs.open_at) AND COALESCE(q.close_time, qs.close_at, NOW() + INTERVAL '1 day') THEN 0
+                WHEN COALESCE(q.open_time, qs.open_at) IS NOT NULL AND COALESCE(q.open_time, qs.open_at) > NOW() THEN 1
                 ELSE 2
             END,
-            COALESCE(q.open_time, q.created_at) ASC,
+            COALESCE(q.open_time, qs.open_at, q.created_at) ASC,
             CASE
                 WHEN qa.status = 'in_progress' THEN 0
                 WHEN qa.status = 'submitted' THEN 1
@@ -195,7 +211,10 @@ async function getUpcomingExamsTimeline(studentId) {
 
             const completedAttemptCount = Number(q.completed_attempt_count || (q.attempt_status === 'submitted' ? 1 : 0));
             const maxAttempts = Number(q.max_attempts ?? 1);
-            const isCompletedByStudent = completedAttemptCount > 0 && q.attempt_status !== 'in_progress';
+            const hasRemainingAttempts = maxAttempts === 0 || completedAttemptCount < maxAttempts;
+            const isCompletedByStudent = completedAttemptCount > 0
+                && q.attempt_status !== 'in_progress'
+                && !hasRemainingAttempts;
 
             return {
                 id: q.id,
@@ -217,13 +236,16 @@ async function getUpcomingExamsTimeline(studentId) {
                 examStatus, // 'upcoming' | 'open' | 'closed'
                 countdownSeconds,
                 isLive: examStatus === 'open',
+                fullscreenMode: Boolean(q.fullscreen_mode),
                 attemptId: q.attempt_id,
                 attemptStatus: q.attempt_status,
+                participantStatus: q.attempt_status || null,
                 attemptScore: canRevealScore ? q.attempt_score : null,
                 canReviewAnswers: canRevealScore,
                 submittedAt: q.submitted_at,
                 maxAttempts,
                 completedAttemptCount,
+                hasRemainingAttempts,
                 isCompletedByStudent,
             };
         })

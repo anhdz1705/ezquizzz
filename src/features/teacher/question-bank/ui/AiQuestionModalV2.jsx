@@ -16,6 +16,7 @@ import {
     Loader2,
     Plus,
     PlusCircle,
+    RefreshCw,
     Sigma,
     Sparkles,
     Trash2,
@@ -39,6 +40,16 @@ import {
     validateAIDraft
 } from '../lib/aiDrafts';
 import { DOCUMENT_ACCEPT, extractTextFromDocument, validateDocumentFile } from '../lib/documentText';
+
+function computeMixedDistribution(count) {
+    const safe = Math.max(1, Number(count) || 1);
+    if (safe === 1) return { easy: 0, medium: 1, hard: 0 };
+    if (safe === 2) return { easy: 1, medium: 1, hard: 0 };
+    const easy = Math.max(1, Math.round(safe * 0.3));
+    const hard = Math.max(1, Math.round(safe * 0.2));
+    const medium = Math.max(0, safe - easy - hard);
+    return { easy, medium, hard };
+}
 
 export default function AiQuestionModalV2({
     categories = [],
@@ -170,7 +181,11 @@ export default function AiQuestionModalV2({
     const [sourceFile, setSourceFile] = useState(null);
     const [dragActive, setDragActive] = useState(false);
     const [extracting, setExtracting] = useState(false);
+    const [extractProgress, setExtractProgress] = useState(null);
     const [generating, setGenerating] = useState(false);
+    const [genPhase, setGenPhase] = useState('idle');
+    const [genElapsedSec, setGenElapsedSec] = useState(0);
+    const [regeneratingTempId, setRegeneratingTempId] = useState(null);
     const [saving, setSaving] = useState(false);
     const [mediaEditors, setMediaEditors] = useState({});
     const documentInputRef = useRef(null);
@@ -185,6 +200,30 @@ export default function AiQuestionModalV2({
             extractCancelRef.current = true;
         };
     }, []);
+
+    useEffect(() => {
+        if (!generating) {
+            setGenElapsedSec(0);
+            setGenPhase('idle');
+            return undefined;
+        }
+        setGenElapsedSec(0);
+        setGenPhase('context');
+        const elapsedTimer = setInterval(() => {
+            setGenElapsedSec((sec) => sec + 1);
+        }, 1000);
+        const toGeneratingTimer = setTimeout(() => {
+            setGenPhase((phase) => (phase === 'context' ? 'generating' : phase));
+        }, 400);
+        const toVerifyingTimer = setTimeout(() => {
+            setGenPhase((phase) => (phase === 'generating' ? 'verifying' : phase));
+        }, 3500);
+        return () => {
+            clearInterval(elapsedTimer);
+            clearTimeout(toGeneratingTimer);
+            clearTimeout(toVerifyingTimer);
+        };
+    }, [generating]);
 
     // Tự động lưu bản nháp vào localStorage khi có thay đổi trong drafts
     useEffect(() => {
@@ -249,6 +288,9 @@ export default function AiQuestionModalV2({
     const selectedCount = drafts.filter((draft) => draft.selected).length;
     const duplicateCount = useMemo(() => drafts.filter((draft) => draft.similarity?.status === 'duplicate').length, [drafts]);
     const similarCount = useMemo(() => drafts.filter((draft) => draft.similarity?.status === 'similar').length, [drafts]);
+    const verifiedCount = useMemo(() => drafts.filter((draft) => draft.grounding?.status === 'verified').length, [drafts]);
+    const partialGroundingCount = useMemo(() => drafts.filter((draft) => draft.grounding?.status === 'partial').length, [drafts]);
+    const unverifiedCount = useMemo(() => drafts.filter((draft) => draft.grounding?.status === 'unverified').length, [drafts]);
     const allSelected = drafts.length > 0 && selectedCount === drafts.length;
     const draftErrors = useMemo(() => {
         const errors = {};
@@ -266,11 +308,9 @@ export default function AiQuestionModalV2({
             setForm((current) => ({
                 ...current,
                 count: allowedMaxPerRequest,
-                distribution: current.difficulty === 'mixed' ? {
-                    easy: Math.round(allowedMaxPerRequest * 0.3) || 1,
-                    hard: Math.round(allowedMaxPerRequest * 0.2) || 1,
-                    medium: Math.max(0, allowedMaxPerRequest - (Math.round(allowedMaxPerRequest * 0.3) || 1) - (Math.round(allowedMaxPerRequest * 0.2) || 1)),
-                } : current.distribution,
+                distribution: current.difficulty === 'mixed'
+                    ? computeMixedDistribution(allowedMaxPerRequest)
+                    : current.distribution,
             }));
         }
     }, [allowedMaxPerRequest, form.count]);
@@ -288,26 +328,20 @@ export default function AiQuestionModalV2({
                 const raw = parseInt(value, 10);
                 const count = Math.max(1, Math.min(Number.isNaN(raw) ? 1 : raw, allowedMaxPerRequest));
                 if (current.difficulty === 'mixed') {
-                    const easy = Math.round(count * 0.3) || 1;
-                    const hard = Math.round(count * 0.2) || 1;
-                    const medium = Math.max(0, count - easy - hard);
                     return {
                         ...current,
                         count,
-                        distribution: { easy, medium, hard },
+                        distribution: computeMixedDistribution(count),
                     };
                 }
                 return { ...current, count };
             }
             if (field === 'difficulty' && value === 'mixed') {
                 const count = Math.max(1, Math.min(current.count || 5, allowedMaxPerRequest));
-                const easy = Math.round(count * 0.3) || 1;
-                const hard = Math.round(count * 0.2) || 1;
-                const medium = Math.max(0, count - easy - hard);
                 return {
                     ...current,
                     difficulty: value,
-                    distribution: { easy, medium, hard },
+                    distribution: computeMixedDistribution(count),
                 };
             }
             if (field === 'course_id') {
@@ -369,6 +403,7 @@ export default function AiQuestionModalV2({
         event?.stopPropagation();
         extractCancelRef.current = true;
         setExtracting(false);
+        setExtractProgress(null);
         if (documentInputRef.current) documentInputRef.current.value = '';
         toast.info('Đã hủy trích xuất tệp tài liệu.');
     };
@@ -548,8 +583,17 @@ export default function AiQuestionModalV2({
 
         extractCancelRef.current = false;
         setExtracting(true);
+        setExtractProgress(null);
         try {
-            const extractedText = await extractTextFromDocument(file);
+            const extractedText = await extractTextFromDocument(file, {
+                maxChars: AI_CONTENT_LIMIT,
+                onProgress: (progress) => {
+                    if (!extractCancelRef.current) {
+                        setExtractProgress(progress);
+                    }
+                },
+                isCancelled: () => extractCancelRef.current,
+            });
             if (extractCancelRef.current) return;
             if (extractedText.length < 50) {
                 throw new Error('Không trích xuất đủ nội dung (tối thiểu 50 ký tự). PDF dạng ảnh cần OCR trước khi tải lên.');
@@ -569,6 +613,7 @@ export default function AiQuestionModalV2({
         } finally {
             if (!extractCancelRef.current) {
                 setExtracting(false);
+                setExtractProgress(null);
             }
             if (documentInputRef.current) documentInputRef.current.value = '';
         }
@@ -640,6 +685,9 @@ export default function AiQuestionModalV2({
                 }
                 return normalizedDraft;
             });
+            setGenPhase('done');
+            await new Promise((resolve) => setTimeout(resolve, 260));
+            if (controller.signal.aborted) return;
             setDrafts(newDrafts);
             const newProvider = {
                 provider: result.provider || result.meta?.provider,
@@ -668,6 +716,74 @@ export default function AiQuestionModalV2({
                 generateAbortRef.current = null;
                 setGenerating(false);
             }
+        }
+    };
+
+    const handleRegenerateSingle = async (targetDraft, index) => {
+        if (regeneratingTempId || saving) return;
+        if (!form.course_id) {
+            toast.error('Vui lòng chọn học phần đào tạo trước khi tạo lại câu hỏi.');
+            return;
+        }
+        if (form.sourceText.trim().length < 50) {
+            toast.error('Cần có nội dung tài liệu nguồn (tối thiểu 50 ký tự) để tạo lại câu hỏi. Hãy bấm "Quay lại nguồn" để nhập tài liệu.');
+            return;
+        }
+
+        setRegeneratingTempId(targetDraft.tempId);
+        try {
+            const targetCloId = targetDraft.cloId
+                ? Number(targetDraft.cloId)
+                : (form.clo_id ? Number(form.clo_id) : undefined);
+            const result = await api.generateQuestionsWithAI({
+                categoryId: form.category_id ? Number(form.category_id) : undefined,
+                courseId: Number(form.course_id),
+                cloId: targetCloId,
+                topic: form.topic.trim(),
+                difficulty: targetDraft.difficulty || 'medium',
+                questionType: targetDraft.questionType || 'auto',
+                language: providerInfo?.detectedLanguage || form.language || 'auto',
+                questionCount: 1,
+                content: form.sourceText.trim(),
+                excludeQuestions: drafts
+                    .map((d) => String(d.questionText || '').trim())
+                    .filter(Boolean)
+                    .slice(0, 30),
+            });
+            const generated = result.questions || result.data || [];
+            if (!generated.length) {
+                toast.error('AI chưa tạo được câu thay thế phù hợp. Vui lòng thử lại.');
+                return;
+            }
+            const matchedCloObj = targetCloId
+                ? (clos.find((c) => Number(c.id) === Number(targetCloId)) || selectedClo)
+                : selectedClo;
+            let replacement = normalizeAIDraft(
+                generated[0],
+                index,
+                targetDraft.difficulty || 'medium'
+            );
+            if (matchedCloObj) {
+                replacement = {
+                    ...replacement,
+                    cloId: Number(matchedCloObj.id),
+                    cloCode: matchedCloObj.code,
+                    bloomLevel: matchedCloObj.bloom_level || replacement.bloomLevel || 'understand',
+                };
+            } else if (targetCloId) {
+                replacement = {
+                    ...replacement,
+                    cloId: targetCloId,
+                };
+            }
+            setDrafts((current) => current.map((item) => (
+                item.tempId === targetDraft.tempId ? replacement : item
+            )));
+            toast.success(`Đã thay mới Câu ${index + 1} thành công.`);
+        } catch (error) {
+            toast.error(error.message || 'Không thể tạo lại câu hỏi lúc này.');
+        } finally {
+            setRegeneratingTempId(null);
         }
     };
 
@@ -980,7 +1096,11 @@ export default function AiQuestionModalV2({
                                         <>
                                             <Loader2 size={24} className="teacher-spin" />
                                             <strong>Đang trích xuất tài liệu...</strong>
-                                            <span>Đang tách văn bản từ tệp đã chọn</span>
+                                            <span>
+                                                {extractProgress?.totalPages
+                                                    ? `Đang đọc trang ${extractProgress.currentPage}/${extractProgress.totalPages} (${formatNumber(extractProgress.extractedChars || 0)} ký tự)`
+                                                    : 'Đang tách văn bản từ tệp đã chọn'}
+                                            </span>
                                             <button
                                                 type="button"
                                                 onClick={handleCancelExtract}
@@ -1016,6 +1136,78 @@ export default function AiQuestionModalV2({
                                 </div>
                             </div>
                         </div>
+
+                        {generating && (
+                            <div
+                                role="status"
+                                aria-live="polite"
+                                style={{
+                                    marginTop: 12,
+                                    padding: '12px 14px',
+                                    borderRadius: 12,
+                                    background: genPhase === 'done'
+                                        ? 'linear-gradient(90deg, #ecfdf5 0%, #f0fdf4 100%)'
+                                        : 'linear-gradient(90deg, #eef2ff 0%, #f5f3ff 100%)',
+                                    border: `1px solid ${genPhase === 'done' ? '#86efac' : '#c7d2fe'}`,
+                                    display: 'grid',
+                                    gap: 8,
+                                }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 700, color: genPhase === 'done' ? '#15803d' : '#3730a3' }}>
+                                        {genPhase === 'done'
+                                            ? <Check size={15} />
+                                            : <Loader2 size={15} className="teacher-spin" />}
+                                        {genPhase === 'context'
+                                            ? 'Bước 1/3: Đang trích xuất & phân đoạn ngữ cảnh tài liệu...'
+                                            : genPhase === 'generating'
+                                                ? 'Bước 2/3: Gemini AI đang biên soạn câu hỏi theo chuẩn CLO...'
+                                                : genPhase === 'verifying'
+                                                    ? 'Bước 3/3: Đang kiểm định học thuật, đối chiếu căn cứ & rà trùng...'
+                                                    : 'Hoàn tất 3/3 bước kiểm định! Đang mở danh sách câu hỏi...'}
+                                    </span>
+                                    <span style={{ fontSize: 12, fontWeight: 600, color: genPhase === 'done' ? '#15803d' : '#4f46e5' }}>
+                                        {genPhase === 'done' ? 'Hoàn tất' : `Đã xử lý ${genElapsedSec}s`}
+                                    </span>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                                    {[
+                                        {
+                                            label: '1. Ngữ cảnh',
+                                            active: true,
+                                            done: genPhase === 'generating' || genPhase === 'verifying' || genPhase === 'done',
+                                        },
+                                        {
+                                            label: '2. Sinh câu hỏi',
+                                            active: genPhase === 'generating' || genPhase === 'verifying' || genPhase === 'done',
+                                            done: genPhase === 'verifying' || genPhase === 'done',
+                                        },
+                                        {
+                                            label: '3. Kiểm định & Rà trùng',
+                                            active: genPhase === 'verifying' || genPhase === 'done',
+                                            done: genPhase === 'done',
+                                        },
+                                    ].map((stage) => (
+                                        <div
+                                            key={stage.label}
+                                            style={{
+                                                padding: '4px 8px',
+                                                borderRadius: 8,
+                                                fontSize: 11.5,
+                                                fontWeight: stage.active ? 700 : 500,
+                                                background: stage.done ? '#dcfce7' : stage.active ? '#ffffff' : 'rgba(255,255,255,0.55)',
+                                                color: stage.done ? '#15803d' : stage.active ? '#4338ca' : '#64748b',
+                                                border: `1px solid ${stage.done ? '#86efac' : stage.active ? '#a5b4fc' : '#e2e8f0'}`,
+                                                textAlign: 'center',
+                                                transition: 'all 0.2s ease',
+                                            }}
+                                        >
+                                            {stage.done ? '✓ ' : ''}{stage.label}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </form>
                 ) : (
                     <div className="qform-modal__body aiq-body aiq-body--review">
@@ -1031,6 +1223,33 @@ export default function AiQuestionModalV2({
                                     {similarCount > 0 && (
                                         <span className="aiq-summary-pill aiq-summary-pill--similar" title="Có câu hỏi tương tự với ngân hàng">
                                             <Info size={12} /> {similarCount} câu tương tự
+                                        </span>
+                                    )}
+                                    {verifiedCount > 0 && (
+                                        <span
+                                            className="aiq-summary-pill"
+                                            style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontWeight: 650 }}
+                                            title="Số câu hỏi đã được đối chiếu bám sát nội dung tài liệu nguồn"
+                                        >
+                                            <Check size={12} /> {verifiedCount}/{drafts.length} bám tài liệu
+                                        </span>
+                                    )}
+                                    {partialGroundingCount > 0 && (
+                                        <span
+                                            className="aiq-summary-pill"
+                                            style={{ background: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', fontWeight: 650 }}
+                                            title="Các câu khớp một phần ngữ cảnh tài liệu — xem thẻ có nhãn Bám một phần bên dưới"
+                                        >
+                                            <Info size={12} /> {partialGroundingCount} bám một phần
+                                        </span>
+                                    )}
+                                    {unverifiedCount > 0 && (
+                                        <span
+                                            className="aiq-summary-pill"
+                                            style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 650 }}
+                                            title="Các câu chưa khớp trực tiếp căn cứ trong tài liệu nguồn — nên đối chiếu lại"
+                                        >
+                                            <AlertTriangle size={12} /> {unverifiedCount} cần soi căn cứ
                                         </span>
                                     )}
                                 </div>
@@ -1113,27 +1332,22 @@ export default function AiQuestionModalV2({
                                                     <Info size={11} strokeWidth={2.5} /> Tương tự {Math.round(draft.similarity.score * 100)}%
                                                 </span>
                                             )}
-                                            {draft.similarity?.status === 'new' && (
-                                                <span className="aiq-similarity-tag aiq-similarity-tag--new" title="Câu hỏi mới không trùng lặp">
-                                                    <Sparkles size={11} strokeWidth={2.5} /> Mới
-                                                </span>
-                                            )}
-                                            {draft.cloCode && (
-                                                <span className="aiq-summary-pill" style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', fontWeight: 650 }}>
-                                                    {draft.cloCode}
-                                                </span>
-                                            )}
-                                            {draft.bloomLevel && (
+                                            {draft.grounding?.status === 'partial' && (
                                                 <span
                                                     className="aiq-summary-pill"
-                                                    style={{
-                                                        background: '#f8fafc',
-                                                        color: getBloomInfo(draft.bloomLevel)?.color || '#475569',
-                                                        border: `1px solid ${getBloomInfo(draft.bloomLevel)?.color || '#cbd5e1'}40`,
-                                                        fontWeight: 650,
-                                                    }}
+                                                    style={{ background: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', fontWeight: 650 }}
+                                                    title={`Khớp một phần với tài liệu nguồn (${Math.round((draft.grounding.score || 0) * 100)}%) — nên đối chiếu nhanh trích dẫn`}
                                                 >
-                                                    {getBloomInfo(draft.bloomLevel)?.shortLabel || draft.bloomLevel}
+                                                    <Info size={11} strokeWidth={2.5} /> Bám một phần
+                                                </span>
+                                            )}
+                                            {draft.grounding?.status === 'unverified' && (
+                                                <span
+                                                    className="aiq-summary-pill"
+                                                    style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 650 }}
+                                                    title={`Độ khớp căn cứ thấp (${Math.round((draft.grounding.score || 0) * 100)}%) — giảng viên nên đối chiếu lại với tài liệu gốc`}
+                                                >
+                                                    <AlertTriangle size={11} strokeWidth={2.5} /> Cần soi căn cứ
                                                 </span>
                                             )}
                                         </div>
@@ -1170,7 +1384,23 @@ export default function AiQuestionModalV2({
                                                 <option value="medium">Trung bình</option>
                                                 <option value="hard">Khó</option>
                                             </select>
-                                            <button type="button" onClick={() => setDrafts((current) => current.filter((item) => item.tempId !== draft.tempId))} aria-label={`Xóa câu ${index + 1}`}>
+                                            <button
+                                                type="button"
+                                                className={`aiq-regen-btn ${regeneratingTempId === draft.tempId ? 'is-loading' : ''}`}
+                                                onClick={() => handleRegenerateSingle(draft, index)}
+                                                disabled={Boolean(regeneratingTempId) || saving}
+                                                aria-label={`Tạo lại câu ${index + 1}`}
+                                                title="Tạo lại riêng câu hỏi này bằng AI (giữ nguyên các câu khác)"
+                                            >
+                                                <RefreshCw size={13} className={regeneratingTempId === draft.tempId ? 'teacher-spin' : ''} />
+                                                <span>{regeneratingTempId === draft.tempId ? 'Đang tạo...' : 'Tạo lại'}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="aiq-remove-btn"
+                                                onClick={() => setDrafts((current) => current.filter((item) => item.tempId !== draft.tempId))}
+                                                aria-label={`Xóa câu ${index + 1}`}
+                                            >
                                                 <X size={15} />
                                             </button>
                                         </div>
@@ -1181,11 +1411,22 @@ export default function AiQuestionModalV2({
                                             <AlertTriangle size={15} className="aiq-similarity-banner__icon" />
                                             <div className="aiq-similarity-banner__body">
                                                 <div className="aiq-similarity-banner__title">
-                                                    Phát hiện trùng lặp {Math.round(draft.similarity.score * 100)}% {draft.similarity.matchSource === 'batch' ? 'với câu hỏi khác trong cùng đợt' : 'với câu hỏi trong ngân hàng'}
+                                                    Phát hiện trùng lặp {Math.round(draft.similarity.score * 100)}%{' '}
+                                                    {draft.similarity.matchType === 'answer'
+                                                        ? '(trùng đáp án đúng) '
+                                                        : draft.similarity.matchType === 'stem_and_answer'
+                                                            ? '(trùng cả câu hỏi & đáp án) '
+                                                            : ''}
+                                                    {draft.similarity.matchSource === 'batch' ? 'với câu hỏi khác trong cùng đợt' : 'với câu hỏi trong ngân hàng'}
                                                 </div>
                                                 {draft.similarity.matchedContent && (
                                                     <div className="aiq-similarity-banner__match">
                                                         <strong>Câu gốc:</strong> "{draft.similarity.matchedContent}"
+                                                    </div>
+                                                )}
+                                                {draft.similarity.matchedAnswer && (
+                                                    <div className="aiq-similarity-banner__match">
+                                                        <strong>Đáp án trùng:</strong> "{draft.similarity.matchedAnswer}"
                                                     </div>
                                                 )}
                                                 <div className="aiq-similarity-banner__hint">
@@ -1200,11 +1441,22 @@ export default function AiQuestionModalV2({
                                             <Info size={15} className="aiq-similarity-banner__icon" />
                                             <div className="aiq-similarity-banner__body">
                                                 <div className="aiq-similarity-banner__title">
-                                                    Tương tự {Math.round(draft.similarity.score * 100)}% {draft.similarity.matchSource === 'batch' ? 'với câu hỏi khác trong cùng đợt' : 'với câu hỏi trong ngân hàng'}
+                                                    Tương tự {Math.round(draft.similarity.score * 100)}%{' '}
+                                                    {draft.similarity.matchType === 'answer'
+                                                        ? '(trùng đáp án đúng) '
+                                                        : draft.similarity.matchType === 'stem_and_answer'
+                                                            ? '(tương đồng câu hỏi & đáp án) '
+                                                            : ''}
+                                                    {draft.similarity.matchSource === 'batch' ? 'với câu hỏi khác trong cùng đợt' : 'với câu hỏi trong ngân hàng'}
                                                 </div>
                                                 {draft.similarity.matchedContent && (
                                                     <div className="aiq-similarity-banner__match">
                                                         <strong>Câu gốc:</strong> "{draft.similarity.matchedContent}"
+                                                    </div>
+                                                )}
+                                                {draft.similarity.matchedAnswer && (
+                                                    <div className="aiq-similarity-banner__match">
+                                                        <strong>Đáp án trùng:</strong> "{draft.similarity.matchedAnswer}"
                                                     </div>
                                                 )}
                                             </div>

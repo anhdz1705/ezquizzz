@@ -69,15 +69,6 @@ const statusLabels = {
     archived: 'Đã đóng',
 };
 
-const _bloomLabels = {
-    remember: 'Nhớ (Remember)',
-    understand: 'Hiểu (Understand)',
-    apply: 'Vận dụng (Apply)',
-    analyze: 'Phân tích (Analyze)',
-    evaluate: 'Đánh giá (Evaluate)',
-    create: 'Sáng tạo (Create)',
-};
-
 const bloomShortLabels = {
     remember: 'Nhớ',
     understand: 'Hiểu',
@@ -96,44 +87,90 @@ const bloomColors = {
     create: '#ec4899',
 };
 
-const DEFAULT_QUIZ_RUBRIC_LEVELS = [
-    {
-        level: 1,
-        code: 'L1',
-        label: 'Mức 1 - Chưa đạt',
-        min_percent: 0,
-        max_percent: 39.99,
-        tone: 'danger',
-        description: 'Chưa đạt yêu cầu bài thi (0.0 – 3.9 điểm). Cần ôn tập lại kiến thức cốt lõi của bài kiểm tra.',
-    },
-    {
-        level: 2,
-        code: 'L2',
-        label: 'Mức 2 - Đạt yêu cầu',
-        min_percent: 40,
-        max_percent: 54.99,
-        tone: 'warning',
-        description: 'Đạt ngưỡng tối thiểu của bài thi (4.0 – 5.4 điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.',
-    },
-    {
-        level: 3,
-        code: 'L3',
-        label: 'Mức 3 - Khá / Đạt chuẩn',
-        min_percent: 55,
-        max_percent: 79.99,
-        tone: 'info',
-        description: 'Đạt chuẩn kỳ vọng bài thi (5.5 – 7.9 điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.',
-    },
-    {
-        level: 4,
-        code: 'L4',
-        label: 'Mức 4 - Giỏi / Xuất sắc',
-        min_percent: 80,
-        max_percent: 100,
-        tone: 'success',
-        description: 'Hoàn thành xuất sắc bài thi (8.0 – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.',
-    },
-];
+function buildRubricLevelsForThreshold(rawThreshold = 50) {
+    const theta = Math.max(20, Math.min(80, Math.round(Number(rawThreshold) || 50)));
+    const l1Max = Number((theta - 0.01).toFixed(2));
+    const l3Min = theta === 50 ? 70 : Math.min(85, Math.round(theta + ((100 - theta) * 0.4)));
+    const l2Max = Number((l3Min - 0.01).toFixed(2));
+    const l4Min = theta === 50 ? 85 : Math.min(95, Math.round(theta + ((100 - theta) * 0.7)));
+    const l3Max = Number((l4Min - 0.01).toFixed(2));
+    const toScore = (pct) => (Math.floor(pct) / 10).toFixed(1);
+    return [
+        {
+            level: 1,
+            code: 'L1',
+            label: 'Mức 1 - Chưa đạt',
+            min_percent: 0,
+            max_percent: l1Max,
+            tone: 'danger',
+            description: `Chưa đạt yêu cầu bài thi (0.0 – ${toScore(l1Max)} điểm). Cần củng cố lại kiến thức cốt lõi của học phần.`,
+        },
+        {
+            level: 2,
+            code: 'L2',
+            label: 'Mức 2 - Đạt yêu cầu',
+            min_percent: theta,
+            max_percent: l2Max,
+            tone: 'warning',
+            description: `Đạt ngưỡng tối thiểu của bài thi (${(theta / 10).toFixed(1)} – ${toScore(l2Max)} điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.`,
+        },
+        {
+            level: 3,
+            code: 'L3',
+            label: 'Mức 3 - Khá / Đạt chuẩn',
+            min_percent: l3Min,
+            max_percent: l3Max,
+            tone: 'info',
+            description: `Đạt chuẩn kỳ vọng bài thi (${(l3Min / 10).toFixed(1)} – ${toScore(l3Max)} điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.`,
+        },
+        {
+            level: 4,
+            code: 'L4',
+            label: 'Mức 4 - Giỏi / Xuất sắc',
+            min_percent: l4Min,
+            max_percent: 100,
+            tone: 'success',
+            description: `Hoàn thành xuất sắc bài thi (${(l4Min / 10).toFixed(1)} – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.`,
+        },
+    ];
+}
+
+const DEFAULT_QUIZ_RUBRIC_LEVELS = buildRubricLevelsForThreshold(50);
+
+function validateQuizRubricContinuity(levels = []) {
+    if (!Array.isArray(levels) || levels.length < 2) {
+        return 'Thang đánh giá Rubric cần có tối thiểu 2 mức.';
+    }
+    const sorted = [...levels].sort((a, b) => Number(a.level) - Number(b.level));
+    const firstMin = Number(sorted[0].min_percent);
+    const lastMax = Number(sorted[sorted.length - 1].max_percent);
+    if (!Number.isFinite(firstMin) || Math.abs(firstMin) > 0.001) {
+        return 'Mức 1 của thang Rubric phải bắt đầu từ 0%.';
+    }
+    if (!Number.isFinite(lastMax) || Math.abs(lastMax - 100) > 0.001) {
+        return `Mức ${sorted[sorted.length - 1].level} của thang Rubric phải kết thúc ở 100%.`;
+    }
+    for (let i = 0; i < sorted.length; i += 1) {
+        const cur = sorted[i];
+        const minP = Number(cur.min_percent);
+        const maxP = Number(cur.max_percent);
+        if (!Number.isFinite(minP) || !Number.isFinite(maxP) || minP >= maxP) {
+            return `Mức ${cur.level} không hợp lệ: ngưỡng dưới (${cur.min_percent}%) phải nhỏ hơn ngưỡng trên (${cur.max_percent}%).`;
+        }
+        if (i > 0) {
+            const prev = sorted[i - 1];
+            const prevMax = Number(prev.max_percent);
+            const gap = Math.round((minP - prevMax) * 100) / 100;
+            if (gap < 0) {
+                return `Bị chồng lấn giữa Mức ${prev.level} (đến ${prevMax}%) và Mức ${cur.level} (từ ${minP}%).`;
+            }
+            if (gap > 0.02) {
+                return `Bị hở khoảng giữa Mức ${prev.level} (đến ${prevMax}%) và Mức ${cur.level} (từ ${minP}%). Các mức phải phủ liên tục từ 0% đến 100%.`;
+            }
+        }
+    }
+    return null;
+}
 
 const RUBRIC_TONE_META = {
     danger: { bg: '#fef2f2', border: '#fecaca', badgeBg: '#fee2e2', badgeColor: '#b91c1c' },
@@ -295,11 +332,6 @@ function StudentPreview({
                                     style={{ background: '#eef2ff', borderColor: '#c7d2fe', color: '#3730a3', fontWeight: 700 }}
                                 >
                                     Mã đề: {currentExamSet.set_code}
-                                </span>
-                            )}
-                            {form.quiz_type === 'practice' && (
-                                <span className="twizard-course-pill" style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d' }}>
-                                    Ôn tập tự do
                                 </span>
                             )}
                         </div>
@@ -1110,6 +1142,10 @@ export default function TeacherQuizWizard({
         setExamSetsError('');
         setBlueprintAvailability({});
         setPoolPage(1);
+        if (!isEdit) {
+            const matchedCourse = courses.find((c) => String(c.id) === String(val));
+            setRubricLevels(buildRubricLevelsForThreshold(matchedCourse?.student_threshold || 50));
+        }
         setBlueprintRules([
             { difficulty: 'all', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
             { difficulty: 'all', questionCount: 5, points: 1, clo_id: '', bloom_level: '' },
@@ -1268,7 +1304,10 @@ export default function TeacherQuizWizard({
                     ? true
                     : (form.is_strict_roster !== undefined ? !!form.is_strict_roster : true),
                 duration: Number(form.duration) || 20,
-                passing_score: 40,
+                passing_score: Math.max(
+                    0,
+                    Math.min(100, Number(rubricLevels[1]?.min_percent ?? selectedCourse?.student_threshold ?? 50))
+                ),
                 difficulty: form.difficulty || 'medium',
                 rubric_levels: rubricLevels.map((lvl, idx) => ({
                     level: Number(lvl.level || idx + 1),
@@ -1390,6 +1429,13 @@ export default function TeacherQuizWizard({
                 setStep(1);
                 return;
             }
+        }
+
+        const rubricError = validateQuizRubricContinuity(rubricLevels);
+        if (rubricError) {
+            toast.error(`Thang đánh giá Rubric chưa hợp lệ: ${rubricError}`);
+            setStep(2);
+            return;
         }
 
         const openAt = toApiDateTime(form.open_time || settings.open_at);
@@ -1531,18 +1577,6 @@ export default function TeacherQuizWizard({
 
                                     <div className="twizard-two-cols">
                                         <div className="twizard-field">
-                                            <label>Loại kỳ thi</label>
-                                            <select
-                                                name="exam_type"
-                                                value={['quiz', 'midterm', 'final'].includes(form.exam_type) ? form.exam_type : 'quiz'}
-                                                onChange={updateForm}
-                                            >
-                                                <option value="quiz">Kiểm tra thường xuyên</option>
-                                                <option value="midterm">Thi giữa kỳ</option>
-                                                <option value="final">Thi kết thúc học phần</option>
-                                            </select>
-                                        </div>
-                                        <div className="twizard-field">
                                             <label>Thời gian làm bài (phút) *</label>
                                             <input
                                                 type="number"
@@ -1553,15 +1587,14 @@ export default function TeacherQuizWizard({
                                                 onChange={updateForm}
                                             />
                                         </div>
-                                    </div>
-
-                                    <div className="twizard-field">
-                                        <label>Trạng thái đề thi</label>
-                                        <select name="status" value={form.status} onChange={updateForm}>
-                                            <option value="draft">Bản nháp</option>
-                                            <option value="published">Đang mở</option>
-                                            <option value="archived">Đã đóng</option>
-                                        </select>
+                                        <div className="twizard-field">
+                                            <label>Trạng thái đề thi</label>
+                                            <select name="status" value={form.status} onChange={updateForm}>
+                                                <option value="draft">Bản nháp</option>
+                                                <option value="published">Đang mở</option>
+                                                <option value="archived">Đã đóng</option>
+                                            </select>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -2607,21 +2640,35 @@ export default function TeacherQuizWizard({
                                 </div>
 
                                 {/* Hàng 3 - Toàn chiều rộng: Thang đánh giá Rubric của Bài thi (4 mức) */}
-                                <div className="twizard-settings-card twizard-rubric-card">
-                                    <div className="twizard-settings-card__head twizard-rubric-card__head">
-                                        <div className="twizard-rubric-card__title">
-                                            <Layers size={16} />
-                                            <h3>Thang đánh giá Rubric bài thi (4 mức)</h3>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            className="twizard-rubric-reset-btn"
-                                            onClick={() => setRubricLevels(DEFAULT_QUIZ_RUBRIC_LEVELS.map((item) => ({ ...item })))}
-                                        >
-                                            Khôi phục mặc định
-                                        </button>
-                                    </div>
-                                    <div className="twizard-rubric-grid">
+                                {(() => {
+                                    const rubricValidationError = validateQuizRubricContinuity(rubricLevels);
+                                    const passThresholdPct = Math.max(0, Math.min(100, Number(rubricLevels[1]?.min_percent ?? 50)));
+                                    const courseTheta = Number(selectedCourse?.student_threshold || 50);
+                                    return (
+                                        <div className="twizard-settings-card twizard-rubric-card">
+                                            <div className="twizard-settings-card__head twizard-rubric-card__head">
+                                                <div className="twizard-rubric-card__title">
+                                                    <Layers size={16} />
+                                                    <h3>Thang xếp loại mức đạt bài thi (4 mức Rubric)</h3>
+                                                    <span className="twizard-rubric-pass-pill" title="Ngưỡng Đạt bài thi tự động đồng bộ theo ngưỡng dưới của Mức 2">
+                                                        Ngưỡng đạt: ≥ {passThresholdPct}% ({(passThresholdPct / 10).toFixed(1)}đ)
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    className="twizard-rubric-reset-btn"
+                                                    onClick={() => setRubricLevels(buildRubricLevelsForThreshold(courseTheta))}
+                                                >
+                                                    Mặc định theo θ ({courseTheta}%)
+                                                </button>
+                                            </div>
+                                            {rubricValidationError && (
+                                                <div className="twizard-rubric-error" role="alert">
+                                                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                                                    <span>{rubricValidationError}</span>
+                                                </div>
+                                            )}
+                                            <div className="twizard-rubric-grid">
                                         {rubricLevels.map((lvl, idx) => {
                                             const toneMeta = RUBRIC_TONE_META[lvl.tone] || RUBRIC_TONE_META.info;
                                             const minPctNum = Number(lvl.min_percent) || 0;
@@ -2710,8 +2757,10 @@ export default function TeacherQuizWizard({
                                                 </div>
                                             );
                                         })}
-                                    </div>
-                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         )}
 

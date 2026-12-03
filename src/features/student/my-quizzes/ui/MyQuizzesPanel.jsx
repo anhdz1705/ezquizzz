@@ -5,12 +5,25 @@ import { matchesMyQuizFilter, myQuizFilters } from '../lib/filters';
 import MyQuizRow from './MyQuizRow';
 import ExamReadinessCard from './ExamReadinessCard';
 
+function hasRemainingRetake(quiz) {
+    if (quiz.participantStatus !== 'submitted') return false;
+    const isClosed = quiz.closeTime ? new Date() > new Date(quiz.closeTime) : false;
+    if (isClosed) return false;
+    const maxAttempts = quiz.maxAttempts === undefined || quiz.maxAttempts === null
+        ? 1
+        : Number(quiz.maxAttempts);
+    const completed = Number(quiz.completedAttemptCount ?? 1);
+    const isPractice = quiz.examType === 'practice' || quiz.quizType === 'practice';
+    if (maxAttempts === 0) return isPractice;
+    return maxAttempts > 1 && completed < maxAttempts;
+}
+
 export default function MyQuizzesPanel({ quizzes = [], loading, filter, setFilter, navigate, onStartQuiz }) {
     const [keyword, setKeyword] = useState('');
 
-    // Chỉ lấy các bài thi chưa nộp (đang chờ làm hoặc đang làm dở)
+    // Lấy các bài thi chưa nộp (chờ làm / đang làm dở) hoặc bài cho phép làm lại còn lượt
     const activeQuizzes = useMemo(
-        () => quizzes.filter((q) => q.participantStatus !== 'submitted'),
+        () => quizzes.filter((q) => q.participantStatus !== 'submitted' || hasRemainingRetake(q)),
         [quizzes]
     );
 

@@ -31,9 +31,9 @@ function deriveFallbackExamRubric(score10) {
     if (score10 === null || score10 === undefined) return null;
     const s = Number(score10);
     if (!Number.isFinite(s)) return null;
-    if (s >= 8.0) return { level: 4, label: 'Mức 4 - Giỏi / Xuất sắc', tone: 'success' };
-    if (s >= 5.5) return { level: 3, label: 'Mức 3 - Khá / Đạt chuẩn', tone: 'info' };
-    if (s >= 4.0) return { level: 2, label: 'Mức 2 - Đạt yêu cầu', tone: 'warning' };
+    if (s >= 8.5) return { level: 4, label: 'Mức 4 - Giỏi / Xuất sắc', tone: 'success' };
+    if (s >= 7.0) return { level: 3, label: 'Mức 3 - Khá / Đạt chuẩn', tone: 'info' };
+    if (s >= 5.0) return { level: 2, label: 'Mức 2 - Đạt yêu cầu', tone: 'warning' };
     return { level: 1, label: 'Mức 1 - Chưa đạt', tone: 'danger' };
 }
 
@@ -47,13 +47,13 @@ function getCourseExams(course) {
             ? Number(item.classAverageScore10)
             : (course?.classAverageScore10 !== null && course?.classAverageScore10 !== undefined
                 ? Number(course.classAverageScore10)
-                : score10);
+                : null);
         const scorePercent = item?.scorePercent !== null && item?.scorePercent !== undefined
             ? Number(item.scorePercent)
             : (score10 !== null ? Math.round(score10 * 100) / 10 : null);
         const isPassed = item?.isPassed !== undefined
             ? Boolean(item.isPassed)
-            : (score10 !== null ? score10 >= 4.0 : false);
+            : (score10 !== null ? score10 >= 5.0 : false);
         const rubricEvaluation = item?.rubricEvaluation || deriveFallbackExamRubric(score10);
         return {
             ...item,
@@ -239,7 +239,7 @@ export default function GradebookPanel({ user }) {
                 </span>
                 <div className="student-page-head__copy">
                     <h1>Bảng điểm Bài thi &amp; Chuẩn đầu ra (CLO)</h1>
-                    <p>Tra cứu điểm số độc lập của từng bài thi (&ldquo;của bài nào ra bài đó&rdquo;), đánh giá Rubric bài thi và kết quả chuẩn đầu ra CLO.</p>
+                    <p>Tra cứu điểm số độc lập của từng bài thi, đánh giá Rubric bài thi và kết quả chuẩn đầu ra CLO.</p>
                 </div>
             </header>
 

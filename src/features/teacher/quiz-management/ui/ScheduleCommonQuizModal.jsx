@@ -4,7 +4,6 @@ import {
     Calendar,
     CalendarPlus,
     Clock3,
-    GraduationCap,
     Loader2,
     ShieldCheck,
     X,
@@ -30,14 +29,12 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
     const [loadingClasses, setLoadingClasses] = useState(true);
     const [saving, setSaving] = useState(false);
 
-    const initialExamType = ['midterm', 'final', 'quiz'].includes(quiz?.exam_type) ? quiz.exam_type : 'midterm';
     const [form, setForm] = useState({
         class_id: '',
         title: quiz?.title ? `${quiz.title} - ` : '',
         duration: Number(quiz?.duration || 60),
         open_time: toDateTimeLocal(quiz?.open_time || quiz?.settings?.open_at),
         close_time: toDateTimeLocal(quiz?.close_time || quiz?.settings?.close_at),
-        exam_type: initialExamType,
         is_strict_roster: true,
     });
 
@@ -110,7 +107,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                 duration: Number(form.duration) || 60,
                 open_time: openAt,
                 close_time: closeAt,
-                exam_type: form.exam_type,
+                exam_type: quiz?.exam_type || 'quiz',
                 is_strict_roster: !!form.is_strict_roster,
             });
 
@@ -182,29 +179,16 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                         />
                     </div>
 
-                    <div className="twizard-two-cols">
-                        <div className="twizard-field">
-                            <label><Clock3 size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời lượng (phút) *</label>
-                            <input
-                                type="number"
-                                min="1"
-                                max="300"
-                                value={form.duration}
-                                onChange={(e) => setForm((prev) => ({ ...prev, duration: e.target.value }))}
-                                required
-                            />
-                        </div>
-                        <div className="twizard-field">
-                            <label><GraduationCap size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Loại kỳ thi</label>
-                            <select
-                                value={form.exam_type}
-                                onChange={(e) => setForm((prev) => ({ ...prev, exam_type: e.target.value }))}
-                            >
-                                <option value="midterm">Thi giữa kỳ</option>
-                                <option value="final">Thi kết thúc học phần</option>
-                                <option value="quiz">Kiểm tra thường xuyên</option>
-                            </select>
-                        </div>
+                    <div className="twizard-field">
+                        <label><Clock3 size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời lượng làm bài (phút) *</label>
+                        <input
+                            type="number"
+                            min="1"
+                            max="300"
+                            value={form.duration}
+                            onChange={(e) => setForm((prev) => ({ ...prev, duration: e.target.value }))}
+                            required
+                        />
                     </div>
 
                     <div className="twizard-two-cols">

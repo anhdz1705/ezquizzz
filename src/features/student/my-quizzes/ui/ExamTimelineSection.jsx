@@ -46,15 +46,29 @@ export default function ExamTimelineSection({ onStartQuiz }) {
         };
     }, []);
 
-    // Countdown timer tick every second
+    // Countdown timer tick every second + tự động chuyển trạng thái khi đếm về 0
     useEffect(() => {
         if (!timeline.length) return;
 
         const interval = setInterval(() => {
+            const nowMs = Date.now();
             setTimeline((prev) =>
                 prev.map((item) => {
-                    if (item.countdownSeconds > 0) {
+                    if (item.countdownSeconds > 1) {
                         return { ...item, countdownSeconds: item.countdownSeconds - 1 };
+                    }
+                    if (item.countdownSeconds === 1) {
+                        if (item.examStatus === 'upcoming') {
+                            const closeMs = item.closeTime ? new Date(item.closeTime).getTime() : null;
+                            const nextCountdown = Number.isFinite(closeMs) && closeMs > nowMs
+                                ? Math.max(0, Math.round((closeMs - nowMs) / 1000))
+                                : 0;
+                            return { ...item, examStatus: 'open', isLive: true, countdownSeconds: nextCountdown };
+                        }
+                        if (item.examStatus === 'open' && item.closeTime) {
+                            return { ...item, examStatus: 'closed', isLive: false, countdownSeconds: 0 };
+                        }
+                        return { ...item, countdownSeconds: 0 };
                     }
                     return item;
                 })
@@ -64,13 +78,13 @@ export default function ExamTimelineSection({ onStartQuiz }) {
         return () => clearInterval(interval);
     }, [timeline.length]);
 
-    // Chỉ nhắc nhở các ca thi đang mở hoặc sắp diễn ra mà sinh viên CHƯA nộp bài
-    const activeAndUpcoming = timeline.filter(
-        (t) =>
-            (t.examStatus === 'open' || t.examStatus === 'upcoming') &&
-            t.attemptStatus !== 'submitted' &&
-            !t.isCompletedByStudent
-    );
+    // Nhắc nhở các ca thi đang mở hoặc sắp diễn ra mà sinh viên chưa hoàn tất hết lượt
+    const activeAndUpcoming = timeline.filter((t) => {
+        if (t.examStatus !== 'open' && t.examStatus !== 'upcoming') return false;
+        if (t.isCompletedByStudent) return false;
+        if (t.attemptStatus === 'submitted' && !t.hasRemainingAttempts) return false;
+        return true;
+    });
 
     if (loading || !activeAndUpcoming.length) return null;
 
@@ -170,10 +184,17 @@ export default function ExamTimelineSection({ onStartQuiz }) {
                                     <button
                                         type="button"
                                         className="student-timeline-btn is-live"
-                                        onClick={() => onStartQuiz(item)}
+                                        onClick={() => onStartQuiz({
+                                            ...item,
+                                            participantStatus: item.participantStatus || item.attemptStatus || 'joined',
+                                        })}
                                     >
                                         <Play size={14} fill="currentColor" />
-                                        {isInProgress ? 'Tiếp tục làm bài' : 'Vào phòng thi ngay'}
+                                        {isInProgress
+                                            ? 'Tiếp tục làm bài'
+                                            : item.attemptStatus === 'submitted' && item.hasRemainingAttempts
+                                                ? 'Làm lại bài thi'
+                                                : 'Vào phòng thi ngay'}
                                     </button>
                                 ) : (
                                     <button

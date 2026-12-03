@@ -2,7 +2,6 @@ import { BrowserRouter as Router, useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Navbar from '@/widgets/navbar';
-import FloatingSupportWidget from '@/shared/ui/FloatingSupportWidget';
 import { FirstTimePasswordModal, useAuth } from '@/features/auth';
 import ScrollToHash from './app/router/ScrollToHash';
 import { AppRoutes } from './app/router/routes';
@@ -20,7 +19,6 @@ function AppShell() {
     <div className="min-h-screen bg-surface-secondary">
       {!isExamPlayRoute && <Navbar />}
       {mustChangePassword ? <FirstTimePasswordModal /> : <AppRoutes />}
-      {!isExamPlayRoute && <FloatingSupportWidget />}
     </div>
   );
 }

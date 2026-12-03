@@ -148,7 +148,12 @@ exports.getAlignment = async (req, res, next) => {
 // Attainment & Accreditation
 exports.getCourseAttainment = async (req, res, next) => {
     try {
-        const attainment = await attainmentService.calculateCourseCloAttainment(req.params.courseId, req.user.id);
+        const classId = req.query.classId ? Number(req.query.classId) : null;
+        const attainment = await attainmentService.calculateCourseCloAttainment(
+            req.params.courseId,
+            req.user.id,
+            classId ? { classId } : {}
+        );
         res.json({ success: true, attainment, data: attainment });
     } catch (err) {
         next(err);
@@ -167,17 +172,23 @@ exports.getQuizCloAttainment = async (req, res, next) => {
 exports.exportCourseAttainment = async (req, res, next) => {
     try {
         const courseId = Number(req.params.courseId);
+        const classId = req.query.classId ? Number(req.query.classId) : null;
         const format = (req.query.format || '').toLowerCase();
 
         if (format === 'xlsx') {
-            const data = await attainmentService.calculateCourseCloAttainment(courseId, req.user.id);
+            const data = await attainmentService.calculateCourseCloAttainment(
+                courseId,
+                req.user.id,
+                classId ? { classId } : {}
+            );
             const workbook = await attainmentExcelService.generateCourseAttainmentExcel(data);
 
-            const courseCode = data.course?.code || 'CLO';
-            const filename = `Bao_cao_kiem_dinh_${courseCode}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+            const courseCode = data.course?.code || data.class?.courseCode || 'CLO';
+            const classSuffix = data.class?.classCode ? `_${data.class.classCode}` : '';
+            const filename = `Bao_cao_kiem_dinh_${courseCode}${classSuffix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
 
             res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-            res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+            res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
 
             await workbook.xlsx.write(res);
             res.end();

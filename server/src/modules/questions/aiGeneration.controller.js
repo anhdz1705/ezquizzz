@@ -31,6 +31,7 @@ const aiGenerateRequestSchema = Joi.object({
         'string.max': `Nội dung tài liệu không được vượt quá ${aiQuestionService.getMaxContentLength()} ký tự.`,
         'any.required': 'Vui lòng nhập nội dung tài liệu.',
     }),
+    excludeQuestions: Joi.array().items(Joi.string().trim().max(500)).max(30).optional(),
 });
 
 function normalizeAIQuestionPayload(body = {}) {
@@ -45,10 +46,15 @@ function normalizeAIQuestionPayload(body = {}) {
         language: body.language || 'auto',
         questionCount: body.questionCount ?? body.count ?? 5,
         content: body.content ?? body.sourceText ?? '',
+        excludeQuestions: Array.isArray(body.excludeQuestions)
+            ? body.excludeQuestions.map((q) => String(q || '').trim()).filter(Boolean).slice(0, 30)
+            : undefined,
     };
 }
 
 exports.generateQuestionsWithAI = async (req, res, _next) => {
+    const startedAt = Date.now();
+    let validatedInput = null;
     try {
         const teacherId = req.user.id;
         const normalizedPayload = normalizeAIQuestionPayload(req.body || {});
@@ -64,12 +70,14 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
         if (error) {
             return res.status(400).json({ message: error.details[0].message });
         }
+        validatedInput = value;
 
         if (value.categoryId && !await ensureTeacherCanUseCategory(teacherId, value.categoryId)) {
             return res.status(403).json({ message: 'Bạn không có quyền sử dụng danh mục này.' });
         }
 
         let courseClos = [];
+        let courseMeta = null;
         if (value.courseId) {
             const perms = await getTeacherCoursePermissions(teacherId, value.courseId);
             if (!perms.canAuthor) {
@@ -78,13 +86,20 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
                     message: 'Bạn chưa được phân công nhiệm vụ biên soạn ngân hàng câu hỏi cho học phần này.',
                 });
             }
-            const [closRows] = await db.query(
-                `SELECT id, code, description, bloom_level
-                 FROM course_clos
-                 WHERE course_id = ? AND is_active = TRUE
-                 ORDER BY sort_order ASC, id ASC`,
-                [value.courseId]
-            );
+            const [[courseRows], [closRows]] = await Promise.all([
+                db.query(
+                    'SELECT id, code, name FROM courses WHERE id = ? LIMIT 1',
+                    [value.courseId]
+                ),
+                db.query(
+                    `SELECT id, code, description, bloom_level
+                     FROM course_clos
+                     WHERE course_id = ? AND is_active = TRUE
+                     ORDER BY sort_order ASC, id ASC`,
+                    [value.courseId]
+                ),
+            ]);
+            courseMeta = courseRows?.[0] || null;
             if (value.cloId) {
                 const matchedTargetClo = closRows.find((c) => Number(c.id) === Number(value.cloId));
                 courseClos = matchedTargetClo ? [matchedTargetClo] : closRows;
@@ -93,11 +108,32 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
             }
         }
 
-        const result = await aiQuestionService.generateQuestionsWithAI({
-            ...value,
-            clos: courseClos,
-            teacherId,
-        });
+        const abortController = new AbortController();
+        const handleClientClose = () => {
+            if (!res.writableEnded) {
+                abortController.abort();
+            }
+        };
+        res.on('close', handleClientClose);
+
+        let result;
+        try {
+            result = await aiQuestionService.generateQuestionsWithAI({
+                ...value,
+                courseCode: courseMeta?.code || '',
+                courseName: courseMeta?.name || '',
+                clos: courseClos,
+                teacherId,
+            }, {
+                signal: abortController.signal,
+            });
+        } finally {
+            res.off('close', handleClientClose);
+        }
+
+        if (abortController.signal.aborted || res.writableEnded) {
+            return undefined;
+        }
 
         await logAIQuestionGeneration({
             teacherId,
@@ -118,7 +154,10 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
             try {
                 const existingQuestions = await duplicateDetector.loadExistingQuestions(
                     teacherId,
-                    value.categoryId
+                    {
+                        courseId: value.courseId,
+                        categoryId: value.categoryId,
+                    }
                 );
                 drafts = duplicateDetector.detectDuplicates(drafts, existingQuestions);
             } catch (detectorError) {
@@ -135,6 +174,10 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
             }
         }
 
+        const durationMs = Date.now() - startedAt;
+        const verifiedCount = drafts.filter((d) => d.grounding?.status === 'verified').length;
+        const unverifiedCount = drafts.filter((d) => d.grounding?.status === 'unverified').length;
+
         return res.json({
             success: true,
             message: result.warning || `Đã sinh ${drafts.length} câu hỏi AI thành công.`,
@@ -150,16 +193,41 @@ exports.generateQuestionsWithAI = async (req, res, _next) => {
                 generatedCount: drafts.length,
                 duplicateCount: drafts.filter((d) => d.similarity?.status === 'duplicate').length,
                 similarCount: drafts.filter((d) => d.similarity?.status === 'similar').length,
+                verifiedCount,
+                unverifiedCount,
+                durationMs,
                 model: result.model,
                 aiGenerated: true,
             },
         });
     } catch (error) {
+        if (error?.code === 'CLIENT_ABORTED' || res.writableEnded) {
+            return undefined;
+        }
         const statusCode = error.statusCode && error.statusCode >= 400 && error.statusCode < 600
             ? error.statusCode
             : 502;
+        const durationMs = Date.now() - startedAt;
+
+        if (validatedInput && req.user?.id) {
+            await logAIQuestionGeneration({
+                teacherId: req.user.id,
+                categoryId: validatedInput.categoryId,
+                topic: validatedInput.topic,
+                difficulty: validatedInput.difficulty,
+                questionCount: validatedInput.questionCount,
+                provider: 'gemini',
+                model: error.model || process.env.GEMINI_MODEL || aiQuestionService.DEFAULT_GEMINI_MODEL,
+                inputLength: validatedInput.content?.length || 0,
+                generatedCount: 0,
+                status: 'failed',
+                errorMessage: `[HTTP ${statusCode} | ${durationMs}ms] ${error.message || 'Unknown error'}`,
+            });
+        }
+
         return res.status(statusCode).json({
             success: false,
+            code: error.code || undefined,
             message: error.message || 'Không thể sinh câu hỏi bằng AI lúc này. Vui lòng thử lại sau.',
         });
     }

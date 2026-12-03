@@ -198,7 +198,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                         </div>
                         <span>{displayEmail}</span>
                         <small>Kích hoạt: {profileSource.joinDate || 'Tài khoản chính quy'}</small>
-                        <p>Kéo thả ảnh thẻ / avatar hoặc chọn ảnh</p>
+                        <p>Kéo thả ảnh thẻ / ảnh đại diện hoặc chọn ảnh</p>
                         <em>JPG, PNG, WebP tối đa 2MB</em>
                         <label>
                             {uploadingAvatar ? 'Đang tải lên...' : 'Đổi ảnh đại diện'}

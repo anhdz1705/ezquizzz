@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, Loader2, Search, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Eye, Loader2, Search, ShieldAlert } from 'lucide-react';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
 import { formatDuration } from '@/features/teacher/shared/lib/format';
 import ViolationBadge from './ViolationBadge';
@@ -8,15 +8,23 @@ import { formatScoreOutOf100 } from '../lib/scoreFormat';
 
 const SECURITY_PAGE_SIZE = 15;
 
-function SecurityValue({ value, suffix = '' }) {
-    const numericValue = Number(value || 0);
-    const hasWarning = numericValue > 0;
+function buildBehaviorSignals(attempt) {
+    const signals = [];
+    const tabSwitches = Number(attempt.tabSwitchCount || 0);
+    const copies = Number(attempt.copyCount || 0);
+    const rightClicks = Number(attempt.rightClickCount || 0);
+    const fullscreenExits = Number(attempt.fullscreenExits || 0);
+    const gapSeconds = Number(attempt.presenceGapSeconds || 0) + Number(attempt.currentPresenceGapSeconds || 0);
+    const concurrentDevices = Number(attempt.concurrentSessionCount || 0);
 
-    return (
-        <span className={`teacher-security-value ${hasWarning ? 'is-alert' : 'is-zero'}`}>
-            {hasWarning ? `${numericValue}${suffix}` : '—'}
-        </span>
-    );
+    if (tabSwitches > 0) signals.push({ key: 'tab', label: `Rời tab: ${tabSwitches}`, tone: tabSwitches >= 3 ? 'danger' : 'warning' });
+    if (fullscreenExits > 0) signals.push({ key: 'fs', label: `Thoát toàn màn hình: ${fullscreenExits}`, tone: fullscreenExits >= 2 ? 'danger' : 'warning' });
+    if (copies > 0) signals.push({ key: 'copy', label: `Sao chép: ${copies}`, tone: 'danger' });
+    if (rightClicks > 0) signals.push({ key: 'rc', label: `Chuột phải: ${rightClicks}`, tone: 'warning' });
+    if (gapSeconds > 0) signals.push({ key: 'gap', label: `Mất kết nối: ${gapSeconds}s`, tone: gapSeconds >= 30 ? 'danger' : 'info' });
+    if (concurrentDevices > 0) signals.push({ key: 'dev', label: `Đa thiết bị: ${concurrentDevices}`, tone: 'danger' });
+
+    return signals;
 }
 
 export default function SecurityReportSection({ report, loading, filter, setFilter, keyword, setKeyword, onOpenEvents }) {
@@ -83,11 +91,13 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                     />
                 </label>
 
-                <div className="teacher-security-level-pills">
+                <div className="teacher-security-level-pills" role="tablist" aria-label="Lọc mức độ vi phạm">
                     {levelTabs.map((tab) => (
                         <button
                             key={tab.id}
                             type="button"
+                            role="tab"
+                            aria-selected={filter === tab.id}
                             className={`teacher-security-level-pill ${filter === tab.id ? 'is-active' : ''} ${tab.tone ? `is-${tab.tone}` : ''}`}
                             onClick={() => {
                                 setFilter(tab.id);
@@ -99,25 +109,10 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                         </button>
                     ))}
                 </div>
-
-                <select
-                    value={filter}
-                    onChange={(event) => {
-                        setFilter(event.target.value);
-                        setPage(1);
-                    }}
-                    aria-label="Lọc mức độ vi phạm"
-                >
-                    <option value="all">Tất cả mức</option>
-                    <option value="none">Không có</option>
-                    <option value="low">Thấp</option>
-                    <option value="medium">Trung bình</option>
-                    <option value="high">Cao</option>
-                </select>
             </div>
 
             <div className="teacher-security-note">
-                Mức vi phạm tổng hợp từ hành vi rời tab/cửa sổ, thao tác sao chép/phím tắt, gián đoạn kết nối và thiết bị đồng thời. Nhấn <strong>Nhật ký</strong> ở từng sinh viên để xem hồ sơ chi tiết theo dòng thời gian.
+                Hệ thống tự động gom các tín hiệu bất thường (rời tab, thoát toàn màn hình, sao chép, mất kết nối, đa thiết bị) thành thẻ hành vi. Nhấn <strong>Nhật ký</strong> ở từng phiên thi để xem dòng thời gian chi tiết.
             </div>
 
             <div className="qbank-table-container teacher-security-table-wrap">
@@ -129,12 +124,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                             <th className="is-center">Mã đề</th>
                             <th className="is-center">Điểm</th>
                             <th className="is-center">Thời gian</th>
-                            <th className="is-center">Rời tab</th>
-                            <th className="is-center">Copy</th>
-                            <th className="is-center">Chuột phải</th>
-                            <th className="is-center">Fullscreen</th>
-                            <th className="is-center">Mất tín hiệu</th>
-                            <th className="is-center">Thiết bị</th>
+                            <th>Hành vi ghi nhận</th>
                             <th className="is-center">Mức vi phạm</th>
                             <th className="is-right">Hồ sơ</th>
                         </tr>
@@ -143,40 +133,55 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                         {pagedAttempts.map((attempt, index) => {
                             const rowIndex = (safePage - 1) * SECURITY_PAGE_SIZE + index + 1;
                             const examSetCode = attempt.examSetCode || attempt.exam_set_code || null;
+                            const signals = buildBehaviorSignals(attempt);
                             return (
                                 <tr key={attempt.attemptId}>
-                                    <td className="is-center" style={{ fontWeight: 700, color: '#64748b' }}>
+                                    <td data-label="STT" className="is-center teacher-security-stt-cell">
                                         {rowIndex}
                                     </td>
-                                    <td className="teacher-security-student-cell">
+                                    <td data-label="Sinh viên" className="teacher-security-student-cell">
                                         <strong>{attempt.studentName}</strong>
                                         <small>
                                             {attempt.studentCode ? `MSSV: ${attempt.studentCode} • ` : ''}
                                             {attempt.studentEmail}
                                         </small>
                                     </td>
-                                    <td className="is-center">
+                                    <td data-label="Mã đề" className="is-center">
                                         {examSetCode ? (
                                             <span className="teacher-exam-set-badge">{examSetCode}</span>
                                         ) : (
                                             <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}>—</span>
                                         )}
                                     </td>
-                                    <td className="is-center teacher-security-score">{formatScoreOutOf100(attempt.score)}</td>
-                                    <td className="is-center teacher-security-duration">{formatDuration(attempt.timeSpent)}</td>
-                                    <td className="is-center"><SecurityValue value={attempt.tabSwitchCount} /></td>
-                                    <td className="is-center"><SecurityValue value={attempt.copyCount} /></td>
-                                    <td className="is-center"><SecurityValue value={attempt.rightClickCount} /></td>
-                                    <td className="is-center"><SecurityValue value={attempt.fullscreenExits} /></td>
-                                    <td className="is-center">
-                                        <SecurityValue
-                                            value={Number(attempt.presenceGapSeconds || 0) + Number(attempt.currentPresenceGapSeconds || 0)}
-                                            suffix="s"
-                                        />
+                                    <td data-label="Điểm" className="is-center teacher-security-score">
+                                        {formatScoreOutOf100(attempt.score)}
                                     </td>
-                                    <td className="is-center"><SecurityValue value={attempt.concurrentSessionCount} /></td>
-                                    <td className="is-center"><ViolationBadge level={attempt.violationLevel} /></td>
-                                    <td className="is-right">
+                                    <td data-label="Thời gian" className="is-center teacher-security-duration">
+                                        {formatDuration(attempt.timeSpent)}
+                                    </td>
+                                    <td data-label="Hành vi ghi nhận" className="teacher-security-signals-cell">
+                                        {signals.length > 0 ? (
+                                            <div className="teacher-security-signal-list">
+                                                {signals.map((sig) => (
+                                                    <span
+                                                        key={sig.key}
+                                                        className={`teacher-security-signal-chip is-${sig.tone}`}
+                                                    >
+                                                        {sig.label}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <span className="teacher-security-signal-clean">
+                                                <CheckCircle2 size={13} aria-hidden="true" />
+                                                Không phát hiện
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td data-label="Mức vi phạm" className="is-center">
+                                        <ViolationBadge level={attempt.violationLevel} />
+                                    </td>
+                                    <td data-label="Hồ sơ" className="is-right">
                                         <button type="button" className="teacher-security-link" onClick={() => onOpenEvents(attempt)}>
                                             <Eye size={14} />
                                             <span>Nhật ký</span>
@@ -187,7 +192,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
                         })}
                         {filteredAttempts.length === 0 && (
                             <tr>
-                                <td colSpan="13">
+                                <td colSpan="8">
                                     <TeacherState icon={ShieldAlert} title="Chưa có dữ liệu phù hợp" description="Thử đổi bộ lọc hoặc chờ sinh viên nộp bài." />
                                 </td>
                             </tr>

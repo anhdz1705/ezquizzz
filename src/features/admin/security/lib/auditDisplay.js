@@ -13,22 +13,33 @@ const ACTION_META = {
     attempt_submitted: { label: 'Nộp bài thi', tone: 'info' },
     admin_course_created: { label: 'Tạo học phần', tone: 'success' },
     admin_semester_created: { label: 'Tạo học kỳ', tone: 'success' },
+    admin_semester_status_updated: { label: 'Cập nhật trạng thái học kỳ', tone: 'info' },
+    admin_semester_deleted: { label: 'Xóa học kỳ', tone: 'danger' },
     admin_assignment_created: { label: 'Phân công giảng dạy', tone: 'info' },
+    admin_assignment_removed: { label: 'Gỡ phân công giảng dạy', tone: 'danger' },
     admin_class_reassigned: { label: 'Điều chuyển giảng viên lớp', tone: 'info' },
+    admin_created_user: { label: 'Tạo tài khoản người dùng', tone: 'success' },
+    admin_reset_user_password: { label: 'Cấp lại mật khẩu người dùng', tone: 'info' },
+    admin_batch_import_students: { label: 'Nạp danh sách sinh viên (Excel)', tone: 'success' },
+    admin_batch_import_teachers: { label: 'Nạp danh sách giảng viên (Excel)', tone: 'success' },
     proctor_unlock_resume: { label: 'Mở khóa máy thí sinh', tone: 'info' },
+    proctor_unlock_attempt: { label: 'Mở khóa máy thí sinh', tone: 'info' },
     proctor_extend_time: { label: 'Cộng thêm giờ thi', tone: 'info' },
     proctor_force_submit: { label: 'Thu bài cưỡng bức', tone: 'danger' },
+    proctor_invalidate_attempt: { label: 'Vô hiệu hóa lượt thi', tone: 'danger' },
     proctor_issue_bypass_code: { label: 'Cấp mã cứu hộ phòng thi', tone: 'info' },
 };
 
 const TARGET_TYPE_LABELS = {
     user: 'Người dùng',
+    users: 'Danh sách người dùng',
     quiz: 'Bài thi',
     category: 'Danh mục',
     attempt: 'Lượt thi',
     course: 'Học phần',
     semester: 'Học kỳ',
     class: 'Lớp học phần',
+    assignment: 'Phân công giảng dạy',
 };
 
 const ROLE_META = {

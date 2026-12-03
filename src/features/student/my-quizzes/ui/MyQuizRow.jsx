@@ -25,6 +25,18 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
 
     const isBeforeOpen = quiz.openTime ? new Date() < new Date(quiz.openTime) : false;
     const isAfterClose = quiz.closeTime ? new Date() > new Date(quiz.closeTime) : false;
+    const maxAttempts = quiz.maxAttempts === undefined || quiz.maxAttempts === null
+        ? 1
+        : Number(quiz.maxAttempts);
+    const completedCount = Number(quiz.completedAttemptCount ?? (status === 'submitted' ? 1 : 0));
+    const isPractice = quiz.examType === 'practice' || quiz.quizType === 'practice';
+    const remainingAttempts = maxAttempts === 0
+        ? (isPractice ? null : 0)
+        : Math.max(maxAttempts - completedCount, 0);
+    const canRetakeNow = status === 'submitted'
+        && !isBeforeOpen
+        && !isAfterClose
+        && ((maxAttempts === 0 && isPractice) || (maxAttempts > 1 && remainingAttempts > 0));
 
     const openTimeText = formatExamDateTime(quiz.openTime);
     const closeTimeText = formatExamDateTime(quiz.closeTime);
@@ -112,9 +124,20 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
 
             <div className="quiz-card-actions">
                 {status === 'submitted' ? (
-                    <button type="button" className="quiz-btn-secondary" onClick={goResult}>
-                        Xem kết quả
-                    </button>
+                    <>
+                        {canRetakeNow && (
+                            <button
+                                type="button"
+                                className="quiz-btn-primary"
+                                onClick={() => onStartQuiz(quiz)}
+                            >
+                                {remainingAttempts !== null ? `Làm lại (còn ${remainingAttempts} lượt)` : 'Làm lại'}
+                            </button>
+                        )}
+                        <button type="button" className="quiz-btn-secondary" onClick={goResult}>
+                            Xem kết quả
+                        </button>
+                    </>
                 ) : (
                     <button
                         type="button"

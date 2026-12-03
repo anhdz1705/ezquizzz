@@ -124,7 +124,7 @@ export default function UsersPanel({
             if (!isTeacherView && filters.cohort_class) {
                 queryParams.cohort_class = filters.cohort_class;
             }
-            if (isStudentView && filters.activation_status !== 'all') {
+            if ((isStudentView || isTeacherView) && filters.activation_status !== 'all') {
                 queryParams.activation_status = filters.activation_status;
             }
             if (isTeacherView && filters.assignment_status !== 'all') {
@@ -261,7 +261,7 @@ export default function UsersPanel({
         if (filters.status !== 'all') return true;
         if (!isTeacherView && filters.cohort_class.trim()) return true;
         if (!isScopedView && filters.role !== 'all') return true;
-        if (isStudentView && filters.activation_status !== 'all') return true;
+        if ((isStudentView || isTeacherView) && filters.activation_status !== 'all') return true;
         if (isTeacherView && filters.assignment_status !== 'all') return true;
         return false;
     }, [filters, isScopedView, isStudentView, isTeacherView]);

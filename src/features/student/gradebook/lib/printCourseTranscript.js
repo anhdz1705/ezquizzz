@@ -52,7 +52,8 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
                 const percentStr = exam.scorePercent != null && Number.isFinite(Number(exam.scorePercent))
                     ? `${Number(exam.scorePercent).toFixed(1)}%`
                     : (score10Str !== '' ? `${(Number(exam.score10) * 10).toFixed(1)}%` : '');
-                const rubricLabel = exam.rubricEvaluation?.label || (score10Str !== '' ? 'Đã chấm' : 'Chưa có điểm');
+                const rubricLabel = exam.rubricEvaluation?.label
+                    || (exam.isPendingRelease ? 'Chờ công bố' : (score10Str !== '' ? 'Đã chấm' : 'Chưa có điểm'));
                 const submittedDateStr = exam.submittedAt
                     ? new Date(exam.submittedAt).toLocaleString('vi-VN')
                     : '—';
@@ -439,11 +440,16 @@ export function printCourseTranscript(course, student = {}, radarPayload = null)
     const html = buildCourseTranscriptHtml(course, student, radarPayload);
     if (!html || typeof window === 'undefined') return html;
 
-    const printWin = window.open('', '_blank', 'width=980,height=760,noopener,noreferrer');
+    const printWin = window.open('', '_blank', 'width=980,height=760');
     if (printWin && printWin.document) {
         printWin.document.open();
         printWin.document.write(html);
         printWin.document.close();
+        try {
+            printWin.opener = null;
+        } catch {
+            // Bỏ qua nếu trình duyệt khóa ghi thuộc tính opener
+        }
         printWin.focus();
         setTimeout(() => {
             try {

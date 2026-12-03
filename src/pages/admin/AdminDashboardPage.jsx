@@ -106,10 +106,13 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
 
     const handleTabChange = useCallback((tab) => {
         const validTab = getValidTab(tab) || 'overview';
-        const nextParams = new URLSearchParams(searchParams);
+        const nextParams = new URLSearchParams();
         nextParams.set('tab', validTab);
         setSearchParams(nextParams, { replace: true });
-    }, [getValidTab, searchParams, setSearchParams]);
+        if (validTab === 'overview' && activeTab !== 'overview') {
+            loadDashboard();
+        }
+    }, [activeTab, getValidTab, loadDashboard, setSearchParams]);
 
     return (
         <AdminDashboardShell
@@ -159,7 +162,12 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                 <QuizPanel isAdminView />
             )}
             {activeTab === 'results' && (
-                <ReportPanel isAdminView onDetailViewChange={setIsReportDetailOpen} />
+                <ReportPanel
+                    isAdminView
+                    onDetailViewChange={setIsReportDetailOpen}
+                    initialView={searchParams.get('view') || ''}
+                    initialCourseId={searchParams.get('courseId') || ''}
+                />
             )}
             {activeTab === 'audit' && (
                 <AuditLogPanel

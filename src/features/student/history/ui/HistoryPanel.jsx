@@ -57,7 +57,7 @@ export default function HistoryPanel({ history, navigate }) {
             if (!map.has(key)) {
                 const label = item.courseCode
                     ? `[${item.courseCode}] ${item.courseName || 'Học phần'}`.trim()
-                    : (item.courseName || 'Bài thi & Tự luyện chung');
+                    : (item.courseName || 'Bài thi học phần');
                 map.set(key, { key, label });
             }
         });
@@ -104,7 +104,7 @@ export default function HistoryPanel({ history, navigate }) {
                 const group = {
                     key,
                     courseCode: item.courseCode || 'HP',
-                    courseName: item.courseName || (item.courseCode ? `Học phần ${item.courseCode}` : 'Bài thi & Tự luyện học phần'),
+                    courseName: item.courseName || (item.courseCode ? `Học phần ${item.courseCode}` : 'Bài thi học phần'),
                     classesSet: new Set(),
                     items: [],
                     releasedCount: 0,

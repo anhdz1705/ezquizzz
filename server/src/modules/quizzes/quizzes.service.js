@@ -17,7 +17,6 @@ async function ensureFixedExamSetsSchema(connection = db) {
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_sets_json JSONB DEFAULT NULL;
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rubric_levels JSONB DEFAULT NULL;
             ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS exam_set_code VARCHAR(30) DEFAULT NULL;
-            ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS rubric_levels JSONB DEFAULT NULL;
         `);
         fixedExamSetsSchemaReady = true;
     } catch (err) {
@@ -31,38 +30,90 @@ const DEFAULT_QUIZ_RUBRIC_LEVELS = Object.freeze([
         code: 'L1',
         label: 'Mức 1 - Chưa đạt',
         min_percent: 0,
-        max_percent: 39.99,
+        max_percent: 49.99,
         tone: 'danger',
-        description: 'Chưa đạt yêu cầu bài thi (0.0 – 3.9 điểm). Cần ôn tập lại kiến thức cốt lõi của bài kiểm tra.',
+        description: 'Chưa đạt yêu cầu bài thi (0.0 – 4.9 điểm). Cần củng cố lại kiến thức cốt lõi của học phần.',
     },
     {
         level: 2,
         code: 'L2',
         label: 'Mức 2 - Đạt yêu cầu',
-        min_percent: 40,
-        max_percent: 54.99,
+        min_percent: 50,
+        max_percent: 69.99,
         tone: 'warning',
-        description: 'Đạt ngưỡng tối thiểu của bài thi (4.0 – 5.4 điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.',
+        description: 'Đạt ngưỡng tối thiểu của bài thi (5.0 – 6.9 điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.',
     },
     {
         level: 3,
         code: 'L3',
         label: 'Mức 3 - Khá / Đạt chuẩn',
-        min_percent: 55,
-        max_percent: 79.99,
+        min_percent: 70,
+        max_percent: 84.99,
         tone: 'info',
-        description: 'Đạt chuẩn kỳ vọng bài thi (5.5 – 7.9 điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.',
+        description: 'Đạt chuẩn kỳ vọng bài thi (7.0 – 8.4 điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.',
     },
     {
         level: 4,
         code: 'L4',
         label: 'Mức 4 - Giỏi / Xuất sắc',
-        min_percent: 80,
+        min_percent: 85,
         max_percent: 100,
         tone: 'success',
-        description: 'Hoàn thành xuất sắc bài thi (8.0 – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.',
+        description: 'Hoàn thành xuất sắc bài thi (8.5 – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.',
     },
 ]);
+
+function validateQuizRubricContinuity(levels = []) {
+    if (!Array.isArray(levels) || levels.length < 2) {
+        const err = new Error('Thang đánh giá Rubric cần có tối thiểu 2 mức.');
+        err.statusCode = 400;
+        err.code = 'INVALID_RUBRIC_LEVELS';
+        throw err;
+    }
+    const sorted = [...levels].sort((a, b) => Number(a.level) - Number(b.level));
+    const firstMin = Number(sorted[0].min_percent);
+    const lastMax = Number(sorted[sorted.length - 1].max_percent);
+    if (!Number.isFinite(firstMin) || Math.abs(firstMin) > 0.001) {
+        const err = new Error('Mức 1 của thang Rubric phải bắt đầu từ 0%.');
+        err.statusCode = 400;
+        err.code = 'INVALID_RUBRIC_LEVELS';
+        throw err;
+    }
+    if (!Number.isFinite(lastMax) || Math.abs(lastMax - 100) > 0.001) {
+        const err = new Error(`Mức ${sorted[sorted.length - 1].level} của thang Rubric phải kết thúc ở 100%.`);
+        err.statusCode = 400;
+        err.code = 'INVALID_RUBRIC_LEVELS';
+        throw err;
+    }
+    for (let i = 0; i < sorted.length; i += 1) {
+        const cur = sorted[i];
+        const minP = Number(cur.min_percent);
+        const maxP = Number(cur.max_percent);
+        if (!Number.isFinite(minP) || !Number.isFinite(maxP) || minP >= maxP) {
+            const err = new Error(`Thang Rubric mức ${cur.level} không hợp lệ: ngưỡng dưới (${minP}%) phải nhỏ hơn ngưỡng trên (${maxP}%).`);
+            err.statusCode = 400;
+            err.code = 'INVALID_RUBRIC_LEVELS';
+            throw err;
+        }
+        if (i > 0) {
+            const prev = sorted[i - 1];
+            const prevMax = Number(prev.max_percent);
+            const gap = Math.round((minP - prevMax) * 100) / 100;
+            if (gap < 0) {
+                const err = new Error(`Thang Rubric bị chồng lấn giữa Mức ${prev.level} (đến ${prevMax}%) và Mức ${cur.level} (từ ${minP}%).`);
+                err.statusCode = 400;
+                err.code = 'INVALID_RUBRIC_LEVELS';
+                throw err;
+            }
+            if (gap > 0.02) {
+                const err = new Error(`Thang Rubric bị hở khoảng giữa Mức ${prev.level} (đến ${prevMax}%) và Mức ${cur.level} (từ ${minP}%). Các mức phải phủ liên tục từ 0% đến 100%.`);
+                err.statusCode = 400;
+                err.code = 'INVALID_RUBRIC_LEVELS';
+                throw err;
+            }
+        }
+    }
+}
 
 function normalizeQuizRubricLevels(rawLevels) {
     let parsed = rawLevels;
@@ -254,8 +305,15 @@ async function listQuizzes(teacherId, {
         }
     }
     if (search && String(search).trim()) {
-        conds.push('LOWER(q.title) LIKE ?');
-        vals.push(`%${String(search).trim().toLowerCase()}%`);
+        const kw = `%${String(search).trim().toLowerCase()}%`;
+        conds.push(`(
+            LOWER(COALESCE(q.title, '')) LIKE ?
+            OR LOWER(COALESCE(co.code, '')) LIKE ?
+            OR LOWER(COALESCE(co.name, '')) LIKE ?
+            OR LOWER(COALESCE(cc.class_code, '')) LIKE ?
+            OR LOWER(COALESCE(cc.class_name, '')) LIKE ?
+        )`);
+        vals.push(kw, kw, kw, kw, kw);
     }
 
     const where = conds.join(' AND ');
@@ -264,6 +322,8 @@ async function listQuizzes(teacherId, {
         db.query(
             `SELECT COUNT(*) AS total
              FROM quizzes q
+             LEFT JOIN courses co ON co.id = q.course_id
+             LEFT JOIN course_classes cc ON cc.id = q.class_id
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              WHERE ${where}`,
             vals
@@ -678,7 +738,14 @@ async function createQuiz(teacherId, {
         }
     }
 
-    const normalizedRubricJson = JSON.stringify(normalizeQuizRubricLevels(rubric_levels));
+    const normalizedRubric = normalizeQuizRubricLevels(rubric_levels);
+    if (Array.isArray(rubric_levels) && rubric_levels.length > 0) {
+        validateQuizRubricContinuity(normalizedRubric);
+    }
+    const normalizedRubricJson = JSON.stringify(normalizedRubric);
+    const derivedPassingScore = passing_score !== undefined && passing_score !== null
+        ? Number(passing_score)
+        : Number(normalizedRubric[1]?.min_percent ?? 50);
 
     const [result] = await db.query(`
         INSERT INTO quizzes (
@@ -696,7 +763,7 @@ async function createQuiz(teacherId, {
         resolvedCategoryId,
         difficulty || 'medium',
         duration || 20,
-        passing_score ?? 40,
+        derivedPassingScore,
         status || 'draft',
         teacherId,
         course_id || null,
@@ -844,7 +911,6 @@ async function updateQuiz(teacherId, quizId, {
 
         const updateFields = [
             'title = COALESCE(?, title)',
-            'description = ?',
             'category_id = COALESCE(?, category_id)',
             'difficulty = COALESCE(?, difficulty)',
             'duration = COALESCE(?, duration)',
@@ -855,7 +921,6 @@ async function updateQuiz(teacherId, quizId, {
         ];
         const updateParams = [
             title?.trim(),
-            description?.trim() || null,
             category_id,
             difficulty,
             duration,
@@ -864,6 +929,11 @@ async function updateQuiz(teacherId, quizId, {
             status || null,
             status || null,
         ];
+
+        if (description !== undefined) {
+            updateFields.push('description = ?');
+            updateParams.push(description?.trim() || null);
+        }
 
         if (course_id !== undefined) {
             updateFields.push('course_id = ?');
@@ -885,23 +955,29 @@ async function updateQuiz(teacherId, quizId, {
             updateFields.push('exam_type = ?');
             updateParams.push(exam_type || 'quiz');
         }
+        let syncedOpenTime = undefined;
+        let syncedCloseTime = undefined;
         if (open_time !== undefined) {
-            const parsedOpenTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
+            syncedOpenTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
             updateFields.push('open_time = ?');
-            updateParams.push(parsedOpenTime);
+            updateParams.push(syncedOpenTime);
         }
         if (close_time !== undefined) {
-            const parsedCloseTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
+            syncedCloseTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
             updateFields.push('close_time = ?');
-            updateParams.push(parsedCloseTime);
+            updateParams.push(syncedCloseTime);
         }
         if (is_strict_roster !== undefined) {
             updateFields.push('is_strict_roster = ?');
             updateParams.push(Boolean(is_strict_roster));
         }
         if (rubric_levels !== undefined) {
+            const normalizedRubric = normalizeQuizRubricLevels(rubric_levels);
+            if (Array.isArray(rubric_levels) && rubric_levels.length > 0) {
+                validateQuizRubricContinuity(normalizedRubric);
+            }
             updateFields.push('rubric_levels = ?');
-            updateParams.push(JSON.stringify(normalizeQuizRubricLevels(rubric_levels)));
+            updateParams.push(JSON.stringify(normalizedRubric));
         }
 
         updateParams.push(quizId);
@@ -947,8 +1023,12 @@ async function updateQuiz(teacherId, quizId, {
             const currentSettings = currentSettingsRows[0] || {};
             const parsedOpenAt = normalizeOptionalDate(open_at, 'Thời gian mở bài');
             const parsedCloseAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài');
-            const resolvedOpenAt = parsedOpenAt === undefined ? currentSettings.open_at : parsedOpenAt;
-            const resolvedCloseAt = parsedCloseAt === undefined ? currentSettings.close_at : parsedCloseAt;
+            const resolvedOpenAt = parsedOpenAt === undefined
+                ? (syncedOpenTime !== undefined ? syncedOpenTime : currentSettings.open_at)
+                : parsedOpenAt;
+            const resolvedCloseAt = parsedCloseAt === undefined
+                ? (syncedCloseTime !== undefined ? syncedCloseTime : currentSettings.close_at)
+                : parsedCloseAt;
             validateSchedule(
                 resolvedOpenAt ? new Date(resolvedOpenAt) : null,
                 resolvedCloseAt ? new Date(resolvedCloseAt) : null
@@ -988,6 +1068,20 @@ async function updateQuiz(teacherId, quizId, {
                 violation_action !== undefined ? normalizeViolationAction(violation_action) : null,
                 quizId,
             ]);
+        } else if (syncedOpenTime !== undefined || syncedCloseTime !== undefined) {
+            await connection.query(
+                `UPDATE quiz_settings
+                 SET open_at = CASE WHEN ? = 1 THEN ? ELSE open_at END,
+                     close_at = CASE WHEN ? = 1 THEN ? ELSE close_at END
+                 WHERE quiz_id = ?`,
+                [
+                    syncedOpenTime !== undefined ? 1 : 0,
+                    syncedOpenTime ?? null,
+                    syncedCloseTime !== undefined ? 1 : 0,
+                    syncedCloseTime ?? null,
+                    quizId,
+                ]
+            );
         }
 
         await connection.commit();
@@ -1712,23 +1806,19 @@ async function generateFixedExamSetsFromBlueprint(
         let scopeCondition = '';
         const scopeParams = [];
         if (courseId) {
-            scopeCondition = 'q.course_id = ?';
+            scopeCondition = 'AND q.course_id = ?';
             scopeParams.push(Number(courseId));
         } else if (categoryId) {
-            scopeCondition = 'q.category_id = ?';
+            scopeCondition = 'AND q.category_id = ?';
             scopeParams.push(Number(categoryId));
-        } else {
-            scopeCondition = `(
-                q.created_by = ?
-                OR EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
-                OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
-                OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
-            )`;
-            scopeParams.push(teacherId, teacherId, teacherId, teacherId);
         }
 
         const parameters = [
             ...(rule.clo_id ? [Number(rule.clo_id)] : []),
+            teacherId,
+            teacherId,
+            teacherId,
+            teacherId,
             ...scopeParams,
             ...(rule.difficulty && rule.difficulty !== 'all' ? [rule.difficulty] : []),
             ...(rule.topic ? [rule.topic] : []),
@@ -1739,7 +1829,13 @@ async function generateFixedExamSetsFromBlueprint(
             `SELECT DISTINCT q.id, q.content, q.question_type, q.difficulty, q.explanation, q.bloom_level
              FROM questions q
              ${cloJoin}
-             WHERE ${scopeCondition}
+             WHERE (
+                 q.created_by = ?
+                 OR EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                 OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+                 OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+             )
+               ${scopeCondition}
                ${difficultyCondition}
                AND q.status = 'active'
                AND COALESCE(q.review_status, 'approved') = 'approved'

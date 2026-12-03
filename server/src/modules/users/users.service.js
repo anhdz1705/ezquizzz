@@ -23,8 +23,14 @@ async function listUsers({
     const values = [];
 
     if (search && search.trim()) {
-        const keyword = `%${search.trim()}%`;
-        conditions.push('(u.name LIKE ? OR u.email LIKE ? OR tp.department LIKE ? OR u.student_code LIKE ? OR u.cohort_class LIKE ?)');
+        const keyword = `%${search.trim().toLowerCase()}%`;
+        conditions.push(`(
+            LOWER(COALESCE(u.name, '')) LIKE ?
+            OR LOWER(COALESCE(u.email, '')) LIKE ?
+            OR LOWER(COALESCE(tp.department, '')) LIKE ?
+            OR LOWER(COALESCE(u.student_code, '')) LIKE ?
+            OR LOWER(COALESCE(u.cohort_class, '')) LIKE ?
+        )`);
         values.push(keyword, keyword, keyword, keyword, keyword);
     }
 

@@ -124,7 +124,7 @@ export default function LoginPage() {
                             {[
                                 { icon: <CheckCircle2 size={19} color="#34d399" strokeWidth={2.5} />, text: 'Làm bài thi trực tuyến', desc: 'Giao diện mượt mà, tự động lưu bài và nộp tức thì' },
                                 { icon: <Target size={19} color="#60a5fa" strokeWidth={2.5} />, text: 'Đánh giá chuẩn đầu ra (CLO)', desc: 'Theo dõi mức đạt năng lực từng học phần theo chuẩn OBE' },
-                                { icon: <BarChart3 size={19} color="#fbbf24" strokeWidth={2.5} />, text: 'Bảng điểm Hệ 10, Hệ 4 & Điểm chữ', desc: 'Xem chi tiết điểm thành phần, in phiếu điểm và lịch sử thi' },
+                                { icon: <BarChart3 size={19} color="#fbbf24" strokeWidth={2.5} />, text: 'Bảng điểm Thang 10 & Đánh giá Rubric', desc: 'Xem chi tiết kết quả từng bài thi, in phiếu điểm và lịch sử nộp bài' },
                                 { icon: <Sparkles size={19} color="#f472b6" strokeWidth={2.5} />, text: 'Phòng thi theo Lớp học phần', desc: 'Nhận đề thi chính thức và mã cứu hộ đổi máy từ giảng viên' },
                             ].map((item, i) => (
                                 <div key={i} style={{

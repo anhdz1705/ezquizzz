@@ -53,14 +53,14 @@ export const TABS = [
         label: 'Đề thi & Ca thi',
         icon: FileCheck2,
         group: 'examination',
-        description: 'Tạo đề thi theo ma trận Blueprint từ các kho ngân hàng CLO đã duyệt và tổ chức ca thi tập trung cho các lớp học phần.',
+        description: 'Tạo đề thi theo ma trận đề từ các kho ngân hàng CLO đã duyệt và tổ chức ca thi tập trung cho các lớp học phần.',
     },
     {
         key: 'results',
         label: 'Kết quả & Thống kê OBE',
         icon: BarChart3,
         group: 'examination',
-        description: 'Giám sát phòng thi trực tuyến, xem bảng điểm quy đổi tín chỉ và báo cáo mức đạt chuẩn đầu ra CLO / Rubric.',
+        description: 'Giám sát phòng thi trực tuyến, xem kết quả bài thi thang 10 và báo cáo mức đạt chuẩn đầu ra CLO / Rubric.',
     },
     {
         key: 'users-teachers',

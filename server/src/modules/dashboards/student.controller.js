@@ -46,7 +46,8 @@ exports.getMyQuizzes = async (req, res, next) => {
                     cc.class_code AS classCode, cc.class_name AS className,
                     co.code AS courseCode, co.name AS courseName,
                     u.name AS teacherName,
-                    qs.show_result_after, qs.show_explanation, qs.open_at, qs.close_at,
+                    qs.show_result_after, qs.show_explanation, qs.open_at,
+                    COALESCE(q.close_time, qs.close_at) AS close_at,
                     qs.max_attempts AS maxAttempts,
                     qs.anti_cheat_enabled, qs.fullscreen_mode,
                     (SELECT qa.id
@@ -88,7 +89,6 @@ exports.getMyQuizzes = async (req, res, next) => {
                      FROM quiz_attempts qa
                      WHERE qa.quiz_id = q.id
                        AND qa.user_id = ?
-                       AND qa.quiz_version = q.content_version
                        AND qa.status IN ('submitted', 'expired', 'invalidated')) AS completedAttemptCount
              FROM quizzes q
              LEFT JOIN quiz_participants qp ON qp.quiz_id = q.id AND qp.student_id = ?
@@ -658,9 +658,12 @@ exports.getHistory = async (req, res, next) => {
                     a.total_questions AS total,
                     a.time_taken_seconds AS durationSeconds,
                     CASE WHEN a.result = 'passed' THEN 'Đạt' ELSE 'Chưa đạt' END AS status,
-                    qs.show_result_after, qs.show_explanation, qs.close_at
+                    qs.show_result_after, qs.show_explanation,
+                    COALESCE(q.close_time, qs.close_at) AS close_at,
+                    acs.exam_set_code AS examSetCode
              FROM quiz_attempts a
              JOIN quizzes q ON q.id = a.quiz_id
+             LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              LEFT JOIN course_classes cc ON cc.id = q.class_id
              LEFT JOIN courses co ON co.id = COALESCE(q.course_id, cc.course_id)
@@ -684,6 +687,7 @@ exports.getHistory = async (req, res, next) => {
                 classCode: row.classCode || null,
                 className: row.className || null,
                 componentName: row.componentName || null,
+                examSetCode: row.examSetCode || null,
                 date: row.date,
                 score: canReviewAnswers ? Number(row.score) : null,
                 correct: canReviewAnswers ? Number(row.correct) : null,

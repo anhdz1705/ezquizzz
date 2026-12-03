@@ -69,7 +69,17 @@ test('admin vào đường dẫn không tồn tại được đưa về /admin/d
     await expectLocation('/admin/dashboard||');
 });
 
-test('khách vào đường dẫn không tồn tại được đưa về trang chủ', async () => {
+test('khách vào đường dẫn gốc (/) được đưa thẳng vào cổng đăng nhập Sinh viên (/login)', async () => {
+    renderAt('/');
+    await expectLocation('/login||');
+});
+
+test('các đường dẫn công khai cũ (/features, /faq, /contact) đã bị gỡ và chuyển về /login', async () => {
+    renderAt('/features');
+    await expectLocation('/login||');
+});
+
+test('khách vào đường dẫn không tồn tại được đưa về /login', async () => {
     renderAt('/duong-dan-khong-ton-tai');
-    await expectLocation('/||');
+    await expectLocation('/login||');
 });

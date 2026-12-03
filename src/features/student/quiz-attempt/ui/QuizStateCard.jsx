@@ -38,7 +38,7 @@ export function QuizErrorCard({ message }) {
                 </div>
 
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                    {isRosterBlocked ? 'Quyền truy cập bị từ chối (403)' : isNotStarted ? 'Ca thi chưa mở' : isClosed ? 'Ca thi đã kết thúc' : 'Không thể mở bài thi'}
+                    {isRosterBlocked ? 'Quyền truy cập bị từ chối' : isNotStarted ? 'Ca thi chưa mở' : isClosed ? 'Ca thi đã kết thúc' : 'Không thể mở bài thi'}
                 </h2>
 
                 <p style={{ color: '#475569', fontSize: '0.9rem', lineHeight: 1.5, marginBottom: '20px' }}>
@@ -56,7 +56,7 @@ export function QuizErrorCard({ message }) {
                         textAlign: 'left',
                         marginBottom: '20px',
                     }}>
-                        <strong>💡 Lưu ý:</strong> Đề thi này yêu cầu sinh viên phải có trong Danh sách sinh viên chính quy (Roster) của Lớp học phần. Nếu bạn có theo học lớp này nhưng bị chặn, vui lòng liên hệ trực tiếp Giảng viên phụ trách để được cập nhật vào danh sách lớp.
+                        <strong>💡 Lưu ý:</strong> Đề thi này yêu cầu sinh viên phải có trong Danh sách sinh viên chính quy của Lớp học phần. Nếu bạn có theo học lớp này nhưng bị chặn, vui lòng liên hệ trực tiếp Giảng viên phụ trách để được cập nhật vào danh sách lớp.
                     </div>
                 )}
 

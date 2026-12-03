@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const {
     jaccardSimilarity,
     detectDuplicates,
+    loadExistingQuestions,
     DEFAULT_DUPLICATE_THRESHOLD,
     DEFAULT_SIMILAR_THRESHOLD,
 } = require('../../src/infrastructure/ai/duplicateDetector');
@@ -150,4 +151,139 @@ test('detectDuplicates xử lý an toàn khi ngân hàng rỗng hoặc đầu v�
     assert.equal(tagged[0].similarity.status, 'new');
     assert.equal(tagged[0].similarity.score, 0);
     assert.equal(tagged[0].similarity.matchedQuestionId, null);
+});
+
+test('loadExistingQuestions khi có courseId quét toàn bộ câu hỏi của học phần (mọi giảng viên) và loại bỏ câu đã bị từ chối', async () => {
+    const captured = [];
+    const mockConn = {
+        query: async (sql, params) => {
+            captured.push({ sql, params });
+            if (sql.includes('FROM question_options')) {
+                return [[
+                    { question_id: 501, option_text: 'Phụ thuộc bắc cầu', is_correct: true },
+                    { question_id: 501, option_text: 'Phụ thuộc bộ phận', is_correct: false },
+                ]];
+            }
+            return [[
+                {
+                    id: 501,
+                    content: 'Dạng chuẩn 3NF loại bỏ loại phụ thuộc nào trong cơ sở dữ liệu quan hệ?',
+                    topic: 'CLO3',
+                    difficulty: 'medium',
+                    course_id: 12,
+                },
+            ]];
+        },
+    };
+
+    const existing = await loadExistingQuestions(7, { courseId: 12, categoryId: 3 }, mockConn);
+    assert.equal(captured.length, 2, 'Phải tải câu hỏi và tải kèm đáp án từ question_options');
+    assert.ok(captured[0].sql.includes('course_id = ?'), 'Phải lọc theo course_id');
+    assert.ok(!captured[0].sql.includes('created_by = ?'), 'Không giới hạn theo một giảng viên khi quét theo học phần');
+    assert.ok(!captured[0].sql.includes('category_id = ?'), 'Không giới hạn theo category_id khi đã có học phần');
+    assert.ok(captured[0].sql.includes("<> 'rejected'"), 'Loại bỏ các câu hỏi đã bị từ chối khỏi tập so trùng');
+    assert.deepEqual(captured[0].params, [12]);
+    assert.ok(captured[1].sql.includes('FROM question_options'), 'Phải nạp phương án đáp án để so trùng đáp án');
+    assert.deepEqual(captured[1].params, [501]);
+
+    assert.equal(existing.length, 1);
+    assert.equal(existing[0].courseId, 12);
+    assert.ok(existing[0].normalizedTokens.size > 0);
+
+    // So trùng với câu AI sinh ra trùng ý câu của giảng viên khác trong cùng học phần
+    const tagged = detectDuplicates(
+        [{ tempId: 'ai-c1', questionText: 'Dạng chuẩn 3NF loại bỏ loại phụ thuộc nào trong bảng cơ sở dữ liệu quan hệ?' }],
+        existing
+    );
+    assert.equal(tagged[0].similarity.status, 'duplicate');
+    assert.equal(tagged[0].similarity.matchedQuestionId, 501);
+    assert.equal(tagged[0].similarity.matchSource, 'bank');
+});
+
+test('loadExistingQuestions giữ tương thích ngược theo teacherId + categoryId khi không truyền courseId', async () => {
+    const captured = [];
+    const mockConn = {
+        query: async (sql, params) => {
+            captured.push({ sql, params });
+            return [[]];
+        },
+    };
+
+    await loadExistingQuestions(9, 4, mockConn);
+    assert.equal(captured.length, 1);
+    assert.ok(captured[0].sql.includes('created_by = ?'));
+    assert.ok(captured[0].sql.includes('category_id = ?'));
+    assert.deepEqual(captured[0].params, [9, 4]);
+});
+
+test('detectDuplicates bắt được 2 câu khác thân nhưng trùng đáp án đúng dài (vd: "The sun rises in the East.") và không báo trùng giả với đáp án ngắn', () => {
+    const existing = [
+        {
+            id: 701,
+            content: 'Which sentence expresses a general scientific truth in Present Simple?',
+            options: [
+                { option_text: 'The sun rises in the East.', is_correct: true },
+                { option_text: 'The sun rose in the East yesterday.', is_correct: false },
+                { option_text: 'The sun is rising in the East now.', is_correct: false },
+                { option_text: 'The sun will rise tomorrow.', is_correct: false },
+            ],
+        },
+        {
+            id: 702,
+            content: 'Giao thức phân giải tên miền sang địa chỉ IP là gì?',
+            options: [
+                { option_text: 'DNS', is_correct: true },
+                { option_text: 'HTTP', is_correct: false },
+                { option_text: 'FTP', is_correct: false },
+                { option_text: 'SMTP', is_correct: false },
+            ],
+        },
+    ];
+
+    const tagged = detectDuplicates([
+        // 1. Khác thân câu hỏi nhưng trùng hệt đáp án đúng "The sun rises in the East."
+        {
+            tempId: 'ai-ans-1',
+            questionText: 'Select an example demonstrating an unchanging natural fact.',
+            options: [
+                { optionText: 'The sun rises in the East.', isCorrect: true },
+                { optionText: 'She works at a hospital.', isCorrect: false },
+                { optionText: 'They arrived late last night.', isCorrect: false },
+                { optionText: 'He is reading a novel.', isCorrect: false },
+            ],
+        },
+        // 2. Trùng cả đáp án đúng lẫn phần lớn phương án nhiễu -> nâng thành duplicate
+        {
+            tempId: 'ai-ans-2',
+            questionText: 'Pick the sentence describing a universal fact.',
+            options: [
+                { optionText: 'The sun rises in the East.', isCorrect: true },
+                { optionText: 'The sun rose in the East yesterday.', isCorrect: false },
+                { optionText: 'The sun is rising in the East now.', isCorrect: false },
+                { optionText: 'The sun will rise tomorrow.', isCorrect: false },
+            ],
+        },
+        // 3. Đáp án ngắn "DNS" cho 1 câu hỏi khác hẳn chủ đề -> KHÔNG được báo trùng giả
+        {
+            tempId: 'ai-short-ok',
+            questionText: 'Dịch vụ nào lưu bản ghi MX và A record cho hệ thống quản trị máy chủ web?',
+            options: [
+                { optionText: 'DNS', isCorrect: true },
+                { optionText: 'SSH', isCorrect: false },
+                { optionText: 'IMAP', isCorrect: false },
+                { optionText: 'ICMP', isCorrect: false },
+            ],
+        },
+    ], existing);
+
+    assert.equal(tagged[0].similarity.status, 'similar');
+    assert.equal(tagged[0].similarity.matchType, 'answer');
+    assert.equal(tagged[0].similarity.matchedQuestionId, 701);
+    assert.ok(tagged[0].similarity.matchedAnswer.includes('The sun rises in the East'));
+
+    assert.equal(tagged[1].similarity.status, 'duplicate');
+    assert.equal(tagged[1].similarity.matchType, 'stem_and_answer');
+    assert.equal(tagged[1].similarity.matchedQuestionId, 701);
+
+    assert.equal(tagged[2].similarity.status, 'new');
 });

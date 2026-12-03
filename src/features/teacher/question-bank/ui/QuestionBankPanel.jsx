@@ -167,6 +167,8 @@ export default function QuestionBankPanel({ mode = 'author' }) {
     const [questionPreview, setQuestionPreview] = useState(null);
     const [deleteTargetQuestion, setDeleteTargetQuestion] = useState(null);
     const [deletingQuestion, setDeletingQuestion] = useState(false);
+    const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
 
     useEffect(() => {
         setActiveCloId(isReviewMode ? 'all' : null);
@@ -373,6 +375,26 @@ export default function QuestionBankPanel({ mode = 'author' }) {
         }
     };
 
+    const handleConfirmBulkDelete = async () => {
+        if (selectedIds.length === 0) return;
+        setBulkDeleting(true);
+        try {
+            const res = await api.bulkDeleteQuestions({ question_ids: selectedIds });
+            if (res?.skippedCount > 0) {
+                toast.warning(res.message || `Đã xóa ${res.deletedCount} câu hỏi, bỏ qua ${res.skippedCount} câu.`);
+            } else {
+                toast.success(res?.message || `Đã xóa ${selectedIds.length} câu hỏi khỏi ngân hàng.`);
+            }
+            setShowBulkDeleteConfirm(false);
+            setSelectedIds([]);
+            refreshAllCurrentData(pagination.page);
+        } catch (e) {
+            toast.error(e.message || 'Không thể xóa các câu hỏi đã chọn.');
+        } finally {
+            setBulkDeleting(false);
+        }
+    };
+
     const handleClone = async (id) => {
         setCloningId(id);
         try {
@@ -509,7 +531,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                 const aH = Number(bank.approved_difficulty_breakdown?.hard ?? bank.difficulty_breakdown?.hard ?? 0);
                 acc.quotaTotal += qTotal;
                 acc.quotaMetCount += Math.min(aE, qE) + Math.min(aM, qM) + Math.min(aH, qH);
-                if (qTotal > 0 && qE >= 1 && qM >= 1 && qH >= 1 && aE >= qE && aM >= qM && aH >= qH) {
+                if (qTotal > 0 && (qE === 0 || aE >= qE) && (qM === 0 || aM >= qM) && (qH === 0 || aH >= qH)) {
                     acc.metClosCount += 1;
                 }
                 return acc;
@@ -907,11 +929,12 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                         const aM = Number(bank.approved_difficulty_breakdown?.medium ?? bank.difficulty_breakdown?.medium ?? 0);
                                                         const aH = Number(bank.approved_difficulty_breakdown?.hard ?? bank.difficulty_breakdown?.hard ?? 0);
                                                         const metCount = Math.min(aE, qE) + Math.min(aM, qM) + Math.min(aH, qH);
+                                                        const activeLevels = (qE > 0 ? 1 : 0) + (qM > 0 ? 1 : 0) + (qH > 0 ? 1 : 0);
                                                         const metLevels =
                                                             (qE > 0 && aE >= qE ? 1 : 0) +
                                                             (qM > 0 && aM >= qM ? 1 : 0) +
                                                             (qH > 0 && aH >= qH ? 1 : 0);
-                                                        const isMet = qE >= 1 && qM >= 1 && qH >= 1 && aE >= qE && aM >= qM && aH >= qH;
+                                                        const isMet = activeLevels > 0 && metLevels === activeLevels;
                                                         return (
                                                             <div
                                                                 style={{
@@ -1136,11 +1159,12 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                     const aE = Number(currentCloBank.approved_difficulty_breakdown?.easy ?? 0);
                                     const aM = Number(currentCloBank.approved_difficulty_breakdown?.medium ?? 0);
                                     const aH = Number(currentCloBank.approved_difficulty_breakdown?.hard ?? 0);
+                                    const activeLevels = (qE > 0 ? 1 : 0) + (qM > 0 ? 1 : 0) + (qH > 0 ? 1 : 0);
                                     const metLevels =
                                         (qE > 0 && aE >= qE ? 1 : 0) +
                                         (qM > 0 && aM >= qM ? 1 : 0) +
                                         (qH > 0 && aH >= qH ? 1 : 0);
-                                    const isMet = qE >= 1 && qM >= 1 && qH >= 1 && aE >= qE && aM >= qM && aH >= qH;
+                                    const isMet = activeLevels > 0 && metLevels === activeLevels;
                                     return (
                                         <span
                                             className="qbank-clo-bar__bloom"
@@ -1150,7 +1174,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                 color: isMet ? '#065f46' : '#92400e',
                                             }}
                                         >
-                                            {isMet ? '✓ Đủ 3/3 mức' : `Đạt ${metLevels}/3 mức`}: Dễ {aE}/{qE} · TB {aM}/{qM} · Khó {aH}/{qH}
+                                            {isMet ? `✓ Đủ ${activeLevels}/${activeLevels} mức` : `Đạt ${metLevels}/${activeLevels} mức`}: Dễ {aE}/{qE} · TB {aM}/{qM} · Khó {aH}/{qH}
                                         </span>
                                     );
                                 })()}
@@ -1240,14 +1264,30 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                         <span>Phê duyệt {selectedIds.length} câu hỏi đã chọn</span>
                                     </button>
                                 ) : (
-                                    <button
-                                        type="button"
-                                        className="qbank-bulk-btn qbank-bulk-btn--assign"
-                                        onClick={() => setShowBulkAssign(true)}
-                                    >
-                                        <Layers size={15} />
-                                        <span>Gán chuẩn CLO</span>
-                                    </button>
+                                    <>
+                                        <button
+                                            type="button"
+                                            className="qbank-bulk-btn qbank-bulk-btn--assign"
+                                            onClick={() => setShowBulkAssign(true)}
+                                        >
+                                            <Layers size={15} />
+                                            <span>Gán chuẩn CLO</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="qbank-bulk-btn qbank-bulk-btn--delete"
+                                            style={{
+                                                background: '#fef2f2',
+                                                color: '#dc2626',
+                                                border: '1px solid #fecaca',
+                                            }}
+                                            disabled={bulkDeleting}
+                                            onClick={() => setShowBulkDeleteConfirm(true)}
+                                        >
+                                            {bulkDeleting ? <Loader2 size={15} className="teacher-spin" /> : <Trash2 size={15} />}
+                                            <span>Xóa ({selectedIds.length})</span>
+                                        </button>
+                                    </>
                                 )}
                                 <button
                                     type="button"
@@ -1699,7 +1739,7 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                             {q.creatorName && <span>GV soạn: {q.creatorName}</span>}
                                                         </div>
 
-                                                        {q.review_comment && (
+                                                        {q.review_comment && q.review_status !== 'approved' && (
                                                             <div
                                                                 style={{
                                                                     marginTop: 8,
@@ -1722,22 +1762,24 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                                     </strong>
                                                                     <span>{q.review_comment}</span>
                                                                 </div>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleEdit(q.id)}
-                                                                    style={{
-                                                                        padding: '3px 9px',
-                                                                        borderRadius: 6,
-                                                                        border: '1px solid #ea580c',
-                                                                        background: '#ffffff',
-                                                                        color: '#c2410c',
-                                                                        fontSize: 11.5,
-                                                                        fontWeight: 700,
-                                                                        cursor: 'pointer',
-                                                                    }}
-                                                                >
-                                                                    Cập nhật &amp; Gửi thẩm định lại
-                                                                </button>
+                                                                {q.can_edit !== false && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleEdit(q.id)}
+                                                                        style={{
+                                                                            padding: '3px 9px',
+                                                                            borderRadius: 6,
+                                                                            border: '1px solid #ea580c',
+                                                                            background: '#ffffff',
+                                                                            color: '#c2410c',
+                                                                            fontSize: 11.5,
+                                                                            fontWeight: 700,
+                                                                            cursor: 'pointer',
+                                                                        }}
+                                                                    >
+                                                                        Cập nhật &amp; Gửi thẩm định lại
+                                                                    </button>
+                                                                )}
                                                             </div>
                                                         )}
                                                     </div>
@@ -1754,32 +1796,38 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                                                 </td>
                                                 <td className="qbank-actions-col" data-label="Thao tác">
                                                     <div className="qbank-actions qbank-actions--questions">
-                                                        <button
-                                                            type="button"
-                                                            aria-label={`Sửa ${questionId}`}
-                                                            title="Chỉnh sửa câu hỏi"
-                                                            onClick={() => handleEdit(q.id)}
-                                                        >
-                                                            <Pencil size={15} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            aria-label={`Nhân bản ${questionId}`}
-                                                            title="Nhân bản câu hỏi"
-                                                            onClick={() => handleClone(q.id)}
-                                                            disabled={cloningId === q.id}
-                                                        >
-                                                            {cloningId === q.id ? <Loader2 size={15} className="teacher-spin" /> : <Copy size={15} />}
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="is-danger"
-                                                            aria-label={`Xóa ${questionId}`}
-                                                            title="Xóa câu hỏi"
-                                                            onClick={() => setDeleteTargetQuestion(q)}
-                                                        >
-                                                            <Trash2 size={15} />
-                                                        </button>
+                                                        {q.can_edit !== false ? (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={`Sửa ${questionId}`}
+                                                                    title="Chỉnh sửa câu hỏi"
+                                                                    onClick={() => handleEdit(q.id)}
+                                                                >
+                                                                    <Pencil size={15} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={`Nhân bản ${questionId}`}
+                                                                    title="Nhân bản câu hỏi"
+                                                                    onClick={() => handleClone(q.id)}
+                                                                    disabled={cloningId === q.id}
+                                                                >
+                                                                    {cloningId === q.id ? <Loader2 size={15} className="teacher-spin" /> : <Copy size={15} />}
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="is-danger"
+                                                                    aria-label={`Xóa ${questionId}`}
+                                                                    title="Xóa câu hỏi"
+                                                                    onClick={() => setDeleteTargetQuestion(q)}
+                                                                >
+                                                                    <Trash2 size={15} />
+                                                                </button>
+                                                            </>
+                                                        ) : (
+                                                            <span style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 600 }}>Chỉ xem</span>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -1929,6 +1977,29 @@ export default function QuestionBankPanel({ mode = 'author' }) {
                 loading={deletingQuestion}
                 onConfirm={handleConfirmDeleteQuestion}
                 onClose={() => setDeleteTargetQuestion(null)}
+            />
+
+            <ConfirmModal
+                isOpen={showBulkDeleteConfirm}
+                title="Xác nhận xóa hàng loạt câu hỏi"
+                message={
+                    <div>
+                        <p style={{ margin: 0, color: '#334155' }}>
+                            Bạn có chắc chắn muốn xóa{' '}
+                            <strong style={{ color: '#dc2626' }}>{selectedIds.length} câu hỏi</strong>{' '}
+                            đã chọn khỏi ngân hàng câu hỏi?
+                        </p>
+                        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: '#64748b' }}>
+                            Các câu hỏi đang nằm trong đề thi đã phát hành (nếu có) sẽ được tự động giữ lại để bảo toàn dữ liệu kỳ thi.
+                        </p>
+                    </div>
+                }
+                confirmText={`Xóa ${selectedIds.length} câu hỏi`}
+                cancelText="Hủy bỏ"
+                variant="danger"
+                loading={bulkDeleting}
+                onConfirm={handleConfirmBulkDelete}
+                onClose={() => setShowBulkDeleteConfirm(false)}
             />
         </section>
     );

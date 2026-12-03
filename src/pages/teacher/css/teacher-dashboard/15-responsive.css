@@ -373,7 +373,13 @@
 
     .aiq-draft-card--edit .aiq-draft-card__head>div:last-child {
         width: 100%;
-        justify-content: space-between;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 6px;
+    }
+
+    .aiq-draft-card--edit .aiq-draft-card__head .aiq-remove-btn {
+        margin-left: auto;
     }
 
     .aiq-credit-strip button {

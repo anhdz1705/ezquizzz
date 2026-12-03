@@ -41,6 +41,7 @@ router.post(
 );
 router.post('/questions/bulk-create', validate(schemas.bulkQuestions), questionsController.bulkCreateQuestions);
 router.post('/questions/bulk-assign-clo', validate(schemas.bulkAssignClo), questionsController.bulkAssignClo);
+router.post('/questions/bulk-delete', validate(schemas.bulkDeleteQuestions), questionsController.bulkDeleteQuestions);
 router.post('/questions/bulk-review', validate(schemas.bulkReviewQuestions), questionsController.bulkReviewQuestions);
 router.post('/questions/:id/review', validate(schemas.reviewQuestion), questionsController.reviewQuestion);
 router.patch('/questions/:id', validate(schemas.question), questionsController.updateQuestion);

@@ -94,28 +94,54 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
         thresholdScore: Number(item.threshold ?? thresholdVal),
     }));
 
+    const pendingClos = radarData.filter((item) => item.status === 'pending');
+    const evaluatedClosCount = radarData.length - pendingClos.length;
+    const metCount = summary?.metCount ?? summary?.metClos ?? 0;
+    const totalClosCount = summary?.totalClos || radarData.length;
+    const isTriangle = chartData.length === 3;
+    const chartHeight = isTriangle ? 225 : 240;
+
     return (
         <div className="clo-radar-wrapper">
             <div className="clo-radar-header">
                 <div className="clo-radar-header__titles">
                     <h4>
-                        <TrendingUp size={18} className="clo-radar-icon" />
+                        <TrendingUp size={17} className="clo-radar-icon" />
                         Đa giác Năng lực Chuẩn đầu ra (CLO)
                     </h4>
                 </div>
                 {summary && (
                     <div className="clo-radar-metric-pill">
-                        <span>Mức đạt CLO:</span>
-                        <strong>{summary.metCount ?? summary.metClos ?? 0}/{summary.totalClos || radarData.length} CLO</strong>
-                        <span className="clo-radar-metric-pct">({summary.attainmentRate || 0}%)</span>
+                        {evaluatedClosCount === 0 ? (
+                            <span>Chưa có bài thi đo lường CLO</span>
+                        ) : pendingClos.length > 0 ? (
+                            <>
+                                <span>Đã đo:</span>
+                                <strong>{metCount}/{evaluatedClosCount} CLO</strong>
+                                <span className="clo-radar-metric-pct">({summary.attainmentRate || 0}%)</span>
+                                <span className="clo-radar-metric-pending">· {pendingClos.length} chưa đánh giá</span>
+                            </>
+                        ) : (
+                            <>
+                                <span>Mức đạt CLO:</span>
+                                <strong>{metCount}/{totalClosCount} CLO</strong>
+                                <span className="clo-radar-metric-pct">({summary.attainmentRate || 0}%)</span>
+                            </>
+                        )}
                     </div>
                 )}
             </div>
 
-            {/* Radar Chart Container */}
-            <div className="clo-radar-chart-container" style={{ width: '100%', height: 320 }}>
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={320}>
-                    <RadarChart cx="50%" cy="50%" outerRadius="75%" data={chartData}>
+            {/* Radar Chart Container (Tối ưu khoảng trống gọn gàng, căn tâm tam giác chuẩn) */}
+            <div className="clo-radar-chart-container" style={{ width: '100%', height: chartHeight }}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={210}>
+                    <RadarChart
+                        cx="50%"
+                        cy={isTriangle ? '60%' : '50%'}
+                        outerRadius={isTriangle ? '84%' : '78%'}
+                        margin={{ top: 4, right: 16, bottom: 4, left: 16 }}
+                        data={chartData}
+                    >
                         <PolarGrid stroke="#e2e8f0" strokeDasharray="3 3" />
                         <PolarAngleAxis
                             dataKey="subject"
@@ -178,6 +204,15 @@ export default function CloRadarChart({ course, radarData = [], summary = {} }) 
                     <span>Ngưỡng đạt cá nhân tối thiểu (θ: {thresholdVal}%)</span>
                 </div>
             </div>
+
+            {pendingClos.length > 0 && (
+                <div className="clo-radar-pending-note" role="note">
+                    <Info size={13} style={{ flexShrink: 0, color: '#2563eb' }} />
+                    <span>
+                        <strong>{pendingClos.map((c) => c.code).join(', ')}</strong> chưa có bài thi đánh giá nên hiển thị ở trạng thái <em>Chưa đánh giá</em> (không tính là chưa đạt).
+                    </span>
+                </div>
+            )}
 
             {/* Bảng phân tích chi tiết từng CLO */}
             <div className="clo-breakdown-list">

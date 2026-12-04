@@ -17,6 +17,7 @@ async function ensureFixedExamSetsSchema(connection = db) {
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_sets_json JSONB DEFAULT NULL;
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rubric_levels JSONB DEFAULT NULL;
             ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS exam_set_code VARCHAR(30) DEFAULT NULL;
+            ALTER TABLE assessment_components ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT FALSE;
         `);
         fixedExamSetsSchemaReady = true;
     } catch (err) {
@@ -341,6 +342,9 @@ async function listQuizzes(teacherId, {
                    ) AS exam_set_count,
                    co.code AS "courseCode", co.name AS "courseName",
                    ac.name AS "assessmentComponentName",
+                   ac.group_type AS "assessmentComponentGroup",
+                   ac.weight AS "assessmentComponentWeight",
+                   ac.is_final_exam AS "assessmentComponentIsFinalExam",
                    cc.class_code AS "classCode", cc.class_name AS "className",
                    sem.code AS "semesterCode", sem.name AS "semesterName",
                    qs.open_at, qs.close_at,
@@ -473,6 +477,7 @@ async function getQuizDetail(teacherId, quizId) {
         `SELECT q.*, COALESCE(c.name, co.name, 'Học phần') AS "categoryName",
                 co.code AS "courseCode", co.name AS "courseName",
                 ac.name AS "assessmentComponentName", ac.group_type AS "assessmentComponentGroup",
+                ac.weight AS "assessmentComponentWeight", ac.is_final_exam AS "assessmentComponentIsFinalExam",
                 cc.class_code AS "classCode", cc.class_name AS "className",
                 sem.code AS "semesterCode", sem.name AS "semesterName",
                 qs.open_at, qs.close_at,
@@ -714,6 +719,17 @@ async function createQuiz(teacherId, {
     const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
     validateSchedule(openTime, closeTime);
     await ensureTeacherCanManageQuizTarget(teacherId, { course_id, class_id });
+    if (assessment_component_id && course_id) {
+        const [compRows] = await db.query(
+            'SELECT id FROM assessment_components WHERE id = ? AND course_id = ? LIMIT 1',
+            [Number(assessment_component_id), Number(course_id)]
+        );
+        if (!compRows.length) {
+            const err = new Error('Thành phần đánh giá đã chọn không thuộc học phần này.');
+            err.statusCode = 400;
+            throw err;
+        }
+    }
 
     let resolvedCategoryId = category_id ? Number(category_id) : null;
     if (!resolvedCategoryId) {
@@ -902,6 +918,18 @@ async function updateQuiz(teacherId, quizId, {
             course_id: course_id !== undefined ? course_id : previousQuiz?.course_id,
             class_id: class_id !== undefined ? class_id : previousQuiz?.class_id,
         });
+    }
+    const targetCourseIdForComponent = course_id !== undefined ? course_id : previousQuiz?.course_id;
+    if (assessment_component_id && targetCourseIdForComponent) {
+        const [compRows] = await db.query(
+            'SELECT id FROM assessment_components WHERE id = ? AND course_id = ? LIMIT 1',
+            [Number(assessment_component_id), Number(targetCourseIdForComponent)]
+        );
+        if (!compRows.length) {
+            const err = new Error('Thành phần đánh giá đã chọn không thuộc học phần này.');
+            err.statusCode = 400;
+            throw err;
+        }
     }
 
     let connection;
@@ -1305,6 +1333,38 @@ async function setQuizQuestions(quizId, questionIds, options = {}) {
         let compactSets = [];
         let hydratedSets = [];
         if (blueprintRules.length > 0) {
+            const effectiveCourseId = options.courseId || quizMeta.course_id || null;
+            const effectiveCategoryId = options.categoryId || quizMeta.category_id || null;
+            const availability = await checkBlueprintAvailability(
+                options.teacherId || quizMeta.created_by,
+                {
+                    courseId: effectiveCourseId,
+                    categoryId: effectiveCategoryId,
+                    rules: blueprintRules,
+                }
+            );
+            const shortages = availability.filter((item) => !item.isSufficient);
+            if (shortages.length > 0) {
+                const detail = shortages
+                    .slice(0, 3)
+                    .map((item) => {
+                        const r = blueprintRules[item.index] || {};
+                        const diffVi = r.difficulty === 'easy'
+                            ? 'Dễ'
+                            : r.difficulty === 'hard'
+                                ? 'Khó'
+                                : r.difficulty === 'medium'
+                                    ? 'Trung bình'
+                                    : 'Tất cả';
+                        return `mức ${diffVi} cần ${item.requiredCount} câu nhưng kho chỉ có ${item.availableCount} câu đã duyệt`;
+                    })
+                    .join('; ');
+                const err = new Error(`Không đủ câu hỏi đã duyệt theo ma trận đề: ${detail}.`);
+                err.statusCode = 400;
+                err.code = 'INSUFFICIENT_BLUEPRINT_QUESTIONS';
+                throw err;
+            }
+
             if (hasProvidedSets && !options.regenerateSets && options.examSets.length === requestedSetCount) {
                 compactSets = options.examSets.map((s, idx) => {
                     const num = Number(s.set_number || idx + 1);

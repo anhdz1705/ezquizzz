@@ -42,7 +42,7 @@ function formatHistoryDuration(item) {
     return item?.duration || 'Chưa có dữ liệu';
 }
 
-export default function HistoryPanel({ history, navigate }) {
+export default function HistoryPanel({ history, navigate, embedded = false }) {
     const historyItems = useMemo(() => history?.data || [], [history?.data]);
     const [keyword, setKeyword] = useState('');
     const [courseFilter, setCourseFilter] = useState('all');
@@ -157,16 +157,18 @@ export default function HistoryPanel({ history, navigate }) {
     }, [allCoursesCollapsed, groupedByCourse]);
 
     return (
-        <div className="student-view">
-            <header className="student-page-head">
-                <span className="student-page-head__icon" aria-hidden="true">
-                    <History size={16} />
-                </span>
-                <div className="student-page-head__copy">
-                    <h1>Lịch sử nộp bài</h1>
-                    <p>Tra cứu nhật ký thời gian nộp bài, thời lượng hoàn thành và xem lại đáp án chi tiết của từng lượt làm bài.</p>
-                </div>
-            </header>
+        <div className={embedded ? '' : 'student-view'}>
+            {!embedded && (
+                <header className="student-page-head">
+                    <span className="student-page-head__icon" aria-hidden="true">
+                        <History size={16} />
+                    </span>
+                    <div className="student-page-head__copy">
+                        <h1>Lịch sử nộp bài</h1>
+                        <p>Tra cứu nhật ký thời gian nộp bài, thời lượng hoàn thành và xem lại đáp án chi tiết của từng lượt làm bài.</p>
+                    </div>
+                </header>
+            )}
             {historyItems.length ? (
                 <>
                     <div className="student-gradebook-filterbar" aria-label="Công cụ lọc lịch sử">

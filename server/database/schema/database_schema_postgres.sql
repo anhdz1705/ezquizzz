@@ -952,14 +952,15 @@ CREATE INDEX IF NOT EXISTS idx_course_clos_course ON course_clos (course_id);
 CREATE INDEX IF NOT EXISTS idx_course_clos_active ON course_clos (is_active);
 
 CREATE TABLE IF NOT EXISTS assessment_components (
-    id          SERIAL PRIMARY KEY,
-    course_id   INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-    group_type  VARCHAR(20) NOT NULL CHECK (group_type IN ('regular','midterm','final')),
-    name        VARCHAR(255) NOT NULL,
-    weight      DECIMAL(5,2) NOT NULL CHECK (weight > 0 AND weight <= 100),
-    sort_order  SMALLINT NOT NULL DEFAULT 0,
-    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    id            SERIAL PRIMARY KEY,
+    course_id     INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    group_type    VARCHAR(20) NOT NULL CHECK (group_type IN ('regular','midterm','final')),
+    name          VARCHAR(255) NOT NULL,
+    weight        DECIMAL(5,2) NOT NULL CHECK (weight > 0 AND weight <= 100),
+    is_final_exam BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order    SMALLINT NOT NULL DEFAULT 0,
+    created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_assessment_components_course ON assessment_components (course_id);
 

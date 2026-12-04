@@ -1,3 +1,18 @@
+const BLOOM_VI_LABELS = {
+    remember: 'C1 — Nhớ',
+    understand: 'C2 — Hiểu',
+    apply: 'C3 — Vận dụng',
+    analyze: 'C4 — Phân tích',
+    evaluate: 'C5 — Đánh giá',
+    create: 'C6 — Sáng tạo',
+};
+
+function formatBloomLabel(value) {
+    if (!value) return '—';
+    const key = String(value).trim().toLowerCase();
+    return BLOOM_VI_LABELS[key] || String(value);
+}
+
 function escapeHtml(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -47,7 +62,14 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         ? exams
             .map((exam, idx) => {
                 const title = exam.quizTitle || exam.title || exam.name || `Bài thi #${idx + 1}`;
+                const componentMeta = exam.componentName
+                    ? `<div class="exam-comp-sub">${escapeHtml(exam.componentName)}${exam.componentWeightPercent != null ? ` (${escapeHtml(exam.componentWeightPercent)}% HP)` : ''}</div>`
+                    : '';
                 const setCode = exam.examSetCode || '—';
+                const hasCorrectInfo = exam.correctAnswers != null && Number(exam.questionCount || 0) > 0;
+                const correctStr = hasCorrectInfo
+                    ? `${exam.correctAnswers}/${exam.questionCount}`
+                    : '—';
                 const score10Str = formatScore10OrBlank(exam.score10);
                 const percentStr = exam.scorePercent != null && Number.isFinite(Number(exam.scorePercent))
                     ? `${Number(exam.scorePercent).toFixed(1)}%`
@@ -61,8 +83,9 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
                 return `
                     <tr>
                         <td class="text-center">${idx + 1}</td>
-                        <td><strong>${escapeHtml(title)}</strong></td>
+                        <td><strong>${escapeHtml(title)}</strong>${componentMeta}</td>
                         <td class="text-center">${escapeHtml(setCode)}</td>
+                        <td class="text-center">${escapeHtml(correctStr)}</td>
                         <td class="text-center font-bold">${escapeHtml(score10Str || '—')}</td>
                         <td class="text-center">${escapeHtml(percentStr || '—')}</td>
                         <td class="text-center">${escapeHtml(rubricLabel)}</td>
@@ -70,7 +93,18 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
                     </tr>`;
             })
             .join('')
-        : `<tr><td colspan="7" class="text-center">Chưa có bài thi nào trong học phần này.</td></tr>`;
+        : `<tr><td colspan="8" class="text-center">Chưa có bài thi nào trong học phần này.</td></tr>`;
+
+    const hasWeightedSummary = course.weightedCourseScore10 != null
+        && Number.isFinite(Number(course.weightedCourseScore10));
+    const weightedSummaryHtml = hasWeightedSummary
+        ? `<div class="weighted-summary-bar">
+                <span><strong>${course.isPartialCourseWeight
+                    ? `Điểm tổng hợp tạm tính (${escapeHtml(course.assessedWeightPercent ?? 0)}% trọng số học phần):`
+                    : 'Điểm tổng hợp học phần (100% trọng số):'}</strong></span>
+                <span class="weighted-summary-score">${escapeHtml(Number(course.weightedCourseScore10).toFixed(1))} / 10${course.weightedLetterGrade ? ` (Điểm chữ: ${escapeHtml(course.weightedLetterGrade)})` : ''}</span>
+           </div>`
+        : '';
 
     // Bảng 3: Chuẩn đầu ra học phần (CLO) nếu học phần có công bố CLO
     const rawClos = radarPayload?.radarData
@@ -90,25 +124,29 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
     const cloRowsHtml = showCloSection
         ? rawClos
             .map((clo, idx) => {
-                const hasScore = clo.scorePercent !== null && clo.scorePercent !== undefined && clo.status !== 'pending';
+                const hasScore = clo.scorePercent !== null
+                    && clo.scorePercent !== undefined
+                    && clo.status !== 'pending'
+                    && clo.status !== 'unassessed';
                 const scorePercentStr = hasScore && Number.isFinite(Number(clo.scorePercent))
                     ? `${Number(clo.scorePercent).toFixed(1)}%`
-                    : '';
+                    : '—';
                 const statusLabel = hasScore
                     ? Number(clo.scorePercent) >= Number(clo.threshold || 50)
                         ? 'Đạt chuẩn'
                         : 'Chưa đạt'
-                    : '';
+                    : 'Chưa đo lường';
+                const statusClass = hasScore ? '' : 'text-muted';
 
                 return `
                     <tr>
                         <td class="text-center">${idx + 1}</td>
                         <td class="text-center font-bold">${escapeHtml(clo.code)}</td>
                         <td>${escapeHtml(clo.description || '')}</td>
-                        <td class="text-center">${escapeHtml(clo.bloomLevel || '—')}</td>
+                        <td class="text-center">${escapeHtml(formatBloomLabel(clo.bloomLevel))}</td>
                         <td class="text-center">${escapeHtml(clo.threshold ?? 50)}%</td>
-                        <td class="text-center font-bold">${escapeHtml(scorePercentStr)}</td>
-                        <td class="text-center">${escapeHtml(statusLabel)}</td>
+                        <td class="text-center ${hasScore ? 'font-bold' : 'text-muted'}">${escapeHtml(scorePercentStr)}</td>
+                        <td class="text-center ${statusClass}">${escapeHtml(statusLabel)}</td>
                     </tr>`;
             })
             .join('')
@@ -281,6 +319,29 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         .font-bold {
             font-weight: 700;
         }
+        .text-muted {
+            color: #64748b;
+            font-style: italic;
+        }
+        .exam-comp-sub {
+            font-size: 11px;
+            color: #475569;
+            margin-top: 2px;
+        }
+        .weighted-summary-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            margin: 6px 0 8px;
+            border: 1px solid #1e293b;
+            background: #f8fafc;
+            font-size: 12.5px;
+        }
+        .weighted-summary-score {
+            font-weight: 700;
+            font-size: 13px;
+        }
         .sheet-note {
             font-size: 11.5px;
             font-style: italic;
@@ -369,19 +430,21 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         <table class="score-table" aria-label="Bảng điểm các bài thi của học phần">
             <thead>
                 <tr>
-                    <th style="width: 40px;">STT</th>
-                    <th>Tên bài thi / Đợt kiểm tra</th>
-                    <th style="width: 72px;">Mã đề</th>
-                    <th style="width: 82px;">Điểm bài thi<br/>(Hệ 10)</th>
-                    <th style="width: 78px;">Tỷ lệ đạt<br/>(%)</th>
-                    <th style="width: 150px;">Đánh giá Rubric bài thi</th>
-                    <th style="width: 135px;">Thời gian nộp bài</th>
+                    <th style="width: 36px;">STT</th>
+                    <th>Tên bài thi / Thành phần đánh giá</th>
+                    <th style="width: 64px;">Mã đề</th>
+                    <th style="width: 64px;">Số câu đúng</th>
+                    <th style="width: 74px;">Điểm bài thi<br/>(Hệ 10)</th>
+                    <th style="width: 72px;">Tỷ lệ đạt<br/>(%)</th>
+                    <th style="width: 140px;">Đánh giá Rubric bài thi</th>
+                    <th style="width: 125px;">Thời gian nộp bài</th>
                 </tr>
             </thead>
             <tbody>
                 ${examDetailRows}
             </tbody>
         </table>
+        ${weightedSummaryHtml}
         <div class="sheet-note">
             * Ghi chú: Điểm của bài thi nào phản ánh kết quả độc lập của bài thi đó (thang điểm 10 và mức đánh giá Rubric tương ứng của bài thi).
         </div>

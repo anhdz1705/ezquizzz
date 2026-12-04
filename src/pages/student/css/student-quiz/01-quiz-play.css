@@ -1,7 +1,7 @@
 .quiz-shell,
 .result-shell,
 .review-shell {
-    min-height: calc(100vh - 72px);
+    min-height: calc(var(--app-vh, 100vh) - 60px);
     background:
         linear-gradient(180deg, #f6f8ff 0%, #ffffff 58%),
         #ffffff;

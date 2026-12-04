@@ -6,12 +6,11 @@ import { renderWithProviders, seedAuth, DEFAULT_API_ROUTES } from './testUtils';
 const STUDENT_TAB_LABELS = [
     'Tổng quan',
     'Bài thi học phần',
-    'Bảng điểm & CLO',
-    'Lịch sử nộp bài',
+    'Bảng điểm & Lịch sử',
     'Hồ sơ sinh viên',
 ];
 
-test('Student Dashboard render đủ 5 tab học vụ và không còn Smart Review hay Quiz công khai', async () => {
+test('Student Dashboard render đủ 4 tab học vụ đã gộp Bảng điểm & Lịch sử và không còn Smart Review hay Quiz công khai', async () => {
     seedAuth('student');
     renderWithProviders(<AppRoutes />, {
         route: '/dashboard',

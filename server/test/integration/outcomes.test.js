@@ -622,3 +622,83 @@ test('Phase 5: Attainment Calculation Engine accurately computes empirical bench
         assert.equal(studentReviewRes.body.cloAttainment.canShowClassComparison, false);
     }
 });
+
+test('ACAD-006: Thành phần đánh giá đơn lẻ (trọng số < 100%) có cờ Thi KTHP, gắn bài thi và kiểm tra toàn vẹn học phần', async () => {
+    const courseRes = await request('/api/teacher/courses', {
+        method: 'POST',
+        body: {
+            code: 'DBS209_KTHP',
+            name: 'Thực hành Hệ cơ sở dữ liệu',
+            credits: 3,
+        },
+    });
+    assert.equal(courseRes.status, 201);
+    const course = courseRes.body.course;
+
+    const clo1 = (await request(`/api/teacher/courses/${course.id}/clos`, {
+        method: 'POST',
+        body: { code: 'CLO1', description: 'Thiết kế lược đồ quan hệ', bloom_level: 'apply' },
+    })).body.clo;
+    const clo2 = (await request(`/api/teacher/courses/${course.id}/clos`, {
+        method: 'POST',
+        body: { code: 'CLO2', description: 'Tối ưu truy vấn SQL', bloom_level: 'analyze' },
+    })).body.clo;
+
+    // Học phần chỉ có 1 thành phần đánh giá trên hệ thống (Thi cuối kỳ 50%, bật cờ Thi KTHP)
+    const compRes = await request(`/api/teacher/courses/${course.id}/components`, {
+        method: 'POST',
+        body: {
+            name: 'Thi cuối kỳ (Trắc nghiệm)',
+            group_type: 'final',
+            weight: 50,
+            is_final_exam: true,
+            allocations: [
+                { clo_id: clo1.id, percent: 40 },
+                { clo_id: clo2.id, percent: 60 },
+            ],
+        },
+    });
+    assert.equal(compRes.status, 201);
+    const comp = compRes.body.component;
+    assert.equal(comp.is_final_exam, true);
+    assert.equal(comp.weight, 50);
+
+    // Tạo bài thi gắn đúng thành phần đó
+    const quizRes = await request('/api/teacher/quizzes', {
+        method: 'POST',
+        body: {
+            title: 'Đề thi cuối kỳ DBS209',
+            course_id: course.id,
+            assessment_component_id: comp.id,
+            scope: 'common',
+            duration: 60,
+            status: 'draft',
+        },
+    });
+    assert.equal(quizRes.status, 201);
+    const quizId = quizRes.body.quizId || quizRes.body.data?.id;
+
+    const detailRes = await request(`/api/teacher/quizzes/${quizId}`);
+    assert.equal(detailRes.status, 200);
+    assert.equal(Number(detailRes.body.data.assessment_component_id), comp.id);
+    assert.equal(Number(detailRes.body.data.assessmentComponentWeight), 50);
+    assert.equal(Boolean(detailRes.body.data.assessmentComponentIsFinalExam), true);
+
+    // Tạo học phần khác và thử gắn thành phần của học phần này -> phải bị chặn 400
+    const otherCourseRes = await request('/api/teacher/courses', {
+        method: 'POST',
+        body: { code: 'NET209_OTHER', name: 'Mạng máy tính', credits: 3 },
+    });
+    const badQuizRes = await request('/api/teacher/quizzes', {
+        method: 'POST',
+        body: {
+            title: 'Đề thi gán nhầm thành phần',
+            course_id: otherCourseRes.body.course.id,
+            assessment_component_id: comp.id,
+            scope: 'common',
+            duration: 45,
+            status: 'draft',
+        },
+    });
+    assert.equal(badQuizRes.status, 400);
+});

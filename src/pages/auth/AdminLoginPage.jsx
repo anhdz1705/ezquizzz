@@ -87,7 +87,7 @@ export default function AdminLoginPage() {
 
     return (
         <div className="page-fade-in" style={{
-            minHeight: 'calc(100vh - 72px)', fontFamily: "'Inter', sans-serif",
+            minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))', fontFamily: "'Inter', sans-serif",
             background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center',
             padding: '40px 20px',
         }}>

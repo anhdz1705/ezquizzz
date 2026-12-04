@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Award,
-    BarChart3,
     BookOpen,
     CheckCircle2,
     ChevronDown,
     ChevronRight,
+    Clock,
     Eye,
     FileCheck2,
+    Layers,
     RefreshCw,
     Search,
     TrendingUp,
@@ -27,6 +28,32 @@ const RUBRIC_BADGE_TONES = {
     success: { bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' },
 };
 
+function formatDurationSeconds(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const totalSeconds = Math.max(0, Math.floor(Number(value) || 0));
+    if (totalSeconds < 60) return `${totalSeconds} giây`;
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours > 0) {
+        return `${hours} giờ${minutes ? ` ${minutes} phút` : ''}`;
+    }
+    return `${minutes} phút${seconds ? ` ${seconds} giây` : ''}`;
+}
+
+function formatSubmittedAt(value) {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
 function deriveFallbackExamRubric(score10) {
     if (score10 === null || score10 === undefined) return null;
     const s = Number(score10);
@@ -37,11 +64,12 @@ function deriveFallbackExamRubric(score10) {
     return { level: 1, label: 'Mức 1 - Chưa đạt', tone: 'danger' };
 }
 
-function getCourseExams(course) {
+function getCourseExams(course, historyByAttemptId = new Map()) {
     const raw = Array.isArray(course?.exams)
         ? course.exams
         : (Array.isArray(course?.components) ? course.components : []);
     return raw.map((item, idx) => {
+        const matchedHistory = item?.attemptId ? historyByAttemptId.get(String(item.attemptId)) : null;
         const score10 = item?.score10 !== null && item?.score10 !== undefined ? Number(item.score10) : null;
         const classAverageScore10 = item?.classAverageScore10 !== null && item?.classAverageScore10 !== undefined
             ? Number(item.classAverageScore10)
@@ -55,6 +83,16 @@ function getCourseExams(course) {
             ? Boolean(item.isPassed)
             : (score10 !== null ? score10 >= 5.0 : false);
         const rubricEvaluation = item?.rubricEvaluation || deriveFallbackExamRubric(score10);
+        const timeTakenSeconds = item?.timeTakenSeconds != null
+            ? Number(item.timeTakenSeconds)
+            : (matchedHistory?.durationSeconds != null ? Number(matchedHistory.durationSeconds) : null);
+        const correctAnswers = item?.correctAnswers != null
+            ? Number(item.correctAnswers)
+            : (matchedHistory?.correctAnswers != null ? Number(matchedHistory.correctAnswers) : null);
+        const questionCount = Number(item?.questionCount || matchedHistory?.totalQuestions || 0);
+        const canReviewAnswers = item?.canReviewAnswers !== undefined
+            ? Boolean(item.canReviewAnswers)
+            : Boolean(item?.attemptId && score10 !== null && matchedHistory?.canReviewAnswers !== false);
         return {
             ...item,
             quizId: item?.quizId || item?.componentId || idx + 1,
@@ -65,11 +103,15 @@ function getCourseExams(course) {
             isPassed,
             isAssessed: score10 !== null,
             rubricEvaluation,
+            timeTakenSeconds,
+            correctAnswers,
+            questionCount,
+            canReviewAnswers,
         };
     });
 }
 
-export default function GradebookPanel({ user }) {
+export default function GradebookPanel({ user, history = null, navigate = null }) {
     const cacheKey = String(user?.id || user?.email || 'current');
     const [gradebookData, setGradebookData] = useState(
         () => gradebookCache.get(cacheKey) || getCachedStudentGradebookData() || null
@@ -84,7 +126,16 @@ export default function GradebookPanel({ user }) {
     const [semesterFilter, setSemesterFilter] = useState('');
     const [selectedCourse, setSelectedCourse] = useState(null);
     const [collapsedCourseIds, setCollapsedCourseIds] = useState({});
-    const [showExamChart, setShowExamChart] = useState(false);
+
+    const historyByAttemptId = useMemo(() => {
+        const map = new Map();
+        const list = Array.isArray(history?.data) ? history.data : [];
+        list.forEach((item) => {
+            const key = item?.attemptId ?? item?.id;
+            if (key != null) map.set(String(key), item);
+        });
+        return map;
+    }, [history]);
 
     const toggleCourseCollapse = useCallback((courseId) => {
         setCollapsedCourseIds((prev) => ({
@@ -145,7 +196,7 @@ export default function GradebookPanel({ user }) {
         let highestScore10 = null;
 
         courses.forEach((c) => {
-            const exams = getCourseExams(c);
+            const exams = getCourseExams(c, historyByAttemptId);
             exams.forEach((ex) => {
                 totalExams += 1;
                 if (ex.score10 !== null) {
@@ -164,7 +215,7 @@ export default function GradebookPanel({ user }) {
             passedExamsCount: summary.passedExamsCount ?? passedExamsCount,
             highestExamScore10: summary.highestExamScore10 !== undefined ? summary.highestExamScore10 : highestScore10,
         };
-    }, [courses, summary]);
+    }, [courses, historyByAttemptId, summary]);
 
     const filteredCoursesWithExams = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -179,8 +230,10 @@ export default function GradebookPanel({ user }) {
                     || c.classCode?.toLowerCase().includes(q)
                     || c.courseName?.toLowerCase().includes(q);
 
-                const exams = getCourseExams(c).filter((ex) => {
-                    const examSearchMatched = courseMatched || ex.displayTitle?.toLowerCase().includes(q);
+                const exams = getCourseExams(c, historyByAttemptId).filter((ex) => {
+                    const examSearchMatched = courseMatched
+                        || ex.displayTitle?.toLowerCase().includes(q)
+                        || ex.componentName?.toLowerCase().includes(q);
                     if (!examSearchMatched) return false;
                     if (statusFilter === 'passed') return ex.isAssessed && ex.isPassed;
                     if (statusFilter === 'failed') return ex.isAssessed && !ex.isPassed;
@@ -195,31 +248,12 @@ export default function GradebookPanel({ user }) {
                 };
             })
             .filter(Boolean);
-    }, [courseFilter, courses, search, semesterFilter, statusFilter]);
+    }, [courseFilter, courses, historyByAttemptId, search, semesterFilter, statusFilter]);
 
     const totalVisibleExamsCount = useMemo(
         () => filteredCoursesWithExams.reduce((sum, c) => sum + c.filteredExams.length, 0),
         [filteredCoursesWithExams]
     );
-
-    const flatVisibleExams = useMemo(() => {
-        const items = [];
-        filteredCoursesWithExams.forEach((course) => {
-            const displayClassCode = course.classCode && course.classCode !== 'Lớp học phần'
-                ? course.classCode
-                : course.courseCode;
-            course.filteredExams.forEach((exam) => {
-                items.push({
-                    ...exam,
-                    courseRef: course,
-                    courseCode: course.courseCode,
-                    courseName: course.courseName,
-                    displayClassCode,
-                });
-            });
-        });
-        return items;
-    }, [filteredCoursesWithExams]);
 
     const clearFilters = () => {
         setSearch('');
@@ -232,14 +266,14 @@ export default function GradebookPanel({ user }) {
 
     return (
         <div className="student-view student-gradebook-view">
-            {/* Page Header */}
+            {/* Page Header — 1 màn hình thống nhất Bảng điểm, Lịch sử làm bài & CLO */}
             <header className="student-page-head">
                 <span className="student-page-head__icon" aria-hidden="true">
                     <Award size={16} />
                 </span>
                 <div className="student-page-head__copy">
                     <h1>Bảng điểm Bài thi &amp; Chuẩn đầu ra (CLO)</h1>
-                    <p>Tra cứu điểm số độc lập của từng bài thi, đánh giá Rubric bài thi và kết quả chuẩn đầu ra CLO.</p>
+                    <p>Theo dõi điểm số, số câu đúng, thời gian làm bài, xem lại đáp án chi tiết và mức đạt CLO trên một bảng thống nhất.</p>
                 </div>
             </header>
 
@@ -354,82 +388,10 @@ export default function GradebookPanel({ user }) {
                     </button>
                 )}
 
-                {flatVisibleExams.length > 0 && (
-                    <button
-                        type="button"
-                        className={`student-history-collapse-btn ${showExamChart ? 'is-active' : ''}`}
-                        onClick={() => setShowExamChart((prev) => !prev)}
-                        aria-expanded={showExamChart}
-                    >
-                        <BarChart3 size={13} />
-                        <span>{showExamChart ? 'Ẩn biểu đồ' : 'Biểu đồ điểm'}</span>
-                    </button>
-                )}
-
                 <span className="student-gradebook-filterbar__count">
                     {filteredCoursesWithExams.length} môn · {totalVisibleExamsCount} bài thi
                 </span>
             </div>
-
-            {/* Ngăn kéo Biểu đồ thanh ngang so sánh điểm từng bài thi (Mặc định thu gọn, bấm 'Biểu đồ điểm' mới mở) */}
-            {showExamChart && flatVisibleExams.length > 0 && (
-                <section className="student-panel student-gradebook-hchart" aria-label="Biểu đồ điểm thống kê theo từng bài thi">
-                    <div className="student-gradebook-hchart__head">
-                        <div className="student-gradebook-hchart__title">
-                            <BarChart3 size={15} />
-                            <strong>Biểu đồ Điểm theo từng Bài thi (Hệ 10)</strong>
-                        </div>
-                        <div className="student-gradebook-hchart__legend">
-                            <span><i className="is-student" />Điểm của bạn</span>
-                            <span><i className="is-class" />Điểm TB lớp</span>
-                        </div>
-                    </div>
-
-                    <div className="student-gradebook-hchart__list">
-                        {flatVisibleExams.map((exam, idx) => {
-                            const studentPct = exam.score10 !== null ? Math.min(100, Math.max(0, Number(exam.score10) * 10)) : 0;
-                            const classAvg10 = exam.classAverageScore10 !== null && exam.classAverageScore10 !== undefined
-                                ? Number(exam.classAverageScore10)
-                                : null;
-                            const classPct = classAvg10 !== null ? Math.min(100, Math.max(0, classAvg10 * 10)) : null;
-
-                            return (
-                                <div
-                                    key={`${exam.courseRef.courseId}_${exam.quizId}_${idx}`}
-                                    className="student-gradebook-hchart__item"
-                                    onClick={() => setSelectedCourse(exam.courseRef)}
-                                    role="button"
-                                    tabIndex={0}
-                                >
-                                    <div className="student-gradebook-hchart__meta">
-                                        <span className="student-gradebook-hchart__code">{exam.courseCode}</span>
-                                        <strong className="student-gradebook-hchart__name">{exam.displayTitle}</strong>
-                                        <span className="student-gradebook-hchart__scores">
-                                            <b>{exam.score10 !== null ? `${Number(exam.score10).toFixed(1)}/10` : 'Chưa thi'}</b>
-                                            {classAvg10 !== null && (
-                                                <small>TB lớp: {classAvg10.toFixed(1)}</small>
-                                            )}
-                                        </span>
-                                    </div>
-                                    <div className="student-gradebook-hchart__track">
-                                        <div
-                                            className={`student-gradebook-hchart__fill ${exam.score10 === null ? 'is-pending' : exam.isPassed ? 'is-pass' : 'is-fail'}`}
-                                            style={{ width: `${studentPct}%` }}
-                                        />
-                                        {classPct !== null && (
-                                            <span
-                                                className="student-gradebook-hchart__marker"
-                                                style={{ left: `${classPct}%` }}
-                                                title={`Điểm TB lớp: ${classAvg10.toFixed(1)}/10`}
-                                            />
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            )}
 
             {loading && !gradebookData ? (
                 <div className="student-history-card" style={{ padding: '44px 16px', textAlign: 'center', color: '#64748b', fontSize: 12 }}>
@@ -457,7 +419,7 @@ export default function GradebookPanel({ user }) {
 
                         return (
                             <div key={c.courseId} className="student-history-course-group">
-                                <div className="student-history-course-banner">
+                                <div className="student-history-course-banner student-gradebook-course-banner">
                                     <button
                                         type="button"
                                         className="student-history-course-banner__toggle"
@@ -473,6 +435,22 @@ export default function GradebookPanel({ user }) {
                                             Lớp {displayClassCode}
                                         </span>
                                     </button>
+                                    {c.weightedCourseScore10 != null && (
+                                        <div className="student-gradebook-course-banner__right">
+                                            <div
+                                                className={`student-gradebook-weighted-pill ${c.weightedPassed ? 'is-pass' : 'is-fail'}`}
+                                                title={c.isPartialCourseWeight
+                                                    ? `Điểm tạm tính theo trọng số các thành phần đã chấm (${c.assessedWeightPercent}% / ${c.managedWeightPercent}% hệ thống)`
+                                                    : `Điểm tổng hợp theo trọng số thành phần (${c.assessedWeightPercent}% / 100%)`}
+                                            >
+                                                <span>
+                                                    {c.isPartialCourseWeight ? 'Tạm tính' : 'Tổng hợp'}: {Number(c.weightedCourseScore10).toFixed(1)}/10
+                                                    {c.weightedLetterGrade ? ` (${c.weightedLetterGrade})` : ''}
+                                                </span>
+                                                <small>· {c.assessedWeightPercent}% HP</small>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {!isCollapsed && (c.filteredExams.length === 0 ? (
@@ -483,12 +461,13 @@ export default function GradebookPanel({ user }) {
                                     <>
                                         <div className="student-history-head student-gradebook-head">
                                             <span style={{ textAlign: 'center' }}>STT</span>
-                                            <span>Bài thi</span>
-                                            <span style={{ textAlign: 'center' }}>Mã đề</span>
-                                            <span>Điểm (Hệ 10)</span>
-                                            <span>Xếp loại Rubric</span>
+                                            <span>Bài thi &amp; Thành phần</span>
+                                            <span style={{ textAlign: 'center' }}>Số câu đúng</span>
+                                            <span style={{ textAlign: 'center' }}>Thời gian làm</span>
+                                            <span>Điểm (/10)</span>
+                                            <span>Xếp loại</span>
                                             <span>Trạng thái</span>
-                                            <span style={{ textAlign: 'right' }}>Chi tiết</span>
+                                            <span style={{ textAlign: 'right' }}>Thao tác</span>
                                         </div>
                                         {c.filteredExams.map((exam, idx) => {
                                             const rEval = exam.rubricEvaluation;
@@ -499,11 +478,9 @@ export default function GradebookPanel({ user }) {
                                                 ? Number(exam.scorePercent)
                                                 : (exam.score10 != null ? Number(exam.score10) * 10 : 0);
                                             const scoreTone = scorePct >= 70 ? 'high' : scorePct >= 40 ? 'medium' : 'low';
-                                            const subtitleParts = [
-                                                exam.correctAnswers != null && exam.questionCount > 0
-                                                    ? `Đúng ${exam.correctAnswers}/${exam.questionCount} câu`
-                                                    : null,
-                                            ].filter(Boolean).join(' · ');
+                                            const durationText = formatDurationSeconds(exam.timeTakenSeconds);
+                                            const submittedText = formatSubmittedAt(exam.submittedAt);
+                                            const canOpenReview = Boolean(exam.attemptId && exam.canReviewAnswers !== false && navigate);
 
                                             return (
                                                 <div key={`${c.courseId}_${exam.quizId}_${idx}`} className="student-history-row student-gradebook-grid-row">
@@ -518,18 +495,46 @@ export default function GradebookPanel({ user }) {
                                                         >
                                                             {exam.displayTitle}
                                                         </strong>
-                                                        {subtitleParts && <small>{subtitleParts}</small>}
+                                                        <div className="gradebook-exam-meta-line">
+                                                            {exam.componentName && (
+                                                                <span className="gradebook-exam-comp-tag">
+                                                                    <Layers size={10} />
+                                                                    {exam.componentName}
+                                                                    {exam.componentWeight != null ? ` (${Number(exam.componentWeight).toFixed(0)}%)` : ''}
+                                                                    {exam.isFinalExam ? ' · KTHP' : ''}
+                                                                </span>
+                                                            )}
+                                                            {exam.examSetCode && (
+                                                                <span className="gradebook-examset-pill">{exam.examSetCode}</span>
+                                                            )}
+                                                            {submittedText && (
+                                                                <span className="gradebook-exam-submitted">
+                                                                    <Clock size={10} />
+                                                                    {submittedText}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
 
-                                                    <span data-label="Mã đề" style={{ textAlign: 'center' }}>
-                                                        {exam.examSetCode ? (
-                                                            <span className="gradebook-examset-pill">{exam.examSetCode}</span>
+                                                    <span data-label="Số câu đúng" className="gradebook-cell-center">
+                                                        {exam.correctAnswers != null && exam.questionCount > 0 ? (
+                                                            <strong className="gradebook-correct-pill">
+                                                                {exam.correctAnswers}/{exam.questionCount} câu
+                                                            </strong>
                                                         ) : (
                                                             <span className="gradebook-null">—</span>
                                                         )}
                                                     </span>
 
-                                                    <div data-label="Điểm (Hệ 10)" className={`student-history-score is-${exam.score10 != null ? scoreTone : 'pending'}`}>
+                                                    <span data-label="Thời gian làm" className="gradebook-cell-center">
+                                                        {durationText ? (
+                                                            <span className="gradebook-duration-text">{durationText}</span>
+                                                        ) : (
+                                                            <span className="gradebook-null">—</span>
+                                                        )}
+                                                    </span>
+
+                                                    <div data-label="Điểm (/10)" className={`student-history-score is-${exam.score10 != null ? scoreTone : 'pending'}`}>
                                                         <strong>
                                                             {exam.score10 != null ? `${Number(exam.score10).toFixed(1)}/10` : '—'}
                                                         </strong>
@@ -540,7 +545,7 @@ export default function GradebookPanel({ user }) {
                                                         )}
                                                     </div>
 
-                                                    <div data-label="Xếp loại Rubric">
+                                                    <div data-label="Xếp loại">
                                                         {rEval && rTone ? (
                                                             <span
                                                                 className="gradebook-rubric-pill"
@@ -574,16 +579,27 @@ export default function GradebookPanel({ user }) {
                                                         )}
                                                     </div>
 
-                                                    <div className="student-history-review-cell" data-label="Chi tiết">
+                                                    <div className="student-history-review-cell gradebook-row-action-group" data-label="Thao tác">
+                                                        {canOpenReview && (
+                                                            <button
+                                                                type="button"
+                                                                className="gradebook-row-btn gradebook-row-btn--review"
+                                                                title="Xem chi tiết từng câu đúng/sai và đáp án bài làm"
+                                                                onClick={() => navigate(`/quiz/${exam.quizId}/result/${exam.attemptId}`)}
+                                                            >
+                                                                <FileCheck2 size={13} />
+                                                                <span>Xem bài</span>
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
-                                                            className="student-history-eye-button"
-                                                            title="Xem chi tiết bảng điểm bài thi, biểu đồ điểm và chuẩn đầu ra CLO"
+                                                            className="gradebook-row-btn gradebook-row-btn--detail"
+                                                            title="Xem chi tiết bảng điểm học phần, biểu đồ điểm và chuẩn đầu ra CLO"
                                                             aria-label="Chi tiết"
                                                             onClick={() => setSelectedCourse(c)}
                                                         >
-                                                            <Eye size={14} />
-                                                            <span>Chi tiết</span>
+                                                            <Eye size={13} />
+                                                            <span>{canOpenReview ? 'CLO' : 'Chi tiết'}</span>
                                                         </button>
                                                     </div>
                                                 </div>

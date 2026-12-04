@@ -62,7 +62,7 @@ export default function TeacherLoginPage() {
 
     return (
         <div style={{
-            display: 'flex', flexDirection: 'row', minHeight: 'calc(100vh - 72px)',
+            display: 'flex', flexDirection: 'row', minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))',
             fontFamily: "'Inter', sans-serif", background: '#fff',
         }}>
             {/* ── Left Panel ── */}

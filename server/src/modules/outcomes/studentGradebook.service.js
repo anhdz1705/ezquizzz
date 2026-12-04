@@ -73,15 +73,32 @@ async function computeStudentCourseClos({
 
     const [attemptRows] = await db.query(
         `SELECT qa.id AS attempt_id, qa.quiz_id, qa.score, qa.submitted_at,
+                q.assessment_component_id,
+                ac.weight AS component_weight,
                 qs.show_result_after, qs.show_explanation,
                 COALESCE(q.close_time, qs.close_at) AS close_at
          FROM quiz_attempts qa
          JOIN quizzes q ON q.id = qa.quiz_id
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          WHERE q.course_id = ? AND qa.user_id = ? AND qa.status = 'submitted'
          ORDER BY qa.submitted_at DESC, qa.id DESC`,
         [courseId, studentId]
     );
+
+    const [allocRows] = await db.query(
+        `SELECT cca.component_id, cca.clo_id, cca.percent
+         FROM component_clo_allocations cca
+         JOIN assessment_components ac ON ac.id = cca.component_id
+         WHERE ac.course_id = ?`,
+        [courseId]
+    );
+    const allocMap = new Map();
+    for (const alloc of allocRows) {
+        const cmpId = Number(alloc.component_id);
+        if (!allocMap.has(cmpId)) allocMap.set(cmpId, new Map());
+        allocMap.get(cmpId).set(Number(alloc.clo_id), Number(alloc.percent || 0));
+    }
 
     const releasedAttempts = attemptRows.filter((row) => isQuizResultReleased(row));
     if (!releasedAttempts.length) {
@@ -168,8 +185,16 @@ async function computeStudentCourseClos({
         }
     }
 
-    // Tổng hợp điểm trực tiếp theo từng CLO từ tất cả bài thi đã công bố của học phần
+    // Tổng hợp điểm theo Thành phần đánh giá (trọng số hiệu dụng w_{c,k} = W_k * alpha_{c,k} / 100)
+    // hoặc fallback trực tiếp theo câu hỏi nếu bài thi chưa gắn thành phần đánh giá
     const directCloScores = new Map(); // cloId => { earned, max }
+    const componentCloBuckets = new Map(); // `${cloId}_${compId}` => { weight, alphaPct, earned, max, totalQuizPts }
+    const quizTotalPtsByAttempt = new Map(); // attemptId => totalPoints
+
+    for (const row of questionRows) {
+        const attId = Number(row.attempt_id);
+        quizTotalPtsByAttempt.set(attId, (quizTotalPtsByAttempt.get(attId) || 0) + Number(row.points || 1));
+    }
 
     for (const row of questionRows) {
         const att = attemptLookup.get(Number(row.attempt_id));
@@ -183,6 +208,9 @@ async function computeStudentCourseClos({
         }
         if (cloItems.length === 0) continue;
 
+        const cmpId = att.assessment_component_id ? Number(att.assessment_component_id) : null;
+        const cmpWeight = Number(att.component_weight || 0);
+
         for (const item of cloItems) {
             const weightFraction = Number(item.weight || 100) / 100;
             const cloMax = points * weightFraction;
@@ -192,6 +220,29 @@ async function computeStudentCourseClos({
             const dObj = directCloScores.get(item.cloId);
             dObj.earned += cloEarned;
             dObj.max += cloMax;
+
+            if (cmpId && cmpWeight > 0) {
+                const key = `${item.cloId}_${cmpId}`;
+                if (!componentCloBuckets.has(key)) {
+                    componentCloBuckets.set(key, {
+                        cloId: item.cloId,
+                        compId: cmpId,
+                        weight: cmpWeight,
+                        alphaPct: allocMap.get(cmpId)?.get(item.cloId) || 0,
+                        earned: 0,
+                        max: 0,
+                        totalQuizPts: 0,
+                        seenAttempts: new Set(),
+                    });
+                }
+                const bucket = componentCloBuckets.get(key);
+                bucket.earned += cloEarned;
+                bucket.max += cloMax;
+                if (!bucket.seenAttempts.has(Number(row.attempt_id))) {
+                    bucket.seenAttempts.add(Number(row.attempt_id));
+                    bucket.totalQuizPts += Number(quizTotalPtsByAttempt.get(Number(row.attempt_id)) || 0);
+                }
+            }
         }
     }
 
@@ -205,7 +256,22 @@ async function computeStudentCourseClos({
         let cloScorePercent = null;
         const directObj = directCloScores.get(cloId);
         if (directObj && directObj.max > 0) {
-            cloScorePercent = Math.min(100, roundOne((directObj.earned / directObj.max) * 100));
+            let weightedNum = 0;
+            let weightedDen = 0;
+            for (const bucket of componentCloBuckets.values()) {
+                if (bucket.cloId !== cloId || bucket.max <= 0) continue;
+                const compAtt = (bucket.earned / bucket.max) * 100;
+                const wck = bucket.alphaPct > 0
+                    ? (bucket.weight * bucket.alphaPct) / 100
+                    : (bucket.weight * (bucket.max / Math.max(1, bucket.totalQuizPts)));
+                if (wck > 0) {
+                    weightedNum += wck * compAtt;
+                    weightedDen += wck;
+                }
+            }
+            cloScorePercent = weightedDen > 0
+                ? Math.min(100, roundOne(weightedNum / weightedDen))
+                : Math.min(100, roundOne((directObj.earned / directObj.max) * 100));
         }
 
         const isMet = cloScorePercent !== null && cloScorePercent >= cloThreshold;
@@ -319,9 +385,23 @@ async function getStudentGradebook(studentId) {
         const showCloToStudents = Boolean(c.show_clo_to_students);
         const attemptPolicy = String(c.attempt_policy || 'latest').toLowerCase();
 
-        // 2. Lấy tất cả bài thi của học phần/lớp học phần và lượt nộp của sinh viên
+        // 2. Lấy danh sách thành phần đánh giá và tất cả bài thi của học phần/lớp học phần
+        const [courseComponentsRows] = await db.query(
+            `SELECT id, group_type, name, weight, is_final_exam, sort_order
+             FROM assessment_components
+             WHERE course_id = ?
+             ORDER BY sort_order ASC, id ASC`,
+            [courseId]
+        );
+        const managedWeightPercent = roundOne(
+            courseComponentsRows.reduce((sum, cmp) => sum + Number(cmp.weight || 0), 0)
+        );
+
         const [quizRows] = await db.query(
             `SELECT q.id, q.title, q.question_count, q.duration, q.passing_score, q.scope, q.class_id,
+                    q.assessment_component_id,
+                    ac.name AS component_name, ac.group_type AS component_group,
+                    ac.weight AS component_weight, ac.is_final_exam AS component_is_final_exam,
                     q.status AS quiz_status, q.rubric_levels, q.parent_quiz_id,
                     (SELECT pq.rubric_levels FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_levels,
                     (SELECT COUNT(DISTINCT qa_all.user_id) FROM quiz_attempts qa_all WHERE qa_all.quiz_id = q.id AND qa_all.status = 'submitted' AND qa_all.invalidated_at IS NULL) AS class_participant_count,
@@ -329,9 +409,11 @@ async function getStudentGradebook(studentId) {
                     qs.show_result_after, qs.show_explanation,
                     COALESCE(q.close_time, qs.close_at) AS close_at,
                     qa.id AS attempt_id, qa.score, qa.correct_answers, qa.total_questions,
+                    qa.started_at, qa.time_taken_seconds,
                     qa.status AS attempt_status, qa.result AS attempt_result, qa.submitted_at,
                     acs.exam_set_code, acs.passing_score AS snapshot_passing_score
              FROM quizzes q
+             LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted'
              LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = qa.id
@@ -415,6 +497,21 @@ async function getStudentGradebook(studentId) {
             const correctAnswers = hasReleased && chosenAttempt?.correct_answers != null
                 ? Number(chosenAttempt.correct_answers)
                 : null;
+            let timeTakenSeconds = null;
+            if (chosenAttempt) {
+                if (chosenAttempt.time_taken_seconds != null && Number.isFinite(Number(chosenAttempt.time_taken_seconds))) {
+                    timeTakenSeconds = Math.max(0, Math.floor(Number(chosenAttempt.time_taken_seconds)));
+                } else if (chosenAttempt.started_at && chosenAttempt.submitted_at) {
+                    const diffSec = Math.floor(
+                        (new Date(chosenAttempt.submitted_at).getTime() - new Date(chosenAttempt.started_at).getTime()) / 1000
+                    );
+                    if (Number.isFinite(diffSec) && diffSec >= 0) {
+                        const maxSec = Number(qMeta.duration || 0) > 0 ? Number(qMeta.duration) * 60 : diffSec;
+                        timeTakenSeconds = Math.min(diffSec, maxSec);
+                    }
+                }
+            }
+            const canReviewAnswers = Boolean(hasReleased && chosenAttempt?.attempt_id);
 
             totalExamsCount += 1;
             if (score10 !== null) {
@@ -427,7 +524,12 @@ async function getStudentGradebook(studentId) {
 
             const examItem = {
                 quizId: qId,
-                componentId: qId,
+                componentId: qMeta.assessment_component_id ? Number(qMeta.assessment_component_id) : qId,
+                assessmentComponentId: qMeta.assessment_component_id ? Number(qMeta.assessment_component_id) : null,
+                componentName: qMeta.component_name || null,
+                componentGroup: qMeta.component_group || null,
+                componentWeight: qMeta.component_weight != null ? Number(qMeta.component_weight) : null,
+                isFinalExam: Boolean(qMeta.component_is_final_exam),
                 quizTitle: qMeta.title,
                 name: qMeta.title,
                 courseId,
@@ -441,10 +543,13 @@ async function getStudentGradebook(studentId) {
                 semesterName: c.semester_name,
                 teacherName: c.teacher_name,
                 attemptId: chosenAttempt?.attempt_id || null,
+                attemptsCount: entry.submittedAttempts.length,
                 examSetCode: chosenAttempt?.exam_set_code || null,
                 duration: Number(qMeta.duration || 0),
+                timeTakenSeconds,
                 questionCount,
                 correctAnswers,
+                canReviewAnswers,
                 scorePercent,
                 score10,
                 classAverageScore10,
@@ -512,6 +617,36 @@ async function getStudentGradebook(studentId) {
         const assessedExamsInCourse = courseExams.filter((e) => e.score10 !== null);
         const passedExamsInCourse = assessedExamsInCourse.filter((e) => e.isPassed);
 
+        // Tính điểm tổng hợp theo trọng số Thành phần đánh giá (chuẩn hóa trên trọng số đã có điểm)
+        const scoresByComponentId = new Map();
+        for (const exam of assessedExamsInCourse) {
+            if (!exam.assessmentComponentId || !exam.componentWeight) continue;
+            const cId = Number(exam.assessmentComponentId);
+            if (!scoresByComponentId.has(cId)) {
+                scoresByComponentId.set(cId, {
+                    weight: Number(exam.componentWeight),
+                    scores: [],
+                });
+            }
+            scoresByComponentId.get(cId).scores.push(Number(exam.score10));
+        }
+
+        let assessedWeightPercent = 0;
+        let weightedScoreSum = 0;
+        for (const entry of scoresByComponentId.values()) {
+            if (!entry.scores.length) continue;
+            const compAvg10 = entry.scores.reduce((s, v) => s + v, 0) / entry.scores.length;
+            assessedWeightPercent += entry.weight;
+            weightedScoreSum += compAvg10 * entry.weight;
+        }
+        assessedWeightPercent = roundOne(assessedWeightPercent);
+        const weightedCourseScore10 = assessedWeightPercent > 0
+            ? roundOne(weightedScoreSum / assessedWeightPercent)
+            : null;
+        const weightedGradeInfo = weightedCourseScore10 !== null
+            ? calculateLetterGrade(weightedCourseScore10)
+            : null;
+
         courseGradeDetails.push({
             courseId,
             courseCode: c.course_code,
@@ -528,6 +663,20 @@ async function getStudentGradebook(studentId) {
             studentThreshold: threshold,
             classTarget: target,
             showCloToStudents,
+            assessmentComponents: courseComponentsRows.map((cmp) => ({
+                id: Number(cmp.id),
+                name: cmp.name,
+                groupType: cmp.group_type,
+                weight: Number(cmp.weight),
+                isFinalExam: Boolean(cmp.is_final_exam),
+            })),
+            managedWeightPercent,
+            assessedWeightPercent,
+            isPartialCourseWeight: managedWeightPercent > 0 && managedWeightPercent < 99.99,
+            weightedCourseScore10,
+            weightedLetterGrade: weightedGradeInfo?.letter || null,
+            weightedGpa4: weightedGradeInfo?.gpa4 ?? null,
+            weightedPassed: weightedGradeInfo?.isPassed ?? null,
             exams: courseExams,
             components: courseExams,
             totalExamsCount: courseExams.length,
@@ -696,9 +845,11 @@ async function getStudentCourseCloRadar(studentId, courseId) {
         radarData,
         summary: {
             totalClos: clos.length,
+            evaluatedClos: evaluatedCount,
             metCount,
             exceededCount,
             unmetCount,
+            pendingCount: Math.max(0, clos.length - evaluatedCount),
             attainmentRate: evaluatedCount > 0 ? Math.round((metCount / evaluatedCount) * 100) : 0,
             averageScore: evaluatedCount > 0 ? Math.round(totalScoreSum / evaluatedCount) : 0,
         },

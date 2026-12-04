@@ -22,6 +22,17 @@ const RUBRIC_BADGE_TONES = {
     success: { bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' },
 };
 
+function formatModalDuration(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const totalSeconds = Math.max(0, Math.floor(Number(value) || 0));
+    if (totalSeconds < 60) return `${totalSeconds} giây`;
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours > 0) return `${hours} giờ${minutes ? ` ${minutes} phút` : ''}`;
+    return `${minutes} phút${seconds ? ` ${seconds} giây` : ''}`;
+}
+
 export default function CourseGradebookDetailModal({ course, student, isOpen, onClose }) {
     const [subTab, setSubTab] = useState('components'); // 'components' (exams) | 'radar'
     const [radarPayload, setRadarPayload] = useState(null);
@@ -124,9 +135,17 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                         </strong>
                     </div>
                     <div className="gradebook-modal-kpi-item">
-                        <small>Điểm bài thi cao nhất</small>
+                        <small>
+                            {course.weightedCourseScore10 != null
+                                ? (course.isPartialCourseWeight
+                                    ? `Điểm tạm tính (${course.assessedWeightPercent}% HP)`
+                                    : 'Điểm tổng hợp (100% HP)')
+                                : 'Điểm bài thi cao nhất'}
+                        </small>
                         <strong className="is-label">
-                            {highestExamScore10 !== null ? `${highestExamScore10} / 10` : '—'}
+                            {course.weightedCourseScore10 != null
+                                ? `${Number(course.weightedCourseScore10).toFixed(1)} / 10${course.weightedLetterGrade ? ` (${course.weightedLetterGrade})` : ''}`
+                                : (highestExamScore10 !== null ? `${highestExamScore10} / 10` : '—')}
                         </strong>
                     </div>
                     <div className="gradebook-modal-kpi-item">
@@ -193,7 +212,22 @@ export default function CourseGradebookDetailModal({ course, student, isOpen, on
                                                 <tr key={exam.quizId || exam.componentId || idx} className="gradebook-subtable-row">
                                                     <td data-label="STT" style={{ textAlign: 'center' }}>{idx + 1}</td>
                                                     <td data-label="Bài thi" style={{ textAlign: 'left', fontWeight: 600 }}>
-                                                        <span style={{ color: '#0f172a' }}>{title}</span>
+                                                        <span style={{ color: '#0f172a', display: 'block' }}>{title}</span>
+                                                        {(exam.componentName || (exam.correctAnswers != null && exam.questionCount > 0) || exam.timeTakenSeconds != null) && (
+                                                            <small style={{ color: '#4338ca', fontWeight: 600, fontSize: 11, display: 'block', marginTop: 2 }}>
+                                                                {[
+                                                                    exam.componentName
+                                                                        ? `${exam.componentName}${exam.componentWeight != null ? ` · ${Number(exam.componentWeight).toFixed(0)}%` : ''}${exam.isFinalExam ? ' · Thi KTHP' : ''}`
+                                                                        : null,
+                                                                    exam.correctAnswers != null && exam.questionCount > 0
+                                                                        ? `Đúng ${exam.correctAnswers}/${exam.questionCount} câu`
+                                                                        : null,
+                                                                    exam.timeTakenSeconds != null
+                                                                        ? `Làm ${formatModalDuration(exam.timeTakenSeconds)}`
+                                                                        : null,
+                                                                ].filter(Boolean).join(' · ')}
+                                                            </small>
+                                                        )}
                                                     </td>
                                                     <td data-label="Mã đề" style={{ textAlign: 'center' }}>
                                                         {exam.examSetCode ? (

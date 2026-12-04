@@ -115,15 +115,12 @@ test('GradebookPanel hiển thị KPI theo từng bài thi, danh sách bài thi 
     expect(screen.getByText('3 / 3')).toBeInTheDocument();
     expect(screen.getByText('10.0 / 10')).toBeInTheDocument();
 
-    // Kiểm tra dòng học phần, các bài thi độc lập và nút bật/tắt Biểu đồ điểm trên thanh lọc
+    // Kiểm tra dòng học phần, các bài thi độc lập và không còn nút Biểu đồ điểm ở ngoài thanh lọc
     expect(screen.getAllByText('DBS201').length).toBeGreaterThan(0);
     expect(screen.getByText('Hệ cơ sở dữ liệu')).toBeInTheDocument();
     expect(screen.getByText('Giữa kỳ SQL & Thiết kế CSDL')).toBeInTheDocument();
     expect(screen.getByText('Cuối kỳ Hệ CSDL')).toBeInTheDocument();
-
-    const chartToggleBtn = screen.getByRole('button', { name: /Biểu đồ điểm/i });
-    fireEvent.click(chartToggleBtn);
-    expect(screen.getByText('Biểu đồ Điểm theo từng Bài thi (Hệ 10)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Biểu đồ điểm/i })).not.toBeInTheDocument();
 
     // Mở modal chi tiết học phần từ nút Chi tiết ở dòng bài thi
     const detailBtns = screen.getAllByRole('button', { name: /^Chi tiết$/i });
@@ -243,4 +240,62 @@ test('ExamTimelineSection hiển thị ca thi sắp diễn ra và ca thi đang m
     const startBtn = screen.getByRole('button', { name: /Vào phòng thi ngay/i });
     fireEvent.click(startBtn);
     expect(onStartQuiz).toHaveBeenCalledOnce();
+});
+
+test('GradebookPanel gộp 1 màn hình duy nhất hiển thị Số câu đúng, Thời gian làm, điểm tổng hợp trọng số và nút Xem bài', async () => {
+    vi.spyOn(gradebookApi, 'getStudentGradebook').mockResolvedValue({
+        data: {
+            summary: {
+                totalCourses: 1,
+                totalExams: 1,
+                completedExamsCount: 1,
+                passedExamsCount: 1,
+                highestExamScore10: 8.5,
+                overallAttainmentRate: 100,
+            },
+            courses: [
+                {
+                    ...mockCourseData,
+                    managedWeightPercent: 50,
+                    assessedWeightPercent: 50,
+                    isPartialCourseWeight: true,
+                    weightedCourseScore10: 8.5,
+                    weightedLetterGrade: 'A',
+                    weightedPassed: true,
+                    exams: [
+                        {
+                            ...mockCourseData.components[0],
+                            quizId: 301,
+                            attemptId: 901,
+                            quizTitle: 'Thi cuối kỳ Hệ CSDL',
+                            componentName: 'Thi cuối kỳ',
+                            componentWeight: 50,
+                            isFinalExam: true,
+                            correctAnswers: 17,
+                            questionCount: 20,
+                            timeTakenSeconds: 1800,
+                            canReviewAnswers: true,
+                        },
+                    ],
+                },
+            ],
+        },
+    });
+
+    const navigateMock = vi.fn();
+    render(<GradebookPanel user={{ id: 888 }} navigate={navigateMock} />);
+
+    expect(await screen.findByText(/Tạm tính: 8\.5\/10 \(A\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Thi cuối kỳ \(50%\) · KTHP/i)).toBeInTheDocument();
+    expect(screen.getByText('17/20 câu')).toBeInTheDocument();
+    expect(screen.getByText('30 phút')).toBeInTheDocument();
+
+    // Không còn 2 tab con và không còn nút Biểu đồ điểm bên ngoài
+    expect(screen.queryByRole('tab', { name: /Lịch sử nộp bài/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Biểu đồ điểm/i })).not.toBeInTheDocument();
+
+    // Bấm nút Xem bài để mở thẳng trang chi tiết đúng/sai của lượt làm bài
+    const reviewBtn = screen.getByRole('button', { name: /Xem bài/i });
+    fireEvent.click(reviewBtn);
+    expect(navigateMock).toHaveBeenCalledWith('/quiz/301/result/901');
 });

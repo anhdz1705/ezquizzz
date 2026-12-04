@@ -564,9 +564,25 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                         <td className="qm-cell-name">
                                                             <div className="qm-cell-name__title">{q.title}</div>
                                                             <div className="qm-cell-name__subline">
-                                                                <span className="qm-exam-kind-tag is-official">
-                                                                    Ca thi / Kiểm tra chính thức
-                                                                </span>
+                                                                {q.assessmentComponentName ? (
+                                                                    <span
+                                                                        className="qm-exam-kind-tag is-official"
+                                                                        style={{
+                                                                            background: q.assessmentComponentIsFinalExam ? '#eef2ff' : '#eff6ff',
+                                                                            color: q.assessmentComponentIsFinalExam ? '#4338ca' : '#1d4ed8',
+                                                                            borderColor: q.assessmentComponentIsFinalExam ? '#c7d2fe' : '#bfdbfe',
+                                                                        }}
+                                                                    >
+                                                                        <Layers size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
+                                                                        {q.assessmentComponentName}
+                                                                        {q.assessmentComponentWeight != null ? ` (${Number(q.assessmentComponentWeight).toFixed(0)}%)` : ''}
+                                                                        {q.assessmentComponentIsFinalExam ? ' · Thi KTHP' : ''}
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="qm-exam-kind-tag is-official">
+                                                                        Ca thi / Kiểm tra chính thức
+                                                                    </span>
+                                                                )}
                                                                 {q.parent_quiz_id && (
                                                                     <span className="qm-exam-kind-tag is-derived">
                                                                         Sinh từ đề chung

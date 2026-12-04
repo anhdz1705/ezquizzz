@@ -1,8 +1,10 @@
+const crypto = require('crypto');
 const ExcelJS = require('exceljs');
 const bcrypt = require('bcryptjs');
 const db = require('../../infrastructure/database/pool');
 
 const MAX_BATCH_FILE_BYTES = 10 * 1024 * 1024; // 10MB
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function normalizeKey(str = '') {
     return String(str || '')
@@ -63,7 +65,7 @@ async function generateTemplateWorkbook() {
     workbook.created = new Date();
 
     const ws = workbook.addWorksheet('Danh sách sinh viên', {
-        views: [{ showGridLines: true }],
+        views: [{ state: 'frozen', ySplit: 5, showGridLines: true }],
     });
 
     const navyHeaderFill = {
@@ -128,11 +130,11 @@ async function generateTemplateWorkbook() {
         cell.border = thinBorder;
     });
 
-    // Dữ liệu mẫu (3 dòng)
+    // Dữ liệu mẫu (3 dòng — dùng dải MSSV mẫu mới để dễ chạy thử nghiệm / demo)
     const sampleData = [
-        [1, '2251220067', 'Lê Ngọc Ánh', '22CT1', 'anh_2251220067@dau.edu.vn', '0912345678', 'Sinh viên chính quy'],
-        [2, '2251220068', 'Nguyễn Văn An', '22CT1', 'an_2251220068@dau.edu.vn', '0923456789', 'Lớp trưởng'],
-        [3, '2251220069', 'Trần Thị Bình', '22CT2', '', '0934567890', 'Để trống Email -> tự động tạo binh_2251220069@dau.edu.vn'],
+        [1, '2251228001', 'Nguyễn Minh Khôi', '22CT1', 'khoi_2251228001@dau.edu.vn', '0912345678', 'Sinh viên chính quy'],
+        [2, '2251228002', 'Lê Thảo Vy', '22CT1', 'vy_2251228002@dau.edu.vn', '0923456789', 'Lớp trưởng'],
+        [3, '2251228003', 'Trần Quốc Bảo', '22CT2', '', '0934567890', 'Để trống Email -> tự động tạo bao_2251228003@dau.edu.vn'],
     ];
 
     sampleData.forEach((row, rowIdx) => {
@@ -159,8 +161,82 @@ async function generateTemplateWorkbook() {
         { width: 26 }, // Lớp sinh hoạt
         { width: 34 }, // Email
         { width: 22 }, // SĐT
-        { width: 28 }, // Ghi chú
+        { width: 36 }, // Ghi chú
     ];
+
+    // Sheet 2: Hướng dẫn quy cách nhập liệu
+    const guideSheet = workbook.addWorksheet('Hướng dẫn quy cách', {
+        views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+    });
+    guideSheet.getColumn(1).width = 28;
+    guideSheet.getColumn(2).width = 18;
+    guideSheet.getColumn(3).width = 58;
+    guideSheet.getColumn(4).width = 30;
+
+    guideSheet.mergeCells('A1:D1');
+    const gTitle = guideSheet.getCell('A1');
+    gTitle.value = 'HƯỚNG DẪN QUY CÁCH NẠP DANH SÁCH SINH VIÊN HỆ THỐNG';
+    gTitle.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A8A' } };
+    gTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+    guideSheet.getRow(1).height = 34;
+
+    guideSheet.mergeCells('A2:D2');
+    const gSub = guideSheet.getCell('A2');
+    gSub.value = 'Hệ thống tự động kiểm tra trùng MSSV / Email, khởi tạo mật khẩu tạm thời (SV@xxxxxx) và xuất phiếu bàn giao tài khoản.';
+    gSub.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+    gSub.alignment = { horizontal: 'center', vertical: 'middle' };
+    guideSheet.getRow(2).height = 22;
+
+    guideSheet.getRow(3).height = 8;
+
+    const gHeaders = ['Tên cột trong Excel', 'Mức độ yêu cầu', 'Quy cách nhập liệu hợp lệ', 'Ví dụ minh họa'];
+    const gHeaderRow = guideSheet.getRow(4);
+    gHeaderRow.values = gHeaders;
+    gHeaderRow.height = 28;
+    gHeaders.forEach((_, idx) => {
+        const cell = gHeaderRow.getCell(idx + 1);
+        cell.fill = navyHeaderFill;
+        cell.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+    });
+
+    const guideItems = [
+        ['Mã sinh viên (MSSV) *', 'Bắt buộc (*)', 'Mã số sinh viên duy nhất toàn trường (10 chữ số, VD: 2251228001).', '2251228001'],
+        ['Họ và tên sinh viên *', 'Bắt buộc (*)', 'Họ và tên đầy đủ có dấu tiếng Việt của sinh viên.', 'Nguyễn Minh Khôi'],
+        ['Lớp sinh hoạt *', 'Khuyên dùng', 'Mã lớp niên khóa / lớp sinh hoạt (VD: 22CT1). Có thể điền hoặc gán mặc định trên màn hình nạp.', '22CT1'],
+        ['Email sinh viên', 'Tùy chọn', 'Định dạng email hợp lệ (VD: ten_mssv@dau.edu.vn). Nếu để trống, hệ thống tự sinh từ Tên + MSSV.', 'khoi_2251228001@dau.edu.vn'],
+        ['Số điện thoại', 'Tùy chọn', 'Số điện thoại liên hệ của sinh viên.', '0912345678'],
+        ['Ghi chú', 'Tùy chọn', 'Thông tin ghi chú thêm (Lớp trưởng, Chính quy...).', 'Sinh viên chính quy'],
+    ];
+
+    guideItems.forEach((item, index) => {
+        const row = guideSheet.getRow(5 + index);
+        row.values = item;
+        row.height = 30;
+        const isReq = item[1].includes('Bắt buộc');
+        const rowBg = index % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+        item.forEach((_, colIdx) => {
+            const cell = row.getCell(colIdx + 1);
+            cell.border = thinBorder;
+            cell.alignment = {
+                horizontal: colIdx === 1 ? 'center' : 'left',
+                vertical: 'middle',
+                wrapText: true,
+            };
+            cell.font = {
+                name: 'Arial',
+                size: 10,
+                bold: colIdx === 0 || colIdx === 1,
+                color: { argb: colIdx === 1 && isReq ? 'FFB91C1C' : 'FF1E293B' },
+            };
+            cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: colIdx === 1 && isReq ? 'FFFEF2F2' : rowBg },
+            };
+        });
+    });
 
     return workbook;
 }
@@ -242,7 +318,7 @@ async function parseAndPreviewStudents(fileBuffer) {
                 )
             ) {
                 candidateMap.cohort_class = v.colNumber;
-            } else if (!candidateMap.email && ['email', 'mail', 'thuviendientu'].some((k) => v.key.includes(k))) {
+            } else if (!candidateMap.email && ['email', 'mail', 'thudientu', 'thuviendientu'].some((k) => v.key.includes(k))) {
                 candidateMap.email = v.colNumber;
             } else if (!candidateMap.phone && ['sodienthoai', 'sdt', 'phone', 'dienthoai'].some((k) => v.key.includes(k))) {
                 candidateMap.phone = v.colNumber;
@@ -310,6 +386,9 @@ async function parseAndPreviewStudents(fileBuffer) {
         } else if (!name) {
             item.status = 'invalid';
             item.message = 'Thiếu Họ và tên sinh viên';
+        } else if (!email || !EMAIL_REGEX.test(email)) {
+            item.status = 'invalid';
+            item.message = `Định dạng Email không hợp lệ (${emailRaw.trim() || 'trống'})`;
         } else if (seenMssv.has(studentCode)) {
             item.status = 'duplicate_in_file';
             item.message = `MSSV [${studentCode}] bị lặp lại trong file tải lên`;
@@ -435,9 +514,13 @@ async function executeBatchImport({ rows = [], onConflict = 'skip', defaultCohor
                 continue;
             }
 
-            // Tự sinh email theo chuẩn ten_mssv@dau.edu.vn nếu trống
-            if (!email) {
+            // Tự sinh email theo chuẩn ten_mssv@dau.edu.vn nếu trống hoặc không hợp lệ
+            if (!email || !EMAIL_REGEX.test(email)) {
                 email = buildStudentDauEmail(name, studentCode);
+            }
+            if (!email || !EMAIL_REGEX.test(email)) {
+                skippedCount += 1;
+                continue;
             }
 
             // Kiểm tra xem MSSV đã tồn tại chưa
@@ -480,8 +563,8 @@ async function executeBatchImport({ rows = [], onConflict = 'skip', defaultCohor
                 continue;
             }
 
-            // Tạo mật khẩu tạm ngẫu nhiên: SV@ + 6 số ngẫu nhiên dễ đọc
-            const randomDigits = Math.floor(100000 + Math.random() * 900000);
+            // Tạo mật khẩu tạm ngẫu nhiên (CSPRNG): SV@ + 6 số dễ đọc
+            const randomDigits = crypto.randomInt(100000, 1000000);
             const plainPassword = `SV@${randomDigits}`;
             const hashedPassword = await bcrypt.hash(plainPassword, 10);
 

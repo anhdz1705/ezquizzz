@@ -32,6 +32,146 @@ const bloomColors = {
     create: '#ec4899',
 };
 
+function escapePrintHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function buildCloMatrixPrintHtml({
+    title,
+    courseLabel,
+    componentLabel,
+    matrix,
+    missingClos,
+    warnings,
+    totalQuestions,
+    totalQuizPoints,
+}) {
+    const totalWeight = Math.round(matrix.reduce((s, r) => s + (Number(r.weightPercent) || 0), 0));
+    const nowStr = new Date().toLocaleString('vi-VN');
+
+    const rowsHtml = matrix.length > 0
+        ? matrix.map((row, idx) => {
+            const isMissing = row.status === 'missing';
+            const bloomText = row.bloomLevel ? (bloomLabels[row.bloomLevel] || row.bloomLevel) : '—';
+            const weightDetail = row.allocatedWeight > 0
+                ? `${row.weightPercent}% (Chuẩn: ${row.allocatedWeight}%${Math.abs(row.weightDelta) > 0 ? `, Δ ${row.weightDelta > 0 ? `+${row.weightDelta}` : row.weightDelta}%` : ''})`
+                : `${row.weightPercent}%`;
+            return `
+                <tr>
+                    <td class="tc">${idx + 1}</td>
+                    <td class="tc bold">${escapePrintHtml(row.cloCode)}${isMissing ? '<div class="tag-miss">Thiếu</div>' : ''}</td>
+                    <td>${escapePrintHtml(row.cloDescription || '—')}</td>
+                    <td class="tc">${escapePrintHtml(row.questionTypes || 'Trắc nghiệm')}<div class="sub">${escapePrintHtml(bloomText)}</div></td>
+                    <td class="tc bold">${escapePrintHtml(weightDetail)}</td>
+                    <td class="tc">${isMissing ? '0 câu' : escapePrintHtml(row.questionNumbers || '—')}</td>
+                    <td class="tr bold">${escapePrintHtml(row.maxPoints)} đ</td>
+                </tr>`;
+        }).join('')
+        : '<tr><td colspan="7" class="tc">Chưa có dữ liệu ma trận CLO.</td></tr>';
+
+    const warningsHtml = warnings.length > 0
+        ? `<div class="warn-box"><strong>Lưu ý kiểm định (QZ-02 / QZ-03):</strong><ul>${warnings.map((w) => `<li><strong>[${escapePrintHtml(w.type)}]</strong> ${escapePrintHtml(w.message)}</li>`).join('')}</ul></div>`
+        : '';
+
+    return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <title>Ma trận đề thi CLO - ${escapePrintHtml(title)}</title>
+    <style>
+        @page { size: A4 landscape; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 14px; font-family: "Times New Roman", Times, serif; color: #0f172a; font-size: 12.5px; line-height: 1.4; background: #fff; }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; max-width: 1020px; margin: 0 auto 14px; padding: 9px 14px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; font-family: system-ui, sans-serif; }
+        .toolbar span { font-size: 12px; font-weight: 600; color: #1e3a8a; }
+        .toolbar-actions { display: flex; gap: 8px; }
+        .btn { height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #2563eb; background: #2563eb; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .btn--ghost { border-color: #cbd5e1; background: #fff; color: #334155; }
+        .sheet { max-width: 1020px; margin: 0 auto; }
+        .head { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-bottom: 14px; }
+        .head strong { display: block; font-size: 12px; text-transform: uppercase; }
+        .line { width: 110px; height: 1px; background: #0f172a; margin: 4px auto 0; }
+        h1 { text-align: center; font-size: 16px; text-transform: uppercase; margin: 0 0 4px; }
+        .meta { text-align: center; font-size: 12.5px; margin-bottom: 12px; color: #334155; }
+        .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+        .summary-card { border: 1px solid #334155; padding: 7px 10px; font-size: 12px; }
+        .summary-card strong { display: block; font-size: 13px; margin-top: 2px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #1e293b; padding: 6px 8px; vertical-align: middle; }
+        th { background: #f1f5f9; font-weight: 700; text-align: center; }
+        tfoot td { background: #f8fafc; font-weight: 700; }
+        .tc { text-align: center; }
+        .tr { text-align: right; }
+        .bold { font-weight: 700; }
+        .sub { font-size: 11px; color: #475569; margin-top: 2px; }
+        .tag-miss { font-size: 10px; color: #b91c1c; font-weight: 700; }
+        .warn-box { margin-top: 10px; padding: 8px 12px; border: 1px solid #b45309; background: #fffbeb; font-size: 12px; }
+        .warn-box ul { margin: 4px 0 0 18px; padding: 0; }
+        .sigs { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 20px; }
+        .sigs strong { display: block; text-transform: uppercase; font-size: 11.5px; }
+        .sigs em { display: block; font-size: 11px; margin-bottom: 48px; }
+        .foot { margin-top: 12px; padding-top: 6px; border-top: 1px dashed #94a3b8; display: flex; justify-content: space-between; font-size: 10.5px; color: #475569; }
+        @media print { body { padding: 0; } .toolbar { display: none !important; } }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <span>Bản xem trước Ma trận đề thi theo Chuẩn đầu ra (CLO) — ${escapePrintHtml(title)}</span>
+        <div class="toolbar-actions">
+            <button type="button" class="btn" onclick="window.print()">In / Lưu PDF</button>
+            <button type="button" class="btn btn--ghost" onclick="window.close()">Đóng cửa sổ</button>
+        </div>
+    </div>
+    <div class="sheet">
+        <div class="head">
+            <div><span>PHÒNG ĐÀO TẠO &amp; KHẢO THÍ</span><strong>BỘ MÔN / KHOA CHUYÊN MÔN</strong><div class="line"></div></div>
+            <div><strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong><span><strong>Độc lập - Tự do - Hạnh phúc</strong></span><div class="line"></div></div>
+        </div>
+        <h1>MA TRẬN ĐỀ THI ĐÁP ỨNG CHUẨN ĐẦU RA (CLO)</h1>
+        <div class="meta">
+            <strong>Đề thi:</strong> ${escapePrintHtml(title)}
+            ${courseLabel ? ` &nbsp;•&nbsp; <strong>Học phần:</strong> ${escapePrintHtml(courseLabel)}` : ''}
+            ${componentLabel ? ` &nbsp;•&nbsp; <strong>Thành phần đánh giá:</strong> ${escapePrintHtml(componentLabel)}` : ''}
+        </div>
+        <div class="summary">
+            <div class="summary-card">Độ phủ Chuẩn đầu ra (QZ-01)<strong>${missingClos.length === 0 ? 'Đạt độ phủ 100%' : `Thiếu ${missingClos.length} CLO`}</strong></div>
+            <div class="summary-card">Quy mô đề thi<strong>${escapePrintHtml(totalQuestions)} câu hỏi (${escapePrintHtml(totalQuizPoints)} điểm)</strong></div>
+            <div class="summary-card">Cảnh báo kiểm định<strong>${warnings.length === 0 ? 'Không có cảnh báo' : `${warnings.length} lưu ý cần xem xét`}</strong></div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 38px;">STT</th>
+                    <th style="width: 82px;">Ký hiệu CLO</th>
+                    <th>Nội dung Chuẩn đầu ra</th>
+                    <th style="width: 150px;">Hình thức &amp; Thang Bloom</th>
+                    <th style="width: 165px;">Trọng số trong đề (%)</th>
+                    <th style="width: 130px;">Danh sách câu</th>
+                    <th style="width: 82px;">Tổng điểm</th>
+                </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+            ${matrix.length > 0 ? `<tfoot><tr><td colspan="4">TỔNG CỘNG ĐÁP ỨNG TOÀN ĐỀ</td><td class="tc">${totalWeight}%</td><td class="tc">${escapePrintHtml(totalQuestions)} câu</td><td class="tr">${escapePrintHtml(totalQuizPoints)} điểm</td></tr></tfoot>` : ''}
+        </table>
+        ${warningsHtml}
+        <div class="sigs">
+            <div><strong>GIẢNG VIÊN BIÊN SOẠN</strong><em>(Ký và ghi rõ họ tên)</em></div>
+            <div><strong>TRƯỞNG BỘ MÔN / THẨM ĐỊNH ĐỀ</strong><em>(Ký và ghi rõ họ tên)</em></div>
+        </div>
+        <div class="foot">
+            <span>Trích xuất từ Hệ thống Khảo thí &amp; Đánh giá Chuẩn đầu ra Đại học</span>
+            <span>Thời gian trích xuất: ${escapePrintHtml(nowStr)}</span>
+        </div>
+    </div>
+</body>
+</html>`;
+}
+
 export default function CloMatrixModal({
     isOpen,
     onClose,
@@ -53,7 +193,56 @@ export default function CloMatrixModal({
     const totalQuestions = Number(quizInfo.totalQuestions || 0);
 
     const handlePrint = () => {
-        window.print();
+        if (typeof window === 'undefined') return;
+        const resolvedCourseCode = quizInfo.courseCode || courseCode;
+        const resolvedCourseName = quizInfo.courseName || courseName;
+        const html = buildCloMatrixPrintHtml({
+            title: quizInfo.title || quizTitle,
+            courseLabel: resolvedCourseCode
+                ? `${resolvedCourseName || ''} (${resolvedCourseCode})`.trim()
+                : resolvedCourseName,
+            componentLabel: quizInfo.componentName || componentName,
+            matrix,
+            missingClos,
+            warnings,
+            totalQuestions,
+            totalQuizPoints,
+        });
+
+        const printWin = window.open('', '_blank', 'width=1080,height=760');
+        if (printWin && printWin.document) {
+            printWin.document.open();
+            printWin.document.write(html);
+            printWin.document.close();
+            try { printWin.opener = null; } catch { /* ignore */ }
+            printWin.focus();
+            setTimeout(() => {
+                try { printWin.print(); } catch { /* user can click print button in preview */ }
+            }, 180);
+            return;
+        }
+
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        document.body.appendChild(iframe);
+        const frameDoc = iframe.contentWindow?.document || iframe.contentDocument;
+        if (frameDoc) {
+            frameDoc.open();
+            frameDoc.write(html);
+            frameDoc.close();
+            setTimeout(() => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+                setTimeout(() => {
+                    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+                }, 1500);
+            }, 180);
+        }
     };
 
     return (

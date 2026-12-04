@@ -1,6 +1,6 @@
 /* Focused exam workspace: keep the student's attention on time, answers and submission. */
 .quiz-layout {
-    width: min(1160px, calc(100vw - 28px));
+    width: min(1160px, calc(var(--app-vw, 100vw) - 28px));
     grid-template-columns: minmax(0, 1fr) 270px;
     gap: 16px;
     padding-top: 20px;
@@ -15,7 +15,7 @@
 .quiz-main-card {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 108px);
+    height: calc(var(--app-vh, 100vh) - 108px);
     min-height: 520px;
     position: sticky;
     top: 92px;
@@ -323,7 +323,7 @@
 
 .quiz-side-card {
     top: 92px;
-    max-height: calc(100vh - 108px);
+    max-height: calc(var(--app-vh, 100vh) - 108px);
     overflow-y: auto;
     padding: 14px;
     scrollbar-width: thin;

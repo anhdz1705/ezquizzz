@@ -214,7 +214,7 @@
 
 .admin-modal {
     width: min(560px, 100%);
-    max-height: min(760px, calc(100vh - 40px));
+    max-height: min(760px, calc(var(--app-vh, 100vh) - 40px));
     overflow-y: auto;
     background: #ffffff;
     border-radius: 8px;

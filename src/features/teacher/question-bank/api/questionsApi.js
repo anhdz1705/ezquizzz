@@ -16,9 +16,10 @@ export const createQuestion = (data) => req(`${API}/questions`, { method: 'POST'
 export const bulkCreateQuestions = (data) => req(`${API}/questions/bulk-create`, { method: 'POST', body: JSON.stringify(data) });
 export const bulkAssignClo = (data) => req(`${API}/questions/bulk-assign-clo`, { method: 'POST', body: JSON.stringify(data) });
 
-export const downloadQuestionImportTemplate = async () => {
+export const downloadQuestionImportTemplate = async (courseId = null) => {
     const token = getToken();
-    const url = `${API}/questions/import-template`;
+    const qs = courseId ? `?course_id=${encodeURIComponent(courseId)}` : '';
+    const url = `${API}/questions/import-template${qs}`;
     const response = await fetch(url, {
         headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -15,19 +15,20 @@ import DashboardShell from '@/widgets/student-dashboard-shell';
 import StartQuizConfirmModal from '@/features/student/shared/ui/StartQuizConfirmModal';
 import OverviewPanel from '@/features/student/dashboard-overview/ui/OverviewPanel';
 import MyQuizzesPanel from '@/features/student/my-quizzes/ui/MyQuizzesPanel';
-import HistoryPanel from '@/features/student/history/ui/HistoryPanel';
 import ProfilePanel from '@/features/student/profile/ui/ProfilePanel';
 import GradebookPanel from '@/features/student/gradebook/ui/GradebookPanel';
 import './DashboardPage.css';
 
-const VALID_STUDENT_TABS = new Set(['overview', 'quizzes', 'gradebook', 'history', 'profile']);
+const VALID_STUDENT_TABS = new Set(['overview', 'quizzes', 'gradebook', 'profile']);
 
 export default function DashboardPage() {
     const { user, updateUser } = useAuth();
     const navigate = useGuardedNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const rawTab = searchParams.get('tab') || 'overview';
-    const mappedTab = rawTab === 'practice' ? 'quizzes' : rawTab;
+    const mappedTab = rawTab === 'practice'
+        ? 'quizzes'
+        : (rawTab === 'history' ? 'gradebook' : rawTab);
     const activeTab = VALID_STUDENT_TABS.has(mappedTab) ? mappedTab : 'overview';
 
     const [summary, setSummary] = useState(null);
@@ -130,9 +131,13 @@ export default function DashboardPage() {
                     />
                 );
             case 'gradebook':
-                return <GradebookPanel user={displayUser} />;
-            case 'history':
-                return <HistoryPanel history={history} navigate={navigate} />;
+                return (
+                    <GradebookPanel
+                        user={displayUser}
+                        history={history}
+                        navigate={navigate}
+                    />
+                );
             case 'profile':
                 return <ProfilePanel user={user} profile={summary?.profile} onProfileUpdated={handleProfileUpdated} />;
             default:

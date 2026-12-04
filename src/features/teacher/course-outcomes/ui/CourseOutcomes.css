@@ -3434,7 +3434,7 @@ div.clo-desktop-only {
     border-radius: 14px;
     width: min(680px, calc(100vw - 24px));
     max-width: 680px;
-    max-height: calc(100vh - 24px);
+    max-height: calc(var(--app-vh, 100vh) - 24px);
     display: flex;
     flex-direction: column;
     box-shadow: 0 25px 60px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.06);
@@ -5188,9 +5188,49 @@ div.clo-desktop-only {
         padding: 10px 12px;
         gap: 8px;
     }
+
+    .clo-weight-banner--unified {
+        flex-wrap: wrap;
+    }
+
+    .clo-weight-banner__title-row {
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .clo-component-card__identity {
+        flex-wrap: wrap;
+    }
+
+    .clo-component-allocations__head {
+        flex-wrap: wrap;
+        gap: 4px;
+    }
 }
 
 @media (max-width: 640px) {
+    .clo-weight-banner--unified > button {
+        width: 100%;
+        justify-content: center;
+        margin-left: 0 !important;
+    }
+
+    .clo-component-card {
+        padding: 11px 12px;
+    }
+
+    .clo-component-card__actions-wrap {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+    }
+
+    .clo-alloc-head-row,
+    .clo-alloc-summary-bar {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
     .clo-rubric-cards-grid {
         grid-template-columns: 1fr;
     }

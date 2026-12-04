@@ -46,13 +46,16 @@ async function ensureTeacherReportQuiz(teacherId, quizId, connection = db) {
     await ensureFixedExamSetsSchema(connection);
     const [rows] = await connection.query(
         `SELECT q.id, q.title, q.status, q.course_id, q.class_id, q.scope, q.passing_score, q.duration,
+                q.assessment_component_id,
                 q.rubric_levels, q.parent_quiz_id,
                 (SELECT pq.rubric_levels FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_levels,
                 co.code AS course_code, co.name AS course_name,
-                cc.class_code, cc.class_name
+                cc.class_code, cc.class_name,
+                ac.name AS component_name, ac.weight AS component_weight
          FROM quizzes q
          LEFT JOIN courses co ON co.id = q.course_id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          WHERE q.id = ? AND ${QUIZ_ACCESS_WHERE}
          LIMIT 1`,
         [quizId, ...quizAccessParams(teacherId)]
@@ -406,12 +409,15 @@ exports.exportQuizReport = async (req, res, next) => {
 
         const courseInfo = quiz.course_code ? `${quiz.course_code} — ${quiz.course_name}` : 'Chưa gán học phần';
         const classInfo = quiz.class_code ? `${quiz.class_code} (${quiz.class_name || ''})` : 'Đề chung / Tất cả lớp';
+        const componentInfo = quiz.component_name
+            ? `   |   Thành phần đánh giá: ${quiz.component_name}${quiz.component_weight != null ? ` (${Number(quiz.component_weight)}% HP)` : ''}`
+            : '';
         const avgScale10 = attemptRows.length
             ? (attemptRows.reduce((s, r) => s + Number(r.score || 0), 0) / attemptRows.length / 10).toFixed(2)
             : '0.00';
 
         ws.mergeCells(`A2:${lastColLetter}2`);
-        ws.getCell('A2').value = `Học phần: ${courseInfo}   |   Lớp học phần: ${classInfo}`;
+        ws.getCell('A2').value = `Học phần: ${courseInfo}   |   Lớp học phần: ${classInfo}${componentInfo}`;
         ws.getCell('A2').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
         ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(2).height = 20;
@@ -523,7 +529,7 @@ exports.exportQuizReport = async (req, res, next) => {
             ws2.getRow(1).height = 28;
 
             ws2.mergeCells('A2:G2');
-            ws2.getCell('A2').value = `Học phần: ${courseInfo}   |   Chỉ tiêu lớp τ ≥ ${cloReport?.target ?? 70}%   |   Ngưỡng đạt cá nhân θ ≥ ${cloReport?.threshold ?? 50}%`;
+            ws2.getCell('A2').value = `Học phần: ${courseInfo}${componentInfo}   |   Chỉ tiêu lớp τ ≥ ${cloReport?.target ?? 70}%   |   Ngưỡng đạt cá nhân θ ≥ ${cloReport?.threshold ?? 50}%`;
             ws2.getCell('A2').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
             ws2.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
             ws2.getRow(2).height = 20;

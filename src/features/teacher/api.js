@@ -64,6 +64,7 @@ export {
     deleteClo,
     reorderClos,
     getComponents,
+    getCourseComponents,
     createComponent,
     updateComponent,
     deleteComponent,

@@ -1,5 +1,5 @@
 .student-dashboard {
-    min-height: calc(100vh - 72px);
+    min-height: calc(var(--app-dvh, 100dvh) - 60px);
     background: #f5f7fb;
     color: #0f172a;
 }
@@ -15,7 +15,7 @@
     width: 100%;
     max-width: 100%;
     margin: 0;
-    min-height: calc(100dvh - 60px);
+    min-height: calc(var(--app-dvh, 100dvh) - 60px);
     padding: 0;
     align-items: start;
 }
@@ -27,7 +27,7 @@
     z-index: 20;
     width: 256px;
     align-self: start;
-    height: calc(100dvh - 60px);
+    height: calc(var(--app-dvh, 100dvh) - 60px);
     display: flex;
     flex-direction: column;
     gap: 10px;

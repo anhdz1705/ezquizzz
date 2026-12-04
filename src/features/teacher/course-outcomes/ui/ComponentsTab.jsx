@@ -9,7 +9,9 @@ import {
     Loader2,
     PieChart,
     Plus,
+    ShieldCheck,
     Sparkles,
+    Target,
     Trash2,
     X,
 } from 'lucide-react';
@@ -35,16 +37,50 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
     const [deleteTargetComp, setDeleteTargetComp] = useState(null);
     const [deletingComp, setDeletingComp] = useState(false);
 
-    // Total course weight
+    // Total course weight managed on system
     const totalWeight = useMemo(() => {
         return components.reduce((acc, c) => acc + Number(c.weight || 0), 0);
     }, [components]);
 
+    const activeClos = useMemo(() => clos.filter((c) => c.is_active !== false), [clos]);
     const isWeight100 = Math.abs(totalWeight - 100) < 0.01;
+    const isPartialWeight = totalWeight > 0 && totalWeight < 99.99;
+
+    const cloCoverageRows = useMemo(() => {
+        return activeClos.map((clo) => {
+            let effectiveSum = 0;
+            const byComponent = components.map((cmp) => {
+                const alloc = (cmp.allocations || []).find((a) => Number(a.clo_id) === Number(clo.id));
+                const percent = alloc ? Number(alloc.percent || 0) : 0;
+                const effective = (Number(cmp.weight || 0) * percent) / 100;
+                effectiveSum += effective;
+                return {
+                    componentId: cmp.id,
+                    percent,
+                    effective,
+                };
+            });
+            return {
+                clo,
+                byComponent,
+                effectiveSum: Math.round(effectiveSum * 100) / 100,
+                isCovered: effectiveSum > 0,
+            };
+        });
+    }, [activeClos, components]);
+
+    const orphanClosCount = useMemo(
+        () => cloCoverageRows.filter((row) => !row.isCovered).length,
+        [cloCoverageRows]
+    );
 
     const handleAdd = () => {
-        if (clos.length === 0) {
+        if (activeClos.length === 0) {
             toast.warn('Vui lòng tạo ít nhất một Chuẩn đầu ra (CLO) trước khi tạo thành phần đánh giá.');
+            return;
+        }
+        if (totalWeight >= 99.99) {
+            toast.warn('Tổng trọng số các thành phần đã đạt đủ 100%. Hãy giảm trọng số thành phần hiện có trước khi thêm mới.');
             return;
         }
         setEditingComponent(null);
@@ -80,41 +116,43 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
             {/* Thanh Tổng trọng số & Thao tác gộp trên 1 hàng gọn gàng */}
             <div
                 className={`clo-weight-banner clo-weight-banner--unified ${
-                    isWeight100
-                        ? 'clo-weight-banner--success'
-                        : totalWeight > 100
+                    totalWeight > 100.01
                         ? 'clo-weight-banner--danger'
+                        : isWeight100 || isPartialWeight
+                        ? 'clo-weight-banner--success'
                         : 'clo-weight-banner--warning'
                 }`}
             >
                 <div className="clo-weight-banner__icon">
-                    {isWeight100 ? (
-                        <CheckCircle size={19} />
-                    ) : (
+                    {totalWeight > 100.01 || totalWeight === 0 ? (
                         <AlertCircle size={19} />
+                    ) : (
+                        <CheckCircle size={19} />
                     )}
                 </div>
                 <div className="clo-weight-banner__body">
                     <div className="clo-weight-banner__title-row">
                         <strong>
-                            Tổng trọng số học phần: {totalWeight.toFixed(1)}% / 100%
+                            Trọng số quản lý trên hệ thống: {totalWeight.toFixed(1)}% / 100%
                         </strong>
                         <span className="clo-weight-banner__status">
                             {isWeight100
-                                ? '✓ Đã đủ 100%'
-                                : totalWeight < 100
-                                ? `Còn thiếu ${(100 - totalWeight).toFixed(1)}%`
-                                : `Vượt quá ${(totalWeight - 100).toFixed(1)}%`}
+                                ? '✓ Đủ 100% học phần'
+                                : totalWeight > 100.01
+                                ? `Vượt quá ${(totalWeight - 100).toFixed(1)}%`
+                                : totalWeight > 0
+                                ? `Còn ${(100 - totalWeight).toFixed(1)}% đánh giá ngoài hệ thống (hợp lệ)`
+                                : 'Chưa khai báo thành phần đánh giá'}
                         </span>
                     </div>
 
                     <div className="clo-progress-track">
                         <div
                             className={`clo-progress-bar ${
-                                isWeight100
-                                    ? 'is-success'
-                                    : totalWeight > 100
+                                totalWeight > 100.01
                                     ? 'is-danger'
+                                    : totalWeight > 0
+                                    ? 'is-success'
                                     : 'is-warning'
                             }`}
                             style={{ width: `${Math.min(totalWeight, 100)}%` }}
@@ -127,6 +165,8 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                         type="button"
                         className="clo-btn-compact-primary"
                         onClick={handleAdd}
+                        disabled={totalWeight >= 99.99}
+                        title={totalWeight >= 99.99 ? 'Tổng trọng số đã đủ 100% học phần' : 'Thêm thành phần đánh giá mới'}
                         style={{ flexShrink: 0, marginLeft: '8px' }}
                     >
                         <Plus size={14} />
@@ -176,9 +216,39 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                                         >
                                             {GROUP_LABELS[comp.group_type] || comp.group_type}
                                         </span>
+                                        {comp.is_final_exam && (
+                                            <span
+                                                className="clo-group-pill"
+                                                title="Thành phần Thi Kết thúc học phần — áp dụng gợi ý & cảnh báo quy chuẩn QĐ 180 khi lập đề"
+                                                style={{
+                                                    background: '#eef2ff',
+                                                    color: '#4338ca',
+                                                    borderColor: '#c7d2fe',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 4,
+                                                }}
+                                            >
+                                                <ShieldCheck size={12} />
+                                                <span>Thi KTHP</span>
+                                            </span>
+                                        )}
                                     </div>
 
                                     <div className="clo-component-card__actions-wrap">
+                                        {Number(comp.quiz_count || 0) > 0 && (
+                                            <span
+                                                className="clo-group-pill"
+                                                style={{
+                                                    background: '#f8fafc',
+                                                    color: '#475569',
+                                                    borderColor: '#cbd5e1',
+                                                }}
+                                                title={`Đang có ${comp.quiz_count} đề thi liên kết với thành phần này`}
+                                            >
+                                                {comp.quiz_count} bài thi
+                                            </span>
+                                        )}
                                         <span className="clo-weight-chip">
                                             Trọng số: <strong>{Number(comp.weight).toFixed(1)}%</strong>
                                         </span>
@@ -197,7 +267,10 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                                                     type="button"
                                                     className="is-danger"
                                                     onClick={() => handleDelete(comp)}
-                                                    title="Xóa thành phần"
+                                                    disabled={Number(comp.quiz_count || 0) > 0}
+                                                    title={Number(comp.quiz_count || 0) > 0
+                                                        ? `Không thể xóa vì đang có ${comp.quiz_count} bài thi liên kết`
+                                                        : 'Xóa thành phần'}
                                                     aria-label={`Xóa ${comp.name}`}
                                                 >
                                                     <Trash2 size={15} />
@@ -259,6 +332,89 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                 </div>
             )}
 
+            {/* Bảng tóm tắt Ma trận độ phủ CLO × Thành phần đánh giá */}
+            {components.length > 0 && activeClos.length > 0 && (
+                <section
+                    className="clo-component-card"
+                    style={{ marginTop: 16, padding: '14px 16px' }}
+                    aria-label="Bảng tóm tắt độ phủ CLO theo thành phần đánh giá"
+                >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <Target size={16} style={{ color: '#2563eb' }} />
+                            <strong style={{ fontSize: 13.5, color: '#0f172a' }}>
+                                Tóm tắt độ phủ Chuẩn đầu ra (CLO × Thành phần đánh giá)
+                            </strong>
+                        </div>
+                        <span
+                            style={{
+                                fontSize: 12,
+                                fontWeight: 700,
+                                padding: '3px 9px',
+                                borderRadius: 999,
+                                background: orphanClosCount === 0 ? '#ecfdf5' : '#fffbeb',
+                                color: orphanClosCount === 0 ? '#047857' : '#b45309',
+                                border: `1px solid ${orphanClosCount === 0 ? '#a7f3d0' : '#fde68a'}`,
+                            }}
+                        >
+                            {orphanClosCount === 0
+                                ? `✓ Đã phủ ${activeClos.length}/${activeClos.length} CLO`
+                                : `Còn ${orphanClosCount} CLO chưa gán vào thành phần nào`}
+                        </span>
+                    </div>
+
+                    <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                            <thead>
+                                <tr style={{ borderBottom: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569' }}>
+                                    <th style={{ textAlign: 'left', padding: '8px 10px', minWidth: 160 }}>Chuẩn đầu ra</th>
+                                    {components.map((cmp) => (
+                                        <th key={cmp.id} style={{ textAlign: 'center', padding: '8px 10px', minWidth: 110 }}>
+                                            <div>{cmp.name}</div>
+                                            <small style={{ color: '#64748b', fontWeight: 600 }}>({Number(cmp.weight).toFixed(0)}% HP)</small>
+                                        </th>
+                                    ))}
+                                    <th style={{ textAlign: 'right', padding: '8px 10px', minWidth: 115 }}>Đóng góp HP</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {cloCoverageRows.map(({ clo, byComponent, effectiveSum, isCovered }) => (
+                                    <tr key={clo.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                        <td style={{ padding: '8px 10px' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <span className="clo-code-pill">{clo.code}</span>
+                                                {!isCovered && (
+                                                    <span style={{ fontSize: 11, color: '#b45309', fontWeight: 700 }}>Chưa đo</span>
+                                                )}
+                                            </div>
+                                        </td>
+                                        {byComponent.map((cell) => (
+                                            <td key={cell.componentId} style={{ textAlign: 'center', padding: '8px 10px' }}>
+                                                {cell.percent > 0 ? (
+                                                    <div>
+                                                        <strong style={{ color: '#1d4ed8' }}>{cell.percent.toFixed(0)}%</strong>
+                                                        <small style={{ display: 'block', fontSize: 10.5, color: '#64748b' }}>
+                                                            ({cell.effective.toFixed(1)}% HP)
+                                                        </small>
+                                                    </div>
+                                                ) : (
+                                                    <span style={{ color: '#cbd5e1' }}>—</span>
+                                                )}
+                                            </td>
+                                        ))}
+                                        <td style={{ textAlign: 'right', padding: '8px 10px' }}>
+                                            <strong style={{ color: isCovered ? '#047857' : '#b45309' }}>
+                                                {effectiveSum.toFixed(1)}%
+                                            </strong>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            )}
+
             {/* Component Modal */}
             {modalOpen && (
                 <ComponentModal
@@ -304,22 +460,35 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
     const isEdit = Boolean(component?.id);
     const [submitting, setSubmitting] = useState(false);
 
+    const activeClos = useMemo(() => clos.filter((c) => c.is_active !== false), [clos]);
+    const otherWeightSum = useMemo(() => (
+        existingComponents
+            .filter((c) => !isEdit || c.id !== component?.id)
+            .reduce((sum, c) => sum + Number(c.weight || 0), 0)
+    ), [component, existingComponents, isEdit]);
+    const remainingWeight = Math.max(0, Math.round((100 - otherWeightSum) * 10) / 10);
+
     const [name, setName] = useState(component?.name || '');
     const [groupType, setGroupType] = useState(component?.group_type || 'regular');
-    const [weight, setWeight] = useState(component?.weight !== undefined ? Number(component.weight) : 20);
+    const [weight, setWeight] = useState(() => (
+        component?.weight !== undefined
+            ? Number(component.weight)
+            : (remainingWeight > 0 ? Math.min(20, remainingWeight) : 0)
+    ));
+    const [isFinalExam, setIsFinalExam] = useState(Boolean(component?.is_final_exam));
 
     // Allocations map { clo_id: percent }
     const [allocations, setAllocations] = useState(() => {
         const initial = {};
-        if (component?.allocations) {
+        if (component?.allocations?.length) {
             component.allocations.forEach((a) => {
                 initial[a.clo_id] = Number(a.percent);
             });
+        } else if (!isEdit && activeClos.length === 1) {
+            initial[activeClos[0].id] = 100;
         }
         return initial;
     });
-
-    const activeClos = useMemo(() => clos.filter((c) => c.is_active), [clos]);
 
     // Live total of allocations
     const allocSum = useMemo(() => {
@@ -356,8 +525,17 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!name.trim()) {
+        const normalizedName = name.trim();
+        if (!normalizedName) {
             toast.error('Vui lòng nhập tên thành phần đánh giá.');
+            return;
+        }
+        const hasDuplicateName = existingComponents.some(
+            (c) => (!isEdit || c.id !== component.id)
+                && String(c.name || '').trim().toLowerCase() === normalizedName.toLowerCase()
+        );
+        if (hasDuplicateName) {
+            toast.error(`Thành phần "${normalizedName}" đã tồn tại trong học phần này.`);
             return;
         }
         if (!weight || Number(weight) <= 0 || Number(weight) > 100) {
@@ -365,9 +543,6 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
             return;
         }
 
-        const otherWeightSum = existingComponents
-            .filter((c) => !isEdit || c.id !== component.id)
-            .reduce((sum, c) => sum + Number(c.weight || 0), 0);
         const newTotalWeight = otherWeightSum + Number(weight);
         if (newTotalWeight > 100.01) {
             toast.error(`Tổng trọng số tất cả thành phần (${newTotalWeight.toFixed(1)}%) không được vượt quá 100% (Đang có: ${otherWeightSum.toFixed(1)}%).`);
@@ -398,6 +573,7 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                 name: name.trim(),
                 group_type: groupType,
                 weight: Number(weight),
+                is_final_exam: Boolean(isFinalExam),
                 allocations: allocArray,
             };
 
@@ -465,7 +641,13 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                     <select
                                         id="comp-group"
                                         value={groupType}
-                                        onChange={(e) => setGroupType(e.target.value)}
+                                        onChange={(e) => {
+                                            const nextGroup = e.target.value;
+                                            setGroupType(nextGroup);
+                                            if (nextGroup !== 'final') {
+                                                setIsFinalExam(false);
+                                            }
+                                        }}
                                         className="clo-select"
                                     >
                                         <option value="regular">Đánh giá thường xuyên</option>
@@ -477,6 +659,9 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                 <div className="qform-field clo-field">
                                     <div className="clo-field-label-group">
                                         <label htmlFor="comp-weight">Trọng số w_k (%) *</label>
+                                        <small style={{ color: '#64748b', fontSize: 11, fontWeight: 600 }}>
+                                            Tối đa: {remainingWeight}%
+                                        </small>
                                     </div>
                                     <div className="clo-input-suffix-wrapper">
                                         <input
@@ -484,7 +669,7 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                             type="number"
                                             step="0.1"
                                             min="0.1"
-                                            max="100"
+                                            max={remainingWeight > 0 ? remainingWeight : 100}
                                             placeholder="VD: 30"
                                             value={weight}
                                             onChange={(e) => setWeight(e.target.value)}
@@ -496,8 +681,44 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                 </div>
                             </div>
                             <small className="clo-micro-help">
-                                * Tỷ lệ % đóng góp của thành phần này vào điểm tổng kết học phần (Tổng các thành phần = 100%).
+                                * Tỷ lệ % đóng góp của thành phần này vào điểm tổng kết học phần (Tổng các thành phần trên hệ thống tối đa 100%; có thể chỉ khai báo 1 thành phần nếu các cột điểm khác chấm ngoài hệ thống).
                             </small>
+
+                            <label
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'flex-start',
+                                    gap: 10,
+                                    marginTop: 10,
+                                    padding: '10px 12px',
+                                    borderRadius: 10,
+                                    border: `1px solid ${isFinalExam ? '#a5b4fc' : '#e2e8f0'}`,
+                                    background: isFinalExam ? '#eef2ff' : '#f8fafc',
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={isFinalExam}
+                                    onChange={(e) => {
+                                        const checked = e.target.checked;
+                                        setIsFinalExam(checked);
+                                        if (checked) {
+                                            setGroupType('final');
+                                        }
+                                    }}
+                                    style={{ marginTop: 2, width: 16, height: 16, accentColor: '#4f46e5' }}
+                                />
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                    <span style={{ fontSize: 13, fontWeight: 700, color: '#1e1b4b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                        <ShieldCheck size={14} style={{ color: '#4f46e5' }} />
+                                        Đánh dấu là Thi Kết thúc học phần (Cờ Thi KTHP — QĐ 180)
+                                    </span>
+                                    <small style={{ fontSize: 11.5, color: '#475569' }}>
+                                        Khi lập đề cho thành phần này, hệ thống sẽ tự động hiển thị nhắc nhở chuẩn QĐ 180 (30–50 câu, ≥ 2 mã đề, thời lượng 60/90 phút).
+                                    </small>
+                                </div>
+                            </label>
                         </div>
 
                         {/* Section 2: Phân bổ CLO */}
@@ -603,7 +824,7 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                         <button
                             type="submit"
                             className="qform-btn qform-btn--save"
-                            disabled={submitting || (Object.keys(allocations).length > 0 && !isAlloc100)}
+                            disabled={submitting || (activeClos.length > 0 && !isAlloc100)}
                         >
                             {submitting ? (
                                 <>

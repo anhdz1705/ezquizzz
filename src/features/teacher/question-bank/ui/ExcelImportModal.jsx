@@ -85,7 +85,7 @@ export default function ExcelImportModal({
     const handleDownloadTemplate = async () => {
         setDownloadingTemplate(true);
         try {
-            await api.downloadQuestionImportTemplate();
+            await api.downloadQuestionImportTemplate(courseId || null);
             toast.success('Đã tải file Excel mẫu nhập câu hỏi (.xlsx).');
         } catch (error) {
             toast.error(error.message || 'Không thể tải file Excel mẫu.');

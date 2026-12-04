@@ -131,7 +131,8 @@ exports.createQuestion = async (req, res, next) => {
 
 exports.downloadQuestionImportTemplate = async (req, res, next) => {
     try {
-        const workbook = await questionExcelImportService.generateQuestionTemplateWorkbook(req.user.id);
+        const courseId = req.query.course_id || req.query.courseId || null;
+        const workbook = await questionExcelImportService.generateQuestionTemplateWorkbook(req.user.id, { courseId });
         res.setHeader(
             'Content-Type',
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

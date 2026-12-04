@@ -65,6 +65,7 @@ const MIGRATIONS = [
     { name: 'migrate_university_exam_workflow_v3.sql', inSchemaSnapshot: false },
     { name: 'migrate_schema_cleanup_and_indexes_v4.sql', inSchemaSnapshot: false },
     { name: 'migrate_clo_question_quotas.sql', inSchemaSnapshot: false },
+    { name: 'migrate_assessment_component_kthp.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

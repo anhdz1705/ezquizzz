@@ -4,7 +4,7 @@
     top: 60px;
     left: 0;
     align-self: start;
-    height: calc(100dvh - 60px);
+    height: calc(var(--app-dvh, 100dvh) - 60px);
     display: flex;
     flex-direction: column;
     gap: 10px;

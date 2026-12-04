@@ -44,6 +44,7 @@ export const reorderClos = (courseId, orderedIds) => req(`${API}/courses/${cours
 
 // Assessment Components
 export const getComponents = (courseId) => req(`${API}/courses/${courseId}/components`);
+export const getCourseComponents = getComponents;
 export const createComponent = (courseId, data) => req(`${API}/courses/${courseId}/components`, {
     method: 'POST',
     body: JSON.stringify(data),

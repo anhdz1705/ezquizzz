@@ -29,7 +29,7 @@ export default function ForgotPasswordPage() {
         <div
             className="page-fade-in"
             style={{
-                minHeight: 'calc(100vh - 72px)',
+                minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',

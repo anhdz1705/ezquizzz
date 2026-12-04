@@ -69,7 +69,7 @@ export default function ResetPasswordPage() {
     if (success) {
         return (
             <div className="page-fade-in" style={{
-                minHeight: 'calc(100vh - 72px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontFamily: "'Inter', sans-serif", background: '#f8fafc', padding: '40px 20px',
             }}>
                 <div style={{
@@ -101,7 +101,7 @@ export default function ResetPasswordPage() {
 
     return (
         <div className="page-fade-in" style={{
-            minHeight: 'calc(100vh - 72px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))', display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontFamily: "'Inter', sans-serif", background: '#f8fafc', padding: '40px 20px',
         }}>
             <div style={{ width: '100%', maxWidth: 420 }}>

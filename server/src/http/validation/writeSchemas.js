@@ -473,6 +473,7 @@ const schemas = Object.freeze({
         name: Joi.string().trim().max(255).required(),
         group_type: Joi.string().valid('regular', 'midterm', 'final').default('regular'),
         weight: Joi.number().min(0.01).max(100).required(),
+        is_final_exam: Joi.boolean().optional(),
         allocations: Joi.array().items(Joi.object({
             clo_id: id.required(),
             percent: Joi.number().min(0.01).max(100).required(),
@@ -482,6 +483,7 @@ const schemas = Object.freeze({
         name: Joi.string().trim().max(255).optional(),
         group_type: Joi.string().valid('regular', 'midterm', 'final').optional(),
         weight: Joi.number().min(0.01).max(100).optional(),
+        is_final_exam: Joi.boolean().optional(),
         allocations: Joi.array().items(Joi.object({
             clo_id: id.required(),
             percent: Joi.number().min(0.01).max(100).required(),

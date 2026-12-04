@@ -5,12 +5,27 @@ const {
 } = require('./courses.service');
 
 const VALID_GROUP_TYPES = ['regular', 'midterm', 'final'];
+let assessmentComponentSchemaEnsured = false;
+
+async function ensureAssessmentComponentSchema() {
+    if (assessmentComponentSchemaEnsured) return;
+    try {
+        await db.query(
+            `ALTER TABLE assessment_components
+             ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT FALSE`
+        );
+        assessmentComponentSchemaEnsured = true;
+    } catch {
+        // Fallback an toàn cho môi trường đã có cột hoặc test mock
+    }
+}
 
 async function listCourseComponents(teacherId, courseId) {
+    await ensureAssessmentComponentSchema();
     await ensureTeacherOwnsCourse(teacherId, courseId);
 
     const [components] = await db.query(
-        `SELECT id, course_id, group_type, name, weight, sort_order, created_at, updated_at,
+        `SELECT id, course_id, group_type, name, weight, is_final_exam, sort_order, created_at, updated_at,
                 (SELECT COUNT(*) FROM quizzes WHERE assessment_component_id = assessment_components.id) AS quiz_count
          FROM assessment_components
          WHERE course_id = ?
@@ -51,6 +66,7 @@ async function listCourseComponents(teacherId, courseId) {
     return components.map((cmp) => ({
         ...cmp,
         weight: Number(cmp.weight),
+        is_final_exam: Boolean(cmp.is_final_exam),
         sort_order: Number(cmp.sort_order || 0),
         quiz_count: Number(cmp.quiz_count || 0),
         allocations: allocationsByComponent.get(Number(cmp.id)) || [],
@@ -58,6 +74,7 @@ async function listCourseComponents(teacherId, courseId) {
 }
 
 async function getComponentById(teacherId, componentId, { requireManageSyllabus = false } = {}) {
+    await ensureAssessmentComponentSchema();
     const [rows] = await db.query(
         `SELECT ac.*, c.created_by AS course_owner_id
          FROM assessment_components ac
@@ -93,6 +110,7 @@ async function getComponentById(teacherId, componentId, { requireManageSyllabus 
     return {
         ...component,
         weight: Number(component.weight),
+        is_final_exam: Boolean(component.is_final_exam),
         sort_order: Number(component.sort_order || 0),
         allocations: allocations.map((alloc) => ({
             clo_id: Number(alloc.clo_id),
@@ -146,6 +164,7 @@ function validateAllocations(allocations = []) {
 }
 
 async function createComponent(teacherId, courseId, data) {
+    await ensureAssessmentComponentSchema();
     await ensureTeacherCanManageCourseSyllabus(teacherId, courseId);
 
     const name = String(data.name || '').trim();
@@ -155,7 +174,22 @@ async function createComponent(teacherId, courseId, data) {
         throw error;
     }
 
-    const groupType = VALID_GROUP_TYPES.includes(data.group_type) ? data.group_type : 'regular';
+    const [dupRows] = await db.query(
+        'SELECT id FROM assessment_components WHERE course_id = ? AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1',
+        [courseId, name]
+    );
+    if (dupRows.length > 0) {
+        const error = new Error(`Thành phần đánh giá "${name}" đã tồn tại trong học phần này.`);
+        error.statusCode = 409;
+        error.code = 'COMPONENT_NAME_DUPLICATE';
+        throw error;
+    }
+
+    const isFinalExam = Boolean(data.is_final_exam);
+    const groupType = VALID_GROUP_TYPES.includes(data.group_type)
+        ? data.group_type
+        : (isFinalExam ? 'final' : 'regular');
+    const resolvedIsFinalExam = isFinalExam && groupType === 'final';
     const weight = Math.round(Number(data.weight || 0) * 100) / 100;
     if (weight <= 0 || weight > 100) {
         const error = new Error('Trọng số thành phần phải lớn hơn 0% và không vượt quá 100%.');
@@ -202,9 +236,9 @@ async function createComponent(teacherId, courseId, data) {
         await connection.beginTransaction();
 
         const [result] = await connection.query(
-            `INSERT INTO assessment_components (course_id, group_type, name, weight, sort_order)
-             VALUES (?, ?, ?, ?, ?)`,
-            [courseId, groupType, name, weight, sortOrder]
+            `INSERT INTO assessment_components (course_id, group_type, name, weight, is_final_exam, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [courseId, groupType, name, weight, resolvedIsFinalExam, sortOrder]
         );
         const componentId = result.insertId;
 
@@ -240,13 +274,35 @@ async function updateComponent(teacherId, componentId, data) {
             error.statusCode = 400;
             throw error;
         }
+        const [dupRows] = await db.query(
+            'SELECT id FROM assessment_components WHERE course_id = ? AND id <> ? AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1',
+            [courseId, componentId, name]
+        );
+        if (dupRows.length > 0) {
+            const error = new Error(`Thành phần đánh giá "${name}" đã tồn tại trong học phần này.`);
+            error.statusCode = 409;
+            error.code = 'COMPONENT_NAME_DUPLICATE';
+            throw error;
+        }
         updates.push('name = ?');
         values.push(name);
     }
 
+    const nextGroupType = (data.group_type !== undefined && VALID_GROUP_TYPES.includes(data.group_type))
+        ? data.group_type
+        : existing.group_type;
+
     if (data.group_type !== undefined && VALID_GROUP_TYPES.includes(data.group_type)) {
         updates.push('group_type = ?');
         values.push(data.group_type);
+    }
+
+    if (data.is_final_exam !== undefined) {
+        updates.push('is_final_exam = ?');
+        values.push(Boolean(data.is_final_exam) && nextGroupType === 'final');
+    } else if (data.group_type !== undefined && nextGroupType !== 'final' && existing.is_final_exam) {
+        updates.push('is_final_exam = ?');
+        values.push(false);
     }
 
     if (data.weight !== undefined) {
@@ -351,6 +407,7 @@ async function deleteComponent(teacherId, componentId) {
 }
 
 module.exports = {
+    ensureAssessmentComponentSchema,
     listCourseComponents,
     getComponentById,
     createComponent,

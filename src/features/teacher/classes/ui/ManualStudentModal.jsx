@@ -19,6 +19,13 @@ function buildStudentDauEmail(fullName = '', studentCode = '') {
     return '';
 }
 
+function normalizeInitialStatus(raw = 'enrolled') {
+    const lower = String(raw || 'enrolled').trim().toLowerCase();
+    if (lower === 'dropped' || lower === 'withdrawn' || lower === 'exempt' || lower === 'exempted') return 'withdrawn';
+    if (lower === 'banned') return 'banned';
+    return 'enrolled';
+}
+
 export default function ManualStudentModal({
     isOpen,
     onClose,
@@ -38,6 +45,7 @@ export default function ManualStudentModal({
         gender: '',
         cohort_class: defaultCohortClass || '',
         status: 'enrolled',
+        ban_reason: '',
     });
 
     useEffect(() => {
@@ -56,7 +64,8 @@ export default function ManualStudentModal({
                 dob: student.dob ? String(student.dob).slice(0, 10) : '',
                 gender: initialGender,
                 cohort_class: student.cohort_class || defaultCohortClass || '',
-                status: student.status || 'enrolled',
+                status: normalizeInitialStatus(student.status),
+                ban_reason: student.ban_reason || '',
             });
         } else {
             setFormData({
@@ -67,6 +76,7 @@ export default function ManualStudentModal({
                 gender: '',
                 cohort_class: defaultCohortClass || '',
                 status: 'enrolled',
+                ban_reason: '',
             });
         }
     }, [student, isOpen, defaultCohortClass]);
@@ -146,6 +156,7 @@ export default function ManualStudentModal({
                     gender: formData.gender || null,
                     cohort_class: effectiveCohort,
                     status: formData.status,
+                    ban_reason: formData.status === 'banned' ? (formData.ban_reason.trim() || null) : null,
                 });
                 toast.success('Cập nhật thông tin sinh viên thành công!');
             } else {
@@ -157,6 +168,7 @@ export default function ManualStudentModal({
                     gender: formData.gender || null,
                     cohort_class: effectiveCohort,
                     status: formData.status,
+                    ban_reason: formData.status === 'banned' ? (formData.ban_reason.trim() || null) : null,
                 });
                 toast.success('Thêm sinh viên vào lớp thành công!');
             }
@@ -179,7 +191,7 @@ export default function ManualStudentModal({
                         </div>
                         <div>
                             <h3>{isEditing ? 'Chỉnh sửa thông tin sinh viên' : 'Thêm sinh viên vào lớp'}</h3>
-                            <p>Nhập thông tin hồ sơ sinh viên để kiểm soát danh sách dự thi.</p>
+                            <p>Nhập thông tin hồ sơ sinh viên vào danh sách lớp học phần.</p>
                         </div>
                     </div>
                     <button type="button" className="class-modal-close-btn" onClick={onClose} aria-label="Đóng">
@@ -332,18 +344,41 @@ export default function ManualStudentModal({
                         </div>
 
                         {isEditing && (
-                            <div className="class-field">
-                                <label>Trạng thái học vụ</label>
-                                <select
-                                    className="class-select"
-                                    value={formData.status}
-                                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                                >
-                                    <option value="enrolled">Đang học / Hợp lệ thi</option>
-                                    <option value="dropped">Rút học phần / Cấm thi</option>
-                                    <option value="exempted">Miễn học / Bảo lưu</option>
-                                </select>
-                            </div>
+                            <>
+                                <div className="class-field">
+                                    <label>Trạng thái học vụ (chỉ áp dụng tại lớp học phần này)</label>
+                                    <select
+                                        className="class-select"
+                                        value={formData.status}
+                                        onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                    >
+                                        <option value="enrolled">Đang học / Hợp lệ thi</option>
+                                        <option value="banned">Cấm thi (chỉ lớp này)</option>
+                                        <option value="withdrawn">Rút học phần</option>
+                                    </select>
+                                    {formData.status === 'withdrawn' && (
+                                        <small style={{ color: '#475569', fontSize: 11.5, marginTop: 4, display: 'block' }}>
+                                            Sinh viên sẽ không tham gia thi lớp này, được loại khỏi sĩ số &amp; bảng điểm lớp, và có thể ghi danh sang lớp khác cùng học phần.
+                                        </small>
+                                    )}
+                                </div>
+                                {formData.status === 'banned' && (
+                                    <div className="class-field">
+                                        <label>Lý do cấm thi (tùy chọn)</label>
+                                        <input
+                                            className="class-input"
+                                            type="text"
+                                            maxLength={500}
+                                            placeholder="VD: Vắng quá 20% số tiết / Không đủ điều kiện dự thi"
+                                            value={formData.ban_reason}
+                                            onChange={(e) => setFormData({ ...formData, ban_reason: e.target.value })}
+                                        />
+                                        <small style={{ color: '#b91c1c', fontSize: 11.5, marginTop: 4, display: 'block' }}>
+                                            Sinh viên sẽ bị chặn vào thi tất cả bài thi của lớp này, nhưng không ảnh hưởng đến các lớp học phần khác.
+                                        </small>
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
 

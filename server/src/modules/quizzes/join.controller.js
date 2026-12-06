@@ -54,25 +54,44 @@ exports.lookupJoinCode = async (req, res, next) => {
         }
 
         let isEnrolled = true;
-        if (quiz.classId && quiz.isStrictRoster !== false) {
+        let enrollmentMeta = {};
+        if (quiz.classId) {
             const userEmail = (req.user?.email || '').trim().toLowerCase();
             const [enrollmentRows] = await db.query(
-                `SELECT 1 FROM class_enrollments
+                `SELECT status, ban_reason FROM class_enrollments
                  WHERE class_id = ?
                    AND (student_id = ? OR LOWER(email) = LOWER(?))
-                   AND status = 'enrolled'
                  LIMIT 1`,
                 [quiz.classId, studentId, userEmail]
             );
-            if (!enrollmentRows.length) {
+            const enrollment = enrollmentRows[0] || null;
+            if (enrollment?.status === 'banned') {
                 isEnrolled = false;
+                enrollmentMeta = {
+                    isBanned: true,
+                    enrollmentStatus: 'banned',
+                    banReason: enrollment.ban_reason || null,
+                };
+            } else if (enrollment?.status === 'withdrawn') {
+                isEnrolled = false;
+                enrollmentMeta = {
+                    isWithdrawn: true,
+                    enrollmentStatus: 'withdrawn',
+                };
+            } else if (quiz.isStrictRoster !== false) {
+                if (!enrollment || enrollment.status !== 'enrolled') {
+                    isEnrolled = false;
+                    enrollmentMeta = {
+                        enrollmentStatus: enrollment?.status || null,
+                    };
+                }
             }
         }
 
         const participant = await getParticipant(quiz.id, studentId);
         res.json({
             success: true,
-            data: buildJoinLookupPayload(quiz, participant, isEnrolled),
+            data: buildJoinLookupPayload(quiz, participant, isEnrolled, enrollmentMeta),
         });
     } catch (error) {
         next(error);

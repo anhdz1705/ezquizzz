@@ -1,6 +1,8 @@
 const db = require('../../infrastructure/database/pool');
 const {
     evaluateRubricLevel,
+    normalizeRubricCriteria,
+    evaluateMultiCriteriaRubric,
 } = require('./clos.service');
 const {
     ensureFixedExamSetsSchema,
@@ -339,12 +341,14 @@ async function getStudentGradebook(studentId) {
             COALESCE(s.name, 'Học kỳ 1 (2026-2027)') AS semester_name,
             COALESCE(u.name, 'Giảng viên phụ trách') AS teacher_name,
             u.email AS teacher_email,
+            ce.status AS enrollment_status,
+            ce.ban_reason,
             CASE WHEN ce.id IS NOT NULL THEN 0 ELSE 1 END AS is_enrolled_rank
          FROM courses c
          LEFT JOIN course_classes cc ON cc.course_id = c.id
          LEFT JOIN class_enrollments ce
                 ON ce.class_id = cc.id
-               AND ce.status = 'enrolled'
+               AND ce.status IN ('enrolled', 'banned')
                AND (ce.student_id = ? OR LOWER(ce.email) = LOWER((SELECT email FROM users WHERE id = ?)))
          LEFT JOIN academic_semesters s ON s.id = cc.semester_id
          LEFT JOIN users u ON u.id = cc.teacher_id
@@ -402,8 +406,10 @@ async function getStudentGradebook(studentId) {
                     q.assessment_component_id,
                     ac.name AS component_name, ac.group_type AS component_group,
                     ac.weight AS component_weight, ac.is_final_exam AS component_is_final_exam,
-                    q.status AS quiz_status, q.rubric_levels, q.parent_quiz_id,
+                    ac.rubric_criteria AS component_rubric_criteria,
+                    q.status AS quiz_status, q.rubric_levels, q.rubric_criteria, q.parent_quiz_id,
                     (SELECT pq.rubric_levels FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_levels,
+                    (SELECT pq.rubric_criteria FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_criteria,
                     (SELECT COUNT(DISTINCT qa_all.user_id) FROM quiz_attempts qa_all WHERE qa_all.quiz_id = q.id AND qa_all.status = 'submitted' AND qa_all.invalidated_at IS NULL) AS class_participant_count,
                     (SELECT ROUND(AVG(qa_all.score), 1) FROM quiz_attempts qa_all WHERE qa_all.quiz_id = q.id AND qa_all.status = 'submitted' AND qa_all.invalidated_at IS NULL) AS class_avg_score_percent,
                     qs.show_result_after, qs.show_explanation,
@@ -411,7 +417,8 @@ async function getStudentGradebook(studentId) {
                     qa.id AS attempt_id, qa.score, qa.correct_answers, qa.total_questions,
                     qa.started_at, qa.time_taken_seconds,
                     qa.status AS attempt_status, qa.result AS attempt_result, qa.submitted_at,
-                    acs.exam_set_code, acs.passing_score AS snapshot_passing_score
+                    acs.exam_set_code, acs.passing_score AS snapshot_passing_score,
+                    acs.rubric_criteria_snapshot
              FROM quizzes q
              LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
@@ -560,11 +567,77 @@ async function getStudentGradebook(studentId) {
                 status: score10 !== null ? (isPassed ? 'passed' : 'failed') : (hasSubmitted ? 'pending_release' : 'not_taken'),
                 rubricEvaluation,
                 rubricLevels,
+                _rawRubricCriteria: chosenAttempt?.rubric_criteria_snapshot
+                    || qMeta.component_rubric_criteria
+                    || qMeta.rubric_criteria
+                    || qMeta.parent_rubric_criteria
+                    || null,
                 submittedAt: chosenAttempt?.submitted_at || null,
             };
 
             courseExams.push(examItem);
             allExams.push(examItem);
+        }
+
+        // Tính chi tiết đánh giá Rubric nhiều tiêu chí theo CLO cho các bài thi đã công bố điểm
+        const attemptIdsForRubric = courseExams
+            .filter((ex) => ex.isAssessed && ex.attemptId && ex._rawRubricCriteria)
+            .map((ex) => Number(ex.attemptId));
+        const cloScoresByAttemptId = new Map();
+        if (attemptIdsForRubric.length > 0) {
+            const [snapRows] = await db.query(
+                `SELECT aqs.attempt_id, aqs.points, aqs.clo_snapshot, aa.is_correct
+                 FROM attempt_question_snapshots aqs
+                 LEFT JOIN attempt_answers aa
+                   ON aa.attempt_id = aqs.attempt_id
+                  AND aa.attempt_question_snapshot_id = aqs.id
+                 WHERE aqs.attempt_id IN (?)`,
+                [attemptIdsForRubric]
+            );
+            for (const row of snapRows) {
+                const aId = Number(row.attempt_id);
+                if (!cloScoresByAttemptId.has(aId)) cloScoresByAttemptId.set(aId, new Map());
+                const aMap = cloScoresByAttemptId.get(aId);
+                const parsedClos = parseCloSnapshot(row.clo_snapshot);
+                const pts = Number(row.points || 1);
+                const isRight = row.is_correct === 1 || row.is_correct === true;
+                for (const item of parsedClos) {
+                    const cId = Number(item.cloId || item.clo_id || item.id);
+                    const cCode = item.code ? String(item.code).toUpperCase() : null;
+                    if (!cId && !cCode) continue;
+                    const weightFrac = Number(item.weight || 100) / 100;
+                    const maxP = pts * weightFrac;
+                    const earnedP = isRight ? maxP : 0;
+                    const key = cId || cCode;
+                    if (!aMap.has(key)) aMap.set(key, { cloId: cId, code: cCode, earned: 0, max: 0 });
+                    const rec = aMap.get(key);
+                    rec.earned += earnedP;
+                    rec.max += maxP;
+                }
+            }
+        }
+        for (const ex of courseExams) {
+            const criteria = normalizeRubricCriteria(ex._rawRubricCriteria, ex.rubricLevels);
+            delete ex._rawRubricCriteria;
+            if (ex.isAssessed && criteria) {
+                const aMap = ex.attemptId ? cloScoresByAttemptId.get(Number(ex.attemptId)) : null;
+                const cloLookup = {};
+                if (aMap) {
+                    for (const rec of aMap.values()) {
+                        const pct = rec.max > 0 ? roundOne((rec.earned / rec.max) * 100) : 0;
+                        const entry = { percent: pct, earned: roundOne(rec.earned), max: roundOne(rec.max), assessed: true };
+                        if (rec.cloId) cloLookup[rec.cloId] = entry;
+                        if (rec.code) cloLookup[rec.code] = entry;
+                    }
+                }
+                ex.rubricCriteriaEvaluation = evaluateMultiCriteriaRubric(
+                    criteria,
+                    { overallPercent: ex.scorePercent, cloScores: cloLookup },
+                    ex.rubricLevels
+                );
+            } else {
+                ex.rubricCriteriaEvaluation = null;
+            }
         }
 
         // 3. Lấy mức độ đạt CLO của học phần này cho sinh viên từ các bài thi đã công bố
@@ -643,9 +716,6 @@ async function getStudentGradebook(studentId) {
         const weightedCourseScore10 = assessedWeightPercent > 0
             ? roundOne(weightedScoreSum / assessedWeightPercent)
             : null;
-        const weightedGradeInfo = weightedCourseScore10 !== null
-            ? calculateLetterGrade(weightedCourseScore10)
-            : null;
 
         courseGradeDetails.push({
             courseId,
@@ -660,6 +730,9 @@ async function getStudentGradebook(studentId) {
             semesterName: c.semester_name,
             teacherName: c.teacher_name,
             teacherEmail: c.teacher_email,
+            enrollmentStatus: c.enrollment_status || 'enrolled',
+            isBanned: c.enrollment_status === 'banned',
+            banReason: c.ban_reason || null,
             studentThreshold: threshold,
             classTarget: target,
             showCloToStudents,
@@ -672,11 +745,9 @@ async function getStudentGradebook(studentId) {
             })),
             managedWeightPercent,
             assessedWeightPercent,
-            isPartialCourseWeight: managedWeightPercent > 0 && managedWeightPercent < 99.99,
+            isPartialCourseWeight: assessedWeightPercent > 0 && assessedWeightPercent < 99.99,
             weightedCourseScore10,
-            weightedLetterGrade: weightedGradeInfo?.letter || null,
-            weightedGpa4: weightedGradeInfo?.gpa4 ?? null,
-            weightedPassed: weightedGradeInfo?.isPassed ?? null,
+            weightedPassed: weightedCourseScore10 !== null ? weightedCourseScore10 >= 4.0 : null,
             exams: courseExams,
             components: courseExams,
             totalExamsCount: courseExams.length,

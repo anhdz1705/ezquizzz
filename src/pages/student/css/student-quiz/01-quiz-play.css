@@ -286,7 +286,7 @@
     margin-bottom: 24px;
 }
 
-.quiz-question-head span {
+.quiz-question-head > div > span {
     display: block;
     margin-bottom: 8px;
     color: #2563eb;

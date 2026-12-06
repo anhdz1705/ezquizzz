@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { toast } from 'react-toastify';
 import {
     AlertTriangle, Archive, BookOpen, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3,
-    Edit3, FolderOpen, Layers, Loader2, Plus, School, Search, ShieldCheck, Trash2, SlidersHorizontal, Users, X,
+    Edit3, FolderOpen, Layers, Loader2, Plus, School, Search, Trash2, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import TeacherState from '@/features/teacher/shared/ui/TeacherState';
@@ -14,27 +14,56 @@ import ConfirmModal from '@/shared/ui/ConfirmModal';
 const STATUS_OPTIONS = [
     { value: '', label: 'Tất cả trạng thái' },
     { value: 'published', label: 'Đang mở' },
+    { value: 'scheduled', label: 'Chờ mở thi' },
     { value: 'draft', label: 'Nháp' },
     { value: 'archived', label: 'Đã đóng' },
 ];
 
-const statusLabel = (s) =>
-    s === 'published' ? 'Đang mở' : s === 'draft' ? 'Nháp' : 'Đã đóng';
+const statusLabel = (s) => (
+    s === 'published'
+        ? 'Đang mở'
+        : s === 'scheduled'
+            ? 'Chờ mở thi'
+            : s === 'draft'
+                ? 'Nháp'
+                : 'Đã đóng'
+);
 
-const isQuizExpired = (quiz) => {
-    const closeRef = quiz?.close_time || quiz?.close_at;
-    if (!closeRef) return false;
-    return new Date(closeRef).getTime() <= Date.now();
+const isQuizScheduled = (quiz, nowMs = Date.now()) => {
+    const openRef = quiz?.open_time || quiz?.open_at;
+    if (!openRef) return false;
+    const ts = new Date(openRef).getTime();
+    return Number.isFinite(ts) && ts > nowMs;
 };
 
-const getEffectiveQuizStatus = (quiz) => {
+const isQuizExpired = (quiz, nowMs = Date.now()) => {
+    const closeRef = quiz?.close_time || quiz?.close_at;
+    if (!closeRef) return false;
+    const ts = new Date(closeRef).getTime();
+    return Number.isFinite(ts) && ts <= nowMs;
+};
+
+const getEffectiveQuizStatus = (quiz, nowMs = Date.now()) => {
     if (!quiz) return 'draft';
     if (quiz.status === 'archived') return 'archived';
     if (quiz.status === 'draft') return 'draft';
-    if (quiz.status === 'published' && isQuizExpired(quiz)) {
-        return 'archived';
+    if (quiz.status === 'published') {
+        if (isQuizExpired(quiz, nowMs)) return 'archived';
+        if (isQuizScheduled(quiz, nowMs)) return 'scheduled';
     }
     return quiz.status;
+};
+
+const formatCompactSchedule = (value) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 };
 
 const getAttemptCount = (quiz) => Number(quiz?.attemptCount ?? quiz?.attempts ?? 0);
@@ -66,7 +95,17 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
     const [deleteTargetQuiz, setDeleteTargetQuiz] = useState(null);
     const [deletingQuiz, setDeletingQuiz] = useState(false);
     const [forceArchiveOffer, setForceArchiveOffer] = useState(false);
+    const [nowMs, setNowMs] = useState(() => Date.now());
     const handledInitialActionRef = useRef('');
+
+    useEffect(() => {
+        const hasScheduledWindow = quizzes.some((q) => (
+            q.status === 'published' && (q.open_time || q.open_at || q.close_time || q.close_at)
+        ));
+        if (!hasScheduledWindow) return undefined;
+        const timer = window.setInterval(() => setNowMs(Date.now()), 10000);
+        return () => window.clearInterval(timer);
+    }, [quizzes]);
 
     useEffect(() => {
         const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
@@ -257,13 +296,13 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
             }
             const g = map.get(courseKey);
             g.items.push(quiz);
-            if (getEffectiveQuizStatus(quiz) === 'published') g.openCount += 1;
+            if (getEffectiveQuizStatus(quiz, nowMs) === 'published') g.openCount += 1;
             if (quiz.scope === 'common') g.commonCount += 1;
             g.totalAttempts += getAttemptCount(quiz);
             if (quiz.classCode) g.classesSet.add(quiz.classCode);
         });
         return groups;
-    }, [filteredQuizzes]);
+    }, [filteredQuizzes, nowMs]);
 
     const toggleCourseCollapse = useCallback((courseKey) => {
         setCollapsedCourses((prev) => ({
@@ -555,8 +594,10 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
 
                                             {!isCollapsed && group.items.map((q) => {
                                                 const attemptCount = getAttemptCount(q);
-                                                const effectiveStatus = getEffectiveQuizStatus(q);
-                                                const expired = isQuizExpired(q);
+                                                const effectiveStatus = getEffectiveQuizStatus(q, nowMs);
+                                                const expired = isQuizExpired(q, nowMs);
+                                                const scheduled = effectiveStatus === 'scheduled';
+                                                const openLabel = formatCompactSchedule(q.open_time || q.open_at);
 
                                                 return (
                                                     <tr key={q.id} className="qm-exam-row">
@@ -610,11 +651,6 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                                         <School size={12} />
                                                                         Lớp {q.classCode}
                                                                     </span>
-                                                                    {q.is_strict_roster && (
-                                                                        <small className="is-strict-note">
-                                                                            <ShieldCheck size={11} /> Theo danh sách lớp
-                                                                        </small>
-                                                                    )}
                                                                 </div>
                                                             ) : (
                                                                 <span className="qm-scope-badge is-neutral">Toàn học phần</span>
@@ -638,8 +674,12 @@ export default function QuizPanel({ initialQuizId = '', initialAction = '', onIn
                                                             <span className={`qm-badge qm-badge--${effectiveStatus}`}>
                                                                 {statusLabel(effectiveStatus)}
                                                             </span>
-                                                            {expired && q.status === 'published' ? (
-                                                                <small style={{ color: '#dc2626', fontWeight: 600 }}>Hết hạn ca thi</small>
+                                                            {scheduled && openLabel ? (
+                                                                <small style={{ color: '#2563eb', fontWeight: 600 }}>Mở: {openLabel}</small>
+                                                            ) : expired && q.status === 'published' ? (
+                                                                <small style={{ color: '#dc2626', fontWeight: 600 }}>
+                                                                    Hết hạn ca thi{attemptCount > 0 ? ` · ${attemptCount} nộp` : ''}
+                                                                </small>
                                                             ) : (
                                                                 <small>{attemptCount} lượt nộp</small>
                                                             )}

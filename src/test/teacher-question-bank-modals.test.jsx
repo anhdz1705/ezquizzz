@@ -95,7 +95,7 @@ test('modal câu hỏi có toolbar hoạt động và làm nổi bật đáp án
     await user.click(within(optionB).getByText('Chọn'));
     expect(optionB).toHaveClass('is-correct');
     expect(optionA).not.toHaveClass('is-correct');
-    expect(within(contentToolbar).getByRole('button', { name: 'Chèn ảnh bằng URL' })).toBeInTheDocument();
+    expect(within(contentToolbar).getByRole('button', { name: 'Chèn hình ảnh minh họa' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Xóa phương án/ })).toHaveLength(4);
 });
 
@@ -544,6 +544,79 @@ test('Đợt 3: AI modal cho phép tạo lại riêng 1 câu hỏi và giữ ngu
 
     localStorage.clear();
 });
+
+test('AI modal giữ nguyên câu hỏi nháp lưu cục bộ khi bấm Quay lại nguồn và xóa sạch cache khi xóa câu cuối cùng', async () => {
+    seedAuth('teacher');
+    localStorage.clear();
+    const user = userEvent.setup();
+
+    const { unmount } = renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            courses={courses}
+            onClose={() => {}}
+            onSaved={() => {}}
+        />,
+        {
+            routes: [{
+                url: '/api/teacher/ai/generate-questions',
+                method: 'POST',
+                body: {
+                    provider: 'gemini',
+                    questions: [{
+                        tempId: 'back-q1',
+                        questionText: 'Câu hỏi kiểm thử quay lại nguồn không mất nháp?',
+                        difficulty: 'medium',
+                        explanation: 'Giải thích chi tiết.',
+                        options: [
+                            { optionText: 'Đáp án đúng A', isCorrect: true },
+                            { optionText: 'Đáp án nhiễu B', isCorrect: false },
+                            { optionText: 'Đáp án nhiễu C', isCorrect: false },
+                            { optionText: 'Đáp án nhiễu D', isCorrect: false },
+                        ],
+                    }],
+                },
+            }],
+        }
+    );
+
+    await user.type(
+        screen.getByLabelText('Nội dung tài liệu / bài giảng *'),
+        'Nội dung bài giảng cơ sở dữ liệu đủ dài trên năm mươi ký tự để sinh câu hỏi trắc nghiệm kiểm thử.'
+    );
+    await user.click(screen.getByRole('button', { name: 'Tạo câu hỏi' }));
+
+    expect(await screen.findByText('1 câu hỏi nháp')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Câu hỏi kiểm thử quay lại nguồn không mất nháp?')).toBeInTheDocument();
+
+    // Bấm "Quay lại nguồn" -> về Bước 1 nhưng vẫn bảo toàn câu hỏi nháp trong state & localStorage
+    await user.click(screen.getByRole('button', { name: /Quay lại nguồn/i }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Đang lưu cục bộ 1 câu hỏi nháp vừa tạo/i);
+    expect(screen.getByRole('button', { name: /Quay lại kiểm tra \(1 câu\)/i })).toBeInTheDocument();
+
+    // Quay trở lại Bước 2 từ banner Bước 1 -> câu hỏi vẫn còn nguyên
+    await user.click(screen.getByRole('button', { name: /Quay lại kiểm tra \(1 câu\)/i }));
+    expect(screen.getByDisplayValue('Câu hỏi kiểm thử quay lại nguồn không mất nháp?')).toBeInTheDocument();
+
+    // Xóa câu nháp cuối cùng -> tự động về Bước 1 và dọn sạch localStorage (không tự khôi phục lại khi mở modal mới)
+    await user.click(screen.getByRole('button', { name: 'Xóa câu 1' }));
+    expect(screen.queryByText(/Đang lưu cục bộ/i)).not.toBeInTheDocument();
+
+    unmount();
+
+    renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            courses={courses}
+            onClose={() => {}}
+            onSaved={() => {}}
+        />
+    );
+    expect(screen.queryByText('1 câu hỏi nháp')).not.toBeInTheDocument();
+
+    localStorage.clear();
+});
+
 
 
 

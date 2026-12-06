@@ -1,32 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Award,
+    Ban,
+    BarChart3,
     BookOpen,
-    CheckCircle2,
     ChevronDown,
     ChevronRight,
     Clock,
     Eye,
     FileCheck2,
+    GraduationCap,
     Layers,
     RefreshCw,
     Search,
-    TrendingUp,
     X,
 } from 'lucide-react';
 import { getCachedStudentGradebookData, getStudentGradebook } from '../api/gradebookApi';
 import CourseGradebookDetailModal from './CourseGradebookDetailModal';
+import OverviewMetric from '@/features/student/dashboard-overview/ui/OverviewMetric';
 import './Gradebook.css';
 
 // Bộ nhớ đệm bảng điểm theo phiên sinh viên để chuyển qua lại giữa các tab mượt tức thì
 const gradebookCache = new Map();
-
-const RUBRIC_BADGE_TONES = {
-    danger: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca' },
-    warning: { bg: '#fffbeb', color: '#d97706', border: '#fde68a' },
-    info: { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
-    success: { bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' },
-};
 
 function formatDurationSeconds(value) {
     if (value === null || value === undefined || value === '') return null;
@@ -54,16 +49,6 @@ function formatSubmittedAt(value) {
     });
 }
 
-function deriveFallbackExamRubric(score10) {
-    if (score10 === null || score10 === undefined) return null;
-    const s = Number(score10);
-    if (!Number.isFinite(s)) return null;
-    if (s >= 8.5) return { level: 4, label: 'Mức 4 - Giỏi / Xuất sắc', tone: 'success' };
-    if (s >= 7.0) return { level: 3, label: 'Mức 3 - Khá / Đạt chuẩn', tone: 'info' };
-    if (s >= 5.0) return { level: 2, label: 'Mức 2 - Đạt yêu cầu', tone: 'warning' };
-    return { level: 1, label: 'Mức 1 - Chưa đạt', tone: 'danger' };
-}
-
 function getCourseExams(course, historyByAttemptId = new Map()) {
     const raw = Array.isArray(course?.exams)
         ? course.exams
@@ -79,10 +64,6 @@ function getCourseExams(course, historyByAttemptId = new Map()) {
         const scorePercent = item?.scorePercent !== null && item?.scorePercent !== undefined
             ? Number(item.scorePercent)
             : (score10 !== null ? Math.round(score10 * 100) / 10 : null);
-        const isPassed = item?.isPassed !== undefined
-            ? Boolean(item.isPassed)
-            : (score10 !== null ? score10 >= 5.0 : false);
-        const rubricEvaluation = item?.rubricEvaluation || deriveFallbackExamRubric(score10);
         const timeTakenSeconds = item?.timeTakenSeconds != null
             ? Number(item.timeTakenSeconds)
             : (matchedHistory?.durationSeconds != null ? Number(matchedHistory.durationSeconds) : null);
@@ -93,16 +74,17 @@ function getCourseExams(course, historyByAttemptId = new Map()) {
         const canReviewAnswers = item?.canReviewAnswers !== undefined
             ? Boolean(item.canReviewAnswers)
             : Boolean(item?.attemptId && score10 !== null && matchedHistory?.canReviewAnswers !== false);
+        const componentWeight = item?.componentWeight ?? item?.weight ?? null;
+
         return {
             ...item,
             quizId: item?.quizId || item?.componentId || idx + 1,
             displayTitle: item?.quizTitle || item?.name || `Bài thi #${idx + 1}`,
+            componentWeight: componentWeight != null ? Number(componentWeight) : null,
             score10,
             classAverageScore10,
             scorePercent,
-            isPassed,
             isAssessed: score10 !== null,
-            rubricEvaluation,
             timeTakenSeconds,
             correctAnswers,
             questionCount,
@@ -192,16 +174,18 @@ export default function GradebookPanel({ user, history = null, navigate = null }
     const summaryStatsMeta = useMemo(() => {
         let totalExams = 0;
         let completedExamsCount = 0;
-        let passedExamsCount = 0;
+        let scoreSum10 = 0;
         let highestScore10 = null;
+        let totalCredits = 0;
 
         courses.forEach((c) => {
+            totalCredits += Number(c.credits || 0);
             const exams = getCourseExams(c, historyByAttemptId);
             exams.forEach((ex) => {
                 totalExams += 1;
                 if (ex.score10 !== null) {
                     completedExamsCount += 1;
-                    if (ex.isPassed) passedExamsCount += 1;
+                    scoreSum10 += ex.score10;
                     if (highestScore10 === null || ex.score10 > highestScore10) {
                         highestScore10 = ex.score10;
                     }
@@ -209,11 +193,17 @@ export default function GradebookPanel({ user, history = null, navigate = null }
             });
         });
 
+        const averageExamScore10 = completedExamsCount > 0
+            ? Math.round((scoreSum10 / completedExamsCount) * 10) / 10
+            : null;
+
         return {
             totalExams: summary.totalExams ?? totalExams,
             completedExamsCount: summary.completedExamsCount ?? completedExamsCount,
-            passedExamsCount: summary.passedExamsCount ?? passedExamsCount,
+            averageExamScore10,
             highestExamScore10: summary.highestExamScore10 !== undefined ? summary.highestExamScore10 : highestScore10,
+            totalCourses: courses.length,
+            totalCredits,
         };
     }, [courses, historyByAttemptId, summary]);
 
@@ -233,11 +223,12 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                 const exams = getCourseExams(c, historyByAttemptId).filter((ex) => {
                     const examSearchMatched = courseMatched
                         || ex.displayTitle?.toLowerCase().includes(q)
-                        || ex.componentName?.toLowerCase().includes(q);
+                        || ex.componentName?.toLowerCase().includes(q)
+                        || ex.examSetCode?.toLowerCase().includes(q);
                     if (!examSearchMatched) return false;
-                    if (statusFilter === 'passed') return ex.isAssessed && ex.isPassed;
-                    if (statusFilter === 'failed') return ex.isAssessed && !ex.isPassed;
-                    if (statusFilter === 'pending') return !ex.isAssessed;
+                    if (statusFilter === 'graded') return ex.isAssessed;
+                    if (statusFilter === 'pending_release') return !ex.isAssessed && Boolean(ex.isPendingRelease);
+                    if (statusFilter === 'not_taken') return !ex.isAssessed && !ex.isPendingRelease;
                     return true;
                 });
 
@@ -266,70 +257,93 @@ export default function GradebookPanel({ user, history = null, navigate = null }
 
     return (
         <div className="student-view student-gradebook-view">
-            {/* Page Header — 1 màn hình thống nhất Bảng điểm, Lịch sử làm bài & CLO */}
+            {/* Page Header */}
             <header className="student-page-head">
                 <span className="student-page-head__icon" aria-hidden="true">
                     <Award size={16} />
                 </span>
                 <div className="student-page-head__copy">
-                    <h1>Bảng điểm Bài thi &amp; Chuẩn đầu ra (CLO)</h1>
-                    <p>Theo dõi điểm số, số câu đúng, thời gian làm bài, xem lại đáp án chi tiết và mức đạt CLO trên một bảng thống nhất.</p>
+                    <h1>Bảng điểm &amp; Lịch sử bài thi</h1>
+                    <p>Theo dõi điểm số từng bài kiểm tra, mã đề, số câu đúng, thời gian nộp, điểm tổng hợp học phần và xem lại đáp án chi tiết.</p>
                 </div>
             </header>
 
-            {/* Error Message */}
             {error && (
                 <div style={{ padding: '10px 14px', borderRadius: 8, background: '#fee2e2', border: '1px solid #fca5a5', color: '#991b1b', fontSize: 13 }}>
                     {error}
                 </div>
             )}
 
-            {/* KPI Metric Strip — Trên có tiêu đề, dưới chỉ hiển thị số đồng bộ toàn hệ thống */}
-            <div className="student-stat-strip student-history-stats student-gradebook-stats" aria-label="Tóm tắt bảng điểm bài thi">
-                <div className="student-stat-card student-stat-card--blue">
-                    <div className="student-stat-card__main">
-                        <span>Bài thi đã có điểm</span>
-                        <strong>{summaryStatsMeta.completedExamsCount}</strong>
-                    </div>
-                    <span className="student-stat-card__icon"><FileCheck2 size={18} /></span>
-                </div>
+            {/* 4 thẻ KPI đồng bộ theo chuẩn OverviewMetric của Dashboard Sinh viên */}
+            <div className="student-overview-metrics student-overview-metrics--4" aria-label="Tóm tắt bảng điểm học tập">
+                <OverviewMetric
+                    icon={FileCheck2}
+                    label="Bài thi đã có điểm"
+                    value={`${summaryStatsMeta.completedExamsCount} / ${summaryStatsMeta.totalExams}`}
+                    hint={
+                        summaryStatsMeta.pendingReleaseCount > 0
+                            ? `${summaryStatsMeta.pendingReleaseCount} bài chờ công bố`
+                            : summaryStatsMeta.totalExams > summaryStatsMeta.completedExamsCount
+                                ? `Còn ${summaryStatsMeta.totalExams - summaryStatsMeta.completedExamsCount} bài chưa thi`
+                                : summaryStatsMeta.totalExams > 0
+                                    ? 'Đã hoàn thành tất cả'
+                                    : 'Chưa có bài thi'
+                    }
+                    tone="blue"
+                />
 
-                <div className="student-stat-card student-stat-card--green">
-                    <div className="student-stat-card__main">
-                        <span>Bài thi đạt yêu cầu</span>
-                        <strong>{summaryStatsMeta.passedExamsCount} / {summaryStatsMeta.completedExamsCount}</strong>
-                    </div>
-                    <span className="student-stat-card__icon"><CheckCircle2 size={18} /></span>
-                </div>
+                <OverviewMetric
+                    icon={BarChart3}
+                    label="Điểm TB các bài thi"
+                    value={
+                        summaryStatsMeta.averageExamScore10 != null
+                            ? `${Number(summaryStatsMeta.averageExamScore10).toFixed(1)} / 10`
+                            : '—'
+                    }
+                    hint={
+                        summaryStatsMeta.averageExamScore10 != null
+                            ? 'Trung bình các bài đã công bố'
+                            : 'Chưa có bài thi công bố điểm'
+                    }
+                    tone="green"
+                />
 
-                <div className="student-stat-card student-stat-card--amber">
-                    <div className="student-stat-card__main">
-                        <span>Điểm bài thi cao nhất</span>
-                        <strong>
-                            {summaryStatsMeta.highestExamScore10 != null
-                                ? `${Number(summaryStatsMeta.highestExamScore10).toFixed(1)} / 10`
-                                : '—'}
-                        </strong>
-                    </div>
-                    <span className="student-stat-card__icon"><Award size={18} /></span>
-                </div>
+                <OverviewMetric
+                    icon={Award}
+                    label="Điểm bài thi cao nhất"
+                    value={
+                        summaryStatsMeta.highestExamScore10 != null
+                            ? `${Number(summaryStatsMeta.highestExamScore10).toFixed(1)} / 10`
+                            : '—'
+                    }
+                    hint={
+                        summaryStatsMeta.highestExamScore10 != null
+                            ? 'Thành tích tốt nhất học kỳ'
+                            : 'Cập nhật ngay khi có điểm'
+                    }
+                    tone="amber"
+                />
 
-                <div className="student-stat-card student-stat-card--violet">
-                    <div className="student-stat-card__main">
-                        <span>Mức độ đạt chuẩn CLO</span>
-                        <strong>{summary.overallAttainmentRate ?? 0}%</strong>
-                    </div>
-                    <span className="student-stat-card__icon"><TrendingUp size={18} /></span>
-                </div>
+                <OverviewMetric
+                    icon={GraduationCap}
+                    label="Học phần tham gia"
+                    value={summaryStatsMeta.totalCourses}
+                    hint={
+                        summaryStatsMeta.totalCredits > 0
+                            ? `Tổng ${summaryStatsMeta.totalCredits} tín chỉ đang học`
+                            : 'Đang ghi danh trong học kỳ'
+                    }
+                    tone="violet"
+                />
             </div>
 
-            {/* Thanh bộ lọc gọn trên 1 dòng duy nhất */}
+            {/* Thanh bộ lọc gọn trên 1 dòng */}
             <div className="student-gradebook-filterbar" aria-label="Bộ lọc bảng điểm bài thi">
                 <label className="student-search student-gradebook-filterbar__search">
                     <Search size={15} aria-hidden="true" />
                     <input
                         type="search"
-                        placeholder="Nhập tên bài thi, mã môn hoặc lớp học phần..."
+                        placeholder="Nhập tên bài thi, mã đề, mã môn hoặc lớp..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         aria-label="Tìm kiếm theo bài thi hoặc học phần"
@@ -368,12 +382,12 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                     className="student-gradebook-filterbar__select"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    aria-label="Lọc theo kết quả bài thi"
+                    aria-label="Lọc theo trạng thái bài thi"
                 >
-                    <option value="">Tất cả kết quả</option>
-                    <option value="passed">Đạt yêu cầu</option>
-                    <option value="failed">Chưa đạt</option>
-                    <option value="pending">Chưa thi / Chờ điểm</option>
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="graded">Đã có điểm</option>
+                    <option value="pending_release">Chờ công bố</option>
+                    <option value="not_taken">Chưa thi</option>
                 </select>
 
                 {hasFilters && (
@@ -396,7 +410,7 @@ export default function GradebookPanel({ user, history = null, navigate = null }
             {loading && !gradebookData ? (
                 <div className="student-history-card" style={{ padding: '44px 16px', textAlign: 'center', color: '#64748b', fontSize: 12 }}>
                     <RefreshCw size={22} className="teacher-spin" style={{ margin: '0 auto 10px' }} />
-                    <div>Đang nạp bảng điểm bài thi &amp; chuẩn đầu ra...</div>
+                    <div>Đang nạp bảng điểm &amp; lịch sử bài thi...</div>
                 </div>
             ) : filteredCoursesWithExams.length === 0 ? (
                 <div className="student-gradebook-empty">
@@ -434,23 +448,50 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                                         <span className="student-history-course-pill">
                                             Lớp {displayClassCode}
                                         </span>
-                                    </button>
-                                    {c.weightedCourseScore10 != null && (
-                                        <div className="student-gradebook-course-banner__right">
-                                            <div
-                                                className={`student-gradebook-weighted-pill ${c.weightedPassed ? 'is-pass' : 'is-fail'}`}
-                                                title={c.isPartialCourseWeight
-                                                    ? `Điểm tạm tính theo trọng số các thành phần đã chấm (${c.assessedWeightPercent}% / ${c.managedWeightPercent}% hệ thống)`
-                                                    : `Điểm tổng hợp theo trọng số thành phần (${c.assessedWeightPercent}% / 100%)`}
+                                        {c.credits != null && (
+                                            <span className="gradebook-credits-pill">{c.credits} TC</span>
+                                        )}
+                                        {(c.isBanned || c.enrollmentStatus === 'banned') && (
+                                            <span
+                                                title={c.banReason ? `Lý do cấm thi: ${c.banReason}` : 'Bạn đang bị cấm thi tại lớp học phần này'}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 4,
+                                                    padding: '2px 8px',
+                                                    borderRadius: 999,
+                                                    fontSize: 11,
+                                                    fontWeight: 700,
+                                                    background: '#fef2f2',
+                                                    color: '#dc2626',
+                                                    border: '1px solid #fecaca',
+                                                }}
                                             >
-                                                <span>
-                                                    {c.isPartialCourseWeight ? 'Tạm tính' : 'Tổng hợp'}: {Number(c.weightedCourseScore10).toFixed(1)}/10
-                                                    {c.weightedLetterGrade ? ` (${c.weightedLetterGrade})` : ''}
-                                                </span>
-                                                <small>· {c.assessedWeightPercent}% HP</small>
+                                                <Ban size={11} />
+                                                Cấm thi{c.banReason ? `: ${c.banReason}` : ''}
+                                            </span>
+                                        )}
+                                    </button>
+                                    {c.weightedCourseScore10 != null && (() => {
+                                        const isPartialWeight = c.assessedWeightPercent != null
+                                            ? Number(c.assessedWeightPercent) < 99.99
+                                            : Boolean(c.isPartialCourseWeight);
+                                        return (
+                                            <div className="student-gradebook-course-banner__right">
+                                                <div
+                                                    className="student-gradebook-weighted-pill is-academic"
+                                                    title={isPartialWeight
+                                                        ? `Điểm tạm tính theo trọng số các thành phần đã chấm (${c.assessedWeightPercent ?? 0}% / 100% học phần)`
+                                                        : 'Điểm tổng hợp theo trọng số thành phần (100% học phần)'}
+                                                >
+                                                    <span>
+                                                        {isPartialWeight ? 'Tạm tính' : 'Tổng hợp'}: {Number(c.weightedCourseScore10).toFixed(1)}/10
+                                                    </span>
+                                                    <small>· {c.assessedWeightPercent}% HP</small>
+                                                </div>
                                             </div>
-                                        </div>
-                                    )}
+                                        );
+                                    })()}
                                 </div>
 
                                 {!isCollapsed && (c.filteredExams.length === 0 ? (
@@ -462,25 +503,23 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                                         <div className="student-history-head student-gradebook-head">
                                             <span style={{ textAlign: 'center' }}>STT</span>
                                             <span>Bài thi &amp; Thành phần</span>
+                                            <span style={{ textAlign: 'center' }}>Mã đề</span>
                                             <span style={{ textAlign: 'center' }}>Số câu đúng</span>
-                                            <span style={{ textAlign: 'center' }}>Thời gian làm</span>
-                                            <span>Điểm (/10)</span>
-                                            <span>Xếp loại</span>
-                                            <span>Trạng thái</span>
-                                            <span style={{ textAlign: 'right' }}>Thao tác</span>
+                                            <span style={{ textAlign: 'center' }}>Thời gian &amp; Nộp</span>
+                                            <span style={{ textAlign: 'center' }}>Điểm (/10)</span>
+                                            <span style={{ textAlign: 'center' }}>Thao tác</span>
                                         </div>
                                         {c.filteredExams.map((exam, idx) => {
-                                            const rEval = exam.rubricEvaluation;
-                                            const rTone = rEval
-                                                ? (RUBRIC_BADGE_TONES[rEval.tone] || RUBRIC_BADGE_TONES.info)
-                                                : null;
                                             const scorePct = exam.scorePercent != null
                                                 ? Number(exam.scorePercent)
                                                 : (exam.score10 != null ? Number(exam.score10) * 10 : 0);
-                                            const scoreTone = scorePct >= 70 ? 'high' : scorePct >= 40 ? 'medium' : 'low';
+                                            const scoreTone = scorePct >= 80 ? 'high' : scorePct >= 50 ? 'medium' : 'low';
                                             const durationText = formatDurationSeconds(exam.timeTakenSeconds);
                                             const submittedText = formatSubmittedAt(exam.submittedAt);
                                             const canOpenReview = Boolean(exam.attemptId && exam.canReviewAnswers !== false && navigate);
+                                            const deltaVsClass = exam.score10 != null && exam.classAverageScore10 != null
+                                                ? Math.round((exam.score10 - exam.classAverageScore10) * 10) / 10
+                                                : null;
 
                                             return (
                                                 <div key={`${c.courseId}_${exam.quizId}_${idx}`} className="student-history-row student-gradebook-grid-row">
@@ -504,17 +543,21 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                                                                     {exam.isFinalExam ? ' · KTHP' : ''}
                                                                 </span>
                                                             )}
-                                                            {exam.examSetCode && (
-                                                                <span className="gradebook-examset-pill">{exam.examSetCode}</span>
-                                                            )}
-                                                            {submittedText && (
-                                                                <span className="gradebook-exam-submitted">
-                                                                    <Clock size={10} />
-                                                                    {submittedText}
+                                                            {deltaVsClass !== null && (
+                                                                <span className={`gradebook-delta-pill ${deltaVsClass >= 0 ? 'is-up' : 'is-down'}`}>
+                                                                    {deltaVsClass > 0 ? `+${deltaVsClass.toFixed(1)}` : deltaVsClass.toFixed(1)} so với TB lớp
                                                                 </span>
                                                             )}
                                                         </div>
                                                     </div>
+
+                                                    <span data-label="Mã đề" className="gradebook-cell-center">
+                                                        {exam.examSetCode ? (
+                                                            <span className="gradebook-examset-pill">{exam.examSetCode}</span>
+                                                        ) : (
+                                                            <span className="gradebook-null">—</span>
+                                                        )}
+                                                    </span>
 
                                                     <span data-label="Số câu đúng" className="gradebook-cell-center">
                                                         {exam.correctAnswers != null && exam.questionCount > 0 ? (
@@ -526,54 +569,34 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                                                         )}
                                                     </span>
 
-                                                    <span data-label="Thời gian làm" className="gradebook-cell-center">
+                                                    <div data-label="Thời gian & Nộp" className="gradebook-time-stack">
                                                         {durationText ? (
                                                             <span className="gradebook-duration-text">{durationText}</span>
                                                         ) : (
                                                             <span className="gradebook-null">—</span>
                                                         )}
-                                                    </span>
+                                                        {submittedText && (
+                                                            <span className="gradebook-exam-submitted">
+                                                                <Clock size={10} />
+                                                                {submittedText}
+                                                            </span>
+                                                        )}
+                                                    </div>
 
                                                     <div data-label="Điểm (/10)" className={`student-history-score is-${exam.score10 != null ? scoreTone : 'pending'}`}>
-                                                        <strong>
-                                                            {exam.score10 != null ? `${Number(exam.score10).toFixed(1)}/10` : '—'}
-                                                        </strong>
-                                                        {exam.score10 != null && (
-                                                            <span aria-hidden="true">
-                                                                <i style={{ width: `${Math.min(Math.max(scorePct, 0), 100)}%` }} />
-                                                            </span>
-                                                        )}
-                                                    </div>
-
-                                                    <div data-label="Xếp loại">
-                                                        {rEval && rTone ? (
-                                                            <span
-                                                                className="gradebook-rubric-pill"
-                                                                title={rEval.description || ''}
-                                                                style={{
-                                                                    background: rTone.bg,
-                                                                    color: rTone.color,
-                                                                    border: `1px solid ${rTone.border}`,
-                                                                }}
-                                                            >
-                                                                {rEval.label}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="gradebook-null">—</span>
-                                                        )}
-                                                    </div>
-
-                                                    <div className="student-history-status-cell" data-label="Trạng thái">
                                                         {exam.score10 != null ? (
-                                                            <span className={`student-status ${exam.isPassed ? 'student-status--submitted' : 'student-status--failed'}`}>
-                                                                {exam.isPassed ? 'Đạt' : 'Chưa đạt'}
-                                                            </span>
+                                                            <>
+                                                                <strong>{Number(exam.score10).toFixed(1)}/10</strong>
+                                                                <span aria-hidden="true">
+                                                                    <i style={{ width: `${Math.min(Math.max(scorePct, 0), 100)}%` }} />
+                                                                </span>
+                                                            </>
                                                         ) : exam.isPendingRelease ? (
                                                             <span className="student-status student-status--pending">
                                                                 Chờ công bố
                                                             </span>
                                                         ) : (
-                                                            <span className="student-status student-status--pending">
+                                                            <span className="student-status student-status--not-taken">
                                                                 Chưa thi
                                                             </span>
                                                         )}
@@ -594,12 +617,12 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                                                         <button
                                                             type="button"
                                                             className="gradebook-row-btn gradebook-row-btn--detail"
-                                                            title="Xem chi tiết bảng điểm học phần, biểu đồ điểm và chuẩn đầu ra CLO"
+                                                            title="Xem chi tiết bảng điểm học phần và in phiếu điểm"
                                                             aria-label="Chi tiết"
                                                             onClick={() => setSelectedCourse(c)}
                                                         >
                                                             <Eye size={13} />
-                                                            <span>{canOpenReview ? 'CLO' : 'Chi tiết'}</span>
+                                                            <span>Chi tiết</span>
                                                         </button>
                                                     </div>
                                                 </div>
@@ -613,12 +636,13 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                 </div>
             )}
 
-            {/* Modal Chi Tiết Học Phần (Bảng điểm từng bài thi & CLO Radar) */}
+            {/* Modal Chi Tiết Học Phần (Bảng điểm từng bài thi & Phân tích / Dự báo điểm) */}
             <CourseGradebookDetailModal
                 course={selectedCourse}
                 student={studentIdentity}
                 isOpen={Boolean(selectedCourse)}
                 onClose={() => setSelectedCourse(null)}
+                navigate={navigate}
             />
         </div>
     );

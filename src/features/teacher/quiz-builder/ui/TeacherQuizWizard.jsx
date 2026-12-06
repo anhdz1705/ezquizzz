@@ -24,6 +24,7 @@ import {
     ListChecks,
     ListFilter,
     Loader2,
+    Lock,
     Plus,
     Save,
     School,
@@ -44,7 +45,9 @@ import { toast } from 'react-toastify';
 import * as api from '@/features/teacher/api';
 import { usePageLeaveGuard } from '@/shared/lib/useGuardedNavigate';
 import MathRenderer from '@/shared/ui/MathRenderer';
+import SvgRenderer from '@/shared/ui/SvgRenderer';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
+import RubricCriteriaEditor from '@/features/teacher/course-outcomes/ui/RubricCriteriaEditor';
 import './TeacherQuizWizard.css';
 
 const DIRTY_WARNING = 'Bạn có thay đổi chưa lưu trong đề thi. Nếu rời đi, phần soạn thảo này sẽ bị mất. Bạn vẫn muốn rời đi?';
@@ -337,7 +340,7 @@ function allocateCountsByWeights(total, weights = []) {
     return floors;
 }
 
-function StudentPreview({
+export function StudentPreview({
     form,
     selectedQuestions,
     categories,
@@ -360,6 +363,17 @@ function StudentPreview({
     const activeQuestions = useBlueprint
         ? (currentExamSet?.questions || [])
         : selectedQuestions;
+
+    const isSimQuestionAnswered = (q, idx) => {
+        const qKey = q.id ?? `q_${idx}`;
+        const qType = q.question_type || q.questionType || 'single_choice';
+        const val = simulatedAnswers[qKey];
+        if (qType === 'multiple_choice') return Array.isArray(val) && val.length > 0;
+        if (qType === 'fill_blank') return String(val ?? '').trim().length > 0;
+        return val !== undefined && val !== null && val !== '';
+    };
+
+    const answeredSimCount = activeQuestions.filter((q, idx) => isSimQuestionAnswered(q, idx)).length;
 
     return (
         <div className="twizard-preview-container">
@@ -400,6 +414,28 @@ function StudentPreview({
                     <span className="twizard-sim-policy-pill">
                         <ListFilter size={12} /> {activeQuestions.length} câu hỏi
                     </span>
+                    <span className="twizard-sim-policy-pill">
+                        <CheckCircle2 size={12} /> Đã làm thử: {answeredSimCount}/{activeQuestions.length} câu
+                    </span>
+                    {answeredSimCount > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => setSimulatedAnswers({})}
+                            style={{
+                                marginLeft: 'auto',
+                                padding: '3px 10px',
+                                borderRadius: 999,
+                                border: '1px solid rgba(255,255,255,0.35)',
+                                background: 'rgba(255,255,255,0.14)',
+                                color: '#ffffff',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                            }}
+                        >
+                            Làm lại từ đầu
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -498,6 +534,8 @@ function StudentPreview({
                         )}
 
                         {activeQuestions.map((question, index) => {
+                            const qKey = question.id ?? `q_${index}`;
+                            const qType = question.question_type || question.questionType || 'single_choice';
                             const qOptions = question.options?.length
                                 ? question.options
                                 : [
@@ -506,52 +544,113 @@ function StudentPreview({
                                     { id: 3, option_text: 'Lựa chọn C', is_correct: false },
                                     { id: 4, option_text: 'Lựa chọn D', is_correct: false },
                                 ];
-                            const selectedOptionId = simulatedAnswers[question.id];
+                            const currentAnswer = simulatedAnswers[qKey];
                             const qTypeLabel =
-                                question.question_type === 'multiple_choice'
+                                qType === 'multiple_choice'
                                     ? 'Chọn nhiều đáp án'
-                                    : question.question_type === 'fill_blank'
+                                    : qType === 'fill_blank'
                                         ? 'Điền đáp án'
-                                        : 'Chọn 01 đáp án';
+                                        : qType === 'true_false'
+                                            ? 'Đúng / Sai'
+                                            : 'Chọn 01 đáp án';
+                            const svgDiagram = question.svg_diagram || question.svgDiagram || '';
+                            const imageUrl = question.image_url || question.imageUrl || '';
 
                             return (
-                                <div className="twizard-sim-qcard" key={question.id || index} id={`sim-q-${index + 1}`}>
+                                <div className="twizard-sim-qcard" key={qKey} id={`sim-q-${index + 1}`}>
                                     <div className="twizard-sim-qcard__head">
                                         <div className="twizard-sim-qcard__num">
                                             <span>Câu {index + 1}</span>
                                         </div>
-                                        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                                        <span
+                                            style={{
+                                                fontSize: 11.5,
+                                                color: qType === 'multiple_choice' ? '#1d4ed8' : qType === 'fill_blank' ? '#047857' : '#64748b',
+                                                fontWeight: 600,
+                                            }}
+                                        >
                                             {qTypeLabel}
                                         </span>
                                     </div>
 
                                     <div className="twizard-sim-qcard__content">
                                         <MathRenderer content={question.content} />
+                                        {svgDiagram && (
+                                            <div style={{ marginTop: 10 }}>
+                                                <SvgRenderer svg={svgDiagram} />
+                                            </div>
+                                        )}
+                                        {imageUrl && (
+                                            <div style={{ marginTop: 10 }}>
+                                                <img
+                                                    src={imageUrl}
+                                                    alt={`Hình minh họa câu ${index + 1}`}
+                                                    style={{ maxWidth: '100%', maxHeight: 260, borderRadius: 8, border: '1px solid #e2e8f0' }}
+                                                />
+                                            </div>
+                                        )}
                                     </div>
 
-                                    <div className="twizard-sim-options">
-                                        {qOptions.map((opt, optIndex) => {
-                                            const letter = String.fromCharCode(65 + optIndex);
-                                            const isSelected = selectedOptionId === (opt.id || optIndex);
-
-                                            return (
-                                                <button
-                                                    type="button"
-                                                    key={opt.id || optIndex}
-                                                    className={`twizard-sim-option ${isSelected ? 'is-selected' : ''}`}
-                                                    onClick={() => setSimulatedAnswers((prev) => ({
+                                    {qType === 'fill_blank' ? (
+                                        <div className="twizard-sim-fill-box">
+                                            <label htmlFor={`sim-fill-${qKey}`}>Câu trả lời của bạn</label>
+                                            <input
+                                                id={`sim-fill-${qKey}`}
+                                                type="text"
+                                                value={String(currentAnswer ?? '')}
+                                                onChange={(e) =>
+                                                    setSimulatedAnswers((prev) => ({
                                                         ...prev,
-                                                        [question.id]: opt.id || optIndex,
-                                                    }))}
-                                                >
-                                                    <span className="twizard-sim-option__letter">{letter}</span>
-                                                    <span className="twizard-sim-option__text">
-                                                        <MathRenderer content={opt.option_text || opt.text || ''} inline />
-                                                    </span>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
+                                                        [qKey]: e.target.value,
+                                                    }))
+                                                }
+                                                placeholder="Nhập đáp án..."
+                                                autoComplete="off"
+                                            />
+                                        </div>
+                                    ) : (
+                                        <div className="twizard-sim-options">
+                                            {qOptions.map((opt, optIndex) => {
+                                                const letter = String.fromCharCode(65 + optIndex);
+                                                const optKey = opt.id ?? optIndex;
+                                                const isMulti = qType === 'multiple_choice';
+                                                const isSelected = isMulti
+                                                    ? Array.isArray(currentAnswer) && currentAnswer.includes(optKey)
+                                                    : currentAnswer === optKey;
+
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        key={optKey}
+                                                        aria-pressed={isSelected}
+                                                        className={`twizard-sim-option ${isSelected ? 'is-selected' : ''}`}
+                                                        onClick={() =>
+                                                            setSimulatedAnswers((prev) => {
+                                                                if (isMulti) {
+                                                                    const prevArr = Array.isArray(prev[qKey]) ? prev[qKey] : [];
+                                                                    const nextArr = prevArr.includes(optKey)
+                                                                        ? prevArr.filter((id) => id !== optKey)
+                                                                        : [...prevArr, optKey];
+                                                                    return { ...prev, [qKey]: nextArr };
+                                                                }
+                                                                return { ...prev, [qKey]: optKey };
+                                                            })
+                                                        }
+                                                    >
+                                                        <span className={`twizard-sim-option__letter ${isMulti ? 'is-checkbox' : ''}`}>
+                                                            {isMulti && isSelected ? <Check size={13} strokeWidth={2.75} /> : letter}
+                                                        </span>
+                                                        <span className="twizard-sim-option__text">
+                                                            {isMulti && (
+                                                                <strong style={{ marginRight: 5, fontSize: 11.5 }}>{letter}.</strong>
+                                                            )}
+                                                            <MathRenderer content={opt.option_text || opt.text || ''} inline />
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })}
@@ -568,7 +667,7 @@ function StudentPreview({
                         </p>
                         <div className="twizard-sim-palette__grid">
                             {activeQuestions.map((q, idx) => {
-                                const isAnswered = simulatedAnswers[q.id] !== undefined;
+                                const isAnswered = isSimQuestionAnswered(q, idx);
                                 return (
                                     <button
                                         type="button"
@@ -1614,9 +1713,7 @@ export default function TeacherQuizWizard({
                 exam_type: ['quiz', 'midterm', 'final'].includes(form.exam_type) ? form.exam_type : 'quiz',
                 open_time: openTimeIso,
                 close_time: closeTimeIso,
-                is_strict_roster: form.scope === 'common'
-                    ? true
-                    : (form.is_strict_roster !== undefined ? !!form.is_strict_roster : true),
+                is_strict_roster: true,
                 duration: Number(form.duration) || 20,
                 passing_score: Math.max(
                     0,
@@ -2063,33 +2160,14 @@ export default function TeacherQuizWizard({
                                         </div>
                                     </div>
 
-                                    {form.scope === 'common' ? (
-                                        <div className="twizard-field-hint-card" style={{ height: 'auto', padding: '9px 12px', whiteSpace: 'normal' }}>
-                                            <ShieldCheck size={15} style={{ color: '#059669', flexShrink: 0 }} />
-                                            <span>Đề chung môn làm mẫu chuẩn cho học phần. Chế độ kiểm soát danh sách lớp sẽ áp dụng khi xếp lịch ca thi cho từng lớp học phần.</span>
-                                        </div>
-                                    ) : (
-                                        <label className={`twizard-toggle-row ${form.is_strict_roster ? 'is-active' : ''}`}>
-                                            <div className="twizard-toggle-text">
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                    <strong>Kiểm soát danh sách lớp</strong>
-                                                    <span className="twizard-strict-shield-pill">
-                                                        <ShieldCheck size={11} /> Nghiêm ngặt
-                                                    </span>
-                                                </div>
-                                                <small>Chỉ cho phép sinh viên thuộc danh sách lớp học phần vào phòng thi.</small>
-                                            </div>
-                                            <span className="twizard-switch">
-                                                <input
-                                                    type="checkbox"
-                                                    name="is_strict_roster"
-                                                    checked={form.is_strict_roster}
-                                                    onChange={updateForm}
-                                                />
-                                                <span className="twizard-switch-slider"></span>
-                                            </span>
-                                        </label>
-                                    )}
+                                    <div className="twizard-field-hint-card" style={{ height: 'auto', padding: '9px 12px', whiteSpace: 'normal' }}>
+                                        <ShieldCheck size={15} style={{ color: '#059669', flexShrink: 0 }} />
+                                        <span>
+                                            {form.scope === 'common'
+                                                ? 'Đề chung môn làm mẫu chuẩn cho học phần. Khi xếp lịch ca thi cho từng lớp, hệ thống tự động chỉ mở thi cho sinh viên đủ điều kiện (Đang học) của lớp đó.'
+                                                : 'Đối tượng dự thi: Tự động áp dụng cho sinh viên đang học thuộc danh sách lớp học phần này (loại trừ sinh viên bị cấm thi hoặc đã rút học phần).'}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         )}
@@ -2317,17 +2395,17 @@ export default function TeacherQuizWizard({
                                             const mediumTotalPct = totalQuestions > 0 ? Math.round((totalMedium / totalQuestions) * 100) : 0;
                                             const hardTotalPct = totalQuestions > 0 ? Math.round((totalHard / totalQuestions) * 100) : 0;
 
-                                            // Cảnh báo mềm chuẩn QĐ 180 khi chọn thành phần có cờ Thi KTHP
+                                            // Gợi ý mềm cấu trúc đề khi chọn thành phần Thi Kết thúc học phần
                                             const kthpNotices = [];
                                             if (selectedComponent?.is_final_exam) {
                                                 if (totalQuestions < 30 || totalQuestions > 50) {
-                                                    kthpNotices.push(`Tổng số câu hiện tại là ${totalQuestions} (QĐ 180 khuyến nghị 30–50 câu cho Thi KTHP trắc nghiệm).`);
+                                                    kthpNotices.push(`Tổng số câu hiện tại là ${totalQuestions} (khuyến nghị 30–50 câu cho Thi KTHP trắc nghiệm).`);
                                                 }
                                                 if (resolvedSets < 2) {
-                                                    kthpNotices.push(`Số mã đề hiện là ${resolvedSets} (QĐ 180 yêu cầu ≥ 2 mã đề).`);
+                                                    kthpNotices.push(`Số mã đề hiện là ${resolvedSets} (khuyến nghị ≥ 2 mã đề).`);
                                                 }
                                                 if (![60, 90].includes(Number(form.duration))) {
-                                                    kthpNotices.push(`Thời lượng hiện là ${form.duration} phút (QĐ 180 khuyến nghị 60 hoặc 90 phút).`);
+                                                    kthpNotices.push(`Thời lượng hiện là ${form.duration} phút (khuyến nghị 60 hoặc 90 phút).`);
                                                 }
                                             }
 
@@ -2446,7 +2524,7 @@ export default function TeacherQuizWizard({
                                                         >
                                                             <ShieldCheck size={15} style={{ flexShrink: 0, marginTop: 1, color: '#4f46e5' }} />
                                                             <div>
-                                                                <strong>Lưu ý chuẩn QĐ 180 (Thi KTHP):</strong>{' '}
+                                                                <strong>Gợi ý cấu trúc Thi Kết thúc học phần:</strong>{' '}
                                                                 {kthpNotices.join(' · ')}
                                                             </div>
                                                         </div>
@@ -2768,11 +2846,14 @@ export default function TeacherQuizWizard({
                                                                     <span className={`twizard-diff-badge ${question.difficulty}`}>
                                                                         {difficultyLabels[question.difficulty] || question.difficulty}
                                                                     </span>
-                                                                    {question.categoryName ? (
-                                                                        <span>{question.categoryName}</span>
-                                                                    ) : question.courseCode ? (
-                                                                        <span>{question.courseCode}</span>
-                                                                    ) : null}
+                                                                    <span>
+                                                                        {{
+                                                                            single_choice: 'Một đáp án',
+                                                                            multiple_choice: 'Nhiều đáp án',
+                                                                            true_false: 'Đúng / Sai',
+                                                                            fill_blank: 'Điền khuyết',
+                                                                        }[question.questionType || question.question_type] || 'Trắc nghiệm'}
+                                                                    </span>
                                                                     <span>• {question.optionCount || question.options?.length || 0} đáp án</span>
                                                                     {(question.clos?.length > 0 || question.bloom_level) && (
                                                                         <span className="twizard-qbadge-group">
@@ -3086,7 +3167,7 @@ export default function TeacherQuizWizard({
                                         <label className={`twizard-toggle-row ${settings.anti_cheat_enabled ? 'is-active' : ''}`}>
                                             <div className="twizard-toggle-text">
                                                 <strong>Bật giám sát chống gian lận</strong>
-                                                <small>Ghi nhận rời tab, chặn sao chép, chặn chuột phải.</small>
+                                                <small>Ghi nhận rời tab làm bài, thoát toàn màn hình, mất kết nối kéo dài và đăng nhập đa thiết bị.</small>
                                             </div>
                                             <span className="twizard-switch">
                                                 <input type="checkbox" name="anti_cheat_enabled" checked={settings.anti_cheat_enabled} onChange={updateSetting} />
@@ -3096,28 +3177,65 @@ export default function TeacherQuizWizard({
                                         <label className={`twizard-toggle-row ${settings.fullscreen_mode ? 'is-active' : ''}`}>
                                             <div className="twizard-toggle-text">
                                                 <strong>Yêu cầu toàn màn hình</strong>
-                                                <small>Sinh viên phải bật chế độ toàn màn hình trước khi vào bài.</small>
+                                                <small>Sinh viên phải bật toàn màn hình trước khi vào bài; thoát toàn màn hình sẽ bị ghi nhận vào nhật ký.</small>
                                             </div>
                                             <span className="twizard-switch">
                                                 <input type="checkbox" name="fullscreen_mode" checked={settings.fullscreen_mode} onChange={updateSetting} />
                                                 <span className="twizard-switch-slider"></span>
                                             </span>
                                         </label>
-                                        <div className="twizard-two-cols">
-                                            <div className="twizard-field">
-                                                <label>Ngưỡng rời tab</label>
-                                                <input type="number" name="max_tab_switches" min="1" max="20" value={settings.max_tab_switches} onChange={updateSetting} />
-                                            </div>
-                                            <div className="twizard-field">
-                                                <label>Chế tài vi phạm</label>
-                                                <select name="violation_action" value={settings.violation_action} onChange={updateSetting}>
-                                                    <option value="log">Chỉ ghi nhật ký</option>
-                                                    <option value="warn">Cảnh báo</option>
-                                                    <option value="auto_submit">Tự nộp bài</option>
-                                                    <option value="lock">Khóa lượt</option>
-                                                </select>
-                                            </div>
-                                        </div>
+                                        {(() => {
+                                            const needsThreshold = settings.violation_action === 'auto_submit' || settings.violation_action === 'lock';
+                                            const actionHint = {
+                                                log: 'Chỉ ghi nhận hành vi bất thường vào nhật ký giám sát, không cảnh báo và không dừng bài thi.',
+                                                warn: 'Hiển thị cảnh báo khi sinh viên rời tab / thoát toàn màn hình và lưu nhật ký, không tự động dừng bài.',
+                                                auto_submit: `Tự động nộp bài ngay khi sinh viên rời tab đạt ${settings.max_tab_switches || 5} lần.`,
+                                                lock: `Khóa phiên thi ngay khi sinh viên rời tab đạt ${settings.max_tab_switches || 5} lần (chỉ giảng viên mở khóa được).`,
+                                            }[settings.violation_action || 'warn'];
+                                            return (
+                                                <div style={!settings.anti_cheat_enabled ? { opacity: 0.55 } : undefined}>
+                                                    <div className={needsThreshold ? 'twizard-two-cols' : undefined}>
+                                                        <div className="twizard-field">
+                                                            <label>Chế tài vi phạm</label>
+                                                            <select
+                                                                name="violation_action"
+                                                                value={settings.violation_action}
+                                                                onChange={updateSetting}
+                                                                disabled={!settings.anti_cheat_enabled}
+                                                            >
+                                                                <option value="log">Chỉ ghi nhật ký</option>
+                                                                <option value="warn">Cảnh báo</option>
+                                                                <option value="auto_submit">Tự nộp bài khi đạt ngưỡng</option>
+                                                                <option value="lock">Khóa lượt khi đạt ngưỡng</option>
+                                                            </select>
+                                                        </div>
+                                                        {needsThreshold && (
+                                                            <div className="twizard-field">
+                                                                <label>
+                                                                    {settings.violation_action === 'auto_submit'
+                                                                        ? 'Ngưỡng rời tab để tự nộp'
+                                                                        : 'Ngưỡng rời tab để khóa lượt'}
+                                                                </label>
+                                                                <input
+                                                                    type="number"
+                                                                    name="max_tab_switches"
+                                                                    min="1"
+                                                                    max="20"
+                                                                    value={settings.max_tab_switches}
+                                                                    onChange={updateSetting}
+                                                                    disabled={!settings.anti_cheat_enabled}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <small style={{ display: 'block', marginTop: 6, fontSize: 11.5, color: '#64748b', lineHeight: 1.4 }}>
+                                                        {!settings.anti_cheat_enabled
+                                                            ? 'Bật "Giám sát chống gian lận" ở trên để áp dụng chế tài vi phạm.'
+                                                            : actionHint}
+                                                    </small>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
                                 </div>
 
@@ -3222,35 +3340,54 @@ export default function TeacherQuizWizard({
                                     </div>
                                 </div>
 
-                                {/* Hàng 3 - Toàn chiều rộng: Thang đánh giá Rubric của Bài thi (4 mức) */}
+                                {/* Hàng 3 - Toàn chiều rộng: Ma trận Rubric bài thi (Khóa chỉ đọc theo đề cương Admin) */}
                                 {(() => {
-                                    const rubricValidationError = validateQuizRubricContinuity(rubricLevels);
+                                    const componentCriteria = selectedComponent?.effective_rubric_criteria
+                                        || selectedComponent?.rubric_criteria
+                                        || editData?.rubric_criteria
+                                        || editData?.rubricCriteria
+                                        || null;
+                                    if (Array.isArray(componentCriteria) && componentCriteria.length > 0) {
+                                        return (
+                                            <div className="twizard-rubric-card" style={{ gridColumn: '1 / -1' }}>
+                                                <RubricCriteriaEditor
+                                                    criteria={componentCriteria}
+                                                    componentName={selectedComponent?.name || ''}
+                                                    readOnly
+                                                />
+                                            </div>
+                                        );
+                                    }
+
                                     const passThresholdPct = Math.max(0, Math.min(100, Number(rubricLevels[1]?.min_percent ?? 50)));
-                                    const courseTheta = Number(selectedCourse?.student_threshold || 50);
                                     return (
                                         <div className="twizard-settings-card twizard-rubric-card">
                                             <div className="twizard-settings-card__head twizard-rubric-card__head">
                                                 <div className="twizard-rubric-card__title">
                                                     <Layers size={16} />
                                                     <h3>Thang xếp loại mức đạt bài thi (4 mức Rubric)</h3>
-                                                    <span className="twizard-rubric-pass-pill" title="Ngưỡng Đạt bài thi tự động đồng bộ theo ngưỡng dưới của Mức 2">
+                                                    <span className="twizard-rubric-pass-pill" title="Ngưỡng Đạt bài thi tự động đồng bộ theo đề cương Học phần">
                                                         Ngưỡng đạt: ≥ {passThresholdPct}% ({(passThresholdPct / 10).toFixed(1)}đ)
                                                     </span>
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    className="twizard-rubric-reset-btn"
-                                                    onClick={() => setRubricLevels(buildRubricLevelsForThreshold(courseTheta))}
+                                                <span
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 5,
+                                                        fontSize: 11.5,
+                                                        fontWeight: 700,
+                                                        color: '#4338ca',
+                                                        background: '#eef2ff',
+                                                        border: '1px solid #c7d2fe',
+                                                        padding: '4px 10px',
+                                                        borderRadius: 999,
+                                                    }}
                                                 >
-                                                    Mặc định theo θ ({courseTheta}%)
-                                                </button>
+                                                    <Lock size={12} />
+                                                    Khóa theo đề cương Học phần (Admin thiết lập)
+                                                </span>
                                             </div>
-                                            {rubricValidationError && (
-                                                <div className="twizard-rubric-error" role="alert">
-                                                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-                                                    <span>{rubricValidationError}</span>
-                                                </div>
-                                            )}
                                             <div className="twizard-rubric-grid">
                                                 {rubricLevels.map((lvl, idx) => {
                                                     const toneMeta = RUBRIC_TONE_META[lvl.tone] || RUBRIC_TONE_META.info;
@@ -3277,66 +3414,16 @@ export default function TeacherQuizWizard({
                                                                 >
                                                                     Mức {lvl.level}
                                                                 </span>
-                                                                <input
-                                                                    type="text"
-                                                                    className="twizard-rubric-item__label-input"
-                                                                    value={lvl.label}
-                                                                    placeholder={`Tên mức ${lvl.level}`}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        setRubricLevels((prev) => prev.map((item, i) => (
-                                                                            i === idx ? { ...item, label: val } : item
-                                                                        )));
-                                                                    }}
-                                                                />
-                                                                <div className="twizard-rubric-item__range">
-                                                                    <input
-                                                                        type="number"
-                                                                        min="0"
-                                                                        max="100"
-                                                                        step="0.01"
-                                                                        value={lvl.min_percent}
-                                                                        aria-label={`Ngưỡng dưới mức ${lvl.level}`}
-                                                                        onChange={(e) => {
-                                                                            const val = e.target.value;
-                                                                            setRubricLevels((prev) => prev.map((item, i) => (
-                                                                                i === idx ? { ...item, min_percent: val } : item
-                                                                            )));
-                                                                        }}
-                                                                    />
-                                                                    <span>–</span>
-                                                                    <input
-                                                                        type="number"
-                                                                        min="0"
-                                                                        max="100"
-                                                                        step="0.01"
-                                                                        value={lvl.max_percent}
-                                                                        aria-label={`Ngưỡng trên mức ${lvl.level}`}
-                                                                        onChange={(e) => {
-                                                                            const val = e.target.value;
-                                                                            setRubricLevels((prev) => prev.map((item, i) => (
-                                                                                i === idx ? { ...item, max_percent: val } : item
-                                                                            )));
-                                                                        }}
-                                                                    />
-                                                                    <span className="twizard-rubric-item__unit">%</span>
-                                                                    <span className="twizard-rubric-item__score10" title="Quy đổi thang điểm 10">
-                                                                        ({minScore10}–{maxScore10}đ)
-                                                                    </span>
-                                                                </div>
+                                                                <strong style={{ fontSize: 12.5, color: '#0f172a', flex: 1 }}>
+                                                                    {lvl.label}
+                                                                </strong>
+                                                                <span className="twizard-rubric-item__score10" style={{ fontWeight: 700, color: '#334155' }}>
+                                                                    {minPctNum.toFixed(0)}–{maxPctNum.toFixed(0)}% ({minScore10}–{maxScore10}đ)
+                                                                </span>
                                                             </div>
-                                                            <input
-                                                                type="text"
-                                                                className="twizard-rubric-item__desc-input"
-                                                                value={lvl.description}
-                                                                placeholder="Mô tả tiêu chí đạt mức năng lực này trong bài thi..."
-                                                                onChange={(e) => {
-                                                                    const val = e.target.value;
-                                                                    setRubricLevels((prev) => prev.map((item, i) => (
-                                                                        i === idx ? { ...item, description: val } : item
-                                                                    )));
-                                                                }}
-                                                            />
+                                                            <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.45 }}>
+                                                                {lvl.description || '—'}
+                                                            </div>
                                                         </div>
                                                     );
                                                 })}

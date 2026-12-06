@@ -66,6 +66,24 @@ async function loadSnapshotOptionMap(connection, attemptId) {
 }
 
 async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiCheatEnabled) {
+    await ensureFixedExamSetsSchema(connection);
+    let criteriaSnapshotJson = null;
+    if (quiz.rubric_criteria) {
+        criteriaSnapshotJson = typeof quiz.rubric_criteria === 'string'
+            ? quiz.rubric_criteria
+            : JSON.stringify(quiz.rubric_criteria);
+    } else if (quiz.assessment_component_id) {
+        const [compRows] = await connection.query(
+            'SELECT rubric_criteria FROM assessment_components WHERE id = ? LIMIT 1',
+            [Number(quiz.assessment_component_id)]
+        );
+        if (compRows[0]?.rubric_criteria) {
+            criteriaSnapshotJson = typeof compRows[0].rubric_criteria === 'string'
+                ? compRows[0].rubric_criteria
+                : JSON.stringify(compRows[0].rubric_criteria);
+        }
+    }
+
     await connection.query(
         `INSERT INTO attempt_config_snapshots (
             attempt_id, quiz_title, quiz_type, access_type, community_status,
@@ -75,8 +93,8 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             anti_cheat_enabled, max_tab_switches, fullscreen_mode,
             violation_action,
             owner_user_id, course_id, assessment_component_id,
-            class_id, semester_id, exam_type, snapshot_source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured_at_start')`,
+            class_id, semester_id, exam_type, rubric_criteria_snapshot, snapshot_source
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'captured_at_start')`,
         [
             attemptId,
             quiz.title,
@@ -104,6 +122,7 @@ async function createAttemptConfigSnapshot(connection, attemptId, quiz, antiChea
             quiz.class_id || null,
             quiz.semester_id || null,
             quiz.exam_type || null,
+            criteriaSnapshotJson,
         ]
     );
 }
@@ -121,15 +140,76 @@ function parseJsonIds(value, fallback) {
     return fallback ? [Number(fallback)] : [];
 }
 
-async function loadSourceQuestionRows(connection, quizId, attemptId = null) {
+async function selectBalancedExamSet(connection, quizId, attemptId, userId, rawSets = []) {
+    const normalizedSets = rawSets.map((set, idx) => ({
+        set,
+        idx,
+        code: set?.set_code || `MĐ-${String(idx + 1).padStart(2, '0')}`,
+    }));
+    if (normalizedSets.length <= 1) {
+        return normalizedSets[0] || null;
+    }
+
+    const excludeAttemptId = Number(attemptId || 0);
+    const [usageRows] = await connection.query(
+        `SELECT acs.exam_set_code, COUNT(*) AS usage_count
+         FROM attempt_config_snapshots acs
+         JOIN quiz_attempts qa ON qa.id = acs.attempt_id
+         WHERE qa.quiz_id = ?
+           AND qa.id <> ?
+           AND qa.status <> 'invalidated'
+           AND acs.exam_set_code IS NOT NULL
+         GROUP BY acs.exam_set_code`,
+        [quizId, excludeAttemptId]
+    );
+
+    const usageMap = new Map();
+    for (const row of usageRows || []) {
+        if (row.exam_set_code) {
+            usageMap.set(String(row.exam_set_code), Number(row.usage_count || 0));
+        }
+    }
+
+    let minCount = Infinity;
+    for (const item of normalizedSets) {
+        const count = usageMap.get(item.code) || 0;
+        if (count < minCount) minCount = count;
+    }
+
+    let candidates = normalizedSets.filter((item) => (usageMap.get(item.code) || 0) === minCount);
+
+    // Nếu sinh viên thi lại (max_attempts > 1), ưu tiên mã đề chưa từng làm trong nhóm ít dùng nhất
+    if (userId && candidates.length > 1) {
+        const [prevRows] = await connection.query(
+            `SELECT DISTINCT acs.exam_set_code
+             FROM attempt_config_snapshots acs
+             JOIN quiz_attempts qa ON qa.id = acs.attempt_id
+             WHERE qa.quiz_id = ?
+               AND qa.user_id = ?
+               AND qa.id <> ?
+               AND acs.exam_set_code IS NOT NULL`,
+            [quizId, Number(userId), excludeAttemptId]
+        );
+        const prevCodes = new Set((prevRows || []).map((r) => String(r.exam_set_code)));
+        const unseen = candidates.filter((item) => !prevCodes.has(item.code));
+        if (unseen.length > 0) {
+            candidates = unseen;
+        }
+    }
+
+    return candidates[crypto.randomInt(candidates.length)] || normalizedSets[0];
+}
+
+async function loadSourceQuestionRows(connection, quizId, attemptId = null, userId = null) {
     await ensureFixedExamSetsSchema(connection);
 
-    // 1. Kiểm tra ngân hàng N bộ đề cố định (Mã đề 01 .. Mã đề N) đã kết tinh của bài thi
+    // 1. Khóa dòng đề thi trong transaction để cấp phát mã đề cân bằng không bị race condition
     const [quizMetaRows] = await connection.query(
         `SELECT id, course_id, category_id, created_by, parent_quiz_id, exam_set_count, exam_sets_json
          FROM quizzes
          WHERE id = ?
-         LIMIT 1`,
+         LIMIT 1
+         FOR UPDATE`,
         [quizId]
     );
     const quizMeta = quizMetaRows[0] || null;
@@ -197,12 +277,11 @@ async function loadSourceQuestionRows(connection, quizId, attemptId = null) {
         }
     }
 
-    // Nếu bài thi có ngân hàng N bộ đề cố định: Sinh viên vào thi chỉ trúng 1 trong N bộ đề cố định đó
+    // Nếu bài thi có ngân hàng N bộ đề cố định: chia đều mã đề (Least-Used Balanced Random)
     if (rawSets.length > 0) {
-        const chosenIndex = attemptId
-            ? (Math.max(Number(attemptId), 1) - 1) % rawSets.length
-            : crypto.randomInt(rawSets.length);
-        const chosenSet = rawSets[chosenIndex] || rawSets[0];
+        const picked = await selectBalancedExamSet(connection, quizId, attemptId, userId, rawSets);
+        const chosenIndex = picked ? picked.idx : 0;
+        const chosenSet = picked ? picked.set : rawSets[0];
         const setQuestions = Array.isArray(chosenSet?.questions) ? chosenSet.questions : [];
         const setQuestionIds = setQuestions
             .map((item) => Number(item.question_id || item.id))
@@ -332,7 +411,12 @@ async function loadSourceQuestionRows(connection, quizId, attemptId = null) {
 }
 
 async function createAttemptQuestionSnapshot(connection, attemptId, quizId, options = {}) {
-    const sourceRows = await loadSourceQuestionRows(connection, quizId, attemptId);
+    const sourceRows = await loadSourceQuestionRows(
+        connection,
+        quizId,
+        attemptId,
+        options.userId || null
+    );
 
     const orderedRows = (options.shuffleQuestions ? shuffleRows(sourceRows) : sourceRows)
         .map((row, index) => ({
@@ -461,6 +545,7 @@ async function ensureAttemptQuestionSnapshot(connection, attempt, options = {}) 
             {
                 shuffleQuestions: !!options.shuffleQuestions,
                 shuffleOptions: !!options.shuffleOptions,
+                userId: attempt.user_id || options.userId || null,
             }
         );
     }

@@ -4,6 +4,8 @@ import {
     AlertCircle,
     Check,
     CheckCircle,
+    ChevronDown,
+    ChevronUp,
     Edit3,
     Layers,
     Loader2,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import ConfirmModal from '@/shared/ui/ConfirmModal';
+import RubricCriteriaEditor from './RubricCriteriaEditor';
 
 const GROUP_LABELS = {
     regular: 'Đánh giá thường xuyên',
@@ -36,6 +39,17 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
     const [editingComponent, setEditingComponent] = useState(null);
     const [deleteTargetComp, setDeleteTargetComp] = useState(null);
     const [deletingComp, setDeletingComp] = useState(false);
+    // Mặc định thu gọn bảng chi tiết Rubric ở cả Admin và Giảng viên; chỉ mở ra khi người dùng bấm "Xem Rubric"
+    const [toggledRubricMap, setToggledRubricMap] = useState({});
+
+    const isRubricExpanded = (compId) => Boolean(toggledRubricMap[compId]);
+
+    const toggleRubricExpand = (compId) => {
+        setToggledRubricMap((prev) => ({
+            ...prev,
+            [compId]: !prev[compId],
+        }));
+    };
 
     // Total course weight managed on system
     const totalWeight = useMemo(() => {
@@ -219,7 +233,7 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                                         {comp.is_final_exam && (
                                             <span
                                                 className="clo-group-pill"
-                                                title="Thành phần Thi Kết thúc học phần — áp dụng gợi ý & cảnh báo quy chuẩn QĐ 180 khi lập đề"
+                                                title="Thành phần Thi Kết thúc học phần"
                                                 style={{
                                                     background: '#eef2ff',
                                                     color: '#4338ca',
@@ -236,6 +250,40 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                                     </div>
 
                                     <div className="clo-component-card__actions-wrap">
+                                        {(() => {
+                                            const resolvedCriteria = comp.rubric_criteria || comp.effective_rubric_criteria || [];
+                                            const criteriaCount = resolvedCriteria.length;
+                                            if (criteriaCount <= 0) return null;
+                                            const expanded = isRubricExpanded(comp.id);
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleRubricExpand(comp.id)}
+                                                    aria-expanded={expanded}
+                                                    className="clo-group-pill"
+                                                    style={{
+                                                        background: expanded ? '#4f46e5' : '#eef2ff',
+                                                        color: expanded ? '#ffffff' : '#4338ca',
+                                                        borderColor: expanded ? '#4f46e5' : '#c7d2fe',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 4,
+                                                        cursor: 'pointer',
+                                                        fontFamily: 'inherit',
+                                                    }}
+                                                    title={expanded
+                                                        ? 'Thu gọn chi tiết các tiêu chí và 4 mức độ Rubric'
+                                                        : `Xem chi tiết ${criteriaCount} tiêu chí và 4 mức độ Rubric của thành phần này`}
+                                                >
+                                                    <span>
+                                                        {expanded
+                                                            ? `Thu gọn Rubric (${criteriaCount} tiêu chí)`
+                                                            : `Xem Rubric: ${criteriaCount} tiêu chí`}
+                                                    </span>
+                                                    {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                                                </button>
+                                            );
+                                        })()}
                                         {Number(comp.quiz_count || 0) > 0 && (
                                             <span
                                                 className="clo-group-pill"
@@ -326,6 +374,21 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                                         </div>
                                     )}
                                 </div>
+
+                                {/* Bảng chi tiết các tiêu chí & 4 mức độ Rubric (mở sẵn cho Giảng viên, bấm nút để xem/thu gọn cho Admin) */}
+                                {(() => {
+                                    const resolvedCriteria = comp.rubric_criteria || comp.effective_rubric_criteria || [];
+                                    if (resolvedCriteria.length <= 0 || !isRubricExpanded(comp.id)) return null;
+                                    return (
+                                        <div style={{ marginTop: 12 }}>
+                                            <RubricCriteriaEditor
+                                                criteria={resolvedCriteria}
+                                                componentName={comp.name}
+                                                readOnly
+                                            />
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         );
                     })}
@@ -340,18 +403,20 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                     aria-label="Bảng tóm tắt độ phủ CLO theo thành phần đánh giá"
                 >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Target size={16} style={{ color: '#2563eb' }} />
-                            <strong style={{ fontSize: 13.5, color: '#0f172a' }}>
-                                Tóm tắt độ phủ Chuẩn đầu ra (CLO × Thành phần đánh giá)
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0, flex: '1 1 auto' }}>
+                            <Target size={15} style={{ color: '#2563eb', flexShrink: 0 }} />
+                            <strong style={{ fontSize: 13.5, color: '#0f172a', lineHeight: 1.3 }}>
+                                Độ phủ Chuẩn đầu ra (CLO × Thành phần)
                             </strong>
                         </div>
                         <span
                             style={{
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 fontWeight: 700,
-                                padding: '3px 9px',
+                                padding: '3px 10px',
                                 borderRadius: 999,
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
                                 background: orphanClosCount === 0 ? '#ecfdf5' : '#fffbeb',
                                 color: orphanClosCount === 0 ? '#047857' : '#b45309',
                                 border: `1px solid ${orphanClosCount === 0 ? '#a7f3d0' : '#fde68a'}`,
@@ -359,7 +424,7 @@ export default function ComponentsTab({ course, clos, components, canManageSylla
                         >
                             {orphanClosCount === 0
                                 ? `✓ Đã phủ ${activeClos.length}/${activeClos.length} CLO`
-                                : `Còn ${orphanClosCount} CLO chưa gán vào thành phần nào`}
+                                : `Còn ${orphanClosCount} CLO chưa gán`}
                         </span>
                     </div>
 
@@ -497,6 +562,18 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
 
     const isAlloc100 = Math.abs(allocSum - 100) < 0.01;
 
+    // Multi-criteria Rubric state (Admin-authored, locked to syllabus)
+    const [rubricCriteria, setRubricCriteria] = useState(() => {
+        const raw = component?.rubric_criteria || component?.effective_rubric_criteria;
+        return Array.isArray(raw) && raw.length > 0 ? raw : [];
+    });
+
+    const rubricWeightSum = useMemo(
+        () => Math.round(rubricCriteria.reduce((acc, c) => acc + (Number(c?.weight) || 0), 0) * 100) / 100,
+        [rubricCriteria]
+    );
+    const isRubricWeightValid = rubricCriteria.length === 0 || Math.abs(rubricWeightSum - 100) <= 0.05;
+
     const handleAllocChange = (cloId, val) => {
         const num = val === '' ? '' : Number(val);
         setAllocations((prev) => ({
@@ -567,6 +644,18 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
             return;
         }
 
+        if (rubricCriteria.length > 0) {
+            if (!isRubricWeightValid) {
+                toast.error(`Tổng trọng số các tiêu chí Rubric (${rubricWeightSum.toFixed(1)}%) phải đúng bằng 100%.`);
+                return;
+            }
+            const missingTitle = rubricCriteria.find((c) => !String(c?.title || '').trim());
+            if (missingTitle) {
+                toast.error(`Tiêu chí ${missingTitle.code || ''} chưa có tên tiêu chí đánh giá.`);
+                return;
+            }
+        }
+
         setSubmitting(true);
         try {
             const payload = {
@@ -575,6 +664,7 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                 weight: Number(weight),
                 is_final_exam: Boolean(isFinalExam),
                 allocations: allocArray,
+                rubric_criteria: rubricCriteria.length > 0 ? rubricCriteria : null,
             };
 
             if (isEdit) {
@@ -681,17 +771,17 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                 </div>
                             </div>
                             <small className="clo-micro-help">
-                                * Tỷ lệ % đóng góp của thành phần này vào điểm tổng kết học phần (Tổng các thành phần trên hệ thống tối đa 100%; có thể chỉ khai báo 1 thành phần nếu các cột điểm khác chấm ngoài hệ thống).
+                                Tổng các thành phần tối đa 100% học phần (có thể khai báo 1 phần nếu cột điểm khác chấm ngoài hệ thống).
                             </small>
 
                             <label
                                 style={{
                                     display: 'flex',
-                                    alignItems: 'flex-start',
+                                    alignItems: 'center',
                                     gap: 10,
                                     marginTop: 10,
-                                    padding: '10px 12px',
-                                    borderRadius: 10,
+                                    padding: '8px 12px',
+                                    borderRadius: 9,
                                     border: `1px solid ${isFinalExam ? '#a5b4fc' : '#e2e8f0'}`,
                                     background: isFinalExam ? '#eef2ff' : '#f8fafc',
                                     cursor: 'pointer',
@@ -707,15 +797,15 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                             setGroupType('final');
                                         }
                                     }}
-                                    style={{ marginTop: 2, width: 16, height: 16, accentColor: '#4f46e5' }}
+                                    style={{ width: 15, height: 15, accentColor: '#4f46e5', flexShrink: 0 }}
                                 />
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                    <span style={{ fontSize: 13, fontWeight: 700, color: '#1e1b4b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e1b4b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                                         <ShieldCheck size={14} style={{ color: '#4f46e5' }} />
-                                        Đánh dấu là Thi Kết thúc học phần (Cờ Thi KTHP — QĐ 180)
+                                        Đánh dấu là Thi Kết thúc học phần
                                     </span>
-                                    <small style={{ fontSize: 11.5, color: '#475569' }}>
-                                        Khi lập đề cho thành phần này, hệ thống sẽ tự động hiển thị nhắc nhở chuẩn QĐ 180 (30–50 câu, ≥ 2 mã đề, thời lượng 60/90 phút).
+                                    <small style={{ fontSize: 11, color: '#64748b' }}>
+                                        Gợi ý cấu trúc đề thi cuối kỳ (30–50 câu, ≥ 2 mã đề, 60–90 phút) khi lập đề.
                                     </small>
                                 </div>
                             </label>
@@ -727,10 +817,10 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                 <div>
                                     <span className="clo-form-section__title">
                                         <PieChart size={15} style={{ display: 'inline', marginRight: '6px' }} />
-                                        Phân bổ tỷ lệ vào các Chuẩn đầu ra (Tổng = 100%)
+                                        Phân bổ tỷ lệ CLO (Tổng = 100%)
                                     </span>
                                     <p className="clo-alloc-head-hint">
-                                        Quy định thành phần này đo lường những CLO nào và tỷ trọng bao nhiêu phần trăm.
+                                        Chọn tỷ trọng các CLO được đo lường trong thành phần này.
                                     </p>
                                 </div>
 
@@ -810,6 +900,14 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                                 </strong>
                             </div>
                         </div>
+
+                        {/* Section 3: Rubric nhiều tiêu chí (Admin khai báo) */}
+                        <RubricCriteriaEditor
+                            criteria={rubricCriteria}
+                            allocations={allocations}
+                            clos={activeClos}
+                            onChange={setRubricCriteria}
+                        />
                     </div>
 
                     <div className="qform-actions clo-modal-footer">
@@ -824,7 +922,7 @@ function ComponentModal({ course, clos, component, existingComponents = [], onCl
                         <button
                             type="submit"
                             className="qform-btn qform-btn--save"
-                            disabled={submitting || (activeClos.length > 0 && !isAlloc100)}
+                            disabled={submitting || (activeClos.length > 0 && !isAlloc100) || !isRubricWeightValid}
                         >
                             {submitting ? (
                                 <>

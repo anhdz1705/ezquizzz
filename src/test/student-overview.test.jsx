@@ -43,6 +43,6 @@ test('Student Overview hiển thị định danh học vụ, 3 chỉ số hành 
     fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả' }));
     expect(onNavigate).toHaveBeenCalledWith('quizzes');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Xem bảng điểm & CLO' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem bảng điểm' }));
     expect(onNavigate).toHaveBeenCalledWith('gradebook');
 });

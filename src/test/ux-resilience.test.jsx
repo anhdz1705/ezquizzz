@@ -322,6 +322,21 @@ test('ca thi chính thức trên trang kết quả ẩn danh điểm lớp học
                         topPercent: 14,
                         isPracticeMode: false,
                     },
+                    cloAttainment: {
+                        courseCode: 'IT004',
+                        courseName: 'Cơ sở dữ liệu',
+                        threshold: 50,
+                        clos: [
+                            {
+                                cloId: 1,
+                                code: 'CLO1',
+                                description: 'Thiết kế lược đồ cơ sở dữ liệu quan hệ',
+                                percent: 85,
+                                threshold: 50,
+                                isPassed: true,
+                            },
+                        ],
+                    },
                     questions: [
                         {
                             id: 501,
@@ -344,7 +359,9 @@ test('ca thi chính thức trên trang kết quả ẩn danh điểm lớp học
     expect(screen.getByText('7.2/10')).toBeInTheDocument();
     expect(screen.getByText('9.5/10')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Làm lại/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Bảng điểm & CLO/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Bảng điểm học phần/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Mức đạt Chuẩn đầu ra/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('CLO1')).not.toBeInTheDocument();
     expect(screen.queryByText('CLO2')).not.toBeInTheDocument();
     expect(screen.getAllByText('SELECT').length).toBeGreaterThanOrEqual(2);
 });
@@ -362,6 +379,9 @@ test('URL review cũ chuyển sang trang kết quả của đúng lượt làm',
                     canReviewAnswers: true,
                     attempt: {
                         id: 9,
+                        quizTitle: 'Kiểm tra giữa kỳ CSDL',
+                        examSetCode: 'MĐ-02',
+                        submittedAt: '2026-12-04T10:30:00.000Z',
                         score: 80,
                         correctAnswers: 8,
                         totalQuestions: 10,
@@ -377,8 +397,13 @@ test('URL review cũ chuyển sang trang kết quả của đúng lượt làm',
         ],
     });
 
-    expect(await screen.findByText('8.0/10')).toBeInTheDocument();
-    expect(screen.getByText('Bạn đã đạt yêu cầu')).toBeInTheDocument();
+    expect((await screen.findAllByText('8.0/10')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Kiểm tra giữa kỳ CSDL')).toBeInTheDocument();
+    expect(screen.getByText('MĐ-02')).toBeInTheDocument();
+    expect(screen.getByText('Đã ghi nhận bài làm')).toBeInTheDocument();
+    expect(screen.queryByText(/Bạn đã đạt yêu cầu/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ngưỡng chuẩn học vụ/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Rubric/i)).not.toBeInTheDocument();
 });
 
 test('timer chỉ phát cảnh báo một lần tại mốc 5 phút và 1 phút', () => {

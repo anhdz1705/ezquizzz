@@ -38,13 +38,27 @@ function getEventIcon(eventType) {
     return AlertTriangle;
 }
 
+const IGNORED_BASIC_EVENTS = new Set([
+    'copy',
+    'paste',
+    'right_click',
+    'blocked_shortcut',
+    'window_blur',
+    'window_focus',
+]);
+
 export default function SecurityEventsModal({ detail, loading, onClose }) {
     const [activeCategory, setActiveCategory] = useState('all');
     const [onlyCounted, setOnlyCounted] = useState(false);
     const [sortDesc, setSortDesc] = useState(false);
 
     const attempt = detail?.attempt || detail || {};
-    const events = useMemo(() => (Array.isArray(detail?.events) ? detail.events : []), [detail]);
+    const events = useMemo(
+        () => (Array.isArray(detail?.events)
+            ? detail.events.filter((ev) => !IGNORED_BASIC_EVENTS.has(String(ev?.eventType || '')))
+            : []),
+        [detail]
+    );
     const summary = attempt.securitySummary || {};
 
     const categoryCounts = useMemo(() => {
@@ -82,20 +96,7 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
     if (!detail) return null;
 
     const tabAndWindowTotal = Number(summary.tabSwitchCount || 0);
-    const windowBlurTotal = Number(summary.windowBlurCount || 0)
-        || events.filter((ev) => ev.eventType === 'window_blur').length;
     const fullscreenTotal = Number(summary.fullscreenExits || 0);
-    const exactCopyEvents = events.filter((ev) => ev.eventType === 'copy').length;
-    const pasteCount = Number(summary.pasteCount || 0)
-        || events.filter((ev) => ev.eventType === 'paste').length;
-    const shortcutCount = Number(summary.blockedShortcutCount || 0)
-        || events.filter((ev) => ev.eventType === 'blocked_shortcut').length;
-    const copyCount = exactCopyEvents > 0
-        ? exactCopyEvents
-        : Math.max(0, Number(summary.copyCount || 0) - pasteCount - shortcutCount);
-    const copyPasteTotal = copyCount + pasteCount;
-    const rightClickCount = Number(summary.rightClickCount || 0);
-    const inputBlockedTotal = rightClickCount + shortcutCount;
     const presenceGapSec = Number(summary.presenceGapSeconds || 0);
     const presenceGapCount = Number(summary.presenceGapCount || 0)
         || events.filter((ev) => ev.eventType === 'presence_gap').length;
@@ -106,10 +107,10 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
     const telemetryCards = [
         {
             key: 'tab',
-            label: 'Rời tab / Cửa sổ',
+            label: 'Rời tab làm bài',
             value: `${tabAndWindowTotal}`,
             unit: 'lần',
-            sub: windowBlurTotal > 0 ? `${windowBlurTotal} lượt mất tiêu điểm` : 'Chuyển sang cửa sổ khác',
+            sub: 'Chuyển sang tab / ứng dụng khác',
             isAlert: tabAndWindowTotal > 0,
             category: 'focus',
         },
@@ -123,30 +124,12 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
             category: 'focus',
         },
         {
-            key: 'copy',
-            label: 'Sao chép / Dán',
-            value: `${copyPasteTotal}`,
-            unit: 'lần',
-            sub: `Sao chép: ${copyCount} • Dán: ${pasteCount}`,
-            isAlert: copyPasteTotal > 0,
-            category: 'input',
-        },
-        {
-            key: 'shortcut',
-            label: 'Chuột phải / Phím tắt',
-            value: `${inputBlockedTotal}`,
-            unit: 'lần',
-            sub: `Chuột: ${rightClickCount} • Phím: ${shortcutCount}`,
-            isAlert: inputBlockedTotal > 0,
-            category: 'input',
-        },
-        {
             key: 'presence',
             label: 'Mất tín hiệu',
             value: `${presenceGapSec}s`,
             unit: '',
             sub: presenceGapCount > 0 ? `${presenceGapCount} nhịp gián đoạn` : 'Kết nối ổn định',
-            isAlert: presenceGapSec >= 20,
+            isAlert: presenceGapSec >= 60,
             category: 'network',
         },
         {
@@ -282,7 +265,7 @@ export default function SecurityEventsModal({ detail, loading, onClose }) {
                         <TeacherState
                             icon={ShieldCheck}
                             title="Phiên thi an toàn — Không phát sinh sự kiện bất thường"
-                            description="Hệ thống không ghi nhận hành vi rời tab, sao chép hay mất kết nối của sinh viên trong suốt quá trình làm bài."
+                            description="Hệ thống không ghi nhận hành vi rời tab, thoát toàn màn hình, mất kết nối kéo dài hay đăng nhập đa thiết bị của sinh viên trong suốt quá trình làm bài."
                         />
                     ) : filteredEvents.length === 0 ? (
                         <TeacherState

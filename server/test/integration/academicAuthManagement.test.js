@@ -380,6 +380,23 @@ test('Goi 2 RBAC hardening: syllabus lock, author/reviewer/instructor separation
         });
         assert.equal(assignReviewer.status, 201, JSON.stringify(assignReviewer.body));
 
+        // 2b. Verify notifications sent to both assigned teachers with exact role & link
+        const authorNotifRes = await api('/api/notifications', { token: fixture.teacherToken });
+        assert.equal(authorNotifRes.status, 200);
+        const authorRoleNotif = (authorNotifRes.body.data || []).find(
+            (n) => String(n.title || '').includes('Người tạo ngân hàng câu hỏi') && String(n.message || '').includes('RBAC202')
+        );
+        assert.ok(authorRoleNotif, 'Author teacher must receive role assignment notification');
+        assert.equal(authorRoleNotif.link, '/teacher/dashboard?tab=questions');
+
+        const reviewerNotifRes = await api('/api/notifications', { token: fixture.otherTeacherToken });
+        assert.equal(reviewerNotifRes.status, 200);
+        const reviewerRoleNotif = (reviewerNotifRes.body.data || []).find(
+            (n) => String(n.title || '').includes('Người phản biện ngân hàng') && String(n.message || '').includes('RBAC202')
+        );
+        assert.ok(reviewerRoleNotif, 'Reviewer teacher must receive role assignment notification');
+        assert.equal(reviewerRoleNotif.link, '/teacher/dashboard?tab=question-review');
+
         // 3. Neither assigned author nor reviewer can mutate Admin-created course syllabus/CLOs
         const authorMutateClo = await api(`/api/teacher/courses/${adminCourseId}/clos`, {
             method: 'POST',
@@ -450,6 +467,19 @@ test('Goi 2 RBAC hardening: syllabus lock, author/reviewer/instructor separation
         });
         assert.equal(revokeAuthorRes.status, 200, JSON.stringify(revokeAuthorRes.body));
 
+        // 6b. Verify class-assignment & role-removal notifications for teacher
+        const teacherAfterClassAndRevoke = await api('/api/notifications', { token: fixture.teacherToken });
+        assert.equal(teacherAfterClassAndRevoke.status, 200);
+        const teacherNotifs = teacherAfterClassAndRevoke.body.data || [];
+        const classAssignedNotif = teacherNotifs.find(
+            (n) => String(n.title || '').includes('RBAC202_01') && n.link === '/teacher/dashboard?tab=classes'
+        );
+        assert.ok(classAssignedNotif, 'Teacher must receive notification when assigned a new class');
+        const revokeNotif = teacherNotifs.find(
+            (n) => String(n.title || '').includes('Cập nhật phân công học phần') && n.type === 'warning'
+        );
+        assert.ok(revokeNotif, 'Teacher must receive warning notification when course role is revoked');
+
         // 7. After 'author' role is revoked, pure instructor cannot read the course question bank answers
         const instructorReadBank = await api(`/api/teacher/questions?course_id=${adminCourseId}`, {
             method: 'GET',
@@ -485,6 +515,32 @@ test('Goi 2 RBAC hardening: syllabus lock, author/reviewer/instructor separation
         );
         assert.equal(unlockAttemptRes.status, 403, JSON.stringify(unlockAttemptRes.body));
         assert.equal(unlockAttemptRes.body.code, 'ACCOUNT_LOCKED_BY_ADMIN');
+
+        // 9. Admin reassigns class to otherTeacher -> both new and previous teachers get notified
+        const reassignRes = await api(`/api/admin/classes/${classId}/reassign`, {
+            method: 'PATCH',
+            token: fixture.adminToken,
+            body: { teacher_id: fixture.otherTeacherId },
+        });
+        assert.equal(reassignRes.status, 200, JSON.stringify(reassignRes.body));
+
+        const newTeacherNotifRes = await api('/api/notifications', { token: fixture.otherTeacherToken });
+        assert.equal(newTeacherNotifRes.status, 200);
+        assert.ok(
+            (newTeacherNotifRes.body.data || []).some(
+                (n) => String(n.title || '').includes('RBAC202_01') && n.link === '/teacher/dashboard?tab=classes'
+            ),
+            'Reassigned new teacher must receive class assignment notification'
+        );
+
+        const prevTeacherNotifRes = await api('/api/notifications', { token: fixture.teacherToken });
+        assert.equal(prevTeacherNotifRes.status, 200);
+        assert.ok(
+            (prevTeacherNotifRes.body.data || []).some(
+                (n) => String(n.title || '').includes('Thay đổi phân công lớp RBAC202_01') && n.type === 'warning'
+            ),
+            'Previous class teacher must receive reassignment warning notification'
+        );
     } finally {
         if (classId) {
             await pool.query("DELETE FROM users WHERE student_code = '2251220988'");

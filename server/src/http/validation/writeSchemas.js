@@ -478,6 +478,15 @@ const schemas = Object.freeze({
             clo_id: id.required(),
             percent: Joi.number().min(0.01).max(100).required(),
         }).unknown(false)).optional(),
+        rubric_criteria: Joi.array().items(Joi.object({
+            id: Joi.string().trim().max(64).optional(),
+            code: Joi.string().trim().max(24).optional(),
+            title: Joi.string().trim().min(1).max(300).required(),
+            clo_id: id.allow(null, '').optional(),
+            clo_code: Joi.string().trim().max(32).allow('', null).optional(),
+            weight: Joi.number().min(0.01).max(100).required(),
+            levels: Joi.array().items(quizRubricLevelItem).min(2).max(6).optional(),
+        }).unknown(true)).min(1).max(10).allow(null).optional(),
     }).unknown(false),
     updateAssessmentComponent: Joi.object({
         name: Joi.string().trim().max(255).optional(),
@@ -488,6 +497,15 @@ const schemas = Object.freeze({
             clo_id: id.required(),
             percent: Joi.number().min(0.01).max(100).required(),
         }).unknown(false)).optional(),
+        rubric_criteria: Joi.array().items(Joi.object({
+            id: Joi.string().trim().max(64).optional(),
+            code: Joi.string().trim().max(24).optional(),
+            title: Joi.string().trim().min(1).max(300).required(),
+            clo_id: id.allow(null, '').optional(),
+            clo_code: Joi.string().trim().max(32).allow('', null).optional(),
+            weight: Joi.number().min(0.01).max(100).required(),
+            levels: Joi.array().items(quizRubricLevelItem).min(2).max(6).optional(),
+        }).unknown(true)).min(1).max(10).allow(null).optional(),
     }).min(1).unknown(false),
     blueprintAvailability: Joi.object({
         course_id: id.allow('', null).optional(),
@@ -574,7 +592,8 @@ const schemas = Object.freeze({
         dob: Joi.date().iso().allow('', null).optional(),
         gender: Joi.string().valid('male', 'female', 'other', 'Nam', 'Nữ', 'Nu', 'Khác', 'Khac', 'nam', 'nữ', 'nu', 'khác', 'khac').allow('', null).optional(),
         cohort_class: Joi.string().trim().max(50).allow('', null).optional(),
-        status: Joi.string().valid('enrolled', 'dropped', 'exempted').default('enrolled'),
+        status: Joi.string().valid('enrolled', 'banned', 'withdrawn', 'dropped').default('enrolled'),
+        ban_reason: Joi.string().trim().max(500).allow('', null).optional(),
     }).unknown(false),
     updateClassEnrollment: Joi.object({
         full_name: Joi.string().trim().max(150).optional(),
@@ -582,7 +601,8 @@ const schemas = Object.freeze({
         dob: Joi.date().iso().allow('', null).optional(),
         gender: Joi.string().valid('male', 'female', 'other', 'Nam', 'Nữ', 'Nu', 'Khác', 'Khac', 'nam', 'nữ', 'nu', 'khác', 'khac').allow('', null).optional(),
         cohort_class: Joi.string().trim().max(50).allow('', null).optional(),
-        status: Joi.string().valid('enrolled', 'dropped', 'exempted').optional(),
+        status: Joi.string().valid('enrolled', 'banned', 'withdrawn', 'dropped').optional(),
+        ban_reason: Joi.string().trim().max(500).allow('', null).optional(),
     }).min(1).unknown(false),
     studentAccessAssistance: Joi.object({
         mode: Joi.string().valid('auto', 'initial_password', 'bypass_code').default('auto'),

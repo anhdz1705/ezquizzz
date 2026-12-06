@@ -702,3 +702,241 @@ test('ACAD-006: Thành phần đánh giá đơn lẻ (trọng số < 100%) có c
     });
     assert.equal(badQuizRes.status, 400);
 });
+
+test('Multi-Criteria Rubric: Admin configures criteria on component, quiz inherits & locks, auto-grades per CLO', async () => {
+    const courseRes = await request('/api/teacher/courses', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            code: 'RUBRIC_MC_01',
+            name: 'Kỹ thuật phần mềm nâng cao',
+            credits: 3,
+            student_threshold: 50,
+            class_target: 70,
+            show_clo_to_students: true,
+        },
+    });
+    assert.equal(courseRes.status, 201);
+    const course = courseRes.body.course;
+
+    const clo1 = (await request(`/api/teacher/courses/${course.id}/clos`, {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: { code: 'CLO1', description: 'Phân tích yêu cầu phần mềm', bloom_level: 'understand' },
+    })).body.clo;
+    const clo2 = (await request(`/api/teacher/courses/${course.id}/clos`, {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: { code: 'CLO2', description: 'Thiết kế kiến trúc hệ thống', bloom_level: 'apply' },
+    })).body.clo;
+
+    // Assign teacher via real admin API so teacher can author questions & quiz
+    const semRes = await request('/api/admin/semesters', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            code: `TEST_RUBRIC_${Date.now().toString().slice(-6)}`,
+            name: 'Học kỳ Rubric',
+            academic_year: '2026-2027',
+            start_date: '2026-09-01',
+            end_date: '2027-01-15',
+            is_active: true,
+        },
+    });
+    assert.equal(semRes.status, 201, JSON.stringify(semRes.body));
+    const assignRes = await request(`/api/admin/courses/${course.id}/assignments`, {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            teacher_id: fixture.teacherId,
+            semester_id: semRes.body.semester.id,
+            role: 'author',
+        },
+    });
+    assert.equal(assignRes.status, 201, JSON.stringify(assignRes.body));
+
+    // Admin creates assessment component with 2-criteria Rubric
+    const compRes = await request(`/api/teacher/courses/${course.id}/components`, {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            name: 'Thi giữa kỳ Multi-Rubric',
+            group_type: 'midterm',
+            weight: 40,
+            allocations: [
+                { clo_id: clo1.id, percent: 40 },
+                { clo_id: clo2.id, percent: 60 },
+            ],
+            rubric_criteria: [
+                {
+                    id: 'crit_clo1',
+                    code: 'TC1',
+                    title: 'Tiêu chí 1: Phân tích yêu cầu',
+                    clo_id: clo1.id,
+                    clo_code: 'CLO1',
+                    weight: 40,
+                },
+                {
+                    id: 'crit_clo2',
+                    code: 'TC2',
+                    title: 'Tiêu chí 2: Thiết kế kiến trúc',
+                    clo_id: clo2.id,
+                    clo_code: 'CLO2',
+                    weight: 60,
+                },
+            ],
+        },
+    });
+    assert.equal(compRes.status, 201, JSON.stringify(compRes.body));
+    const comp = compRes.body.component;
+    assert.equal(comp.rubric_criteria.length, 2);
+
+    // Create 2 approved questions mapped to CLO1 and CLO2
+    const q1Res = await request('/api/teacher/questions', {
+        method: 'POST',
+        body: {
+            category_id: fixture.categoryId,
+            content: 'Câu CLO1: Use Case dùng để làm gì?',
+            question_type: 'single_choice',
+            difficulty: 'easy',
+            course_id: course.id,
+            bloom_level: 'understand',
+            clos: [{ clo_id: clo1.id, weight: 100 }],
+            options: [
+                { option_text: 'Mô tả tương tác tác nhân với hệ thống', is_correct: true },
+                { option_text: 'Tối ưu chỉ mục CSDL', is_correct: false },
+            ],
+        },
+    });
+    assert.equal(q1Res.status, 201);
+    const q1Id = q1Res.body.questionId;
+
+    const q2Res = await request('/api/teacher/questions', {
+        method: 'POST',
+        body: {
+            category_id: fixture.categoryId,
+            content: 'Câu CLO2: Mẫu kiến trúc MVC gồm mấy thành phần chính?',
+            question_type: 'single_choice',
+            difficulty: 'medium',
+            course_id: course.id,
+            bloom_level: 'apply',
+            clos: [{ clo_id: clo2.id, weight: 100 }],
+            options: [
+                { option_text: '3 thành phần (Model, View, Controller)', is_correct: true },
+                { option_text: '2 thành phần', is_correct: false },
+            ],
+        },
+    });
+    assert.equal(q2Res.status, 201);
+    const q2Id = q2Res.body.questionId;
+    await pool.query("UPDATE questions SET review_status = 'approved' WHERE id IN (?, ?)", [q1Id, q2Id]);
+
+    // Teacher creates quiz linked to component (without passing rubric_criteria -> auto-inherited & locked)
+    const quizRes = await request('/api/teacher/quizzes', {
+        method: 'POST',
+        body: {
+            title: 'Đề giữa kỳ Multi-Rubric',
+            category_id: fixture.categoryId,
+            course_id: course.id,
+            assessment_component_id: comp.id,
+            scope: 'common',
+            duration: 30,
+            passing_score: 50,
+            status: 'draft',
+            settings: {
+                show_result_after: 'immediately',
+                show_explanation: true,
+            },
+        },
+    });
+    assert.equal(quizRes.status, 201, JSON.stringify(quizRes.body));
+    const quizId = quizRes.body.quizId;
+
+    const detailRes = await request(`/api/teacher/quizzes/${quizId}`);
+    assert.equal(detailRes.status, 200);
+    assert.equal(detailRes.body.data.rubric_criteria.length, 2);
+
+    await request(`/api/teacher/quizzes/${quizId}/questions`, {
+        method: 'PUT',
+        body: { questionIds: [q1Id, q2Id] },
+    });
+    const pubRes = await request(`/api/teacher/quizzes/${quizId}`, {
+        method: 'PATCH',
+        body: { status: 'published' },
+    });
+    assert.equal(pubRes.status, 200);
+
+    // Student starts attempt, answers CLO1 correctly (100%) and CLO2 incorrectly (0%)
+    const startRes = await request(`/api/student-dashboard/quiz/${quizId}/start`, {
+        method: 'POST',
+        token: fixture.token,
+        body: {},
+    });
+    assert.equal(startRes.status, 200, JSON.stringify(startRes.body));
+    const attemptId = startRes.body.attemptId;
+    const [q1Snap] = await pool.query(
+        'SELECT id FROM attempt_question_snapshots WHERE attempt_id = ? AND original_question_id = ?',
+        [attemptId, q1Id]
+    );
+    const [q2Snap] = await pool.query(
+        'SELECT id FROM attempt_question_snapshots WHERE attempt_id = ? AND original_question_id = ?',
+        [attemptId, q2Id]
+    );
+    const [q1CorrectOpt] = await pool.query(
+        'SELECT id FROM attempt_option_snapshots WHERE attempt_question_snapshot_id = ? AND is_correct = true LIMIT 1',
+        [q1Snap[0].id]
+    );
+    const [q2WrongOpt] = await pool.query(
+        'SELECT id FROM attempt_option_snapshots WHERE attempt_question_snapshot_id = ? AND is_correct = false LIMIT 1',
+        [q2Snap[0].id]
+    );
+
+    const submitRes = await request(`/api/student-dashboard/quiz/${quizId}/submit`, {
+        method: 'POST',
+        token: fixture.token,
+        body: {
+            attemptId,
+            answers: [
+                { questionId: q1Snap[0].id, selectedOptionId: q1CorrectOpt[0].id },
+                { questionId: q2Snap[0].id, selectedOptionId: q2WrongOpt[0].id },
+            ],
+        },
+    });
+    assert.equal(submitRes.status, 200, JSON.stringify(submitRes.body));
+
+    // Verify Student Review returns exact per-criterion auto-graded Rubric
+    const reviewRes = await request(`/api/student-dashboard/quiz/review/${attemptId}`, {
+        token: fixture.token,
+    });
+    assert.equal(reviewRes.status, 200);
+    const evalData = reviewRes.body.cloAttainment?.rubricCriteriaEvaluation;
+    assert.ok(evalData, `Expected rubricCriteriaEvaluation in student review, got: ${JSON.stringify(reviewRes.body)}`);
+    assert.equal(evalData.criteria.length, 2);
+
+    const tc1 = evalData.criteria.find((c) => c.code === 'TC1');
+    const tc2 = evalData.criteria.find((c) => c.code === 'TC2');
+    assert.equal(tc1.scorePercent, 100);
+    assert.equal(tc1.achievedLevel.level, 4);
+    assert.equal(tc2.scorePercent, 0);
+    assert.equal(tc2.achievedLevel.level, 1);
+    assert.equal(evalData.weightedPercent, 40);
+    assert.equal(evalData.overallLevel.level, 1);
+
+    // Verify Teacher Quiz CLO Report includes criteriaSummary
+    const reportRes = await request(`/api/teacher/quizzes/${quizId}/clo-report`);
+    assert.equal(reportRes.status, 200);
+    const criteriaSummary = reportRes.body.data?.criteriaSummary;
+    assert.ok(Array.isArray(criteriaSummary) && criteriaSummary.length === 2);
+    const sTc1 = criteriaSummary.find((c) => c.code === 'TC1');
+    const sTc2 = criteriaSummary.find((c) => c.code === 'TC2');
+    assert.equal(sTc1.averagePercent, 100);
+    assert.equal(sTc2.averagePercent, 0);
+
+    // Cleanup admin-created course & semester
+    await pool.query('DELETE FROM quiz_attempts WHERE quiz_id = ?', [quizId]);
+    await pool.query('DELETE FROM quizzes WHERE id = ?', [quizId]);
+    await pool.query('DELETE FROM questions WHERE id IN (?, ?)', [q1Id, q2Id]);
+    await pool.query('DELETE FROM course_teacher_assignments WHERE course_id = ?', [course.id]);
+    await pool.query('DELETE FROM courses WHERE id = ?', [course.id]);
+    await pool.query('DELETE FROM academic_semesters WHERE id = ?', [semRes.body.semester.id]);
+});

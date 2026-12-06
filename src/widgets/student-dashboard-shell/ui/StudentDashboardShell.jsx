@@ -55,7 +55,7 @@ export default function DashboardShell({ user, activeTab, onTabChange, children 
     const cohortClass = user?.cohortClass || user?.cohort_class;
     const academicSubline = studentCode
         ? `MSSV: ${studentCode}${cohortClass ? ` · ${cohortClass}` : ''}`
-        : 'Khảo thí & Chuẩn đầu ra CLO';
+        : 'Cổng Khảo thí & Học vụ Sinh viên';
 
     return (
         <main className="student-dashboard">

@@ -34,7 +34,7 @@ export default function CourseDetailView({ courseId, onBack }) {
     const handleOpenObeReport = () => {
         const isAdminPortal = location.pathname.startsWith('/admin');
         const basePath = isAdminPortal ? '/admin/dashboard' : '/teacher/dashboard';
-        navigate(`${basePath}?tab=results&view=obe&courseId=${courseId}`);
+        navigate(`${basePath}?tab=results&courseId=${courseId}`);
     };
 
     const loadCourseData = useCallback(async () => {
@@ -122,10 +122,10 @@ export default function CourseDetailView({ courseId, onBack }) {
                             type="button"
                             className="clo-btn-compact-primary"
                             onClick={handleOpenObeReport}
-                            title="Mở báo cáo tổng hợp OBE & so sánh lớp của học phần này trong mục Báo cáo & Thống kê"
+                            title="Mở Báo cáo thống kê của học phần này"
                         >
                             <BarChart3 size={13} />
-                            <span>Xem báo cáo OBE</span>
+                            <span>Báo cáo thống kê</span>
                             <ArrowRight size={13} />
                         </button>
                         {canManageSyllabus && (

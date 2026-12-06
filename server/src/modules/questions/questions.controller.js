@@ -1,7 +1,61 @@
+const crypto = require('crypto');
 const questionsService = require('./questions.service');
 const questionExcelImportService = require('./questionExcelImport.service');
 const assignmentsService = require('../academic/assignments.service');
 const { ensureTeacherCanUseCategory } = require('../categories/categories.service');
+const { verifyImageUpload } = require('../../shared/imageSignature');
+const { writeQuestionImageFile } = require('../../infrastructure/storage/questionImageStorage');
+
+const MAX_QUESTION_IMAGE_SIZE = 5 * 1024 * 1024;
+
+async function readMultipartRequestBody(req, maxBytes) {
+    const chunks = [];
+    let size = 0;
+
+    for await (const chunk of req) {
+        size += chunk.length;
+        if (size > maxBytes) {
+            const error = new Error('File ảnh minh họa vượt quá dung lượng tối đa 5MB.');
+            error.statusCode = 413;
+            throw error;
+        }
+        chunks.push(chunk);
+    }
+
+    return Buffer.concat(chunks);
+}
+
+function parseMultipartImage(buffer, boundary) {
+    const body = buffer.toString('latin1');
+    const parts = body.split(`--${boundary}`);
+    let file = null;
+
+    parts.forEach((part) => {
+        if (!part || part === '--\r\n' || part === '--') return;
+        const headerEnd = part.indexOf('\r\n\r\n');
+        if (headerEnd === -1) return;
+
+        const rawHeaders = part.slice(0, headerEnd);
+        let content = part.slice(headerEnd + 4);
+        if (content.endsWith('\r\n')) content = content.slice(0, -2);
+        if (content.endsWith('--')) content = content.slice(0, -2);
+
+        const nameMatch = rawHeaders.match(/name="([^"]+)"/);
+        const fileNameMatch = rawHeaders.match(/filename="([^"]*)"/);
+        const typeMatch = rawHeaders.match(/Content-Type:\s*([^\r\n]+)/i);
+
+        if (nameMatch && fileNameMatch && fileNameMatch[1]) {
+            file = {
+                fieldName: nameMatch[1],
+                originalName: Buffer.from(fileNameMatch[1], 'latin1').toString('utf8'),
+                mimeType: typeMatch?.[1]?.trim().toLowerCase() || 'application/octet-stream',
+                buffer: Buffer.from(content, 'latin1'),
+            };
+        }
+    });
+
+    return file;
+}
 
 function validateQuestionOptions(questionType, options) {
     const type = questionType || 'single_choice';
@@ -382,6 +436,49 @@ exports.getMyAssignments = async (req, res, next) => {
                 ...(error.code ? { code: error.code } : {}),
                 message: error.message,
             });
+        }
+        return next(error);
+    }
+};
+
+exports.uploadQuestionImage = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const contentType = req.headers['content-type'] || '';
+        const boundary = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[1]
+            || contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)?.[2];
+
+        if (!boundary) {
+            return res.status(400).json({ message: 'Thiếu multipart boundary.' });
+        }
+
+        const body = await readMultipartRequestBody(req, MAX_QUESTION_IMAGE_SIZE + 1024 * 128);
+        const file = parseMultipartImage(body, boundary);
+
+        if (!file || !['image', 'file'].includes(file.fieldName)) {
+            return res.status(400).json({ message: 'Vui lòng chọn tệp hình ảnh minh họa.' });
+        }
+
+        if (file.buffer.length > MAX_QUESTION_IMAGE_SIZE) {
+            return res.status(413).json({ message: 'Dung lượng ảnh tối đa là 5MB.' });
+        }
+
+        const imageCheck = verifyImageUpload(file.buffer, file.mimeType);
+        if (!imageCheck.valid) {
+            return res.status(400).json({ message: imageCheck.message });
+        }
+
+        const filename = `q-${teacherId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${imageCheck.extension}`;
+        const { publicPath } = await writeQuestionImageFile(filename, file.buffer);
+
+        return res.status(201).json({
+            success: true,
+            message: 'Tải ảnh minh họa thành công.',
+            imageUrl: publicPath,
+        });
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ message: error.message });
         }
         return next(error);
     }

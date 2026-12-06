@@ -480,7 +480,7 @@ export default function OverviewAcademicWidgets({ initialCourses = null, onNavig
                                                 type="button"
                                                 className="student-enrolled-class-link"
                                                 onClick={() => onNavigate?.('gradebook')}
-                                                title="Xem chi tiết điểm & chuẩn đầu ra học phần"
+                                                title="Xem chi tiết bảng điểm học phần"
                                             >
                                                 <span className="student-enrolled-class-code">
                                                     {course.classCode && course.classCode !== 'Lớp học phần'

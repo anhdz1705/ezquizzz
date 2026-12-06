@@ -4,6 +4,7 @@ export {
     getQuestions,
     getQuestion,
     createQuestion,
+    uploadQuestionImage,
     bulkCreateQuestions,
     bulkAssignClo,
     downloadQuestionImportTemplate,

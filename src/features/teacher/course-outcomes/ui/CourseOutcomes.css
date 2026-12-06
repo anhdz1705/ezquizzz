@@ -5126,22 +5126,22 @@ div.clo-desktop-only {
 @media (max-width: 768px) {
     .clo-unified-hero {
         padding: 12px 12px 0 12px;
-        gap: 8px;
+        gap: 10px;
     }
 
     .clo-unified-hero__top {
-        flex-direction: row;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 8px;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 10px;
     }
 
     .clo-unified-hero__identity {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 6px;
-        flex: 1 1 0%;
+        gap: 8px;
+        width: 100%;
         min-width: 0;
     }
 
@@ -5150,16 +5150,32 @@ div.clo-desktop-only {
     }
 
     .clo-unified-hero__title {
-        font-size: 15px;
+        font-size: 17px;
+        line-height: 1.3;
         width: 100%;
         margin-top: 2px;
+        white-space: normal;
+        overflow: visible;
     }
 
     .clo-unified-hero__actions {
-        flex-shrink: 0;
-        width: auto;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        width: 100%;
         padding-top: 0;
         border-top: none;
+    }
+
+    .clo-unified-hero__actions .clo-btn-compact-primary {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .clo-unified-hero__actions .clo-btn-compact-secondary {
+        flex: 0 0 auto;
+        justify-content: center;
     }
 
     .clo-detail-chips {
@@ -5170,13 +5186,21 @@ div.clo-desktop-only {
 
     .clo-stat-chip {
         justify-content: flex-start;
-        font-size: 11px;
-        padding: 3px 8px;
+        font-size: 11.5px;
+        padding: 4px 9px;
+    }
+
+    .clo-unified-hero__tabs {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
     }
 
     .clo-unified-hero__tabs .clo-tab-item {
         padding: 9px 11px;
-        font-size: 12px;
+        font-size: 12.5px;
+        white-space: nowrap;
+        flex-shrink: 0;
     }
 
     .clo-rubric-drawer__head {

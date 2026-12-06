@@ -454,7 +454,7 @@ export default function OverviewPanel({
                                                 domain={[0, (dataMax) => Math.max(4, Math.ceil(dataMax * 1.15))]}
                                             />
                                             <Tooltip
-                                                cursor={{ fill: 'rgba(241, 245, 249, 0.7)' }}
+                                                cursor={false}
                                                 content={<CourseBankTooltip />}
                                             />
                                             <Bar

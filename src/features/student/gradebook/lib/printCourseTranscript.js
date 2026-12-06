@@ -1,18 +1,3 @@
-const BLOOM_VI_LABELS = {
-    remember: 'C1 — Nhớ',
-    understand: 'C2 — Hiểu',
-    apply: 'C3 — Vận dụng',
-    analyze: 'C4 — Phân tích',
-    evaluate: 'C5 — Đánh giá',
-    create: 'C6 — Sáng tạo',
-};
-
-function formatBloomLabel(value) {
-    if (!value) return '—';
-    const key = String(value).trim().toLowerCase();
-    return BLOOM_VI_LABELS[key] || String(value);
-}
-
 function escapeHtml(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -33,12 +18,21 @@ function formatScore10OrBlank(scoreValue) {
     return numeric.toFixed(1);
 }
 
+function formatPrintDuration(seconds) {
+    if (seconds === null || seconds === undefined || seconds === '') return '—';
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (total < 60) return `${total} giây`;
+    const mins = Math.floor(total / 60);
+    const rem = total % 60;
+    return rem > 0 ? `${mins}p ${rem}s` : `${mins} phút`;
+}
+
 /**
- * Xây dựng tài liệu HTML chuẩn A4 cho "Phiếu Kết quả Học phần" của riêng 1 học phần.
- * - Các cột điểm thành phần được sinh tự động 100% theo `course.components` do Admin thiết lập (3 cột, 4 cột, v.v.).
- * - Thành phần nào đã có điểm thì in điểm hệ 10 (1 chữ số thập phân); thành phần nào chưa có điểm thì ĐỂ TRỐNG ô điểm đó.
+ * Xây dựng tài liệu HTML chuẩn A4 cho "Phiếu Kết quả Bài thi Học phần" phía Sinh viên.
+ * - Hiển thị minh bạch: tên bài thi, thành phần & trọng số, mã đề, số câu đúng, thời gian làm, điểm hệ 10, tỷ lệ đúng và thời gian nộp.
+ * - Không hiển thị ma trận Rubric hoặc bảng Chuẩn đầu ra CLO nội bộ trên phiếu sinh viên.
  */
-export function buildCourseTranscriptHtml(course, student = {}, radarPayload = null) {
+export function buildCourseTranscriptHtml(course, student = {}) {
     if (!course) return '';
 
     const exams = Array.isArray(course.exams)
@@ -62,23 +56,23 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         ? exams
             .map((exam, idx) => {
                 const title = exam.quizTitle || exam.title || exam.name || `Bài thi #${idx + 1}`;
+                const weightVal = exam.componentWeight ?? exam.componentWeightPercent ?? exam.weight;
                 const componentMeta = exam.componentName
-                    ? `<div class="exam-comp-sub">${escapeHtml(exam.componentName)}${exam.componentWeightPercent != null ? ` (${escapeHtml(exam.componentWeightPercent)}% HP)` : ''}</div>`
+                    ? `<div class="exam-comp-sub">${escapeHtml(exam.componentName)}${weightVal != null ? ` (${escapeHtml(Number(weightVal).toFixed(0))}% HP)` : ''}</div>`
                     : '';
                 const setCode = exam.examSetCode || '—';
                 const hasCorrectInfo = exam.correctAnswers != null && Number(exam.questionCount || 0) > 0;
                 const correctStr = hasCorrectInfo
                     ? `${exam.correctAnswers}/${exam.questionCount}`
                     : '—';
+                const durationStr = formatPrintDuration(exam.timeTakenSeconds);
                 const score10Str = formatScore10OrBlank(exam.score10);
                 const percentStr = exam.scorePercent != null && Number.isFinite(Number(exam.scorePercent))
-                    ? `${Number(exam.scorePercent).toFixed(1)}%`
-                    : (score10Str !== '' ? `${(Number(exam.score10) * 10).toFixed(1)}%` : '');
-                const rubricLabel = exam.rubricEvaluation?.label
-                    || (exam.isPendingRelease ? 'Chờ công bố' : (score10Str !== '' ? 'Đã chấm' : 'Chưa có điểm'));
+                    ? `${Number(exam.scorePercent).toFixed(0)}%`
+                    : (score10Str !== '' ? `${(Number(exam.score10) * 10).toFixed(0)}%` : '—');
                 const submittedDateStr = exam.submittedAt
                     ? new Date(exam.submittedAt).toLocaleString('vi-VN')
-                    : '—';
+                    : (exam.isPendingRelease ? 'Chờ công bố' : (score10Str !== '' ? 'Đã chấm' : 'Chưa có điểm'));
 
                 return `
                     <tr>
@@ -86,9 +80,9 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
                         <td><strong>${escapeHtml(title)}</strong>${componentMeta}</td>
                         <td class="text-center">${escapeHtml(setCode)}</td>
                         <td class="text-center">${escapeHtml(correctStr)}</td>
+                        <td class="text-center">${escapeHtml(durationStr)}</td>
                         <td class="text-center font-bold">${escapeHtml(score10Str || '—')}</td>
-                        <td class="text-center">${escapeHtml(percentStr || '—')}</td>
-                        <td class="text-center">${escapeHtml(rubricLabel)}</td>
+                        <td class="text-center">${escapeHtml(percentStr)}</td>
                         <td class="text-center">${escapeHtml(submittedDateStr)}</td>
                     </tr>`;
             })
@@ -97,59 +91,16 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
 
     const hasWeightedSummary = course.weightedCourseScore10 != null
         && Number.isFinite(Number(course.weightedCourseScore10));
+    const isPartialWeight = course.assessedWeightPercent != null
+        ? Number(course.assessedWeightPercent) < 99.99
+        : Boolean(course.isPartialCourseWeight);
     const weightedSummaryHtml = hasWeightedSummary
         ? `<div class="weighted-summary-bar">
-                <span><strong>${course.isPartialCourseWeight
+                <span><strong>${isPartialWeight
                     ? `Điểm tổng hợp tạm tính (${escapeHtml(course.assessedWeightPercent ?? 0)}% trọng số học phần):`
                     : 'Điểm tổng hợp học phần (100% trọng số):'}</strong></span>
-                <span class="weighted-summary-score">${escapeHtml(Number(course.weightedCourseScore10).toFixed(1))} / 10${course.weightedLetterGrade ? ` (Điểm chữ: ${escapeHtml(course.weightedLetterGrade)})` : ''}</span>
+                <span class="weighted-summary-score">${escapeHtml(Number(course.weightedCourseScore10).toFixed(1))} / 10</span>
            </div>`
-        : '';
-
-    // Bảng 3: Chuẩn đầu ra học phần (CLO) nếu học phần có công bố CLO
-    const rawClos = radarPayload?.radarData
-        ? radarPayload.radarData.map((r) => ({
-            code: r.code,
-            description: r.fullDescription || r.description,
-            bloomLevel: r.bloomLevel,
-            threshold: r.threshold ?? course.studentThreshold ?? 50,
-            scorePercent: r.studentScore,
-            status: r.status,
-        }))
-        : Array.isArray(course.clos)
-            ? course.clos
-            : [];
-
-    const showCloSection = course.showCloToStudents !== false && rawClos.length > 0;
-    const cloRowsHtml = showCloSection
-        ? rawClos
-            .map((clo, idx) => {
-                const hasScore = clo.scorePercent !== null
-                    && clo.scorePercent !== undefined
-                    && clo.status !== 'pending'
-                    && clo.status !== 'unassessed';
-                const scorePercentStr = hasScore && Number.isFinite(Number(clo.scorePercent))
-                    ? `${Number(clo.scorePercent).toFixed(1)}%`
-                    : '—';
-                const statusLabel = hasScore
-                    ? Number(clo.scorePercent) >= Number(clo.threshold || 50)
-                        ? 'Đạt chuẩn'
-                        : 'Chưa đạt'
-                    : 'Chưa đo lường';
-                const statusClass = hasScore ? '' : 'text-muted';
-
-                return `
-                    <tr>
-                        <td class="text-center">${idx + 1}</td>
-                        <td class="text-center font-bold">${escapeHtml(clo.code)}</td>
-                        <td>${escapeHtml(clo.description || '')}</td>
-                        <td class="text-center">${escapeHtml(formatBloomLabel(clo.bloomLevel))}</td>
-                        <td class="text-center">${escapeHtml(clo.threshold ?? 50)}%</td>
-                        <td class="text-center ${hasScore ? 'font-bold' : 'text-muted'}">${escapeHtml(scorePercentStr)}</td>
-                        <td class="text-center ${statusClass}">${escapeHtml(statusLabel)}</td>
-                    </tr>`;
-            })
-            .join('')
         : '';
 
     const nowStr = new Date().toLocaleString('vi-VN');
@@ -300,28 +251,11 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
             font-weight: 700;
             text-align: center;
         }
-        .comp-th-title {
-            font-weight: 700;
-        }
-        .comp-th-weight {
-            font-size: 10.5px;
-            font-weight: 400;
-        }
-        .col-comp-val {
-            text-align: center;
-            font-weight: 700;
-            min-width: 58px;
-            height: 30px;
-        }
         .text-center {
             text-align: center;
         }
         .font-bold {
             font-weight: 700;
-        }
-        .text-muted {
-            color: #64748b;
-            font-style: italic;
         }
         .exam-comp-sub {
             font-size: 11px;
@@ -388,7 +322,7 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
 <body>
     <div class="sheet-toolbar">
         <span class="sheet-toolbar__note">
-            Bản xem trước Phiếu Kết quả Bài thi Học phần [${escapeHtml(courseCode)}] ${escapeHtml(courseName)} (${exams.length} bài thi)
+            Bản xem trước Phiếu Kết quả Học phần [${escapeHtml(courseCode)}] ${escapeHtml(courseName)} (${exams.length} bài thi)
         </span>
         <div class="sheet-toolbar__actions">
             <button type="button" class="sheet-btn" onclick="window.print()">In / Lưu PDF</button>
@@ -400,7 +334,7 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         <div class="official-header">
             <div class="official-header__org">
                 <span>PHÒNG ĐÀO TẠO &amp; KHẢO THÍ</span>
-                <strong>HỆ THỐNG KHẢO THÍ &amp; ĐÁNH GIÁ CHUẨN ĐẦU RA ĐẠI HỌC</strong>
+                <strong>HỆ THỐNG KHẢO THÍ TRỰC TUYẾN ĐẠI HỌC</strong>
                 <div class="header-divider"></div>
             </div>
             <div class="official-header__nation">
@@ -424,20 +358,23 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
             <div><strong>Số tín chỉ:</strong> ${escapeHtml(credits)} TC</div>
             <div class="meta-item--full"><strong>Tên học phần:</strong> ${escapeHtml(courseName)}</div>
             <div class="meta-item--full"><strong>Giảng viên giảng dạy:</strong> ${escapeHtml(teacherName)}</div>
+            ${(course.isBanned || course.enrollmentStatus === 'banned')
+                ? `<div class="meta-item--full" style="color:#b91c1c;"><strong>Trạng thái học vụ lớp này:</strong> CẤM THI${course.banReason ? ` (${escapeHtml(course.banReason)})` : ''}</div>`
+                : ''}
         </div>
 
-        <div class="section-heading">I. BẢNG ĐIỂM CÁC BÀI THI CỦA HỌC PHẦN</div>
+        <div class="section-heading">BẢNG ĐIỂM CHI TIẾT CÁC BÀI THI CỦA HỌC PHẦN</div>
         <table class="score-table" aria-label="Bảng điểm các bài thi của học phần">
             <thead>
                 <tr>
                     <th style="width: 36px;">STT</th>
                     <th>Tên bài thi / Thành phần đánh giá</th>
                     <th style="width: 64px;">Mã đề</th>
-                    <th style="width: 64px;">Số câu đúng</th>
-                    <th style="width: 74px;">Điểm bài thi<br/>(Hệ 10)</th>
-                    <th style="width: 72px;">Tỷ lệ đạt<br/>(%)</th>
-                    <th style="width: 140px;">Đánh giá Rubric bài thi</th>
-                    <th style="width: 125px;">Thời gian nộp bài</th>
+                    <th style="width: 68px;">Số câu đúng</th>
+                    <th style="width: 78px;">Thời gian làm</th>
+                    <th style="width: 74px;">Điểm<br/>(Hệ 10)</th>
+                    <th style="width: 64px;">Tỷ lệ đúng</th>
+                    <th style="width: 124px;">Thời gian nộp bài</th>
                 </tr>
             </thead>
             <tbody>
@@ -446,28 +383,8 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         </table>
         ${weightedSummaryHtml}
         <div class="sheet-note">
-            * Ghi chú: Điểm của bài thi nào phản ánh kết quả độc lập của bài thi đó (thang điểm 10 và mức đánh giá Rubric tương ứng của bài thi).
+            * Ghi chú: Phiếu này trích xuất tự động từ kết quả làm bài đã được ghi nhận và công bố của sinh viên trên hệ thống.
         </div>
-
-        ${showCloSection ? `
-        <div class="section-heading">II. KẾT QUẢ ĐÁNH GIÁ CHUẨN ĐẦU RA HỌC PHẦN (CLO)</div>
-        <table class="score-table" aria-label="Bảng đánh giá chuẩn đầu ra học phần">
-            <thead>
-                <tr>
-                    <th style="width: 38px;">STT</th>
-                    <th style="width: 66px;">Mã CLO</th>
-                    <th>Mô tả Chuẩn đầu ra học phần</th>
-                    <th style="width: 74px;">Bậc Bloom</th>
-                    <th style="width: 68px;">Ngưỡng đạt</th>
-                    <th style="width: 74px;">Mức đạt (%)</th>
-                    <th style="width: 78px;">Đánh giá</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${cloRowsHtml}
-            </tbody>
-        </table>
-        ` : ''}
 
         <div class="signature-grid">
             <div class="signature-box">
@@ -488,7 +405,7 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
         </div>
 
         <div class="sheet-footer">
-            <span>Trích xuất từ Hệ thống Khảo thí &amp; Đánh giá Chuẩn đầu ra Đại học</span>
+            <span>Trích xuất từ Hệ thống Khảo thí Trực tuyến Đại học</span>
             <span>Thời gian trích xuất: ${escapeHtml(nowStr)}</span>
         </div>
     </div>
@@ -499,8 +416,8 @@ export function buildCourseTranscriptHtml(course, student = {}, radarPayload = n
 /**
  * Mở cửa sổ in / xuất PDF Phiếu Kết quả Học phần cho đúng 1 học phần được chọn.
  */
-export function printCourseTranscript(course, student = {}, radarPayload = null) {
-    const html = buildCourseTranscriptHtml(course, student, radarPayload);
+export function printCourseTranscript(course, student = {}) {
+    const html = buildCourseTranscriptHtml(course, student);
     if (!html || typeof window === 'undefined') return html;
 
     const printWin = window.open('', '_blank', 'width=980,height=760');

@@ -163,36 +163,34 @@ export default function useQuizSecurity({
     useEffect(() => {
         if (!attemptId || loading) return;
 
+        // Chỉ ghi nhận các hành vi đặc biệt đáng lưu tâm (rời tab thật sự, thoát toàn màn hình, mất kết nối, đa thiết bị).
+        // Các thao tác cơ bản (sao chép/dán, chuột phải, phím tắt trình duyệt, mất tiêu điểm nhẹ trong cùng tab) chỉ chặn ngầm không ghi log gây nhiễu.
         const blockCopy = (event) => {
             if (!securitySettings.antiCheatEnabled) return;
+            if (event.target?.closest?.('input, textarea')) return;
             event.preventDefault();
-            recordSecurityEvent('copy', 'Tính năng sao chép đã bị chặn trong lúc làm bài.', { source: event.type });
         };
         const blockPaste = (event) => {
             if (!securitySettings.antiCheatEnabled) return;
             event.preventDefault();
-            recordSecurityEvent('paste', 'Tính năng dán nội dung đã bị chặn trong lúc làm bài.', { source: event.type });
         };
         const blockContextMenu = (event) => {
             if (!securitySettings.antiCheatEnabled) return;
             event.preventDefault();
-            recordSecurityEvent('right_click', 'Chuột phải đã bị chặn trong lúc làm bài.', { source: 'contextmenu' });
         };
         const blockShortcut = (event) => {
             if (!securitySettings.antiCheatEnabled) return;
             const key = event.key?.toLowerCase();
-            if (!(event.ctrlKey || event.metaKey) || !['a', 'c', 'p', 's', 'u', 'v', 'x'].includes(key)) return;
+            if (!(event.ctrlKey || event.metaKey)) return;
+            const inEditable = Boolean(event.target?.closest?.('input, textarea'));
+            if (inEditable && ['a', 'x', 'z', 'y'].includes(key)) return;
+            if (!['a', 'c', 'p', 's', 'u', 'v', 'x'].includes(key)) return;
             event.preventDefault();
             event.stopPropagation();
-            recordSecurityEvent('blocked_shortcut', 'Phím tắt trình duyệt đã bị chặn trong lúc làm bài.', { key });
         };
         const handleVisibilityChange = () => {
             if (!securitySettings.antiCheatEnabled || !document.hidden) return;
             recordSecurityEvent('tab_switch', 'Hệ thống ghi nhận bạn vừa rời khỏi tab làm bài.', { hidden: true });
-        };
-        const handleWindowBlur = () => {
-            if (!securitySettings.antiCheatEnabled || document.hidden) return;
-            recordSecurityEvent('window_blur', 'Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.', { source: 'window_blur' });
         };
 
         document.addEventListener('copy', blockCopy);
@@ -201,7 +199,6 @@ export default function useQuizSecurity({
         document.addEventListener('contextmenu', blockContextMenu);
         document.addEventListener('keydown', blockShortcut, true);
         document.addEventListener('visibilitychange', handleVisibilityChange);
-        window.addEventListener('blur', handleWindowBlur);
 
         return () => {
             document.removeEventListener('copy', blockCopy);
@@ -210,7 +207,6 @@ export default function useQuizSecurity({
             document.removeEventListener('contextmenu', blockContextMenu);
             document.removeEventListener('keydown', blockShortcut, true);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
-            window.removeEventListener('blur', handleWindowBlur);
         };
     }, [attemptId, loading, recordSecurityEvent, securitySettings.antiCheatEnabled]);
 

@@ -1,15 +1,19 @@
 import katex from 'katex';
 
 /**
- * Regex phân tách chuỗi thành các đoạn media, svg, math và text:
+ * Regex phân tách chuỗi thành các đoạn media, svg, code, math và text:
  * 1. ```svg <svg>...</svg> ``` hoặc <svg>...</svg> (sơ đồ vector)
- * 2. ![alt](url) (hình ảnh Markdown liên kết hoặc base64)
- * 3. $$ ... $$ (display math dạng cặp hai dấu đô la)
- * 4. \[ ... \] (display math dạng chuẩn LaTeX)
- * 5. $ ... $   (inline math: không bắt đầu và không kết thúc bằng khoảng trắng để tránh nhầm với ký tự tiền tệ như $100)
- * 6. \( ... \) (inline math dạng chuẩn LaTeX)
+ * 2. ```lang ... ``` (khối mã nguồn nhiều dòng)
+ * 3. `code` (mã nguồn nội tuyến — đặt trước math để tránh nhầm $ trong code)
+ * 4. ![alt](url) (hình ảnh Markdown liên kết, đường dẫn /uploads/... hoặc base64)
+ * 5. $$ ... $$ / \[ ... \] (display math)
+ * 6. $ ... $ / \( ... \) (inline math)
  */
-const RICH_CONTENT_SPLIT_REGEX = /(```(?:xml|svg)?\s*<svg[\s\S]*?<\/svg>\s*```|<svg[\s\S]*?<\/svg>|!\[[^\]]*\]\((?:https?:\/\/[^\s)]+|data:image\/[^\s)]+|\/[^\s)]+)\)|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$(?!\s)(?:\\\$|[^$])+?(?<!\s)\$|\\\(.*?\\\))/g;
+const RICH_CONTENT_SPLIT_REGEX = /(```(?:xml|svg)?\s*<svg[\s\S]*?<\/svg>\s*```|```(?:[a-zA-Z0-9_+#.-]*)[ \t]*\r?\n?[\s\S]*?```|<svg[\s\S]*?<\/svg>|`[^`\r\n]+`|!\[[^\]]*\]\((?:https?:\/\/[^\s)]+|data:image\/[^\s)]+|\/[^\s)]+)\)|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$(?!\s)(?:\\\$|[^$])+?(?<!\s)\$|\\\(.*?\\\))/g;
+
+const BOLD_PATTERN = /\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*/;
+const ITALIC_PATTERN = /(^|[\s(])_(?!\s)([^_\n]+?)(?<!\s)_(?=$|[\s.,;:!?)])/;
+const LIST_LINE_PATTERN = /^\s*[-*]\s+\S/m;
 
 /**
  * Kiểm tra nhanh chuỗi có chứa ký hiệu toán học / LaTeX hay không.
@@ -22,25 +26,33 @@ export function hasMath(text) {
 }
 
 /**
- * Kiểm tra nhanh chuỗi có chứa nội dung đa phương tiện (Toán, Ảnh Markdown, Sơ đồ SVG) hay không.
+ * Kiểm tra nhanh chuỗi có chứa định dạng phong phú (Toán, Code, Ảnh, SVG, Đậm/Nghiêng, Danh sách) hay không.
  * @param {string} text
  * @returns {boolean}
  */
 export function hasRichContent(text) {
     if (!text || typeof text !== 'string') return false;
-    return hasMath(text) || text.includes('![') || text.includes('<svg');
+    return (
+        hasMath(text)
+        || text.includes('![')
+        || text.includes('<svg')
+        || text.includes('`')
+        || BOLD_PATTERN.test(text)
+        || ITALIC_PATTERN.test(text)
+        || LIST_LINE_PATTERN.test(text)
+    );
 }
 
 /**
- * Tách nội dung văn bản thành các segment text thuần, math, image và svg.
- * @param {string} text - Văn bản chứa công thức hoặc hình ảnh/sơ đồ.
- * @returns {Array<{type: 'text'|'math'|'image'|'svg', value?: string, formula?: string, displayMode?: boolean, alt?: string, url?: string, svg?: string, raw?: string}>}
+ * Tách nội dung văn bản thành các segment text, code_block, inline_code, math, image và svg.
+ * @param {string} text
+ * @returns {Array<object>}
  */
 export function parseMathContent(text) {
     if (!text || typeof text !== 'string') return [];
 
-    // Tối ưu hóa: nếu không có bất kỳ ký hiệu phong phú nào, trả về 1 segment text duy nhất
-    if (!hasRichContent(text)) {
+    // Nếu không có ký hiệu đặc biệt (trừ markdown text cơ bản), giữ 1 segment text duy nhất
+    if (!hasMath(text) && !text.includes('![') && !text.includes('<svg') && !text.includes('`')) {
         return [{ type: 'text', value: text }];
     }
 
@@ -60,7 +72,40 @@ export function parseMathContent(text) {
                 raw: part,
             });
         }
-        // 2. Hình ảnh Markdown ![alt](url)
+        // 2. Khối mã nguồn ```lang ... ```
+        else if (part.startsWith('```') && part.endsWith('```') && part.length >= 6) {
+            const inner = part.slice(3, -3);
+            const firstNewline = inner.indexOf('\n');
+            let language = '';
+            let code = inner;
+
+            if (firstNewline !== -1) {
+                const header = inner.slice(0, firstNewline).trim();
+                if (/^[a-zA-Z0-9_+#.-]{1,20}$/.test(header)) {
+                    language = header;
+                    code = inner.slice(firstNewline + 1);
+                } else if (header === '') {
+                    code = inner.slice(firstNewline + 1);
+                }
+            }
+
+            code = code.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+            segments.push({
+                type: 'code_block',
+                language,
+                code,
+                raw: part,
+            });
+        }
+        // 3. Mã nguồn nội tuyến `code`
+        else if (part.startsWith('`') && part.endsWith('`') && part.length >= 3 && !part.startsWith('```')) {
+            segments.push({
+                type: 'inline_code',
+                code: part.slice(1, -1),
+                raw: part,
+            });
+        }
+        // 4. Hình ảnh Markdown ![alt](url)
         else if (part.startsWith('![') && part.includes('](') && part.endsWith(')')) {
             const imgMatch = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
             if (imgMatch) {
@@ -74,7 +119,7 @@ export function parseMathContent(text) {
                 segments.push({ type: 'text', value: part });
             }
         }
-        // 3. Display Math $$...$$ hoặc \[...\]
+        // 5. Display Math $$...$$ hoặc \[...\]
         else if (part.startsWith('$$') && part.endsWith('$$') && part.length >= 4) {
             segments.push({
                 type: 'math',
@@ -90,7 +135,7 @@ export function parseMathContent(text) {
                 raw: part,
             });
         }
-        // 4. Inline Math \(...\) hoặc $...$
+        // 6. Inline Math \(...\) hoặc $...$
         else if (part.startsWith('\\(') && part.endsWith('\\)') && part.length >= 4) {
             segments.push({
                 type: 'math',
@@ -106,7 +151,7 @@ export function parseMathContent(text) {
                 raw: part,
             });
         }
-        // 5. Văn bản thuần
+        // 7. Văn bản thuần
         else {
             segments.push({
                 type: 'text',
@@ -147,7 +192,6 @@ export function sanitizeClientSvg(rawSvg) {
     if (!rawSvg || typeof rawSvg !== 'string') return '';
     let svg = rawSvg.trim();
 
-    // Bóc tách nếu bị bọc trong markdown code fence
     const codeMatch = svg.match(/```(?:xml|svg)?\s*([\s\S]*?)```/i);
     if (codeMatch) {
         svg = codeMatch[1].trim();
@@ -157,23 +201,16 @@ export function sanitizeClientSvg(rawSvg) {
     if (!svgMatch) return '';
     svg = svgMatch[0];
 
-    // Loại bỏ các thẻ có thể thực thi mã độc
     svg = svg.replace(/<script[\s\S]*?<\/script>/gi, '');
     svg = svg.replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '');
     svg = svg.replace(/<\/?(?:iframe|object|embed|applet|meta|link|style)[^>]*>/gi, '');
-
-    // Loại bỏ mọi thuộc tính event handler dạng on* (onload, onclick, onerror,...)
     svg = svg.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-
-    // Loại bỏ javascript: trong href hoặc xlink:href
     svg = svg.replace(/\s+(?:href|xlink:href)\s*=\s*(?:"javascript:[^"]*"|'javascript:[^']*')/gi, '');
 
-    // Đảm bảo có namespace xmlns
     if (!svg.includes('xmlns=')) {
         svg = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
     }
 
-    // Đảm bảo có viewBox
     if (!svg.includes('viewBox=') && !svg.includes('viewbox=')) {
         const widthMatch = svg.match(/\bwidth=["']?([0-9]+)["']?/i);
         const heightMatch = svg.match(/\bheight=["']?([0-9]+)["']?/i);
@@ -184,4 +221,3 @@ export function sanitizeClientSvg(rawSvg) {
 
     return svg;
 }
-

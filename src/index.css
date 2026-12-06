@@ -56,7 +56,7 @@ html {
 }
 
 @media (min-width: 1025px) {
-    :root {
+    :root:not([data-no-zoom="true"]) {
         --app-zoom: 0.9;
         --app-vh: calc(100vh / 0.9);
         --app-dvh: calc(100dvh / 0.9);

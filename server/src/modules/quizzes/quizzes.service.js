@@ -16,13 +16,44 @@ async function ensureFixedExamSetsSchema(connection = db) {
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_set_count INT NOT NULL DEFAULT 2;
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS exam_sets_json JSONB DEFAULT NULL;
             ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rubric_levels JSONB DEFAULT NULL;
+            ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rubric_criteria JSONB DEFAULT NULL;
             ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS exam_set_code VARCHAR(30) DEFAULT NULL;
+            ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS rubric_criteria_snapshot JSONB DEFAULT NULL;
             ALTER TABLE assessment_components ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT FALSE;
+            ALTER TABLE assessment_components ADD COLUMN IF NOT EXISTS rubric_criteria JSONB DEFAULT NULL;
         `);
         fixedExamSetsSchemaReady = true;
     } catch (err) {
         console.warn('ensureFixedExamSetsSchema warning:', err.message);
     }
+}
+
+async function resolveComponentRubricCriteria(componentId, connection = db) {
+    if (!componentId) return null;
+    const {
+        normalizeRubricCriteria,
+        buildDefaultRubricCriteriaFromClos,
+    } = require('../outcomes/clos.service');
+    const [compRows] = await connection.query(
+        'SELECT id, course_id, rubric_criteria FROM assessment_components WHERE id = ? LIMIT 1',
+        [Number(componentId)]
+    );
+    if (!compRows.length) return null;
+    const comp = compRows[0];
+    const stored = normalizeRubricCriteria(comp.rubric_criteria);
+    if (stored) return stored;
+
+    const [[allocs], [clos]] = await Promise.all([
+        connection.query(
+            'SELECT clo_id, percent FROM component_clo_allocations WHERE component_id = ?',
+            [Number(comp.id)]
+        ),
+        connection.query(
+            'SELECT id, code, description, bloom_level, rubric_levels FROM course_clos WHERE course_id = ? AND is_active = TRUE ORDER BY sort_order ASC, code ASC',
+            [Number(comp.course_id)]
+        ),
+    ]);
+    return buildDefaultRubricCriteriaFromClos(allocs, clos);
 }
 
 const DEFAULT_QUIZ_RUBRIC_LEVELS = Object.freeze([
@@ -296,8 +327,10 @@ async function listQuizzes(teacherId, {
         vals.push(Number(class_id));
     }
     if (status && status !== 'all') {
-        if (status === 'published') {
-            conds.push(`(q.status = 'published' AND (COALESCE(q.close_time, qs.close_at) IS NULL OR COALESCE(q.close_time, qs.close_at) > CURRENT_TIMESTAMP))`);
+        if (status === 'scheduled') {
+            conds.push(`(q.status = 'published' AND COALESCE(q.open_time, qs.open_at) IS NOT NULL AND COALESCE(q.open_time, qs.open_at) > CURRENT_TIMESTAMP)`);
+        } else if (status === 'published') {
+            conds.push(`(q.status = 'published' AND (COALESCE(q.open_time, qs.open_at) IS NULL OR COALESCE(q.open_time, qs.open_at) <= CURRENT_TIMESTAMP) AND (COALESCE(q.close_time, qs.close_at) IS NULL OR COALESCE(q.close_time, qs.close_at) > CURRENT_TIMESTAMP))`);
         } else if (status === 'archived') {
             conds.push(`(q.status = 'archived' OR (q.status = 'published' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= CURRENT_TIMESTAMP))`);
         } else {
@@ -367,7 +400,26 @@ async function listQuizzes(teacherId, {
         `, [teacherId, teacherId, teacherId, ...vals, limit, offset]),
     ]);
     const total = Number(countRow[0]?.total || 0);
-    return { rows, total };
+    const nowMs = Date.now();
+    const enrichedRows = rows.map((row) => {
+        const openRef = row.open_time || row.open_at || null;
+        const closeRef = row.close_time || row.close_at || null;
+        const openMs = openRef ? new Date(openRef).getTime() : NaN;
+        const closeMs = closeRef ? new Date(closeRef).getTime() : NaN;
+        let effectiveStatus = row.status || 'draft';
+        if (effectiveStatus === 'published') {
+            if (Number.isFinite(closeMs) && closeMs <= nowMs) {
+                effectiveStatus = 'archived';
+            } else if (Number.isFinite(openMs) && openMs > nowMs) {
+                effectiveStatus = 'scheduled';
+            }
+        }
+        return {
+            ...row,
+            effectiveStatus,
+        };
+    });
+    return { rows: enrichedRows, total };
 }
 
 async function hydrateExamSetsDetails(rawSets = [], connection = db) {
@@ -553,9 +605,10 @@ async function getQuizDetail(teacherId, quizId) {
     const quizRecord = qRows[0];
     let rawExamSets = parseExamSetsJson(quizRecord.exam_sets_json);
     let rawRubricLevels = quizRecord.rubric_levels;
-    if ((!rawExamSets.length || !rawRubricLevels) && quizRecord.parent_quiz_id) {
+    let rawRubricCriteria = quizRecord.rubric_criteria;
+    if ((!rawExamSets.length || !rawRubricLevels || !rawRubricCriteria) && quizRecord.parent_quiz_id) {
         const [parentRows] = await db.query(
-            'SELECT exam_set_count, exam_sets_json, rubric_levels FROM quizzes WHERE id = ? LIMIT 1',
+            'SELECT exam_set_count, exam_sets_json, rubric_levels, rubric_criteria FROM quizzes WHERE id = ? LIMIT 1',
             [quizRecord.parent_quiz_id]
         );
         if (parentRows.length) {
@@ -565,7 +618,15 @@ async function getQuizDetail(teacherId, quizId) {
             if (!rawRubricLevels && parentRows[0].rubric_levels) {
                 rawRubricLevels = parentRows[0].rubric_levels;
             }
+            if (!rawRubricCriteria && parentRows[0].rubric_criteria) {
+                rawRubricCriteria = parentRows[0].rubric_criteria;
+            }
         }
+    }
+    const { normalizeRubricCriteria } = require('../outcomes/clos.service');
+    let resolvedRubricCriteria = normalizeRubricCriteria(rawRubricCriteria);
+    if (!resolvedRubricCriteria && quizRecord.assessment_component_id) {
+        resolvedRubricCriteria = await resolveComponentRubricCriteria(quizRecord.assessment_component_id, db);
     }
     const hydratedExamSets = await hydrateExamSetsDetails(rawExamSets, db);
     const resolvedSetCount = Number(
@@ -582,6 +643,8 @@ async function getQuizDetail(teacherId, quizId) {
         examSets: hydratedExamSets,
         rubric_levels: normalizedRubricLevels,
         rubricLevels: normalizedRubricLevels,
+        rubric_criteria: resolvedRubricCriteria,
+        rubricCriteria: resolvedRubricCriteria,
         settings: settings[0] || {},
         questions: enhancedQuestions,
         blueprintRules,
@@ -759,6 +822,10 @@ async function createQuiz(teacherId, {
         validateQuizRubricContinuity(normalizedRubric);
     }
     const normalizedRubricJson = JSON.stringify(normalizedRubric);
+    const lockedComponentCriteria = assessment_component_id
+        ? await resolveComponentRubricCriteria(assessment_component_id, db)
+        : null;
+    const lockedCriteriaJson = lockedComponentCriteria ? JSON.stringify(lockedComponentCriteria) : null;
     const derivedPassingScore = passing_score !== undefined && passing_score !== null
         ? Number(passing_score)
         : Number(normalizedRubric[1]?.min_percent ?? 50);
@@ -770,9 +837,9 @@ async function createQuiz(teacherId, {
             course_id, assessment_component_id,
             class_id, semester_id, exam_type,
             open_time, close_time, is_strict_roster,
-            scope, parent_quiz_id, rubric_levels
+            scope, parent_quiz_id, rubric_levels, rubric_criteria
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
         title.trim(),
         description?.trim() || null,
@@ -793,6 +860,7 @@ async function createQuiz(teacherId, {
         scope || 'class',
         parent_quiz_id || null,
         normalizedRubricJson,
+        lockedCriteriaJson,
     ]);
 
     const quizId = result.insertId;
@@ -970,6 +1038,11 @@ async function updateQuiz(teacherId, quizId, {
         if (assessment_component_id !== undefined) {
             updateFields.push('assessment_component_id = ?');
             updateParams.push(assessment_component_id || null);
+            const syncedCriteria = assessment_component_id
+                ? await resolveComponentRubricCriteria(assessment_component_id, connection)
+                : null;
+            updateFields.push('rubric_criteria = ?');
+            updateParams.push(syncedCriteria ? JSON.stringify(syncedCriteria) : null);
         }
         if (class_id !== undefined) {
             updateFields.push('class_id = ?');

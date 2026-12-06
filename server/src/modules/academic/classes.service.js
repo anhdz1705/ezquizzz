@@ -440,7 +440,7 @@ async function getEnrolledStudents(classId, userId, userRole, { search = '', sta
 
     if (status) {
         sql += ' AND ce.status = ?';
-        params.push(status);
+        params.push(normalizeEnrollmentStatus(status));
     }
 
     if (search && search.trim()) {
@@ -456,6 +456,14 @@ async function getEnrolledStudents(classId, userId, userRole, { search = '', sta
         ...r,
         is_linked: Boolean(r.linked_user_id),
     }));
+}
+
+function normalizeEnrollmentStatus(val) {
+    if (!val || typeof val !== 'string') return 'enrolled';
+    const lower = val.trim().toLowerCase();
+    if (lower === 'dropped' || lower === 'withdrawn') return 'withdrawn';
+    if (lower === 'banned') return 'banned';
+    return 'enrolled';
 }
 
 function normalizeGender(val) {
@@ -615,6 +623,7 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
         gender = null,
         cohort_class = null,
         status = 'enrolled',
+        ban_reason = null,
     } = studentData;
 
     const cleanCode = String(student_code || '').trim().toUpperCase();
@@ -727,13 +736,19 @@ async function addStudentToClass(classId, userId, userRole, studentData) {
         );
     }
 
+    const normalizedStatus = normalizeEnrollmentStatus(status);
+    const resolvedBanReason = normalizedStatus === 'banned'
+        ? (String(ban_reason || '').trim() || null)
+        : null;
+    const resolvedBannedAt = normalizedStatus === 'banned' ? new Date() : null;
+
     // 4. Insert sinh viên vào class_enrollments với thông tin định danh thống nhất
     const [result] = await db.query(
         `INSERT INTO class_enrollments
-            (class_id, student_id, student_code, full_name, email, dob, gender, cohort_class, status, initial_password)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (class_id, student_id, student_code, full_name, email, dob, gender, cohort_class, status, ban_reason, banned_at, initial_password)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
-        [classId, studentId, cleanCode, canonicalName, resolvedEmail, resolvedDob, resolvedGender, resolvedCohortClass, status, initialPassword]
+        [classId, studentId, cleanCode, canonicalName, resolvedEmail, resolvedDob, resolvedGender, resolvedCohortClass, normalizedStatus, resolvedBanReason, resolvedBannedAt, initialPassword]
     );
 
     const inserted = Array.isArray(result) && result[0] ? result[0] : { id: result.insertId };
@@ -797,8 +812,24 @@ async function updateStudentEnrollment(classId, enrollmentId, userId, userRole, 
     }
 
     if (data.status !== undefined) {
+        const nextStatus = normalizeEnrollmentStatus(data.status);
         updates.push('status = ?');
-        params.push(data.status);
+        params.push(nextStatus);
+        if (nextStatus === 'banned') {
+            if (data.ban_reason !== undefined) {
+                updates.push('ban_reason = ?');
+                params.push(String(data.ban_reason || '').trim() || null);
+            }
+            if (rows[0].status !== 'banned') {
+                updates.push('banned_at = CURRENT_TIMESTAMP');
+            }
+        } else {
+            updates.push('ban_reason = NULL');
+            updates.push('banned_at = NULL');
+        }
+    } else if (data.ban_reason !== undefined && rows[0].status === 'banned') {
+        updates.push('ban_reason = ?');
+        params.push(String(data.ban_reason || '').trim() || null);
     }
 
     if (updates.length > 0) {
@@ -1059,12 +1090,13 @@ async function resetStudentPassword(classId, enrollmentId, userId, userRole, opt
  */
 async function reassignClassTeacher(classId, newTeacherId) {
     // 1. Kiểm tra lớp học phần
-    const [classes] = await db.query('SELECT id FROM course_classes WHERE id = ?', [classId]);
+    const [classes] = await db.query('SELECT id, teacher_id FROM course_classes WHERE id = ?', [classId]);
     if (!classes.length) {
         const error = new Error('Lớp học phần không tồn tại.');
         error.statusCode = 404;
         throw error;
     }
+    const previousTeacherId = classes[0].teacher_id ? Number(classes[0].teacher_id) : null;
 
     // 2. Kiểm tra giảng viên mới
     const [teachers] = await db.query(
@@ -1083,7 +1115,11 @@ async function reassignClassTeacher(classId, newTeacherId) {
         [newTeacherId, classId]
     );
 
-    return getClassById(classId, null, 'admin');
+    const updated = await getClassById(classId, null, 'admin');
+    return {
+        ...updated,
+        previous_teacher_id: previousTeacherId,
+    };
 }
 
 module.exports = {

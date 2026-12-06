@@ -35,7 +35,6 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
         duration: Number(quiz?.duration || 60),
         open_time: toDateTimeLocal(quiz?.open_time || quiz?.settings?.open_at),
         close_time: toDateTimeLocal(quiz?.close_time || quiz?.settings?.close_at),
-        is_strict_roster: true,
     });
 
     const quizCourseId = quiz?.course_id;
@@ -108,7 +107,7 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                 open_time: openAt,
                 close_time: closeAt,
                 exam_type: quiz?.exam_type || 'quiz',
-                is_strict_roster: !!form.is_strict_roster,
+                is_strict_roster: true,
             });
 
             toast.success('Đã lên lịch bài thi cho lớp thành công! Sinh viên lớp đã nhận được thông báo.');
@@ -210,23 +209,12 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
                         </div>
                     </div>
 
-                    <label className={`twizard-toggle-row ${form.is_strict_roster ? 'is-active' : ''}`}>
-                        <div className="twizard-toggle-text">
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <ShieldCheck size={15} style={{ color: '#059669' }} />
-                                <strong>Kiểm soát danh sách sinh viên lớp</strong>
-                            </div>
-                            <small>Chỉ sinh viên thuộc danh sách lớp học phần mới được vào phòng thi.</small>
-                        </div>
-                        <span className="twizard-switch">
-                            <input
-                                type="checkbox"
-                                checked={form.is_strict_roster}
-                                onChange={(e) => setForm((prev) => ({ ...prev, is_strict_roster: e.target.checked }))}
-                            />
-                            <span className="twizard-switch-slider"></span>
+                    <div className="twizard-field-hint-card" style={{ height: 'auto', padding: '10px 12px', whiteSpace: 'normal' }}>
+                        <ShieldCheck size={15} style={{ color: '#059669', flexShrink: 0 }} />
+                        <span>
+                            Đối tượng dự thi: Chỉ sinh viên đang học thuộc danh sách lớp học phần đã chọn (không bị cấm thi / rút học phần) mới thấy ca thi và được phép vào làm bài.
                         </span>
-                    </label>
+                    </div>
 
                     <div className="twizard-schedule-footer">
                         <button

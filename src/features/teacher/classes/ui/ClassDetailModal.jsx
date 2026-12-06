@@ -18,10 +18,14 @@ import {
     Award,
     TrendingUp,
     AlertTriangle,
+    Ban,
     RefreshCw,
+    ShieldCheck,
     UserX,
     Info,
     Check,
+    ChevronLeft,
+    ChevronRight,
     KeyRound,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -29,6 +33,7 @@ import {
     getClassById,
     getClassStudents,
     removeClassStudent,
+    updateClassStudent,
     getClassAttainment,
     downloadClassGradebookExcel,
     downloadRosterCredentialsExcel,
@@ -51,6 +56,7 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
     const [resetPasswordModal, setResetPasswordModal] = useState({ isOpen: false, student: null });
     const [deleteTargetStudent, setDeleteTargetStudent] = useState(null);
     const [deletingStudent, setDeletingStudent] = useState(false);
+    const [banModalState, setBanModalState] = useState({ isOpen: false, student: null, reason: '', saving: false });
 
     // Gradebook & OBE State
     const [gradebookData, setGradebookData] = useState(null);
@@ -59,10 +65,30 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
     const [gradebookFilter, setGradebookFilter] = useState('all'); // 'all', 'passed', 'at_risk', 'unassessed'
     const [downloadingGradebook, setDownloadingGradebook] = useState(false);
     const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+    const [rosterPage, setRosterPage] = useState(1);
+    const [gradebookPage, setGradebookPage] = useState(1);
+    const CLASS_PAGE_SIZE = 10;
+
+const BLOOM_VI_LABELS = {
+    remember: 'Nhớ',
+    understand: 'Hiểu',
+    apply: 'Vận dụng',
+    analyze: 'Phân tích',
+    evaluate: 'Đánh giá',
+    create: 'Sáng tạo',
+};
+
+function isClassCloUnassessed(clo) {
+    if (!clo) return true;
+    return clo.status === 'unassessed'
+        || clo.isAssessed === false
+        || Number(clo.totalStudents ?? clo.assessedCount ?? 0) === 0;
+}
 
     const loadClassDetail = useCallback(async () => {
         if (!classId) return;
         setLoading(true);
+        setRosterPage(1);
         try {
             const [classRes, studentsRes] = await Promise.all([
                 getClassById(classId),
@@ -122,10 +148,26 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
             list = list.filter((s) => s.status === 'needs_remediation' || (s.isAssessed && s.finalGrade10 !== null && s.finalGrade10 < 4.0));
         } else if (gradebookFilter === 'unassessed') {
             list = list.filter((s) => !s.isAssessed || s.status === 'unassessed');
+        } else if (gradebookFilter === 'banned') {
+            list = list.filter((s) => s.isBanned || s.enrollmentStatus === 'banned');
         }
 
         return list;
     }, [gradebookData, gradebookSearch, gradebookFilter]);
+
+    const rosterTotalPages = Math.max(1, Math.ceil(students.length / CLASS_PAGE_SIZE));
+    const safeRosterPage = Math.min(rosterPage, rosterTotalPages);
+    const pagedStudents = useMemo(() => {
+        const start = (safeRosterPage - 1) * CLASS_PAGE_SIZE;
+        return students.slice(start, start + CLASS_PAGE_SIZE);
+    }, [students, safeRosterPage]);
+
+    const gradebookTotalPages = Math.max(1, Math.ceil(filteredGradebookStudents.length / CLASS_PAGE_SIZE));
+    const safeGradebookPage = Math.min(gradebookPage, gradebookTotalPages);
+    const pagedGradebookStudents = useMemo(() => {
+        const start = (safeGradebookPage - 1) * CLASS_PAGE_SIZE;
+        return filteredGradebookStudents.slice(start, start + CLASS_PAGE_SIZE);
+    }, [filteredGradebookStudents, safeGradebookPage]);
 
     if (!isOpen) return null;
 
@@ -147,6 +189,35 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
             toast.error(err.message || 'Không thể xóa sinh viên lúc này.');
         } finally {
             setDeletingStudent(false);
+        }
+    };
+
+    const handleConfirmToggleBan = async (e) => {
+        e?.preventDefault();
+        const target = banModalState.student;
+        if (!target || banModalState.saving) return;
+        const isCurrentlyBanned = target.status === 'banned';
+        const nextStatus = isCurrentlyBanned ? 'enrolled' : 'banned';
+        const nextReason = isCurrentlyBanned ? '' : (banModalState.reason || '').trim();
+
+        setBanModalState((prev) => ({ ...prev, saving: true }));
+        try {
+            await updateClassStudent(classId, target.id, {
+                status: nextStatus,
+                ban_reason: nextReason || null,
+            });
+            toast.success(
+                isCurrentlyBanned
+                    ? `Đã gỡ cấm thi cho sinh viên ${target.full_name} tại lớp này.`
+                    : `Đã cấm thi sinh viên ${target.full_name} tại lớp ${classData?.class_code || 'này'}.`
+            );
+            setBanModalState({ isOpen: false, student: null, reason: '', saving: false });
+            loadClassDetail();
+            if (gradebookData || activeTab === 'gradebook') loadGradebookData();
+            if (onClassUpdated) onClassUpdated();
+        } catch (err) {
+            toast.error(err.message || 'Không thể cập nhật trạng thái cấm thi.');
+            setBanModalState((prev) => ({ ...prev, saving: false }));
         }
     };
 
@@ -185,6 +256,11 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
     const gradeSummary = gradebookData?.summary || {};
     const gradeQuizzes = gradebookData?.quizzes || [];
     const gradeClos = gradebookData?.clos || [];
+    const assessedGradeClosCount = gradeClos.filter((c) => !isClassCloUnassessed(c)).length;
+    const unassessedGradeClosCount = Math.max(0, gradeClos.length - assessedGradeClosCount);
+    const metGradeClosCount = gradeClos.filter((c) => !isClassCloUnassessed(c) && Boolean(c.isMet)).length;
+    const activeGradeQuizzesCount = gradeQuizzes.filter((q) => Number(q.attemptCount || 0) > 0).length;
+    const atRiskStudentsCount = Array.isArray(gradebookData?.atRiskStudents) ? gradebookData.atRiskStudents.length : 0;
 
     return (
         <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -245,16 +321,16 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                         }}
                     >
                         <Award size={15} />
-                        <span>Bảng điểm & Đạt chuẩn CLO</span>
-                        {gradeSummary.overallAttainmentRate !== undefined && (
+                        <span>Bảng điểm &amp; Chuẩn đầu ra</span>
+                        {gradebookData && assessedGradeClosCount > 0 && (
                             <span
                                 className="class-modal-tab-badge"
                                 style={{
-                                    color: gradeSummary.overallAttainmentRate >= 70 ? '#059669' : '#d97706',
-                                    background: gradeSummary.overallAttainmentRate >= 70 ? '#ecfdf5' : '#fffbeb',
+                                    color: metGradeClosCount === assessedGradeClosCount ? '#059669' : '#d97706',
+                                    background: metGradeClosCount === assessedGradeClosCount ? '#ecfdf5' : '#fffbeb',
                                 }}
                             >
-                                {gradeSummary.overallAttainmentRate}% CLO
+                                {metGradeClosCount}/{assessedGradeClosCount} CLO
                             </span>
                         )}
                     </button>
@@ -311,8 +387,8 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                     >
                                         <option value="">Tất cả trạng thái</option>
                                         <option value="enrolled">Đang học</option>
-                                        <option value="dropped">Rút học phần</option>
-                                        <option value="exempted">Miễn học</option>
+                                        <option value="banned">Cấm thi</option>
+                                        <option value="withdrawn">Rút học phần</option>
                                     </select>
                                 </div>
 
@@ -365,9 +441,9 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                             <th style={{ minWidth: '150px', textAlign: 'left' }}>Họ và tên</th>
                                             <th style={{ width: '180px', textAlign: 'left' }}>Email liên hệ</th>
                                             <th style={{ width: '90px', textAlign: 'left' }}>Lớp NC</th>
-                                            <th style={{ width: '100px', textAlign: 'center' }}>Trạng thái</th>
+                                            <th style={{ width: '104px', textAlign: 'center' }}>Trạng thái</th>
                                             <th style={{ width: '120px', textAlign: 'center' }}>Tài khoản thi</th>
-                                            <th style={{ width: '80px', textAlign: 'center' }}>Thao tác</th>
+                                            <th style={{ width: '124px', textAlign: 'center' }}>Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -387,9 +463,11 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                 </td>
                                             </tr>
                                         ) : (
-                                            students.map((st, idx) => (
+                                            pagedStudents.map((st, idx) => (
                                                 <tr key={st.id}>
-                                                    <td style={{ textAlign: 'center', color: '#64748b', fontSize: 11.5 }}>{idx + 1}</td>
+                                                    <td style={{ textAlign: 'center', color: '#64748b', fontSize: 11.5 }}>
+                                                        {(safeRosterPage - 1) * CLASS_PAGE_SIZE + idx + 1}
+                                                    </td>
                                                     <td style={{ textAlign: 'left' }}>
                                                         <strong style={{ color: '#2563eb' }}>{st.student_code}</strong>
                                                     </td>
@@ -407,9 +485,47 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                     <td style={{ textAlign: 'left', color: '#475569', fontSize: 12 }}>{st.email}</td>
                                                     <td style={{ textAlign: 'left' }}>{st.cohort_class || '—'}</td>
                                                     <td style={{ textAlign: 'center' }}>
-                                                        <span className={`class-status-badge ${st.status === 'enrolled' ? 'class-status-badge--active' : 'class-status-badge--completed'}`}>
-                                                            {st.status === 'enrolled' ? 'Đang học' : (st.status === 'dropped' ? 'Rút HP' : 'Miễn')}
-                                                        </span>
+                                                        {st.status === 'banned' ? (
+                                                            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                                                                <span
+                                                                    className="class-status-badge"
+                                                                    style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: 4,
+                                                                        background: '#fef2f2',
+                                                                        color: '#dc2626',
+                                                                        border: '1px solid #fecaca',
+                                                                        fontWeight: 700,
+                                                                    }}
+                                                                    title={st.ban_reason ? `Cấm thi — Lý do: ${st.ban_reason}` : 'Cấm thi tại lớp học phần này'}
+                                                                >
+                                                                    <Ban size={11} /> Cấm thi
+                                                                </span>
+                                                                {st.ban_reason && (
+                                                                    <small
+                                                                        style={{
+                                                                            maxWidth: 112,
+                                                                            overflow: 'hidden',
+                                                                            textOverflow: 'ellipsis',
+                                                                            whiteSpace: 'nowrap',
+                                                                            fontSize: 10,
+                                                                            color: '#b91c1c',
+                                                                        }}
+                                                                        title={st.ban_reason}
+                                                                    >
+                                                                        {st.ban_reason}
+                                                                    </small>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span
+                                                                className={`class-status-badge ${st.status === 'enrolled' ? 'class-status-badge--active' : 'class-status-badge--completed'}`}
+                                                                title={st.status === 'enrolled' ? 'Đang học / Hợp lệ dự thi' : 'Đã rút học phần tại lớp này'}
+                                                            >
+                                                                {st.status === 'enrolled' ? 'Đang học' : 'Rút HP'}
+                                                            </span>
+                                                        )}
                                                     </td>
                                                     <td style={{ textAlign: 'center' }}>
                                                         {st.is_linked ? (
@@ -453,6 +569,37 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                             >
                                                                 <KeyRound size={13} />
                                                             </button>
+                                                            <button
+                                                                type="button"
+                                                                className="class-btn-icon"
+                                                                disabled={st.status === 'withdrawn'}
+                                                                style={{
+                                                                    width: 26,
+                                                                    height: 26,
+                                                                    color: st.status === 'withdrawn'
+                                                                        ? '#94a3b8'
+                                                                        : st.status === 'banned'
+                                                                            ? '#059669'
+                                                                            : '#dc2626',
+                                                                    opacity: st.status === 'withdrawn' ? 0.5 : 1,
+                                                                    cursor: st.status === 'withdrawn' ? 'not-allowed' : 'pointer',
+                                                                }}
+                                                                title={
+                                                                    st.status === 'withdrawn'
+                                                                        ? 'Sinh viên đã rút học phần (không áp dụng cấm thi)'
+                                                                        : st.status === 'banned'
+                                                                            ? 'Gỡ lệnh cấm thi tại lớp này'
+                                                                            : 'Cấm thi sinh viên tại lớp này'
+                                                                }
+                                                                onClick={() => setBanModalState({
+                                                                    isOpen: true,
+                                                                    student: st,
+                                                                    reason: st.ban_reason || '',
+                                                                    saving: false,
+                                                                })}
+                                                            >
+                                                                {st.status === 'banned' ? <ShieldCheck size={13} /> : <Ban size={13} />}
+                                                            </button>
                                                             {canManageRoster && (
                                                                 <>
                                                                     <button
@@ -483,24 +630,43 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                     </tbody>
                                 </table>
                             </div>
+                            {students.length > CLASS_PAGE_SIZE && (
+                                <div className="teacher-report-pagination" style={{ marginTop: 10 }}>
+                                    <span className="teacher-report-pagination__info">
+                                        Hiển thị {(safeRosterPage - 1) * CLASS_PAGE_SIZE + 1}–{Math.min(safeRosterPage * CLASS_PAGE_SIZE, students.length)} / {students.length} sinh viên
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={safeRosterPage <= 1}
+                                        onClick={() => setRosterPage((p) => Math.max(1, p - 1))}
+                                        aria-label="Trang danh sách lớp trước"
+                                    >
+                                        <ChevronLeft size={14} />
+                                    </button>
+                                    <span className="is-active">{safeRosterPage} / {rosterTotalPages}</span>
+                                    <button
+                                        type="button"
+                                        disabled={safeRosterPage >= rosterTotalPages}
+                                        onClick={() => setRosterPage((p) => Math.min(rosterTotalPages, p + 1))}
+                                        aria-label="Trang danh sách lớp sau"
+                                    >
+                                        <ChevronRight size={14} />
+                                    </button>
+                                </div>
+                            )}
                         </>
                     )}
 
-                    {/* TAB 2: BẢNG ĐIỂM & ĐẠT CHUẨN CLO (OBE) */}
+                    {/* TAB 2: BẢNG ĐIỂM & CHUẨN ĐẦU RA CLO */}
                     {activeTab === 'gradebook' && (
                         <>
                             {/* Gradebook Header Actions Bar */}
-                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
-                                <div>
-                                    <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 750, color: '#0f172a' }}>
-                                        Bảng Điểm Khảo Thí & Chuẩn Đầu Ra (OBE)
-                                    </h4>
-                                    <p style={{ margin: '1px 0 0', fontSize: 11.5, color: '#64748b' }}>
-                                        Đo lường năng lực và mức độ đạt chuẩn đầu ra thực tế từ các bài kiểm tra trực tuyến đã nộp.
-                                    </p>
-                                </div>
+                            <div className="class-gradebook-headbar">
+                                <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 750, color: '#0f172a' }}>
+                                    Bảng điểm &amp; Chuẩn đầu ra lớp học phần
+                                </h4>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <div className="class-gradebook-headbar__actions">
                                     <button
                                         type="button"
                                         className="class-btn class-btn--cancel"
@@ -518,14 +684,14 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                         className="btn-export-excel"
                                         onClick={handleDownloadGradebook}
                                         disabled={downloadingGradebook || !gradebookData}
-                                        title="Tải về file Excel bảng điểm khảo thí theo mẫu chuẩn đại học"
+                                        title="Tải về file Excel bảng điểm & mức đạt CLO của lớp học phần"
                                     >
                                         {downloadingGradebook ? (
                                             <Loader2 size={14} className="spinning" />
                                         ) : (
                                             <FileSpreadsheet size={14} />
                                         )}
-                                        <span>{downloadingGradebook ? 'Đang xuất Excel...' : 'Xuất Bảng điểm & CLO Lớp (.xlsx)'}</span>
+                                        <span>{downloadingGradebook ? 'Đang xuất...' : 'Xuất bảng điểm lớp (.xlsx)'}</span>
                                     </button>
                                 </div>
                             </div>
@@ -541,11 +707,11 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                 </div>
                             ) : (
                                 <>
-                                    {/* 4 KPI Summary Cards */}
+                                    {/* 4 Compact KPI Summary Cards */}
                                     <div className="gradebook-summary-grid">
                                         <div className="gradebook-stat-card">
                                             <div className="gradebook-stat-card__title">
-                                                <span>Sĩ số & Dự thi</span>
+                                                <span>Sĩ số dự thi</span>
                                                 <Users size={14} />
                                             </div>
                                             <div className="gradebook-stat-card__value">
@@ -553,51 +719,75 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                             </div>
                                             <div className="gradebook-stat-card__subtitle">
                                                 {gradeSummary.totalEnrolled > 0
-                                                    ? `${Math.round(((gradeSummary.totalAssessed || 0) / gradeSummary.totalEnrolled) * 100)}% sinh viên đã nộp bài`
+                                                    ? `${Math.round(((gradeSummary.totalAssessed || 0) / gradeSummary.totalEnrolled) * 100)}% đã nộp bài`
                                                     : 'Chưa có sinh viên'}
                                             </div>
                                         </div>
 
                                         <div className="gradebook-stat-card">
                                             <div className="gradebook-stat-card__title">
-                                                <span>Điểm TB Bài Thi Lớp</span>
+                                                <span>Điểm TB bài thi</span>
                                                 <TrendingUp size={14} />
                                             </div>
                                             <div className="gradebook-stat-card__value" style={{ color: '#2563eb' }}>
-                                                {Number(gradeSummary.averageScore10 || 0).toFixed(1)}
+                                                {Number(gradeSummary.averageScore10 || 0).toFixed(1)}<small style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>/10</small>
                                             </div>
                                             <div className="gradebook-stat-card__subtitle">
-                                                Tỷ lệ đạt (≥ 4.0đ): <strong style={{ color: '#059669' }}>{gradeSummary.coursePassRate || 0}%</strong>
+                                                Đạt môn (≥ 4.0đ): <strong style={{ color: (gradeSummary.coursePassRate || 0) >= 50 ? '#059669' : '#dc2626' }}>{gradeSummary.coursePassRate || 0}%</strong>
                                             </div>
                                         </div>
 
                                         <div className="gradebook-stat-card">
                                             <div className="gradebook-stat-card__title">
-                                                <span>Tỷ lệ Đạt Chuẩn CLO</span>
+                                                <span>CLO đạt mục tiêu</span>
                                                 <Award size={14} />
                                             </div>
                                             <div
                                                 className="gradebook-stat-card__value"
-                                                style={{ color: (gradeSummary.overallAttainmentRate || 0) >= 70 ? '#059669' : '#d97706' }}
+                                                style={{
+                                                    color: assessedGradeClosCount === 0
+                                                        ? '#64748b'
+                                                        : metGradeClosCount === assessedGradeClosCount
+                                                            ? '#059669'
+                                                            : '#d97706',
+                                                }}
                                             >
-                                                {gradeSummary.metClosCount || 0} / {gradeSummary.totalClos || gradeClos.length}
+                                                {assessedGradeClosCount > 0 ? (
+                                                    <>
+                                                        {metGradeClosCount} / {assessedGradeClosCount}
+                                                        <small style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginLeft: 5 }}>
+                                                            CLO đã thi
+                                                        </small>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        Chưa đo
+                                                        <small style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginLeft: 5 }}>
+                                                            ({gradeClos.length} CLO)
+                                                        </small>
+                                                    </>
+                                                )}
                                             </div>
                                             <div className="gradebook-stat-card__subtitle">
-                                                {(gradeSummary.overallAttainmentRate || 0)}% CLO đạt chỉ tiêu lớp (τ)
+                                                {assessedGradeClosCount === 0
+                                                    ? 'Chưa có bài thi nào đánh giá CLO'
+                                                    : unassessedGradeClosCount > 0
+                                                        ? `Còn ${unassessedGradeClosCount}/${gradeClos.length} CLO chưa có bài thi`
+                                                        : `Đã thi đủ ${gradeClos.length}/${gradeClos.length} CLO (${gradeSummary.overallAttainmentRate || 0}% đạt)`}
                                             </div>
                                         </div>
 
                                         <div className="gradebook-stat-card">
                                             <div className="gradebook-stat-card__title">
-                                                <span>Bài Thi Thuộc Lớp HP</span>
+                                                <span>Bài thi của lớp</span>
                                                 <Info size={14} />
                                             </div>
                                             <div className="gradebook-stat-card__value" style={{ color: '#0f172a' }}>
                                                 {gradeQuizzes.length}
                                             </div>
-                                            <div className="gradebook-stat-card__subtitle" style={{ marginTop: 2 }}>
+                                            <div className="gradebook-stat-card__subtitle">
                                                 {gradeQuizzes.length > 0
-                                                    ? `Đã có ${gradeQuizzes.filter((q) => (q.attemptCount || 0) > 0).length}/${gradeQuizzes.length} bài ghi nhận điểm`
+                                                    ? `${activeGradeQuizzesCount}/${gradeQuizzes.length} bài đã có điểm`
                                                     : 'Chưa có bài thi nào'}
                                             </div>
                                         </div>
@@ -606,28 +796,32 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                     {/* CLO Attainment Cards Grid */}
                                     {gradeClos.length > 0 && (
                                         <div>
-                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                                                <span style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                                    Mức độ đạt từng Chuẩn đầu ra (CLO)
-                                                </span>
-                                                <span style={{ fontSize: 11, color: '#64748b' }}>
-                                                    Vạch đen biểu thị chỉ tiêu cần đạt (τ)
+                                            <div className="gradebook-section-label-row">
+                                                <span style={{ fontSize: 11, fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                    Chi tiết từng chuẩn đầu ra (Đã thi {assessedGradeClosCount}/{gradeClos.length} CLO)
                                                 </span>
                                             </div>
 
                                             <div className="gradebook-clos-grid">
                                                 {gradeClos.map((clo) => {
+                                                    const unassessed = isClassCloUnassessed(clo);
                                                     const passRate = Number(clo.passRate || 0);
                                                     const target = Number(clo.target || 70);
-                                                    const isMet = Boolean(clo.isMet);
+                                                    const isMet = !unassessed && Boolean(clo.isMet);
+                                                    const bloomKey = String(clo.bloomLevel || '').toLowerCase();
+                                                    const bloomLabel = BLOOM_VI_LABELS[bloomKey] || clo.bloomLevel || '';
 
                                                     return (
-                                                        <div key={clo.id} className="gradebook-clo-card">
+                                                        <div key={clo.id} className={`gradebook-clo-card ${unassessed ? 'gradebook-clo-card--unassessed' : ''}`}>
                                                             <div className="gradebook-clo-card__header">
-                                                                <span className="gradebook-clo-code">{clo.code}</span>
-                                                                <span className="gradebook-clo-bloom">{clo.bloomLevel || 'Bloom'}</span>
-                                                                <span className={`gradebook-clo-badge ${isMet ? 'gradebook-clo-badge--met' : 'gradebook-clo-badge--unmet'}`}>
-                                                                    {isMet ? '✓ ĐẠT' : '✗ CHƯA ĐẠT'}
+                                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                                                                    <span className="gradebook-clo-code">{clo.code}</span>
+                                                                    {bloomLabel && (
+                                                                        <span className="gradebook-clo-bloom">{bloomLabel}</span>
+                                                                    )}
+                                                                </div>
+                                                                <span className={`gradebook-clo-badge ${unassessed ? 'gradebook-clo-badge--unassessed' : (isMet ? 'gradebook-clo-badge--met' : 'gradebook-clo-badge--unmet')}`}>
+                                                                    {unassessed ? 'Chưa đánh giá' : (isMet ? '✓ Đạt' : '✗ Chưa đạt')}
                                                                 </span>
                                                             </div>
 
@@ -635,24 +829,38 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                                 {clo.description || 'Chưa có mô tả chuẩn đầu ra.'}
                                                             </div>
 
-                                                            <div className="gradebook-clo-progress" title={`Đạt: ${passRate}% / Chỉ tiêu: ${target}%`}>
-                                                                <div
-                                                                    className="gradebook-clo-progress__bar"
-                                                                    style={{
-                                                                        width: `${Math.min(100, passRate)}%`,
-                                                                        background: isMet ? '#10b981' : '#ef4444',
-                                                                    }}
-                                                                />
+                                                            <div
+                                                                className="gradebook-clo-progress"
+                                                                title={unassessed ? `Chưa có bài thi gắn ${clo.code} • Chỉ tiêu τ = ${target}%` : `Đạt: ${passRate}% / Chỉ tiêu τ = ${target}% (vạch đen)`}
+                                                            >
+                                                                {!unassessed && (
+                                                                    <div
+                                                                        className="gradebook-clo-progress__bar"
+                                                                        style={{
+                                                                            width: `${Math.min(100, passRate)}%`,
+                                                                            background: isMet ? '#10b981' : '#ef4444',
+                                                                        }}
+                                                                    />
+                                                                )}
                                                                 <div
                                                                     className="gradebook-clo-target-mark"
-                                                                    style={{ left: `${Math.min(99, target)}%` }}
+                                                                    style={{ left: `${Math.min(99, target)}%`, opacity: unassessed ? 0.35 : 1 }}
                                                                     title={`Chỉ tiêu τ = ${target}%`}
                                                                 />
                                                             </div>
 
                                                             <div className="gradebook-clo-footer">
-                                                                <span>Đạt: <strong style={{ color: isMet ? '#166534' : '#991b1b' }}>{passRate}%</strong> / τ {target}%</span>
-                                                                <span>Điểm TB: <strong>{Number(clo.averageAttainment || 0).toFixed(1)}%</strong></span>
+                                                                {unassessed ? (
+                                                                    <>
+                                                                        <span style={{ color: '#94a3b8' }}>Chưa có bài thi đo lường</span>
+                                                                        <span>Chỉ tiêu τ {target}%</span>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <span>Đạt: <strong style={{ color: isMet ? '#166534' : '#991b1b' }}>{passRate}%</strong> / τ {target}%</span>
+                                                                        <span>TB: <strong>{Number(clo.averageAttainment || 0).toFixed(1)}%</strong></span>
+                                                                    </>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     );
@@ -661,27 +869,7 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                         </div>
                                     )}
 
-                                    {/* At-risk Remediation Alert */}
-                                    {gradebookData.atRiskStudents && gradebookData.atRiskStudents.length > 0 && (
-                                        <div className="class-gradebook-alert">
-                                            <div className="class-gradebook-alert__copy">
-                                                <AlertTriangle size={15} style={{ color: '#d97706', flexShrink: 0, marginTop: 1 }} />
-                                                <span>
-                                                    <strong>Cảnh báo học vụ:</strong> Có <strong>{gradebookData.atRiskStudents.length} sinh viên</strong> chưa đạt ngưỡng Chuẩn đầu ra (CLO) hoặc bài thi cần hỗ trợ ôn tập.
-                                                </span>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                className="class-btn class-gradebook-alert__btn"
-                                                onClick={() => setGradebookFilter('at_risk')}
-                                            >
-                                                Lọc sinh viên yếu
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    {/* Filter & Search Bar */}
+                                    {/* Filter & Search Bar + Compact Inline At-Risk Toggle */}
                                     <div className="class-detail-toolbar class-detail-toolbar--gradebook">
                                         <div className="class-detail-toolbar__filters">
                                             <label className="qbank-search class-detail-toolbar__search">
@@ -691,21 +879,37 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                     type="search"
                                                     placeholder="Tìm MSSV, họ tên, email..."
                                                     value={gradebookSearch}
-                                                    onChange={(e) => setGradebookSearch(e.target.value)}
+                                                    onChange={(e) => { setGradebookSearch(e.target.value); setGradebookPage(1); }}
                                                 />
                                             </label>
 
                                             <select
                                                 className="class-select class-detail-toolbar__select"
                                                 value={gradebookFilter}
-                                                onChange={(e) => setGradebookFilter(e.target.value)}
+                                                onChange={(e) => { setGradebookFilter(e.target.value); setGradebookPage(1); }}
                                             >
                                                 <option value="all">Tất cả sinh viên</option>
                                                 <option value="passed">Đạt chuẩn toàn bộ</option>
                                                 <option value="in_progress">Đang đánh giá (Chưa đủ CLO)</option>
-                                                <option value="at_risk">Cần hỗ trợ (Chưa đạt CLO)</option>
+                                                <option value="at_risk">Cần hỗ trợ (Chưa đạt)</option>
                                                 <option value="unassessed">Chưa làm bài thi</option>
+                                                <option value="banned">Bị cấm thi</option>
                                             </select>
+
+                                            {atRiskStudentsCount > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`class-at-risk-chip ${gradebookFilter === 'at_risk' ? 'is-active' : ''}`}
+                                                    onClick={() => {
+                                                        setGradebookFilter(gradebookFilter === 'at_risk' ? 'all' : 'at_risk');
+                                                        setGradebookPage(1);
+                                                    }}
+                                                    title="Lọc nhanh sinh viên chưa đạt ngưỡng bài thi hoặc CLO cần hỗ trợ ôn tập"
+                                                >
+                                                    <AlertTriangle size={13} />
+                                                    <span>{atRiskStudentsCount} SV cần hỗ trợ</span>
+                                                </button>
+                                            )}
                                         </div>
 
                                         <div className="class-detail-toolbar__count">
@@ -740,7 +944,7 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                         </th>
                                                     ))}
                                                     <th style={{ width: 75, color: '#0f766e' }}>TB CLO<br /><small>(%)</small></th>
-                                                    <th style={{ width: 95 }}>Kết luận OBE</th>
+                                                    <th style={{ width: 105 }}>Đánh giá</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -754,7 +958,7 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                                         </td>
                                                     </tr>
                                                 ) : (
-                                                    filteredGradebookStudents.map((st) => {
+                                                    pagedGradebookStudents.map((st) => {
                                                         const isAtRisk = st.status === 'needs_remediation' || (st.isAssessed && st.finalGrade10 !== null && st.finalGrade10 < 4.0);
 
                                                         return (
@@ -839,7 +1043,14 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
 
                                                                 {/* Status */}
                                                                 <td style={{ textAlign: 'center' }}>
-                                                                    {!st.isAssessed || st.status === 'unassessed' ? (
+                                                                    {st.isBanned || st.enrollmentStatus === 'banned' ? (
+                                                                        <span
+                                                                            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#dc2626', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 999, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}
+                                                                            title={st.banReason ? `Cấm thi — Lý do: ${st.banReason}` : 'Sinh viên bị cấm thi tại lớp này'}
+                                                                        >
+                                                                            <Ban size={11} /> Cấm thi
+                                                                        </span>
+                                                                    ) : !st.isAssessed || st.status === 'unassessed' ? (
                                                                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#64748b', fontSize: 11 }}>
                                                                             <Clock size={12} /> Chưa thi
                                                                         </span>
@@ -867,6 +1078,30 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                             </tbody>
                                         </table>
                                     </div>
+                                    {filteredGradebookStudents.length > CLASS_PAGE_SIZE && (
+                                        <div className="teacher-report-pagination" style={{ marginTop: 10 }}>
+                                            <span className="teacher-report-pagination__info">
+                                                Hiển thị {(safeGradebookPage - 1) * CLASS_PAGE_SIZE + 1}–{Math.min(safeGradebookPage * CLASS_PAGE_SIZE, filteredGradebookStudents.length)} / {filteredGradebookStudents.length} sinh viên
+                                            </span>
+                                            <button
+                                                type="button"
+                                                disabled={safeGradebookPage <= 1}
+                                                onClick={() => setGradebookPage((p) => Math.max(1, p - 1))}
+                                                aria-label="Trang bảng điểm lớp trước"
+                                            >
+                                                <ChevronLeft size={14} />
+                                            </button>
+                                            <span className="is-active">{safeGradebookPage} / {gradebookTotalPages}</span>
+                                            <button
+                                                type="button"
+                                                disabled={safeGradebookPage >= gradebookTotalPages}
+                                                onClick={() => setGradebookPage((p) => Math.min(gradebookTotalPages, p + 1))}
+                                                aria-label="Trang bảng điểm lớp sau"
+                                            >
+                                                <ChevronRight size={14} />
+                                            </button>
+                                        </div>
+                                    )}
                                 </>
                             )}
                         </>
@@ -935,6 +1170,144 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                 onClose={() => !deletingStudent && setDeleteTargetStudent(null)}
             />
 
+            {/* Quick Ban / Unban Modal (Class-Scoped) */}
+            {banModalState.isOpen && banModalState.student && (() => {
+                const target = banModalState.student;
+                const isCurrentlyBanned = target.status === 'banned';
+                return (
+                    <div
+                        className="qform-overlay"
+                        style={{ zIndex: 1250 }}
+                        onClick={(e) => {
+                            if (e.target === e.currentTarget && !banModalState.saving) {
+                                setBanModalState({ isOpen: false, student: null, reason: '', saving: false });
+                            }
+                        }}
+                    >
+                        <div className="class-modal" style={{ width: 460, maxWidth: 'calc(100vw - 32px)' }} role="dialog" aria-modal="true">
+                            <div className="class-modal-head">
+                                <div className="class-modal-head__info">
+                                    <div
+                                        className="class-modal-head__icon"
+                                        style={isCurrentlyBanned
+                                            ? { background: '#ecfdf5', color: '#059669' }
+                                            : { background: '#fef2f2', color: '#dc2626' }}
+                                    >
+                                        {isCurrentlyBanned ? <ShieldCheck size={18} /> : <Ban size={18} />}
+                                    </div>
+                                    <div>
+                                        <h3 style={{ fontSize: 15 }}>
+                                            {isCurrentlyBanned ? 'Gỡ lệnh cấm thi' : 'Cấm thi sinh viên tại lớp này'}
+                                        </h3>
+                                        <p>
+                                            {target.full_name} — MSSV: <strong>{target.student_code}</strong>
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="class-modal-close-btn"
+                                    disabled={banModalState.saving}
+                                    onClick={() => setBanModalState({ isOpen: false, student: null, reason: '', saving: false })}
+                                    aria-label="Đóng"
+                                >
+                                    <X size={17} />
+                                </button>
+                            </div>
+
+                            <form onSubmit={handleConfirmToggleBan}>
+                                <div className="class-modal-body" style={{ padding: '16px 20px', gap: 12 }}>
+                                    {isCurrentlyBanned ? (
+                                        <div style={{ padding: '11px 13px', borderRadius: 10, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: 13, lineHeight: 1.5 }}>
+                                            Sinh viên sẽ được khôi phục trạng thái <strong>Đang học</strong> tại lớp{' '}
+                                            <strong>{classData?.class_code || 'học phần này'}</strong> và có thể tiếp tục tham gia các ca thi của lớp.
+                                            {target.ban_reason && (
+                                                <div style={{ marginTop: 6, fontSize: 12, color: '#047857' }}>
+                                                    Lý do cấm thi trước đó: <em>{target.ban_reason}</em>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12.5, lineHeight: 1.5 }}>
+                                                <strong>Phạm vi áp dụng độc lập theo lớp:</strong> Sinh viên sẽ bị chặn vào tất cả bài thi của lớp{' '}
+                                                <strong>{classData?.class_code || 'học phần này'}</strong>. Các lớp học phần khác mà sinh viên đang theo học và điểm các bài đã nộp trước đó <strong>không bị ảnh hưởng</strong>.
+                                            </div>
+                                            <div className="class-field">
+                                                <label htmlFor="quick-ban-reason">Lý do cấm thi (không bắt buộc)</label>
+                                                <textarea
+                                                    id="quick-ban-reason"
+                                                    className="class-input"
+                                                    rows={3}
+                                                    maxLength={500}
+                                                    style={{ height: 'auto', minHeight: 74, padding: '9px 12px', resize: 'vertical', lineHeight: 1.45 }}
+                                                    placeholder="VD: Vắng quá 20% số buổi học, chưa hoàn thành bài tập bắt buộc..."
+                                                    value={banModalState.reason}
+                                                    onChange={(e) => setBanModalState((prev) => ({ ...prev, reason: e.target.value }))}
+                                                    autoFocus
+                                                />
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                                                    {[
+                                                        'Vắng quá 20% số buổi học',
+                                                        'Không đủ điều kiện điểm quá trình',
+                                                        'Vi phạm quy chế thi',
+                                                    ].map((preset) => (
+                                                        <button
+                                                            key={preset}
+                                                            type="button"
+                                                            onClick={() => setBanModalState((prev) => ({ ...prev, reason: preset }))}
+                                                            style={{
+                                                                padding: '3px 9px',
+                                                                borderRadius: 999,
+                                                                border: banModalState.reason === preset ? '1px solid #dc2626' : '1px solid #e2e8f0',
+                                                                background: banModalState.reason === preset ? '#fef2f2' : '#f8fafc',
+                                                                color: banModalState.reason === preset ? '#b91c1c' : '#475569',
+                                                                fontSize: 11,
+                                                                fontWeight: 600,
+                                                                cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            {preset}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+
+                                <div className="class-modal-footer">
+                                    <button
+                                        type="button"
+                                        className="class-btn class-btn--cancel"
+                                        disabled={banModalState.saving}
+                                        onClick={() => setBanModalState({ isOpen: false, student: null, reason: '', saving: false })}
+                                    >
+                                        Hủy bỏ
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="class-btn class-btn--primary"
+                                        disabled={banModalState.saving}
+                                        style={isCurrentlyBanned
+                                            ? { background: '#059669', borderColor: '#059669', color: '#ffffff' }
+                                            : { background: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }}
+                                    >
+                                        {banModalState.saving ? (
+                                            <><Loader2 size={14} className="teacher-spin" /> Đang xử lý...</>
+                                        ) : isCurrentlyBanned ? (
+                                            <><ShieldCheck size={14} /> Xác nhận gỡ cấm thi</>
+                                        ) : (
+                                            <><Ban size={14} /> Xác nhận cấm thi</>
+                                        )}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                );
+            })()}
+
             {/* Student Detail Modal Popup */}
             {selectedStudentDetail && (
                 <div
@@ -967,8 +1340,19 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                         </div>
 
                         <div className="class-modal-body" style={{ padding: '16px 20px', gap: 14 }}>
+                            {(selectedStudentDetail.isBanned || selectedStudentDetail.enrollmentStatus === 'banned') && (
+                                <div style={{ padding: '10px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12.5, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                                    <Ban size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                                    <div>
+                                        <strong>Trạng thái học vụ tại lớp này: Cấm thi</strong>
+                                        {selectedStudentDetail.banReason && (
+                                            <div style={{ marginTop: 2 }}>Lý do: {selectedStudentDetail.banReason}</div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                             {/* Summary Bar */}
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                            <div className="class-student-detail-kpis">
                                 <div style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                                     <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>TB Điểm bài thi</span>
                                     <div style={{ fontSize: 18, fontWeight: 750, color: '#2563eb', marginTop: 2 }}>
@@ -984,7 +1368,7 @@ export default function ClassDetailModal({ isOpen, onClose, classId, onClassUpda
                                 </div>
 
                                 <div style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Kết luận OBE</span>
+                                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Đánh giá chung</span>
                                     <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4 }}>
                                         {selectedStudentDetail.status === 'passed' ? (
                                             <span style={{ color: '#059669' }}>✓ ĐẠT CHUẨN</span>

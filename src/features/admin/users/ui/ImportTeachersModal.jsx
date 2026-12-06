@@ -25,7 +25,6 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
     const [previewData, setPreviewData] = useState(null);
     const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'valid' | 'conflict' | 'invalid'
     const [onConflict, setOnConflict] = useState('skip'); // 'skip' | 'update'
-    const [defaultDepartment, setDefaultDepartment] = useState('');
     const [importResult, setImportResult] = useState(null);
     const [downloadingVoucher, setDownloadingVoucher] = useState(false);
 
@@ -40,7 +39,6 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
         setPreviewData(null);
         setFilterStatus('all');
         setOnConflict('skip');
-        setDefaultDepartment('');
         setImportResult(null);
         setDownloadingVoucher(false);
     };
@@ -72,9 +70,6 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
         try {
             const data = await previewTeacherImportExcel(selectedFile);
             setPreviewData(data);
-            if (Array.isArray(data.departments) && data.departments.length === 1) {
-                setDefaultDepartment(data.departments[0]);
-            }
             setStep('preview');
         } catch (err) {
             toast.error(err.message || 'Không thể kiểm tra file Excel.');
@@ -121,7 +116,7 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
             const result = await executeTeacherImport({
                 rows: targetRows,
                 onConflict,
-                defaultDepartment: defaultDepartment.trim(),
+                defaultDepartment: '',
             });
             setImportResult(result);
             setStep('result');
@@ -142,7 +137,7 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
         }
         setDownloadingVoucher(true);
         try {
-            await downloadTeacherVouchersExcel(importResult.credentials, defaultDepartment.trim());
+            await downloadTeacherVouchersExcel(importResult.credentials, '');
             toast.success('Đã tải xuống phiếu cấp tài khoản giảng viên.');
         } catch (err) {
             toast.error(err.message || 'Không thể xuất phiếu tài khoản.');
@@ -428,67 +423,52 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
                                 </div>
                             </div>
 
-                            {/* Conflict & Department controls */}
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    padding: '12px 16px',
-                                    backgroundColor: '#f8fafc',
-                                    borderRadius: 8,
-                                    border: '1px solid #e2e8f0',
-                                    marginBottom: 14,
-                                    flexWrap: 'wrap',
-                                    gap: 12,
-                                }}
-                            >
-                                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                                    <span style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
-                                        Khi gặp Email giảng viên đã tồn tại:
-                                    </span>
-                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
-                                        <input
-                                            type="radio"
-                                            name="teacherOnConflict"
-                                            value="skip"
-                                            checked={onConflict === 'skip'}
-                                            onChange={() => setOnConflict('skip')}
-                                        />
-                                        <span>Bỏ qua (Giữ nguyên)</span>
-                                    </label>
-                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
-                                        <input
-                                            type="radio"
-                                            name="teacherOnConflict"
-                                            value="update"
-                                            checked={onConflict === 'update'}
-                                            onChange={() => setOnConflict('update')}
-                                        />
-                                        <span>Cập nhật Họ tên &amp; Khoa/Bộ môn</span>
-                                    </label>
+                            {/* Conflict controls — chỉ hiển thị khi file có Email trùng lặp */}
+                            {previewData.summary.conflict > 0 && (
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: 6,
+                                        padding: '10px 14px',
+                                        backgroundColor: onConflict === 'update' ? '#eff6ff' : '#fffbeb',
+                                        borderRadius: 8,
+                                        border: `1px solid ${onConflict === 'update' ? '#bfdbfe' : '#fde68a'}`,
+                                        marginBottom: 14,
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                                            Phát hiện {previewData.summary.conflict} Email giảng viên đã tồn tại:
+                                        </span>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer', color: '#1e293b' }}>
+                                            <input
+                                                type="radio"
+                                                name="teacherOnConflict"
+                                                value="skip"
+                                                checked={onConflict === 'skip'}
+                                                onChange={() => setOnConflict('skip')}
+                                            />
+                                            <span>Bỏ qua (Giữ nguyên)</span>
+                                        </label>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer', color: '#1e293b' }}>
+                                            <input
+                                                type="radio"
+                                                name="teacherOnConflict"
+                                                value="update"
+                                                checked={onConflict === 'update'}
+                                                onChange={() => setOnConflict('update')}
+                                            />
+                                            <span>Cập nhật Họ tên &amp; Khoa/Bộ môn theo file Excel</span>
+                                        </label>
+                                    </div>
+                                    <small style={{ fontSize: 11.5, color: onConflict === 'update' ? '#1d4ed8' : '#92400e' }}>
+                                        {onConflict === 'update'
+                                            ? `Khi bấm "Tiến hành nạp", hệ thống sẽ ghi đè Họ tên và Khoa/Bộ môn từ file Excel cho ${previewData.summary.conflict} giảng viên trùng Email (không đổi mật khẩu cũ).`
+                                            : `${previewData.summary.conflict} giảng viên trùng Email sẽ được bỏ qua, chỉ tạo tài khoản cho ${previewData.summary.valid} giảng viên mới.`}
+                                    </small>
                                 </div>
-
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <label htmlFor="defaultTeacherDept" style={{ fontSize: 12.5, color: '#475569', fontWeight: 500 }}>
-                                        Khoa mặc định:
-                                    </label>
-                                    <input
-                                        id="defaultTeacherDept"
-                                        type="text"
-                                        placeholder="VD: Khoa CNTT"
-                                        value={defaultDepartment}
-                                        onChange={(e) => setDefaultDepartment(e.target.value)}
-                                        style={{
-                                            padding: '5px 9px',
-                                            fontSize: 12,
-                                            border: '1px solid #cbd5e1',
-                                            borderRadius: 6,
-                                            width: 170,
-                                        }}
-                                    />
-                                </div>
-                            </div>
+                            )}
 
                             {/* Filter tabs */}
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -538,10 +518,17 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
                                             let statusLabel = 'Hợp lệ';
 
                                             if (r.status === 'conflict_email') {
-                                                badgeBg = '#fffbeb';
-                                                badgeColor = '#b45309';
-                                                badgeBorder = '#fde68a';
-                                                statusLabel = onConflict === 'update' ? 'Cập nhật hồ sơ' : 'Đã có (Bỏ qua)';
+                                                if (onConflict === 'update') {
+                                                    badgeBg = '#eff6ff';
+                                                    badgeColor = '#1d4ed8';
+                                                    badgeBorder = '#bfdbfe';
+                                                    statusLabel = 'Sẽ cập nhật từ Excel';
+                                                } else {
+                                                    badgeBg = '#fffbeb';
+                                                    badgeColor = '#b45309';
+                                                    badgeBorder = '#fde68a';
+                                                    statusLabel = 'Đã có (Bỏ qua)';
+                                                }
                                             } else if (['invalid', 'duplicate_in_file', 'conflict_role'].includes(r.status)) {
                                                 badgeBg = '#fef2f2';
                                                 badgeColor = '#b91c1c';
@@ -561,7 +548,7 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
                                                         {r.email || '—'}
                                                     </td>
                                                     <td style={{ padding: '7px 10px', color: '#475569' }}>
-                                                        {r.department || defaultDepartment || <span style={{ color: '#cbd5e1' }}>Chưa gán</span>}
+                                                        {r.department || <span style={{ color: '#cbd5e1' }}>Chưa gán</span>}
                                                     </td>
                                                     <td style={{ padding: '7px 10px' }}>
                                                         <span
@@ -788,7 +775,9 @@ export default function ImportTeachersModal({ isOpen, onClose, onImportSuccess }
                                             cursor: actionableCount === 0 ? 'not-allowed' : 'pointer',
                                         }}
                                     >
-                                        Tiến hành nạp {actionableCount} giảng viên
+                                        {onConflict === 'update' && (previewData?.summary?.conflict || 0) > 0
+                                            ? `Tiến hành nạp ${actionableCount} GV (${previewData.summary.valid} mới, ${previewData.summary.conflict} cập nhật)`
+                                            : `Tiến hành nạp ${actionableCount} giảng viên`}
                                     </button>
                                 </div>
                             </>

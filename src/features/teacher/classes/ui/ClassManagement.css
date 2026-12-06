@@ -961,6 +961,71 @@
     color: #2563eb;
 }
 
+.class-gradebook-headbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.class-gradebook-headbar__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.gradebook-section-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.gradebook-clo-card--unassessed {
+    background: #f8fafc;
+    border-style: dashed;
+    border-color: #cbd5e1;
+}
+
+.class-at-risk-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid #fcd34d;
+    background: #fffbeb;
+    color: #b45309;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+}
+
+.class-at-risk-chip:hover {
+    background: #fef3c7;
+    border-color: #f59e0b;
+}
+
+.class-at-risk-chip.is-active {
+    background: #d97706;
+    border-color: #d97706;
+    color: #ffffff;
+}
+
+.class-student-detail-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
 .gradebook-summary-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -969,7 +1034,72 @@
 }
 
 @media (max-width: 768px) {
-    .gradebook-summary-grid {
+    .class-gradebook-headbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.class-gradebook-headbar__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.gradebook-section-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.gradebook-clo-card--unassessed {
+    background: #f8fafc;
+    border-style: dashed;
+    border-color: #cbd5e1;
+}
+
+.class-at-risk-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid #fcd34d;
+    background: #fffbeb;
+    color: #b45309;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+}
+
+.class-at-risk-chip:hover {
+    background: #fef3c7;
+    border-color: #f59e0b;
+}
+
+.class-at-risk-chip.is-active {
+    background: #d97706;
+    border-color: #d97706;
+    color: #ffffff;
+}
+
+.class-student-detail-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.gradebook-summary-grid {
         grid-template-columns: repeat(2, 1fr);
     }
 }
@@ -1007,7 +1137,7 @@
 
 .gradebook-clos-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: 8px;
     margin-bottom: 8px;
 }
@@ -1300,6 +1430,33 @@
     .class-detail-toolbar__count {
         width: 100%;
         text-align: right;
+    }
+
+    .class-gradebook-headbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .class-gradebook-headbar__actions {
+        width: 100%;
+    }
+
+    .class-gradebook-headbar__actions .btn-export-excel {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .class-at-risk-chip {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .class-student-detail-kpis {
+        grid-template-columns: 1fr;
+    }
+
+    .gradebook-clos-grid {
+        grid-template-columns: 1fr;
     }
 
     .class-gradebook-alert {

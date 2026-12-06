@@ -374,7 +374,10 @@ async function getTeacherAcademicAssignmentsSummary(userId, userRole = 'teacher'
  */
 async function removeTeacherAssignment(assignmentId) {
     const [rows] = await db.query(
-        'SELECT * FROM course_teacher_assignments WHERE id = ?',
+        `SELECT cta.*, c.code AS course_code, c.name AS course_name
+         FROM course_teacher_assignments cta
+         LEFT JOIN courses c ON c.id = cta.course_id
+         WHERE cta.id = ?`,
         [assignmentId]
     );
     if (!rows.length) {
@@ -388,7 +391,18 @@ async function removeTeacherAssignment(assignmentId) {
         'DELETE FROM course_teacher_assignments WHERE course_id = ? AND teacher_id = ? AND role = ?',
         [target.course_id, target.teacher_id, target.role]
     );
-    return { success: true, message: 'Đã hủy phân công nhiệm vụ ngân hàng đề của giảng viên.' };
+    return {
+        success: true,
+        message: 'Đã hủy phân công nhiệm vụ ngân hàng đề của giảng viên.',
+        removed: {
+            id: target.id,
+            teacher_id: target.teacher_id,
+            course_id: target.course_id,
+            course_code: target.course_code || '',
+            course_name: target.course_name || '',
+            role: target.role,
+        },
+    };
 }
 
 async function listAllCourses(filters = {}) {

@@ -57,10 +57,10 @@ export const TABS = [
     },
     {
         key: 'results',
-        label: 'Kết quả & Thống kê OBE',
+        label: 'Báo cáo thống kê',
         icon: BarChart3,
         group: 'examination',
-        description: 'Giám sát phòng thi trực tuyến, xem kết quả bài thi thang 10 và báo cáo mức đạt chuẩn đầu ra CLO / Rubric.',
+        description: 'Thống kê điểm số toàn trường, đối sánh giữa các lớp học phần, chuẩn đầu ra CLO, thang Rubric và phân tích chất lượng câu hỏi.',
     },
     {
         key: 'users-teachers',

@@ -73,23 +73,53 @@ exports.getQuizInfo = async (req, res, next) => {
 
         const quiz = quizRows[0];
 
-        if (quiz.class_id && quiz.is_strict_roster !== false && req.user?.role === 'student') {
+        if (quiz.class_id && req.user?.role === 'student') {
             const userEmail = (req.user?.email || '').trim().toLowerCase();
             const [enrollmentRows] = await db.query(
-                `SELECT id, status FROM class_enrollments
+                `SELECT id, status, ban_reason FROM class_enrollments
                  WHERE class_id = ?
                    AND (student_id = ? OR LOWER(email) = LOWER(?))
-                   AND status = 'enrolled'
                  LIMIT 1`,
                 [quiz.class_id, studentId, userEmail]
             );
-            if (!enrollmentRows.length) {
+            const enrollment = enrollmentRows[0] || null;
+            if (enrollment?.status === 'banned') {
+                const reasonSuffix = enrollment.ban_reason ? ` Lý do: ${enrollment.ban_reason}` : '';
                 return res.status(403).json({
-                    code: 'ROSTER_NOT_ENROLLED',
-                    message: 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên phụ trách.',
+                    code: 'EXAM_BANNED',
+                    message: `Bạn đang bị cấm thi tại lớp học phần ${quiz.classCode || quiz.className || 'này'}.${reasonSuffix}`,
+                    banReason: enrollment.ban_reason || null,
                     classCode: quiz.classCode,
                     className: quiz.className,
                 });
+            }
+            if (enrollment?.status === 'withdrawn') {
+                return res.status(403).json({
+                    code: 'ENROLLMENT_WITHDRAWN',
+                    message: `Bạn đã rút học phần tại lớp ${quiz.classCode || quiz.className || 'này'} nên không thể tham gia bài thi.`,
+                    enrollmentStatus: 'withdrawn',
+                    classCode: quiz.classCode,
+                    className: quiz.className,
+                });
+            }
+            if (quiz.is_strict_roster !== false) {
+                if (!enrollment) {
+                    return res.status(403).json({
+                        code: 'ROSTER_NOT_ENROLLED',
+                        message: 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên phụ trách.',
+                        classCode: quiz.classCode,
+                        className: quiz.className,
+                    });
+                }
+                if (enrollment.status !== 'enrolled') {
+                    return res.status(403).json({
+                        code: 'ENROLLMENT_INACTIVE',
+                        message: 'Trạng thái học vụ của bạn tại lớp học phần này hiện không đủ điều kiện dự thi.',
+                        enrollmentStatus: enrollment.status,
+                        classCode: quiz.classCode,
+                        className: quiz.className,
+                    });
+                }
             }
         }
 
@@ -277,6 +307,39 @@ exports.startQuiz = async (req, res, next) => {
 
         let finalizedExistingAttempt = false;
         let existingAttempt = await loadInProgressAttemptSnapshot(connection, studentId, quizId);
+        // Kiểm tra trạng thái cấm thi theo đúng lớp học phần của bài thi (cô lập hoàn toàn giữa các lớp)
+        const targetClassIdForBanCheck = quizRows[0]?.class_id || existingAttempt?.class_id || null;
+        if (targetClassIdForBanCheck && req.user?.role === 'student') {
+            const userEmail = (req.user?.email || '').trim().toLowerCase();
+            const [banCheckRows] = await connection.query(
+                `SELECT id, status, ban_reason FROM class_enrollments
+                 WHERE class_id = ?
+                   AND (student_id = ? OR LOWER(email) = LOWER(?))
+                 LIMIT 1`,
+                [targetClassIdForBanCheck, studentId, userEmail]
+            );
+            const classEnrollment = banCheckRows[0] || null;
+            if (classEnrollment?.status === 'banned') {
+                await connection.rollback();
+                transactionOpen = false;
+                const reasonSuffix = classEnrollment.ban_reason ? ` Lý do: ${classEnrollment.ban_reason}` : '';
+                return res.status(403).json({
+                    code: 'EXAM_BANNED',
+                    message: `Bạn đang bị cấm thi tại lớp học phần này và không thể tham gia bài thi.${reasonSuffix}`,
+                    banReason: classEnrollment.ban_reason || null,
+                });
+            }
+            if (classEnrollment?.status === 'withdrawn') {
+                await connection.rollback();
+                transactionOpen = false;
+                return res.status(403).json({
+                    code: 'ENROLLMENT_WITHDRAWN',
+                    message: 'Bạn đã rút học phần tại lớp học phần này nên không thể tham gia bài thi.',
+                    enrollmentStatus: 'withdrawn',
+                });
+            }
+        }
+
         if (
             existingAttempt
             && attemptStateService.canResume(existingAttempt)
@@ -330,23 +393,54 @@ exports.startQuiz = async (req, res, next) => {
         );
         const participant = participantRows[0] || null;
         let isEnrolledInClass = false;
+        let classEnrollmentRecord = null;
         if (quiz.class_id) {
             const userEmail = (req.user?.email || '').trim().toLowerCase();
             const [enrollmentRows] = await connection.query(
-                `SELECT 1 FROM class_enrollments
+                `SELECT id, status, ban_reason FROM class_enrollments
                  WHERE class_id = ?
                    AND (student_id = ? OR LOWER(email) = LOWER(?))
-                   AND status = 'enrolled'
                  LIMIT 1`,
                 [quiz.class_id, studentId, userEmail]
             );
-            isEnrolledInClass = Boolean(enrollmentRows.length);
+            classEnrollmentRecord = enrollmentRows[0] || null;
+            isEnrolledInClass = classEnrollmentRecord?.status === 'enrolled';
+        }
+
+        if (quiz.class_id && req.user?.role === 'student' && classEnrollmentRecord?.status === 'banned') {
+            if (finalizedExistingAttempt) await connection.commit();
+            else await connection.rollback();
+            transactionOpen = false;
+            const reasonSuffix = classEnrollmentRecord.ban_reason ? ` Lý do: ${classEnrollmentRecord.ban_reason}` : '';
+            return res.status(403).json({
+                code: 'EXAM_BANNED',
+                message: `Bạn đang bị cấm thi tại lớp học phần này và không thể tham gia bài thi.${reasonSuffix}`,
+                banReason: classEnrollmentRecord.ban_reason || null,
+            });
+        }
+
+        if (quiz.class_id && req.user?.role === 'student' && classEnrollmentRecord?.status === 'withdrawn') {
+            if (finalizedExistingAttempt) await connection.commit();
+            else await connection.rollback();
+            transactionOpen = false;
+            return res.status(403).json({
+                code: 'ENROLLMENT_WITHDRAWN',
+                message: 'Bạn đã rút học phần tại lớp học phần này nên không thể tham gia bài thi.',
+                enrollmentStatus: 'withdrawn',
+            });
         }
 
         if (quiz.class_id && quiz.is_strict_roster !== false && req.user?.role === 'student' && !isEnrolledInClass) {
             if (finalizedExistingAttempt) await connection.commit();
             else await connection.rollback();
             transactionOpen = false;
+            if (classEnrollmentRecord && classEnrollmentRecord.status !== 'enrolled') {
+                return res.status(403).json({
+                    code: 'ENROLLMENT_INACTIVE',
+                    message: 'Trạng thái học vụ của bạn tại lớp học phần này hiện không đủ điều kiện dự thi.',
+                    enrollmentStatus: classEnrollmentRecord.status,
+                });
+            }
             return res.status(403).json({
                 code: 'ROSTER_NOT_ENROLLED',
                 message: 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên nếu có sự nhầm lẫn.',
@@ -963,6 +1057,8 @@ exports.reviewAttempt = async (req, res, next) => {
         const [attemptRows] = await db.query(
             `SELECT a.*,
                     acs.quiz_title AS quizTitle,
+                    acs.exam_set_code AS examSetCode,
+                    acs.duration_minutes AS duration,
                     acs.passing_score,
                     acs.community_status,
                     acs.quiz_type,

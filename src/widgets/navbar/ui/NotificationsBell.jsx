@@ -32,8 +32,16 @@ export default function NotificationsBell({
             }
         };
 
+        const handleEscape = (event) => {
+            if (event.key === 'Escape') onClose();
+        };
+
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        window.addEventListener('keydown', handleEscape);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            window.removeEventListener('keydown', handleEscape);
+        };
     }, [open, onClose]);
 
     const handleToggle = () => {
@@ -48,7 +56,7 @@ export default function NotificationsBell({
         <div
             ref={notificationRef}
             data-notifications-bell="true"
-            style={{ position: 'relative', marginRight: 8 }}
+            className="nav-notifications-wrap"
         >
             <button
                 type="button"
@@ -113,13 +121,15 @@ export default function NotificationsBell({
                     }}
                 >
                     <div
+                        className="nav-notifications-dropdown__head"
                         style={{
-                            padding: '12px 16px',
+                            padding: '12px 14px',
                             borderBottom: '1px solid #f1f5f9',
                             background: 'linear-gradient(90deg, #ffffff 50%, #f8faff 100%)',
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
+                            flexWrap: 'wrap',
                             gap: 8,
                         }}
                     >
@@ -168,7 +178,7 @@ export default function NotificationsBell({
                         </button>
                     </div>
 
-                    <div style={{ maxHeight: 330, overflowY: 'auto' }}>
+                    <div className="nav-notifications-dropdown__list" style={{ maxHeight: 'min(65vh, 340px)', overflowY: 'auto' }}>
                         {loading && notifications.length === 0 ? (
                             <div style={{ padding: 24, color: '#64748b', fontSize: 12.5, textAlign: 'center' }}>
                                 Đang tải thông báo...
@@ -176,6 +186,20 @@ export default function NotificationsBell({
                         ) : notifications.length > 0 ? (
                             notifications.map((notification, idx) => {
                                 const isUnread = !notification.isRead;
+                                const dotColor = !isUnread
+                                    ? '#cbd5e1'
+                                    : notification.type === 'warning'
+                                        ? '#d97706'
+                                        : notification.type === 'success'
+                                            ? '#059669'
+                                            : notification.type === 'error'
+                                                ? '#dc2626'
+                                                : '#2563eb';
+                                const dotHalo = !isUnread
+                                    ? 'none'
+                                    : notification.type === 'warning'
+                                        ? '0 0 0 3px rgba(217, 119, 6, 0.16)'
+                                        : '0 0 0 3px rgba(37, 99, 235, 0.15)';
                                 return (
                                     <button
                                         type="button"
@@ -188,7 +212,7 @@ export default function NotificationsBell({
                                         style={{
                                             width: '100%',
                                             textAlign: 'left',
-                                            padding: '12px 16px',
+                                            padding: '11px 14px',
                                             border: 0,
                                             borderBottom: '1px solid #f1f5f9',
                                             background: isUnread ? '#f0f7ff' : '#ffffff',
@@ -207,17 +231,19 @@ export default function NotificationsBell({
                                                 borderRadius: '50%',
                                                 marginTop: 5,
                                                 flexShrink: 0,
-                                                background: isUnread ? '#2563eb' : '#cbd5e1',
-                                                boxShadow: isUnread ? '0 0 0 3px rgba(37, 99, 235, 0.15)' : 'none',
+                                                background: dotColor,
+                                                boxShadow: dotHalo,
                                             }}
                                         />
                                         <div style={{ flex: 1, minWidth: 0 }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 3 }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 3 }}>
                                                 <strong
                                                     style={{
                                                         fontSize: 12.5,
                                                         fontWeight: isUnread ? 750 : 600,
                                                         color: isUnread ? '#0f172a' : '#334155',
+                                                        lineHeight: 1.35,
+                                                        overflowWrap: 'anywhere',
                                                     }}
                                                 >
                                                     {notification.title}
@@ -232,6 +258,7 @@ export default function NotificationsBell({
                                                     fontSize: 12,
                                                     color: isUnread ? '#334155' : '#64748b',
                                                     lineHeight: 1.45,
+                                                    overflowWrap: 'anywhere',
                                                 }}
                                             >
                                                 {notification.message}

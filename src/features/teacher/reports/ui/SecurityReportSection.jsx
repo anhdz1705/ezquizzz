@@ -11,17 +11,13 @@ const SECURITY_PAGE_SIZE = 15;
 function buildBehaviorSignals(attempt) {
     const signals = [];
     const tabSwitches = Number(attempt.tabSwitchCount || 0);
-    const copies = Number(attempt.copyCount || 0);
-    const rightClicks = Number(attempt.rightClickCount || 0);
     const fullscreenExits = Number(attempt.fullscreenExits || 0);
     const gapSeconds = Number(attempt.presenceGapSeconds || 0) + Number(attempt.currentPresenceGapSeconds || 0);
     const concurrentDevices = Number(attempt.concurrentSessionCount || 0);
 
     if (tabSwitches > 0) signals.push({ key: 'tab', label: `Rời tab: ${tabSwitches}`, tone: tabSwitches >= 3 ? 'danger' : 'warning' });
     if (fullscreenExits > 0) signals.push({ key: 'fs', label: `Thoát toàn màn hình: ${fullscreenExits}`, tone: fullscreenExits >= 2 ? 'danger' : 'warning' });
-    if (copies > 0) signals.push({ key: 'copy', label: `Sao chép: ${copies}`, tone: 'danger' });
-    if (rightClicks > 0) signals.push({ key: 'rc', label: `Chuột phải: ${rightClicks}`, tone: 'warning' });
-    if (gapSeconds > 0) signals.push({ key: 'gap', label: `Mất kết nối: ${gapSeconds}s`, tone: gapSeconds >= 30 ? 'danger' : 'info' });
+    if (gapSeconds >= 60) signals.push({ key: 'gap', label: `Mất kết nối: ${gapSeconds}s`, tone: gapSeconds >= 120 ? 'danger' : 'warning' });
     if (concurrentDevices > 0) signals.push({ key: 'dev', label: `Đa thiết bị: ${concurrentDevices}`, tone: 'danger' });
 
     return signals;
@@ -112,7 +108,7 @@ export default function SecurityReportSection({ report, loading, filter, setFilt
             </div>
 
             <div className="teacher-security-note">
-                Hệ thống tự động gom các tín hiệu bất thường (rời tab, thoát toàn màn hình, sao chép, mất kết nối, đa thiết bị) thành thẻ hành vi. Nhấn <strong>Nhật ký</strong> ở từng phiên thi để xem dòng thời gian chi tiết.
+                Hệ thống chỉ ghi nhận các hành vi đặc biệt đáng lưu tâm (rời tab làm bài, thoát toàn màn hình, mất kết nối kéo dài, đăng nhập đa thiết bị); các thao tác cơ bản được chặn ngầm để không gây nhiễu nhật ký.
             </div>
 
             <div className="qbank-table-container teacher-security-table-wrap">

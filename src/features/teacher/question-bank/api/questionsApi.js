@@ -13,6 +13,27 @@ const req = (url, options = {}) => request(url, {
 export const getQuestions = (params = {}) => req(withQuery(`${API}/questions`, params));
 export const getQuestion = (id) => req(`${API}/questions/${id}`);
 export const createQuestion = (data) => req(`${API}/questions`, { method: 'POST', body: JSON.stringify(data) });
+export const uploadQuestionImage = async (file) => {
+    const token = getToken();
+    const formData = new FormData();
+    formData.append('image', file);
+
+    const response = await fetch(`${API}/questions/upload-image`, {
+        method: 'POST',
+        headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: formData,
+    });
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        const error = new Error(result.message || 'Không thể tải lên hình ảnh minh họa.');
+        error.status = response.status;
+        throw error;
+    }
+    return result;
+};
 export const bulkCreateQuestions = (data) => req(`${API}/questions/bulk-create`, { method: 'POST', body: JSON.stringify(data) });
 export const bulkAssignClo = (data) => req(`${API}/questions/bulk-assign-clo`, { method: 'POST', body: JSON.stringify(data) });
 

@@ -3,6 +3,11 @@ const {
     ensureTeacherOwnsCourse,
     ensureTeacherCanManageCourseSyllabus,
 } = require('./courses.service');
+const {
+    buildDefaultRubricCriteriaFromClos,
+    normalizeRubricCriteria,
+    validateRubricCriteria,
+} = require('./clos.service');
 
 const VALID_GROUP_TYPES = ['regular', 'midterm', 'final'];
 let assessmentComponentSchemaEnsured = false;
@@ -13,6 +18,10 @@ async function ensureAssessmentComponentSchema() {
         await db.query(
             `ALTER TABLE assessment_components
              ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT FALSE`
+        );
+        await db.query(
+            `ALTER TABLE assessment_components
+             ADD COLUMN IF NOT EXISTS rubric_criteria JSONB DEFAULT NULL`
         );
         assessmentComponentSchemaEnsured = true;
     } catch {
@@ -25,11 +34,19 @@ async function listCourseComponents(teacherId, courseId) {
     await ensureTeacherOwnsCourse(teacherId, courseId);
 
     const [components] = await db.query(
-        `SELECT id, course_id, group_type, name, weight, is_final_exam, sort_order, created_at, updated_at,
+        `SELECT id, course_id, group_type, name, weight, is_final_exam, rubric_criteria, sort_order, created_at, updated_at,
                 (SELECT COUNT(*) FROM quizzes WHERE assessment_component_id = assessment_components.id) AS quiz_count
          FROM assessment_components
          WHERE course_id = ?
          ORDER BY sort_order ASC, id ASC`,
+        [courseId]
+    );
+
+    const [courseClos] = await db.query(
+        `SELECT id, code, description, bloom_level, rubric_levels, is_active
+         FROM course_clos
+         WHERE course_id = ?
+         ORDER BY sort_order ASC, code ASC`,
         [courseId]
     );
 
@@ -63,14 +80,21 @@ async function listCourseComponents(teacherId, courseId) {
         });
     }
 
-    return components.map((cmp) => ({
-        ...cmp,
-        weight: Number(cmp.weight),
-        is_final_exam: Boolean(cmp.is_final_exam),
-        sort_order: Number(cmp.sort_order || 0),
-        quiz_count: Number(cmp.quiz_count || 0),
-        allocations: allocationsByComponent.get(Number(cmp.id)) || [],
-    }));
+    return components.map((cmp) => {
+        const cmpAllocs = allocationsByComponent.get(Number(cmp.id)) || [];
+        const storedCriteria = normalizeRubricCriteria(cmp.rubric_criteria);
+        const effectiveCriteria = storedCriteria || buildDefaultRubricCriteriaFromClos(cmpAllocs, courseClos);
+        return {
+            ...cmp,
+            weight: Number(cmp.weight),
+            is_final_exam: Boolean(cmp.is_final_exam),
+            sort_order: Number(cmp.sort_order || 0),
+            quiz_count: Number(cmp.quiz_count || 0),
+            allocations: cmpAllocs,
+            rubric_criteria: storedCriteria,
+            effective_rubric_criteria: effectiveCriteria,
+        };
+    });
 }
 
 async function getComponentById(teacherId, componentId, { requireManageSyllabus = false } = {}) {
@@ -97,28 +121,43 @@ async function getComponentById(teacherId, componentId, { requireManageSyllabus 
         await ensureTeacherOwnsCourse(teacherId, component.course_id);
     }
 
-    const [allocations] = await db.query(
-        `SELECT a.component_id, a.clo_id, a.percent,
-                c.code AS clo_code, c.description AS clo_description, c.is_active AS clo_is_active
-         FROM component_clo_allocations a
-         JOIN course_clos c ON c.id = a.clo_id
-         WHERE a.component_id = ?
-         ORDER BY c.sort_order ASC`,
-        [componentId]
-    );
+    const [[allocations], [courseClos]] = await Promise.all([
+        db.query(
+            `SELECT a.component_id, a.clo_id, a.percent,
+                    c.code AS clo_code, c.description AS clo_description, c.is_active AS clo_is_active
+             FROM component_clo_allocations a
+             JOIN course_clos c ON c.id = a.clo_id
+             WHERE a.component_id = ?
+             ORDER BY c.sort_order ASC`,
+            [componentId]
+        ),
+        db.query(
+            `SELECT id, code, description, bloom_level, rubric_levels, is_active
+             FROM course_clos
+             WHERE course_id = ?
+             ORDER BY sort_order ASC, code ASC`,
+            [component.course_id]
+        ),
+    ]);
+
+    const mappedAllocations = allocations.map((alloc) => ({
+        clo_id: Number(alloc.clo_id),
+        clo_code: alloc.clo_code,
+        clo_description: alloc.clo_description,
+        clo_is_active: Boolean(alloc.clo_is_active),
+        percent: Number(alloc.percent),
+    }));
+    const storedCriteria = normalizeRubricCriteria(component.rubric_criteria);
+    const effectiveCriteria = storedCriteria || buildDefaultRubricCriteriaFromClos(mappedAllocations, courseClos);
 
     return {
         ...component,
         weight: Number(component.weight),
         is_final_exam: Boolean(component.is_final_exam),
         sort_order: Number(component.sort_order || 0),
-        allocations: allocations.map((alloc) => ({
-            clo_id: Number(alloc.clo_id),
-            clo_code: alloc.clo_code,
-            clo_description: alloc.clo_description,
-            clo_is_active: Boolean(alloc.clo_is_active),
-            percent: Number(alloc.percent),
-        })),
+        allocations: mappedAllocations,
+        rubric_criteria: storedCriteria,
+        effective_rubric_criteria: effectiveCriteria,
     };
 }
 
@@ -225,6 +264,13 @@ async function createComponent(teacherId, courseId, data) {
         }
     }
 
+    let normalizedCriteriaJson = null;
+    if (data.rubric_criteria !== undefined && data.rubric_criteria !== null) {
+        const normalizedCriteria = normalizeRubricCriteria(data.rubric_criteria);
+        validateRubricCriteria(normalizedCriteria);
+        normalizedCriteriaJson = JSON.stringify(normalizedCriteria);
+    }
+
     const [maxOrderRows] = await db.query(
         'SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM assessment_components WHERE course_id = ?',
         [courseId]
@@ -236,9 +282,9 @@ async function createComponent(teacherId, courseId, data) {
         await connection.beginTransaction();
 
         const [result] = await connection.query(
-            `INSERT INTO assessment_components (course_id, group_type, name, weight, is_final_exam, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [courseId, groupType, name, weight, resolvedIsFinalExam, sortOrder]
+            `INSERT INTO assessment_components (course_id, group_type, name, weight, is_final_exam, rubric_criteria, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [courseId, groupType, name, weight, resolvedIsFinalExam, normalizedCriteriaJson, sortOrder]
         );
         const componentId = result.insertId;
 
@@ -326,6 +372,17 @@ async function updateComponent(teacherId, componentId, data) {
 
         updates.push('weight = ?');
         values.push(weight);
+    }
+
+    if (data.rubric_criteria !== undefined) {
+        if (data.rubric_criteria === null) {
+            updates.push('rubric_criteria = NULL');
+        } else {
+            const normalizedCriteria = normalizeRubricCriteria(data.rubric_criteria);
+            validateRubricCriteria(normalizedCriteria);
+            updates.push('rubric_criteria = ?');
+            values.push(JSON.stringify(normalizedCriteria));
+        }
     }
 
     const hasAllocationsUpdate = data.allocations !== undefined;

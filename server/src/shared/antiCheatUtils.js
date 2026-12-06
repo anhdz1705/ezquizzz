@@ -37,12 +37,11 @@ function normalizeSecurityCounts(counts = {}) {
 
 function calculateViolationLevel(counts = {}) {
     const normalized = normalizeSecurityCounts(counts);
+    // Chỉ tính các hành vi đặc biệt đáng lưu tâm (rời tab, thoát toàn màn hình, mất kết nối kéo dài, đa thiết bị)
     const totalEvents = normalized.tab_switch_count
-        + normalized.copy_count
-        + normalized.right_click_count
         + normalized.fullscreen_exits
         + normalized.concurrent_session_count
-        + (normalized.presence_gap_seconds > 0 ? 1 : 0);
+        + (normalized.presence_gap_seconds >= 60 ? 1 : 0);
 
     if (totalEvents === 0) return 'none';
     if (
@@ -89,11 +88,9 @@ function buildSecuritySummary(counts = {}, violationLevel, options = {}) {
         presenceGapSeconds: normalized.presence_gap_seconds,
         concurrentSessionCount: normalized.concurrent_session_count,
         totalEvents: normalized.tab_switch_count
-            + normalized.copy_count
-            + normalized.right_click_count
             + normalized.fullscreen_exits
             + normalized.concurrent_session_count
-            + (normalized.presence_gap_seconds > 0 ? 1 : 0),
+            + (normalized.presence_gap_seconds >= 60 ? 1 : 0),
         violationLevel: level,
         violationAction,
         warningMessage: shouldWarn ? getWarningMessage(level) : '',
@@ -137,9 +134,8 @@ function getMostCommonViolation(counts = {}) {
     const normalized = normalizeSecurityCounts(counts);
     const items = [
         ['tab_switch', normalized.tab_switch_count],
-        ['copy', normalized.copy_count],
-        ['right_click', normalized.right_click_count],
         ['fullscreen_exit', normalized.fullscreen_exits],
+        ['concurrent_session', normalized.concurrent_session_count],
     ].sort((a, b) => b[1] - a[1]);
 
     return items[0][1] > 0 ? items[0][0] : 'none';

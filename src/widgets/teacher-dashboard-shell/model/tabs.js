@@ -78,7 +78,7 @@ export const TEACHER_TREE_GROUPS = [
     },
     {
         id: 'assessment',
-        title: 'Kết quả & Đánh giá OBE',
+        title: 'Kết quả & Thống kê',
         icon: BarChart3,
         defaultOpen: true,
         items: ['results'],

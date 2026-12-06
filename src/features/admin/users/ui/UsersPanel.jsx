@@ -23,6 +23,7 @@ import {
     Users,
 } from 'lucide-react';
 import * as adminApi from '@/features/admin/api';
+import { getZoomAdjustedRect, getZoomAdjustedViewport } from '@/shared/lib/viewportZoom';
 import { formatNumber, formatDate, getInitial, getAvatarUrl } from '@/features/admin/shared/lib/format';
 import { StatusBadge, RoleBadge } from '@/features/admin/shared/ui/badges';
 import { LoadingBlock, ErrorBlock, EmptyBlock } from '@/features/admin/shared/ui/blocks';
@@ -209,12 +210,11 @@ export default function UsersPanel({
             setOpenActionMenu(null);
             return;
         }
-        const rect = event.currentTarget.getBoundingClientRect();
+        const rect = getZoomAdjustedRect(event.currentTarget);
         const menuWidth = 232;
         const estimatedMenuHeight = 114;
         const viewportMargin = 12;
-        const viewportWidth = window.innerWidth || 1280;
-        const viewportHeight = window.innerHeight || 720;
+        const { width: viewportWidth, height: viewportHeight } = getZoomAdjustedViewport();
 
         const left = Math.max(
             viewportMargin,

@@ -1,6 +1,7 @@
 const semestersService = require('./semesters.service');
 const classesService = require('./classes.service');
 const classRosterExcelService = require('./classRosterExcel.service');
+const { safeCreateNotification } = require('../notifications/notifications.service');
 
 // Semesters (for Teacher view/filtering)
 exports.getSemesters = async (req, res, next) => {
@@ -43,6 +44,24 @@ exports.getClass = async (req, res, next) => {
 exports.createClass = async (req, res, next) => {
     try {
         const classRecord = await classesService.createClass(req.user.id, req.user.role, req.body);
+
+        if (classRecord?.teacher_id && Number(classRecord.teacher_id) !== Number(req.user.id)) {
+            const courseLabel = classRecord.course_code
+                ? `[${classRecord.course_code}] ${classRecord.course_name || ''}`.trim()
+                : (classRecord.course_name || 'học phần');
+            const semesterSuffix = classRecord.semester_name ? ` (${classRecord.semester_name})` : '';
+            const classLabel = classRecord.class_name && classRecord.class_name !== classRecord.class_code
+                ? `${classRecord.class_code} (${classRecord.class_name})`
+                : classRecord.class_code || '';
+
+            await safeCreateNotification(classRecord.teacher_id, {
+                title: `Phân công giảng dạy lớp ${classRecord.class_code || ''}`.trim(),
+                message: `Bạn vừa được phân công giảng dạy lớp học phần ${classLabel} — ${courseLabel}${semesterSuffix}.`,
+                type: 'info',
+                link: '/teacher/dashboard?tab=classes',
+            });
+        }
+
         res.status(201).json({ success: true, class: classRecord, data: classRecord });
     } catch (err) {
         next(err);

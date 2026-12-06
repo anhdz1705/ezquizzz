@@ -431,6 +431,18 @@
                         color: #1d4ed8 !important;
                     }
                 }
+                .nav-notifications-wrap {
+                    position: relative;
+                    margin-right: 8px;
+                }
+                @media (max-width: 1023px) {
+                    .nav-mobile-controls .nav-notifications-wrap {
+                        margin-right: 0;
+                    }
+                    .nav-notifications-dropdown {
+                        right: -42px !important;
+                    }
+                }
                 @media (max-width: 560px) {
                     .nav-notifications-dropdown {
                         position: fixed !important;
@@ -439,6 +451,13 @@
                         right: 10px !important;
                         width: auto !important;
                         max-width: none !important;
+                        max-height: calc(100vh - 72px) !important;
+                    }
+                    .nav-notifications-dropdown__head {
+                        padding: 10px 12px !important;
+                    }
+                    .nav-notifications-dropdown__list {
+                        max-height: min(62vh, 360px) !important;
                     }
                 }
                 @media (min-width: 1024px) {

@@ -406,7 +406,7 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
                 )
             ) {
                 currentRowMap.cohortClass = colNumber;
-            } else if (currentRowMap.email === -1 && ['email', 'emailsinhvien', 'mail', 'thuviendientu'].some((k) => text.includes(k))) {
+            } else if (currentRowMap.email === -1 && ['email', 'emailsinhvien', 'mail', 'thudientu', 'thuviendientu'].some((k) => text.includes(k))) {
                 currentRowMap.email = colNumber;
             }
         });
@@ -506,7 +506,7 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
     // 5. Tìm các tài khoản sinh viên & hồ sơ đã có trên hệ thống theo danh sách email hoặc mã sinh viên
     const emails = validStudents.map((s) => s.email);
     const studentCodes = validStudents.map((s) => s.student_code);
-    const [[matchedUsers], [existingEnrollments], [sameCourseConflicts]] = await Promise.all([
+    const [[matchedUsers], [nonStudentEmailUsers], [existingEnrollments], [sameCourseConflicts]] = await Promise.all([
         db.query(
             `SELECT id, name, LOWER(email) AS email, student_code, cohort_class, must_change_password
              FROM users
@@ -514,6 +514,13 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
                AND (LOWER(email) IN (${emails.map(() => '?').join(',')})
                     OR LOWER(COALESCE(student_code, '')) IN (${studentCodes.map(() => 'LOWER(?)').join(',')}))`,
             [...emails, ...studentCodes]
+        ),
+        db.query(
+            `SELECT id, name, LOWER(email) AS email, role
+             FROM users
+             WHERE role <> 'student'
+               AND LOWER(email) IN (${emails.map(() => '?').join(',')})`,
+            emails
         ),
         db.query(
             `SELECT student_id, student_code, full_name, LOWER(email) AS email, dob, gender, cohort_class
@@ -534,6 +541,11 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
             [classRecord.course_id, classRecord.semester_id, classId, ...studentCodes]
         ),
     ]);
+
+    const nonStudentEmailMap = new Map();
+    nonStudentEmailUsers.forEach((u) => {
+        if (u.email) nonStudentEmailMap.set(u.email.toLowerCase(), u);
+    });
 
     const emailToUser = new Map();
     const codeToUser = new Map();
@@ -572,6 +584,16 @@ async function importRosterToClass(classId, userId, userRole, fileBuffer) {
         const existingEn = codeToExistingEnrollment.get(codeKey);
         const canonicalName = existingUser?.name || existingEn?.full_name || null;
         const canonicalEmail = existingUser?.email || existingEn?.email || null;
+        const effectiveEmail = (canonicalEmail || s.email || '').toLowerCase();
+
+        if (!existingUser && nonStudentEmailMap.has(effectiveEmail)) {
+            const clash = nonStudentEmailMap.get(effectiveEmail);
+            const roleLabel = clash.role === 'admin' ? 'Quản trị viên' : 'Giảng viên';
+            rowErrors.push(
+                `MSSV ${s.student_code} (${s.full_name}): Email "${effectiveEmail}" đã thuộc tài khoản ${roleLabel} (${clash.name}), không thể cấp cho sinh viên.`
+            );
+            continue;
+        }
 
         if (canonicalName && !isSamePersonName(s.full_name, canonicalName)) {
             rowErrors.push(
@@ -726,11 +748,15 @@ async function generateCredentialsHandoutWorkbook(classId, userId, userRole) {
                 u.status AS user_status,
                 u.id AS user_id
          FROM class_enrollments ce
-         LEFT JOIN users u ON (
-             u.id = ce.student_id
-             OR LOWER(u.email) = LOWER(ce.email)
-             OR (u.student_code IS NOT NULL AND TRIM(u.student_code) <> '' AND LOWER(u.student_code) = LOWER(ce.student_code))
-         )
+         LEFT JOIN LATERAL (
+             SELECT u_inner.id, u_inner.must_change_password, u_inner.status
+             FROM users u_inner
+             WHERE u_inner.id = ce.student_id
+                OR LOWER(u_inner.email) = LOWER(ce.email)
+                OR (u_inner.student_code IS NOT NULL AND TRIM(u_inner.student_code) <> '' AND LOWER(u_inner.student_code) = LOWER(ce.student_code))
+             ORDER BY CASE WHEN u_inner.id = ce.student_id THEN 0 ELSE 1 END, u_inner.id ASC
+             LIMIT 1
+         ) u ON TRUE
          WHERE ce.class_id = ? AND ce.status = 'enrolled'
          ORDER BY ce.student_code ASC`,
         [classId]

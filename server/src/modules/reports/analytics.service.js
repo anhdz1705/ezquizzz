@@ -1,8 +1,9 @@
 const db = require('../../infrastructure/database/pool');
+const { calculateViolationLevel } = require('../../shared/antiCheatUtils');
 
 async function ensureTeacherQuiz(teacherId, quizId) {
     const [rows] = await db.query(
-        `SELECT q.id, q.title, q.course_id, q.class_id, q.scope,
+        `SELECT q.id, q.title, q.course_id, q.class_id, q.scope, q.duration,
                 co.code AS "courseCode", co.name AS "courseName",
                 cc.class_code AS "classCode", cc.class_name AS "className"
          FROM quizzes q
@@ -68,10 +69,13 @@ async function getItemAnalysis(teacherId, quizId) {
     const quiz = await ensureTeacherQuiz(teacherId, quizId);
     if (!quiz) return null;
     const [attempts] = await db.query(
-        `SELECT id, score, correct_answers AS "correctAnswers", total_questions AS "totalQuestions"
-         FROM quiz_attempts
-         WHERE quiz_id = ? AND status = 'submitted'
-         ORDER BY score DESC, id ASC`,
+        `SELECT qa.id, qa.score, qa.correct_answers AS "correctAnswers", qa.total_questions AS "totalQuestions",
+                qa.time_taken_seconds AS "timeTakenSeconds",
+                COALESCE(acs.duration_minutes, 0) AS "snapshotDurationMinutes"
+         FROM quiz_attempts qa
+         LEFT JOIN attempt_config_snapshots acs ON acs.attempt_id = qa.id
+         WHERE qa.quiz_id = ? AND qa.status = 'submitted'
+         ORDER BY qa.score DESC, qa.id ASC`,
         [quizId]
     );
     const [answers] = await db.query(
@@ -178,6 +182,7 @@ async function getItemAnalysis(teacherId, quizId) {
     });
 
     const byQuestion = new Map();
+    const answeredCountByAttempt = new Map();
     answers.forEach((answer) => {
         const questionId = Number(answer.questionId);
         const attemptId = Number(answer.attemptId);
@@ -205,6 +210,7 @@ async function getItemAnalysis(teacherId, quizId) {
         }
         const item = byQuestion.get(questionId);
         if (!answer.answered) return;
+        answeredCountByAttempt.set(attemptId, (answeredCountByAttempt.get(attemptId) || 0) + 1);
         const correct = Boolean(answer.isCorrect);
         const inUpper = upperIds.has(attemptId);
         const inLower = lowerIds.has(attemptId);
@@ -321,12 +327,22 @@ async function getItemAnalysis(teacherId, quizId) {
     let sd10 = 0;
     let min10 = 0;
     let max10 = 0;
+    let q1_10 = 0;
+    let q3_10 = 0;
+    const quantileAt = (arr, q) => {
+        if (!arr.length) return 0;
+        if (arr.length === 1) return arr[0];
+        const pos = (arr.length - 1) * q;
+        const base = Math.floor(pos);
+        const rest = pos - base;
+        const next = arr[Math.min(base + 1, arr.length - 1)];
+        return arr[base] + (rest * (next - arr[base]));
+    };
     if (scores10.length > 0) {
         mean10 = scores10.reduce((sum, v) => sum + v, 0) / scores10.length;
-        const mid = Math.floor(scores10.length / 2);
-        median10 = scores10.length % 2 === 0
-            ? (scores10[mid - 1] + scores10[mid]) / 2
-            : scores10[mid];
+        median10 = quantileAt(scores10, 0.5);
+        q1_10 = quantileAt(scores10, 0.25);
+        q3_10 = quantileAt(scores10, 0.75);
         min10 = scores10[0];
         max10 = scores10[scores10.length - 1];
         if (scores10.length >= 2) {
@@ -388,6 +404,39 @@ async function getItemAnalysis(teacherId, quizId) {
         scoreDistribution[Math.min(Math.floor(score / 10), 9)].count += 1;
     });
 
+    const quizDurationMinutes = Number(quiz.duration || 0);
+    let fastHighCount = 0;
+    let timePressureCount = 0;
+    let minutesSum = 0;
+    const correlationPoints = attempts.map((a) => {
+        const sec = Math.max(0, Number(a.timeTakenSeconds || 0));
+        const minutes = roundDecimal(sec / 60, 1);
+        minutesSum += minutes;
+        const score10 = roundDecimal(Math.max(0, Math.min(10, Number(a.score || 0) / 10)), 2);
+        const effDuration = Number(a.snapshotDurationMinutes || quizDurationMinutes || 0);
+        const totalQ = Number(a.totalQuestions || K || 0);
+        const answeredCount = answeredCountByAttempt.get(Number(a.id)) ?? totalQ;
+        const blankCount = Math.max(0, totalQ - answeredCount);
+
+        let anomaly = 'normal';
+        if (effDuration >= 5 && sec > 0 && minutes < effDuration * 0.2 && score10 >= 8.5) {
+            anomaly = 'fast_high';
+            fastHighCount += 1;
+        } else if (effDuration >= 5 && minutes >= effDuration * 0.9 && blankCount >= 2) {
+            anomaly = 'time_pressure';
+            timePressureCount += 1;
+        }
+        return {
+            attemptId: Number(a.id),
+            minutes,
+            score10,
+            answeredCount,
+            totalQuestions: totalQ,
+            blankCount,
+            anomaly,
+        };
+    });
+
     return {
         quiz,
         attemptsCount: totalAttempts,
@@ -399,6 +448,8 @@ async function getItemAnalysis(teacherId, quizId) {
             sd10: roundDecimal(sd10, 2),
             min10: roundDecimal(min10, 2),
             max10: roundDecimal(max10, 2),
+            q1_10: roundDecimal(q1_10, 2),
+            q3_10: roundDecimal(q3_10, 2),
             kr20,
             kr20Label: kr20Meta.label,
             kr20Tone: kr20Meta.tone,
@@ -407,6 +458,13 @@ async function getItemAnalysis(teacherId, quizId) {
             status: sampleStatus,
             hideDiscrimination,
             warning: sampleWarning,
+        },
+        timeScoreCorrelation: {
+            durationMinutes: quizDurationMinutes,
+            avgMinutes: totalAttempts > 0 ? roundDecimal(minutesSum / totalAttempts, 1) : 0,
+            fastHighCount,
+            timePressureCount,
+            points: correlationPoints,
         },
         items,
         scoreDistribution,
@@ -452,6 +510,11 @@ async function getExamRoomSnapshot(teacherId, quizId) {
                 COUNT(aa.id) AS "answeredCount",
                 COALESCE(es.violation_level, 'none') AS "violationLevel",
                 COALESCE(es.tab_switch_count, 0) AS "tabSwitchCount",
+                COALESCE(es.copy_count, 0) AS "copyCount",
+                COALESCE(es.right_click_count, 0) AS "rightClickCount",
+                COALESCE(es.fullscreen_exits, 0) AS "fullscreenExits",
+                COALESCE(es.presence_gap_seconds, 0) AS "presenceGapSeconds",
+                COALESCE(es.concurrent_session_count, 0) AS "concurrentSessionCount",
                 COALESCE(es.is_auto_submitted, FALSE) AS "isAutoSubmitted",
                 es.last_heartbeat_at AS "lastHeartbeatAt",
                 CASE
@@ -475,7 +538,9 @@ async function getExamRoomSnapshot(teacherId, quizId) {
                   a.invalidation_reason, a.score, a.total_questions,
                   acs.duration_minutes, acs.max_tab_switches,
                   q.duration, q.class_id, u.id, u.name, u.email, u.student_code, u.cohort_class,
-                  es.violation_level, es.tab_switch_count, es.is_auto_submitted, es.last_heartbeat_at
+                  es.violation_level, es.tab_switch_count, es.copy_count, es.right_click_count,
+                  es.fullscreen_exits, es.presence_gap_seconds, es.concurrent_session_count,
+                  es.is_auto_submitted, es.last_heartbeat_at
          ORDER BY CASE a.status
                       WHEN 'in_progress' THEN 0
                       WHEN 'invalidated' THEN 1
@@ -507,6 +572,18 @@ async function getExamRoomSnapshot(teacherId, quizId) {
             || row.status === 'expired'
             || (row.status === 'submitted' && ['anticheat_auto_submit', 'duration_elapsed'].includes(row.submissionReason));
 
+        const currentGap = isInProgress && row.heartbeatGapSeconds != null && Number(row.heartbeatGapSeconds) > 60
+            ? Number(row.heartbeatGapSeconds)
+            : 0;
+        const normalizedViolationLevel = calculateViolationLevel({
+            tab_switch_count: row.tabSwitchCount,
+            copy_count: row.copyCount,
+            right_click_count: row.rightClickCount,
+            fullscreen_exits: row.fullscreenExits,
+            presence_gap_seconds: Number(row.presenceGapSeconds || 0) + currentGap,
+            concurrent_session_count: row.concurrentSessionCount,
+        });
+
         return {
             ...row,
             attemptId: Number(row.attemptId),
@@ -524,6 +601,12 @@ async function getExamRoomSnapshot(teacherId, quizId) {
             remainingSeconds,
             maxTabSwitches: Number(row.maxTabSwitches || 5),
             tabSwitchCount: Number(row.tabSwitchCount || 0),
+            copyCount: Number(row.copyCount || 0),
+            fullscreenExits: Number(row.fullscreenExits || 0),
+            presenceGapSeconds: Number(row.presenceGapSeconds || 0),
+            currentPresenceGapSeconds: currentGap,
+            concurrentSessionCount: Number(row.concurrentSessionCount || 0),
+            violationLevel: normalizedViolationLevel,
             isAutoSubmitted: Boolean(row.isAutoSubmitted),
             isLockedOrAutoSubmitted,
             score: row.score === null || row.score === undefined ? null : Number(row.score),

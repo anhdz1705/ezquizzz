@@ -260,8 +260,21 @@ async function getCourseById(teacherId, courseId) {
         [courseId]
     );
 
+    try {
+        await db.query(
+            `ALTER TABLE assessment_components
+             ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT FALSE`
+        );
+        await db.query(
+            `ALTER TABLE assessment_components
+             ADD COLUMN IF NOT EXISTS rubric_criteria JSONB DEFAULT NULL`
+        );
+    } catch {
+        // Bỏ qua nếu môi trường chỉ đọc hoặc đã có cột
+    }
+
     const [components] = await db.query(
-        `SELECT id, course_id, group_type, name, weight, sort_order, created_at, updated_at
+        `SELECT id, course_id, group_type, name, weight, is_final_exam, rubric_criteria, sort_order, created_at, updated_at
          FROM assessment_components
          WHERE course_id = ?
          ORDER BY sort_order ASC, id ASC`,
@@ -398,12 +411,27 @@ async function getCourseById(teacherId, courseId) {
                 sort_order: Number(clo.sort_order || 0),
             };
         }),
-        components: components.map((cmp) => ({
-            ...cmp,
-            weight: Number(cmp.weight),
-            sort_order: Number(cmp.sort_order || 0),
-            allocations: allocationsByComponent.get(Number(cmp.id)) || [],
-        })),
+        components: (() => {
+            const {
+                normalizeRubricCriteria,
+                buildDefaultRubricCriteriaFromClos,
+            } = require('./clos.service');
+            return components.map((cmp) => {
+                const cmpAllocs = allocationsByComponent.get(Number(cmp.id)) || [];
+                const normalizedCriteria = normalizeRubricCriteria(cmp.rubric_criteria);
+                const effectiveCriteria = normalizedCriteria
+                    || buildDefaultRubricCriteriaFromClos(cmpAllocs, clos);
+                return {
+                    ...cmp,
+                    weight: Number(cmp.weight),
+                    is_final_exam: Boolean(cmp.is_final_exam),
+                    sort_order: Number(cmp.sort_order || 0),
+                    allocations: cmpAllocs,
+                    rubric_criteria: normalizedCriteria,
+                    effective_rubric_criteria: effectiveCriteria,
+                };
+            });
+        })(),
     };
 }
 

@@ -74,6 +74,7 @@ export default function Navbar() {
 
     const handleOpenNotifications = () => {
         setShowProfileMenu(false);
+        setIsOpen(false);
         setShowNotifications(true);
         loadNotifications();
     };
@@ -170,7 +171,10 @@ export default function Navbar() {
                                 onItemClick={handleNotificationClick}
                             />
                             <button
-                                onClick={() => setIsOpen(!isOpen)}
+                                onClick={() => {
+                                    setShowNotifications(false);
+                                    setIsOpen(!isOpen);
+                                }}
                                 className="nav-mobile-btn"
                                 aria-label={isOpen ? 'Đóng menu' : 'Mở menu'}
                                 style={{

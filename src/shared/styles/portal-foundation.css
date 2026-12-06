@@ -46,20 +46,30 @@
     column-gap: 0;
 }
 
+.admin-portal,
+.teacher-dashboard,
+.student-dashboard {
+    min-height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
+}
+
 .admin-layout.portal-layout,
 .teacher-shell.portal-layout,
 .student-shell.portal-layout {
     grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr);
     max-width: 100%;
+    min-height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
     margin: 0;
     padding: 0;
     column-gap: 0;
 }
 
-.portal-sidebar {
+.portal-sidebar,
+.admin-sidebar.portal-sidebar,
+.teacher-sidebar.portal-sidebar,
+.student-sidebar.portal-sidebar {
     min-height: 0;
-    height: calc(100dvh - var(--portal-header-height));
-    max-height: calc(100dvh - var(--portal-header-height));
+    height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
+    max-height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
     padding: 12px;
     gap: 10px;
     border-color: var(--portal-border);

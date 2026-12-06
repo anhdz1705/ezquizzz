@@ -29,6 +29,11 @@ router.get('/questions/import-template', questionsController.downloadQuestionImp
 router.get('/questions/:id', questionsController.getQuestion);
 router.post('/questions', validate(schemas.question), questionsController.createQuestion);
 router.post(
+    '/questions/upload-image',
+    validate(schemas.empty, { skipContentTypes: ['multipart/form-data'] }),
+    questionsController.uploadQuestionImage
+);
+router.post(
     '/questions/import-excel',
     validate(schemas.empty, {
         skipContentTypes: [

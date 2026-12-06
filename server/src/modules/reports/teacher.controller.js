@@ -46,13 +46,16 @@ async function ensureTeacherReportQuiz(teacherId, quizId, connection = db) {
     await ensureFixedExamSetsSchema(connection);
     const [rows] = await connection.query(
         `SELECT q.id, q.title, q.status, q.course_id, q.class_id, q.scope, q.passing_score, q.duration,
+                q.assessment_component_id,
                 q.rubric_levels, q.parent_quiz_id,
                 (SELECT pq.rubric_levels FROM quizzes pq WHERE pq.id = q.parent_quiz_id LIMIT 1) AS parent_rubric_levels,
                 co.code AS course_code, co.name AS course_name,
-                cc.class_code, cc.class_name
+                cc.class_code, cc.class_name,
+                ac.name AS component_name, ac.weight AS component_weight
          FROM quizzes q
          LEFT JOIN courses co ON co.id = q.course_id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
+         LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          WHERE q.id = ? AND ${QUIZ_ACCESS_WHERE}
          LIMIT 1`,
         [quizId, ...quizAccessParams(teacherId)]
@@ -80,7 +83,7 @@ exports.getReports = async (req, res, next) => {
         const attemptWindowSql = isAllTime
             ? ''
             : '\n                AND a.submitted_at >= ?\n                AND a.submitted_at < ?';
-        const { course_id = 'all', class_id = 'all' } = req.query;
+        const { course_id = 'all', class_id = 'all', semester_id = 'all', teacher_id = 'all' } = req.query;
 
         const extraConds = [];
         const extraParams = [];
@@ -91,6 +94,14 @@ exports.getReports = async (req, res, next) => {
         if (class_id && class_id !== 'all') {
             extraConds.push('q.class_id = ?');
             extraParams.push(Number(class_id));
+        }
+        if (semester_id && semester_id !== 'all') {
+            extraConds.push('COALESCE(q.semester_id, cc.semester_id) = ?');
+            extraParams.push(Number(semester_id));
+        }
+        if (teacher_id && teacher_id !== 'all') {
+            extraConds.push('COALESCE(cc.teacher_id, q.created_by) = ?');
+            extraParams.push(Number(teacher_id));
         }
         const extraWhereSql = extraConds.length ? ` AND ${extraConds.join(' AND ')}` : '';
 
@@ -103,6 +114,14 @@ exports.getReports = async (req, res, next) => {
                    MAX(co.name) AS course_name,
                    MAX(cc.class_code) AS class_code,
                    MAX(cc.class_name) AS class_name,
+                   MAX(COALESCE(q.semester_id, cc.semester_id)) AS semester_id,
+                   MAX(sem.code) AS semester_code,
+                   MAX(sem.name) AS semester_name,
+                   MAX(COALESCE(cc.teacher_id, q.created_by)) AS teacher_id,
+                   MAX(t_owner.name) AS teacher_name,
+                   MAX(ac.name) AS component_name,
+                   MAX(ac.weight) AS component_weight,
+                   MAX(CASE WHEN ac.is_final_exam = TRUE OR q.exam_type = 'final' THEN 1 ELSE 0 END) AS is_final_exam,
                    COALESCE(qs.show_explanation, TRUE) AS show_explanation,
                    COALESCE(qs.show_result_after, 'immediately') AS show_result_after,
                    CASE
@@ -125,6 +144,9 @@ exports.getReports = async (req, res, next) => {
             FROM quizzes q
             LEFT JOIN courses co ON co.id = q.course_id
             LEFT JOIN course_classes cc ON cc.id = q.class_id
+            LEFT JOIN academic_semesters sem ON sem.id = COALESCE(q.semester_id, cc.semester_id)
+            LEFT JOIN users t_owner ON t_owner.id = COALESCE(cc.teacher_id, q.created_by)
+            LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
             LEFT JOIN quiz_attempts a ON a.quiz_id = q.id
                 AND a.status = 'submitted'${attemptWindowSql}
@@ -143,6 +165,7 @@ exports.getReports = async (req, res, next) => {
                     COALESCE(ROUND(AVG(a.score), 1), 0) AS current_average_score,
                     SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS current_passed_attempts
                 FROM quizzes q
+                LEFT JOIN course_classes cc ON cc.id = q.class_id
                 LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
                 WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
             `, [...quizAccessParams(teacherId), ...extraParams]);
@@ -185,6 +208,7 @@ exports.getReports = async (req, res, next) => {
                         THEN 1 ELSE 0 END
                     ) AS previous_passed_attempts
                 FROM quizzes q
+                LEFT JOIN course_classes cc ON cc.id = q.class_id
                 LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'submitted'
                 WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
             `, [
@@ -211,10 +235,21 @@ exports.getReports = async (req, res, next) => {
             ? roundOneDecimal((Number(trend.previous_passed_attempts || 0) / previousAttempts) * 100)
             : 0;
 
+        let adminMeta = null;
+        if (req.user?.role === 'admin') {
+            const [banRows] = await db.query(
+                `SELECT COUNT(*) AS banned_count FROM class_enrollments WHERE status = 'banned'`
+            );
+            adminMeta = {
+                bannedStudentsCount: Number(banRows[0]?.banned_count || 0),
+            };
+        }
+
         res.json({
             success: true,
             data: rows,
             summary: {
+                adminMeta,
                 trends: isAllTime
                     ? { studentsCount: 0, attemptsCount: 0, averageScore: 0, passRate: 0 }
                     : {
@@ -271,9 +306,23 @@ exports.exportQuizReport = async (req, res, next) => {
             cloReport = null;
         }
 
-        const closList = Array.isArray(cloReport?.clos) ? cloReport.clos : [];
+        const closList = (Array.isArray(cloReport?.clos) ? cloReport.clos : []).filter(
+            (c) => Number(c.questionCount || 0) > 0
+        );
         const rubricDistribution = Array.isArray(cloReport?.rubricDistribution) ? cloReport.rubricDistribution : [];
+        const criteriaSummary = Array.isArray(cloReport?.criteriaSummary) ? cloReport.criteriaSummary : [];
+        const examSetDistribution = Array.isArray(cloReport?.examSetDistribution) ? cloReport.examSetDistribution : [];
+        const scoreStats = cloReport?.scoreStats || null;
         const cloStudentResults = Array.isArray(cloReport?.studentResults) ? cloReport.studentResults : [];
+        const quizPassingScore = Number(quiz.passing_score ?? cloReport?.threshold ?? 50);
+
+        const formatDurationLabel = (secondsVal) => {
+            const totalSec = Math.max(0, Math.round(Number(secondsVal || 0)));
+            if (!totalSec) return '0s';
+            const mins = Math.floor(totalSec / 60);
+            const secs = totalSec % 60;
+            return mins > 0 ? `${mins}p ${secs}s` : `${secs}s`;
+        };
 
         const findCloStudent = (row) => {
             if (!cloStudentResults.length) return null;
@@ -354,7 +403,7 @@ exports.exportQuizReport = async (req, res, next) => {
         workbook.creator = 'Academic Examination Platform';
         workbook.created = new Date();
 
-        const ws = workbook.addWorksheet('Bảng điểm & CLO bài thi', {
+        const ws = workbook.addWorksheet('Bảng điểm bài thi', {
             views: [{ state: 'frozen', ySplit: 5, showGridLines: true }],
         });
 
@@ -363,6 +412,16 @@ exports.exportQuizReport = async (req, res, next) => {
             pattern: 'solid',
             fgColor: { argb: 'FF0F172A' },
         };
+        const zebraFill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFF8FAFC' },
+        };
+        const summaryRowFill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFEFF6FF' },
+        };
         const thinBorder = {
             top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
             left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
@@ -370,55 +429,69 @@ exports.exportQuizReport = async (req, res, next) => {
             right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
         };
 
+        const hasMultiCriteriaExcel = criteriaSummary.length >= 2;
         const columns = [
             { header: 'STT', width: 7, align: 'center' },
-            { header: 'Mã lượt thi', width: 12, align: 'center' },
             { header: 'MSSV', width: 15, align: 'center' },
-            { header: 'Họ và tên sinh viên', width: 25, align: 'left' },
-            { header: 'Email', width: 27, align: 'left' },
-            { header: 'Lớp / Khóa', width: 15, align: 'center' },
+            { header: 'Họ và tên sinh viên', width: 26, align: 'left' },
+            { header: 'Email', width: 28, align: 'left' },
+            { header: 'Lớp học phần', width: 15, align: 'center' },
             { header: 'Mã đề', width: 11, align: 'center' },
             { header: 'Số câu đúng', width: 13, align: 'center' },
             { header: 'Điểm hệ 10', width: 13, align: 'center', isScore10: true },
-            { header: 'Tỷ lệ đúng (%)', width: 14, align: 'center' },
-            { header: 'Xếp loại Rubric Bài thi', width: 23, align: 'center' },
+            { header: 'Xếp loại Rubric', width: 23, align: 'center' },
+            ...(hasMultiCriteriaExcel
+                ? criteriaSummary.map((crit) => ({
+                    header: `${crit.code} (${Number(crit.weight || 0).toFixed(0)}%)`,
+                    width: 18,
+                    align: 'center',
+                    criterionId: crit.id,
+                    criterionCode: crit.code,
+                }))
+                : []),
             ...closList.map((clo) => ({
-                header: `${clo.code} (%)`,
+                header: `${clo.code} (/10)`,
                 width: 13,
                 align: 'center',
+                isCloScale10: true,
                 cloCode: clo.code,
             })),
             { header: 'Kết quả', width: 13, align: 'center', isResult: true },
-            { header: 'Thời gian (giây)', width: 15, align: 'center' },
-            { header: 'Rời tab', width: 10, align: 'center' },
-            { header: 'Sao chép', width: 11, align: 'center' },
-            { header: 'Mức cảnh báo', width: 14, align: 'center' },
-            { header: 'Thời gian nộp bài', width: 21, align: 'center' },
+            { header: 'Thời gian làm', width: 14, align: 'center' },
+            { header: 'Thời điểm nộp bài', width: 20, align: 'center' },
         ];
 
         const lastColLetter = ws.getColumn(columns.length).letter;
 
         ws.mergeCells(`A1:${lastColLetter}1`);
-        ws.getCell('A1').value = `BẢNG KẾT QUẢ BÀI THI & ĐO LƯỜNG CHUẨN ĐẦU RA (CLO): ${String(quiz.title || '').toUpperCase()}`;
+        ws.getCell('A1').value = `BẢNG ĐIỂM BÀI THI: ${String(quiz.title || '').toUpperCase()}`;
         ws.getCell('A1').font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
         ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(1).height = 30;
 
         const courseInfo = quiz.course_code ? `${quiz.course_code} — ${quiz.course_name}` : 'Chưa gán học phần';
-        const classInfo = quiz.class_code ? `${quiz.class_code} (${quiz.class_name || ''})` : 'Đề chung / Tất cả lớp';
-        const avgScale10 = attemptRows.length
-            ? (attemptRows.reduce((s, r) => s + Number(r.score || 0), 0) / attemptRows.length / 10).toFixed(2)
-            : '0.00';
+        const classInfo = quiz.class_code ? `${quiz.class_code}${quiz.class_name ? ` (${quiz.class_name})` : ''}` : 'Đề chung / Tất cả lớp';
+        const componentInfo = quiz.component_name
+            ? `   |   Thành phần: ${quiz.component_name}${quiz.component_weight != null ? ` (${Number(quiz.component_weight)}% HP)` : ''}`
+            : '';
+        const passedTotal = attemptRows.filter((r) => r.result === 'passed').length;
+        const passRatePct = attemptRows.length > 0 ? Math.round((passedTotal / attemptRows.length) * 100) : 0;
+        const avgScale10Num = attemptRows.length
+            ? Math.round((attemptRows.reduce((s, r) => s + Number(r.score || 0), 0) / attemptRows.length / 10) * 100) / 100
+            : 0;
+        const statsMetaText = scoreStats
+            ? `Điểm TB: ${Number(scoreStats.mean10).toFixed(2)}/10   |   Trung vị: ${Number(scoreStats.median10).toFixed(2)}   |   SD: ${Number(scoreStats.sd10).toFixed(2)}   |   Min–Max: ${Number(scoreStats.min10).toFixed(1)}–${Number(scoreStats.max10).toFixed(1)}đ`
+            : `Điểm TB hệ 10: ${avgScale10Num.toFixed(2)}/10`;
 
         ws.mergeCells(`A2:${lastColLetter}2`);
-        ws.getCell('A2').value = `Học phần: ${courseInfo}   |   Lớp học phần: ${classInfo}`;
+        ws.getCell('A2').value = `Học phần: ${courseInfo}   |   Lớp học phần: ${classInfo}${componentInfo}`;
         ws.getCell('A2').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
         ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(2).height = 20;
 
         ws.mergeCells(`A3:${lastColLetter}3`);
-        ws.getCell('A3').value = `Tổng số bài nộp: ${attemptRows.length}   |   Điểm TB hệ 10: ${avgScale10}/10   |   Số CLO đo lường: ${closList.length}   |   Thời điểm xuất: ${new Date().toLocaleString('vi-VN')}`;
-        ws.getCell('A3').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF64748B' } };
+        ws.getCell('A3').value = `Tổng bài nộp: ${attemptRows.length}   |   Tỷ lệ đạt: ${passRatePct}% (${passedTotal}/${attemptRows.length})   |   ${statsMetaText}   |   Xuất lúc: ${new Date().toLocaleString('vi-VN')}`;
+        ws.getCell('A3').font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF64748B' } };
         ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(3).height = 20;
 
@@ -439,6 +512,8 @@ exports.exportQuizReport = async (req, res, next) => {
             cell.border = thinBorder;
         });
 
+        const normalizedSecurityLevels = new Map();
+
         attemptRows.forEach((attempt, idx) => {
             const row = ws.getRow(6 + idx);
             const rawPercent = Number(attempt.score || 0);
@@ -450,17 +525,37 @@ exports.exportQuizReport = async (req, res, next) => {
                 })
                 : '';
             const matchedClo = findCloStudent(attempt);
-            const rubricLabel = resolveDefaultRubricLabel(rawPercent);
+            const rubricLabel = matchedClo?.rubricEvaluation?.label || resolveDefaultRubricLabel(rawPercent);
+
+            const normalizedLevel = calculateViolationLevel({
+                tab_switch_count: attempt.tab_switch_count,
+                copy_count: attempt.copy_count,
+                right_click_count: attempt.right_click_count,
+                fullscreen_exits: attempt.fullscreen_exits,
+                presence_gap_seconds: attempt.presence_gap_seconds,
+                concurrent_session_count: attempt.concurrent_session_count,
+            });
+            normalizedSecurityLevels.set(attempt.attempt_id, normalizedLevel);
+
+            const criteriaCellValues = hasMultiCriteriaExcel
+                ? criteriaSummary.map((crit) => {
+                    const matchedCrit = matchedClo?.rubricCriteriaEvaluation?.criteria?.find(
+                        (c) => c.id === crit.id || c.code === crit.code
+                    );
+                    if (!matchedCrit || !matchedCrit.isAssessed || matchedCrit.scorePercent == null) return '—';
+                    const lvl = matchedCrit.level || matchedCrit.evaluatedLevel;
+                    return `${Number(matchedCrit.scorePercent).toFixed(1)}%${lvl?.level ? ` (M${lvl.level})` : ''}`;
+                })
+                : [];
 
             const cloCellValues = closList.map((clo) => {
                 const sc = matchedClo?.clos ? matchedClo.clos[clo.code] : null;
                 if (!sc || sc.unassessed) return '—';
-                return `${sc.percent}% (${sc.earned}/${sc.max})`;
+                return Math.round((Number(sc.percent || 0) / 10) * 100) / 100;
             });
 
             row.values = [
                 idx + 1,
-                Number(attempt.attempt_id),
                 attempt.student_code || '—',
                 attempt.student_name || '',
                 attempt.student_email || '',
@@ -468,19 +563,18 @@ exports.exportQuizReport = async (req, res, next) => {
                 attempt.exam_set_code || '—',
                 `${Number(attempt.correct_answers || 0)}/${Number(attempt.total_questions || 0)}`,
                 scale10,
-                Math.round(rawPercent * 10) / 10,
                 rubricLabel,
+                ...criteriaCellValues,
                 ...cloCellValues,
                 attempt.result === 'passed' ? 'Đạt' : 'Chưa đạt',
-                Number(attempt.time_taken_seconds || 0),
-                Number(attempt.tab_switch_count || 0),
-                Number(attempt.copy_count || 0),
-                violationLabel(attempt.violation_level),
+                formatDurationLabel(attempt.time_taken_seconds),
                 submittedAtStr,
             ];
             row.height = 22;
+            const useZebra = idx % 2 === 1;
             columns.forEach((colDef, colIdx) => {
                 const cell = row.getCell(colIdx + 1);
+                if (useZebra) cell.fill = zebraFill;
                 cell.font = {
                     name: 'Arial',
                     size: 10,
@@ -493,16 +587,60 @@ exports.exportQuizReport = async (req, res, next) => {
                     horizontal: colDef.align || 'center',
                     vertical: 'middle',
                 };
-                if (colDef.isScore10) {
+                if ((colDef.isScore10 || colDef.isCloScale10) && typeof cell.value === 'number') {
                     cell.numFmt = '0.00';
                 }
                 cell.border = thinBorder;
             });
         });
 
-        // Sheet 2: Đo lường CLO & Phổ Rubric Bài thi
-        if (closList.length > 0 || rubricDistribution.length > 0) {
-            const ws2 = workbook.addWorksheet('Đo lường CLO & Phổ Rubric', {
+        // Dòng Tổng hợp / Trung bình cuối bảng điểm
+        if (attemptRows.length > 0) {
+            const sumRow = ws.getRow(6 + attemptRows.length);
+            const criteriaAvgValues = hasMultiCriteriaExcel
+                ? criteriaSummary.map((c) => (c.averagePercent != null ? `${Number(c.averagePercent).toFixed(1)}%` : '—'))
+                : [];
+            const cloAvgValues = closList.map((c) => (
+                Number(c.questionCount || 0) > 0
+                    ? Math.round((Number(c.averageAttainment || 0) / 10) * 100) / 100
+                    : '—'
+            ));
+            const avgTimeSec = Math.round(
+                attemptRows.reduce((s, r) => s + Number(r.time_taken_seconds || 0), 0) / attemptRows.length
+            );
+
+            sumRow.values = [
+                '',
+                '',
+                `TỔNG HỢP / TRUNG BÌNH (${attemptRows.length} SV)`,
+                '',
+                '',
+                '',
+                '',
+                avgScale10Num,
+                resolveDefaultRubricLabel(avgScale10Num * 10),
+                ...criteriaAvgValues,
+                ...cloAvgValues,
+                `Đạt ${passRatePct}%`,
+                formatDurationLabel(avgTimeSec),
+                '',
+            ];
+            sumRow.height = 24;
+            columns.forEach((colDef, colIdx) => {
+                const cell = sumRow.getCell(colIdx + 1);
+                cell.fill = summaryRowFill;
+                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF1E3A8A' } };
+                cell.alignment = { horizontal: colDef.align || 'center', vertical: 'middle' };
+                if ((colDef.isScore10 || colDef.isCloScale10) && typeof cell.value === 'number') {
+                    cell.numFmt = '0.00';
+                }
+                cell.border = thinBorder;
+            });
+        }
+
+        // Sheet 2: Tổng hợp Rubric, Tiêu chí, CLO & Mã đề
+        if (closList.length > 0 || rubricDistribution.length > 0 || criteriaSummary.length > 0 || examSetDistribution.length > 0) {
+            const ws2 = workbook.addWorksheet('Tổng hợp Rubric & CLO', {
                 views: [{ state: 'normal', showGridLines: true }],
             });
 
@@ -517,27 +655,30 @@ exports.exportQuizReport = async (req, res, next) => {
             ];
 
             ws2.mergeCells('A1:G1');
-            ws2.getCell('A1').value = `BÁO CÁO ĐO LƯỜNG CHUẨN ĐẦU RA (CLO) & PHỔ RUBRIC BÀI THI: ${String(quiz.title || '').toUpperCase()}`;
+            ws2.getCell('A1').value = `TỔNG HỢP PHỔ RUBRIC, CHUẨN ĐẦU RA (CLO) & MÃ ĐỀ: ${String(quiz.title || '').toUpperCase()}`;
             ws2.getCell('A1').font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
             ws2.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
             ws2.getRow(1).height = 28;
 
             ws2.mergeCells('A2:G2');
-            ws2.getCell('A2').value = `Học phần: ${courseInfo}   |   Chỉ tiêu lớp τ ≥ ${cloReport?.target ?? 70}%   |   Ngưỡng đạt cá nhân θ ≥ ${cloReport?.threshold ?? 50}%`;
+            ws2.getCell('A2').value = `Học phần: ${courseInfo}${componentInfo}   |   Chỉ tiêu lớp τ ≥ ${cloReport?.target ?? 70}%   |   Ngưỡng đạt cá nhân θ ≥ ${cloReport?.threshold ?? 50}%`;
             ws2.getCell('A2').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
             ws2.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
             ws2.getRow(2).height = 20;
 
             let currentRow = 4;
+            let sectionNo = 1;
+            const roman = ['I', 'II', 'III', 'IV'];
 
             if (rubricDistribution.length > 0) {
                 ws2.mergeCells(`A${currentRow}:G${currentRow}`);
-                ws2.getCell(`A${currentRow}`).value = 'I. PHỔ PHÂN LOẠI NĂNG LỰC THEO THANG RUBRIC BÀI THI (4 MỨC)';
+                ws2.getCell(`A${currentRow}`).value = `${roman[sectionNo - 1]}. PHỔ PHÂN LOẠI NĂNG LỰC THEO THANG RUBRIC BÀI THI (4 MỨC)`;
                 ws2.getCell(`A${currentRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF1E3A8A' } };
                 ws2.getRow(currentRow).height = 22;
+                sectionNo += 1;
                 currentRow += 1;
 
-                const rubricHeaders = ['Mức Rubric', 'Tên mức đánh giá', 'Khoảng điểm (/10)', 'Số lượng SV', 'Tỷ lệ (%)', 'Mô tả tiêu chí đạt được', 'Ghi chú'];
+                const rubricHeaders = ['Mức Rubric', 'Tên mức đánh giá', 'Khoảng điểm (/10)', 'Số lượng SV', 'Tỷ lệ (%)', 'Mô tả tiêu chí đạt được', 'Trạng thái'];
                 const rHead = ws2.getRow(currentRow);
                 rHead.values = rubricHeaders;
                 rHead.height = 24;
@@ -561,7 +702,7 @@ exports.exportQuizReport = async (req, res, next) => {
                         Number(lvl.student_count || 0),
                         `${Number(lvl.rate_percent || 0)}%`,
                         lvl.description || '—',
-                        Number(lvl.min_percent || 0) >= 40 ? 'Đạt bài thi' : 'Chưa đạt bài thi',
+                        Number(lvl.min_percent || 0) >= quizPassingScore ? 'Đạt ngưỡng bài thi' : 'Chưa đạt ngưỡng',
                     ];
                     rRow.height = 22;
                     for (let i = 1; i <= 7; i += 1) {
@@ -575,14 +716,61 @@ exports.exportQuizReport = async (req, res, next) => {
                 currentRow += 1;
             }
 
-            if (closList.length > 0) {
+            if (criteriaSummary.length > 0) {
                 ws2.mergeCells(`A${currentRow}:G${currentRow}`);
-                ws2.getCell(`A${currentRow}`).value = 'II. KẾT QUẢ ĐO LƯỜNG CHUẨN ĐẦU RA HỌC PHẦN (CLO) TRONG ĐỀ THI';
+                ws2.getCell(`A${currentRow}`).value = `${roman[sectionNo - 1]}. PHÂN TÍCH RUBRIC THEO TỪNG TIÊU CHÍ (${criteriaSummary.length} TIÊU CHÍ)`;
                 ws2.getCell(`A${currentRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF1E3A8A' } };
                 ws2.getRow(currentRow).height = 22;
+                sectionNo += 1;
                 currentRow += 1;
 
-                const cloHeaders = ['Mã CLO', 'Mô tả chuẩn đầu ra học phần', 'Số câu hỏi', 'Độ thành thạo TB', 'Số SV đạt (≥ θ)', 'Tỷ lệ đạt R (%)', 'Kết luận OBE (so với τ)'];
+                const critHeaders = ['Mã TC', 'Tên tiêu chí & CLO gắn kết', 'Trọng số (%)', 'Đạt TB (%)', 'M1 / M2 (SV)', 'M3 / M4 (SV)', 'Số bài đánh giá'];
+                const crHead = ws2.getRow(currentRow);
+                crHead.values = critHeaders;
+                crHead.height = 24;
+                critHeaders.forEach((_, i) => {
+                    const c = crHead.getCell(i + 1);
+                    c.fill = navyHeaderFill;
+                    c.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+                    c.alignment = { horizontal: 'center', vertical: 'middle' };
+                    c.border = thinBorder;
+                });
+                currentRow += 1;
+
+                criteriaSummary.forEach((crit) => {
+                    const dist = Array.isArray(crit.distribution) ? crit.distribution : [];
+                    const m = (lv) => Number(dist.find((d) => Number(d.level) === lv)?.student_count || 0);
+                    const crRow = ws2.getRow(currentRow);
+                    crRow.values = [
+                        crit.code,
+                        `${crit.title}${crit.cloCode ? ` (${crit.cloCode})` : ''}`,
+                        `${Number(crit.weight || 0).toFixed(0)}%`,
+                        crit.averagePercent != null ? `${Number(crit.averagePercent).toFixed(1)}%` : '—',
+                        `M1: ${m(1)} · M2: ${m(2)}`,
+                        `M3: ${m(3)} · M4: ${m(4)}`,
+                        Number(crit.assessedCount || 0),
+                    ];
+                    crRow.height = 22;
+                    for (let i = 1; i <= 7; i += 1) {
+                        const c = crRow.getCell(i);
+                        c.font = { name: 'Arial', size: 9.5, bold: i === 1 || i === 4 };
+                        c.alignment = { horizontal: i === 2 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+                        c.border = thinBorder;
+                    }
+                    currentRow += 1;
+                });
+                currentRow += 1;
+            }
+
+            if (closList.length > 0) {
+                ws2.mergeCells(`A${currentRow}:G${currentRow}`);
+                ws2.getCell(`A${currentRow}`).value = `${roman[sectionNo - 1]}. KẾT QUẢ ĐO LƯỜNG CHUẨN ĐẦU RA HỌC PHẦN (CLO) TRONG ĐỀ THI`;
+                ws2.getCell(`A${currentRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF1E3A8A' } };
+                ws2.getRow(currentRow).height = 22;
+                sectionNo += 1;
+                currentRow += 1;
+
+                const cloHeaders = ['Mã CLO', 'Mô tả chuẩn đầu ra học phần', 'Số câu hỏi', 'Độ thành thạo TB', 'Số SV đạt (≥ θ)', 'Tỷ lệ đạt R (%)', 'Kết luận (so với τ)'];
                 const cHead = ws2.getRow(currentRow);
                 cHead.values = cloHeaders;
                 cHead.height = 24;
@@ -627,11 +815,57 @@ exports.exportQuizReport = async (req, res, next) => {
                     }
                     currentRow += 1;
                 });
+                currentRow += 1;
+            }
+
+            if (examSetDistribution.length > 0) {
+                ws2.mergeCells(`A${currentRow}:G${currentRow}`);
+                ws2.getCell(`A${currentRow}`).value = `${roman[sectionNo - 1] || 'IV'}. PHÂN BỔ & ĐỐI SÁNH ĐỘ ĐỒNG ĐỀU MÃ ĐỀ THI (${examSetDistribution.length} MÃ ĐỀ)`;
+                ws2.getCell(`A${currentRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF1E3A8A' } };
+                ws2.getRow(currentRow).height = 22;
+                currentRow += 1;
+
+                const setHeaders = ['Mã đề', 'Phạm vi phân bổ', 'Số SV thi', 'Tỷ lệ (%)', 'Điểm TB (/10)', 'Độ lệch chuẩn (SD)', 'Tỷ lệ đạt (%)'];
+                const sHead = ws2.getRow(currentRow);
+                sHead.values = setHeaders;
+                sHead.height = 24;
+                setHeaders.forEach((_, i) => {
+                    const c = sHead.getCell(i + 1);
+                    c.fill = navyHeaderFill;
+                    c.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+                    c.alignment = { horizontal: 'center', vertical: 'middle' };
+                    c.border = thinBorder;
+                });
+                currentRow += 1;
+
+                examSetDistribution.forEach((setItem) => {
+                    const sRow = ws2.getRow(currentRow);
+                    sRow.values = [
+                        setItem.setCode || setItem.code,
+                        'Bộ đề cố định chia đều tự động',
+                        Number(setItem.count ?? 0),
+                        `${Number(setItem.percent ?? 0)}%`,
+                        setItem.averageScore10 != null ? Number(setItem.averageScore10) : '—',
+                        setItem.sd10 != null ? Number(setItem.sd10) : '—',
+                        setItem.passRate != null ? `${Number(setItem.passRate)}%` : '—',
+                    ];
+                    sRow.height = 22;
+                    for (let i = 1; i <= 7; i += 1) {
+                        const c = sRow.getCell(i);
+                        c.font = { name: 'Arial', size: 9.5, bold: i === 1 || i === 5 };
+                        c.alignment = { horizontal: i === 2 ? 'left' : 'center', vertical: 'middle' };
+                        if ((i === 5 || i === 6) && typeof c.value === 'number') {
+                            c.numFmt = '0.00';
+                        }
+                        c.border = thinBorder;
+                    }
+                    currentRow += 1;
+                });
             }
         }
 
-        // Sheet 3: Giám sát & Chống gian lận (đủ chỉ số toàn màn hình, chuột phải, mất tín hiệu, đa thiết bị)
-        const ws3 = workbook.addWorksheet('Giám sát & Chống gian lận', {
+        // Sheet 3: Giám sát phòng thi (chỉ giữ hành vi trọng yếu: rời tab, thoát toàn màn hình, mất kết nối, đa thiết bị)
+        const ws3 = workbook.addWorksheet('Giám sát phòng thi', {
             views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
         });
         const secCols = [
@@ -640,22 +874,20 @@ exports.exportQuizReport = async (req, res, next) => {
             { header: 'Họ và tên', width: 26 },
             { header: 'Mã đề', width: 12 },
             { header: 'Rời tab', width: 11 },
-            { header: 'Thoát toàn màn hình', width: 18 },
-            { header: 'Sao chép / Dán', width: 15 },
-            { header: 'Chuột phải', width: 12 },
-            { header: 'Mất tín hiệu (s)', width: 15 },
-            { header: 'Thiết bị đồng thời', width: 16 },
-            { header: 'Mức độ rủi ro', width: 16 },
+            { header: 'Thoát toàn màn hình', width: 19 },
+            { header: 'Mất kết nối (giây)', width: 17 },
+            { header: 'Thiết bị đồng thời', width: 17 },
+            { header: 'Mức cảnh báo', width: 15 },
             { header: 'Thời điểm nộp bài', width: 20 },
         ];
         secCols.forEach((c, idx) => { ws3.getColumn(idx + 1).width = c.width; });
-        ws3.mergeCells('A1:L1');
-        ws3.getCell('A1').value = `BÁO CÁO GIÁM SÁT & CHỐNG GIAN LẬN: ${String(quiz.title || '').toUpperCase()}`;
+        ws3.mergeCells('A1:J1');
+        ws3.getCell('A1').value = `BÁO CÁO GIÁM SÁT PHÒNG THI: ${String(quiz.title || '').toUpperCase()}`;
         ws3.getCell('A1').font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
         ws3.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
         ws3.getRow(1).height = 28;
-        ws3.mergeCells('A2:L2');
-        ws3.getCell('A2').value = `Học phần: ${courseInfo}   |   Tổng số lượt nộp: ${attemptRows.length}`;
+        ws3.mergeCells('A2:J2');
+        ws3.getCell('A2').value = `Học phần: ${courseInfo}   |   Tổng lượt nộp: ${attemptRows.length}   |   Chỉ tổng hợp các hành vi trọng yếu đáng lưu tâm`;
         ws3.getCell('A2').font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
         ws3.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
         ws3.getRow(2).height = 20;
@@ -679,6 +911,7 @@ exports.exportQuizReport = async (req, res, next) => {
                     hour12: false,
                 })
                 : '';
+            const level = normalizedSecurityLevels.get(attempt.attempt_id) || 'none';
             r.values = [
                 idx + 1,
                 attempt.student_code || '—',
@@ -686,23 +919,25 @@ exports.exportQuizReport = async (req, res, next) => {
                 attempt.exam_set_code || '—',
                 Number(attempt.tab_switch_count || 0),
                 Number(attempt.fullscreen_exits || 0),
-                Number(attempt.copy_count || 0),
-                Number(attempt.right_click_count || 0),
                 Number(attempt.presence_gap_seconds || 0),
                 Number(attempt.concurrent_session_count || 0),
-                violationLabel(attempt.violation_level),
+                level === 'none' ? 'Không có' : violationLabel(level),
                 submittedAtStr,
             ];
             r.height = 21;
-            for (let i = 1; i <= 12; i += 1) {
+            const useZebra = idx % 2 === 1;
+            for (let i = 1; i <= 10; i += 1) {
                 const cell = r.getCell(i);
+                if (useZebra) cell.fill = zebraFill;
                 cell.font = {
                     name: 'Arial',
                     size: 9.5,
-                    bold: i === 11 && attempt.violation_level === 'high',
-                    color: i === 11 && attempt.violation_level === 'high'
+                    bold: i === 9 && level !== 'none',
+                    color: i === 9 && level === 'high'
                         ? { argb: 'FFDC2626' }
-                        : { argb: 'FF0F172A' },
+                        : i === 9 && level === 'medium'
+                            ? { argb: 'FFD97706' }
+                            : { argb: 'FF0F172A' },
                 };
                 cell.alignment = { horizontal: i === 3 ? 'left' : 'center', vertical: 'middle' };
                 cell.border = thinBorder;
@@ -806,11 +1041,42 @@ exports.getQuizAttempts = async (req, res, next) => {
         const total = Number(countRows[0]?.total || 0);
         res.json({
             success: true,
-            data: attempts.map((item) => ({
-                ...item,
-                correct_count: item.correct_answers,
-                class_code: quiz.class_code || null,
-            })),
+            data: attempts.map((item) => {
+                const tabSwitchCount = Number(item.tab_switch_count || 0);
+                const copyCount = Number(item.copy_count || 0);
+                const fullscreenExits = Number(item.fullscreen_exits || 0);
+                const presenceGapSeconds = Number(item.presence_gap_seconds || 0);
+                const currentPresenceGapSeconds = Number(item.current_presence_gap_seconds || 0);
+                const concurrentSessionCount = Number(item.concurrent_session_count || 0);
+                const computedLevel = calculateViolationLevel({
+                    tabSwitchCount,
+                    copyCount,
+                    fullscreenExits,
+                    presenceGapSeconds: presenceGapSeconds + currentPresenceGapSeconds,
+                    concurrentSessionCount,
+                    maxTabSwitches: Number(item.max_tab_switches || 5),
+                });
+                return {
+                    ...item,
+                    attemptId: item.id,
+                    studentName: item.name,
+                    studentCode: item.student_code || null,
+                    studentEmail: item.email || null,
+                    examSetCode: item.exam_set_code || null,
+                    timeSpent: Number(item.time_taken_seconds || 0),
+                    tabSwitchCount,
+                    copyCount,
+                    fullscreenExits,
+                    presenceGapSeconds,
+                    currentPresenceGapSeconds,
+                    concurrentSessionCount,
+                    isAutoSubmitted: Boolean(item.is_auto_submitted),
+                    violation_level: computedLevel,
+                    violationLevel: computedLevel,
+                    correct_count: item.correct_answers,
+                    class_code: quiz.class_code || null,
+                };
+            }),
             versions: versionRows.map((row) => ({
                 version: Number(row.version || 1),
                 attemptCount: Number(row.attemptCount || 0),
@@ -1546,7 +1812,16 @@ exports.getQuizSecurityEvents = async (req, res, next) => {
                 metadata: { ...metadata, counted: !!event.counted },
             };
         });
+        const BASIC_NOISE_EVENT_TYPES = new Set([
+            'copy',
+            'paste',
+            'right_click',
+            'blocked_shortcut',
+            'window_blur',
+            'window_focus',
+        ]);
         const events = [...legacyEvents, ...appendOnlyEvents]
+            .filter((ev) => !BASIC_NOISE_EVENT_TYPES.has(String(ev.eventType || '')))
             .sort((left, right) => (
                 new Date(left.eventTime || 0).getTime() - new Date(right.eventTime || 0).getTime()
             ));

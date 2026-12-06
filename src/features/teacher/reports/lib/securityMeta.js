@@ -24,8 +24,7 @@ export const securityEventLabel = {
 
 export const SECURITY_EVENT_CATEGORIES = [
     { id: 'all', label: 'Tất cả sự kiện' },
-    { id: 'focus', label: 'Rời tab & Màn hình', types: ['tab_switch', 'window_blur', 'window_focus', 'fullscreen_exit'] },
-    { id: 'input', label: 'Thao tác cấm', types: ['copy', 'paste', 'right_click', 'blocked_shortcut'] },
+    { id: 'focus', label: 'Rời tab & Toàn màn hình', types: ['tab_switch', 'fullscreen_exit'] },
     { id: 'network', label: 'Tín hiệu & Thiết bị', types: ['presence_gap', 'concurrent_session'] },
     { id: 'proctor', label: 'Giám thị can thiệp', types: ['proctor_unlock', 'proctor_extend_time', 'proctor_force_submit', 'proctor_bypass_code'] },
 ];

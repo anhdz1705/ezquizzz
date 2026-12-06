@@ -1,4 +1,5 @@
-import { Clock3, ListChecks, School, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Ban, Clock3, ListChecks, School, UserRound } from 'lucide-react';
 import { safeNumber } from '@/features/student/shared/lib/utils';
 
 function formatExamDateTime(value) {
@@ -23,8 +24,16 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
         submitted: 'Đã nộp',
     }[status] || 'Chưa làm';
 
-    const isBeforeOpen = quiz.openTime ? new Date() < new Date(quiz.openTime) : false;
-    const isAfterClose = quiz.closeTime ? new Date() > new Date(quiz.closeTime) : false;
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    useEffect(() => {
+        if (!quiz.openTime && !quiz.closeTime) return undefined;
+        const timer = window.setInterval(() => setNowMs(Date.now()), 10000);
+        return () => window.clearInterval(timer);
+    }, [quiz.openTime, quiz.closeTime]);
+
+    const isBanned = Boolean(quiz.isBanned || quiz.enrollmentStatus === 'banned');
+    const isBeforeOpen = quiz.openTime ? nowMs < new Date(quiz.openTime).getTime() : false;
+    const isAfterClose = quiz.closeTime ? nowMs >= new Date(quiz.closeTime).getTime() : false;
     const maxAttempts = quiz.maxAttempts === undefined || quiz.maxAttempts === null
         ? 1
         : Number(quiz.maxAttempts);
@@ -33,7 +42,8 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
     const remainingAttempts = maxAttempts === 0
         ? (isPractice ? null : 0)
         : Math.max(maxAttempts - completedCount, 0);
-    const canRetakeNow = status === 'submitted'
+    const canRetakeNow = !isBanned
+        && status === 'submitted'
         && !isBeforeOpen
         && !isAfterClose
         && ((maxAttempts === 0 && isPractice) || (maxAttempts > 1 && remainingAttempts > 0));
@@ -78,12 +88,21 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
                         </span>
                     )}
 
-                    {isBeforeOpen && (
+                    {isBanned && (
+                        <span
+                            className="student-quiz-tag"
+                            style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', fontWeight: 700 }}
+                            title={quiz.banReason ? `Lý do: ${quiz.banReason}` : 'Bạn đang bị cấm thi tại lớp học phần này'}
+                        >
+                            <Ban size={12} /> Bị cấm thi
+                        </span>
+                    )}
+                    {!isBanned && isBeforeOpen && (
                         <span className="student-quiz-tag student-quiz-tag--upcoming">
                             Mở lúc {new Date(quiz.openTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
                         </span>
                     )}
-                    {!isBeforeOpen && !isAfterClose && quiz.openTime && status !== 'submitted' && (
+                    {!isBanned && !isBeforeOpen && !isAfterClose && quiz.openTime && status !== 'submitted' && (
                         <span className="student-quiz-tag student-quiz-tag--open">
                             <span className="student-live-dot" />
                             Đang mở
@@ -104,6 +123,12 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
                 {summaryLine && (
                     <p className="quiz-card-desc">
                         {summaryLine}
+                    </p>
+                )}
+
+                {isBanned && (
+                    <p style={{ margin: '4px 0 6px', fontSize: 12.5, color: '#b91c1c', fontWeight: 500, overflowWrap: 'anywhere' }}>
+                        Bạn bị cấm thi tại lớp học phần này{quiz.banReason ? ` (${quiz.banReason})` : ''}.
                     </p>
                 )}
 
@@ -138,6 +163,16 @@ export default function MyQuizRow({ quiz, navigate, onStartQuiz }) {
                             Xem kết quả
                         </button>
                     </>
+                ) : isBanned ? (
+                    <button
+                        type="button"
+                        className="quiz-btn-primary is-disabled-window"
+                        disabled
+                        title={quiz.banReason ? `Bị cấm thi — Lý do: ${quiz.banReason}` : 'Bạn đang bị cấm thi tại lớp học phần này'}
+                        style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', cursor: 'not-allowed' }}
+                    >
+                        Bị cấm thi
+                    </button>
                 ) : (
                     <button
                         type="button"

@@ -63,21 +63,31 @@ test('QuizPlayPage bắt đầu bài làm, hiển thị câu hỏi tiếng Việ
     expect(document.querySelector('.quiz-progress-strip')).not.toBeInTheDocument();
 
     const warningToastSpy = vi.spyOn(toast, 'warning');
-    await waitFor(() => {
-        if (!warningToastSpy.mock.calls.length) {
-            window.dispatchEvent(new Event('blur'));
-        }
-        expect(warningToastSpy).toHaveBeenCalledWith(
-            'Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.',
-            expect.objectContaining({
-                autoClose: 10000,
-                closeOnClick: false,
-                pauseOnHover: true,
-                position: 'top-right',
-            })
-        );
-    });
-    expect(screen.queryByText('Hệ thống ghi nhận cửa sổ bài thi vừa mất tập trung.')).not.toBeInTheDocument();
+    // Thao tác cơ bản (window blur trong cùng tab) không còn bắn cảnh báo nhiễu
+    window.dispatchEvent(new Event('blur'));
+    expect(warningToastSpy).not.toHaveBeenCalled();
+
+    // Chỉ khi thực sự rời tab (visibilitychange + document.hidden = true) mới ghi nhận & cảnh báo
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    try {
+        await waitFor(() => {
+            if (!warningToastSpy.mock.calls.length) {
+                document.dispatchEvent(new Event('visibilitychange'));
+            }
+            expect(warningToastSpy).toHaveBeenCalledWith(
+                'Hệ thống ghi nhận bạn vừa rời khỏi tab làm bài.',
+                expect.objectContaining({
+                    autoClose: 10000,
+                    closeOnClick: false,
+                    pauseOnHover: true,
+                    position: 'top-right',
+                })
+            );
+        });
+    } finally {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    }
+    expect(screen.queryByText('Hệ thống ghi nhận bạn vừa rời khỏi tab làm bài.')).not.toBeInTheDocument();
     warningToastSpy.mockRestore();
 
     // Chọn đáp án — nút chuyển trạng thái selected.
@@ -225,4 +235,48 @@ test('QuizPlayPage lưu được câu nhiều đáp án và câu điền khuyế
         ));
         expect(JSON.parse(calls.at(-1)[1].body).textAnswer).toBe('HTTPS');
     });
+});
+
+test('QuizNavigationPanel thu gọn lưới câu hỏi khi đề nhiều câu và tách riêng footer nút Nộp bài', () => {
+    const questions40 = Array.from({ length: 40 }, (_, i) => ({ id: i + 1 }));
+    const { rerender, container } = render(
+        <QuizNavigationPanel
+            current={0}
+            questions={questions40}
+            answers={{}}
+            flagged={{}}
+            answered={0}
+            flaggedCount={0}
+            monitoringEnabled
+            submitting={false}
+            onSelectQuestion={vi.fn()}
+            onToggleFlag={vi.fn()}
+            onSubmit={vi.fn()}
+        />
+    );
+
+    const grid40 = container.querySelector('.quiz-nav-grid');
+    expect(grid40).toHaveClass('is-dense');
+    expect(container.querySelector('.quiz-nav-grid-scroll .quiz-nav-grid')).toBe(grid40);
+    expect(container.querySelector('.quiz-side-footer .quiz-legend')).toBeInTheDocument();
+    expect(container.querySelector('.quiz-side-footer .quiz-side-submit')).toBeInTheDocument();
+
+    const questions60 = Array.from({ length: 60 }, (_, i) => ({ id: i + 1 }));
+    rerender(
+        <QuizNavigationPanel
+            current={0}
+            questions={questions60}
+            answers={{}}
+            flagged={{}}
+            answered={0}
+            flaggedCount={0}
+            monitoringEnabled
+            submitting={false}
+            onSelectQuestion={vi.fn()}
+            onToggleFlag={vi.fn()}
+            onSubmit={vi.fn()}
+        />
+    );
+
+    expect(container.querySelector('.quiz-nav-grid')).toHaveClass('is-ultra-dense');
 });

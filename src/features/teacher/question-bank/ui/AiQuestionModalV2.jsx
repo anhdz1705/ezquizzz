@@ -7,6 +7,7 @@ import {
     Check,
     CheckSquare,
     ChevronLeft,
+    ChevronRight,
     CloudUpload,
     Code,
     FileText,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import MathRenderer from '@/shared/ui/MathRenderer';
+import { getZoomAdjustedRect, getZoomAdjustedViewport } from '@/shared/lib/viewportZoom';
 import SvgRenderer from '@/shared/ui/SvgRenderer';
 import { hasMath, hasRichContent } from '@/shared/lib/mathParser';
 import { getBloomInfo } from '@/features/teacher/shared/lib/labels';
@@ -175,6 +177,7 @@ export default function AiQuestionModalV2({
     }, [clos, form.clo_id, defaultClo]);
 
     const [drafts, setDrafts] = useState(() => initialSaved?.drafts || []);
+    const [activeStep, setActiveStep] = useState(() => (initialSaved?.drafts?.length ? 'review' : 'source'));
     const [providerInfo, setProviderInfo] = useState(() => initialSaved?.providerInfo || null);
     const [restoredFromCache, setRestoredFromCache] = useState(() => Boolean(initialSaved?.drafts?.length));
     const [showCloseConfirm, setShowCloseConfirm] = useState(false);
@@ -266,25 +269,27 @@ export default function AiQuestionModalV2({
 
         if (hasMeasuredLayout && !isTruncated) return;
 
-        const rect = target.getBoundingClientRect();
+        const rect = getZoomAdjustedRect(target);
+        const { width: viewportWidth, height: viewportHeight } = getZoomAdjustedViewport();
         const viewportPadding = 12;
-        const width = Math.min(520, Math.max(260, rect.width), window.innerWidth - (viewportPadding * 2));
+        const width = Math.min(520, Math.max(260, rect.width), viewportWidth - (viewportPadding * 2));
         const left = Math.min(
             Math.max(viewportPadding, rect.left),
-            Math.max(viewportPadding, window.innerWidth - width - viewportPadding)
+            Math.max(viewportPadding, viewportWidth - width - viewportPadding)
         );
-        const placeAbove = window.innerHeight - rect.bottom < 150 && rect.top > 130;
+        const placeAbove = viewportHeight - rect.bottom < 150 && rect.top > 130;
 
         setOptionPreview({
             id,
             text: cleanText,
             style: placeAbove
-                ? { bottom: window.innerHeight - rect.top + 6, left, width }
+                ? { bottom: viewportHeight - rect.top + 6, left, width }
                 : { top: rect.bottom + 6, left, width },
         });
     };
 
-    const reviewStep = drafts.length > 0;
+    const hasDrafts = drafts.length > 0;
+    const reviewStep = activeStep === 'review' && hasDrafts;
     const selectedCount = drafts.filter((draft) => draft.selected).length;
     const duplicateCount = useMemo(() => drafts.filter((draft) => draft.similarity?.status === 'duplicate').length, [drafts]);
     const similarCount = useMemo(() => drafts.filter((draft) => draft.similarity?.status === 'similar').length, [drafts]);
@@ -345,6 +350,14 @@ export default function AiQuestionModalV2({
                 };
             }
             if (field === 'course_id') {
+                if (String(value) !== String(current.course_id)) {
+                    setDrafts((prevDrafts) => prevDrafts.map((item) => ({
+                        ...item,
+                        courseId: value ? Number(value) : null,
+                        cloId: null,
+                        cloCode: null,
+                    })));
+                }
                 return {
                     ...current,
                     course_id: value,
@@ -413,7 +426,7 @@ export default function AiQuestionModalV2({
         if (generating) {
             return;
         }
-        if (reviewStep) {
+        if (hasDrafts) {
             setShowCloseConfirm(true);
             return;
         }
@@ -429,7 +442,7 @@ export default function AiQuestionModalV2({
             handleCancelExtract();
             return;
         }
-        if (reviewStep) {
+        if (hasDrafts) {
             setShowCloseConfirm(true);
             return;
         }
@@ -441,7 +454,7 @@ export default function AiQuestionModalV2({
             if (event.key === 'Escape') {
                 if (showCloseConfirm) {
                     setShowCloseConfirm(false);
-                } else if (reviewStep) {
+                } else if (hasDrafts) {
                     setShowCloseConfirm(true);
                 } else if (!generating) {
                     onClose();
@@ -450,7 +463,7 @@ export default function AiQuestionModalV2({
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [reviewStep, showCloseConfirm, generating, onClose]);
+    }, [hasDrafts, showCloseConfirm, generating, onClose]);
 
     const updateDraft = (tempId, patch) => setDrafts((current) => current.map((draft) => (
         draft.tempId === tempId ? { ...draft, ...patch } : draft
@@ -659,7 +672,6 @@ export default function AiQuestionModalV2({
             if (controller.signal.aborted) return;
             const generated = result.questions || result.data || [];
             if (!generated.length) {
-                setDrafts([]);
                 toast.error('AI chưa trả về câu hỏi hợp lệ. Vui lòng thử lại với nội dung cụ thể hơn.');
                 return;
             }
@@ -689,6 +701,7 @@ export default function AiQuestionModalV2({
             await new Promise((resolve) => setTimeout(resolve, 260));
             if (controller.signal.aborted) return;
             setDrafts(newDrafts);
+            setActiveStep('review');
             const newProvider = {
                 provider: result.provider || result.meta?.provider,
                 detectedLanguage: result.detectedLanguage,
@@ -834,7 +847,9 @@ export default function AiQuestionModalV2({
                             ? Number(draft.cloId)
                             : (form.clo_id
                                 ? Number(form.clo_id)
-                                : (defaultCloId && defaultCloId !== 'all' ? Number(defaultCloId) : undefined)),
+                                : (defaultCloId && defaultCloId !== 'all' && String(form.course_id) === String(resolvedDefaultCourseId)
+                                    ? Number(defaultCloId)
+                                    : undefined)),
                         bloomLevel: draft.bloomLevel || selectedClo?.bloom_level || defaultClo?.bloom_level || undefined,
                         options: draft.options.map((option) => ({
                             optionText: option.optionText.trim(),
@@ -846,6 +861,7 @@ export default function AiQuestionModalV2({
             toast.success(result.message || `Đã lưu ${selectedDrafts.length} câu hỏi vào ngân hàng.`);
             clearSavedAiDrafts();
             setDrafts([]);
+            setActiveStep('source');
             setRestoredFromCache(false);
             onSaved();
         } catch (error) {
@@ -883,8 +899,31 @@ export default function AiQuestionModalV2({
                     </div>
                     <div className="aiq-head__right">
                         <ol className="aiq-steps" aria-label="Tiến trình tạo câu hỏi">
-                            <li className={!reviewStep ? 'is-active' : 'is-complete'}><span>{reviewStep ? <Check size={12} /> : '1'}</span>Nguồn</li>
-                            <li className={reviewStep ? 'is-active' : ''}><span>2</span>Kiểm tra</li>
+                            <li
+                                className={!reviewStep ? 'is-active' : 'is-complete'}
+                                onClick={() => {
+                                    if (!reviewStep) return;
+                                    setOptionPreview(null);
+                                    saveAiDraftsToStorage(drafts, form, providerInfo);
+                                    setActiveStep('source');
+                                }}
+                                style={reviewStep ? { cursor: 'pointer' } : undefined}
+                                title={reviewStep ? 'Quay lại bước Nguồn (giữ nguyên các câu nháp đã tạo)' : undefined}
+                            >
+                                <span>{reviewStep ? <Check size={12} /> : '1'}</span>Nguồn
+                            </li>
+                            <li
+                                className={reviewStep ? 'is-active' : (hasDrafts ? 'is-complete' : '')}
+                                onClick={() => {
+                                    if (hasDrafts && !reviewStep) {
+                                        setActiveStep('review');
+                                    }
+                                }}
+                                style={hasDrafts && !reviewStep ? { cursor: 'pointer' } : undefined}
+                                title={hasDrafts && !reviewStep ? `Mở lại ${drafts.length} câu hỏi nháp đã tạo` : undefined}
+                            >
+                                <span>2</span>{hasDrafts && !reviewStep ? `Kiểm tra (${drafts.length})` : 'Kiểm tra'}
+                            </li>
                         </ol>
                         <button type="button" className="aiq-close" onClick={handleCloseButton} aria-label="Đóng">
                             <X size={19} />
@@ -894,6 +933,76 @@ export default function AiQuestionModalV2({
 
                 {!reviewStep ? (
                     <form id="aiq-generate-form" className="qform-modal__body aiq-body aiq-body--generate" onSubmit={handleGenerate}>
+                        {hasDrafts && (
+                            <div
+                                role="status"
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 10,
+                                    flexWrap: 'wrap',
+                                    padding: '10px 14px',
+                                    marginBottom: 12,
+                                    borderRadius: 10,
+                                    background: '#eff6ff',
+                                    border: '1px solid #bfdbfe',
+                                    color: '#1e3a8a',
+                                    fontSize: 13,
+                                }}
+                            >
+                                <span>
+                                    Đang lưu cục bộ <strong>{drafts.length} câu hỏi nháp</strong> vừa tạo. Bạn có thể xem/chỉnh lại tài liệu nguồn hoặc quay sang Bước 2 để tiếp tục kiểm tra &amp; lưu.
+                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveStep('review')}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            padding: '5px 11px',
+                                            borderRadius: 7,
+                                            border: '1px solid #2563eb',
+                                            background: '#2563eb',
+                                            color: '#ffffff',
+                                            fontSize: 12,
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <span>Quay lại kiểm tra ({drafts.length} câu)</span>
+                                        <ChevronRight size={14} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            clearSavedAiDrafts();
+                                            setDrafts([]);
+                                            setProviderInfo(null);
+                                            setRestoredFromCache(false);
+                                        }}
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            padding: '5px 10px',
+                                            borderRadius: 7,
+                                            border: '1px solid #fecaca',
+                                            background: '#ffffff',
+                                            color: '#dc2626',
+                                            fontSize: 12,
+                                            fontWeight: 600,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        <Trash2 size={13} />
+                                        <span>Xóa nháp</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                         <div className="aiq-form-grid aiq-form-grid--v3">
                             <div className="aiq-form-row aiq-form-row--top">
                                 <div className="qform-field">
@@ -964,85 +1073,48 @@ export default function AiQuestionModalV2({
                         </div>
 
                         {form.difficulty === 'mixed' && (
-                            <div className="aiq-distribution-card" style={{
-                                background: '#f8fafc',
-                                border: '1px solid #e2e8f0',
-                                borderRadius: '10px',
-                                padding: '10px 14px',
-                            }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
-                                    <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <Sparkles size={14} style={{ color: '#6366f1' }} />
-                                        Ma trận phân bổ độ khó {selectedClo ? `(${selectedClo.code})` : ''} — Tổng: {form.count} câu
-                                    </span>
-                                </div>
-                                <div className="aiq-distribution-inputs" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#16a34a', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }}></span>
-                                            Dễ
-                                        </label>
+                            <div className="aiq-distribution-card aiq-distribution-card--compact">
+                                <span className="aiq-distribution-card__title">
+                                    <Sparkles size={13} style={{ color: '#6366f1', flexShrink: 0 }} />
+                                    <span>Ma trận độ khó{selectedClo ? ` (${selectedClo.code})` : ''} · {form.count} câu:</span>
+                                </span>
+                                <div className="aiq-distribution-inputs">
+                                    <label className="aiq-dist-pill is-easy">
+                                        <span className="aiq-dist-dot" />
+                                        <span>Dễ</span>
                                         <input
                                             type="number"
                                             min="0"
                                             max={allowedMaxPerRequest}
+                                            aria-label="Số câu Dễ"
                                             value={form.distribution?.easy ?? 0}
                                             onChange={(e) => updateDistribution('easy', e.target.value)}
-                                            style={{
-                                                height: '34px',
-                                                padding: '5px 10px',
-                                                borderRadius: '6px',
-                                                border: '1px solid #cbd5e1',
-                                                fontSize: '13px',
-                                                fontWeight: 600,
-                                                background: '#fff',
-                                            }}
                                         />
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#d97706', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }}></span>
-                                            Trung bình
-                                        </label>
+                                    </label>
+                                    <label className="aiq-dist-pill is-medium">
+                                        <span className="aiq-dist-dot" />
+                                        <span>Trung bình</span>
                                         <input
                                             type="number"
                                             min="0"
                                             max={allowedMaxPerRequest}
+                                            aria-label="Số câu Trung bình"
                                             value={form.distribution?.medium ?? 0}
                                             onChange={(e) => updateDistribution('medium', e.target.value)}
-                                            style={{
-                                                height: '34px',
-                                                padding: '5px 10px',
-                                                borderRadius: '6px',
-                                                border: '1px solid #cbd5e1',
-                                                fontSize: '13px',
-                                                fontWeight: 600,
-                                                background: '#fff',
-                                            }}
                                         />
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#dc2626', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }}></span>
-                                            Khó
-                                        </label>
+                                    </label>
+                                    <label className="aiq-dist-pill is-hard">
+                                        <span className="aiq-dist-dot" />
+                                        <span>Khó</span>
                                         <input
                                             type="number"
                                             min="0"
                                             max={allowedMaxPerRequest}
+                                            aria-label="Số câu Khó"
                                             value={form.distribution?.hard ?? 0}
                                             onChange={(e) => updateDistribution('hard', e.target.value)}
-                                            style={{
-                                                height: '34px',
-                                                padding: '5px 10px',
-                                                borderRadius: '6px',
-                                                border: '1px solid #cbd5e1',
-                                                fontSize: '13px',
-                                                fontWeight: 600,
-                                                background: '#fff',
-                                            }}
                                         />
-                                    </div>
+                                    </label>
                                 </div>
                             </div>
                         )}
@@ -1057,7 +1129,7 @@ export default function AiQuestionModalV2({
                                     id="aiq-source"
                                     value={form.sourceText}
                                     onChange={(event) => update('sourceText', event.target.value.slice(0, AI_CONTENT_LIMIT))}
-                                    rows="6"
+                                    rows="4"
                                     placeholder="Dán giáo trình, ghi chú bài giảng hoặc nội dung cần tạo câu hỏi..."
                                 />
                             </div>
@@ -1142,15 +1214,15 @@ export default function AiQuestionModalV2({
                                 role="status"
                                 aria-live="polite"
                                 style={{
-                                    marginTop: 12,
-                                    padding: '12px 14px',
-                                    borderRadius: 12,
+                                    marginTop: 2,
+                                    padding: '8px 12px',
+                                    borderRadius: 10,
                                     background: genPhase === 'done'
                                         ? 'linear-gradient(90deg, #ecfdf5 0%, #f0fdf4 100%)'
                                         : 'linear-gradient(90deg, #eef2ff 0%, #f5f3ff 100%)',
                                     border: `1px solid ${genPhase === 'done' ? '#86efac' : '#c7d2fe'}`,
                                     display: 'grid',
-                                    gap: 8,
+                                    gap: 6,
                                 }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -1398,7 +1470,18 @@ export default function AiQuestionModalV2({
                                             <button
                                                 type="button"
                                                 className="aiq-remove-btn"
-                                                onClick={() => setDrafts((current) => current.filter((item) => item.tempId !== draft.tempId))}
+                                                onClick={() => {
+                                                    setDrafts((current) => {
+                                                        const next = current.filter((item) => item.tempId !== draft.tempId);
+                                                        if (next.length === 0) {
+                                                            clearSavedAiDrafts();
+                                                            setProviderInfo(null);
+                                                            setRestoredFromCache(false);
+                                                            setActiveStep('source');
+                                                        }
+                                                        return next;
+                                                    });
+                                                }}
                                                 aria-label={`Xóa câu ${index + 1}`}
                                             >
                                                 <X size={15} />
@@ -1873,6 +1956,22 @@ export default function AiQuestionModalV2({
                             Tối thiểu 50 ký tự · tối đa {formatNumber(allowedMaxPerRequest)} câu/lần
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {hasDrafts && !generating && !extracting && (
+                                <button
+                                    type="button"
+                                    className="qform-btn qform-btn--cancel"
+                                    onClick={() => setActiveStep('review')}
+                                    style={{
+                                        borderColor: '#bfdbfe',
+                                        background: '#eff6ff',
+                                        color: '#1d4ed8',
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    <span>Tiếp tục kiểm tra ({drafts.length} câu)</span>
+                                    <ChevronRight size={15} />
+                                </button>
+                            )}
                             {(generating || extracting) && (
                                 <button
                                     type="button"
@@ -1908,10 +2007,8 @@ export default function AiQuestionModalV2({
                             className="qform-btn qform-btn--cancel"
                             onClick={() => {
                                 setOptionPreview(null);
-                                clearSavedAiDrafts();
-                                setDrafts([]);
-                                setProviderInfo(null);
-                                setRestoredFromCache(false);
+                                saveAiDraftsToStorage(drafts, form, providerInfo);
+                                setActiveStep('source');
                             }}
                         >
                             <ChevronLeft size={16} /> Quay lại nguồn
@@ -1970,6 +2067,7 @@ export default function AiQuestionModalV2({
                                 onClick={() => {
                                     clearSavedAiDrafts();
                                     setDrafts([]);
+                                    setActiveStep('source');
                                     setProviderInfo(null);
                                     setRestoredFromCache(false);
                                     setShowCloseConfirm(false);

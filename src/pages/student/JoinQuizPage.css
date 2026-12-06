@@ -1,6 +1,6 @@
 .join-page {
     display: grid;
-    min-height: calc(100vh - 72px);
+    min-height: calc(var(--app-vh, 100vh) - 60px);
     place-items: center;
     padding: 24px 16px;
     background: #f8fafc;

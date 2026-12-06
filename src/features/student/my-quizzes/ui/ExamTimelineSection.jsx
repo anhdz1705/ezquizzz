@@ -174,13 +174,27 @@ export default function ExamTimelineSection({ onStartQuiz }) {
                                         </>
                                     )}
                                     <span><Clock size={12} /> {item.duration} phút</span>
-                                    <span>•</span>
-                                    <span>GV: {item.teacherName}</span>
+                                    {item.teacherName && (
+                                        <>
+                                            <span>•</span>
+                                            <span>GV: {item.teacherName}</span>
+                                        </>
+                                    )}
                                 </div>
                             </div>
 
                             <div className="student-timeline-card__cta">
-                                {isOpen ? (
+                                {item.isBanned || item.enrollmentStatus === 'banned' ? (
+                                    <button
+                                        type="button"
+                                        className="student-timeline-btn is-disabled"
+                                        disabled
+                                        title={item.banReason ? `Bị cấm thi — Lý do: ${item.banReason}` : 'Bạn đang bị cấm thi tại lớp học phần này'}
+                                        style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }}
+                                    >
+                                        Bị cấm thi
+                                    </button>
+                                ) : isOpen ? (
                                     <button
                                         type="button"
                                         className="student-timeline-btn is-live"

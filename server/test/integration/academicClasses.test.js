@@ -24,6 +24,10 @@ beforeEach(async () => {
 afterEach(async () => {
     if (pool && fixture) {
         try {
+            await pool.query('DELETE FROM quiz_attempts WHERE quiz_id IN (SELECT id FROM quizzes WHERE created_by = ?)', [fixture.teacherId]);
+            await pool.query('DELETE FROM quiz_participants WHERE quiz_id IN (SELECT id FROM quizzes WHERE created_by = ?)', [fixture.teacherId]);
+            await pool.query('DELETE FROM quizzes WHERE created_by = ?', [fixture.teacherId]);
+            await pool.query('DELETE FROM questions WHERE created_by = ?', [fixture.teacherId]);
             await pool.query('DELETE FROM class_enrollments');
             await pool.query('DELETE FROM course_classes');
             await pool.query('DELETE FROM course_teacher_assignments');
@@ -392,5 +396,322 @@ test('Academic Lifecycle: Semesters, Assignments, Classes and Student Roster Man
     assert.equal(deleteEmptyCourseRes.status, 200);
     assert.equal(deleteEmptyCourseRes.body.success, true);
     assert.equal(deleteEmptyCourseRes.body.deleted, true);
+});
+
+test('Class-Scoped Exam Ban: banning student in Class A blocks Class A exams only and leaves Class B intact', async () => {
+    const semRes = await request('/api/admin/semesters', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            code: 'TEST_BAN_2026',
+            name: 'Học kỳ kiểm thử Cấm thi',
+            academic_year: '2026-2027',
+            start_date: '2026-09-01',
+            end_date: '2027-01-15',
+            is_active: true,
+        },
+    });
+    assert.equal(semRes.status, 201);
+    const semester = semRes.body.semester;
+
+    // Create 2 distinct courses & classes for the same student
+    const courseARes = await request('/api/teacher/courses', {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: { code: 'TEST_BAN_A', name: 'Môn học A', credits: 3 },
+    });
+    const courseBRes = await request('/api/teacher/courses', {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: { code: 'TEST_BAN_B', name: 'Môn học B', credits: 3 },
+    });
+    assert.equal(courseARes.status, 201);
+    assert.equal(courseBRes.status, 201);
+    const courseA = courseARes.body.course;
+    const courseB = courseBRes.body.course;
+
+    const classARes = await request('/api/teacher/classes', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            course_id: courseA.id,
+            semester_id: semester.id,
+            teacher_id: fixture.teacherId,
+            class_code: 'TEST_CLS_A',
+            class_name: 'Lớp A (Sẽ cấm thi)',
+        },
+    });
+    const classBRes = await request('/api/teacher/classes', {
+        method: 'POST',
+        token: fixture.adminToken,
+        body: {
+            course_id: courseB.id,
+            semester_id: semester.id,
+            teacher_id: fixture.teacherId,
+            class_code: 'TEST_CLS_B',
+            class_name: 'Lớp B (Bình thường)',
+        },
+    });
+    assert.equal(classARes.status, 201);
+    assert.equal(classBRes.status, 201);
+    const classA = classARes.body.class;
+    const classB = classBRes.body.class;
+
+    // Enroll same student in BOTH Class A and Class B
+    const studentEmail = `student-${fixture.suffix}@integration.test`;
+    const enrollARes = await request(`/api/teacher/classes/${classA.id}/students`, {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: {
+            student_code: 'SV2026BAN',
+            full_name: 'Nguyen Van An',
+            email: studentEmail,
+            cohort_class: 'K20_CNTT',
+        },
+    });
+    const enrollBRes = await request(`/api/teacher/classes/${classB.id}/students`, {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: {
+            student_code: 'SV2026BAN',
+            full_name: 'Nguyen Van An',
+            email: studentEmail,
+            cohort_class: 'K20_CNTT',
+        },
+    });
+    assert.equal(enrollARes.status, 201, JSON.stringify(enrollARes.body));
+    assert.equal(enrollBRes.status, 201, JSON.stringify(enrollBRes.body));
+    const enrollA = enrollARes.body.student;
+
+    // Reuse fixture approved question and create 2 published quizzes (Class A & Class B)
+    const questionId = fixture.questions[0].questionId;
+    await pool.query("UPDATE questions SET review_status = 'approved' WHERE id = ?", [questionId]);
+
+    const quizARes = await request('/api/teacher/quizzes', {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: {
+            title: 'Đề thi Lớp A',
+            category_id: fixture.categoryId,
+            course_id: courseA.id,
+            class_id: classA.id,
+            duration: 15,
+            passing_score: 50,
+            status: 'draft',
+            is_strict_roster: false,
+        },
+    });
+    const quizBRes = await request('/api/teacher/quizzes', {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: {
+            title: 'Đề thi Lớp B',
+            category_id: fixture.categoryId,
+            course_id: courseB.id,
+            class_id: classB.id,
+            duration: 15,
+            passing_score: 50,
+            status: 'draft',
+            is_strict_roster: false,
+        },
+    });
+    assert.equal(quizARes.status, 201, JSON.stringify(quizARes.body));
+    assert.equal(quizBRes.status, 201, JSON.stringify(quizBRes.body));
+    const quizAId = quizARes.body.quizId;
+    const quizBId = quizBRes.body.quizId;
+
+    await request(`/api/teacher/quizzes/${quizAId}/questions`, {
+        method: 'PUT',
+        token: fixture.teacherToken,
+        body: { questionIds: [questionId] },
+    });
+    await request(`/api/teacher/quizzes/${quizBId}/questions`, {
+        method: 'PUT',
+        token: fixture.teacherToken,
+        body: { questionIds: [questionId] },
+    });
+    const pubARes = await request(`/api/teacher/quizzes/${quizAId}`, {
+        method: 'PATCH',
+        token: fixture.teacherToken,
+        body: { status: 'published' },
+    });
+    const pubBRes = await request(`/api/teacher/quizzes/${quizBId}`, {
+        method: 'PATCH',
+        token: fixture.teacherToken,
+        body: { status: 'published' },
+    });
+    assert.equal(pubARes.status, 200, JSON.stringify(pubARes.body));
+    assert.equal(pubBRes.status, 200, JSON.stringify(pubBRes.body));
+
+    // Pre-join student into Quiz A AND generate join code to prove ban overrides both
+    await pool.query(
+        'INSERT INTO quiz_participants (quiz_id, student_id) VALUES (?, ?) ON CONFLICT DO NOTHING',
+        [quizAId, fixture.studentId]
+    );
+    const joinCodeRes = await request(`/api/teacher/quizzes/${quizAId}/join-code`, {
+        method: 'POST',
+        token: fixture.teacherToken,
+        body: { rotate: true },
+    });
+    assert.equal(joinCodeRes.status, 200);
+    const joinCodeA = joinCodeRes.body.joinCode;
+
+    // 1. Teacher bans student in Class A ONLY
+    const banRes = await request(`/api/teacher/classes/${classA.id}/students/${enrollA.id}`, {
+        method: 'PATCH',
+        token: fixture.teacherToken,
+        body: {
+            status: 'banned',
+            ban_reason: 'Vắng quá 20% số buổi học',
+        },
+    });
+    assert.equal(banRes.status, 200, JSON.stringify(banRes.body));
+    assert.equal(banRes.body.student.status, 'banned');
+    assert.equal(banRes.body.student.ban_reason, 'Vắng quá 20% số buổi học');
+    assert.ok(banRes.body.student.banned_at);
+
+    // 2. Verify Class B enrollment is untouched
+    const classBStudentsRes = await request(`/api/teacher/classes/${classB.id}/students`, {
+        token: fixture.teacherToken,
+    });
+    assert.equal(classBStudentsRes.status, 200);
+    assert.equal(classBStudentsRes.body.students[0].status, 'enrolled');
+    assert.equal(classBStudentsRes.body.students[0].ban_reason, null);
+
+    // 3. Student is BLOCKED from Class A quiz (detail, start, join lookup, join by code)
+    const detailARes = await request(`/api/student-dashboard/quiz/${quizAId}`, {
+        token: fixture.token,
+    });
+    assert.equal(detailARes.status, 403);
+    assert.equal(detailARes.body.code, 'EXAM_BANNED');
+    assert.ok(detailARes.body.message.includes('Vắng quá 20%'));
+
+    const startARes = await request(`/api/student-dashboard/quiz/${quizAId}/start`, {
+        method: 'POST',
+        token: fixture.token,
+        body: {},
+    });
+    assert.equal(startARes.status, 403);
+    assert.equal(startARes.body.code, 'EXAM_BANNED');
+
+    const joinCodeService = require('../../src/modules/quizzes/joinCode.service');
+    const lookupPayload = joinCodeService.buildJoinLookupPayload(
+        {
+            id: quizAId,
+            title: 'Đề thi Lớp A',
+            joinEnabled: 1,
+            status: 'published',
+            accessType: 'code',
+            classId: classA.id,
+            isStrictRoster: 0,
+        },
+        null,
+        true,
+        { isBanned: true, enrollmentStatus: 'banned', banReason: 'Vắng quá 20% số buổi học' }
+    );
+    assert.equal(lookupPayload.canJoin, false);
+    assert.equal(lookupPayload.joinStatus.code, 'EXAM_BANNED');
+
+    const joinARes = await request('/api/student-dashboard/join', {
+        method: 'POST',
+        token: fixture.token,
+        body: { code: joinCodeA },
+    });
+    assert.equal(joinARes.status, 403);
+    assert.equal(joinARes.body.code, 'EXAM_BANNED');
+
+    // 4. Student Portal my-quizzes shows Class A as banned and Class B as normal
+    const myQuizzesRes = await request('/api/student-dashboard/my-quizzes', {
+        token: fixture.token,
+    });
+    assert.equal(myQuizzesRes.status, 200);
+    const myQuizA = myQuizzesRes.body.data.find((q) => Number(q.id) === Number(quizAId));
+    const myQuizB = myQuizzesRes.body.data.find((q) => Number(q.id) === Number(quizBId));
+    assert.ok(myQuizA, 'Banned quiz should still appear in my-quizzes with banned status');
+    assert.equal(myQuizA.isBanned, true);
+    assert.equal(myQuizA.enrollmentStatus, 'banned');
+    assert.equal(myQuizA.banReason, 'Vắng quá 20% số buổi học');
+    assert.ok(myQuizB);
+    assert.equal(myQuizB.isBanned, false);
+    assert.equal(myQuizB.enrollmentStatus, 'enrolled');
+
+    // 5. Student CAN still take Class B quiz normally!
+    const detailBRes = await request(`/api/student-dashboard/quiz/${quizBId}`, {
+        token: fixture.token,
+    });
+    assert.equal(detailBRes.status, 200, JSON.stringify(detailBRes.body));
+
+    const startBRes = await request(`/api/student-dashboard/quiz/${quizBId}/start`, {
+        method: 'POST',
+        token: fixture.token,
+        body: {},
+    });
+    assert.equal(startBRes.status, 200, JSON.stringify(startBRes.body));
+
+    // 6. Teacher unbans student in Class A -> access immediately restored
+    const unbanRes = await request(`/api/teacher/classes/${classA.id}/students/${enrollA.id}`, {
+        method: 'PATCH',
+        token: fixture.teacherToken,
+        body: { status: 'enrolled' },
+    });
+    assert.equal(unbanRes.status, 200);
+    assert.equal(unbanRes.body.student.status, 'enrolled');
+    assert.equal(unbanRes.body.student.ban_reason, null);
+
+    const startAAfterUnban = await request(`/api/student-dashboard/quiz/${quizAId}/start`, {
+        method: 'POST',
+        token: fixture.token,
+        body: {},
+    });
+    assert.equal(startAAfterUnban.status, 200, JSON.stringify(startAAfterUnban.body));
+
+    // 7. Reject legacy/removed 'exempt' status
+    const exemptRes = await request(`/api/teacher/classes/${classA.id}/students/${enrollA.id}`, {
+        method: 'PATCH',
+        token: fixture.teacherToken,
+        body: { status: 'exempt' },
+    });
+    assert.equal(exemptRes.status, 400);
+
+    // 8. Marking student 'withdrawn' in Class A blocks resume/start/detail/join and hides from my-quizzes
+    const withdrawRes = await request(`/api/teacher/classes/${classA.id}/students/${enrollA.id}`, {
+        method: 'PATCH',
+        token: fixture.teacherToken,
+        body: { status: 'withdrawn' },
+    });
+    assert.equal(withdrawRes.status, 200, JSON.stringify(withdrawRes.body));
+    assert.equal(withdrawRes.body.student.status, 'withdrawn');
+
+    const detailAfterWithdraw = await request(`/api/student-dashboard/quiz/${quizAId}`, {
+        token: fixture.token,
+    });
+    assert.equal(detailAfterWithdraw.status, 403);
+    assert.equal(detailAfterWithdraw.body.code, 'ENROLLMENT_WITHDRAWN');
+
+    const startAfterWithdraw = await request(`/api/student-dashboard/quiz/${quizAId}/start`, {
+        method: 'POST',
+        token: fixture.token,
+        body: {},
+    });
+    assert.equal(startAfterWithdraw.status, 403);
+    assert.equal(startAfterWithdraw.body.code, 'ENROLLMENT_WITHDRAWN');
+
+    const joinAfterWithdraw = await request('/api/student-dashboard/join', {
+        method: 'POST',
+        token: fixture.token,
+        body: { code: joinCodeA },
+    });
+    assert.equal(joinAfterWithdraw.status, 403);
+    assert.equal(joinAfterWithdraw.body.code, 'ENROLLMENT_WITHDRAWN');
+
+    const myQuizzesAfterWithdraw = await request('/api/student-dashboard/my-quizzes', {
+        token: fixture.token,
+    });
+    assert.equal(myQuizzesAfterWithdraw.status, 200);
+    assert.equal(
+        myQuizzesAfterWithdraw.body.data.some((q) => Number(q.id) === Number(quizAId)),
+        false,
+        'Withdrawn class quiz without submitted attempt should be hidden from my-quizzes'
+    );
 });
 

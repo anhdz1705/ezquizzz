@@ -17,6 +17,12 @@ const BLOOM_LABELS = {
     create: 'Bậc 6: Sáng tạo (Create)',
 };
 
+function isCloUnassessed(clo = {}) {
+    return clo.status === 'unassessed'
+        || clo.isAssessed === false
+        || Number(clo.assessedCount ?? clo.totalStudents ?? 1) === 0;
+}
+
 /**
  * Tạo workbook Excel (.xlsx) chuyên nghiệp cho Báo cáo Kiểm định Chuẩn đầu ra (CLO Attainment)
  * Đáp ứng tiêu chuẩn minh chứng bảo đảm chất lượng giáo dục AUN-QA / MOET.
@@ -432,8 +438,11 @@ async function generateCourseAttainmentExcel(data) {
             fgColor: { argb: isZebra ? 'FFF8FAFC' : 'FFFFFFFF' },
         };
 
+        const hasAnyAssessedClo = s.isAssessed !== false
+            && s.status !== 'unassessed'
+            && (clos.length === 0 || clos.some((c) => s.clos?.[c.code]?.assessed));
         const overallAvg = Number(s.averageAttainment ?? 0);
-        const isPassedOverall = overallAvg >= studentThreshold;
+        const isPassedOverall = hasAnyAssessedClo && overallAvg >= studentThreshold;
 
         row.getCell(1).value = idx + 1;
         row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -445,24 +454,32 @@ async function generateCourseAttainmentExcel(data) {
         row.getCell(3).value = s.email;
         row.getCell(3).alignment = { horizontal: 'left', vertical: 'middle' };
 
-        row.getCell(4).value = `${overallAvg.toFixed(1)}%`;
-        row.getCell(4).font = { name: 'Segoe UI', size: 10, bold: true };
+        row.getCell(4).value = hasAnyAssessedClo ? `${overallAvg.toFixed(1)}%` : '—';
+        row.getCell(4).font = hasAnyAssessedClo
+            ? { name: 'Segoe UI', size: 10, bold: true }
+            : { name: 'Segoe UI', size: 9.5, italic: true, color: { argb: 'FF94A3B8' } };
         row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
 
         const statusCell = row.getCell(5);
-        statusCell.value = isPassedOverall ? 'Đạt chuẩn' : 'Cần hỗ trợ';
-        statusCell.font = {
-            name: 'Segoe UI',
-            size: 9.5,
-            bold: true,
-            color: { argb: isPassedOverall ? 'FF166534' : 'FF991B1B' },
-        };
+        if (!hasAnyAssessedClo) {
+            statusCell.value = 'Chưa thi';
+            statusCell.font = { name: 'Segoe UI', size: 9.5, italic: true, color: { argb: 'FF64748B' } };
+            statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        } else {
+            statusCell.value = isPassedOverall ? 'Đạt chuẩn' : 'Cần hỗ trợ';
+            statusCell.font = {
+                name: 'Segoe UI',
+                size: 9.5,
+                bold: true,
+                color: { argb: isPassedOverall ? 'FF166534' : 'FF991B1B' },
+            };
+            statusCell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: isPassedOverall ? 'FFDCFCE7' : 'FFFEE2E2' },
+            };
+        }
         statusCell.alignment = { horizontal: 'center', vertical: 'middle' };
-        statusCell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: isPassedOverall ? 'FFDCFCE7' : 'FFFEE2E2' },
-        };
 
         for (let baseCol = 1; baseCol <= 5; baseCol++) {
             const cell = row.getCell(baseCol);
@@ -525,9 +542,15 @@ async function generateCourseAttainmentExcel(data) {
 
     clos.forEach((c, cIdx) => {
         const cell = statPassRow.getCell(6 + cIdx);
+        const unassessed = isCloUnassessed(c);
         const passRateVal = Number(c.passRate ?? 0);
-        cell.value = `${passRateVal.toFixed(1)}%`;
-        cell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FF1E40AF' } };
+        cell.value = unassessed ? '—' : `${passRateVal.toFixed(1)}%`;
+        cell.font = {
+            name: 'Segoe UI',
+            size: 10,
+            bold: !unassessed,
+            color: { argb: unassessed ? 'FF64748B' : 'FF1E40AF' },
+        };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
         cell.border = thinBorder;
@@ -651,7 +674,7 @@ async function generateClassGradebookExcel(data) {
     // Dòng 5: Tiêu đề phụ
     ws1.mergeCells(`A5:${lastColLetter}5`);
     const subtitleCell = ws1.getCell('A5');
-    subtitleCell.value = 'Khung Đào tạo Định hướng Chuẩn đầu ra (Outcome-Based Education - OBE) • Lưu trữ Khảo thí & Kiểm định AUN-QA / MOET';
+    subtitleCell.value = 'Tổng hợp điểm các bài thi trực tuyến & Mức độ đạt Chuẩn đầu ra (CLO) lớp học phần';
     subtitleCell.font = { name: 'Segoe UI', size: 9.5, italic: true, color: { argb: 'FFE2E8F0' } };
     subtitleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     subtitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
@@ -705,10 +728,19 @@ async function generateClassGradebookExcel(data) {
         cD.border = thinBorder;
     };
 
+    const assessedClosSheet1 = clos.filter((c) => !isCloUnassessed(c));
+    const unassessedClosSheet1Count = Math.max(0, clos.length - assessedClosSheet1.length);
+    const metClosSheet1Count = assessedClosSheet1.filter((c) => Boolean(c.isMet)).length;
+    const cloMetaSummaryLabel = assessedClosSheet1.length === 0
+        ? `Chưa có bài thi đo CLO (0/${clos.length} CLO)`
+        : unassessedClosSheet1Count > 0
+            ? `${metClosSheet1Count}/${assessedClosSheet1.length} CLO đã thi đạt mục tiêu (Còn ${unassessedClosSheet1Count}/${clos.length} chưa thi)`
+            : `${metClosSheet1Count}/${clos.length} CLO đạt mục tiêu (${summary.overallAttainmentRate || 0}%)`;
+
     setMetaBoxRow(7, 'Học phần:', `${classData.courseCode || ''} - ${classData.courseName || ''}`, 'Số tín chỉ:', `${classData.credits || 3} tín chỉ`);
     setMetaBoxRow(8, 'Lớp học phần:', `${classData.classCode || ''} - ${classData.className || ''}`, 'Học kỳ / Năm học:', `${classData.semesterName || ''} (${classData.academicYear || ''})`);
     setMetaBoxRow(9, 'Giảng viên phụ trách:', `${classData.teacherName || ''} (${classData.teacherEmail || ''})`, 'Ngày trích xuất:', new Date().toLocaleDateString('vi-VN'));
-    setMetaBoxRow(10, 'Sĩ số lớp:', `${summary.totalEnrolled || 0} SV (Đã làm bài: ${summary.totalAssessed || 0} SV)`, 'Mức đạt CLO chung:', `${summary.metClosCount || 0} / ${summary.totalClos || clos.length} CLO (${summary.overallAttainmentRate || 0}%)`, true);
+    setMetaBoxRow(10, 'Sĩ số lớp:', `${summary.totalEnrolled || 0} SV (Đã làm bài: ${summary.totalAssessed || 0} SV)`, 'Mức đạt CLO lớp:', cloMetaSummaryLabel, metClosSheet1Count > 0 && metClosSheet1Count === assessedClosSheet1.length);
 
     ws1.getRow(11).height = 10;
 
@@ -735,7 +767,7 @@ async function generateClassGradebookExcel(data) {
     });
 
     headers.push('TB Mức đạt\nCLO (%)');
-    headers.push('Kết luận OBE');
+    headers.push('Đánh giá');
 
     headers.forEach((h, idx) => {
         const cell = headerRow.getCell(idx + 1);
@@ -849,7 +881,11 @@ async function generateClassGradebookExcel(data) {
 
         // Kết luận OBE
         const cStatus = row.getCell(colIdx++);
-        if (!s.isAssessed || s.status === 'unassessed') {
+        if (s.isBanned || s.enrollmentStatus === 'banned') {
+            cStatus.value = '⛔ CẤM THI';
+            cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
+            cStatus.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        } else if (!s.isAssessed || s.status === 'unassessed') {
             cStatus.value = 'Chưa thi';
             cStatus.font = { name: 'Segoe UI', size: 9, italic: true, color: { argb: 'FF64748B' } };
         } else if (s.status === 'passed') {
@@ -926,18 +962,15 @@ async function generateClassGradebookExcel(data) {
         };
     });
 
-    // TB Mức đạt CLO chung của sinh viên trong lớp (không dùng tỷ lệ % CLO đạt chỉ tiêu)
+    // TB Mức đạt CLO chung của sinh viên trong lớp (chỉ tính trên các sinh viên đã đo CLO)
     const studentsWithCloAvg = (students || []).filter(
-        (st) => st.averageAttainment !== null && st.averageAttainment !== undefined
-            && Number(st.assessedClosCount ?? 1) > 0
+        (st) => st.isAssessed
+            && (st.averageCloAttainment !== null && st.averageCloAttainment !== undefined)
+            && Number(st.assessedCloCount ?? st.assessedClosCount ?? 0) > 0
     );
-    const assessedClosForClassAvg = clos.filter((c) => !(
-        c.status === 'unassessed'
-        || c.isAssessed === false
-        || Number(c.assessedCount ?? c.totalStudents ?? 1) === 0
-    ));
+    const assessedClosForClassAvg = clos.filter((c) => !isCloUnassessed(c));
     const classMeanCloAttainment = studentsWithCloAvg.length > 0
-        ? Math.round((studentsWithCloAvg.reduce((sum, st) => sum + Number(st.averageAttainment || 0), 0) / studentsWithCloAvg.length) * 10) / 10
+        ? Math.round((studentsWithCloAvg.reduce((sum, st) => sum + Number(st.averageCloAttainment ?? st.averageAttainment ?? 0), 0) / studentsWithCloAvg.length) * 10) / 10
         : (assessedClosForClassAvg.length > 0
             ? Math.round((assessedClosForClassAvg.reduce((sum, c) => sum + Number(c.averageAttainment || 0), 0) / assessedClosForClassAvg.length) * 10) / 10
             : null);
@@ -948,7 +981,9 @@ async function generateClassGradebookExcel(data) {
 
     // Kết luận CLO chung
     const statCell = avgRow.getCell(summaryColIdx++);
-    statCell.value = `${summary.metClosCount || 0}/${summary.totalClos || clos.length} CLO`;
+    statCell.value = assessedClosSheet1.length > 0
+        ? `${metClosSheet1Count}/${assessedClosSheet1.length} CLO`
+        : 'Chưa đo';
     statCell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: 'FF1E3A8A' } };
     statCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -1029,6 +1064,9 @@ async function generateClassGradebookExcel(data) {
         });
     }
 
+    // Khoảng trống trước khu vực chữ ký xác nhận
+    currentRow += 2;
+
     // PHẦN CHỮ KÝ XÁC NHẬN (Sign-off Section)
     const sigTitleRow = ws1.getRow(currentRow);
     sigTitleRow.height = 22;
@@ -1065,9 +1103,9 @@ async function generateClassGradebookExcel(data) {
     teacherNameCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
     // ══════════════════════════════════════════════════════════════════════════
-    // SHEET 2: THỐNG KÊ ĐẠT CHUẨN ĐẦU RA (CLO ATTAINMENT)
+    // SHEET 2: THỐNG KÊ ĐẠT CHUẨN ĐẦU RA (CLO)
     // ══════════════════════════════════════════════════════════════════════════
-    const ws2 = workbook.addWorksheet('Thống Kê Đạt CLO (OBE)', {
+    const ws2 = workbook.addWorksheet('Thống kê đạt CLO', {
         views: [{ showGridLines: true }],
         pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
     });
@@ -1086,7 +1124,7 @@ async function generateClassGradebookExcel(data) {
 
     ws2.mergeCells('A2:I2');
     const s2Title = ws2.getCell('A2');
-    s2Title.value = `THỐNG KÊ MỨC ĐỘ ĐẠT CHUẨN ĐẦU RA LỚP ${classData.classCode || ''} (CLO ATTAINMENT)`;
+    s2Title.value = `THỐNG KÊ MỨC ĐỘ ĐẠT CHUẨN ĐẦU RA (CLO) — LỚP ${classData.classCode || ''}`;
     s2Title.font = { name: 'Segoe UI', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
     s2Title.alignment = { horizontal: 'center', vertical: 'middle' };
     s2Title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
@@ -1112,9 +1150,9 @@ async function generateClassGradebookExcel(data) {
         'Miền năng lực',
         'Bậc nhận thức (Bloom)',
         'Chỉ tiêu (τ)',
-        'Tỷ lệ đạt lớp (R_c)',
-        'Điểm TB CLO (A_c)',
-        'Kết luận kiểm định',
+        'Tỷ lệ đạt lớp (R)',
+        'Điểm TB CLO',
+        'Kết luận',
     ];
     s2Headers.forEach((h, idx) => {
         const cell = s2HRow.getCell(idx + 1);
@@ -1148,21 +1186,38 @@ async function generateClassGradebookExcel(data) {
         row.getCell(5).value = BLOOM_LABELS[c.bloomLevel] || c.bloomLevel || 'Bậc 2';
         row.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
 
+        const unassessed = isCloUnassessed(c);
+        const isMet = !unassessed && Boolean(c.isMet);
+
         row.getCell(6).value = `${Number(c.target || classData.classTarget || 70).toFixed(1)}%`;
         row.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
 
-        row.getCell(7).value = `${Number(c.passRate || 0).toFixed(1)}%`;
-        row.getCell(7).font = { name: 'Segoe UI', size: 10, bold: true };
+        row.getCell(7).value = unassessed ? '—' : `${Number(c.passRate || 0).toFixed(1)}%`;
+        row.getCell(7).font = {
+            name: 'Segoe UI',
+            size: 10,
+            bold: !unassessed,
+            color: { argb: unassessed ? 'FF64748B' : 'FF0F172A' },
+        };
         row.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
 
-        row.getCell(8).value = `${Number(c.averageAttainment || 0).toFixed(1)}%`;
+        row.getCell(8).value = unassessed ? '—' : `${Number(c.averageAttainment || 0).toFixed(1)}%`;
         row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
 
         const cStatus = row.getCell(9);
-        cStatus.value = c.isMet ? '✓ ĐẠT CHỈ TIÊU' : '✗ CHƯA ĐẠT';
-        cStatus.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: c.isMet ? 'FF166534' : 'FF991B1B' } };
+        cStatus.value = unassessed ? 'Chưa đo lường' : (isMet ? '✓ ĐẠT CHỈ TIÊU' : '✗ CHƯA ĐẠT');
+        cStatus.font = {
+            name: 'Segoe UI',
+            size: 9.5,
+            bold: true,
+            color: { argb: unassessed ? 'FF64748B' : (isMet ? 'FF166534' : 'FF991B1B') },
+        };
         cStatus.alignment = { horizontal: 'center', vertical: 'middle' };
-        cStatus.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.isMet ? 'FFDCFCE7' : 'FFFEE2E2' } };
+        cStatus.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: unassessed ? 'FFF1F5F9' : (isMet ? 'FFDCFCE7' : 'FFFEE2E2') },
+        };
 
         for (let col = 1; col <= 9; col++) {
             const cell = row.getCell(col);
@@ -1178,10 +1233,10 @@ async function generateClassGradebookExcel(data) {
 
     s2Row += 2;
 
-    // CQI Section on Sheet 2
+    // Nhận xét & Gợi ý cải tiến trên Sheet 2
     ws2.mergeCells(`A${s2Row}:I${s2Row}`);
     const cqiTitle = ws2.getCell(`A${s2Row}`);
-    cqiTitle.value = 'KẾ HOẠCH CẢI TIẾN CHẤT LƯỢNG GIẢNG DẠY (CQI)';
+    cqiTitle.value = 'NHẬN XÉT & GỢI Ý CẢI TIẾN GIẢNG DẠY';
     cqiTitle.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
     cqiTitle.alignment = { vertical: 'middle', indent: 1 };
     cqiTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
@@ -1189,12 +1244,28 @@ async function generateClassGradebookExcel(data) {
     s2Row++;
 
     const cqiLines = [];
-    if (summary.metClosCount === (summary.totalClos || clos.length) && clos.length > 0) {
+    const assessedClosSheet2 = clos.filter((c) => !isCloUnassessed(c));
+    const unassessedClosSheet2 = clos.filter((c) => isCloUnassessed(c));
+    const failedAssessedClosSheet2 = assessedClosSheet2.filter((c) => !c.isMet);
+
+    if (clos.length === 0) {
+        cqiLines.push('• Học phần chưa khai báo danh mục Chuẩn đầu ra (CLO).');
+    } else if (assessedClosSheet2.length === 0) {
+        cqiLines.push(`• Lớp học phần ${classData.classCode || ''} chưa có dữ liệu đo lường các Chuẩn đầu ra (CLO).`);
+    } else if (failedAssessedClosSheet2.length === 0 && unassessedClosSheet2.length === 0) {
         cqiLines.push(`• Lớp học phần ${classData.classCode} đạt 100% các Chuẩn đầu ra theo chỉ tiêu yêu cầu.`);
     } else {
-        const failedClos = clos.filter((c) => !c.isMet).map((c) => c.code).join(', ');
-        cqiLines.push(`• Các Chuẩn đầu ra cần cải tiến cho lớp: ${failedClos || 'Không có'}.`);
-        cqiLines.push('• Khuyến nghị: Bổ sung bài tập bổ trợ, tổ chức chữa bài thi và phụ đạo sinh viên yếu trước kỳ thi tiếp theo.');
+        if (failedAssessedClosSheet2.length > 0) {
+            const failedCodes = failedAssessedClosSheet2.map((c) => c.code).join(', ');
+            cqiLines.push(`• Các Chuẩn đầu ra cần cải tiến cho lớp: ${failedCodes}.`);
+            cqiLines.push('• Khuyến nghị: Bổ sung bài tập bổ trợ, tổ chức chữa bài thi và phụ đạo sinh viên yếu trước kỳ thi tiếp theo.');
+        } else {
+            cqiLines.push(`• Tất cả ${assessedClosSheet2.length} Chuẩn đầu ra đã đo lường đều đạt chỉ tiêu lớp.`);
+        }
+        if (unassessedClosSheet2.length > 0) {
+            const unassessedCodes = unassessedClosSheet2.map((c) => c.code).join(', ');
+            cqiLines.push(`• Các Chuẩn đầu ra chưa có dữ liệu đo lường (${unassessedClosSheet2.length}): ${unassessedCodes}. Cần bổ sung bài đánh giá gắn các CLO này.`);
+        }
     }
 
     if (warnings && warnings.length > 0) {

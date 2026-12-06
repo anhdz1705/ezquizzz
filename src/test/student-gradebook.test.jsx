@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import GradebookPanel from '@/features/student/gradebook/ui/GradebookPanel';
-import CloRadarChart from '@/features/student/gradebook/ui/CloRadarChart';
 import CourseGradebookDetailModal from '@/features/student/gradebook/ui/CourseGradebookDetailModal';
+import { buildCourseTranscriptHtml } from '@/features/student/gradebook/lib/printCourseTranscript';
 import ExamTimelineSection from '@/features/student/my-quizzes/ui/ExamTimelineSection';
 import * as gradebookApi from '@/features/student/gradebook/api/gradebookApi';
 
@@ -83,15 +83,7 @@ const mockCourseData = {
     ],
 };
 
-test('GradebookPanel hiển thị KPI theo từng bài thi, danh sách bài thi của học phần và mở được modal chi tiết', async () => {
-    vi.spyOn(gradebookApi, 'getStudentCourseCloRadar').mockResolvedValue({
-        data: {
-            course: mockCourseData,
-            radarData: mockCourseData.clos,
-            summary: mockCourseData.cloSummary,
-        },
-    });
-
+test('GradebookPanel hiển thị KPI theo bài thi (không hiển thị CLO/Rubric) và mở được modal chi tiết', async () => {
     vi.spyOn(gradebookApi, 'getStudentGradebook').mockResolvedValue({
         data: {
             summary: {
@@ -110,27 +102,27 @@ test('GradebookPanel hiển thị KPI theo từng bài thi, danh sách bài thi 
 
     render(<GradebookPanel />);
 
-    // Kiểm tra render tiêu đề và thông số KPI theo từng bài thi (trên có tiêu đề, dưới chỉ hiển thị số)
-    expect(await screen.findByText('Bảng điểm Bài thi & Chuẩn đầu ra (CLO)')).toBeInTheDocument();
+    // Tiêu đề mới sạch sẽ, không còn CLO hay Rubric
+    expect(await screen.findByText('Bảng điểm & Lịch sử bài thi')).toBeInTheDocument();
     expect(screen.getByText('3 / 3')).toBeInTheDocument();
     expect(screen.getByText('10.0 / 10')).toBeInTheDocument();
+    expect(screen.queryByText(/Mức độ đạt chuẩn CLO/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Rubric/i)).not.toBeInTheDocument();
 
-    // Kiểm tra dòng học phần, các bài thi độc lập và nút bật/tắt Biểu đồ điểm trên thanh lọc
+    // Kiểm tra dòng học phần, các bài thi độc lập
     expect(screen.getAllByText('DBS201').length).toBeGreaterThan(0);
     expect(screen.getByText('Hệ cơ sở dữ liệu')).toBeInTheDocument();
     expect(screen.getByText('Giữa kỳ SQL & Thiết kế CSDL')).toBeInTheDocument();
     expect(screen.getByText('Cuối kỳ Hệ CSDL')).toBeInTheDocument();
-
-    const chartToggleBtn = screen.getByRole('button', { name: /Biểu đồ điểm/i });
-    fireEvent.click(chartToggleBtn);
-    expect(screen.getByText('Biểu đồ Điểm theo từng Bài thi (Hệ 10)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Biểu đồ điểm/i })).not.toBeInTheDocument();
 
     // Mở modal chi tiết học phần từ nút Chi tiết ở dòng bài thi
     const detailBtns = screen.getAllByRole('button', { name: /^Chi tiết$/i });
     fireEvent.click(detailBtns[0]);
 
-    // Modal hiển thị bảng điểm từng bài thi và biểu đồ so sánh điểm
-    expect(await screen.findByText(/Bảng điểm từng Bài thi/i)).toBeInTheDocument();
+    // Modal hiển thị bảng điểm từng bài thi, nút In Phiếu điểm và biểu đồ so sánh điểm
+    expect(await screen.findByRole('table', { name: /Bảng điểm từng bài thi của học phần/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /In Phiếu điểm/i })).toBeInTheDocument();
     expect(screen.getByText('So sánh Điểm từng Bài thi với Điểm TB Lớp (Hệ 10)')).toBeInTheDocument();
 });
 
@@ -162,58 +154,90 @@ test('GradebookPanel hiển thị đúng trạng thái bài thi đã chấm và 
 
     render(<GradebookPanel user={{ id: 999 }} />);
 
-    expect(await screen.findByText('1 / 1')).toBeInTheDocument();
-    expect(screen.getByText('6.7 / 10')).toBeInTheDocument();
+    expect(await screen.findByText('1 / 2')).toBeInTheDocument();
+    expect(screen.getAllByText('6.7 / 10').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Kiểm tra thường xuyên').length).toBeGreaterThan(0);
     expect(screen.getByText('MĐ-02')).toBeInTheDocument();
     expect(screen.getAllByText('Kiểm tra giữa kỳ').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Chưa thi').length).toBeGreaterThan(0);
 });
 
-test('CourseGradebookDetailModal chuyển đổi mượt mà giữa Bảng điểm thành phần và Đa giác năng lực CLO', async () => {
-    vi.spyOn(gradebookApi, 'getStudentCourseCloRadar').mockResolvedValue({
-        data: {
-            course: {
-                code: 'DBS201',
-                name: 'Hệ cơ sở dữ liệu',
-                studentThreshold: 50,
-                classTarget: 70,
+test('CourseGradebookDetailModal hiển thị bảng điểm từng bài thi, biểu đồ so sánh lớp và in phiếu A4 sạch (không CLO/Rubric/Dự báo)', async () => {
+    const partialForecastCourse = {
+        ...mockCourseData,
+        weightedCourseScore10: 8.5,
+        weightedLetterGrade: 'A',
+        isPartialCourseWeight: true,
+        assessedWeightPercent: 40,
+        exams: [
+            {
+                quizId: 11,
+                quizTitle: 'Điểm danh & Thái độ',
+                componentId: 1,
+                componentName: 'Đánh giá chuyên cần',
+                componentWeight: 10,
+                timeTakenSeconds: 321,
+                score10: 10.0,
+                correctAnswers: 10,
+                questionCount: 10,
             },
-            radarData: mockCourseData.clos.map((c) => ({
-                code: c.code,
-                name: c.code,
-                fullDescription: c.description,
-                bloomLevel: c.bloomLevel,
-                studentScore: c.scorePercent,
-                threshold: c.threshold,
-                target: c.target,
-                status: c.status,
-            })),
-            summary: mockCourseData.cloSummary,
-        },
-    });
+            {
+                quizId: 12,
+                quizTitle: 'Giữa kỳ SQL',
+                componentId: 2,
+                componentName: 'Kiểm tra giữa kỳ',
+                componentWeight: 30,
+                score10: 8.0,
+                correctAnswers: 16,
+                questionCount: 20,
+            },
+            {
+                quizId: 13,
+                quizTitle: 'Thi kết thúc học phần',
+                componentId: 3,
+                componentName: 'Thi KTHP',
+                componentWeight: 60,
+                score10: null,
+            },
+        ],
+    };
 
     render(
         <CourseGradebookDetailModal
-            course={mockCourseData}
+            course={partialForecastCourse}
             isOpen={true}
             onClose={vi.fn()}
         />
     );
 
-    // Click chuyển sang subtab Năng lực CLO & Đánh giá Rubric (4 mức)
-    const radarTabBtn = screen.getByRole('button', { name: /Năng lực CLO/i });
-    fireEvent.click(radarTabBtn);
+    // Không hiển thị tab CLO, Dự báo điểm hay cột Rubric
+    expect(screen.queryByRole('button', { name: /Năng lực CLO/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Phân tích & Dự báo điểm/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đánh giá Rubric/i)).not.toBeInTheDocument();
 
-    // Chờ loading biến mất
-    await waitFor(() => {
-        expect(screen.queryByText('Đang nạp phân tích đa giác năng lực chuẩn đầu ra...')).not.toBeInTheDocument();
-    });
+    // Hiển thị bảng điểm tách rõ cột Bài thi, Thành phần, Trọng số, Thời gian làm
+    expect(screen.getByRole('columnheader', { name: 'Bài thi' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Thành phần' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Trọng số' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Thời gian làm' })).toBeInTheDocument();
+    expect(screen.getByText('Đánh giá chuyên cần')).toBeInTheDocument();
+    expect(screen.getByText('10%')).toBeInTheDocument();
+    expect(screen.getByText('5p 21s')).toBeInTheDocument();
 
-    expect(await screen.findByText(/Đa giác Năng lực Chuẩn đầu ra/i)).toBeInTheDocument();
-    expect(screen.getByText('CLO1')).toBeInTheDocument();
-    expect(screen.getByText('CLO2')).toBeInTheDocument();
-    expect(screen.getByText('CLO3')).toBeInTheDocument();
+    // Hiển thị bảng điểm, nút In Phiếu điểm và biểu đồ so sánh lớp
+    expect(screen.getByRole('button', { name: /In Phiếu điểm/i })).toBeInTheDocument();
+    expect(screen.getByText('So sánh Điểm từng Bài thi với Điểm TB Lớp (Hệ 10)')).toBeInTheDocument();
+
+    // Không hiển thị điểm chữ ở modal hay phiếu in A4
+    expect(screen.getByText('8.5 / 10')).toBeInTheDocument();
+    expect(screen.queryByText(/8\.5 \/ 10 \(A\)/i)).not.toBeInTheDocument();
+
+    // Kiểm tra Phiếu in A4 không chứa CLO, Rubric hay Điểm chữ
+    const html = buildCourseTranscriptHtml(partialForecastCourse, { name: 'Nguyễn Văn A', studentCode: '22001' });
+    expect(html).not.toContain('CHUẨN ĐẦU RA HỌC PHẦN (CLO)');
+    expect(html).not.toContain('Đánh giá Rubric');
+    expect(html).not.toContain('Điểm chữ');
+    expect(html).toContain('PHIẾU KẾT QUẢ BÀI THI HỌC PHẦN');
 });
 
 test('ExamTimelineSection hiển thị ca thi sắp diễn ra và ca thi đang mở thi với Live Badge', async () => {
@@ -243,4 +267,104 @@ test('ExamTimelineSection hiển thị ca thi sắp diễn ra và ca thi đang m
     const startBtn = screen.getByRole('button', { name: /Vào phòng thi ngay/i });
     fireEvent.click(startBtn);
     expect(onStartQuiz).toHaveBeenCalledOnce();
+});
+
+test('GradebookPanel gộp 1 màn hình duy nhất hiển thị Số câu đúng, Thời gian làm, điểm tổng hợp trọng số và nút Xem bài', async () => {
+    vi.spyOn(gradebookApi, 'getStudentGradebook').mockResolvedValue({
+        data: {
+            summary: {
+                totalCourses: 1,
+                totalExams: 1,
+                completedExamsCount: 1,
+                passedExamsCount: 1,
+                highestExamScore10: 8.5,
+                overallAttainmentRate: 100,
+            },
+            courses: [
+                {
+                    ...mockCourseData,
+                    managedWeightPercent: 50,
+                    assessedWeightPercent: 50,
+                    isPartialCourseWeight: true,
+                    weightedCourseScore10: 8.5,
+                    weightedLetterGrade: 'A',
+                    weightedPassed: true,
+                    exams: [
+                        {
+                            ...mockCourseData.components[0],
+                            quizId: 301,
+                            attemptId: 901,
+                            quizTitle: 'Thi cuối kỳ Hệ CSDL',
+                            componentName: 'Thi cuối kỳ',
+                            componentWeight: 50,
+                            isFinalExam: true,
+                            correctAnswers: 17,
+                            questionCount: 20,
+                            timeTakenSeconds: 1800,
+                            canReviewAnswers: true,
+                        },
+                    ],
+                },
+            ],
+        },
+    });
+
+    const navigateMock = vi.fn();
+    render(<GradebookPanel user={{ id: 888 }} navigate={navigateMock} />);
+
+    expect(await screen.findByText(/Tạm tính: 8\.5\/10/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Tạm tính: 8\.5\/10 \(A\)/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Thi cuối kỳ \(50%\) · KTHP/i)).toBeInTheDocument();
+    expect(screen.getByText('17/20 câu')).toBeInTheDocument();
+    expect(screen.getByText('30 phút')).toBeInTheDocument();
+
+    // Không còn 2 tab con và không còn nút Biểu đồ điểm bên ngoài
+    expect(screen.queryByRole('tab', { name: /Lịch sử nộp bài/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Biểu đồ điểm/i })).not.toBeInTheDocument();
+
+    // Bấm nút Xem bài để mở thẳng trang chi tiết đúng/sai của lượt làm bài
+    const reviewBtn = screen.getByRole('button', { name: /Xem bài/i });
+    fireEvent.click(reviewBtn);
+    expect(navigateMock).toHaveBeenCalledWith('/quiz/301/result/901');
+});
+
+test('CourseGradebookDetailModal hiển thị Điểm tạm tính (10% HP) khi học phần đủ 100% thành phần nhưng sinh viên mới thi 10%', () => {
+    const partialAssessedCourse = {
+        ...mockCourseData,
+        managedWeightPercent: 100,
+        assessedWeightPercent: 10,
+        isPartialCourseWeight: false,
+        weightedCourseScore10: 5.0,
+        exams: [
+            {
+                quizId: 401,
+                quizTitle: 'Kiểm tra Thường xuyên',
+                componentId: 1,
+                componentName: 'Chuyên cần',
+                componentWeight: 10,
+                score10: 5.0,
+                correctAnswers: 5,
+                questionCount: 10,
+            },
+            {
+                quizId: 402,
+                quizTitle: 'Kiểm tra giữa kỳ',
+                componentId: 2,
+                componentName: 'Thi giữa kỳ',
+                componentWeight: 40,
+                score10: null,
+            },
+        ],
+    };
+
+    render(
+        <CourseGradebookDetailModal
+            course={partialAssessedCourse}
+            isOpen={true}
+            onClose={vi.fn()}
+        />
+    );
+
+    expect(screen.getByText('Điểm tạm tính (10% HP)')).toBeInTheDocument();
+    expect(screen.queryByText('Điểm tổng hợp (100% HP)')).not.toBeInTheDocument();
 });

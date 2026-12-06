@@ -1795,3 +1795,48 @@ test('teacher can persist exam schedule, enforcement action, and a rotating join
     );
     assert.equal(rejectedJoin.status, 403, JSON.stringify(rejectedJoin.body));
 });
+
+test('balanced exam set assignment distributes fixed exam sets evenly across students (max diff <= 1)', async () => {
+    await recreateFixture({ questionCount: 4, optionCount: 4 });
+    const qIds = fixture.questions.map((q) => q.questionId);
+    const makeSetQuestions = (order) => order.map((id, idx) => ({
+        question_id: id,
+        order_number: idx + 1,
+        score: 1,
+    }));
+    const rawSets = [
+        { set_number: 1, set_code: 'MĐ-01', label: 'Mã đề 01', questions: makeSetQuestions([qIds[0], qIds[1], qIds[2], qIds[3]]) },
+        { set_number: 2, set_code: 'MĐ-02', label: 'Mã đề 02', questions: makeSetQuestions([qIds[1], qIds[2], qIds[3], qIds[0]]) },
+        { set_number: 3, set_code: 'MĐ-03', label: 'Mã đề 03', questions: makeSetQuestions([qIds[2], qIds[3], qIds[0], qIds[1]]) },
+    ];
+    await pool.query(
+        'UPDATE quizzes SET exam_set_count = ?, exam_sets_json = ? WHERE id = ?',
+        [3, JSON.stringify(rawSets), fixture.quizId]
+    );
+
+    const students = [{ token: fixture.token, studentId: fixture.studentId }];
+    for (let i = 0; i < 5; i += 1) {
+        students.push(await createAdditionalStudent(pool, fixture));
+    }
+
+    const assignedCodes = [];
+    for (const st of students) {
+        const startRes = await startAttempt(st.token);
+        assert.equal(startRes.status, 200, JSON.stringify(startRes.body));
+        const [[cfg]] = await pool.query(
+            'SELECT exam_set_code FROM attempt_config_snapshots WHERE attempt_id = ?',
+            [startRes.body.attemptId]
+        );
+        assert.ok(cfg && cfg.exam_set_code, 'Expected exam_set_code on attempt_config_snapshots');
+        assignedCodes.push(cfg.exam_set_code);
+    }
+
+    const counts = { 'MĐ-01': 0, 'MĐ-02': 0, 'MĐ-03': 0 };
+    for (const code of assignedCodes) {
+        assert.ok(Object.prototype.hasOwnProperty.call(counts, code), `Unexpected set code: ${code}`);
+        counts[code] += 1;
+    }
+
+    // 6 students across 3 exam sets -> MUST be exact 2-2-2 (max diff = 0 <= 1)
+    assert.deepEqual(counts, { 'MĐ-01': 2, 'MĐ-02': 2, 'MĐ-03': 2 });
+});

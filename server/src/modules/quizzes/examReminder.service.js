@@ -20,11 +20,15 @@ async function scanAndSendExamReminders(force = false) {
             `SELECT q.id, q.title, q.course_id, q.class_id, q.open_time, q.close_time, q.duration,
                     c.code AS course_code, c.name AS course_name,
                     cc.class_code, cc.class_name,
-                    u.name AS teacher_name
+                    COALESCE(
+                        u_cls.name,
+                        CASE WHEN u_creator.role = 'teacher' THEN u_creator.name ELSE NULL END
+                    ) AS teacher_name
              FROM quizzes q
              LEFT JOIN courses c ON c.id = q.course_id
              LEFT JOIN course_classes cc ON cc.id = q.class_id
-             LEFT JOIN users u ON u.id = q.created_by
+             LEFT JOIN users u_cls ON u_cls.id = cc.teacher_id
+             LEFT JOIN users u_creator ON u_creator.id = q.created_by
              WHERE q.open_time IS NOT NULL
                AND q.open_time > NOW() - INTERVAL '2 hours'
                AND q.open_time <= NOW() + INTERVAL '24 hours'
@@ -76,13 +80,20 @@ async function scanAndSendExamReminders(force = false) {
                            WHERE ce.class_id = ? AND ce.status = 'enrolled'
                              AND (ce.student_id = u.id OR LOWER(COALESCE(ce.email, '')) = LOWER(u.email))
                        )
-                       OR u.id IN (SELECT qp.student_id FROM quiz_participants qp WHERE qp.quiz_id = ?)
+                       OR (
+                           u.id IN (SELECT qp.student_id FROM quiz_participants qp WHERE qp.quiz_id = ?)
+                           AND NOT EXISTS (
+                               SELECT 1 FROM class_enrollments ce_blk
+                               WHERE ce_blk.class_id = ? AND ce_blk.status IN ('banned', 'withdrawn')
+                                 AND (ce_blk.student_id = u.id OR LOWER(COALESCE(ce_blk.email, '')) = LOWER(u.email))
+                           )
+                       )
                    )
                    AND NOT EXISTS (
                        SELECT 1 FROM quiz_attempts qa
                        WHERE qa.quiz_id = ? AND qa.user_id = u.id AND qa.status = 'submitted'
                    )`,
-                [quiz.class_id || 0, quiz.id, quiz.id]
+                [quiz.class_id || 0, quiz.id, quiz.class_id || 0, quiz.id]
             );
 
             // Trỏ thông báo về tab Lịch thi trên Dashboard để sinh viên duyệt qua quy chế và chuẩn bị vào thi
@@ -128,7 +139,10 @@ async function getUpcomingExamsTimeline(studentId) {
                 c.id AS course_id, c.code AS course_code, c.name AS course_name,
                 cc.id AS class_id, cc.class_code, cc.class_name,
                 ac.name AS component_name,
-                u.name AS teacher_name,
+                COALESCE(
+                    u_cls.name,
+                    CASE WHEN u_creator.role = 'teacher' THEN u_creator.name ELSE NULL END
+                ) AS teacher_name,
                 qs.show_result_after, qs.show_explanation,
                 COALESCE(q.close_time, qs.close_at) AS close_at,
                 qs.fullscreen_mode,
@@ -142,7 +156,8 @@ async function getUpcomingExamsTimeline(studentId) {
          LEFT JOIN courses c ON c.id = q.course_id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
-         LEFT JOIN users u ON u.id = q.created_by
+         LEFT JOIN users u_cls ON u_cls.id = cc.teacher_id
+         LEFT JOIN users u_creator ON u_creator.id = q.created_by
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          LEFT JOIN quiz_attempts qa ON qa.quiz_id = q.id AND qa.user_id = ?
          WHERE (
@@ -152,8 +167,23 @@ async function getUpcomingExamsTimeline(studentId) {
                  WHERE ce.status = 'enrolled'
                    AND (ce.student_id = ue.id OR LOWER(COALESCE(ce.email, '')) = LOWER(ue.email))
              )
-             OR q.id IN (SELECT qp.quiz_id FROM quiz_participants qp WHERE qp.student_id = ?)
-             OR qa.id IS NOT NULL
+             OR (
+                 (
+                     q.id IN (SELECT qp.quiz_id FROM quiz_participants qp WHERE qp.student_id = ?)
+                     OR qa.id IS NOT NULL
+                 )
+                 AND (
+                     q.class_id IS NULL
+                     OR qa.status = 'submitted'
+                     OR NOT EXISTS (
+                         SELECT 1 FROM class_enrollments ce_blk
+                         JOIN users ue_blk ON ue_blk.id = ?
+                         WHERE ce_blk.class_id = q.class_id
+                           AND ce_blk.status IN ('banned', 'withdrawn')
+                           AND (ce_blk.student_id = ue_blk.id OR LOWER(COALESCE(ce_blk.email, '')) = LOWER(ue_blk.email))
+                     )
+                 )
+             )
          )
          AND q.status = 'published'
          ORDER BY 
@@ -169,7 +199,7 @@ async function getUpcomingExamsTimeline(studentId) {
                 ELSE 2
             END,
             COALESCE(qa.submitted_at, qa.started_at) DESC`,
-        [studentId, studentId, studentId, studentId]
+        [studentId, studentId, studentId, studentId, studentId]
     );
 
     // Khử trùng lặp bài thi khi sinh viên có nhiều lượt làm trên cùng 1 quiz
@@ -232,7 +262,7 @@ async function getUpcomingExamsTimeline(studentId) {
                 courseName: q.course_name || 'Học phần',
                 classCode: q.class_code || 'Lớp HP',
                 className: q.class_name,
-                teacherName: q.teacher_name || 'Giảng viên',
+                teacherName: q.teacher_name || null,
                 examStatus, // 'upcoming' | 'open' | 'closed'
                 countdownSeconds,
                 isLive: examStatus === 'open',

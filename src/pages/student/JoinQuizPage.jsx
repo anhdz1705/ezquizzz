@@ -31,20 +31,47 @@ function normalizeCode(value = '') {
 }
 
 function JoinState({ type = 'loading', title, message }) {
-    const isRosterBlocked = message?.includes('danh sách sinh viên') || message?.includes('ROSTER_NOT_ENROLLED') || message?.includes('danh sách');
-    const Icon = type === 'loading' ? Loader2 : isRosterBlocked ? ShieldAlert : AlertTriangle;
+    const isBannedBlocked = message?.toLowerCase().includes('cấm thi') || message?.includes('EXAM_BANNED');
+    const isWithdrawnBlocked = !isBannedBlocked && (message?.toLowerCase().includes('rút học phần') || message?.includes('ENROLLMENT_WITHDRAWN'));
+    const isRosterBlocked = !isBannedBlocked && !isWithdrawnBlocked && (message?.includes('danh sách sinh viên') || message?.includes('ROSTER_NOT_ENROLLED') || message?.includes('danh sách'));
+    const isDenied = isBannedBlocked || isWithdrawnBlocked || isRosterBlocked;
+    const Icon = type === 'loading' ? Loader2 : isDenied ? ShieldAlert : AlertTriangle;
     return (
         <main className="join-page">
-            <section className={`join-card join-card--state ${isRosterBlocked ? 'join-card--roster-denied' : ''}`}>
-                <Icon className={type === 'loading' ? 'join-spin' : ''} size={36} style={isRosterBlocked ? { color: '#dc2626' } : {}} />
-                <h1>{isRosterBlocked ? 'Từ chối quyền vào phòng thi' : title}</h1>
+            <section className={`join-card join-card--state ${isDenied ? 'join-card--roster-denied' : ''}`}>
+                <Icon className={type === 'loading' ? 'join-spin' : ''} size={36} style={isDenied ? { color: '#dc2626' } : {}} />
+                <h1>
+                    {isBannedBlocked
+                        ? 'Bạn bị cấm thi tại lớp học phần này'
+                        : isWithdrawnBlocked
+                            ? 'Bạn đã rút khỏi lớp học phần này'
+                            : isRosterBlocked
+                                ? 'Từ chối quyền vào phòng thi'
+                                : title}
+                </h1>
                 <p>{message}</p>
+                {isBannedBlocked && (
+                    <div style={{ marginTop: 12, padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: '0.85rem', color: '#991b1b', lineHeight: 1.5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 4 }}>
+                            <ShieldAlert size={14} /> Trạng thái học vụ: Cấm thi
+                        </div>
+                        Trạng thái cấm thi chỉ áp dụng cho lớp học phần này. Nếu có nhầm lẫn, vui lòng liên hệ trực tiếp giảng viên phụ trách lớp.
+                    </div>
+                )}
+                {isWithdrawnBlocked && (
+                    <div style={{ marginTop: 12, padding: '10px 14px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: '0.85rem', color: '#334155', lineHeight: 1.5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 4 }}>
+                            <ShieldAlert size={14} /> Trạng thái học vụ: Rút học phần
+                        </div>
+                        Bạn đã được cập nhật rút học phần tại lớp này nên không thuộc danh sách dự thi. Nếu cần khôi phục trạng thái, vui lòng liên hệ Phòng Đào tạo hoặc giảng viên phụ trách.
+                    </div>
+                )}
                 {isRosterBlocked && (
                     <div style={{ marginTop: 12, padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: '0.85rem', color: '#991b1b', lineHeight: 1.5 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 4 }}>
-                            <ShieldAlert size={14} /> Kiểm soát danh sách lớp nghiêm ngặt
+                            <ShieldAlert size={14} /> Điều kiện dự thi theo danh sách lớp học phần
                         </div>
-                        Bài thi chỉ dành cho các sinh viên nằm trong danh sách lớp học phần do giảng viên nhập. Nếu bạn là sinh viên của lớp này, vui lòng liên hệ giảng viên phụ trách để cập nhật mã sinh viên hoặc email của bạn vào danh sách lớp.
+                        Bài thi chỉ áp dụng cho sinh viên đang học trong danh sách lớp học phần. Nếu bạn là sinh viên của lớp này, vui lòng liên hệ giảng viên phụ trách để kiểm tra lại danh sách lớp.
                     </div>
                 )}
                 {type !== 'loading' && <Link to="/dashboard" style={{ marginTop: 16 }}>Về cổng sinh viên</Link>}

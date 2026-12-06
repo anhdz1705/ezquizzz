@@ -952,14 +952,15 @@ CREATE INDEX IF NOT EXISTS idx_course_clos_course ON course_clos (course_id);
 CREATE INDEX IF NOT EXISTS idx_course_clos_active ON course_clos (is_active);
 
 CREATE TABLE IF NOT EXISTS assessment_components (
-    id          SERIAL PRIMARY KEY,
-    course_id   INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-    group_type  VARCHAR(20) NOT NULL CHECK (group_type IN ('regular','midterm','final')),
-    name        VARCHAR(255) NOT NULL,
-    weight      DECIMAL(5,2) NOT NULL CHECK (weight > 0 AND weight <= 100),
-    sort_order  SMALLINT NOT NULL DEFAULT 0,
-    created_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    id            SERIAL PRIMARY KEY,
+    course_id     INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    group_type    VARCHAR(20) NOT NULL CHECK (group_type IN ('regular','midterm','final')),
+    name          VARCHAR(255) NOT NULL,
+    weight        DECIMAL(5,2) NOT NULL CHECK (weight > 0 AND weight <= 100),
+    is_final_exam BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order    SMALLINT NOT NULL DEFAULT 0,
+    created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_assessment_components_course ON assessment_components (course_id);
 
@@ -1066,7 +1067,9 @@ CREATE TABLE IF NOT EXISTS class_enrollments (
     cohort_class VARCHAR(50) DEFAULT NULL,
     email        VARCHAR(150) NOT NULL,
     status       VARCHAR(20) NOT NULL DEFAULT 'enrolled'
-                 CHECK (status IN ('enrolled', 'withdrawn', 'exempt')),
+                 CHECK (status IN ('enrolled', 'banned', 'withdrawn')),
+    ban_reason   VARCHAR(500) DEFAULT NULL,
+    banned_at    TIMESTAMPTZ DEFAULT NULL,
     initial_password VARCHAR(100) DEFAULT NULL,
     created_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
@@ -1098,6 +1101,9 @@ CREATE INDEX IF NOT EXISTS idx_quizzes_close_time ON quizzes (close_time);
 ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS class_id INT DEFAULT NULL;
 ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS semester_id INT DEFAULT NULL;
 ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS exam_type VARCHAR(20) DEFAULT NULL;
+ALTER TABLE attempt_config_snapshots ADD COLUMN IF NOT EXISTS rubric_criteria_snapshot JSONB DEFAULT NULL;
+ALTER TABLE assessment_components ADD COLUMN IF NOT EXISTS rubric_criteria JSONB DEFAULT NULL;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rubric_criteria JSONB DEFAULT NULL;
 
 -- 41. QUESTION_ACCESS_LOGS
 CREATE TABLE IF NOT EXISTS question_access_logs (

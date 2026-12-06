@@ -76,7 +76,7 @@ export default function EmailVerificationPage() {
 
     return (
         <main style={{
-            minHeight: 'calc(100vh - 72px)',
+            minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))',
             display: 'grid',
             placeItems: 'center',
             padding: '40px 20px',

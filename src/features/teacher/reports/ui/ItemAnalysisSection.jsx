@@ -5,15 +5,30 @@ import {
     BarChart3,
     CheckCircle2,
     ChevronDown,
+    ChevronLeft,
     ChevronRight,
     CircleHelp,
+    Clock,
     Info,
     Loader2,
     ShieldCheck,
     SlidersHorizontal,
     Target,
 } from 'lucide-react';
+import {
+    CartesianGrid,
+    Cell,
+    ReferenceLine,
+    ResponsiveContainer,
+    Scatter,
+    ScatterChart,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
 import { getQuizItemAnalysis } from '../api/reportsApi';
+
+const ITEMS_PAGE_SIZE = 15;
 
 const DIFFICULTY_LABELS = {
     easy: 'Dễ',
@@ -21,11 +36,40 @@ const DIFFICULTY_LABELS = {
     hard: 'Khó',
 };
 
-function discriminationMeta(value) {
-    if (value >= 0.4) return { label: 'Tốt', tone: 'good' };
-    if (value >= 0.2) return { label: 'Chấp nhận', tone: 'info' };
-    if (value >= 0) return { label: 'Cần xem lại', tone: 'warning' };
-    return { label: 'Bất thường', tone: 'danger' };
+function evaluateItemVerdict(item, hideDiscrimination) {
+    const answeredCount = Number(item?.answered_count || 0);
+    const alertsCount = Number(item?.distractorAlertsCount || 0);
+    const hasMismatch = Boolean(item?.difficultyMismatch);
+    const discValue = Number(item?.discriminationIndex || 0);
+
+    if (hideDiscrimination) {
+        if (alertsCount > 0 || hasMismatch) {
+            return {
+                label: alertsCount > 0 ? 'Lỗi nhiễu' : 'Lệch độ khó',
+                hint: alertsCount > 0 ? 'Có phương án nhiễu không hiệu quả hoặc hút nhóm giỏi' : 'Độ khó thực tế lệch so với độ khó thiết kế',
+                tone: 'warning',
+                needsAttention: true,
+            };
+        }
+        return { label: 'Chưa đủ mẫu', hint: 'Cần tối thiểu 10 bài nộp để kết luận đầy đủ', tone: 'neutral', needsAttention: false };
+    }
+
+    if (answeredCount < 5) {
+        return {
+            label: alertsCount > 0 ? 'Lỗi nhiễu' : 'Ít lượt làm',
+            hint: alertsCount > 0 ? 'Có phương án nhiễu cần rà soát' : 'Số sinh viên gặp câu hỏi này còn ít (< 5)',
+            tone: alertsCount > 0 ? 'warning' : 'neutral',
+            needsAttention: alertsCount > 0 || hasMismatch,
+        };
+    }
+
+    if (discValue < 0) return { label: 'Bất thường', hint: 'Độ phân biệt âm (nhóm yếu làm đúng nhiều hơn nhóm giỏi)', tone: 'danger', needsAttention: true };
+    if (discValue < 0.2) return { label: 'Cần xem lại', hint: 'Độ phân biệt thấp (D < 0.20)', tone: 'warning', needsAttention: true };
+    if (alertsCount > 0 && hasMismatch) return { label: 'Cần chỉnh sửa', hint: 'Vừa có lỗi phương án nhiễu vừa lệch độ khó thiết kế', tone: 'danger', needsAttention: true };
+    if (alertsCount > 0) return { label: 'Lỗi nhiễu', hint: 'Có phương án nhiễu không hiệu quả hoặc hút nhóm giỏi', tone: 'warning', needsAttention: true };
+    if (hasMismatch) return { label: 'Lệch độ khó', hint: 'Độ khó thực tế lệch so với độ khó thiết kế', tone: 'warning', needsAttention: true };
+    if (discValue >= 0.4) return { label: 'Tốt', hint: 'Độ phân biệt tốt, không lỗi nhiễu và đúng độ khó thiết kế', tone: 'good', needsAttention: false };
+    return { label: 'Chấp nhận', hint: 'Câu hỏi ở mức chấp nhận được', tone: 'info', needsAttention: false };
 }
 
 function mismatchLabel(code) {
@@ -45,11 +89,13 @@ export default function ItemAnalysisSection({ quizId }) {
     const [error, setError] = useState('');
     const [expandedIds, setExpandedIds] = useState({});
     const [issueFilter, setIssueFilter] = useState('all'); // 'all' | 'attention'
+    const [itemPage, setItemPage] = useState(1);
 
     useEffect(() => {
         let active = true;
         setExpandedIds({});
         setIssueFilter('all');
+        setItemPage(1);
         getQuizItemAnalysis(quizId)
             .then((response) => {
                 if (active) {
@@ -63,11 +109,6 @@ export default function ItemAnalysisSection({ quizId }) {
         return () => { active = false; };
     }, [quizId]);
 
-    const maximumBucket = useMemo(() => Math.max(
-        1,
-        ...(analysis?.scoreDistribution || []).map((bucket) => Number(bucket.count || 0))
-    ), [analysis]);
-
     const items = useMemo(() => (Array.isArray(analysis?.data) ? analysis.data : []), [analysis]);
     const sampleInfo = analysis?.sampleInfo || {
         status: Number(analysis?.attemptsCount || 0) < 10 ? 'too_small' : (Number(analysis?.attemptsCount || 0) < 30 ? 'small' : 'adequate'),
@@ -77,20 +118,25 @@ export default function ItemAnalysisSection({ quizId }) {
     const hideDiscrimination = Boolean(sampleInfo.hideDiscrimination);
     const examStats = analysis?.examStats || null;
 
-    const attentionCount = useMemo(() => items.filter((item) => (
-        Boolean(item.difficultyMismatch)
-        || Number(item.distractorAlertsCount || 0) > 0
-        || (!hideDiscrimination && Number(item.discriminationIndex || 0) < 0.2)
-    )).length, [items, hideDiscrimination]);
+    const attentionCount = useMemo(
+        () => items.filter((item) => evaluateItemVerdict(item, hideDiscrimination).needsAttention).length,
+        [items, hideDiscrimination]
+    );
 
     const visibleItems = useMemo(() => {
         if (issueFilter !== 'attention') return items;
-        return items.filter((item) => (
-            Boolean(item.difficultyMismatch)
-            || Number(item.distractorAlertsCount || 0) > 0
-            || (!hideDiscrimination && Number(item.discriminationIndex || 0) < 0.2)
-        ));
+        return items.filter((item) => evaluateItemVerdict(item, hideDiscrimination).needsAttention);
     }, [items, issueFilter, hideDiscrimination]);
+
+    const itemTotalPages = Math.max(1, Math.ceil(visibleItems.length / ITEMS_PAGE_SIZE));
+    const safeItemPage = Math.min(itemPage, itemTotalPages);
+    const pagedItems = useMemo(() => {
+        const start = (safeItemPage - 1) * ITEMS_PAGE_SIZE;
+        return visibleItems.slice(start, start + ITEMS_PAGE_SIZE);
+    }, [visibleItems, safeItemPage]);
+
+    const timeCorrelation = analysis?.timeScoreCorrelation || null;
+    const correlationPoints = Array.isArray(timeCorrelation?.points) ? timeCorrelation.points : [];
 
     const toggleExpand = (id) => {
         setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -158,7 +204,9 @@ export default function ItemAnalysisSection({ quizId }) {
                     <span>Độ lệch chuẩn (SD)</span>
                     <strong>{examStats ? Number(examStats.sd10).toFixed(2) : '—'}</strong>
                     <small>
-                        {examStats ? `Thấp – Cao: ${Number(examStats.min10).toFixed(1)} – ${Number(examStats.max10).toFixed(1)}đ` : 'Độ phân tán điểm'}
+                        {examStats
+                            ? `Thấp – Cao: ${Number(examStats.min10).toFixed(1)} – ${Number(examStats.max10).toFixed(1)}đ${examStats.q1_10 != null && examStats.q3_10 != null ? ` · Q1–Q3: ${Number(examStats.q1_10).toFixed(1)}–${Number(examStats.q3_10).toFixed(1)}` : ''}`
+                            : 'Độ phân tán điểm'}
                     </small>
                 </div>
 
@@ -170,22 +218,81 @@ export default function ItemAnalysisSection({ quizId }) {
                 </div>
             </div>
 
-            {/* Biểu đồ phân bố điểm thang 10 */}
-            <div className="teacher-score-distribution">
-                <div>
-                    <h3>Phân bố điểm (Hệ 10)</h3>
-                    <p>Số lượt nộp bài trong từng khoảng điểm thang 10.</p>
-                </div>
-                <div className="teacher-score-distribution__chart">
-                    {(analysis.scoreDistribution || []).map((bucket) => (
-                        <div key={bucket.label}>
-                            <strong>{bucket.count}</strong>
-                            <i style={{ height: `${Math.max((bucket.count / maximumBucket) * 100, 3)}%` }} />
-                            <span>{bucket.label}</span>
+            {/* Biểu đồ Tương quan Thời gian làm bài vs. Điểm số */}
+            {correlationPoints.length >= 2 && (
+                <div className="teacher-score-distribution teacher-time-correlation-card" aria-label="Biểu đồ tương quan thời gian làm bài và điểm số">
+                    <div className="teacher-time-correlation-head">
+                        <div>
+                            <h3 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <Clock size={16} style={{ color: '#2563eb' }} />
+                                Tương quan Thời gian làm bài &amp; Điểm số
+                            </h3>
+                            <p>
+                                Thời gian làm TB: <strong>{timeCorrelation.avgMinutes} phút</strong>
+                                {timeCorrelation.durationMinutes > 0 ? ` / ${timeCorrelation.durationMinutes} phút quy định` : ''} · Mỗi điểm biểu diễn 1 bài nộp.
+                            </p>
                         </div>
-                    ))}
+                        <div className="teacher-time-correlation-badges">
+                            <span className="teacher-corr-legend is-normal"><i /> Bình thường</span>
+                            <span className="teacher-corr-legend is-fast">
+                                <i /> Làm siêu nhanh điểm cao ({timeCorrelation.fastHighCount || 0})
+                            </span>
+                            <span className="teacher-corr-legend is-pressure">
+                                <i /> Sát giờ &amp; bỏ trống ({timeCorrelation.timePressureCount || 0})
+                            </span>
+                        </div>
+                    </div>
+                    <div style={{ width: '100%', height: 210 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                            <ScatterChart margin={{ top: 14, right: 18, left: -14, bottom: 8 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#e8edf3" />
+                                <XAxis
+                                    type="number"
+                                    dataKey="minutes"
+                                    name="Thời gian"
+                                    unit="p"
+                                    tick={{ fill: '#64748b', fontSize: 11 }}
+                                />
+                                <YAxis
+                                    type="number"
+                                    dataKey="score10"
+                                    name="Điểm"
+                                    domain={[0, 10]}
+                                    tick={{ fill: '#64748b', fontSize: 11 }}
+                                />
+                                <Tooltip
+                                    cursor={{ strokeDasharray: '3 3' }}
+                                    formatter={(val, name) => (name === 'Điểm' ? [`${Number(val).toFixed(2)}/10`, 'Điểm'] : [`${val} phút`, 'Thời gian làm'])}
+                                    contentStyle={{ borderRadius: 10, border: '1px solid #dbe3ee', fontSize: 12 }}
+                                />
+                                {timeCorrelation.durationMinutes > 0 && (
+                                    <ReferenceLine
+                                        x={timeCorrelation.durationMinutes}
+                                        stroke="#94a3b8"
+                                        strokeDasharray="4 4"
+                                        label={{ value: `Giới hạn ${timeCorrelation.durationMinutes}p`, position: 'insideTopRight', fill: '#64748b', fontSize: 10 }}
+                                    />
+                                )}
+                                <Scatter data={correlationPoints} isAnimationActive={false}>
+                                    {correlationPoints.map((pt, idx) => (
+                                        <Cell
+                                            key={`corr-${pt.attemptId || idx}`}
+                                            fill={
+                                                pt.anomaly === 'fast_high'
+                                                    ? '#ef4444'
+                                                    : pt.anomaly === 'time_pressure'
+                                                        ? '#f59e0b'
+                                                        : '#2563eb'
+                                            }
+                                            fillOpacity={0.85}
+                                        />
+                                    ))}
+                                </Scatter>
+                            </ScatterChart>
+                        </ResponsiveContainer>
+                    </div>
                 </div>
-            </div>
+            )}
 
             {/* Bảng Phân tích từng câu hỏi + mở rộng Phương án nhiễu A/B/C/D */}
             <div className="qbank-table-container teacher-analysis-table-wrap">
@@ -200,7 +307,10 @@ export default function ItemAnalysisSection({ quizId }) {
                             role="tab"
                             aria-selected={issueFilter === 'all'}
                             className={`teacher-analysis-filter-pill ${issueFilter === 'all' ? 'is-active' : ''}`}
-                            onClick={() => setIssueFilter('all')}
+                            onClick={() => {
+                                setIssueFilter('all');
+                                setItemPage(1);
+                            }}
                         >
                             <span>Tất cả</span>
                             <b>{items.length}</b>
@@ -210,7 +320,10 @@ export default function ItemAnalysisSection({ quizId }) {
                             role="tab"
                             aria-selected={issueFilter === 'attention'}
                             className={`teacher-analysis-filter-pill is-warn ${issueFilter === 'attention' ? 'is-active' : ''}`}
-                            onClick={() => setIssueFilter('attention')}
+                            onClick={() => {
+                                setIssueFilter('attention');
+                                setItemPage(1);
+                            }}
                         >
                             <SlidersHorizontal size={12} aria-hidden="true" />
                             <span>Cần rà soát</span>
@@ -240,7 +353,8 @@ export default function ItemAnalysisSection({ quizId }) {
                         </tr>
                     </thead>
                     <tbody>
-                        {visibleItems.map((item, index) => {
+                        {pagedItems.map((item, index) => {
+                            const questionNumber = (safeItemPage - 1) * ITEMS_PAGE_SIZE + index + 1;
                             const distractors = Array.isArray(item.distractors) ? item.distractors : [];
                             const hasDistractors = distractors.length > 0;
                             const isExpanded = Boolean(expandedIds[item.id]);
@@ -248,7 +362,7 @@ export default function ItemAnalysisSection({ quizId }) {
                             const designedLabel = DIFFICULTY_LABELS[item.difficulty] || 'Trung bình';
                             const mismatch = mismatchLabel(item.difficultyMismatch);
                             const discValue = Number(item.discriminationIndex || 0);
-                            const discMeta = discriminationMeta(discValue);
+                            const verdict = evaluateItemVerdict(item, hideDiscrimination);
                             const cloCodes = Array.isArray(item.cloCodes) ? item.cloCodes : [];
                             const alertsCount = Number(item.distractorAlertsCount || 0);
 
@@ -261,7 +375,7 @@ export default function ItemAnalysisSection({ quizId }) {
                                         <td data-label="Câu hỏi & CLO">
                                             <div className="teacher-analysis-qcell">
                                                 <div className="teacher-analysis-qcell__meta">
-                                                    <span className="teacher-analysis-qnum">Câu {index + 1}</span>
+                                                    <span className="teacher-analysis-qnum">Câu {questionNumber}</span>
                                                     {cloCodes.map((code) => (
                                                         <span key={code} className="teacher-analysis-clo-pill">{code}</span>
                                                     ))}
@@ -314,15 +428,12 @@ export default function ItemAnalysisSection({ quizId }) {
                                             )}
                                         </td>
                                         <td data-label="Nhận định" className="is-center">
-                                            {hideDiscrimination ? (
-                                                <span className="teacher-analysis-badge is-neutral">
-                                                    Chưa đủ mẫu
-                                                </span>
-                                            ) : (
-                                                <span className={`teacher-analysis-badge is-${discMeta.tone}`}>
-                                                    {discMeta.label}
-                                                </span>
-                                            )}
+                                            <span
+                                                className={`teacher-analysis-badge is-${verdict.tone}`}
+                                                title={verdict.hint || verdict.label}
+                                            >
+                                                {verdict.label}
+                                            </span>
                                         </td>
                                     </tr>
 
@@ -405,6 +516,31 @@ export default function ItemAnalysisSection({ quizId }) {
                         )}
                     </tbody>
                 </table>
+
+                {visibleItems.length > ITEMS_PAGE_SIZE && (
+                    <div className="teacher-report-pagination">
+                        <span className="teacher-report-pagination__info">
+                            Hiển thị {(safeItemPage - 1) * ITEMS_PAGE_SIZE + 1}–{Math.min(safeItemPage * ITEMS_PAGE_SIZE, visibleItems.length)} / {visibleItems.length} câu hỏi
+                        </span>
+                        <button
+                            type="button"
+                            disabled={safeItemPage <= 1}
+                            onClick={() => setItemPage((p) => Math.max(1, p - 1))}
+                            aria-label="Trang câu hỏi trước"
+                        >
+                            <ChevronLeft size={14} />
+                        </button>
+                        <span className="is-active">{safeItemPage} / {itemTotalPages}</span>
+                        <button
+                            type="button"
+                            disabled={safeItemPage >= itemTotalPages}
+                            onClick={() => setItemPage((p) => Math.min(itemTotalPages, p + 1))}
+                            aria-label="Trang câu hỏi sau"
+                        >
+                            <ChevronRight size={14} />
+                        </button>
+                    </div>
+                )}
             </div>
         </section>
     );

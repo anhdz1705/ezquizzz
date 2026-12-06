@@ -7,6 +7,7 @@ import {
     Award,
     BarChart3,
     Edit3,
+    Layers,
     Loader2,
     PenTool,
     School,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import * as api from '@/features/teacher/api';
 import CloManagementTab from './CloManagementTab';
+import ComponentsTab from './ComponentsTab';
 import CourseFormModal from './CourseFormModal';
 
 export default function CourseDetailView({ courseId, onBack }) {
@@ -24,6 +26,7 @@ export default function CourseDetailView({ courseId, onBack }) {
     const location = useLocation();
     const [course, setCourse] = useState(null);
     const [clos, setClos] = useState([]);
+    const [components, setComponents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [activeSubTab, setActiveSubTab] = useState('clos');
     const [editModalOpen, setEditModalOpen] = useState(false);
@@ -31,18 +34,28 @@ export default function CourseDetailView({ courseId, onBack }) {
     const handleOpenObeReport = () => {
         const isAdminPortal = location.pathname.startsWith('/admin');
         const basePath = isAdminPortal ? '/admin/dashboard' : '/teacher/dashboard';
-        navigate(`${basePath}?tab=results&view=obe&courseId=${courseId}`);
+        navigate(`${basePath}?tab=results&courseId=${courseId}`);
     };
 
     const loadCourseData = useCallback(async () => {
         setLoading(true);
         try {
-            const [courseRes, closRes] = await Promise.all([
+            const [courseRes, closRes, componentsRes] = await Promise.all([
                 api.getCourse(courseId),
                 api.getCourseClos(courseId),
+                typeof api.getComponents === 'function'
+                    ? api.getComponents(courseId).catch(() => null)
+                    : Promise.resolve(null),
             ]);
-            setCourse(courseRes?.course || courseRes?.data || null);
+            const resolvedCourse = courseRes?.course || courseRes?.data || null;
+            setCourse(resolvedCourse);
             setClos(closRes?.clos || closRes?.data || (Array.isArray(closRes) ? closRes : []));
+            const resolvedComponents = componentsRes?.components
+                || componentsRes?.data
+                || (Array.isArray(componentsRes) ? componentsRes : null)
+                || resolvedCourse?.components
+                || [];
+            setComponents(resolvedComponents);
         } catch (err) {
             toast.error(err.message || 'Không thể tải thông tin học phần.');
         } finally {
@@ -109,10 +122,10 @@ export default function CourseDetailView({ courseId, onBack }) {
                             type="button"
                             className="clo-btn-compact-primary"
                             onClick={handleOpenObeReport}
-                            title="Mở báo cáo tổng hợp OBE & so sánh lớp của học phần này trong mục Báo cáo & Thống kê"
+                            title="Mở Báo cáo thống kê của học phần này"
                         >
                             <BarChart3 size={13} />
-                            <span>Xem báo cáo OBE</span>
+                            <span>Báo cáo thống kê</span>
                             <ArrowRight size={13} />
                         </button>
                         {canManageSyllabus && (
@@ -151,7 +164,7 @@ export default function CourseDetailView({ courseId, onBack }) {
                     </div>
                 </div>
 
-                {/* Hàng 3: Thanh điều hướng 2 Tab cấu hình Học phần */}
+                {/* Hàng 3: Thanh điều hướng 3 Tab cấu hình Học phần */}
                 <div className="clo-unified-hero__tabs" role="tablist">
                     <button
                         type="button"
@@ -163,6 +176,18 @@ export default function CourseDetailView({ courseId, onBack }) {
                         <Target size={15} />
                         <span>Chuẩn đầu ra (CLO)</span>
                         <span className="clo-tab-count">{clos.length}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeSubTab === 'components'}
+                        className={`clo-tab-item ${activeSubTab === 'components' ? 'is-active' : ''}`}
+                        onClick={() => setActiveSubTab('components')}
+                    >
+                        <Layers size={15} />
+                        <span>Thành phần đánh giá</span>
+                        <span className="clo-tab-count">{components.length}</span>
                     </button>
 
                     <button
@@ -184,6 +209,16 @@ export default function CourseDetailView({ courseId, onBack }) {
                     <CloManagementTab
                         course={course}
                         clos={clos}
+                        canManageSyllabus={canManageSyllabus}
+                        onRefresh={loadCourseData}
+                    />
+                )}
+
+                {activeSubTab === 'components' && (
+                    <ComponentsTab
+                        course={course}
+                        clos={clos}
+                        components={components}
                         canManageSyllabus={canManageSyllabus}
                         onRefresh={loadCourseData}
                     />

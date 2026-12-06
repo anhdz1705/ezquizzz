@@ -201,6 +201,263 @@ function computeRubricDistribution(studentPercents = [], rawLevels = null) {
     });
 }
 
+function buildDefaultRubricCriteriaFromClos(allocations = [], clos = []) {
+    const cloById = new Map((clos || []).map((c) => [Number(c.id), c]));
+    const validAllocs = (allocations || [])
+        .map((a) => ({
+            clo_id: Number(a.clo_id || a.cloId),
+            percent: Number(a.percent || 0),
+        }))
+        .filter((a) => a.clo_id > 0 && a.percent > 0 && cloById.has(a.clo_id));
+
+    if (validAllocs.length > 0) {
+        return validAllocs.map((alloc, idx) => {
+            const clo = cloById.get(alloc.clo_id);
+            return {
+                id: `crit_clo_${clo.id}`,
+                code: `TC${idx + 1}`,
+                title: clo.description ? `${clo.code}: ${clo.description}` : clo.code,
+                clo_id: Number(clo.id),
+                clo_code: clo.code,
+                weight: Math.round(alloc.percent * 100) / 100,
+                levels: normalizeRubricLevels(clo.rubric_levels, clo),
+            };
+        });
+    }
+
+    return [{
+        id: 'crit_overall',
+        code: 'TC1',
+        title: 'Mức độ đạt tổng thể bài thi',
+        clo_id: null,
+        clo_code: null,
+        weight: 100,
+        levels: DEFAULT_CLO_RUBRIC_LEVELS.map((l) => ({ ...l })),
+    }];
+}
+
+function normalizeRubricCriteria(rawCriteria, fallbackLevels = null) {
+    let parsed = rawCriteria;
+    if (typeof parsed === 'string') {
+        try {
+            parsed = JSON.parse(parsed);
+        } catch {
+            parsed = null;
+        }
+    }
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+        return null;
+    }
+
+    const items = parsed
+        .filter((item) => item && typeof item === 'object')
+        .map((item, idx) => {
+            const cloId = item.clo_id !== undefined && item.clo_id !== null && item.clo_id !== ''
+                ? Number(item.clo_id)
+                : (item.cloId !== undefined && item.cloId !== null && item.cloId !== '' ? Number(item.cloId) : null);
+            const rawWeight = Number(item.weight ?? 0);
+            const safeWeight = Number.isFinite(rawWeight) ? Math.max(0, Math.min(100, Math.round(rawWeight * 100) / 100)) : 0;
+            return {
+                id: String(item.id || `crit_${idx + 1}`).trim(),
+                code: String(item.code || `TC${idx + 1}`).trim(),
+                title: String(item.title || `Tiêu chí ${idx + 1}`).trim(),
+                clo_id: Number.isInteger(cloId) && cloId > 0 ? cloId : null,
+                clo_code: item.clo_code || item.cloCode ? String(item.clo_code || item.cloCode).trim().toUpperCase() : null,
+                weight: safeWeight,
+                levels: normalizeRubricLevels(item.levels || fallbackLevels),
+            };
+        });
+
+    if (!items.length) return null;
+
+    const totalWeight = items.reduce((s, item) => s + item.weight, 0);
+    if (totalWeight <= 0) {
+        const equal = Math.round((100 / items.length) * 100) / 100;
+        items.forEach((item, idx) => {
+            item.weight = idx === items.length - 1
+                ? Math.round((100 - equal * (items.length - 1)) * 100) / 100
+                : equal;
+        });
+    }
+
+    return items;
+}
+
+function validateRubricCriteria(criteria) {
+    if (criteria === null || criteria === undefined) return;
+    if (!Array.isArray(criteria) || criteria.length === 0) {
+        const err = new Error('Rubric nhiều tiêu chí cần có ít nhất 1 tiêu chí đánh giá.');
+        err.statusCode = 400;
+        err.code = 'INVALID_RUBRIC_CRITERIA';
+        throw err;
+    }
+    if (criteria.length > 10) {
+        const err = new Error('Mỗi bảng Rubric hỗ trợ tối đa 10 tiêu chí.');
+        err.statusCode = 400;
+        err.code = 'INVALID_RUBRIC_CRITERIA';
+        throw err;
+    }
+
+    let weightSum = 0;
+    for (let idx = 0; idx < criteria.length; idx += 1) {
+        const crit = criteria[idx];
+        const label = crit.code || `Tiêu chí #${idx + 1}`;
+        if (!crit.title || !String(crit.title).trim()) {
+            const err = new Error(`${label}: Tên tiêu chí không được để trống.`);
+            err.statusCode = 400;
+            err.code = 'INVALID_RUBRIC_CRITERIA';
+            throw err;
+        }
+        const weight = Number(crit.weight);
+        if (!Number.isFinite(weight) || weight <= 0 || weight > 100) {
+            const err = new Error(`${label}: Trọng số tiêu chí phải lớn hơn 0% và không vượt quá 100%.`);
+            err.statusCode = 400;
+            err.code = 'INVALID_RUBRIC_CRITERIA';
+            throw err;
+        }
+        weightSum += weight;
+
+        const levels = Array.isArray(crit.levels) ? crit.levels : [];
+        if (levels.length < 2 || levels.length > 6) {
+            const err = new Error(`${label}: Mỗi tiêu chí cần từ 2 đến 6 mức đánh giá.`);
+            err.statusCode = 400;
+            err.code = 'INVALID_RUBRIC_CRITERIA';
+            throw err;
+        }
+        const sorted = [...levels].sort((a, b) => Number(a.min_percent) - Number(b.min_percent));
+        if (Math.abs(Number(sorted[0].min_percent)) > 0.01) {
+            const err = new Error(`${label}: Mức 1 phải bắt đầu từ 0%.`);
+            err.statusCode = 400;
+            err.code = 'INVALID_RUBRIC_CRITERIA';
+            throw err;
+        }
+        if (Math.abs(Number(sorted[sorted.length - 1].max_percent) - 100) > 0.01) {
+            const err = new Error(`${label}: Mức cao nhất phải kết thúc ở 100%.`);
+            err.statusCode = 400;
+            err.code = 'INVALID_RUBRIC_CRITERIA';
+            throw err;
+        }
+        for (let i = 0; i < sorted.length; i += 1) {
+            const cur = sorted[i];
+            if (Number(cur.min_percent) >= Number(cur.max_percent)) {
+                const err = new Error(`${label}: Mức ${i + 1} có ngưỡng dưới phải nhỏ hơn ngưỡng trên.`);
+                err.statusCode = 400;
+                err.code = 'INVALID_RUBRIC_CRITERIA';
+                throw err;
+            }
+            if (i > 0) {
+                const prevMax = Number(sorted[i - 1].max_percent);
+                const curMin = Number(cur.min_percent);
+                if (curMin < prevMax || curMin - prevMax > 1.01) {
+                    const err = new Error(`${label}: Khoảng điểm giữa Mức ${i} và Mức ${i + 1} bị chồng lấn hoặc đứt quãng.`);
+                    err.statusCode = 400;
+                    err.code = 'INVALID_RUBRIC_CRITERIA';
+                    throw err;
+                }
+            }
+        }
+    }
+
+    const roundedSum = Math.round(weightSum * 100) / 100;
+    if (Math.abs(roundedSum - 100) > 0.5) {
+        const err = new Error(`Tổng trọng số các tiêu chí Rubric phải bằng 100% (hiện tại: ${roundedSum}%).`);
+        err.statusCode = 400;
+        err.code = 'INVALID_RUBRIC_CRITERIA';
+        throw err;
+    }
+}
+
+function evaluateMultiCriteriaRubric(rawCriteria, { overallPercent = 0, cloScores = {} } = {}, fallbackLevels = null) {
+    const criteria = normalizeRubricCriteria(rawCriteria, fallbackLevels);
+    if (!criteria || criteria.length === 0) {
+        return null;
+    }
+
+    const resolveCloEntry = (cloId, cloCode) => {
+        if (!cloScores) return null;
+        if (cloScores instanceof Map) {
+            if (cloId && cloScores.has(Number(cloId))) return cloScores.get(Number(cloId));
+            if (cloCode && cloScores.has(String(cloCode).toUpperCase())) return cloScores.get(String(cloCode).toUpperCase());
+            return null;
+        }
+        if (cloCode && cloScores[cloCode] !== undefined) return cloScores[cloCode];
+        if (cloCode && cloScores[String(cloCode).toUpperCase()] !== undefined) return cloScores[String(cloCode).toUpperCase()];
+        if (cloId && cloScores[cloId] !== undefined) return cloScores[cloId];
+        if (cloId && cloScores[String(cloId)] !== undefined) return cloScores[String(cloId)];
+        return null;
+    };
+
+    let weightedSum = 0;
+    let assessedWeightSum = 0;
+
+    const evaluatedCriteria = criteria.map((crit) => {
+        let scorePercent = null;
+        let isAssessed = false;
+        let earned = null;
+        let max = null;
+
+        if (crit.clo_id || crit.clo_code) {
+            const entry = resolveCloEntry(crit.clo_id, crit.clo_code);
+            if (entry !== null && entry !== undefined) {
+                if (typeof entry === 'number' && Number.isFinite(entry)) {
+                    scorePercent = Math.round(Math.max(0, Math.min(100, entry)) * 10) / 10;
+                    isAssessed = true;
+                } else if (typeof entry === 'object' && !entry.unassessed && entry.assessed !== false) {
+                    const rawPct = entry.percent ?? entry.scorePercent ?? entry.percentage;
+                    if (rawPct !== null && rawPct !== undefined && Number.isFinite(Number(rawPct))) {
+                        scorePercent = Math.round(Math.max(0, Math.min(100, Number(rawPct))) * 10) / 10;
+                        isAssessed = true;
+                        earned = entry.earned ?? null;
+                        max = entry.max ?? null;
+                    }
+                }
+            }
+        } else if (overallPercent !== null && overallPercent !== undefined && Number.isFinite(Number(overallPercent))) {
+            scorePercent = Math.round(Math.max(0, Math.min(100, Number(overallPercent))) * 10) / 10;
+            isAssessed = true;
+        }
+
+        const levelEval = isAssessed ? evaluateRubricLevel(scorePercent, crit.levels) : null;
+        if (isAssessed) {
+            weightedSum += scorePercent * crit.weight;
+            assessedWeightSum += crit.weight;
+        }
+
+        return {
+            id: crit.id,
+            code: crit.code,
+            title: crit.title,
+            cloId: crit.clo_id,
+            cloCode: crit.clo_code,
+            weight: crit.weight,
+            isAssessed,
+            scorePercent,
+            score10: scorePercent !== null ? Math.round((scorePercent / 10) * 10) / 10 : null,
+            earned,
+            max,
+            level: levelEval,
+            achievedLevel: levelEval,
+        };
+    });
+
+    const overallWeightedPercent = assessedWeightSum > 0
+        ? Math.round((weightedSum / assessedWeightSum) * 10) / 10
+        : (overallPercent !== null && overallPercent !== undefined ? Math.round(Number(overallPercent) * 10) / 10 : 0);
+
+    const overallLevel = evaluateRubricLevel(overallWeightedPercent, fallbackLevels || DEFAULT_CLO_RUBRIC_LEVELS);
+
+    return {
+        isMultiCriteria: criteria.length > 1 || criteria.some((c) => Boolean(c.clo_id || c.clo_code)),
+        criteriaCount: criteria.length,
+        assessedCriteriaCount: evaluatedCriteria.filter((c) => c.isAssessed).length,
+        overallWeightedPercent,
+        weightedPercent: overallWeightedPercent,
+        overallScore10: Math.round((overallWeightedPercent / 10) * 10) / 10,
+        overallLevel,
+        criteria: evaluatedCriteria,
+    };
+}
+
 async function listCourseClos(teacherId, courseId, { includeInactive = true } = {}) {
     await ensureTeacherOwnsCourse(teacherId, courseId);
 
@@ -564,6 +821,10 @@ module.exports = {
     normalizeRubricLevels,
     evaluateRubricLevel,
     computeRubricDistribution,
+    buildDefaultRubricCriteriaFromClos,
+    normalizeRubricCriteria,
+    validateRubricCriteria,
+    evaluateMultiCriteriaRubric,
     listCourseClos,
     getCloById,
     createClo,

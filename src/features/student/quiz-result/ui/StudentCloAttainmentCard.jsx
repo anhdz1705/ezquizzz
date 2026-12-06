@@ -1,12 +1,23 @@
 import {
     CheckCircle2,
     GraduationCap,
+    Layers,
     Sparkles,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+const RUBRIC_CRIT_TONES = {
+    danger: { bg: '#fef2f2', color: '#b91c1c', border: '#fecaca' },
+    warning: { bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
+    info: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+    success: { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+};
+
 export default function StudentCloAttainmentCard({ cloAttainment }) {
-    if (!cloAttainment || !cloAttainment.clos || cloAttainment.clos.length === 0) {
+    const rubricCriteriaEval = cloAttainment?.rubricCriteriaEvaluation || null;
+    const criteriaList = Array.isArray(rubricCriteriaEval?.criteria) ? rubricCriteriaEval.criteria : [];
+    const hasClos = Boolean(cloAttainment?.clos && cloAttainment.clos.length > 0);
+    if (!cloAttainment || (!hasClos && criteriaList.length === 0)) {
         return null;
     }
 
@@ -257,6 +268,110 @@ export default function StudentCloAttainmentCard({ cloAttainment }) {
                     );
                 })}
             </div>
+
+            {/* Đánh giá Rubric theo từng Tiêu chí (Multi-Criteria Rubric) */}
+            {criteriaList.length > 0 && (
+                <div
+                    style={{
+                        marginTop: '14px',
+                        paddingTop: '14px',
+                        borderTop: '1px solid #e2e8f0',
+                    }}
+                    aria-label="Đánh giá Rubric theo từng tiêu chí"
+                >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <Layers size={15} style={{ color: '#4f46e5' }} />
+                            <h3 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 750, color: '#0f172a' }}>
+                                Đánh giá Rubric theo từng Tiêu chí ({criteriaList.length} tiêu chí)
+                            </h3>
+                        </div>
+                        {rubricCriteriaEval?.overallLevel && (() => {
+                            const oTone = RUBRIC_CRIT_TONES[rubricCriteriaEval.overallLevel.tone] || RUBRIC_CRIT_TONES.info;
+                            return (
+                                <span
+                                    style={{
+                                        padding: '3px 10px',
+                                        borderRadius: 999,
+                                        fontSize: '0.74rem',
+                                        fontWeight: 700,
+                                        background: oTone.bg,
+                                        color: oTone.color,
+                                        border: `1px solid ${oTone.border}`,
+                                    }}
+                                >
+                                    Tổng hợp Rubric: {rubricCriteriaEval.overallLevel.label} ({rubricCriteriaEval.weightedPercent}%)
+                                </span>
+                            );
+                        })()}
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {criteriaList.map((crit, idx) => {
+                            const lvl = crit.achievedLevel;
+                            const tone = lvl ? (RUBRIC_CRIT_TONES[lvl.tone] || RUBRIC_CRIT_TONES.info) : null;
+                            return (
+                                <div
+                                    key={crit.id || crit.code || idx}
+                                    style={{
+                                        padding: '10px 12px',
+                                        borderRadius: 10,
+                                        border: '1px solid #e2e8f0',
+                                        background: '#f8fafc',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: 4,
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#4338ca', background: '#eef2ff', padding: '2px 7px', borderRadius: 6 }}>
+                                                {crit.code || `TC${idx + 1}`}
+                                            </span>
+                                            {crit.cloCode && (
+                                                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#047857', background: '#ecfdf5', padding: '2px 7px', borderRadius: 6 }}>
+                                                    {crit.cloCode}
+                                                </span>
+                                            )}
+                                            <strong style={{ fontSize: '0.82rem', color: '#0f172a' }}>{crit.title}</strong>
+                                            <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                                (Trọng số {Number(crit.weight || 0).toFixed(0)}%)
+                                            </span>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                                            <strong style={{ fontSize: '0.82rem', color: '#1e293b' }}>
+                                                {crit.scorePercent != null ? `${Number(crit.scorePercent).toFixed(1)}%` : '—'}
+                                            </strong>
+                                            {lvl && tone ? (
+                                                <span
+                                                    style={{
+                                                        padding: '2px 8px',
+                                                        borderRadius: 999,
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 700,
+                                                        background: tone.bg,
+                                                        color: tone.color,
+                                                        border: `1px solid ${tone.border}`,
+                                                    }}
+                                                >
+                                                    {lvl.label}
+                                                </span>
+                                            ) : (
+                                                <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Chưa đánh giá</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {lvl?.description && (
+                                        <p style={{ margin: 0, fontSize: '0.75rem', color: '#475569', lineHeight: 1.45 }}>
+                                            {lvl.description}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
 
             {!canShowClassComparison && (
                 <div style={{ marginTop: '10px', fontSize: '0.72rem', color: '#94a3b8' }}>

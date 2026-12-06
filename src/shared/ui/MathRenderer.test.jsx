@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import MathRenderer from './MathRenderer';
 import { parseMathContent } from '@/shared/lib/mathParser';
 
@@ -129,5 +129,41 @@ test('MathRenderer renders attached svgDiagram prop', () => {
     expect(container.querySelector('svg')).toBeInTheDocument();
     expect(container.querySelector('rect')).toBeInTheDocument();
     expect(screen.getByText("Khối hộp ABCD.A'B'C'D'")).toBeInTheDocument();
+});
+
+test('MathRenderer renders fenced code blocks and inline code without misparsing math/underscores', () => {
+    const content = 'Kết quả của `user_id = $1` trong đoạn code:\n```python\nfor i in range(3):\n    print(i)\n```';
+    const { container } = render(<MathRenderer content={content} />);
+
+    expect(container.querySelector('.math-inline-code')).toHaveTextContent('user_id = $1');
+    expect(container.querySelector('.math-code-block__head')).toHaveTextContent('python');
+    expect(container.querySelector('.math-code-block__pre code')).toHaveTextContent('print(i)');
+    expect(container.querySelector('.katex')).not.toBeInTheDocument();
+});
+
+test('MathRenderer renders bold, italic, and bullet lists while preserving snake_case identifiers', () => {
+    const content = 'Chọn **đáp án đúng** cho _biến_ `student_code` và user_name:\n- Ý thứ nhất\n- Ý thứ hai';
+    const { container } = render(<MathRenderer content={content} />);
+
+    expect(container.querySelector('strong')).toHaveTextContent('đáp án đúng');
+    expect(container.querySelector('em')).toHaveTextContent('biến');
+    expect(screen.getByText(/user_name/)).toBeInTheDocument();
+    expect(container.querySelectorAll('.math-rich-list li')).toHaveLength(2);
+});
+
+test('MathRenderer renders compact chip in inline mode and clean fallback when image fails to load', () => {
+    const { container: inlineContainer } = render(
+        <MathRenderer content="Quan sát ![Sơ đồ ERD](/uploads/questions/q-1.png) sau:" inline />
+    );
+    expect(inlineContainer.querySelector('.math-inline-image-chip')).toBeInTheDocument();
+    expect(inlineContainer.querySelector('.math-inline-image-chip__thumb')).toBeInTheDocument();
+
+    const { container: fullContainer } = render(
+        <MathRenderer content="Ảnh lỗi: ![Biểu đồ](https://invalid.local/broken.png)" />
+    );
+    const img = fullContainer.querySelector('img');
+    expect(img).toBeInTheDocument();
+    fireEvent.error(img);
+    expect(fullContainer.querySelector('.math-media-broken')).toBeInTheDocument();
 });
 

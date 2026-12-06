@@ -40,7 +40,10 @@ function isExpired(value) {
     return Number.isNaN(date.getTime()) ? false : date.getTime() < Date.now();
 }
 
-function buildJoinLookupPayload(row, participant = null, isEnrolled = true) {
+function buildJoinLookupPayload(row, participant = null, isEnrolled = true, enrollmentMeta = {}) {
+    const isBanned = Boolean(enrollmentMeta?.isBanned || enrollmentMeta?.enrollmentStatus === 'banned');
+    const isWithdrawn = Boolean(enrollmentMeta?.isWithdrawn || enrollmentMeta?.enrollmentStatus === 'withdrawn');
+    const banReason = enrollmentMeta?.banReason || null;
     const expired = isExpired(row.joinExpiresAt);
     const joinEnabled = !!row.joinEnabled;
     const published = row.status === 'published';
@@ -55,11 +58,16 @@ function buildJoinLookupPayload(row, participant = null, isEnrolled = true) {
     // việc bắt đầu làm bài trước giờ mở vẫn được chặn nghiêm ngặt tại startQuiz.
     const valid = Boolean(
         joinEnabled && published && codeAccess && !expired && capacityAvailable &&
-        !isAfterClose && rosterAllowed
+        !isAfterClose && rosterAllowed && !isBanned && !isWithdrawn
     );
 
+    const banReasonSuffix = banReason ? ` Lý do: ${banReason}` : '';
     const reason = !row
         ? 'Không tìm thấy mã tham gia.'
+        : isBanned
+            ? `Bạn đang bị cấm thi tại lớp học phần ${row.classCode || row.className || 'này'}.${banReasonSuffix}`
+        : isWithdrawn
+            ? `Bạn đã rút học phần tại lớp ${row.classCode || row.className || 'này'} nên không thể tham gia bài thi.`
         : !published
             ? 'Bài kiểm tra chưa được công khai.'
             : !joinEnabled || !codeAccess
@@ -71,7 +79,9 @@ function buildJoinLookupPayload(row, participant = null, isEnrolled = true) {
                     : isAfterClose
                         ? 'Ca thi đã kết thúc thời gian làm bài.'
                     : !rosterAllowed
-                        ? 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên phụ trách.'
+                        ? (enrollmentMeta?.enrollmentStatus && enrollmentMeta.enrollmentStatus !== 'enrolled'
+                            ? 'Trạng thái học vụ của bạn tại lớp học phần này hiện không đủ điều kiện dự thi.'
+                            : 'Bạn không có tên trong danh sách sinh viên của lớp học phần này. Vui lòng liên hệ giảng viên phụ trách.')
                     : null;
 
     return {
@@ -102,10 +112,19 @@ function buildJoinLookupPayload(row, participant = null, isEnrolled = true) {
         openTime: row.openTime || null,
         closeTime: row.closeTime || null,
         isStrictRoster: row.isStrictRoster !== false,
+        isBanned,
+        isWithdrawn,
+        enrollmentStatus: enrollmentMeta?.enrollmentStatus || (isEnrolled ? 'enrolled' : null),
+        banReason,
         canJoin: valid,
         joinStatus: {
             valid,
             reason,
+            code: isBanned
+                ? 'EXAM_BANNED'
+                : isWithdrawn
+                    ? 'ENROLLMENT_WITHDRAWN'
+                    : (!rosterAllowed ? 'ROSTER_NOT_ENROLLED' : null),
         },
         participant: participant ? {
             status: participant.status,
@@ -130,15 +149,19 @@ async function getQuizByJoinCode(code, connection = db, { forUpdate = false } = 
                 q.is_strict_roster AS isStrictRoster,
                 cc.class_code AS classCode, cc.class_name AS className,
                 ac.name AS assessmentComponentName,
-                u.name AS teacherName,
+                COALESCE(
+                    u_cls.name,
+                    CASE WHEN u_creator.role = 'teacher' THEN u_creator.name ELSE NULL END
+                ) AS teacherName,
                 (SELECT COUNT(*) FROM quiz_participants usage_rows
                  WHERE usage_rows.quiz_id = q.id
                    AND usage_rows.joined_by IN ('code', 'link')) AS joinUseCount
          FROM quizzes q
          LEFT JOIN quiz_categories c ON c.id = q.category_id
-         LEFT JOIN users u ON u.id = q.created_by
          LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
          LEFT JOIN course_classes cc ON cc.id = q.class_id
+         LEFT JOIN users u_cls ON u_cls.id = cc.teacher_id
+         LEFT JOIN users u_creator ON u_creator.id = q.created_by
          LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
          WHERE q.join_code = ?
          LIMIT 1
@@ -181,27 +204,46 @@ async function joinQuizByCode(code, studentId, joinedBy, userEmail = '') {
         }
 
         let isEnrolled = true;
-        if (quiz.classId && quiz.isStrictRoster !== false) {
+        let enrollmentMeta = {};
+        if (quiz.classId) {
             const normalizedEmail = (userEmail || '').trim().toLowerCase();
             const [enrollmentRows] = await connection.query(
-                `SELECT 1 FROM class_enrollments
+                `SELECT status, ban_reason FROM class_enrollments
                  WHERE class_id = ?
                    AND (student_id = ? OR LOWER(email) = LOWER(?))
-                   AND status = 'enrolled'
                  LIMIT 1`,
                 [quiz.classId, studentId, normalizedEmail]
             );
-            if (!enrollmentRows.length) {
+            const enrollment = enrollmentRows[0] || null;
+            if (enrollment?.status === 'banned') {
                 isEnrolled = false;
+                enrollmentMeta = {
+                    isBanned: true,
+                    enrollmentStatus: 'banned',
+                    banReason: enrollment.ban_reason || null,
+                };
+            } else if (enrollment?.status === 'withdrawn') {
+                isEnrolled = false;
+                enrollmentMeta = {
+                    isWithdrawn: true,
+                    enrollmentStatus: 'withdrawn',
+                };
+            } else if (quiz.isStrictRoster !== false) {
+                if (!enrollment || enrollment.status !== 'enrolled') {
+                    isEnrolled = false;
+                    enrollmentMeta = { enrollmentStatus: enrollment?.status || null };
+                }
             }
         }
 
         const participant = await getParticipant(quiz.id, studentId, connection);
-        const lookup = buildJoinLookupPayload(quiz, participant, isEnrolled);
+        const lookup = buildJoinLookupPayload(quiz, participant, isEnrolled, enrollmentMeta);
         if (!lookup.canJoin) {
             const error = new Error(lookup.joinStatus.reason || 'Mã tham gia không khả dụng.');
             error.statusCode = 403;
-            if (!isEnrolled) error.code = 'ROSTER_NOT_ENROLLED';
+            if (enrollmentMeta.isBanned) error.code = 'EXAM_BANNED';
+            else if (enrollmentMeta.isWithdrawn) error.code = 'ENROLLMENT_WITHDRAWN';
+            else if (!isEnrolled) error.code = 'ROSTER_NOT_ENROLLED';
             throw error;
         }
 

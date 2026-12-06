@@ -1903,24 +1903,12 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                             style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'space-between',
+                                justifyContent: 'flex-end',
                                 padding: '12px 20px',
                                 borderTop: '1px solid #e2e8f0',
                                 background: '#f8fafc',
                             }}
                         >
-                            <button
-                                type="button"
-                                className="admin-academic-btn-primary"
-                                onClick={() => {
-                                    const targetId = facultyModalCourse.id;
-                                    setFacultyModalCourse(null);
-                                    setSelectedCourseId(targetId);
-                                }}
-                            >
-                                <BookOpen size={14} />
-                                <span>Mở chi tiết Đề cương &amp; Lớp học phần</span>
-                            </button>
                             <button
                                 type="button"
                                 className="admin-academic-clear-btn"

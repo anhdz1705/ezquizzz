@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
     ArrowRight,
     BookOpen,
@@ -22,6 +23,14 @@ export default function OverviewPanel({
     onNavigate,
     onStartQuiz,
 }) {
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    useEffect(() => {
+        const hasWindow = myQuizzes.some((q) => q.openTime || q.closeTime);
+        if (!hasWindow) return undefined;
+        const timer = window.setInterval(() => setNowMs(Date.now()), 10000);
+        return () => window.clearInterval(timer);
+    }, [myQuizzes]);
+
     const enrolledClassesCount = safeNumber(
         summary?.enrolledClassesCount ?? summary?.stats?.enrolledClassesCount,
         0
@@ -30,7 +39,7 @@ export default function OverviewPanel({
     // Lấy các bài thi chưa nộp hoặc còn lượt làm lại (chưa đóng ca thi) để nhắc nhở sinh viên
     const actionableQuizzes = myQuizzes
         .filter((quiz) => {
-            const isClosed = quiz.closeTime ? new Date() > new Date(quiz.closeTime) : false;
+            const isClosed = quiz.closeTime ? nowMs >= new Date(quiz.closeTime).getTime() : false;
             if (isClosed) return false;
             if (quiz.participantStatus === 'submitted') {
                 const maxAttempts = quiz.maxAttempts === undefined || quiz.maxAttempts === null
@@ -115,7 +124,7 @@ export default function OverviewPanel({
                     label="Lớp học phần"
                     value={enrolledClassesCount}
                     tone="green"
-                    actionLabel="Xem bảng điểm & CLO"
+                    actionLabel="Xem bảng điểm"
                     onAction={() => onNavigate('gradebook')}
                 />
             </section>
@@ -137,7 +146,7 @@ export default function OverviewPanel({
                         <div className="student-mini-list student-mini-list--overview">
                             {actionableQuizzes.map((quiz) => {
                                 const isInProgress = quiz.participantStatus === 'in_progress';
-                                const isBeforeOpen = quiz.openTime ? new Date() < new Date(quiz.openTime) : false;
+                                const isBeforeOpen = quiz.openTime ? nowMs < new Date(quiz.openTime).getTime() : false;
                                 const classTag = [quiz.courseCode, quiz.classCode ? `Lớp ${quiz.classCode}` : null]
                                     .filter(Boolean)
                                     .join(' · ') || 'Lớp học phần';
@@ -173,9 +182,9 @@ export default function OverviewPanel({
                                                 </span>
                                             </span>
                                         </div>
-                                        <span className={`student-overview-item-cta ${isInProgress ? 'is-live' : ''}`}>
-                                            <span>{isInProgress ? 'Tiếp tục' : 'Vào phòng thi'}</span>
-                                            <ArrowRight size={13} />
+                                        <span className={`student-overview-item-cta ${isInProgress ? 'is-live' : isBeforeOpen ? 'is-disabled' : ''}`}>
+                                            <span>{isInProgress ? 'Tiếp tục' : isBeforeOpen ? 'Chưa đến giờ' : 'Vào phòng thi'}</span>
+                                            {!isBeforeOpen && <ArrowRight size={13} />}
                                         </span>
                                     </button>
                                 );

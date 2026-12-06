@@ -124,12 +124,90 @@ test('Phân tích câu hỏi có KR-20, cảnh báo cỡ mẫu, đối chiếu �
     expect(screen.getByText('0.78')).toBeInTheDocument();
     expect(screen.getByText('CLO1')).toBeInTheDocument();
     expect(screen.getByText('Khó hơn thiết kế')).toBeInTheDocument();
+    expect(screen.getByText('Cần chỉnh sửa')).toBeInTheDocument();
     expect(screen.getByText(/Cỡ mẫu nhỏ \(15 SV < 30\)/)).toBeInTheDocument();
-    expect(container.querySelectorAll('.teacher-score-distribution__chart i')).toHaveLength(10);
+    expect(screen.queryByText('Phân bố điểm (Hệ 10)')).not.toBeInTheDocument();
+    expect(container.querySelector('.teacher-score-distribution__chart')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Giải thích chỉ số độ phân biệt' })).toBeInTheDocument();
     expect(screen.getByRole('tooltip')).toHaveTextContent('Từ 0,40 thường được xem là tốt');
 
     fireEvent.click(screen.getByRole('button', { name: /Xem 2 phương án/i }));
     expect(screen.getByText('Phân tích phương án nhiễu')).toBeInTheDocument();
     expect(screen.getByText('Nhiễu chết (<5%)')).toBeInTheDocument();
+});
+
+test('Phòng thi trực tiếp thay cột Rời tab bằng cột Giám sát gọn gàng (Không có khi sạch, icon nhật ký khi có hành vi) và phân trang 10 SV/trang', async () => {
+    const reportsApi = await import('@/features/teacher/reports/api/reportsApi');
+    const onOpenSecurityEvents = vi.fn();
+    reportsApi.streamExamRoomMonitor.mockImplementationOnce((_quizId, { onEvent }) => {
+        onEvent('snapshot', {
+            activeCount: 2,
+            submittedCount: 0,
+            students: [
+                {
+                    attemptId: 501,
+                    studentId: 88,
+                    studentName: 'Lê Hoàng Nam',
+                    studentCode: '22520088',
+                    studentEmail: 'nam@example.com',
+                    status: 'in_progress',
+                    answeredCount: 6,
+                    totalQuestions: 10,
+                    progress: 60,
+                    durationMinutes: 30,
+                    remainingSeconds: 900,
+                    maxTabSwitches: 5,
+                    tabSwitchCount: 3,
+                    fullscreenExits: 1,
+                    copyCount: 0,
+                    presenceGapSeconds: 0,
+                    currentPresenceGapSeconds: 0,
+                    concurrentSessionCount: 0,
+                    violationLevel: 'medium',
+                    heartbeatGapSeconds: 5,
+                },
+                {
+                    attemptId: 502,
+                    studentId: 89,
+                    studentName: 'Trần Minh Thư',
+                    studentCode: '22520089',
+                    studentEmail: 'thu@example.com',
+                    status: 'in_progress',
+                    answeredCount: 8,
+                    totalQuestions: 10,
+                    progress: 80,
+                    durationMinutes: 30,
+                    remainingSeconds: 800,
+                    maxTabSwitches: 5,
+                    tabSwitchCount: 0,
+                    fullscreenExits: 0,
+                    copyCount: 0,
+                    presenceGapSeconds: 0,
+                    currentPresenceGapSeconds: 0,
+                    concurrentSessionCount: 0,
+                    violationLevel: 'none',
+                    heartbeatGapSeconds: 4,
+                },
+            ],
+        });
+        return new Promise(() => {});
+    });
+
+    render(<ExamRoomMonitor quizId="99" onOpenSecurityEvents={onOpenSecurityEvents} />);
+
+    expect(await screen.findByText('Lê Hoàng Nam')).toBeInTheDocument();
+    expect(screen.getByText('Trần Minh Thư')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Rời tab' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Giám sát' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Số sinh viên mỗi trang')).toHaveValue('10');
+
+    // Sinh viên không có hành vi chỉ hiển thị 'Không có' và không hiện nút nhật ký
+    expect(screen.getByText('Không có')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xem nhật ký hành vi của Trần Minh Thư' })).not.toBeInTheDocument();
+
+    // Sinh viên có hành vi hiển thị badge mức độ + icon nhật ký gọn gàng (không nhồi text rườm rà)
+    expect(screen.queryByText('Rời tab: 3/5')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem nhật ký hành vi của Lê Hoàng Nam' }));
+    expect(onOpenSecurityEvents).toHaveBeenCalledTimes(1);
+    expect(onOpenSecurityEvents.mock.calls[0][0].attemptId).toBe(501);
 });

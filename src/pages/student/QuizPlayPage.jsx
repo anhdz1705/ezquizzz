@@ -190,10 +190,9 @@ export default function QuizPlayPage() {
         && !timeUp;
     const totalSecurityEvents = securityCounts.tabSwitches
         + securityCounts.copyCount
-        + securityCounts.rightClicks
         + securityCounts.fullscreenExits
         + securityCounts.concurrentSessionCount
-        + (securityCounts.presenceGapSeconds > 0 ? 1 : 0);
+        + (securityCounts.presenceGapSeconds >= 60 ? 1 : 0);
     const securityTone = securityLevel === 'high' || securityCounts.tabSwitches >= securitySettings.maxTabSwitches || totalSecurityEvents >= 8
         ? 'is-error'
         : (securityLevel === 'medium' || totalSecurityEvents > 0) ? 'is-warning' : '';
@@ -392,7 +391,7 @@ export default function QuizPlayPage() {
                     {securitySettings.fullscreenMode && !fullscreenSupported && (
                         <div className="quiz-inline-alert is-security" role="status">
                             <ShieldAlert size={16} />
-                            Thiết bị này không hỗ trợ chế độ toàn màn hình. Phiên thi vẫn tiếp tục với giám sát rời tab, sao chép và kiểm tra kết nối; nên dùng máy tính để có chế độ bảo vệ đầy đủ.
+                            Thiết bị này không hỗ trợ chế độ toàn màn hình. Phiên thi vẫn tiếp tục với giám sát rời tab và kiểm tra kết nối; nên dùng máy tính để có chế độ bảo vệ đầy đủ.
                         </div>
                     )}
 

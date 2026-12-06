@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     Clock,
     Copy,
+    History,
     Hourglass,
     KeyRound,
     Loader2,
@@ -25,13 +26,17 @@ import {
     getExamRoomMonitor,
     streamExamRoomMonitor,
 } from '../api/reportsApi';
+import ViolationBadge from './ViolationBadge';
 
-const violationLabel = {
-    none: 'Bình thường',
-    low: 'Thấp',
-    medium: 'Trung bình',
-    high: 'Cao',
-};
+function hasMonitorBehaviorEvents(student) {
+    const level = student?.violationLevel || 'none';
+    if (level !== 'none') return true;
+    const tabSwitches = Number(student?.tabSwitchCount || 0);
+    const fullscreenExits = Number(student?.fullscreenExits || 0);
+    const gapSeconds = Number(student?.presenceGapSeconds || 0) + Number(student?.currentPresenceGapSeconds || 0);
+    const concurrentDevices = Number(student?.concurrentSessionCount || 0);
+    return tabSwitches > 0 || fullscreenExits > 0 || gapSeconds >= 60 || concurrentDevices > 0;
+}
 
 function heartbeatLabel(student) {
     if (student.status === 'submitted') return 'Đã hoàn thành';
@@ -97,14 +102,14 @@ function getAttemptStatusMeta(student) {
 // Bộ nhớ đệm snapshot theo quizId giúp chuyển qua lại giữa các tab báo cáo và Phòng thi realtime mượt tức thì (0ms, không nháy/nhảy khung)
 const monitorSnapshotCache = new Map();
 
-export default function ExamRoomMonitor({ quizId }) {
+export default function ExamRoomMonitor({ quizId, onOpenSecurityEvents }) {
     const cacheKey = String(quizId || '');
     const [snapshot, setSnapshot] = useState(() => monitorSnapshotCache.get(cacheKey) || null);
     const [connectionState, setConnectionState] = useState(() => (monitorSnapshotCache.has(cacheKey) ? 'live' : 'connecting'));
     const [statusFilter, setStatusFilter] = useState('all');
     const [searchKeyword, setSearchKeyword] = useState('');
     const [sortBy, setSortBy] = useState('priority'); // 'priority' | 'name' | 'progress'
-    const [pageSize, setPageSize] = useState(25);
+    const [pageSize, setPageSize] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -428,9 +433,9 @@ export default function ExamRoomMonitor({ quizId }) {
                             aria-label="Số sinh viên mỗi trang"
                             className="teacher-live-toolbar__select teacher-live-toolbar__select--size"
                         >
+                            <option value={10}>10 SV/trang</option>
                             <option value={25}>25 SV/trang</option>
                             <option value={50}>50 SV/trang</option>
-                            <option value={100}>100 SV/trang</option>
                         </select>
                         <div className="teacher-live-toolbar__search">
                             <Search
@@ -476,8 +481,7 @@ export default function ExamRoomMonitor({ quizId }) {
                                 <th style={{ width: '48px', textAlign: 'center' }}>STT</th>
                                 <th>Sinh viên &amp; Trạng thái</th>
                                 <th>Tiến độ &amp; Thời gian</th>
-                                <th className="is-center">Rời tab</th>
-                                <th className="is-center">Mức vi phạm</th>
+                                <th>Giám sát</th>
                                 <th className="is-center">Tín hiệu</th>
                                 <th style={{ textAlign: 'right' }}>Can thiệp Giám thị</th>
                             </tr>
@@ -485,7 +489,7 @@ export default function ExamRoomMonitor({ quizId }) {
                         <tbody>
                             {filteredStudents.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b' }}>
+                                    <td colSpan={6} style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b' }}>
                                         Không có sinh viên nào khớp với bộ lọc hiện tại.
                                     </td>
                                 </tr>
@@ -501,6 +505,10 @@ export default function ExamRoomMonitor({ quizId }) {
                                         || (student.status === 'submitted' && student.submissionReason !== 'student_submit')
                                         || (student.status === 'in_progress' && (student.tabSwitchCount > 0 || isSignalLost));
                                     const stt = (safePage - 1) * pageSize + index + 1;
+                                    const hasBehavior = hasMonitorBehaviorEvents(student);
+                                    const effectiveLevel = student.violationLevel && student.violationLevel !== 'none'
+                                        ? student.violationLevel
+                                        : (hasBehavior ? 'low' : 'none');
 
                                     return (
                                         <tr key={student.attemptId}>
@@ -544,16 +552,29 @@ export default function ExamRoomMonitor({ quizId }) {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td data-label="Rời tab" className="is-center">
-                                                <span className={`proctor-tab-counter ${student.tabSwitchCount > 0 ? 'is-alert' : ''}`}>
-                                                    {student.tabSwitchCount}
-                                                    {student.maxTabSwitches ? `/${student.maxTabSwitches}` : ''}
-                                                </span>
-                                            </td>
-                                            <td data-label="Mức vi phạm" className="is-center">
-                                                <span className={`teacher-live-violation is-${student.violationLevel}`}>
-                                                    {violationLabel[student.violationLevel] || student.violationLevel}
-                                                </span>
+                                            <td data-label="Giám sát">
+                                                <div className="teacher-attempts-security-top">
+                                                    {hasBehavior ? (
+                                                        <>
+                                                            <ViolationBadge level={effectiveLevel} />
+                                                            {onOpenSecurityEvents && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="teacher-monitor-log-icon-btn has-alert"
+                                                                    onClick={() => onOpenSecurityEvents(student)}
+                                                                    aria-label={`Xem nhật ký hành vi của ${student.studentName}`}
+                                                                    title="Xem đầy đủ nhật ký hành vi theo thời gian"
+                                                                >
+                                                                    <History size={14} />
+                                                                </button>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        <span className="teacher-violation-badge teacher-violation-badge--none">
+                                                            Không có
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td data-label="Tín hiệu" className={`is-center ${isSignalLost ? 'is-signal-lost' : ''}`}>
                                                 <span className={`proctor-signal-text ${isSignalLost ? 'is-lost' : student.status === 'in_progress' ? 'is-online' : ''}`}>

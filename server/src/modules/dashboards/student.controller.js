@@ -45,7 +45,10 @@ exports.getMyQuizzes = async (req, res, next) => {
                     ac.name AS componentName,
                     cc.class_code AS classCode, cc.class_name AS className,
                     co.code AS courseCode, co.name AS courseName,
-                    u.name AS teacherName,
+                    COALESCE(
+                        u_cls.name,
+                        CASE WHEN u_creator.role = 'teacher' THEN u_creator.name ELSE NULL END
+                    ) AS teacherName,
                     qs.show_result_after, qs.show_explanation, qs.open_at,
                     COALESCE(q.close_time, qs.close_at) AS close_at,
                     qs.max_attempts AS maxAttempts,
@@ -89,27 +92,33 @@ exports.getMyQuizzes = async (req, res, next) => {
                      FROM quiz_attempts qa
                      WHERE qa.quiz_id = q.id
                        AND qa.user_id = ?
-                       AND qa.status IN ('submitted', 'expired', 'invalidated')) AS completedAttemptCount
+                       AND qa.status IN ('submitted', 'expired', 'invalidated')) AS completedAttemptCount,
+                    ce_cur.status AS enrollmentStatus,
+                    ce_cur.ban_reason AS banReason
              FROM quizzes q
              LEFT JOIN quiz_participants qp ON qp.quiz_id = q.id AND qp.student_id = ?
+             LEFT JOIN LATERAL (
+                 SELECT ce_in.status, ce_in.ban_reason
+                 FROM class_enrollments ce_in
+                 WHERE ce_in.class_id = q.class_id
+                   AND (ce_in.student_id = ? OR LOWER(ce_in.email) = LOWER(?))
+                 LIMIT 1
+             ) ce_cur ON q.class_id IS NOT NULL
              LEFT JOIN quiz_categories c ON c.id = q.category_id
-             LEFT JOIN users u ON u.id = q.created_by
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
              LEFT JOIN course_classes cc ON cc.id = q.class_id
+             LEFT JOIN users u_cls ON u_cls.id = cc.teacher_id
+             LEFT JOIN users u_creator ON u_creator.id = q.created_by
              LEFT JOIN courses co ON co.id = COALESCE(q.course_id, cc.course_id)
              WHERE q.status != 'archived'
                AND (
-                   (q.status = 'published' AND q.class_id IS NOT NULL AND EXISTS (
-                       SELECT 1 FROM class_enrollments ce
-                       WHERE ce.class_id = q.class_id
-                         AND (ce.student_id = ? OR LOWER(ce.email) = LOWER(?))
-                         AND ce.status = 'enrolled'
-                   ))
-                   OR qp.student_id IS NOT NULL
+                   (q.status = 'published' AND q.class_id IS NOT NULL AND ce_cur.status IN ('enrolled', 'banned'))
+                   OR (qp.student_id IS NOT NULL AND (q.class_id IS NULL OR ce_cur.status IS NULL OR ce_cur.status != 'withdrawn'))
                    OR EXISTS (
                        SELECT 1 FROM quiz_attempts qa
                        WHERE qa.quiz_id = q.id AND qa.user_id = ?
+                         AND (qa.status = 'submitted' OR q.class_id IS NULL OR ce_cur.status IS NULL OR ce_cur.status != 'withdrawn')
                    )
                )
              ORDER BY
@@ -173,6 +182,9 @@ exports.getMyQuizzes = async (req, res, next) => {
                 componentName: row.componentName || null,
                 classId: row.classId || null,
                 classCode: row.classCode || null,
+                enrollmentStatus: row.enrollmentStatus || 'enrolled',
+                isBanned: row.enrollmentStatus === 'banned',
+                banReason: row.banReason || null,
                 className: row.className || null,
                 courseCode: row.courseCode || null,
                 courseName: row.courseName || null,
@@ -225,6 +237,14 @@ exports.getSummary = async (req, res, next) => {
         const studentId = getStudentId(req);
         const userEmail = (req.user?.email || '').trim().toLowerCase();
 
+        const nonBlockedClassSql = `(
+            q.class_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM class_enrollments ce_blk
+                WHERE ce_blk.class_id = q.class_id
+                  AND (ce_blk.student_id = ? OR LOWER(ce_blk.email) = LOWER(?))
+                  AND ce_blk.status IN ('banned', 'withdrawn')
+            )
+        )`;
         const accessibleQuizSql = `q.status = 'published' AND (
             (q.class_id IS NOT NULL AND EXISTS (
                 SELECT 1 FROM class_enrollments ce
@@ -232,16 +252,21 @@ exports.getSummary = async (req, res, next) => {
                   AND (ce.student_id = ? OR LOWER(ce.email) = LOWER(?))
                   AND ce.status = 'enrolled'
             ))
-            OR EXISTS (
+            OR (${nonBlockedClassSql} AND EXISTS (
                 SELECT 1 FROM quiz_participants qp
                 WHERE qp.quiz_id = q.id AND qp.student_id = ?
-            )
+            ))
             OR EXISTS (
                 SELECT 1 FROM quiz_attempts qa
                 WHERE qa.quiz_id = q.id AND qa.user_id = ?
+                  AND (qa.status = 'submitted' OR ${nonBlockedClassSql})
             )
         )`;
-        const accessibleQuizParams = [studentId, userEmail, studentId, studentId];
+        const accessibleQuizParams = [
+            studentId, userEmail,
+            studentId, userEmail, studentId,
+            studentId, studentId, userEmail,
+        ];
 
         const releasedQuizSql = `(
             COALESCE(qs.show_explanation, TRUE) = TRUE
@@ -327,12 +352,13 @@ exports.getSummary = async (req, res, next) => {
             ),
             getProfile(studentId, req),
             db.query(
-                `SELECT COUNT(DISTINCT CASE WHEN status = 'submitted' THEN quiz_id END) AS completedQuizzes,
-                        COUNT(DISTINCT CASE WHEN status = 'in_progress' THEN quiz_id END) AS inProgressQuizzes,
-                        COALESCE(SUM(CASE WHEN status = 'submitted' THEN time_taken_seconds ELSE 0 END), 0) AS totalStudySeconds
-                 FROM quiz_attempts
-                 WHERE user_id = ?`,
-                [studentId]
+                `SELECT COUNT(DISTINCT CASE WHEN qa.status = 'submitted' THEN qa.quiz_id END) AS completedQuizzes,
+                        COUNT(DISTINCT CASE WHEN qa.status = 'in_progress' AND ${nonBlockedClassSql} THEN qa.quiz_id END) AS inProgressQuizzes,
+                        COALESCE(SUM(CASE WHEN qa.status = 'submitted' THEN qa.time_taken_seconds ELSE 0 END), 0) AS totalStudySeconds
+                 FROM quiz_attempts qa
+                 JOIN quizzes q ON q.id = qa.quiz_id
+                 WHERE qa.user_id = ?`,
+                [studentId, userEmail, studentId]
             ),
             db.query(
                 `SELECT DISTINCT DATE(submitted_at) AS studyDate
@@ -518,6 +544,14 @@ exports.getQuizzes = async (req, res, next) => {
         const userEmail = (req.user?.email || '').trim().toLowerCase();
         // Strict Class Targeting: Students only see quizzes for classes they are enrolled in,
         // quizzes they explicitly joined via code, or quizzes they previously attempted.
+        const nonBlockedClassSql = `(
+            q.class_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM class_enrollments ce_blk
+                WHERE ce_blk.class_id = q.class_id
+                  AND (ce_blk.student_id = ? OR LOWER(ce_blk.email) = LOWER(?))
+                  AND ce_blk.status IN ('banned', 'withdrawn')
+            )
+        )`;
         conditions.push(`(
             (q.class_id IS NOT NULL AND EXISTS (
                 SELECT 1 FROM class_enrollments ce
@@ -525,16 +559,21 @@ exports.getQuizzes = async (req, res, next) => {
                   AND (ce.student_id = ? OR LOWER(ce.email) = LOWER(?))
                   AND ce.status = 'enrolled'
             ))
-            OR EXISTS (
+            OR (${nonBlockedClassSql} AND EXISTS (
                 SELECT 1 FROM quiz_participants qp
                 WHERE qp.quiz_id = q.id AND qp.student_id = ?
-            )
+            ))
             OR EXISTS (
                 SELECT 1 FROM quiz_attempts qa
                 WHERE qa.quiz_id = q.id AND qa.user_id = ?
+                  AND (qa.status = 'submitted' OR ${nonBlockedClassSql})
             )
         )`);
-        values.push(studentId, userEmail, studentId, studentId);
+        values.push(
+            studentId, userEmail,
+            studentId, userEmail, studentId,
+            studentId, studentId, userEmail
+        );
 
         if (tuKhoa.trim()) {
             const keyword = `%${tuKhoa.trim()}%`;

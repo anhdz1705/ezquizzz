@@ -5,8 +5,11 @@ import {
     ArrowLeft,
     Award,
     BarChart3,
+    Calendar,
     CheckCircle2,
     Clock3,
+    FileCode2,
+    Gauge,
     Lightbulb,
     RotateCcw,
     School,
@@ -18,7 +21,6 @@ import {
     XCircle,
 } from 'lucide-react';
 import { reviewAttempt } from '@/features/student/quiz-attempt/api/attemptApi';
-import StudentCloAttainmentCard from '@/features/student/quiz-result/ui/StudentCloAttainmentCard';
 import { formatScore10WithMax, percentToScale10, safeNumber } from '@/features/student/shared/lib/utils';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import MathRenderer from '@/shared/ui/MathRenderer';
@@ -83,22 +85,26 @@ function formatLeaderboardDuration(user) {
     return user?.time || '-';
 }
 
-function buildResultFeedback(score, passingScore, passed, canRetake) {
-    const passScale10 = percentToScale10(passingScore).toFixed(1);
-    if (passed) {
-        return {
-            kicker: 'Đạt chuẩn đánh giá',
-            title: score >= Math.max(85, passingScore) ? 'Kết quả xuất sắc' : 'Bạn đã đạt yêu cầu',
-            body: `Điểm bài làm đạt ngưỡng chuẩn học vụ (${passScale10}/10). Đối chiếu chi tiết đáp án bên dưới.`,
-        };
-    }
+function formatSubmittedTimestamp(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toLocaleString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    });
+}
 
-    const gap10 = Math.max(percentToScale10(passingScore) - percentToScale10(score), 0).toFixed(1);
-    return {
-        kicker: 'Chưa đạt ngưỡng',
-        title: canRetake ? 'Cần củng cố thêm' : 'Chưa đạt yêu cầu đề thi',
-        body: `Thiếu ${gap10} điểm (ngưỡng đạt ${passScale10}/10). Hãy xem lại các câu sai bên dưới để khắc phục.`,
-    };
+function formatPacePerQuestion(timeTakenSeconds, totalQuestions) {
+    if (!totalQuestions || !timeTakenSeconds || timeTakenSeconds <= 0) return null;
+    const secPerQ = Math.max(1, Math.round(timeTakenSeconds / totalQuestions));
+    if (secPerQ < 60) return `${secPerQ} giây/câu`;
+    const mins = Math.floor(secPerQ / 60);
+    const rem = secPerQ % 60;
+    return rem > 0 ? `${mins}p ${rem}s/câu` : `${mins} phút/câu`;
 }
 
 export default function ResultPage() {
@@ -139,9 +145,11 @@ export default function ResultPage() {
     const total = safeNumber(stateData?.totalQuestions ?? attempt?.totalQuestions, 0);
     const correctAnswers = safeNumber(stateData?.correctAnswers ?? attempt?.correctAnswers, 0);
     const timeTaken = safeNumber(stateData?.timeTakenSeconds ?? attempt?.timeTakenSeconds, 0);
-    const passingScore = safeNumber(stateData?.passingScore ?? attempt?.passingScore, 40);
-    const passed = (stateData?.result ?? attempt?.result) === 'passed';
-    const feedback = buildResultFeedback(score, passingScore, passed, canRetake);
+    const quizTitle = attempt?.quizTitle || stateData?.quizTitle || 'Kết quả bài thi';
+    const examSetCode = attempt?.examSetCode || stateData?.examSetCode || null;
+    const submittedAtLabel = formatSubmittedTimestamp(attempt?.submittedAt || stateData?.submittedAt);
+    const durationLimit = safeNumber(attempt?.durationMinutes ?? stateData?.durationMinutes, 0);
+    const autoSubmitted = Boolean(stateData?.submittedByTimer || attempt?.autoSubmitted);
 
     const questionCounts = useMemo(() => {
         const list = reviewData?.questions || [];
@@ -232,20 +240,26 @@ export default function ResultPage() {
         return (
             <main className="result-shell">
                 <section className="result-hero is-pending">
-                    <div className="result-hero__quick-actions">
-                        <button type="button" onClick={goToHistory}>
-                            <ArrowLeft size={14} />
-                            Về lịch sử nộp bài
-                        </button>
+                    <div className="result-hero__top">
+                        <span className="result-hero__kicker">
+                            {stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : 'Bài thi đã ghi nhận'}
+                        </span>
+                        <div className="result-hero__quick-actions">
+                            <button type="button" onClick={goToHistory}>
+                                <ArrowLeft size={14} />
+                                Về lịch sử nộp bài
+                            </button>
+                        </div>
                     </div>
-                    <div className="result-hero__copy">
-                        <span className="result-hero__kicker">{stateData?.submittedByTimer ? 'Đã tự động nộp khi hết giờ' : 'Bài thi đã ghi nhận'}</span>
-                        <h1>Chờ công bố kết quả ca thi</h1>
-                        <p>{message}</p>
-                    </div>
-                    <div className="result-pending-orb">
-                        <Clock3 size={34} />
-                        <span>Đang khóa điểm</span>
+                    <div className="result-hero__body">
+                        <div className="result-hero__copy">
+                            <h1>Chờ công bố kết quả ca thi</h1>
+                            <p>{message}</p>
+                        </div>
+                        <div className="result-pending-orb">
+                            <Clock3 size={26} />
+                            <span>Đang khóa điểm</span>
+                        </div>
                     </div>
                 </section>
 
@@ -255,7 +269,7 @@ export default function ResultPage() {
                             <ShieldCheck size={19} />
                             <div>
                                 <h2>Trạng thái bài nộp học vụ</h2>
-                                <p>Điểm số hệ 10, đáp án đúng và mức đạt chuẩn đầu ra CLO sẽ tự động mở khi ca thi kết thúc hoặc giảng viên công bố.</p>
+                                <p>Điểm số hệ 10 và đáp án đúng chi tiết sẽ tự động mở khi ca thi kết thúc hoặc giảng viên công bố.</p>
                             </div>
                         </div>
                         <div className="result-privacy-list">
@@ -273,24 +287,41 @@ export default function ResultPage() {
         );
     }
 
+    const accuracyPercent = questionCounts.total > 0
+        ? Math.round((questionCounts.correct / questionCounts.total) * 100)
+        : Math.round(score);
+    const wrongPercent = questionCounts.total > 0
+        ? Math.round((questionCounts.wrong / questionCounts.total) * 100)
+        : 0;
+    const blankPercent = Math.max(0, 100 - accuracyPercent - wrongPercent);
+    const paceLabel = formatPacePerQuestion(timeTaken, questionCounts.total);
+
+    const classAvgScore10 = canDisplayClassStats && classBenchmark?.classAverageScore != null
+        ? percentToScale10(safeNumber(classBenchmark.classAverageScore))
+        : null;
+    const myScore10 = percentToScale10(score);
+    const scoreDeltaVsClass = classAvgScore10 != null
+        ? Math.round((myScore10 - classAvgScore10) * 10) / 10
+        : null;
+
     return (
         <main className="result-bento-shell">
             <div className="result-page-container">
-                <section className={`result-overview-board ${passed ? 'is-passed' : 'is-failed'}`}>
+                <section className="result-overview-board is-academic">
                     <div className="result-overview-primary">
                         <div className="result-overview-top">
                             <div className="result-score-dial" style={{ '--progress': `${Math.min(Math.max(score, 0), 100)}%` }}>
                                 <div>
                                     <span>Hệ 10</span>
                                     <strong>{formatScore10WithMax(score)}</strong>
-                                    <small className="result-score-percent">Đạt {Math.round(score)}%</small>
+                                    <small className="result-score-percent">{Math.round(score)}%</small>
                                 </div>
                             </div>
 
                             <div className="result-overview-copy">
                                 <div className="result-overview-kicker-row">
                                     <span className="result-overview-kicker">
-                                        {stateData?.submittedByTimer ? 'Tự động nộp khi hết giờ' : feedback.kicker}
+                                        {autoSubmitted ? 'Tự động nộp khi hết giờ' : 'Đã ghi nhận bài làm'}
                                     </span>
                                     {academicContextLabel && (
                                         <span className="result-academic-context">
@@ -299,8 +330,33 @@ export default function ResultPage() {
                                         </span>
                                     )}
                                 </div>
-                                <h1>{feedback.title}</h1>
-                                <p>{feedback.body}</p>
+                                <h1>{quizTitle}</h1>
+                                <div className="result-meta-strip" aria-label="Thông tin bài nộp">
+                                    {examSetCode && (
+                                        <span className="result-meta-chip is-code">
+                                            <FileCode2 size={12} />
+                                            Mã đề: <strong>{examSetCode}</strong>
+                                        </span>
+                                    )}
+                                    {submittedAtLabel && (
+                                        <span className="result-meta-chip">
+                                            <Calendar size={12} />
+                                            Nộp lúc: <strong>{submittedAtLabel}</strong>
+                                        </span>
+                                    )}
+                                    {paceLabel && (
+                                        <span className="result-meta-chip">
+                                            <Gauge size={12} />
+                                            Tốc độ TB: <strong>{paceLabel}</strong>
+                                        </span>
+                                    )}
+                                    {durationLimit > 0 && (
+                                        <span className="result-meta-chip">
+                                            <Clock3 size={12} />
+                                            Thời lượng đề: <strong>{durationLimit} phút</strong>
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -318,10 +374,33 @@ export default function ResultPage() {
                                 <strong>{questionCounts.blank}</strong>
                             </div>
                             <div className="result-stat-tile is-time">
-                                <span className="result-stat-tile__label"><Clock3 size={14} /> Thời gian</span>
+                                <span className="result-stat-tile__label"><Clock3 size={14} /> Thời gian làm</span>
                                 <strong>{formatDuration(timeTaken)}</strong>
                             </div>
                         </div>
+
+                        {questionCounts.total > 0 && (
+                            <div className="result-accuracy-block" aria-label="Tỷ lệ phân bố câu trả lời">
+                                <div className="result-accuracy-bar" role="img" aria-label={`Đúng ${accuracyPercent}%, Sai ${wrongPercent}%, Bỏ trống ${blankPercent}%`}>
+                                    {questionCounts.correct > 0 && (
+                                        <span className="is-correct" style={{ width: `${(questionCounts.correct / questionCounts.total) * 100}%` }} />
+                                    )}
+                                    {questionCounts.wrong > 0 && (
+                                        <span className="is-wrong" style={{ width: `${(questionCounts.wrong / questionCounts.total) * 100}%` }} />
+                                    )}
+                                    {questionCounts.blank > 0 && (
+                                        <span className="is-blank" style={{ width: `${(questionCounts.blank / questionCounts.total) * 100}%` }} />
+                                    )}
+                                </div>
+                                <div className="result-accuracy-legend">
+                                    <span><i className="is-correct" />Đúng: <strong>{accuracyPercent}%</strong></span>
+                                    <span><i className="is-wrong" />Sai: <strong>{wrongPercent}%</strong></span>
+                                    {questionCounts.blank > 0 && (
+                                        <span><i className="is-blank" />Bỏ trống: <strong>{blankPercent}%</strong></span>
+                                    )}
+                                </div>
+                            </div>
+                        )}
 
                         <div className="result-overview-actions">
                             {canRetake ? (
@@ -331,7 +410,7 @@ export default function ResultPage() {
                                 </Link>
                             ) : (
                                 <Link to="/dashboard?tab=gradebook" className="result-action result-action--primary">
-                                    <Award size={15} /> Bảng điểm & CLO
+                                    <Award size={15} /> Bảng điểm học phần
                                 </Link>
                             )}
                             <button type="button" className="result-action result-action--secondary" onClick={goToHistory}>
@@ -352,6 +431,11 @@ export default function ResultPage() {
                                                 {safeNumber(classBenchmark.totalParticipants)} sinh viên đã nộp bài
                                             </span>
                                         </div>
+                                        {scoreDeltaVsClass !== null && (
+                                            <span className={`result-benchmark-delta ${scoreDeltaVsClass >= 0 ? 'is-up' : 'is-down'}`}>
+                                                {scoreDeltaVsClass > 0 ? `+${scoreDeltaVsClass.toFixed(1)}đ` : `${scoreDeltaVsClass.toFixed(1)}đ`} so với TB lớp
+                                            </span>
+                                        )}
                                     </div>
 
                                     <div className="result-benchmark-panel">
@@ -359,7 +443,7 @@ export default function ResultPage() {
                                             {
                                                 label: 'Điểm của bạn',
                                                 scoreVal: score,
-                                                tone: passed ? 'me-pass' : 'me-fail',
+                                                tone: 'me',
                                             },
                                             {
                                                 label: 'Trung bình lớp',
@@ -444,24 +528,6 @@ export default function ResultPage() {
                                                 Điểm trung bình và xếp hạng lớp chỉ hiển thị khi có từ <strong>10 sinh viên</strong> nộp bài trở lên nhằm bảo vệ quyền riêng tư dữ liệu cá nhân.
                                             </div>
                                         </div>
-                                        <div
-                                            style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                flexWrap: 'wrap',
-                                                gap: '8px',
-                                                paddingTop: '9px',
-                                                borderTop: '1px dashed #cbd5e1',
-                                                fontSize: '0.8rem',
-                                                color: '#475569',
-                                            }}
-                                        >
-                                            <span>Ngưỡng đạt yêu cầu của đề thi:</span>
-                                            <strong style={{ color: '#0f172a' }}>
-                                                {percentToScale10(passingScore).toFixed(1)}/10 ({passingScore}%)
-                                            </strong>
-                                        </div>
                                     </div>
                                 </>
                             )
@@ -477,7 +543,7 @@ export default function ResultPage() {
                                 {leaderboard.length === 0 ? (
                                     <div className="result-overview-empty">
                                         <Target size={22} />
-                                        <span>Ngưỡng đạt chuẩn của đề: <strong>{percentToScale10(passingScore).toFixed(1)}/10</strong> ({passingScore}%)</span>
+                                        <span>Điểm bài làm của bạn: <strong>{formatScore10WithMax(score)}</strong> · Chưa có bảng thống kê so sánh cho bài này.</span>
                                     </div>
                                 ) : (
                                     <div className="result-ranking-table">
@@ -490,7 +556,6 @@ export default function ResultPage() {
                                             {leaderboard.map((user, index) => {
                                                 const rank = index + 1;
                                                 const rowScore = Number(user.score);
-                                                const isPassedScore = Number.isFinite(rowScore) && rowScore >= Number(passingScore || 0);
                                                 return (
                                                     <div key={`${user.attemptId}-${index}`} className={`result-ranking-row ${user.isMe ? 'is-me' : ''}`}>
                                                         <span className={`result-rank result-rank--${rank <= 3 ? rank : 'default'}`}>#{rank}</span>
@@ -499,7 +564,7 @@ export default function ResultPage() {
                                                             {user.isMe && <em>Bạn</em>}
                                                         </div>
                                                         <span className="result-ranking-time">{formatLeaderboardDuration(user)}</span>
-                                                        <strong className={isPassedScore ? 'is-passed' : 'is-failed'}>
+                                                        <strong>
                                                             {Number.isFinite(rowScore) ? formatScore10WithMax(rowScore) : '—'}
                                                         </strong>
                                                     </div>
@@ -512,10 +577,6 @@ export default function ResultPage() {
                         )}
                     </div>
                 </section>
-
-                {reviewData?.cloAttainment && (
-                    <StudentCloAttainmentCard cloAttainment={reviewData.cloAttainment} />
-                )}
 
                 <section className="bento-questions-section">
                     <div className="bento-questions-container">

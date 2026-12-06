@@ -1,7 +1,7 @@
 .quiz-shell,
 .result-shell,
 .review-shell {
-    min-height: calc(100vh - 72px);
+    min-height: calc(var(--app-vh, 100vh) - 60px);
     background:
         linear-gradient(180deg, #f6f8ff 0%, #ffffff 58%),
         #ffffff;
@@ -286,7 +286,7 @@
     margin-bottom: 24px;
 }
 
-.quiz-question-head span {
+.quiz-question-head > div > span {
     display: block;
     margin-bottom: 8px;
     color: #2563eb;

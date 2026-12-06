@@ -253,10 +253,14 @@ function validateQuestion(question) {
     return null;
 }
 
-async function generateQuestionTemplateWorkbook(teacherId) {
+async function generateQuestionTemplateWorkbook(teacherId, { courseId = null } = {}) {
     const { courses, cloLookupByCourse } = await loadAllowedCoursesAndClos(teacherId, db);
-    const sampleCourse = courses[0]?.code || 'DBS201';
-    const sampleCloMap = courses[0] ? cloLookupByCourse.get(Number(courses[0].id)) : null;
+    const preferredCourse = courseId
+        ? courses.find((c) => String(c.id) === String(courseId) || normalizeKey(c.code) === normalizeKey(courseId))
+        : null;
+    const targetCourse = preferredCourse || courses[0] || null;
+    const sampleCourse = targetCourse?.code || 'DBS201';
+    const sampleCloMap = targetCourse ? cloLookupByCourse.get(Number(targetCourse.id)) : null;
     const sampleCloCodes = sampleCloMap
         ? Array.from(new Set(Array.from(sampleCloMap.values()).map((c) => c.code)))
         : [];

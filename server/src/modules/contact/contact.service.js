@@ -8,27 +8,29 @@ let tableReadyPromise;
 
 async function ensureContactMessagesTable() {
     if (!tableReadyPromise) {
-        tableReadyPromise = db.query(`
-            CREATE TABLE IF NOT EXISTS contact_messages (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                full_name VARCHAR(255) NOT NULL,
-                email VARCHAR(255) NOT NULL,
-                phone VARCHAR(20) DEFAULT NULL,
-                organization VARCHAR(255) DEFAULT NULL,
-                role VARCHAR(100) DEFAULT NULL,
-                subject VARCHAR(255) NOT NULL,
-                message TEXT NOT NULL,
-                status ENUM('new','in_progress','resolved','archived') NOT NULL DEFAULT 'new',
-                source VARCHAR(50) NOT NULL DEFAULT 'website',
-                ip_address VARCHAR(45) DEFAULT NULL,
-                user_agent VARCHAR(500) DEFAULT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                INDEX idx_contact_email (email),
-                INDEX idx_contact_status (status),
-                INDEX idx_contact_created (created_at)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-        `);
+        tableReadyPromise = (async () => {
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS contact_messages (
+                    id SERIAL PRIMARY KEY,
+                    full_name VARCHAR(255) NOT NULL,
+                    email VARCHAR(255) NOT NULL,
+                    phone VARCHAR(20) DEFAULT NULL,
+                    organization VARCHAR(255) DEFAULT NULL,
+                    role VARCHAR(100) DEFAULT NULL,
+                    subject VARCHAR(255) NOT NULL,
+                    message TEXT NOT NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'new' CHECK (status IN ('new','in_progress','resolved','archived')),
+                    source VARCHAR(50) NOT NULL DEFAULT 'website',
+                    ip_address VARCHAR(45) DEFAULT NULL,
+                    user_agent VARCHAR(500) DEFAULT NULL,
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+            await db.query(`CREATE INDEX IF NOT EXISTS idx_contact_email ON contact_messages (email)`);
+            await db.query(`CREATE INDEX IF NOT EXISTS idx_contact_status ON contact_messages (status)`);
+            await db.query(`CREATE INDEX IF NOT EXISTS idx_contact_created ON contact_messages (created_at)`);
+        })();
     }
 
     return tableReadyPromise;

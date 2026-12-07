@@ -1,7 +1,13 @@
 const db = require('../../infrastructure/database/pool');
 
 function normalizeText(value) {
-    return String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+    return String(value || '')
+        .normalize('NFC')
+        .replace(/[\s\u00A0\u200B-\u200D\uFEFF]+/g, ' ')
+        .trim()
+        .replace(/^['"`“”‘’]+|['"`“”‘’]+$/g, '')
+        .trim()
+        .toLocaleLowerCase('vi');
 }
 
 function normalizeIds(values) {
@@ -21,9 +27,20 @@ function evaluateQuestion(questionType, options, answer = {}) {
         const text = normalizeText(answer.textAnswer);
         return {
             answered: !!text,
-            correct: !!text && options.some((option) => (
-                option.is_correct && normalizeText(option.option_text) === text
-            )),
+            correct: !!text && options.some((option) => {
+                if (!option.is_correct) return false;
+                const rawOption = String(option.option_text || '');
+                if (normalizeText(rawOption) === text) return true;
+                // Hỗ trợ đáp án điền khuyết khai báo nhiều phương án đồng nghĩa ngăn cách bởi "|" hoặc ";"
+                if (rawOption.includes('|') || rawOption.includes(';')) {
+                    return rawOption
+                        .split(/[|;]/)
+                        .map((part) => normalizeText(part))
+                        .filter(Boolean)
+                        .includes(text);
+                }
+                return false;
+            }),
         };
     }
     const answered = answeredIds.length > 0;
@@ -44,10 +61,10 @@ async function recordAttemptOutcomes(connection, userId, outcomes) {
                     (user_id, original_question_id, repetitions, interval_days,
                      ease_factor, due_at, last_answer_correct, last_reviewed_at)
                  VALUES (?, ?, 0, 1, 2.50, NOW(), FALSE, NOW())
-                 ON DUPLICATE KEY UPDATE
+                 ON CONFLICT (user_id, original_question_id) DO UPDATE SET
                     repetitions = 0,
                     interval_days = 1,
-                    ease_factor = GREATEST(1.30, ease_factor - 0.20),
+                    ease_factor = GREATEST(1.30, smart_review_cards.ease_factor - 0.20),
                     due_at = NOW(),
                     last_answer_correct = FALSE,
                     last_reviewed_at = NOW()`,
@@ -63,14 +80,11 @@ async function recordAttemptOutcomes(connection, userId, outcomes) {
                          ELSE LEAST(365, ROUND(interval_days * ease_factor))
                      END,
                      ease_factor = LEAST(3.00, ease_factor + 0.10),
-                     due_at = DATE_ADD(
-                         NOW(),
-                         INTERVAL CASE
-                             WHEN repetitions = 0 THEN 1
-                             WHEN repetitions = 1 THEN 6
-                             ELSE LEAST(365, ROUND(interval_days * ease_factor))
-                         END DAY
-                     ),
+                     due_at = NOW() + ((CASE
+                         WHEN repetitions = 0 THEN 1
+                         WHEN repetitions = 1 THEN 6
+                         ELSE LEAST(365, ROUND(interval_days * ease_factor))
+                     END) * INTERVAL '1 day'),
                      last_answer_correct = TRUE,
                      last_reviewed_at = NOW()
                  WHERE user_id = ? AND original_question_id = ?`,
@@ -87,9 +101,13 @@ async function listDueCards(userId, limit = 20) {
                 src.repetitions, src.interval_days AS intervalDays,
                 src.ease_factor AS easeFactor, src.due_at AS dueAt,
                 q.content, q.question_type AS questionType,
-                q.difficulty, q.topic
+                q.difficulty, q.topic, q.bloom_level AS bloomLevel,
+                co.code AS courseCode, co.name AS courseName,
+                cat.name AS categoryName
          FROM smart_review_cards src
          JOIN questions q ON q.id = src.original_question_id
+         LEFT JOIN courses co ON co.id = q.course_id
+         LEFT JOIN quiz_categories cat ON cat.id = q.category_id
          WHERE src.user_id = ?
            AND src.due_at <= NOW()
            AND q.status = 'active'
@@ -98,13 +116,24 @@ async function listDueCards(userId, limit = 20) {
         [userId, safeLimit]
     );
     if (!cards.length) return [];
-    const [options] = await db.query(
-        `SELECT qo.id, qo.question_id AS questionId, qo.option_text
-         FROM question_options qo
-         WHERE qo.question_id IN (?)
-         ORDER BY qo.question_id ASC, qo.sort_order ASC, qo.id ASC`,
-        [cards.map((card) => card.questionId)]
-    );
+    const questionIds = cards.map((card) => card.questionId);
+    const [[options], [cloRows]] = await Promise.all([
+        db.query(
+            `SELECT qo.id, qo.question_id AS questionId, qo.option_text
+             FROM question_options qo
+             WHERE qo.question_id IN (?)
+             ORDER BY qo.question_id ASC, qo.sort_order ASC, qo.id ASC`,
+            [questionIds]
+        ),
+        db.query(
+            `SELECT qc.question_id AS questionId, cclo.code AS cloCode, cclo.description AS cloTitle
+             FROM question_clos qc
+             JOIN course_clos cclo ON cclo.id = qc.clo_id
+             WHERE qc.question_id IN (?)
+             ORDER BY cclo.code ASC`,
+            [questionIds]
+        ),
+    ]);
     const optionsByQuestion = new Map();
     options.forEach((option) => {
         const questionId = Number(option.questionId);
@@ -114,12 +143,30 @@ async function listDueCards(userId, limit = 20) {
             optionText: option.option_text,
         });
     });
-    return cards.map((card) => ({
-        ...card,
-        id: Number(card.id),
-        questionId: Number(card.questionId),
-        options: optionsByQuestion.get(Number(card.questionId)) || [],
-    }));
+    const closByQuestion = new Map();
+    cloRows.forEach((row) => {
+        const questionId = Number(row.questionId);
+        if (!closByQuestion.has(questionId)) closByQuestion.set(questionId, []);
+        closByQuestion.get(questionId).push({
+            code: row.cloCode,
+            title: row.cloTitle || '',
+        });
+    });
+    return cards.map((card) => {
+        const questionClos = closByQuestion.get(Number(card.questionId)) || [];
+        return {
+            ...card,
+            id: Number(card.id),
+            questionId: Number(card.questionId),
+            courseCode: card.courseCode || null,
+            courseName: card.courseName || null,
+            categoryName: card.categoryName || null,
+            bloomLevel: card.bloomLevel || null,
+            clos: questionClos,
+            cloCodes: questionClos.map((item) => item.code),
+            options: optionsByQuestion.get(Number(card.questionId)) || [],
+        };
+    });
 }
 
 async function answerCard(userId, cardId, answer) {
@@ -163,11 +210,11 @@ async function answerCard(userId, cardId, answer) {
                          ELSE LEAST(365, ROUND(interval_days * ease_factor))
                      END,
                      ease_factor = LEAST(3.00, ease_factor + 0.10),
-                     due_at = DATE_ADD(NOW(), INTERVAL CASE
+                     due_at = NOW() + ((CASE
                          WHEN repetitions = 0 THEN 1
                          WHEN repetitions = 1 THEN 6
                          ELSE LEAST(365, ROUND(interval_days * ease_factor))
-                     END DAY),
+                     END) * INTERVAL '1 day'),
                      last_answer_correct = TRUE,
                      last_reviewed_at = NOW()
                  WHERE id = ?`,
@@ -179,7 +226,7 @@ async function answerCard(userId, cardId, answer) {
                  SET repetitions = 0,
                      interval_days = 1,
                      ease_factor = GREATEST(1.30, ease_factor - 0.20),
-                     due_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                     due_at = NOW() + INTERVAL '1 day',
                      last_answer_correct = FALSE,
                      last_reviewed_at = NOW()
                  WHERE id = ?`,

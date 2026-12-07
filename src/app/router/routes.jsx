@@ -12,26 +12,16 @@ import {
 } from './guards';
 
 // Mỗi page là một chunk độc lập. Initial bundle chỉ giữ router, provider và shell toàn cục.
-const HomePage = lazy(() => import('@/pages/public/HomePage'));
-const FeaturesPage = lazy(() => import('@/pages/public/FeaturesPage'));
-const PricingPage = lazy(() => import('@/pages/public/PricingPage'));
-const ContactPage = lazy(() => import('@/pages/public/ContactPage'));
-const FAQPage = lazy(() => import('@/pages/public/FAQPage'));
-const RandomWheelPage = lazy(() => import('@/pages/public/RandomWheelPage'));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const TeacherLoginPage = lazy(() => import('@/pages/auth/TeacherLoginPage'));
 const AdminLoginPage = lazy(() => import('@/pages/auth/AdminLoginPage'));
-const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
-const TeacherRegisterPage = lazy(() => import('@/pages/auth/TeacherRegisterPage'));
-const EmailVerificationPage = lazy(() => import('@/pages/auth/EmailVerificationPage'));
+
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const QuizPlayPage = lazy(() => import('@/pages/student/QuizPlayPage'));
 const ResultPage = lazy(() => import('@/pages/student/ResultPage'));
-const ProfilePage = lazy(() => import('@/pages/student/ProfilePage'));
 const JoinQuizPage = lazy(() => import('@/pages/student/JoinQuizPage'));
 const TeacherDashboard = lazy(() => import('@/pages/teacher/TeacherDashboardPage'));
-const TeacherPaymentResult = lazy(() => import('@/pages/teacher/TeacherPaymentResultPage'));
 const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboardPage'));
 const DashboardPage = lazy(() => import('@/pages/student/DashboardPage'));
 
@@ -96,13 +86,7 @@ function AdminPage({ children }) {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<GuestRoute><LazyPage><HomePage /></LazyPage></GuestRoute>} />
-      <Route path="/features" element={<LazyPage><FeaturesPage /></LazyPage>} />
-      <Route path="/pricing" element={<LazyPage><PricingPage /></LazyPage>} />
-      <Route path="/faq" element={<LazyPage><FAQPage /></LazyPage>} />
-      <Route path="/contact" element={<LazyPage><ContactPage /></LazyPage>} />
-      <Route path="/tools" element={<Navigate to="/tools/random-wheel" replace />} />
-      <Route path="/tools/random-wheel" element={<LazyPage><RandomWheelPage /></LazyPage>} />
+      <Route path="/" element={<GuestRoute><Navigate to="/login" replace /></GuestRoute>} />
       <Route
         path="/join/:code"
         element={<StudentEntryRoute><LazyPage><JoinQuizPage /></LazyPage></StudentEntryRoute>}
@@ -111,9 +95,9 @@ export function AppRoutes() {
       <Route path="/login" element={<GuestRoute><LazyPage><LoginPage /></LazyPage></GuestRoute>} />
       <Route path="/teacher/login" element={<GuestRoute><LazyPage><TeacherLoginPage /></LazyPage></GuestRoute>} />
       <Route path="/admin/login" element={<GuestRoute><LazyPage><AdminLoginPage /></LazyPage></GuestRoute>} />
-      <Route path="/register" element={<GuestRoute><LazyPage><RegisterPage /></LazyPage></GuestRoute>} />
-      <Route path="/teacher/register" element={<GuestRoute><LazyPage><TeacherRegisterPage /></LazyPage></GuestRoute>} />
-      <Route path="/verify-email" element={<GuestRoute><LazyPage><EmailVerificationPage /></LazyPage></GuestRoute>} />
+      <Route path="/register" element={<Navigate to="/login" replace />} />
+      <Route path="/teacher/register" element={<Navigate to="/teacher/login" replace />} />
+      <Route path="/verify-email" element={<Navigate to="/teacher/login" replace />} />
       <Route path="/forgot-password" element={<LazyPage><ForgotPasswordPage /></LazyPage>} />
       <Route path="/reset-password" element={<LazyPage><ResetPasswordPage /></LazyPage>} />
 
@@ -123,10 +107,9 @@ export function AppRoutes() {
       <Route path="/quiz/:id/result/:attemptId" element={<StudentPage><ResultPage /></StudentPage>} />
       <Route path="/quiz/:id/result" element={<StudentPage><ResultPage /></StudentPage>} />
       <Route path="/quiz/:id/review" element={<StudentPage><LegacyReviewRedirect /></StudentPage>} />
-      <Route path="/profile" element={<StudentPage><ProfilePage /></StudentPage>} />
+      <Route path="/profile" element={<StudentRoute><Navigate to="/dashboard?tab=profile" replace /></StudentRoute>} />
 
       <Route path="/teacher/dashboard" element={<TeacherPage><TeacherDashboard /></TeacherPage>} />
-      <Route path="/teacher/payment/result" element={<TeacherPage><TeacherPaymentResult /></TeacherPage>} />
       <Route path="/admin/dashboard" element={<AdminPage><AdminDashboard /></AdminPage>} />
 
       <Route path="*" element={<NotFoundRedirect />} />

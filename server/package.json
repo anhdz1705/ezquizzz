@@ -1,7 +1,7 @@
 {
   "name": "quizzonline-server",
   "version": "1.0.0",
-  "description": "QuizzOnline Backend API - MySQL",
+  "description": "EZQuizz Academic Examination & Outcome Attainment API - PostgreSQL",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -13,24 +13,31 @@
     "db:migrate:baseline": "node scripts/db-migrate.js baseline",
     "db:migrate:verify-clean": "node scripts/verify-clean-migrations.js",
     "db:backup": "node scripts/backup-database.js",
-    "db:seed:demo": "node scripts/seed_demo_data.js"
+    "db:seed:demo": "node scripts/seed_demo_data.js",
+    "eval:ai": "node scripts/eval-ai-questions.js"
   },
   "dependencies": {
     "@google/genai": "^2.7.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "express-rate-limit": "^8.6.0",
-    "google-auth-library": "^10.6.2",
     "helmet": "^8.3.0",
     "joi": "^18.2.3",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.14.0",
     "node-cron": "^4.6.0",
-    "nodemailer": "^9.0.3"
+    "nodemailer": "^10.0.13",
+    "pg": "^8.23.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"
+  },
+  "overrides": {
+    "proxy-addr": "^2.0.8",
+    "braces": "^3.0.3",
+    "body-parser": "^1.20.9"
   }
 }

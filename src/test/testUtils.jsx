@@ -7,7 +7,6 @@
  */
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { GoogleOAuthProvider } from '@react-oauth/google';
 import { vi } from 'vitest';
 import { AuthProvider } from '@/features/auth';
 
@@ -20,6 +19,7 @@ const USERS = {
 export function seedAuth(role) {
     const user = USERS[role];
     if (!user) throw new Error(`Unknown role: ${role}`);
+    localStorage.removeItem('quizz_refresh_lock_v1');
     localStorage.setItem('quizUser', JSON.stringify(user));
     localStorage.setItem('quizz_token', `test-token-${role}`);
     return user;
@@ -56,7 +56,8 @@ export function mockApi(routes = []) {
             return jsonResponse(200, { success: true });
         }
 
-        for (const route of routes) {
+        const mergedRoutes = [...routes, ...DEFAULT_API_ROUTES];
+        for (const route of mergedRoutes) {
             const matchesUrl = typeof route.url === 'string' ? url.includes(route.url) : route.url.test(url);
             const matchesMethod = !route.method || route.method.toUpperCase() === method;
             if (matchesUrl && matchesMethod) {
@@ -75,24 +76,27 @@ export function mockApi(routes = []) {
 /** Các endpoint nền hay bị gọi khi render dashboard — shape tối thiểu, dữ liệu rỗng. */
 export const DEFAULT_API_ROUTES = [
     { url: '/api/notifications', body: { data: [], unreadCount: 0 } },
-    { url: '/api/teacher/subscription/me', body: { success: true, subscription: null } },
-    { url: '/api/teacher/subscription/plans', body: { success: true, plans: [], data: [] } },
+    { url: '/api/teacher/dashboard', body: { success: true, data: {} } },
+    { url: '/api/teacher/courses', body: { success: true, courses: [] } },
+    { url: '/api/teacher/classes', body: { success: true, data: [] } },
+    { url: '/api/teacher/quizzes', body: { success: true, data: [] } },
+    { url: '/api/student-dashboard/summary', body: { data: {}, stats: {} } },
+    { url: '/api/student-dashboard/history', body: { data: [] } },
     { url: '/api/student-dashboard/my-quizzes', body: { data: [], stats: {} } },
-    { url: '/api/student-dashboard/practice-quizzes', body: { data: [], categories: [], pagination: null } },
+    { url: '/api/student-dashboard/exam-timeline', body: { success: true, data: [] } },
+    { url: '/api/student-dashboard/gradebook', body: { success: true, data: { summary: {}, courses: [] } } },
 ];
 
 /**
  * Render `ui` trong đúng bộ provider của App:
- * GoogleOAuthProvider > AuthProvider > MemoryRouter (AuthProvider nằm ngoài Router như App thật).
+ * AuthProvider > MemoryRouter (AuthProvider nằm ngoài Router như App thật).
  */
 export function renderWithProviders(ui, { route = '/', routes = [] } = {}) {
     const fetchMock = mockApi(routes);
     const result = render(
-        <GoogleOAuthProvider clientId="test-client-id">
-            <AuthProvider>
-                <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
-            </AuthProvider>
-        </GoogleOAuthProvider>
+        <AuthProvider>
+            <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
+        </AuthProvider>
     );
     return { ...result, fetchMock };
 }

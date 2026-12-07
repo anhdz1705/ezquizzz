@@ -23,15 +23,22 @@ function rejectPlaceholder(value, helpers) {
 // cookie coi mọi giá trị khác 'production' là môi trường phát triển). Bắt buộc
 // chúng chỉ làm hỏng các bản cài đặt đang chạy tốt mà không đổi lại được gì về
 // an toàn — thay vào đó chúng được cảnh báo ở dưới.
+const requiredWhenNoDatabaseUrl = Joi.string().when('DATABASE_URL', {
+    is: Joi.string().trim().min(1).required(),
+    then: Joi.optional(),
+    otherwise: Joi.required(),
+});
+
 const requiredSchema = Joi.object({
     NODE_ENV: Joi.string().valid('development', 'test', 'production').optional(),
     JWT_SECRET: Joi.string().min(32).custom(rejectPlaceholder).required().messages({
         'string.min': 'JWT_SECRET phải dài tối thiểu 32 ký tự.',
         'any.invalid': 'JWT_SECRET vẫn đang là giá trị mẫu trong .env.example.',
     }),
-    DB_HOST: Joi.string().required(),
-    DB_USER: Joi.string().required(),
-    DB_NAME: Joi.string().required(),
+    DATABASE_URL: Joi.string().trim().optional(),
+    DB_HOST: requiredWhenNoDatabaseUrl,
+    DB_USER: requiredWhenNoDatabaseUrl,
+    DB_NAME: requiredWhenNoDatabaseUrl,
     FRONTEND_URL: Joi.string().uri().optional(),
 }).unknown(true);
 
@@ -39,9 +46,7 @@ const requiredSchema = Joi.object({
 // vẫn demo được khi chưa cấu hình đủ dịch vụ ngoài.
 const OPTIONAL_FEATURES = [
     { keys: ['GEMINI_API_KEY'], feature: 'sinh câu hỏi bằng AI (Gemini)' },
-    { keys: ['ZALOPAY_KEY1', 'ZALOPAY_KEY2'], feature: 'thanh toán ZaloPay' },
     { keys: ['EMAIL_USER', 'EMAIL_PASS'], feature: 'gửi email (xác minh, đặt lại mật khẩu)' },
-    { keys: ['GOOGLE_CLIENT_ID'], feature: 'đăng nhập bằng Google' },
 ];
 
 function isMissing(value) {

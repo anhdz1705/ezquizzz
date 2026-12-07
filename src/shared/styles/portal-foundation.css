@@ -17,12 +17,12 @@
     --portal-primary-strong: #1d4ed8;
     --portal-primary-subtle: #eff6ff;
     --portal-focus: rgba(37, 99, 235, 0.28);
-    --portal-radius-control: 6px;
-    --portal-radius-panel: 8px;
+    --portal-radius-control: 8px;
+    --portal-radius-panel: 10px;
     --portal-radius-overlay: 12px;
     --portal-shadow-raised: 0 10px 24px rgba(15, 23, 42, 0.05);
-    --portal-sidebar-width: 248px;
-    --portal-header-height: 72px;
+    --portal-sidebar-width: 256px;
+    --portal-header-height: 60px;
     --portal-space-1: 4px;
     --portal-space-2: 8px;
     --portal-space-3: 12px;
@@ -37,35 +37,359 @@
 .portal-brand__description {
     margin: 0;
     color: var(--portal-text-secondary);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 .portal-layout {
-    column-gap: var(--portal-space-6);
+    column-gap: 0;
+}
+
+.admin-portal,
+.teacher-dashboard,
+.student-dashboard {
+    min-height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
 }
 
 .admin-layout.portal-layout,
 .teacher-shell.portal-layout,
 .student-shell.portal-layout {
     grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr);
+    max-width: 100%;
+    min-height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
+    margin: 0;
+    padding: 0;
+    column-gap: 0;
 }
 
-.portal-sidebar {
-    min-height: 0;
-    height: calc(100dvh - 120px);
-    max-height: calc(100dvh - 120px);
-    padding: var(--portal-space-4);
-    gap: var(--portal-space-4);
-    border-color: var(--portal-border);
-    border-radius: var(--portal-radius-panel);
-    box-shadow: var(--portal-shadow-raised);
-}
-
+.portal-sidebar,
+.admin-sidebar.portal-sidebar,
+.teacher-sidebar.portal-sidebar,
 .student-sidebar.portal-sidebar {
+    min-height: 0;
+    height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
+    max-height: calc(var(--app-dvh, 100dvh) - var(--portal-header-height));
+    padding: 12px;
+    gap: 10px;
+    border-color: var(--portal-border);
+}
+
+.admin-sidebar.portal-sidebar,
+.teacher-sidebar.portal-sidebar,
+.student-sidebar.portal-sidebar {
+    position: sticky;
+    top: var(--portal-header-height);
+    left: 0;
     width: var(--portal-sidebar-width);
-    left: 24px;
+    border-top: 0;
+    border-left: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--portal-border);
+    border-radius: 0;
+    box-shadow: none;
+    background: #ffffff;
+}
+
+.portal-sidebar__brand {
+    display: none;
+}
+
+/* ─── Collapsible Tree Accordion Sidebar Navigation ─── */
+.portal-tree-nav {
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px !important;
+    padding: 4px 0 !important;
+}
+
+.portal-tree-root-item {
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 10px !important;
+    border: 1px solid transparent;
+    background: #f8fafc;
+    color: #1e293b;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.portal-tree-root-item:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.portal-tree-root-item.is-active {
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22) !important;
+}
+
+.portal-tree-root-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.portal-tree-section-heading {
+    margin: 10px 0 4px;
+    padding: 6px 10px 2px;
+    border-top: 1px solid #f1f5f9;
+    color: #64748b;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.portal-tree-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.portal-tree-group__trigger {
+    width: 100%;
+    min-height: 38px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    background: transparent;
+    color: #334155;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.portal-tree-group__trigger:hover {
+    background: #f8fafc;
+    color: #0f172a;
+}
+
+.portal-tree-group__trigger.is-group-active {
+    color: #1e40af;
+    background: #f8fafc;
+}
+
+.portal-tree-group__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.portal-tree-group__icon {
+    color: #64748b;
+    flex-shrink: 0;
+    transition: color 0.15s ease;
+}
+
+.portal-tree-group__trigger.is-group-active .portal-tree-group__icon,
+.portal-tree-group__trigger:hover .portal-tree-group__icon {
+    color: #2563eb;
+}
+
+.portal-tree-group__chevron {
+    color: #94a3b8;
+    flex-shrink: 0;
+    transition: transform 0.2s ease, color 0.15s ease;
+}
+
+.portal-tree-group__chevron.is-rotated {
+    transform: rotate(180deg);
+    color: #475569;
+}
+
+.portal-tree-group__children {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-left: 18px;
+    padding-left: 10px;
+    border-left: 1.5px solid #e2e8f0;
+}
+
+.portal-tree-child-item {
+    width: 100%;
+    min-height: 35px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 7px !important;
+    background: transparent;
+    color: #475569;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+}
+
+.portal-tree-child-item:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.portal-tree-child-item.is-active {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    font-weight: 700 !important;
+    box-shadow: inset 3px 0 0 #2563eb !important;
+}
+
+.portal-tree-child-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.portal-tree-child-item__icon {
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.portal-tree-child-item.is-active .portal-tree-child-item__icon {
+    color: #2563eb;
+}
+
+/* ─── Nhánh nhị phân lồng nhau (VD: Người dùng ▾ → Giảng viên | Sinh viên) ─── */
+.portal-tree-subbranch {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.portal-tree-subbranch__trigger.is-branch-active {
+    color: #1e40af !important;
+    background: #f8fafc !important;
+    font-weight: 700 !important;
+}
+
+.portal-tree-subbranch__trigger.is-branch-active .portal-tree-child-item__icon {
+    color: #2563eb;
+}
+
+.portal-tree-subbranch__children {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 4px 16px;
+    padding-left: 11px;
+    border-left: 1.5px dashed #cbd5e1;
+}
+
+.portal-tree-leaf-item {
+    position: relative;
+    width: 100%;
+    min-height: 32px !important;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px !important;
+    border: 1px solid transparent !important;
+    border-radius: 7px !important;
+    background: transparent;
+    color: #475569;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+}
+
+.portal-tree-leaf-item::before {
+    content: '';
+    position: absolute;
+    left: -11px;
+    top: 50%;
+    width: 8px;
+    height: 1.5px;
+    background: #cbd5e1;
+}
+
+.portal-tree-leaf-item:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.portal-tree-leaf-item.is-active {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    font-weight: 700 !important;
+    box-shadow: inset 3px 0 0 #2563eb !important;
+}
+
+.portal-tree-leaf-item.is-active::before {
+    background: #2563eb;
+}
+
+.portal-tree-leaf-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.portal-tree-leaf-item__icon {
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.portal-tree-leaf-item.is-active .portal-tree-leaf-item__icon {
+    color: #2563eb;
+}
+
+.portal-sidebar__foot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.portal-sidebar__role-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    color: #3730a3;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.portal-sidebar__role-pill--teacher {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+}
+
+.portal-sidebar__foot-sub {
+    display: block;
+    margin-top: 2px;
+    color: #64748b;
+    font-size: 11.5px;
 }
 
 .portal-brand__eyebrow,
@@ -133,6 +457,101 @@
     display: none;
 }
 
+/* ─── Đồng bộ Thẻ Header Trang (Desktop > 1024px) & Khoảng cách 10px chuẩn xác trên cả 3 Portal ─── */
+.admin-portal .admin-topbar.admin-topbar--compact,
+.student-dashboard .student-page-head,
+.teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading),
+.teacher-dashboard .teacher-overview-header {
+    min-height: 60px;
+    padding: 11px 14px;
+    margin-bottom: 0 !important;
+    background: #fbfcfe;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    box-sizing: border-box;
+}
+
+.admin-portal .admin-topbar.admin-topbar--compact {
+    margin-bottom: 10px !important;
+}
+
+.student-dashboard .student-page-head {
+    justify-content: flex-start;
+    gap: 10px;
+}
+
+/* Chuẩn hóa khoảng cách dọc (vertical gap = 10px) giữa Header, Dải thẻ KPI, Thanh lọc và Bảng trên cả 3 Portal */
+.student-dashboard .student-content,
+.student-dashboard .student-view,
+.teacher-dashboard .teacher-overview,
+.teacher-dashboard .teacher-question-bank,
+.teacher-dashboard .clo-section,
+.teacher-dashboard .qm-panel,
+.teacher-dashboard .teacher-reports-overview,
+.teacher-dashboard .teacher-profile-page.tp-page,
+.admin-portal .admin-academic-panel,
+.admin-portal .admin-overview,
+.admin-portal .admin-users-panel,
+.admin-portal .admin-audit-panel {
+    gap: 10px !important;
+    align-content: start;
+}
+
+.student-dashboard .student-page-head__copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.teacher-dashboard .teacher-heading__intro {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 36px;
+}
+
+.student-dashboard .student-page-head__icon,
+.teacher-dashboard .teacher-heading__icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #dbeafe;
+    border-radius: 7px;
+    color: #2563eb;
+    background: #eff6ff;
+    flex-shrink: 0;
+}
+
+.student-dashboard .student-page-head h1,
+.teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading-text h2,
+.teacher-dashboard .teacher-overview-header .teacher-overview-page-title {
+    margin: 0 !important;
+    color: #1e293b !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+    letter-spacing: 0 !important;
+}
+
+.student-dashboard .student-page-head p,
+.teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading-text p,
+.teacher-dashboard .teacher-overview-header .teacher-overview-title-block p {
+    display: block !important;
+    margin: 2px 0 0 0 !important;
+    color: #64748b !important;
+    font-size: 11.5px !important;
+    line-height: 1.35 !important;
+    font-weight: 400 !important;
+    max-width: none !important;
+}
+
 .portal-mobile-bar__trigger,
 .portal-sidebar__close {
     border: 0;
@@ -162,12 +581,82 @@
 }
 
 @media (max-width: 1024px) {
+    :where(.admin-portal, .teacher-dashboard, .student-dashboard) {
+        --portal-header-height: 54px;
+    }
+
     .admin-layout.portal-layout,
     .teacher-shell.portal-layout,
     .student-shell.portal-layout {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--portal-space-3);
-        padding: var(--portal-space-3);
+        grid-template-rows: auto;
+        grid-auto-rows: max-content;
+        align-items: start !important;
+        align-content: start !important;
+        gap: 10px;
+        padding: 10px 12px 20px;
+        overflow-x: clip;
+    }
+
+    /* Đồng bộ khoảng cách viền 4 phía của Giảng viên & Admin chuẩn như Sinh viên (loại bỏ double-padding & giãn dòng grid) */
+    .admin-main,
+    .teacher-main,
+    .student-content {
+        grid-column: auto;
+        align-self: start !important;
+        align-content: start !important;
+        min-width: 0;
+        width: 100%;
+        max-width: 100%;
+        padding: 0 0 12px !important;
+        box-sizing: border-box;
+    }
+
+    .teacher-content,
+    .student-view {
+        align-self: start !important;
+        align-content: start !important;
+        min-width: 0;
+        width: 100%;
+        max-width: 100%;
+        padding: 0 !important;
+        box-sizing: border-box;
+    }
+
+    /* ─── Trên giao diện Mobile/Tablet (<= 1024px): Ẩn hoàn toàn dòng tiêu đề trang bên dưới vì đã có .portal-mobile-bar ở trên ─── */
+    .admin-portal .admin-topbar,
+    .student-dashboard .student-page-head,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading):not(:has(.teacher-question-actions)) {
+        display: none !important;
+    }
+
+    /* Với các trang có nút thao tác nhanh bên phải (như Tổng quan GV hoặc Ngân hàng câu hỏi khi mở 1 CLO), chỉ ẩn phần tiêu đề chữ lặp lại, giữ lại các nút bấm */
+    .admin-portal .admin-overview__intro,
+    .teacher-dashboard .teacher-overview-header .teacher-heading__intro,
+    .teacher-dashboard .teacher-overview-header .teacher-overview-title-block,
+    .teacher-dashboard .teacher-overview-header .teacher-overview-page-title,
+    .teacher-dashboard .teacher-overview-header .teacher-overview-title-block p,
+    .teacher-dashboard .teacher-overview-header .teacher-heading__icon,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading__intro,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading-text,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-heading__icon {
+        display: none !important;
+    }
+
+    .teacher-dashboard .teacher-overview-header,
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading):has(.teacher-question-actions) {
+        min-height: 0 !important;
+        padding: 0 !important;
+        margin-bottom: 0 !important;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .teacher-dashboard .teacher-heading:not(.teacher-report-detail-heading) .teacher-question-actions {
+        width: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
     }
 
     .portal-mobile-bar {
@@ -294,14 +783,20 @@
     .admin-layout.portal-layout,
     .teacher-shell.portal-layout,
     .student-shell.portal-layout {
-        padding: 10px;
+        padding: 8px 10px 18px;
+        gap: 8px;
+    }
+
+    .admin-main,
+    .teacher-main,
+    .student-content {
+        padding: 0 0 10px !important;
     }
 
     .portal-mobile-bar {
         top: calc(var(--portal-header-height) - 1px);
-        border-right: 0;
-        border-left: 0;
-        border-radius: 0;
+        border-radius: var(--portal-radius-panel);
+        padding: 7px 10px;
     }
 
     .portal-mobile-bar__trigger span {
@@ -314,3 +809,21 @@
         transition: none;
     }
 }
+
+/* Loại bỏ hoàn toàn viền khung đen (focus outline) khi click vào mọi biểu đồ Recharts / SVG trên toàn hệ thống */
+.recharts-wrapper,
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible,
+.recharts-surface,
+.recharts-surface:focus,
+.recharts-layer,
+.recharts-layer:focus,
+.recharts-sector:focus,
+.recharts-rectangle:focus,
+svg[role="img"]:focus,
+svg[role="img"] *:focus {
+    outline: none !important;
+    box-shadow: none !important;
+    -webkit-tap-highlight-color: transparent;
+}
+

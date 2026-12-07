@@ -2,6 +2,7 @@ import { API_BASE_URL } from './config';
 
 const USER_KEY = 'quizUser';
 const TOKEN_KEY = 'quizz_token';
+const REFRESH_TOKEN_KEY = 'quizz_refresh_token';
 const REFRESH_LOCK_KEY = 'quizz_refresh_lock_v1';
 const REFRESH_LOCK_MS = 8000;
 const REFRESH_CHANNEL_NAME = 'ezquizzz_auth_session';
@@ -37,6 +38,10 @@ export function getAccessToken() {
     return localStorage.getItem(TOKEN_KEY);
 }
 
+export function getRefreshToken() {
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
 export function getSessionUser() {
     const data = localStorage.getItem(USER_KEY);
     if (!data) return null;
@@ -48,9 +53,10 @@ export function getSessionUser() {
     }
 }
 
-export function storeSession(user, token, { broadcast = true } = {}) {
+export function storeSession(user, token, { refreshToken, broadcast = true } = {}) {
     if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
     if (token) localStorage.setItem(TOKEN_KEY, token);
+    if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     emitSessionEvent({
         type: 'session_updated',
         source: tabId,
@@ -62,6 +68,7 @@ export function storeSession(user, token, { broadcast = true } = {}) {
 export function clearSession({ broadcast = true } = {}) {
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
     emitSessionEvent({
         type: 'session_cleared',
         source: tabId,
@@ -75,9 +82,20 @@ export function subscribeSession(listener) {
 }
 
 async function performRefresh() {
+    const currentAccessToken = getAccessToken();
+    const currentRefreshToken = getRefreshToken();
+    const headers = {};
+    if (currentAccessToken) {
+        headers.Authorization = `Bearer ${currentAccessToken}`;
+    }
+    if (currentRefreshToken) {
+        headers['X-Refresh-Token'] = currentRefreshToken;
+    }
+
     const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
+        ...(Object.keys(headers).length ? { headers } : {}),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -86,7 +104,11 @@ async function performRefresh() {
         error.code = result.code;
         throw error;
     }
-    return storeSession(result.user, result.token);
+    const previousUser = getSessionUser();
+    const mergedUser = previousUser?.is_exam_bypass_session && result.user
+        ? { ...result.user, must_change_password: false, is_exam_bypass_session: true }
+        : result.user;
+    return storeSession(mergedUser, result.token, { refreshToken: result.refreshToken });
 }
 
 function readRefreshLock() {

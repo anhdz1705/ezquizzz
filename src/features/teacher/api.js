@@ -1,16 +1,22 @@
-// Facade tạm thời — toàn bộ API teacher đã chuyển sang feature API (ARCH-009/010).
-// Barrel này giữ nguyên bề mặt module cho các consumer legacy (Navbar credits,
-// TeacherPaymentResult, các component chưa repoint); xóa ở PR cleanup cuối.
+// Barrel API cho Cổng Giảng viên (Teacher Portal).
 export { getCategories, createCategory } from './shared/api/categoriesApi';
 export {
     getQuestions,
     getQuestion,
     createQuestion,
+    uploadQuestionImage,
     bulkCreateQuestions,
-    importQuestionsCsv,
+    bulkAssignClo,
+    downloadQuestionImportTemplate,
+    importQuestionsExcel,
     updateQuestion,
     deleteQuestion,
+    bulkDeleteQuestions,
     generateQuestionsWithAI,
+    getMyAssignments,
+    getCourseCloBanks,
+    reviewQuestion,
+    bulkReviewQuestions,
 } from './question-bank/api/questionsApi';
 export {
     getQuizzes,
@@ -19,25 +25,16 @@ export {
     updateQuiz,
     deleteQuiz,
     updateQuizQuestions,
+    scheduleCommonQuiz,
     getQuizJoinCode,
     enableQuizJoinCode,
     disableQuizJoinCode,
     releaseQuizResults,
-    submitCommunityContribution,
-    withdrawCommunityContribution,
+    getQuizCloMatrix,
+    checkBlueprintAvailability,
+    generateBlueprintSamplePreview,
 } from './quiz-management/api/quizzesApi';
 export { getTeacherDashboard } from './overview/api/overviewApi';
-export {
-    getTeacherSubscription,
-    getSubscriptionPlans,
-    createZaloPaySubscriptionPayment,
-    getPaymentStatus,
-    getPaymentHistory,
-    getTeacherBillingOverview,
-    getTeacherPaymentHistory,
-    getTeacherCreditHistory,
-} from './billing/api/billingApi';
-export { getCommunityContributions } from './community-contributions/api/contributionsApi';
 export {
     getReports,
     getQuizAttempts,
@@ -45,10 +42,57 @@ export {
     getQuizSecurityReport,
     getQuizSecurityEvents,
     getQuizItemAnalysis,
+    invalidateQuizAttempt,
+    getExamRoomMonitor,
+    executeProctorAttemptAction,
     streamExamRoomMonitor,
+    downloadQuizReportExcel,
+    downloadReportsSummaryExcel,
 } from './reports/api/reportsApi';
 export {
     getTeacherProfile,
     updateTeacherProfile,
     uploadTeacherAvatar,
 } from './profile/api/profileApi';
+export {
+    getCourses,
+    getCourse,
+    createCourse,
+    updateCourse,
+    deleteCourse,
+    getCourseClos,
+    createClo,
+    updateClo,
+    deleteClo,
+    reorderClos,
+    getComponents,
+    getCourseComponents,
+    createComponent,
+    updateComponent,
+    deleteComponent,
+    getCourseAlignment,
+    getCourseAttainment,
+    getCourseClassesComparison,
+    getQuizCloAttainment,
+    exportCourseAttainment,
+    downloadCourseAttainmentExcel,
+} from './course-outcomes/api/outcomesApi';
+export {
+    getActiveSemesters,
+    getTeacherClasses,
+    getClassById,
+    createClass,
+    updateClass,
+    deleteClass,
+    getClassStudents,
+    addStudentToClass,
+    updateClassStudent,
+    removeClassStudent,
+    downloadRosterTemplateExcel,
+    importRosterExcel,
+    downloadRosterCredentialsExcel,
+    resetClassStudentPassword,
+    getClassAttainment,
+    downloadClassGradebookExcel,
+    formatSemesterLabel,
+} from './classes/api/classesApi';

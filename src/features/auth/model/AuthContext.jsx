@@ -36,9 +36,10 @@ export function AuthProvider({ children }) {
 
             try {
                 const refreshedUser = await authService.refreshSession();
-                if (!cancelled) setUser(refreshedUser);
-            } catch {
-                if (!cancelled) {
+                if (!cancelled && refreshedUser) setUser(refreshedUser);
+            } catch (err) {
+                const isExplicitAuthRejection = err?.status === 401 || err?.status === 403;
+                if (!cancelled && isExplicitAuthRejection) {
                     authService.logout();
                     setUser(null);
                 }
@@ -61,11 +62,11 @@ export function AuthProvider({ children }) {
         };
     }, []);
 
-    const login = async (email, password, role = 'student') => {
+    const login = async (email, password, role = 'student', options = {}) => {
         let userData;
         if (role === 'teacher') userData = await authService.loginTeacher(email, password);
         else if (role === 'admin') userData = await authService.loginAdmin(email, password);
-        else userData = await authService.loginStudent(email, password);
+        else userData = await authService.loginStudent(email, password, options);
         if (userData?.requiresTwoFactor) return userData;
         setUser(userData);
         return userData;
@@ -73,12 +74,6 @@ export function AuthProvider({ children }) {
 
     const verifyAdminTwoFactor = async (challengeToken, code) => {
         const userData = await authService.verifyAdminTwoFactorLogin(challengeToken, code);
-        setUser(userData);
-        return userData;
-    };
-
-    const loginWithGoogle = async (credential) => {
-        const userData = await authService.loginWithGoogle(credential);
         setUser(userData);
         return userData;
     };
@@ -111,8 +106,14 @@ export function AuthProvider({ children }) {
         });
     };
 
+    const changePassword = async (currentPassword, newPassword) => {
+        const result = await authService.changePassword(currentPassword, newPassword);
+        updateUser({ must_change_password: false, mustChangePassword: false });
+        return result;
+    };
+
     return (
-        <AuthContext.Provider value={{ user, login, verifyAdminTwoFactor, loginWithGoogle, register, verifyEmail, logout, updateUser, loading }}>
+        <AuthContext.Provider value={{ user, login, verifyAdminTwoFactor, register, verifyEmail, logout, updateUser, changePassword, loading }}>
             {children}
         </AuthContext.Provider>
     );

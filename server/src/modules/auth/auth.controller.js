@@ -5,7 +5,6 @@ const { sendResetEmail, sendEmailVerificationEmail } = require('../../infrastruc
 const authSessionService = require('./session.service');
 const twoFactorService = require('./twoFactor.service');
 const { logActivity } = require('../../shared/activityLog');
-const { getGooglePayload, isVerifiedGoogleEmail } = require('./googleIdentity');
 const { validatePassword } = require('../../shared/passwordPolicy');
 
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
@@ -38,6 +37,49 @@ function createEmailVerificationToken() {
 
 function hashOneTimeToken(token) {
     return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+async function verifyAndConsumeExamBypassCode(user, candidateCode) {
+    const cleanCode = String(candidateCode || '').trim();
+    if (!user || user.role !== 'student' || !user.reset_token || !/^\d{6}$/.test(cleanCode)) {
+        return { valid: false };
+    }
+
+    let parsed;
+    try {
+        parsed = JSON.parse(user.reset_token);
+    } catch {
+        return { valid: false };
+    }
+
+    if (!parsed || typeof parsed.h !== 'string' || typeof parsed.exp !== 'number') {
+        return { valid: false };
+    }
+
+    if (Date.now() > parsed.exp) {
+        return { valid: false, reason: 'expired' };
+    }
+
+    const candidateHash = hashOneTimeToken(cleanCode);
+    const expectedBuf = Buffer.from(parsed.h, 'utf8');
+    const actualBuf = Buffer.from(candidateHash, 'utf8');
+    if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+        return { valid: false };
+    }
+
+    const [updateResult] = await db.query(
+        'UPDATE users SET reset_token = NULL, last_login_at = NOW() WHERE id = ? AND reset_token = ?',
+        [user.id, user.reset_token]
+    );
+    if (!updateResult || updateResult.affectedRows !== 1) {
+        return { valid: false };
+    }
+
+    return {
+        valid: true,
+        classId: parsed.cid || null,
+        issuedBy: parsed.by || null,
+    };
 }
 
 // SEC-001: mọi lý do đăng nhập thất bại phải trả về CÙNG một phản hồi. Trước bản
@@ -74,10 +116,18 @@ async function deliverEmailVerification(email, token) {
 }
 
 function getRefreshCookieOptions() {
+    const requestedSameSite = String(process.env.COOKIE_SAME_SITE || '').trim().toLowerCase();
+    const isCrossOriginProd = process.env.NODE_ENV === 'production' && !FRONTEND_URL.includes('localhost');
+    const defaultSameSite = isCrossOriginProd ? 'none' : 'lax';
+    const sameSite = ['lax', 'strict', 'none'].includes(requestedSameSite)
+        ? requestedSameSite
+        : defaultSameSite;
+    const secure = process.env.NODE_ENV === 'production' || sameSite === 'none';
+
     return {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
+        secure,
+        sameSite,
         maxAge: authSessionService.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
         path: '/api/auth',
     };
@@ -120,6 +170,9 @@ function formatAuthUser(user, extras = {}) {
         name: user.name,
         email: user.email,
         role: user.role,
+        student_code: user.student_code || null,
+        cohort_class: user.cohort_class || null,
+        must_change_password: Boolean(user.must_change_password),
         avatar: user.avatar || null,
         provider: user.provider || 'local',
         emailVerified: Boolean(user.email_verified_at),
@@ -127,30 +180,77 @@ function formatAuthUser(user, extras = {}) {
     };
 }
 
+function isPublicRegistrationAllowed() {
+    if (process.env.ALLOW_PUBLIC_REGISTRATION === 'false') return false;
+    if (process.env.ALLOW_PUBLIC_REGISTRATION === 'true') return true;
+    return process.env.NODE_ENV === 'test';
+}
+
 async function respondWithSession(req, res, user, options = {}) {
     const session = await authSessionService.issueAuthSession(user, {
         requestMetadata: authSessionService.getRequestMetadata(req),
+        isExamBypass: Boolean(options.userExtras?.is_exam_bypass_session),
     });
     setRefreshCookie(res, session.refreshToken);
     return res.status(options.statusCode || 200).json({
         ...(options.message ? { message: options.message } : {}),
         token: session.accessToken,
+        refreshToken: session.refreshToken,
         user: formatAuthUser(user, options.userExtras),
     });
 }
 
 exports.login = async (req, res, next) => {
-    const email = normalizeEmail(req.body?.email);
+    const rawIdentifier = String(req.body?.identifier || req.body?.email || '').trim();
+    const email = normalizeEmail(rawIdentifier);
+    const studentCode = rawIdentifier.toUpperCase();
     const requestedRole = normalizeRole(req.body?.role || 'student');
     const password = req.body?.password;
+    const loginMode = req.body?.loginMode === 'bypass_code' ? 'bypass_code' : 'password';
 
     if (!LOGIN_ROLES.has(requestedRole)) {
-        return res.status(400).json({ message: 'Loai tai khoan dang nhap khong hop le.' });
+        return res.status(400).json({ message: 'Loại tài khoản đăng nhập không hợp lệ.' });
     }
 
     try {
-        const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
+        const [rows] = await db.query(
+            'SELECT * FROM users WHERE (LOWER(email) = ? OR UPPER(COALESCE(student_code, \'\')) = ?) LIMIT 1',
+            [email, studentCode]
+        );
         const user = rows[0];
+
+        if (loginMode === 'bypass_code') {
+            const invalidBypassMessage = 'Mã cứu hộ phòng thi không hợp lệ, đã hết hạn (15 phút) hoặc đã được sử dụng.';
+            if (!user || user.role !== 'student' || requestedRole !== 'student') {
+                await equalizeFailureTiming(password);
+                return res.status(401).json({ message: invalidBypassMessage });
+            }
+            if (user.status === 'locked') {
+                return res.status(403).json({ message: 'Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.' });
+            }
+            if (user.status === 'inactive') {
+                return res.status(403).json({ message: 'Tài khoản chưa được kích hoạt.' });
+            }
+
+            const bypassCheck = await verifyAndConsumeExamBypassCode(user, password);
+            if (!bypassCheck.valid) {
+                await equalizeFailureTiming(password);
+                return res.status(401).json({ message: invalidBypassMessage });
+            }
+
+            await logActivity(req, 'student_exam_bypass_login', 'user', user.id, {
+                class_id: bypassCheck.classId,
+                issued_by: bypassCheck.issuedBy,
+            });
+
+            return respondWithSession(req, res, user, {
+                message: 'Đăng nhập bằng Mã cứu hộ phòng thi thành công.',
+                userExtras: {
+                    must_change_password: false,
+                    is_exam_bypass_session: true,
+                },
+            });
+        }
 
         // SEC-001: bốn nhánh dưới đây đều là "không chứng minh được danh tính" —
         // email lạ, sai vai trò, tài khoản chỉ đăng nhập bằng Google, hoặc sai
@@ -163,6 +263,23 @@ exports.login = async (req, res, next) => {
 
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
+            // Hỗ trợ thêm trường hợp sinh viên nhập trực tiếp Mã cứu hộ 6 số vào ô mật khẩu
+            if (user.role === 'student' && /^\d{6}$/.test(String(password || '').trim()) && user.status === 'active') {
+                const fallbackBypass = await verifyAndConsumeExamBypassCode(user, password);
+                if (fallbackBypass.valid) {
+                    await logActivity(req, 'student_exam_bypass_login', 'user', user.id, {
+                        class_id: fallbackBypass.classId,
+                        issued_by: fallbackBypass.issuedBy,
+                    });
+                    return respondWithSession(req, res, user, {
+                        message: 'Đăng nhập bằng Mã cứu hộ phòng thi thành công.',
+                        userExtras: {
+                            must_change_password: false,
+                            is_exam_bypass_session: true,
+                        },
+                    });
+                }
+            }
             return res.status(401).json({ message: INVALID_CREDENTIALS_MESSAGE });
         }
 
@@ -178,7 +295,7 @@ exports.login = async (req, res, next) => {
         if (user.role === 'teacher' && !user.email_verified_at) {
             return res.status(403).json({
                 code: 'EMAIL_VERIFICATION_REQUIRED',
-                message: 'Vui long xac minh email truoc khi dang nhap Teacher Portal.',
+                message: 'Vui lòng xác minh email trước khi đăng nhập Cổng Giảng viên.',
             });
         }
 
@@ -188,7 +305,7 @@ exports.login = async (req, res, next) => {
                 return res.status(202).json({
                     requiresTwoFactor: true,
                     challengeToken: twoFactorService.createLoginChallenge(user),
-                    message: 'Nhap ma xac thuc tu ung dung TOTP.',
+                    message: 'Nhập mã xác thực từ ứng dụng TOTP.',
                 });
             }
         }
@@ -286,7 +403,7 @@ exports.revokeSession = async (req, res, next) => {
             req.user.id,
             req.params.id
         );
-        if (!affected) return res.status(404).json({ message: 'Khong tim thay phien dang nhap.' });
+        if (!affected) return res.status(404).json({ message: 'Không tìm thấy phiên đăng nhập.' });
         if (req.params.id === req.user.sessionId) clearRefreshCookie(res);
         res.json({ success: true, revokedCurrentSession: req.params.id === req.user.sessionId });
     } catch (error) {
@@ -306,79 +423,13 @@ exports.revokeOtherSessions = async (req, res, next) => {
     }
 };
 
-exports.googleLogin = async (req, res) => {
-    const { credential } = req.body || {};
-    try {
-        const payload = await getGooglePayload(credential);
-        const email = normalizeEmail(payload?.email);
-        const googleId = String(payload?.sub || '').trim();
-
-        if (!email || !googleId || !isVerifiedGoogleEmail(payload)) {
-            return res.status(401).json({ message: 'Tai khoan Google chua duoc xac thuc email.' });
-        }
-
-        const [googleUsers] = await db.query('SELECT * FROM users WHERE google_id = ? LIMIT 1', [googleId]);
-        const [emailUsers] = await db.query('SELECT * FROM users WHERE email = ? LIMIT 1', [email]);
-
-        if (googleUsers.length > 0 && emailUsers.length > 0 && googleUsers[0].id !== emailUsers[0].id) {
-            return res.status(409).json({ message: 'Google account is linked to another user.' });
-        }
-
-        let user = googleUsers[0] || emailUsers[0];
-        if (user && user.google_id && user.google_id !== googleId) {
-            return res.status(409).json({ message: 'Email is linked to another Google account.' });
-        }
-
-        if (user && user.role !== 'student') {
-            return res.status(403).json({ message: 'Dang nhap Google hien chi danh cho tai khoan Hoc vien.' });
-        }
-
-        if (!user) {
-            const [result] = await db.query(
-                `INSERT INTO users
-                    (name, email, password, role, provider, google_id, email_verified_at)
-                 VALUES (?, ?, NULL, ?, ?, ?, NOW())`,
-                [payload.name || email.split('@')[0], email, 'student', 'google', googleId]
-            );
-            user = {
-                id: result.insertId,
-                name: payload.name || email.split('@')[0],
-                email,
-                password: null,
-                role: 'student',
-                provider: 'google',
-                google_id: googleId,
-                status: 'active',
-                avatar: null,
-                token_version: 0,
-                email_verified_at: new Date(),
-            };
-        } else if (user.provider === 'google' || !user.password) {
-            await db.query(
-                'UPDATE users SET google_id = ?, provider = ?, password = NULL WHERE id = ?',
-                [googleId, 'google', user.id]
-            );
-            user = { ...user, google_id: googleId, provider: 'google', password: null };
-        } else if (user.google_id !== googleId) {
-            await db.query('UPDATE users SET google_id = ? WHERE id = ?', [googleId, user.id]);
-            user = { ...user, google_id: googleId };
-        }
-
-        if (user.status === 'locked') {
-            return res.status(403).json({ message: 'Tai khoan da bi khoa.' });
-        }
-        if (user.status === 'inactive') {
-            return res.status(403).json({ message: 'Tai khoan chua duoc kich hoat.' });
-        }
-
-        await db.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
-        return respondWithSession(req, res, user);
-    } catch {
-        res.status(401).json({ message: 'Xac thuc Google that bai.' });
-    }
-};
-
 exports.register = async (req, res, next) => {
+    if (!isPublicRegistrationAllowed()) {
+        return res.status(403).json({
+            code: 'PUBLIC_REGISTRATION_DISABLED',
+            message: 'Hệ thống khảo thí đại học không mở đăng ký tự do. Tài khoản giảng viên và sinh viên do Phòng Đào tạo & Khảo thí cấp phát.',
+        });
+    }
     const { password } = req.body || {};
     const name = String(req.body?.name || '').trim();
     const email = normalizeEmail(req.body?.email);
@@ -387,7 +438,7 @@ exports.register = async (req, res, next) => {
 
     if (role !== 'student') {
         return res.status(400).json({
-            message: 'Endpoint dang ky cong khai nay chi tao tai khoan hoc vien.',
+            message: 'Endpoint đăng ký công khai chỉ tạo tài khoản sinh viên.',
         });
     }
     if (!name || !email) {
@@ -401,7 +452,7 @@ exports.register = async (req, res, next) => {
     try {
         const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
         if (existing.length > 0) {
-            return res.status(400).json({ message: 'Email nay da duoc su dung.' });
+            return res.status(400).json({ message: 'Email này đã được sử dụng.' });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
@@ -431,14 +482,14 @@ exports.register = async (req, res, next) => {
         await connection.commit();
         if (session.refreshToken) setRefreshCookie(res, session.refreshToken);
         return res.status(201).json({
-            message: 'Dang ky thanh cong',
+            message: 'Đăng ký thành công',
             token: session.accessToken,
             user: formatAuthUser(user),
         });
     } catch (error) {
         if (connection) await connection.rollback();
-        if (error.code === 'ER_DUP_ENTRY') {
-            return res.status(409).json({ message: 'Email nay da duoc su dung.' });
+        if (error.code === 'ER_DUP_ENTRY' || error.code === '23505') {
+            return res.status(409).json({ message: 'Email này đã được sử dụng.' });
         }
         next(error);
     } finally {
@@ -447,6 +498,12 @@ exports.register = async (req, res, next) => {
 };
 
 exports.registerTeacher = async (req, res, next) => {
+    if (!isPublicRegistrationAllowed()) {
+        return res.status(403).json({
+            code: 'PUBLIC_REGISTRATION_DISABLED',
+            message: 'Hệ thống khảo thí đại học không mở đăng ký tự do. Tài khoản giảng viên do Phòng Đào tạo & Khảo thí cấp phát.',
+        });
+    }
     const { password } = req.body || {};
     const name = String(req.body?.name || '').trim();
     const email = normalizeEmail(req.body?.email);
@@ -491,16 +548,16 @@ exports.registerTeacher = async (req, res, next) => {
         const emailSent = await deliverEmailVerification(email, verificationToken);
         return res.status(201).json({
             message: emailSent
-                ? 'Dang ky thanh cong. Vui long kiem tra email de xac minh tai khoan.'
-                : 'Tai khoan da duoc tao. Vui long yeu cau gui lai email xac minh.',
+                ? 'Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản.'
+                : 'Tài khoản đã được tạo. Vui lòng yêu cầu gửi lại email xác minh.',
             email,
             emailSent,
             requiresEmailVerification: true,
         });
     } catch (error) {
         if (connection) await connection.rollback();
-        if (error.code === 'ER_DUP_ENTRY') {
-            return res.status(409).json({ message: 'Email nay da duoc su dung.' });
+        if (error.code === 'ER_DUP_ENTRY' || error.code === '23505') {
+            return res.status(409).json({ message: 'Email này đã được sử dụng.' });
         }
         next(error);
     } finally {
@@ -513,7 +570,7 @@ exports.verifyEmail = async (req, res, next) => {
     let connection;
 
     if (!token || token.length > 512) {
-        return res.status(400).json({ message: 'Token xac minh email khong hop le.' });
+        return res.status(400).json({ message: 'Mã xác minh email không hợp lệ.' });
     }
 
     try {
@@ -540,12 +597,12 @@ exports.verifyEmail = async (req, res, next) => {
         ) {
             await connection.rollback();
             return res.status(400).json({
-                message: 'Lien ket xac minh khong hop le, da het han hoac da duoc su dung.',
+                message: 'Liên kết xác minh không hợp lệ, đã hết hạn hoặc đã được sử dụng.',
             });
         }
         if (user.status !== 'active') {
             await connection.rollback();
-            return res.status(403).json({ message: 'Tai khoan khong con hoat dong.' });
+            return res.status(403).json({ message: 'Tài khoản không còn hoạt động.' });
         }
 
         await connection.query(
@@ -566,7 +623,7 @@ exports.verifyEmail = async (req, res, next) => {
 
         setRefreshCookie(res, session.refreshToken);
         return res.json({
-            message: 'Xac minh email thanh cong.',
+            message: 'Xác minh email thành công.',
             token: session.accessToken,
             user: formatAuthUser(user),
         });
@@ -581,11 +638,11 @@ exports.verifyEmail = async (req, res, next) => {
 exports.resendEmailVerification = async (req, res, next) => {
     const email = normalizeEmail(req.body?.email);
     const genericResponse = {
-        message: 'Neu tai khoan hop le va chua xac minh, email moi se duoc gui.',
+        message: 'Nếu tài khoản hợp lệ và chưa xác minh, email mới sẽ được gửi.',
     };
 
     if (!isValidEmail(email)) {
-        return res.status(400).json({ message: 'Email khong hop le.' });
+        return res.status(400).json({ message: 'Email không hợp lệ.' });
     }
 
     try {
@@ -689,6 +746,7 @@ exports.resetPassword = async (req, res, next) => {
              SET password = ?,
                  provider = CASE WHEN provider = 'google' THEN 'local' ELSE provider END,
                  token_version = token_version + 1,
+                 must_change_password = FALSE,
                  reset_token = NULL,
                  reset_token_hash = NULL,
                  reset_token_expiry = NULL
@@ -701,10 +759,14 @@ exports.resetPassword = async (req, res, next) => {
             return res.status(400).json({ message: 'Liên kết đã hết hạn hoặc không hợp lệ.' });
         }
 
+        await connection.query(
+            'UPDATE class_enrollments SET initial_password = NULL WHERE student_id = ?',
+            [rows[0].id]
+        );
         await authSessionService.revokeUserSessions(rows[0].id, connection);
         await connection.commit();
 
-        res.json({ message: 'Dat lai mat khau thanh cong.' });
+        res.json({ message: 'Đặt lại mật khẩu thành công.' });
     } catch (error) {
         if (connection) await connection.rollback();
         next(error);
@@ -713,16 +775,52 @@ exports.resetPassword = async (req, res, next) => {
     }
 };
 
+function extractRefreshToken(req) {
+    const fromCookie = getCookie(req, REFRESH_COOKIE_NAME);
+    if (fromCookie) return fromCookie;
+    const fromHeader = String(req.headers?.['x-refresh-token'] || '').trim();
+    if (fromHeader) return fromHeader;
+    const fromBody = String(req.body?.refreshToken || '').trim();
+    if (fromBody) return fromBody;
+    return null;
+}
+
+function extractBearerToken(req) {
+    const authHeader = String(req.headers?.authorization || '').trim();
+    if (!authHeader.toLowerCase().startsWith('bearer ')) return null;
+    return authHeader.slice(7).trim() || null;
+}
+
 exports.refresh = async (req, res, next) => {
     try {
-        const refreshToken = getCookie(req, REFRESH_COOKIE_NAME);
-        const session = await authSessionService.rotateRefreshSession(refreshToken, {
-            requestMetadata: authSessionService.getRequestMetadata(req),
-        });
+        const refreshToken = extractRefreshToken(req);
+        let session;
+        if (refreshToken) {
+            try {
+                session = await authSessionService.rotateRefreshSession(refreshToken, {
+                    requestMetadata: authSessionService.getRequestMetadata(req),
+                });
+            } catch (refreshErr) {
+                const bearerToken = extractBearerToken(req);
+                if (bearerToken) {
+                    session = await authSessionService.verifyAndRefreshFromAccessToken(bearerToken, {
+                        requestMetadata: authSessionService.getRequestMetadata(req),
+                    });
+                } else {
+                    throw refreshErr;
+                }
+            }
+        } else {
+            const bearerToken = extractBearerToken(req);
+            session = await authSessionService.verifyAndRefreshFromAccessToken(bearerToken, {
+                requestMetadata: authSessionService.getRequestMetadata(req),
+            });
+        }
 
         if (session.refreshToken) setRefreshCookie(res, session.refreshToken);
         return res.json({
             token: session.accessToken,
+            ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
             user: formatAuthUser(session.user),
         });
     } catch (error) {
@@ -730,7 +828,7 @@ exports.refresh = async (req, res, next) => {
         if (error.statusCode === 401 || error.statusCode === 403) {
             return res.status(error.statusCode).json({
                 ...(error.code ? { code: error.code } : {}),
-                message: error.message || 'Phien dang nhap khong hop le hoac da het han.',
+                message: error.message || 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.',
             });
         }
         next(error);
@@ -739,10 +837,68 @@ exports.refresh = async (req, res, next) => {
 
 exports.logout = async (req, res, next) => {
     try {
-        const refreshToken = getCookie(req, REFRESH_COOKIE_NAME);
+        const refreshToken = extractRefreshToken(req);
         await authSessionService.revokeRefreshToken(refreshToken);
         clearRefreshCookie(res);
         res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.changePassword = async (req, res, next) => {
+    try {
+        const userId = req.user.id;
+        const { currentPassword, newPassword } = req.body;
+
+        const [rows] = await db.query('SELECT * FROM users WHERE id = ? LIMIT 1', [userId]);
+        const user = rows[0];
+        if (!user || !user.password) {
+            return res.status(404).json({ message: 'Người dùng không tồn tại.' });
+        }
+
+        const isMatch = await bcrypt.compare(currentPassword, user.password);
+        if (!isMatch) {
+            return res.status(400).json({ message: 'Mật khẩu hiện tại không chính xác.' });
+        }
+
+        const passwordPolicy = validatePassword(newPassword);
+        if (!passwordPolicy.valid) {
+            return res.status(400).json({ message: passwordPolicy.message });
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        await db.query(
+            'UPDATE users SET password = ?, must_change_password = FALSE, updated_at = NOW() WHERE id = ?',
+            [hashedPassword, userId]
+        );
+        await db.query(
+            `UPDATE class_enrollments
+             SET student_id = ?,
+                 initial_password = NULL,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE student_id = ?
+                OR LOWER(email) = LOWER(?)
+                OR (
+                    ? <> ''
+                    AND LOWER(student_code) = LOWER(?)
+                )`,
+            [userId, userId, user.email || '', String(user.student_code || '').trim(), String(user.student_code || '').trim()]
+        );
+
+        if (req.user?.sessionId) {
+            await authSessionService.revokeOtherSessions(userId, req.user.sessionId);
+        }
+
+        await logActivity(req, 'password_changed', 'user', userId, {
+            reason: 'user_initiated_or_first_time',
+        });
+
+        res.json({
+            success: true,
+            message: 'Đổi mật khẩu thành công. Mật khẩu mới đã được kích hoạt.',
+            must_change_password: false,
+        });
     } catch (error) {
         next(error);
     }

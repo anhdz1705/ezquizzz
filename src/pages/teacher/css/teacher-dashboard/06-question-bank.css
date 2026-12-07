@@ -38,8 +38,8 @@
 
 .qbank-search--question {
     flex: 0 1 320px;
-    min-width: 240px;
-    margin-left: auto;
+    min-width: 200px;
+    margin-left: 0;
 }
 
 .qbank-search input {

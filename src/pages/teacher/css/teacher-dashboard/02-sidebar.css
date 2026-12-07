@@ -1,17 +1,19 @@
-/* ─── Sidebar ──────────────────────── */
+/* ─── Sidebar (Docked Flush Top & Left) ──────────────────────── */
 .teacher-sidebar {
     position: sticky;
-    top: 96px;
+    top: 60px;
+    left: 0;
     align-self: start;
-    height: calc(100vh - 120px);
+    height: calc(var(--app-dvh, 100dvh) - 60px);
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 16px;
+    gap: 10px;
+    padding: 12px;
     background: #ffffff;
-    border: 1px solid #e3e8f2;
-    border-radius: 8px;
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
+    border: 0;
+    border-right: 1px solid #e2e8f0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 .teacher-brand {

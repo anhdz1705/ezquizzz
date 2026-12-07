@@ -179,17 +179,22 @@
 
 .teacher-report-table th:first-child,
 .teacher-report-table td:first-child {
-    text-align: left;
+    text-align: center;
 }
 
 .teacher-report-table th:nth-child(2),
+.teacher-report-table td:nth-child(2) {
+    text-align: left;
+}
+
 .teacher-report-table th:nth-child(3),
 .teacher-report-table th:nth-child(4),
 .teacher-report-table th:nth-child(5),
-.teacher-report-table td:nth-child(2),
+.teacher-report-table th:nth-child(6),
 .teacher-report-table td:nth-child(3),
 .teacher-report-table td:nth-child(4),
-.teacher-report-table td:nth-child(5) {
+.teacher-report-table td:nth-child(5),
+.teacher-report-table td:nth-child(6) {
     text-align: center;
 }
 
@@ -254,4 +259,3 @@
 .teacher-report-pass-rate__fill.is-good {
     background: #10b981;
 }
-

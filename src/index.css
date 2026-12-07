@@ -36,21 +36,64 @@
     box-sizing: border-box;
 }
 
+:root {
+    --app-zoom: 1;
+    --app-vh: 100vh;
+    --app-dvh: 100dvh;
+    --app-vw: 100vw;
+    --app-nav-height: 61px;
+}
+
+@media (max-width: 1023px) {
+    :root {
+        --app-nav-height: 55px;
+    }
+}
+
 html {
     scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+}
+
+@media (min-width: 1025px) {
+    :root:not([data-no-zoom="true"]) {
+        --app-zoom: 0.9;
+        --app-vh: calc(100vh / 0.9);
+        --app-dvh: calc(100dvh / 0.9);
+        --app-vw: calc(100vw / 0.9);
+        zoom: 0.9;
+    }
+
+    .min-h-screen {
+        min-height: var(--app-vh);
+    }
+
+    .h-screen {
+        height: var(--app-vh);
+    }
+}
+
+@media print {
+    :root {
+        --app-zoom: 1;
+        --app-vh: 100vh;
+        --app-dvh: 100dvh;
+        --app-vw: 100vw;
+        zoom: 1;
+    }
 }
 
 body {
     font-family: var(--font-sans);
     background-color: var(--color-surface);
     color: var(--color-text-body);
-    min-height: 100vh;
+    min-height: var(--app-vh);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }
 
 .route-loader {
-    min-height: calc(100vh - 72px);
+    min-height: calc(var(--app-vh) - 60px);
     display: grid;
     place-items: center;
     padding: 32px;
@@ -497,16 +540,104 @@ body {
 .feat-blueprint-toggle { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 12px; border: 1px solid #c7d2fe; border-radius: 11px; background: #eef2ff; }
 .feat-blueprint-toggle span, .feat-blueprint-toggle small { display: block; }
 .feat-blueprint-toggle small { margin-top: 3px; color: #64748b; }
-.feat-blueprint-rules { display: grid; gap: 8px; margin-bottom: 14px; }
-.feat-blueprint-rules > div { display: grid; grid-template-columns: 110px 1fr 72px 72px 34px; gap: 7px; }
-.feat-blueprint-rules input, .feat-blueprint-rules select { min-width: 0; padding: 7px; border: 1px solid #cbd5e1; border-radius: 7px; }
-.feat-blueprint-rules > div button { border: 0; border-radius: 7px; background: #fee2e2; color: #b91c1c; cursor: pointer; }
+.feat-blueprint-rules { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .feat-score-input { width: 58px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 6px; }
-.feat-scoring-settings { grid-column: 1 / -1; }
 .quiz-fill-answer { display: grid; gap: 8px; }
 .quiz-fill-answer label { color: #475569; font-weight: 650; }
 .quiz-fill-answer input { width: 100%; min-height: 52px; padding: 12px 15px; border: 2px solid #dbe3ef; border-radius: 12px; font-size: 16px; }
 .quiz-fill-answer input:focus { outline: 0; border-color: #315efb; box-shadow: 0 0 0 3px rgba(49,94,251,.12); }
 @media (max-width: 700px) {
     .feat-card__head, .feat-two-factor, .feat-inline-form, .feat-filters { align-items: stretch; flex-direction: column; }
+}
+
+/* ==========================================================================
+   KaTeX & Math Rendering Foundations (Phase 3)
+   ========================================================================== */
+
+.math-renderer-root {
+    display: inline;
+}
+
+.katex-display-wrapper {
+    display: block;
+    margin: 0.5em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    text-align: center;
+    padding: 2px 0;
+    scrollbar-width: none;
+}
+
+.katex-display-wrapper::-webkit-scrollbar {
+    display: none;
+}
+
+.katex-inline-wrapper {
+    display: inline;
+    vertical-align: baseline;
+    line-height: normal;
+    margin: 0 1px;
+    overflow: visible !important;
+}
+
+/* KaTeX font & color integration with current theme */
+.katex {
+    font-size: 1.05em;
+    text-rendering: auto;
+    color: inherit;
+}
+
+.katex-display {
+    margin: 0.5em 0 !important;
+}
+
+/* Fallback badge if syntax is malformed */
+.math-fallback {
+    display: inline-block;
+    padding: 1px 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85em;
+    background: #f1f5f9;
+    color: #b91c1c;
+    border-radius: 4px;
+    border: 1px dashed #fca5a5;
+}
+
+/* Live pulse indicator for real-time status dots */
+.live-pulse-dot {
+    position: relative;
+    display: inline-block;
+    border-radius: 50%;
+    animation: livePulseAnim 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes livePulseAnim {
+    0% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75);
+        transform: scale(0.96);
+    }
+    50% {
+        box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+        transform: scale(1.08);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+        transform: scale(0.96);
+    }
+}
+
+
+/* Universal loading spinner utility */
+.teacher-spin {
+    animation: teacher-spin 0.9s linear infinite;
+}
+
+@keyframes teacher-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
 }

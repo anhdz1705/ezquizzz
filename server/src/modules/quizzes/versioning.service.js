@@ -26,18 +26,46 @@ async function incrementQuestionQuizVersions(questionId, teacherId, connection =
     return incrementQuizContentVersions(quizIds, connection);
 }
 
-async function getQuestionQuizIds(questionId, teacherId, connection = db, options = {}) {
-    const [rows] = await connection.query(
+async function getQuestionQuizIds(questionId, _teacherId, connection = db, options = {}) {
+    const targetQid = Number(questionId);
+    const [directRows] = await connection.query(
         `SELECT q.id
          FROM quizzes q
          JOIN quiz_questions qq ON qq.quiz_id = q.id
          WHERE qq.question_id = ?
-           AND q.created_by = ?
          ORDER BY q.id
-         ${options.lock ? 'FOR UPDATE' : ''}`,
-        [questionId, teacherId]
+         ${options.lock ? 'FOR UPDATE OF q' : ''}`,
+        [targetQid]
     );
-    return rows.map((row) => row.id);
+    const idSet = new Set(directRows.map((row) => Number(row.id)));
+
+    // Kiểm tra thêm các đề thi sử dụng bộ mã đề cố định (exam_sets_json) chứa câu hỏi này
+    // Dùng pool đọc riêng để tránh làm hỏng transaction nếu schema test chưa có cột exam_sets_json.
+    try {
+        const [setRows] = await db.query(
+            `SELECT id, exam_sets_json
+             FROM quizzes
+             WHERE exam_sets_json IS NOT NULL
+             ORDER BY id`
+        );
+        for (const row of setRows) {
+            if (idSet.has(Number(row.id))) continue;
+            let sets = row.exam_sets_json;
+            if (typeof sets === 'string') {
+                try { sets = JSON.parse(sets); } catch { sets = []; }
+            }
+            if (!Array.isArray(sets)) continue;
+            const containsQuestion = sets.some((s) => (
+                Array.isArray(s?.questions)
+                && s.questions.some((item) => Number(item?.question_id || item?.id) === targetQid)
+            ));
+            if (containsQuestion) idSet.add(Number(row.id));
+        }
+    } catch {
+        // Bỏ qua nếu bảng quizzes trong môi trường test cũ chưa có cột exam_sets_json
+    }
+
+    return Array.from(idSet).sort((a, b) => a - b);
 }
 
 module.exports = {

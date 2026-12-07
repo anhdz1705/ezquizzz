@@ -25,6 +25,7 @@ const teacherProfileSchema = Joi.object({
     bio: Joi.string().trim().max(500).allow('', null).messages({
         'string.max': 'Giới thiệu không được vượt quá 500 ký tự.',
     }),
+    department: Joi.string().trim().max(150).allow('', null),
     password: Joi.string().allow('', null),
     // SEC-001: dùng chung policy với đăng ký/đặt lại mật khẩu. Vẫn cho phép
     // rỗng/null vì đây là form hồ sơ, đổi mật khẩu là tùy chọn.
@@ -155,7 +156,7 @@ exports.updateProfile = async (req, res, next) => {
             return res.status(400).json({ message: error.details[0].message });
         }
 
-        const { name, phone, bio, password, newPassword } = value;
+        const { name, phone, bio, department, password, newPassword } = value;
         let hashedPassword = null;
 
         if (newPassword) {
@@ -174,7 +175,7 @@ exports.updateProfile = async (req, res, next) => {
             hashedPassword = await bcrypt.hash(newPassword, 10);
         }
 
-        await profileService.applyTeacherProfileUpdate(teacherId, { name, phone, bio, hashedPassword });
+        await profileService.applyTeacherProfileUpdate(teacherId, { name, phone, bio, department, hashedPassword }, req.user?.sessionId);
 
         const profile = await profileService.getTeacherProfileData(teacherId, req.user, req);
         res.json({ success: true, message: 'Cập nhật hồ sơ thành công.', data: profile, profile });

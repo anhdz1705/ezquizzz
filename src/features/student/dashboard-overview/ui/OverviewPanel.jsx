@@ -1,25 +1,64 @@
-import { Link } from 'react-router-dom';
-import { Award, BookOpen, KeyRound, LibraryBig, Loader2, Medal, Target } from 'lucide-react';
-import { safeNumber, normalizeCode, getGreetingParams } from '@/features/student/shared/lib/utils';
-import { difficultyLabel } from '@/features/student/shared/lib/labels';
+import { useEffect, useState } from 'react';
+import {
+    ArrowRight,
+    BookOpen,
+    CheckCircle2,
+    Clock,
+    GraduationCap,
+    IdCard,
+    PlayCircle,
+    School,
+} from 'lucide-react';
+import {
+    getGreetingParams,
+    safeNumber,
+} from '@/features/student/shared/lib/utils';
+import ExamTimelineSection from '@/features/student/my-quizzes/ui/ExamTimelineSection';
 import OverviewMetric from './OverviewMetric';
-import ActivityStreak from './ActivityStreak';
 
-function getLearnerLevel(totalAttempts) {
-    if (totalAttempts >= 25) return { label: 'Bậc thầy', tone: 'master' };
-    if (totalAttempts >= 10) return { label: 'Học giả', tone: 'scholar' };
-    if (totalAttempts >= 3) return { label: 'Chăm chỉ', tone: 'steady' };
-    return { label: 'Tân binh', tone: 'rookie' };
-}
+export default function OverviewPanel({
+    user,
+    summary,
+    myQuizzes = [],
+    onNavigate,
+    onStartQuiz,
+}) {
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    useEffect(() => {
+        const hasWindow = myQuizzes.some((q) => q.openTime || q.closeTime);
+        if (!hasWindow) return undefined;
+        const timer = window.setInterval(() => setNowMs(Date.now()), 10000);
+        return () => window.clearInterval(timer);
+    }, [myQuizzes]);
 
-export default function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joining, myQuizzes, practiceQuizzes, history, onNavigate, onStartQuiz }) {
-    const recentHistory = (history?.data || []).slice(0, 5);
-    const practicePreview = practiceQuizzes.slice(0, 5);
-    const totalAttempts = safeNumber(history?.stats?.totalAttempts);
-    const pendingAttempts = safeNumber(history?.stats?.pendingFeedbackAttempts);
-    const releasedAttempts = Math.max(totalAttempts - pendingAttempts, 0);
-    const averageScore = releasedAttempts > 0 ? safeNumber(history?.stats?.averageScore) : null;
-    const learnerLevel = getLearnerLevel(totalAttempts);
+    const enrolledClassesCount = safeNumber(
+        summary?.enrolledClassesCount ?? summary?.stats?.enrolledClassesCount,
+        0
+    );
+
+    // Lấy các bài thi chưa nộp hoặc còn lượt làm lại (chưa đóng ca thi) để nhắc nhở sinh viên
+    const actionableQuizzes = myQuizzes
+        .filter((quiz) => {
+            const isClosed = quiz.closeTime ? nowMs >= new Date(quiz.closeTime).getTime() : false;
+            if (isClosed) return false;
+            if (quiz.participantStatus === 'submitted') {
+                const maxAttempts = quiz.maxAttempts === undefined || quiz.maxAttempts === null
+                    ? 1
+                    : Number(quiz.maxAttempts);
+                const completed = Number(quiz.completedAttemptCount ?? 1);
+                const isPractice = quiz.examType === 'practice' || quiz.quizType === 'practice';
+                const canRetake = (maxAttempts === 0 && isPractice) || (maxAttempts > 1 && completed < maxAttempts);
+                return canRetake;
+            }
+            return true;
+        })
+        .sort((a, b) => {
+            const rank = (item) => (item.participantStatus === 'in_progress' ? 0 : 1);
+            return rank(a) - rank(b);
+        });
+
+    const inProgressCount = actionableQuizzes.filter((q) => q.participantStatus === 'in_progress').length;
+
     const greetingParams = getGreetingParams();
     const now = new Date();
     const todayLabel = new Intl.DateTimeFormat('vi-VN', {
@@ -33,127 +72,134 @@ export default function OverviewPanel({ user, joinCode, setJoinCode, onJoin, joi
         <div className="student-view">
             <header className="student-overview-hero">
                 <div className="student-overview-hero__intro">
-                    <span className="student-overview-hero__eyebrow">Tổng quan</span>
+                    <span className="student-overview-hero__eyebrow">Cổng khảo thí học vụ</span>
                     <div className="student-overview-identity-row">
                         <h1 className="student-dynamic-greeting">
-                            {greetingParams.text}, <span>{user?.name || 'Học viên'}</span>
+                            {greetingParams.text}, <span>{user?.name || 'Sinh viên'}</span>
                         </h1>
-                        <span
-                            className={`student-level-badge student-level-badge--${learnerLevel.tone}`}
-                            title={`Cấp độ dựa trên ${totalAttempts} lượt nộp`}
-                        >
-                            <Medal size={13} />
-                            {learnerLevel.label}
-                        </span>
+                        {user?.studentCode ? (
+                            <span className="student-academic-badge" title="Mã số sinh viên định danh học vụ">
+                                <IdCard size={13} />
+                                MSSV: {user.studentCode}
+                            </span>
+                        ) : (
+                            <span className="student-academic-badge">
+                                <GraduationCap size={13} />
+                                Sinh viên chính quy
+                            </span>
+                        )}
+                        {user?.cohortClass && (
+                            <span className="student-academic-badge student-academic-badge--cohort" title="Lớp sinh hoạt / Niên khóa">
+                                <GraduationCap size={13} />
+                                {user.cohortClass}
+                            </span>
+                        )}
                     </div>
                     <time dateTime={now.toISOString().slice(0, 10)}>{todayLabel}</time>
                 </div>
-                <form className="student-quick-join" onSubmit={onJoin}>
-                    <div className="student-quick-join__header">
-                        <KeyRound size={15} />
-                        <span>Tham gia bằng mã</span>
-                    </div>
-                    <div className="student-quick-join__body">
-                        <input
-                            value={joinCode}
-                            onChange={(event) => setJoinCode(normalizeCode(event.target.value))}
-                            placeholder="Nhập mã bài thi"
-                            aria-label="Mã bài kiểm tra"
-                        />
-                        <button type="submit" disabled={joining || !joinCode.trim()}>
-                            {joining ? <Loader2 className="student-spin" size={16} /> : <><KeyRound size={16} /> Tham gia</>}
-                        </button>
-                    </div>
-                </form>
             </header>
 
-            <section className="student-overview-metrics" aria-label="Chỉ số học tập">
+            <section
+                className="student-overview-metrics"
+                aria-label="Chỉ số học vụ"
+            >
                 <OverviewMetric
                     icon={BookOpen}
-                    label="Bài của tôi"
-                    value={myQuizzes.length}
+                    label="Bài thi cần làm"
+                    value={actionableQuizzes.length}
                     tone="blue"
-                    actionLabel={myQuizzes.length === 0 ? 'Tìm quiz ôn tập' : ''}
-                    onAction={() => onNavigate('practice')}
+                    actionLabel={actionableQuizzes.length > 0 ? 'Mở danh sách bài thi' : 'Xem tất cả'}
+                    onAction={() => onNavigate('quizzes')}
                 />
-                <OverviewMetric icon={LibraryBig} label="Quiz ôn tập" value={practiceQuizzes.length} tone="green" />
-                <OverviewMetric icon={Award} label="Lượt nộp" value={totalAttempts} tone="violet" />
                 <OverviewMetric
-                    icon={Target}
-                    label="Điểm TB"
-                    value={averageScore ?? '-'}
-                    suffix={averageScore === null ? '' : '/100'}
+                    icon={PlayCircle}
+                    label="Đang làm dở"
+                    value={inProgressCount}
                     tone="amber"
-                    progress={averageScore}
+                    actionLabel={inProgressCount > 0 ? 'Tiếp tục làm bài' : 'Không có bài làm dở'}
+                    onAction={() => onNavigate('quizzes')}
+                />
+                <OverviewMetric
+                    icon={School}
+                    label="Lớp học phần"
+                    value={enrolledClassesCount}
+                    tone="green"
+                    actionLabel="Xem bảng điểm"
+                    onAction={() => onNavigate('gradebook')}
                 />
             </section>
 
-            <ActivityStreak history={history} />
+            <ExamTimelineSection onStartQuiz={onStartQuiz} />
 
-            <section className="student-overview-columns">
+            <section className="student-overview-columns" style={{ gridTemplateColumns: '1fr' }}>
                 <article className="student-panel student-overview-list-card">
                     <div className="student-panel__head">
-                        <div>
-                            <h2>Quiz công khai</h2>
+                        <div className="student-panel__head-title">
+                            <h2>Nhắc nhở Bài thi Đang mở &amp; Sắp diễn ra</h2>
+                            {actionableQuizzes.length > 0 && (
+                                <span className="student-panel__count-badge">{actionableQuizzes.length}</span>
+                            )}
                         </div>
-                        <button type="button" onClick={() => onNavigate('practice')}>Xem thêm</button>
+                        <button type="button" onClick={() => onNavigate('quizzes')}>Xem tất cả</button>
                     </div>
-                    {practicePreview.length ? (
+                    {actionableQuizzes.length ? (
                         <div className="student-mini-list student-mini-list--overview">
-                            {practicePreview.map((quiz) => {
-                                const difficulty = quiz.difficulty || 'medium';
+                            {actionableQuizzes.map((quiz) => {
+                                const isInProgress = quiz.participantStatus === 'in_progress';
+                                const isBeforeOpen = quiz.openTime ? nowMs < new Date(quiz.openTime).getTime() : false;
+                                const classTag = [quiz.courseCode, quiz.classCode ? `Lớp ${quiz.classCode}` : null]
+                                    .filter(Boolean)
+                                    .join(' · ') || 'Lớp học phần';
                                 return (
-                                    <button type="button" onClick={() => onStartQuiz(quiz)} key={quiz.id}>
-                                        <strong>{quiz.title}</strong>
-                                        <span className="student-overview-practice-meta">
-                                            <span className="student-overview-practice-category">{quiz.categoryName}</span>
-                                            <span className="student-overview-practice-count">{quiz.questions} câu</span>
-                                            <span className={`student-overview-practice-difficulty is-${difficulty}`}>
-                                                {difficultyLabel[difficulty] || 'Trung bình'}
+                                    <button
+                                        type="button"
+                                        className="student-overview-row-item"
+                                        onClick={() => !isBeforeOpen && onStartQuiz(quiz)}
+                                        disabled={isBeforeOpen}
+                                        title={isBeforeOpen ? 'Chưa đến thời gian mở ca thi' : undefined}
+                                        key={quiz.id}
+                                    >
+                                        <span className={`student-overview-item-icon ${isInProgress ? 'is-live' : ''}`} aria-hidden="true">
+                                            {isInProgress ? <Clock size={16} /> : <BookOpen size={16} />}
+                                        </span>
+                                        <div className="student-overview-item-main">
+                                            <div className="student-overview-item-head">
+                                                <strong>{quiz.title}</strong>
+                                                {isInProgress && (
+                                                    <span className="student-overview-live-pill">Đang làm dở</span>
+                                                )}
+                                                {isBeforeOpen && !isInProgress && (
+                                                    <span className="student-overview-live-pill" style={{ background: '#f1f5f9', color: '#475569' }}>Chưa đến giờ</span>
+                                                )}
+                                            </div>
+                                            <span className="student-overview-practice-meta">
+                                                <span className="student-overview-practice-category">{classTag}</span>
+                                                {quiz.courseName && (
+                                                    <span className="student-overview-practice-count">{quiz.courseName}</span>
+                                                )}
+                                                <span className="student-overview-practice-count">
+                                                    {safeNumber(quiz.questions)} câu · {safeNumber(quiz.duration)} phút
+                                                </span>
                                             </span>
+                                        </div>
+                                        <span className={`student-overview-item-cta ${isInProgress ? 'is-live' : isBeforeOpen ? 'is-disabled' : ''}`}>
+                                            <span>{isInProgress ? 'Tiếp tục' : isBeforeOpen ? 'Chưa đến giờ' : 'Vào phòng thi'}</span>
+                                            {!isBeforeOpen && <ArrowRight size={13} />}
                                         </span>
                                     </button>
                                 );
                             })}
                         </div>
                     ) : (
-                        <p className="student-muted">Chưa có quiz ôn tập công khai. Khu vực này đã sẵn sàng khi có dữ liệu practice.</p>
-                    )}
-                </article>
-
-                <article className="student-panel student-overview-list-card">
-                    <div className="student-panel__head">
-                        <div>
-                            <h2>Kết quả gần đây</h2>
+                        <div className="student-overview-empty">
+                            <span className="student-overview-empty__icon is-success" aria-hidden="true">
+                                <CheckCircle2 size={20} />
+                            </span>
+                            <strong>Hiện không có bài thi nào đang chờ làm</strong>
+                            <p className="student-muted">
+                                Khi có ca thi mới được mở cho lớp học phần của bạn, thông báo nhắc nhở sẽ hiển thị ngay tại đây.
+                            </p>
                         </div>
-                        <button type="button" onClick={() => onNavigate('history')}>Xem lịch sử</button>
-                    </div>
-                    {recentHistory.length ? (
-                        <div className="student-mini-list student-mini-list--overview">
-                            {recentHistory.map((item) => {
-                                const canReview = item.canReviewAnswers !== false;
-                                const score = safeNumber(item.score);
-                                const isPassed = canReview && item.status === 'Đạt';
-                                return (
-                                    <Link to={`/quiz/${item.id}/result/${item.attemptId}`} key={`${item.attemptId}-${item.id}`}>
-                                        <strong>{item.title}</strong>
-                                        <span className="student-overview-result-meta">
-                                            <span className="student-overview-result-date">{item.date}</span>
-                                            {canReview ? (
-                                                <>
-                                                    <span className={`student-overview-result-score ${isPassed ? 'is-passed' : 'is-failed'}`}>{score}%</span>
-                                                    <span className={`student-overview-result-status ${isPassed ? 'is-passed' : 'is-failed'}`}>{item.status}</span>
-                                                </>
-                                            ) : (
-                                                <span className="student-overview-result-status is-pending">Chờ công bố</span>
-                                            )}
-                                        </span>
-                                    </Link>
-                                );
-                            })}
-                        </div>
-                    ) : (
-                        <p className="student-muted">Bạn chưa nộp bài nào. Kết quả sẽ xuất hiện sau khi hoàn thành bài kiểm tra.</p>
                     )}
                 </article>
             </section>

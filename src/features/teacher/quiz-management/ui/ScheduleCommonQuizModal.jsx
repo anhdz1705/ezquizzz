@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'react-toastify';
+import {
+    Calendar,
+    CalendarPlus,
+    Clock3,
+    Loader2,
+    ShieldCheck,
+    X,
+} from 'lucide-react';
+import * as api from '@/features/teacher/api';
+
+function toDateTimeLocal(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+    return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function toApiDateTime(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) {
+    const [classes, setClasses] = useState([]);
+    const [loadingClasses, setLoadingClasses] = useState(true);
+    const [saving, setSaving] = useState(false);
+
+    const [form, setForm] = useState({
+        class_id: '',
+        title: quiz?.title ? `${quiz.title} - ` : '',
+        duration: Number(quiz?.duration || 60),
+        open_time: toDateTimeLocal(quiz?.open_time || quiz?.settings?.open_at),
+        close_time: toDateTimeLocal(quiz?.close_time || quiz?.settings?.close_at),
+    });
+
+    const quizCourseId = quiz?.course_id;
+    const quizTitle = quiz?.title;
+
+    const loadTeacherClasses = useCallback(async () => {
+        setLoadingClasses(true);
+        try {
+            const res = await api.getTeacherClasses(quizCourseId ? { course_id: quizCourseId } : {});
+            const list = res?.classes || res?.data || (Array.isArray(res) ? res : []);
+            // Lọc ra các lớp thuộc học phần của đề thi chung này
+            const courseClasses = quizCourseId
+                ? list.filter((cls) => String(cls.course_id) === String(quizCourseId))
+                : list;
+            setClasses(courseClasses);
+            if (courseClasses.length > 0) {
+                const firstCls = courseClasses[0];
+                setForm((prev) => ({
+                    ...prev,
+                    class_id: String(firstCls.id),
+                    title: `${quizTitle || 'Bài thi'} - ${firstCls.class_code}`,
+                }));
+            }
+        } catch (err) {
+            toast.error(err.message || 'Không thể tải danh sách lớp học phần.');
+        } finally {
+            setLoadingClasses(false);
+        }
+    }, [quizCourseId, quizTitle]);
+
+    useEffect(() => {
+        loadTeacherClasses();
+    }, [loadTeacherClasses]);
+
+    const handleClassChange = (e) => {
+        const nextClassId = e.target.value;
+        const selectedCls = classes.find((c) => String(c.id) === String(nextClassId));
+        setForm((prev) => ({
+            ...prev,
+            class_id: nextClassId,
+            title: selectedCls ? `${quiz?.title || 'Bài thi'} - ${selectedCls.class_code}` : prev.title,
+        }));
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        if (!form.class_id) {
+            toast.error('Vui lòng chọn lớp học phần cần xếp lịch thi.');
+            return;
+        }
+        if (!form.title.trim()) {
+            toast.error('Vui lòng nhập tên bài thi cho lớp.');
+            return;
+        }
+
+        const openAt = toApiDateTime(form.open_time);
+        const closeAt = toApiDateTime(form.close_time);
+
+        if (openAt && closeAt) {
+            const diffMs = new Date(closeAt).getTime() - new Date(openAt).getTime();
+            if (diffMs <= 0) {
+                toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
+                return;
+            }
+            const durationMins = Number(form.duration) || 60;
+            if (diffMs <= durationMins * 60 * 1000) {
+                const windowMins = Math.max(0, Math.round(diffMs / 60000));
+                toast.error(`Khoảng thời gian ca thi (${windowMins} phút) phải lớn hơn thời gian làm bài (${durationMins} phút).`);
+                return;
+            }
+        }
+
+        setSaving(true);
+        try {
+            await api.scheduleCommonQuiz(quiz.id, {
+                class_id: Number(form.class_id),
+                title: form.title.trim(),
+                duration: Number(form.duration) || 60,
+                open_time: openAt,
+                close_time: closeAt,
+                exam_type: quiz?.exam_type || 'quiz',
+                is_strict_roster: true,
+            });
+
+            toast.success('Đã lên lịch bài thi cho lớp thành công! Sinh viên lớp đã nhận được thông báo.');
+            onScheduled?.();
+            onClose();
+        } catch (err) {
+            toast.error(err.message || 'Lỗi khi lên lịch thi cho lớp.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+            <div className="twizard-modal twizard-schedule-modal">
+                <div className="twizard-head">
+                    <div className="twizard-head__info">
+                        <span className="twizard-head__badge" style={{ background: '#ede9fe', color: '#6d28d9' }}>
+                            <CalendarPlus size={13} />
+                            Đề thi chung của môn
+                        </span>
+                        <h2>Lên lịch thi cho Lớp học phần</h2>
+                        <p className="twizard-schedule-modal__sub">
+                            Tạo ca thi cho lớp từ cấu trúc đề chung <strong>{quiz?.title}</strong>
+                        </p>
+                    </div>
+                    <button type="button" className="twizard-head__close-btn" onClick={onClose} aria-label="Đóng">
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="twizard-schedule-form">
+                    <div className="twizard-field">
+                        <label>
+                            Lớp học phần phụ trách *
+                            {loadingClasses && <Loader2 size={13} className="teacher-spin" style={{ marginLeft: 6 }} />}
+                        </label>
+                        {loadingClasses ? (
+                            <div className="twizard-schedule-loading">Đang nạp danh sách lớp...</div>
+                        ) : classes.length === 0 ? (
+                            <div className="twizard-schedule-empty-warn">
+                                Học phần này hiện chưa có lớp học phần nào được khởi tạo. Vui lòng tạo lớp học phần và nạp danh sách sinh viên trước khi xếp lịch thi.
+                            </div>
+                        ) : (
+                            <select
+                                name="class_id"
+                                value={form.class_id}
+                                onChange={handleClassChange}
+                                required
+                            >
+                                {classes.map((cls) => (
+                                    <option key={cls.id} value={cls.id}>
+                                        [{cls.class_code}] {cls.class_name || cls.name} ({cls.student_count || 0} sinh viên)
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
+
+                    <div className="twizard-field">
+                        <label>Tên bài thi cho lớp *</label>
+                        <input
+                            type="text"
+                            value={form.title}
+                            onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                            placeholder="Ví dụ: Thi giữa kỳ - Lớp CNTT01"
+                            required
+                        />
+                    </div>
+
+                    <div className="twizard-field">
+                        <label><Clock3 size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời lượng làm bài (phút) *</label>
+                        <input
+                            type="number"
+                            min="1"
+                            max="300"
+                            value={form.duration}
+                            onChange={(e) => setForm((prev) => ({ ...prev, duration: e.target.value }))}
+                            required
+                        />
+                    </div>
+
+                    <div className="twizard-two-cols">
+                        <div className="twizard-field">
+                            <label><Calendar size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời gian mở đề</label>
+                            <input
+                                type="datetime-local"
+                                value={form.open_time}
+                                onChange={(e) => setForm((prev) => ({ ...prev, open_time: e.target.value }))}
+                            />
+                        </div>
+                        <div className="twizard-field">
+                            <label><Calendar size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Thời gian đóng đề</label>
+                            <input
+                                type="datetime-local"
+                                value={form.close_time}
+                                onChange={(e) => setForm((prev) => ({ ...prev, close_time: e.target.value }))}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="twizard-field-hint-card" style={{ height: 'auto', padding: '10px 12px', whiteSpace: 'normal' }}>
+                        <ShieldCheck size={15} style={{ color: '#059669', flexShrink: 0 }} />
+                        <span>
+                            Đối tượng dự thi: Chỉ sinh viên đang học thuộc danh sách lớp học phần đã chọn (không bị cấm thi / rút học phần) mới thấy ca thi và được phép vào làm bài.
+                        </span>
+                    </div>
+
+                    <div className="twizard-schedule-footer">
+                        <button
+                            type="button"
+                            className="teacher-btn-secondary"
+                            onClick={onClose}
+                            disabled={saving}
+                        >
+                            Hủy bỏ
+                        </button>
+                        <button
+                            type="submit"
+                            className="teacher-btn-primary"
+                            disabled={saving || loadingClasses || classes.length === 0}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                        >
+                            {saving ? <Loader2 size={16} className="teacher-spin" /> : <CalendarPlus size={16} />}
+                            {saving ? 'Đang tạo ca thi...' : 'Xác nhận lên lịch thi'}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}

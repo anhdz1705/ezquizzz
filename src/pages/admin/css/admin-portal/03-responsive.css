@@ -3,10 +3,6 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .admin-payment-stat-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
     .admin-grid {
         grid-template-columns: 1fr;
     }
@@ -14,24 +10,16 @@
     .admin-detail-grid {
         grid-template-columns: 1fr;
     }
-
-    .admin-community-summary {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .admin-payments-filter-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    .admin-payments-filter-grid .admin-toolbar__actions {
-        grid-column: 1 / -1;
-    }
 }
 
 @media (max-width: 920px) {
     .admin-layout {
         grid-template-columns: 1fr;
-        padding: 14px;
+        padding: 10px 12px 20px;
+    }
+
+    .admin-main {
+        padding: 2px 0 12px;
     }
 
     .admin-sidebar {
@@ -48,10 +36,6 @@
         flex-direction: column;
     }
 
-    .admin-category-row {
-        grid-template-columns: 1fr;
-    }
-
     .admin-toolbar--single-line,
     .admin-toolbar--single-line .admin-toolbar__filters {
         flex-wrap: wrap;
@@ -63,27 +47,117 @@
         max-width: none;
     }
 
-    .admin-payments-filter-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .admin-users-panel-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .admin-users-panel-header__actions {
+        width: 100%;
+        justify-content: flex-start;
     }
 
     .admin-users-toolbar {
-        grid-template-columns: 1fr;
+        flex-direction: column;
         align-items: stretch;
-        gap: 10px;
+        gap: 12px;
     }
 
-    .admin-community-options {
-        grid-template-columns: 1fr;
+    .admin-users-toolbar__controls,
+    .admin-users-toolbar__controls.is-teacher-grid,
+    .admin-users-toolbar__controls.is-student-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .admin-users-panel .admin-users-responsive-table {
+        min-width: 0;
+        display: block;
+    }
+
+    .admin-users-panel .admin-users-responsive-table thead {
+        display: none;
+    }
+
+    .admin-users-panel .admin-users-responsive-table tbody {
+        display: grid;
+        gap: 10px;
+        padding: 12px;
+        background: #f8fafc;
+    }
+
+    .admin-users-panel .admin-users-responsive-table tr {
+        display: grid;
+        gap: 8px;
+        padding: 12px 14px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+
+    .admin-users-panel .admin-users-responsive-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 0;
+        border-bottom: 1px dashed #f1f5f9;
+        text-align: right;
+    }
+
+    .admin-users-panel .admin-users-responsive-table td:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+    }
+
+    .admin-users-panel .admin-users-responsive-table td::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        flex-shrink: 0;
+        text-align: left;
+    }
+
+    .admin-users-panel .admin-users-responsive-table td[data-label='Giảng viên'],
+    .admin-users-panel .admin-users-responsive-table td[data-label='Sinh viên'],
+    .admin-users-panel .admin-users-responsive-table td[data-label='Người dùng'] {
+        flex-direction: column;
+        align-items: flex-start;
+        text-align: left;
+        padding-bottom: 8px;
+    }
+
+    .admin-users-panel .admin-users-responsive-table td[data-label='Giảng viên']::before,
+    .admin-users-panel .admin-users-responsive-table td[data-label='Sinh viên']::before,
+    .admin-users-panel .admin-users-responsive-table td[data-label='Người dùng']::before {
+        display: none;
+    }
+
+    .admin-users-panel .admin-role-chips {
+        justify-content: flex-end;
+    }
+
+    .admin-users-panel .admin-pagination {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
     }
 }
 
 @media (max-width: 640px) {
 
     .admin-stat-grid,
-    .admin-payment-stat-grid,
-    .admin-form-grid,
-    .admin-category-metrics {
+    .admin-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-form-grid {
         grid-template-columns: 1fr;
     }
 
@@ -98,55 +172,31 @@
         width: 100%;
     }
 
-    .admin-users-toolbar__controls {
+    .admin-users-panel-header__actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .admin-users-panel-header__actions .admin-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .admin-users-toolbar__controls,
+    .admin-users-toolbar__controls.is-teacher-grid,
+    .admin-users-toolbar__controls.is-student-grid {
         grid-template-columns: 1fr;
+    }
+
+    .admin-users-toolbar__meta {
+        justify-content: space-between;
+        width: 100%;
     }
 
     .admin-topbar__actions .admin-btn,
     .admin-toolbar__filters .admin-select,
     .admin-toolbar__filters .admin-btn {
         width: 100%;
-    }
-
-    .admin-community-summary {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-community-filters {
-        width: 100%;
-    }
-
-    .admin-community-detail-modal {
-        max-height: calc(100vh - 20px);
-    }
-
-    .admin-community-detail-body {
-        max-height: calc(100vh - 210px);
-    }
-
-    .admin-community-options,
-    .admin-community-explanation {
-        margin-left: 0;
-    }
-
-    .admin-community-detail-footer {
-        flex-wrap: wrap;
-    }
-
-    .admin-community-detail-footer .admin-btn {
-        flex: 1 1 130px;
-    }
-
-    .admin-payments-filter-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-payments-filter-grid .admin-toolbar__actions {
-        width: 100%;
-    }
-
-    .admin-payments-filter-grid .admin-toolbar__actions .admin-btn {
-        flex: 1 1 0;
     }
 }
 

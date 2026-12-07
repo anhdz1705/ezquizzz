@@ -4,8 +4,6 @@ const {
     getMostCommonViolation,
 } = require('../../shared/antiCheatUtils');
 
-// Mapping dữ liệu an ninh phòng thi — move nguyên văn từ teacherController (ARCH-019).
-
 function mapSecurityAttempt(row) {
     const counts = {
         tab_switch_count: row.tab_switch_count,
@@ -21,6 +19,10 @@ function mapSecurityAttempt(row) {
     return {
         attemptId: row.attempt_id,
         studentId: row.student_id,
+        studentCode: row.student_code || null,
+        cohortClass: row.cohort_class || null,
+        classCode: row.class_code || null,
+        examSetCode: row.exam_set_code || null,
         studentName: row.student_name,
         studentEmail: row.student_email,
         score: row.score === null || row.score === undefined ? null : Number(row.score),

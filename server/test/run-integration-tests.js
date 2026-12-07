@@ -13,24 +13,27 @@ const {
 
 const TEST_FILES = [
     path.join(SERVER_ROOT, 'test', 'contracts', 'reportsService.test.js'),
+    path.join(SERVER_ROOT, 'test', 'contracts', 'textUtils.test.js'),
+    path.join(SERVER_ROOT, 'test', 'contracts', 'documentChunker.test.js'),
+    path.join(SERVER_ROOT, 'test', 'contracts', 'duplicateDetector.test.js'),
+    path.join(SERVER_ROOT, 'test', 'contracts', 'aiQuestionService.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'serverBootstrap.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'avatarStorage.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'quizAttempt.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'featCapabilities.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authorizationMatrix.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'removeTeacherVerificationMigration.test.js'),
-    path.join(SERVER_ROOT, 'test', 'integration', 'billingSmoke.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'contactNotifications.test.js'),
-    path.join(SERVER_ROOT, 'test', 'integration', 'communityContribution.test.js'),
-    path.join(SERVER_ROOT, 'test', 'integration', 'zalopayCallback.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'aiGeneration.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'dataIntegrity.test.js'),
-    path.join(SERVER_ROOT, 'test', 'integration', 'googleIdentity.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'authHardening.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'envValidation.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'opsObservability.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'opsMaintenance.test.js'),
     path.join(SERVER_ROOT, 'test', 'integration', 'opsCoverage.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'outcomes.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'academicClasses.test.js'),
+    path.join(SERVER_ROOT, 'test', 'integration', 'academicAuthManagement.test.js'),
     // Chạy CUỐI: file này cố ý làm cạn hạn mức joinLookup, nên phải đứng sau
     // mọi test khác để không ảnh hưởng chúng.
     path.join(SERVER_ROOT, 'test', 'integration', 'rateLimit.test.js'),
@@ -49,6 +52,7 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         ...process.env,
         NODE_ENV: 'test',
         PORT: String(port),
+        DB_CLIENT: 'postgres',
         DB_HOST: config.host,
         DB_PORT: String(config.port),
         DB_USER: config.user,
@@ -71,8 +75,6 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
         UPLOADS_DIR: uploadsDirectory,
         SHUTDOWN_TIMEOUT_MS: '3000',
-        // Key giả cố định cho test HMAC callback ZaloPay (không phải key thật).
-        ZALOPAY_KEY2: process.env.TEST_ZALOPAY_KEY2 || 'ezquizz_integration_zalopay_key2',
         // Test không được gọi AI provider thật — ép đường fallback cục bộ.
         AI_PROVIDER: 'local',
         GEMINI_API_KEY: '',
@@ -87,7 +89,6 @@ function buildTestEnvironment(config, port, uploadsDirectory) {
         RATE_LIMIT_REGISTER_LIMIT: '10000',
         RATE_LIMIT_CONTACT_LIMIT: '10000',
         RATE_LIMIT_AI_GENERATION_LIMIT: '10000',
-        RATE_LIMIT_PAYMENT_POLL_LIMIT: '10000',
         RATE_LIMIT_GLOBAL_API_LIMIT: '100000',
         RATE_LIMIT_JOIN_LOOKUP_LIMIT: '5',
     };
@@ -113,9 +114,14 @@ async function waitForServer(serverProcess, baseUrl) {
 }
 
 async function runTests(environment) {
+    const filters = process.argv.slice(2);
+    const filesToRun = filters.length > 0
+        ? TEST_FILES.filter((file) => filters.some((filter) => file.toLowerCase().includes(filter.toLowerCase())))
+        : TEST_FILES;
+
     const testProcess = spawn(
         process.execPath,
-        ['--test', '--test-concurrency=1', ...TEST_FILES],
+        ['--test', '--test-concurrency=1', ...filesToRun],
         {
             cwd: SERVER_ROOT,
             env: environment,

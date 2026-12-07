@@ -20,21 +20,16 @@
 require('../src/config/env');
 
 const { up, status, baseline } = require('../src/infrastructure/database/migrator');
+const { resolvePgConnectionConfig } = require('../src/infrastructure/database/connectionConfig');
 
 function getDatabaseConfig() {
-    const database = String(process.env.DB_NAME || '').trim();
-    if (!database) {
-        console.error('DB_NAME is not set. Configure server/.env (see .env.example) before running migrations.');
+    const config = resolvePgConnectionConfig(process.env);
+    if (!config.database) {
+        console.error('DB_NAME (or DATABASE_URL) is not set. Configure server/.env (see .env.example) before running migrations.');
         process.exit(1);
     }
 
-    return {
-        host: process.env.DB_HOST || '127.0.0.1',
-        port: Number(process.env.DB_PORT || 3306),
-        user: process.env.DB_USER || 'root',
-        password: process.env.DB_PASSWORD ?? '',
-        database,
-    };
+    return config;
 }
 
 async function main() {

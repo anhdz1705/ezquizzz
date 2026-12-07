@@ -8,7 +8,6 @@ const {
 const {
     evaluateQuestion,
     normalizeIds,
-    recordAttemptOutcomes,
 } = require('../smart-review/smartReview.service');
 
 // Vòng đời attempt (idempotent submit, chốt điểm trong row-lock, deadline) —
@@ -27,6 +26,9 @@ function buildStudentAttemptPayload(attempt, gate, includeScore = false) {
         id: attempt.id,
         status: attempt.status,
         quizTitle: attempt.quizTitle,
+        examSetCode: attempt.examSetCode || attempt.exam_set_code || null,
+        durationMinutes: attempt.duration != null ? Number(attempt.duration) : (attempt.duration_minutes != null ? Number(attempt.duration_minutes) : null),
+        startedAt: attempt.started_at || null,
         score: canReviewAnswers || includeScore ? Number(attempt.score) : null,
         correctAnswers: canReviewAnswers || includeScore ? Number(attempt.correct_answers) : null,
         totalQuestions: Number(attempt.total_questions),
@@ -117,9 +119,9 @@ function isWithinSubmitGracePeriod(attempt = {}, graceSeconds = 10) {
 
 function getAttemptDeadlineMessage(attempt = {}) {
     if (Number(attempt.quiz_closed || 0) === 1) {
-        return 'Bai thi da dong, khong the tiep tuc ghi nhan cau tra loi.';
+        return 'Bài thi đã đóng, không thể tiếp tục ghi nhận câu trả lời.';
     }
-    return 'Da het thoi gian lam bai, khong the tiep tuc ghi nhan cau tra loi.';
+    return 'Đã hết thời gian làm bài, không thể tiếp tục ghi nhận câu trả lời.';
 }
 
 function getAttemptDeadlineReason(attempt = {}) {
@@ -149,7 +151,7 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
     if (!snapshotQuestions.length) {
         throw createAttemptLifecycleError(
             'ATTEMPT_SNAPSHOT_UNAVAILABLE',
-            'Luot thi chua co du lieu snapshot de cham diem.'
+            'Lượt thi chưa có dữ liệu đề thi để chấm điểm.'
         );
     }
     const allowedQuestionIds = new Set(snapshotQuestions.map((question) => Number(question.id)));
@@ -172,7 +174,7 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
             if (!questionOptions.has(selectedId)) {
                 throw createAttemptLifecycleError(
                     'INVALID_ATTEMPT_ANSWER',
-                    'Dap an khong thuoc cau hoi trong luot thi.',
+                    'Đáp án không thuộc câu hỏi trong lượt thi.',
                     400
                 );
             }
@@ -200,12 +202,12 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
                  attempt_question_snapshot_id, selected_option_snapshot_id,
                  selected_option_snapshot_ids, text_answer, answered_at)
              VALUES ${valuePlaceholders}
-             ON DUPLICATE KEY UPDATE
-                selected_option_id = VALUES(selected_option_id),
-                attempt_question_snapshot_id = VALUES(attempt_question_snapshot_id),
-                selected_option_snapshot_id = VALUES(selected_option_snapshot_id),
-                selected_option_snapshot_ids = VALUES(selected_option_snapshot_ids),
-                text_answer = VALUES(text_answer),
+             ON CONFLICT (attempt_id, question_id) DO UPDATE SET
+                selected_option_id = EXCLUDED.selected_option_id,
+                attempt_question_snapshot_id = EXCLUDED.attempt_question_snapshot_id,
+                selected_option_snapshot_id = EXCLUDED.selected_option_snapshot_id,
+                selected_option_snapshot_ids = EXCLUDED.selected_option_snapshot_ids,
+                text_answer = EXCLUDED.text_answer,
                 is_correct = NULL,
                 answered_at = NOW()`,
             submittedAnswerRows.flat()
@@ -264,7 +266,9 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
 
     const correctCount = outcomes.filter((outcome) => outcome.correct).length;
     const totalQuestions = snapshotQuestions.length;
-    const passingScore = Number(attempt.passing_score || 60);
+    const passingScore = attempt.passing_score !== undefined && attempt.passing_score !== null
+        ? Number(attempt.passing_score)
+        : 40;
     const weighted = attempt.scoring_policy === 'weighted_percent';
     const totalPoints = outcomes.reduce(
         (total, outcome) => total + (weighted ? outcome.points : 1),
@@ -281,8 +285,6 @@ async function finalizeLockedAttempt(connection, attempt, options = {}) {
         ? Math.round(Math.max(0, Math.min(100, (earnedPoints / totalPoints) * 100)) * 100) / 100
         : 0;
     const result = scorePercent >= passingScore ? 'passed' : 'failed';
-
-    await recordAttemptOutcomes(connection, attempt.user_id, outcomes);
 
     const finalizedAttempt = await attemptStateService.markSubmitted(connection, attempt, {
         score: scorePercent,
@@ -352,9 +354,10 @@ async function finalizeDeadlineAttempt(connection, attempt) {
 async function notifyAttemptSubmitted(req, attempt, connection) {
     if (!attempt.created_by) return;
 
+    const score10 = (Math.max(0, Math.min(100, Number(attempt.score || 0))) / 10).toFixed(2);
     await safeCreateNotification(attempt.created_by, {
-        title: 'Hoc vien vua nop bai',
-        message: `${req.user?.email || 'Mot hoc vien'} da nop bai "${attempt.quizTitle}" voi diem ${Number(attempt.score || 0)}%.`,
+        title: 'Sinh viên vừa nộp bài',
+        message: `${req.user?.name || req.user?.email || 'Một sinh viên'} đã nộp bài "${attempt.quizTitle}" với điểm ${score10}/10.`,
         type: 'quiz',
         link: `/teacher/dashboard?tab=results`,
     }, connection);

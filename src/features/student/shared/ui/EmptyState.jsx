@@ -1,6 +1,7 @@
 import { Inbox } from 'lucide-react';
 
-export default function EmptyState({ icon: Icon = Inbox, title, description, action }) {
+export default function EmptyState({ icon = Inbox, title, description, action }) {
+    const Icon = icon;
     return (
         <div className="student-empty">
             <Icon size={28} />

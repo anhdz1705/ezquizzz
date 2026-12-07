@@ -1,31 +1,219 @@
-.admin-overview {
-    gap: 12px;
+/* ==========================================================================
+   Admin Overview Panel — Educational & Assessment Overview
+   Clean, Human-Engineered, Responsive Dashboard
+   ========================================================================== */
+
+.admin-overview--academic {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
 }
 
-.admin-overview__metric p {
+/* --------------------------------------------------------------------------
+   1. Toolbar Header: Academic Context & Refresh Action
+   -------------------------------------------------------------------------- */
+.admin-overview__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 62px;
+    padding: 12px 14px;
+    background: #fbfcfe;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+    flex-wrap: wrap;
+}
+
+.admin-overview__intro {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+}
+
+.admin-overview__intro-icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #dbeafe;
+    border-radius: 7px;
+    color: #2563eb;
+    background: #eff6ff;
+    flex-shrink: 0;
+}
+
+.admin-overview__intro h2 {
+    margin: 0;
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.admin-overview__intro p {
+    margin: 2px 0 0 0;
+    color: #64748b;
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+
+.admin-overview__context-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.admin-overview__semester-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    font-size: 12px;
+    color: #475569;
+}
+
+.admin-overview__semester-chip svg {
+    color: #2563eb;
+}
+
+.admin-overview__semester-chip strong {
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.admin-overview__semester-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     margin: 0;
 }
 
+.admin-overview__semester-select {
+    border: 0;
+    background: transparent;
+    color: #0f172a;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+    padding-right: 4px;
+    outline: none;
+}
+
+/* Live pulsing green dot indicator (Heartbeat effect) */
+.admin-overview__live-indicator {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-left: 4px;
+    flex-shrink: 0;
+}
+
+.admin-overview__live-dot {
+    position: relative;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #10b981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
+}
+
+.admin-overview__live-dot::before {
+    position: absolute;
+    top: -3.5px;
+    left: -3.5px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background-color: #10b981;
+    content: '';
+    animation: admin-live-heartbeat 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes admin-live-heartbeat {
+    0% {
+        transform: scale(0.6);
+        opacity: 0.9;
+    }
+    50% {
+        transform: scale(1.6);
+        opacity: 0.35;
+    }
+    100% {
+        transform: scale(2.4);
+        opacity: 0;
+    }
+}
+
+.admin-overview__refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.admin-overview__refresh-btn:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+}
+
+/* --------------------------------------------------------------------------
+   2. KPI Metric Cards (Aligned with UsersPanel style)
+   -------------------------------------------------------------------------- */
 .admin-overview__metrics {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
+    width: 100%;
 }
 
 .admin-overview__metric {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
     min-width: 0;
-    padding: 10px 12px;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    padding: 11px 14px 10px;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
     background: #ffffff;
-    box-shadow: none;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    user-select: none;
 }
 
-.admin-overview__metric--tone-blue {
-    border-top: 3px solid #2563eb;
+.admin-overview__metric[role="button"] {
+    cursor: pointer;
 }
 
-.admin-overview__metric--tone-green {
+.admin-overview__metric[role="button"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
+    border-color: #cbd5e1;
+}
+
+.admin-overview__metric--tone-indigo {
+    border-top: 3px solid #4f46e5;
+}
+
+.admin-overview__metric--tone-emerald {
     border-top: 3px solid #059669;
 }
 
@@ -33,274 +221,983 @@
     border-top: 3px solid #d97706;
 }
 
+.admin-overview__metric--tone-violet {
+    border-top: 3px solid #7c3aed;
+}
+
 .admin-overview__metric-main {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
 }
 
-.admin-overview__metric-main > div:first-child {
-    min-width: 0;
-}
-
-.admin-overview__metric-main span,
-.admin-overview__metric-main strong {
+.admin-overview__metric-label {
     display: block;
-}
-
-.admin-overview__metric-main span {
     color: #64748b;
     font-size: 12px;
     font-weight: 600;
+    line-height: 1.3;
 }
 
-.admin-overview__metric-main strong {
+.admin-overview__metric-value {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
     margin-top: 3px;
-    color: #172033;
-    font-size: clamp(22px, 1.8vw, 26px);
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.045em;
+    color: #0f172a;
+    font-size: 22px;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-overview__metric-unit {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #64748b;
+    letter-spacing: normal;
 }
 
 .admin-overview__metric-icon {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     display: inline-grid;
     place-items: center;
-    flex: 0 0 auto;
-    border-radius: 6px;
+    flex-shrink: 0;
+    border-radius: 7px;
 }
 
-.admin-overview__metric--tone-blue .admin-overview__metric-icon {
-    color: #1d4ed8;
-    background: #eff6ff;
+.admin-overview__metric--tone-indigo .admin-overview__metric-icon {
+    background: #eef2ff;
+    color: #4f46e5;
 }
 
-.admin-overview__metric--tone-green .admin-overview__metric-icon {
-    color: #047857;
+.admin-overview__metric--tone-emerald .admin-overview__metric-icon {
     background: #ecfdf5;
+    color: #059669;
 }
 
 .admin-overview__metric--tone-amber .admin-overview__metric-icon {
-    color: #b45309;
     background: #fffbeb;
+    color: #d97706;
 }
 
-.admin-overview__metric p {
-    min-height: 14px;
-    margin-top: 6px;
+.admin-overview__metric--tone-violet .admin-overview__metric-icon {
+    background: #f5f3ff;
+    color: #7c3aed;
+}
+
+.admin-overview__metric-track {
+    width: 100%;
+    height: 3px;
+    background: #f1f5f9;
+    border-radius: 2px;
+    overflow: hidden;
+    margin: 8px 0 6px;
+}
+
+.admin-overview__metric-bar {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.35s ease;
+}
+
+.admin-overview__metric--tone-indigo .admin-overview__metric-bar {
+    background: #6366f1;
+}
+
+.admin-overview__metric--tone-emerald .admin-overview__metric-bar {
+    background: #10b981;
+}
+
+.admin-overview__metric--tone-amber .admin-overview__metric-bar {
+    background: #f59e0b;
+}
+
+.admin-overview__metric--tone-violet .admin-overview__metric-bar {
+    background: #8b5cf6;
+}
+
+.admin-overview__metric-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.admin-overview__metric-footer p {
+    margin: 0;
     color: #64748b;
     font-size: 11px;
     font-weight: 500;
+    line-height: 1.3;
 }
 
-.admin-overview__panel {
-    border-color: #e2e8f0;
-    border-radius: 8px;
-    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.035);
+.admin-overview__metric-arrow {
+    color: #94a3b8;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, color 0.15s ease;
 }
 
-.admin-overview__panel .admin-panel__head {
-    min-height: 42px;
-    padding: 7px 12px;
-    background: #fcfdff;
+.admin-overview__metric:hover .admin-overview__metric-arrow {
+    transform: translateX(2px);
+    color: #475569;
 }
 
-.admin-overview__panel-heading {
-    display: inline-flex;
+/* --------------------------------------------------------------------------
+   3. Panel Headings (Matched with UsersPanel: 13px, weight 650, color #27364d)
+   -------------------------------------------------------------------------- */
+.admin-overview .admin-panel {
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+    overflow: hidden;
+}
+
+.admin-overview .admin-panel__head {
+    min-height: 40px !important;
+    display: flex;
     align-items: center;
-    gap: 7px;
+    justify-content: space-between;
+    padding: 8px 14px !important;
+    background: #fbfcfe;
+    border-bottom: 1px solid #edf1f7;
 }
 
-.admin-overview__panel-heading::before {
-    width: 3px;
-    height: 12px;
-    flex: 0 0 auto;
-    border-radius: 2px;
-    background: #2563eb;
-    content: '';
+.admin-overview .admin-panel__head h3,
+.admin-overview .admin-overview__panel-heading h3 {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+    margin: 0 !important;
+    color: #27364d !important;
+    font-size: 13px !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.01em !important;
+    line-height: 1.25 !important;
+    text-transform: none !important;
 }
 
-.admin-overview .admin-panel__head .admin-overview__panel-heading h3 {
-    color: #64748b !important;
-    font-size: 10px !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.09em;
-    line-height: 1.2;
-    text-transform: uppercase;
-}
-
+.admin-overview .admin-panel__head h3 svg,
 .admin-overview .admin-overview__panel-heading h3 svg {
-    display: none;
+    display: inline-block !important;
+    color: #64748b !important;
+    flex-shrink: 0;
 }
 
 .admin-overview__panel-value {
     color: #475569;
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
-    white-space: nowrap;
+    background: #f1f5f9;
+    padding: 2px 7px;
+    border-radius: 5px;
 }
 
-.admin-overview__panel .admin-panel__body {
-    padding: 8px 12px 10px;
-}
-
-.admin-overview__role-layout {
-    display: grid;
-    grid-template-columns: minmax(145px, 0.9fr) minmax(148px, 1fr);
+.admin-overview__view-all-btn {
+    display: inline-flex;
     align-items: center;
-    gap: 10px;
-    min-height: 122px;
+    gap: 4px;
+    background: transparent;
+    border: 0;
+    color: #2563eb;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: background 0.15s ease;
 }
 
-.admin-overview__role-chart {
+.admin-overview__view-all-btn:hover {
+    background: #eff6ff;
+}
+
+/* --------------------------------------------------------------------------
+   4. Chart Frame: Fit to frame, utilize space efficiently, no black focus outline
+   -------------------------------------------------------------------------- */
+.admin-overview__chart-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 12px 14px 10px !important;
+}
+
+.admin-overview__chart-frame {
+    flex: 1 1 auto;
     width: 100%;
-    height: 122px;
+    min-height: 245px;
+    height: 100%;
 }
 
-.admin-overview__role-legend {
-    display: grid;
+.admin-overview__chart-frame *:focus,
+.admin-overview__chart-frame *:focus-visible,
+.admin-overview .recharts-wrapper,
+.admin-overview .recharts-surface,
+.admin-overview .recharts-layer,
+.admin-overview .recharts-rectangle {
+    outline: none !important;
+    box-shadow: none !important;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.admin-overview .recharts-bar-rectangle path {
+    transition: filter 160ms ease, opacity 160ms ease;
+    cursor: pointer;
+}
+
+.admin-overview .recharts-bar-rectangle:hover path {
+    filter: brightness(1.08) drop-shadow(0 3px 8px rgba(15, 23, 42, 0.14));
+}
+
+.admin-overview__chart-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px dashed #edf2f7;
+    font-size: 11px;
+    color: #475569;
+    font-weight: 550;
+}
+
+.admin-overview__chart-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.admin-overview__chart-legend i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+
+.admin-overview__chart-legend strong {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.admin-overview__custom-tooltip {
+    min-width: 200px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: rgba(255, 255, 255, 0.98);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+    font-size: 11.5px;
+    color: #334155;
+}
+
+.admin-overview__custom-tooltip strong {
+    display: block;
+    color: #0f172a;
+    font-size: 12px;
+    font-weight: 750;
+    margin-bottom: 5px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.admin-overview__tooltip-row {
+    display: flex;
+    align-items: center;
     gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    line-height: 1.5;
 }
 
-.admin-overview__role-legend li {
+.admin-overview__tooltip-row b {
+    margin-left: auto;
+    color: #0f172a;
+    font-weight: 750;
+}
+
+.admin-overview__tooltip-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.admin-overview__tooltip-divider {
+    height: 1px;
+    background: #f1f5f9;
+    margin: 5px 0;
+}
+
+/* --------------------------------------------------------------------------
+   4B. Operational Action Queue (Hàng đợi điều hành khảo thí)
+   -------------------------------------------------------------------------- */
+.admin-overview__queue-panel {
+    background: #ffffff;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+    padding: 11px 14px 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+}
+
+.admin-overview__queue-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 6px 0;
-    border-bottom: 1px solid #f1f5f9;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
 }
 
-.admin-overview__role-legend li:last-child {
-    border-bottom: 0;
+.admin-overview__queue-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
-.admin-overview__role-label {
+.admin-overview__queue-title h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+    color: #27364d;
+    letter-spacing: -0.01em;
+}
+
+.admin-overview__queue-badge {
     display: inline-flex;
     align-items: center;
-    min-width: 0;
-    gap: 7px;
-    color: #475569;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.admin-overview__role-label i {
-    width: 8px;
-    height: 8px;
-    flex: 0 0 auto;
-    border-radius: 50%;
-}
-
-.admin-overview__role-legend strong {
-    color: #172033;
-    font-size: 12px;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
     font-weight: 700;
+    line-height: 1.3;
 }
 
-.admin-overview__revenue-panel {
-    margin-top: 0;
-    margin-bottom: 0;
+.admin-overview__queue-badge--warn {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
 }
 
-.admin-overview__lower-grid .admin-panel__body {
-    min-height: 150px;
+.admin-overview__queue-badge--ok {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
 }
 
-.admin-overview .admin-progress-list,
-.admin-overview .admin-list {
+.admin-overview__queue-pill-alert {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid #fed7aa;
+    background: #fff7ed;
+    color: #c2410c;
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-overview__queue-pill-alert:hover {
+    background: #ffedd5;
+    border-color: #fdba74;
+}
+
+.admin-overview__queue-all-clear {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.admin-overview__queue-all-clear svg {
+    flex-shrink: 0;
+    color: #16a34a;
+}
+
+.admin-overview__queue-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
 }
 
-.admin-overview .admin-progress-row {
+.admin-overview__queue-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 7px;
+    text-align: left;
+    padding: 10px 11px;
+    border-radius: 8px;
+    border: 1px solid #e5eaf0;
+    border-left-width: 3px;
+    background: #fbfcfe;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    min-width: 0;
+}
+
+.admin-overview__queue-card:hover {
+    transform: translateY(-1px);
+    background: #ffffff;
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.055);
+}
+
+.admin-overview__queue-card--warning {
+    border-left-color: #d97706;
+    background: #fffdf7;
+}
+
+.admin-overview__queue-card--info {
+    border-left-color: #2563eb;
+    background: #f8fbff;
+}
+
+.admin-overview__queue-card--indigo {
+    border-left-color: #4f46e5;
+    background: #fafaff;
+}
+
+.admin-overview__queue-card--danger {
+    border-left-color: #dc2626;
+    background: #fff8f8;
+}
+
+.admin-overview__queue-card--ok {
+    border-left-color: #cbd5e1;
+    background: #f8fafc;
+    opacity: 0.85;
+}
+
+.admin-overview__queue-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 6px;
 }
 
-.admin-overview .admin-progress-row__meta {
-    color: #475569;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.admin-overview .admin-progress-track {
-    height: 7px;
-    border-radius: 3px;
-    box-shadow: none;
-}
-
-.admin-overview .admin-progress-fill {
-    border-radius: 3px;
-    animation: none;
-}
-
-.admin-overview .admin-progress-fill::after {
-    display: none;
-}
-
-.admin-overview .admin-list::before {
-    left: 14px;
-    width: 1px;
-    background: #e2e8f0;
-}
-
-.admin-overview .admin-activity {
-    gap: 10px;
-    padding: 7px 0;
-}
-
-.admin-overview .admin-activity__icon {
-    width: 29px;
-    height: 29px;
-    border-width: 1px;
+.admin-overview__queue-card-icon {
+    width: 26px;
+    height: 26px;
     border-radius: 6px;
-    box-shadow: none;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
 }
 
-.admin-overview .admin-activity strong {
-    color: #334155;
-    font-size: 12px;
+.admin-overview__queue-card--warning .admin-overview__queue-card-icon {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.admin-overview__queue-card--info .admin-overview__queue-card-icon {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.admin-overview__queue-card--indigo .admin-overview__queue-card-icon {
+    background: #e0e7ff;
+    color: #4338ca;
+}
+
+.admin-overview__queue-card--danger .admin-overview__queue-card-icon {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.admin-overview__queue-card--ok .admin-overview__queue-card-icon {
+    background: #e2e8f0;
+    color: #64748b;
+}
+
+.admin-overview__queue-card-count {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-overview__queue-card-count strong {
+    font-size: 18px;
+    font-weight: 750;
+    color: #0f172a;
+    line-height: 1;
+}
+
+.admin-overview__queue-card--danger .admin-overview__queue-card-count strong {
+    color: #b91c1c;
+}
+
+.admin-overview__queue-card-count small {
+    font-size: 10.5px;
+    color: #64748b;
     font-weight: 600;
 }
 
-.admin-overview .admin-activity span {
-    margin-top: 1px;
+.admin-overview__queue-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.admin-overview__queue-card-body strong {
+    font-size: 12px;
+    font-weight: 650;
+    color: #1e293b;
+    line-height: 1.3;
+}
+
+.admin-overview__queue-card-body span {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.admin-overview__queue-card-foot {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 650;
+    color: #2563eb;
+    margin-top: 2px;
+}
+
+.admin-overview__queue-card--ok .admin-overview__queue-card-foot {
+    color: #64748b;
+}
+
+.admin-overview__semester-text {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.admin-overview__semester-dates {
+    color: #64748b;
+    font-weight: 600;
     font-size: 11px;
 }
 
-@media (max-width: 920px) {
+.admin-overview__intro-text {
+    min-width: 0;
+}
+
+.admin-overview__metric-copy {
+    min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+   5. Bloom Taxonomy Breakdown (Right Panel)
+   -------------------------------------------------------------------------- */
+.admin-overview__bloom-body {
+    padding: 10px 14px !important;
+}
+
+.admin-overview__bloom-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.admin-overview__bloom-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.admin-overview__bloom-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.admin-overview__bloom-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+
+.admin-overview__bloom-name {
+    flex: 1 1 auto;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-overview__bloom-count {
+    color: #64748b;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.admin-overview__bloom-count strong {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.admin-overview__bloom-track {
+    width: 100%;
+    height: 5px;
+    background: #f1f5f9;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.admin-overview__bloom-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.35s ease;
+}
+
+.admin-overview__bloom-empty {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 10px;
+    color: #64748b;
+}
+
+.admin-overview__bloom-empty-icon {
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+.admin-overview__bloom-empty strong {
+    display: block;
+    color: #1e293b;
+    font-size: 12.5px;
+    margin-bottom: 2px;
+}
+
+.admin-overview__bloom-empty p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+
+/* --------------------------------------------------------------------------
+   6. Active Classes Spotlight
+   -------------------------------------------------------------------------- */
+.admin-overview__classes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.admin-overview__class-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border: 1px solid #eef2f6;
+    border-radius: 7px;
+    transition: all 0.15s ease;
+}
+
+.admin-overview__class-card:hover {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.035);
+}
+
+.admin-overview__class-main {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.admin-overview__class-badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 2px;
+}
+
+.admin-overview__class-code {
+    background: #eff6ff;
+    color: #1d4ed8;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.admin-overview__course-tag {
+    background: #f1f5f9;
+    color: #475569;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+.admin-overview__class-title {
+    margin: 0 0 2px 0;
+    color: #1e293b;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-overview__class-teacher {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.admin-overview__class-students {
+    text-align: right;
+    flex-shrink: 0;
+}
+
+.admin-overview__students-count {
+    display: block;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.admin-overview__class-students small {
+    color: #64748b;
+    font-size: 10.5px;
+}
+
+/* --------------------------------------------------------------------------
+   7. Activity Feed
+   -------------------------------------------------------------------------- */
+.admin-overview__activity-stream {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px 0;
+}
+
+.admin-overview .admin-activity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+    transition: background 0.15s ease;
+}
+
+.admin-overview .admin-activity:hover {
+    background: #f1f5f9;
+}
+
+.admin-overview .admin-activity__icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #4f46e5;
+    flex-shrink: 0;
+}
+
+.admin-overview .admin-activity__details {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.admin-overview .admin-activity__details strong {
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-overview .admin-activity__details span {
+    color: #64748b;
+    font-size: 11px;
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --------------------------------------------------------------------------
+   8. Responsive Layout
+   -------------------------------------------------------------------------- */
+@media (max-width: 1200px) {
+    .admin-overview__metrics,
+    .admin-overview__queue-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .admin-overview__toolbar {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .admin-overview__context-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+
     .admin-overview__chart-grid,
     .admin-overview__lower-grid {
-        gap: 10px;
+        grid-template-columns: 1fr;
     }
 }
 
 @media (max-width: 640px) {
-    .admin-overview {
+    .admin-overview--academic {
         gap: 10px;
     }
 
-    .admin-overview__metrics {
-        grid-template-columns: 1fr;
+    .admin-overview__toolbar {
+        padding: 10px 12px;
+        gap: 10px;
+    }
+
+    .admin-overview__context-actions {
+        width: 100%;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
         gap: 8px;
     }
 
-    .admin-overview__role-layout {
-        grid-template-columns: 1fr;
-        gap: 4px;
+    .admin-overview__semester-chip {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 6px 9px;
+        font-size: 11.5px;
     }
 
-    .admin-overview__role-chart {
-        height: 118px;
+    .admin-overview__semester-dates {
+        display: none;
     }
 
-    .admin-overview__role-legend {
+    .admin-overview__refresh-btn {
+        flex-shrink: 0;
+        padding: 6px 10px;
+    }
+
+    .admin-overview__metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 14px;
+        gap: 8px;
+    }
+
+    .admin-overview__metric {
+        padding: 10px 10px 9px;
+    }
+
+    .admin-overview__metric-label {
+        font-size: 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .admin-overview__metric-value {
+        font-size: 19px;
+    }
+
+    .admin-overview__metric-icon {
+        width: 28px;
+        height: 28px;
+    }
+
+    .admin-overview__metric-footer p {
+        font-size: 10.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .admin-overview__queue-panel {
+        padding: 10px 11px;
+    }
+
+    .admin-overview__queue-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .admin-overview__queue-card {
+        padding: 9px 9px;
+        gap: 5px;
+    }
+
+    .admin-overview__queue-card-count strong {
+        font-size: 16px;
+    }
+
+    .admin-overview__queue-card-body strong {
+        font-size: 11.5px;
+    }
+
+    .admin-overview__queue-card-body span {
+        font-size: 10.5px;
+    }
+
+    .admin-overview .admin-panel__head {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 11px !important;
+    }
+
+    .admin-overview__chart-frame {
+        min-height: 210px;
+    }
+}
+
+@media (max-width: 390px) {
+    .admin-overview__queue-grid {
+        grid-template-columns: 1fr;
     }
 }

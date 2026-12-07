@@ -145,7 +145,7 @@ async function beginSetup(user) {
         }
         await connection.commit();
 
-        const issuer = 'EZQuizz';
+        const issuer = process.env.TWO_FACTOR_ISSUER || 'QuizzOnline';
         const label = `${issuer}:${user.email}`;
         return {
             secret,

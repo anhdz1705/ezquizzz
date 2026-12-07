@@ -1,3 +1,4 @@
+const db = require('../../infrastructure/database/pool');
 const {
     normalizeJoinCode,
     buildJoinLookupPayload,
@@ -13,7 +14,7 @@ function getStudentId(req) {
     const studentId = Number(req.user?.id);
     if (studentId) return studentId;
 
-    const error = new Error('Bạn cần đăng nhập bằng tài khoản học viên để truy cập.');
+    const error = new Error('Bạn cần đăng nhập bằng tài khoản sinh viên để truy cập.');
     error.statusCode = 401;
     throw error;
 }
@@ -52,10 +53,45 @@ exports.lookupJoinCode = async (req, res, next) => {
             return res.status(404).json({ message: 'Không tìm thấy mã tham gia.' });
         }
 
+        let isEnrolled = true;
+        let enrollmentMeta = {};
+        if (quiz.classId) {
+            const userEmail = (req.user?.email || '').trim().toLowerCase();
+            const [enrollmentRows] = await db.query(
+                `SELECT status, ban_reason FROM class_enrollments
+                 WHERE class_id = ?
+                   AND (student_id = ? OR LOWER(email) = LOWER(?))
+                 LIMIT 1`,
+                [quiz.classId, studentId, userEmail]
+            );
+            const enrollment = enrollmentRows[0] || null;
+            if (enrollment?.status === 'banned') {
+                isEnrolled = false;
+                enrollmentMeta = {
+                    isBanned: true,
+                    enrollmentStatus: 'banned',
+                    banReason: enrollment.ban_reason || null,
+                };
+            } else if (enrollment?.status === 'withdrawn') {
+                isEnrolled = false;
+                enrollmentMeta = {
+                    isWithdrawn: true,
+                    enrollmentStatus: 'withdrawn',
+                };
+            } else if (quiz.isStrictRoster !== false) {
+                if (!enrollment || enrollment.status !== 'enrolled') {
+                    isEnrolled = false;
+                    enrollmentMeta = {
+                        enrollmentStatus: enrollment?.status || null,
+                    };
+                }
+            }
+        }
+
         const participant = await getParticipant(quiz.id, studentId);
         res.json({
             success: true,
-            data: buildJoinLookupPayload(quiz, participant),
+            data: buildJoinLookupPayload(quiz, participant, isEnrolled, enrollmentMeta),
         });
     } catch (error) {
         next(error);
@@ -71,7 +107,8 @@ exports.joinByCode = async (req, res, next) => {
         }
 
         const joinedBy = req.body?.joinedBy === 'link' ? 'link' : 'code';
-        const { quiz, participant } = await joinQuizByCode(code, studentId, joinedBy);
+        const userEmail = req.user?.email || '';
+        const { quiz, participant } = await joinQuizByCode(code, studentId, joinedBy, userEmail);
         res.status(201).json({
             success: true,
             message: 'Đã tham gia bài kiểm tra.',
@@ -83,7 +120,10 @@ exports.joinByCode = async (req, res, next) => {
         });
     } catch (error) {
         if (error.statusCode) {
-            return res.status(error.statusCode).json({ message: error.message });
+            return res.status(error.statusCode).json({
+                message: error.message,
+                ...(error.code ? { code: error.code } : {}),
+            });
         }
         next(error);
     }

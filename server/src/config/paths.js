@@ -12,6 +12,8 @@ function resolveUploadsRoot(configuredPath = process.env.UPLOADS_DIR) {
 const UPLOADS_ROOT = resolveUploadsRoot();
 const AVATAR_DIR = path.join(UPLOADS_ROOT, 'avatars');
 const AVATAR_PUBLIC_PREFIX = `${UPLOADS_PUBLIC_PREFIX}/avatars`;
+const QUESTION_IMAGE_DIR = path.join(UPLOADS_ROOT, 'questions');
+const QUESTION_IMAGE_PUBLIC_PREFIX = `${UPLOADS_PUBLIC_PREFIX}/questions`;
 
 module.exports = {
     SERVER_ROOT,
@@ -19,5 +21,7 @@ module.exports = {
     UPLOADS_PUBLIC_PREFIX,
     AVATAR_DIR,
     AVATAR_PUBLIC_PREFIX,
+    QUESTION_IMAGE_DIR,
+    QUESTION_IMAGE_PUBLIC_PREFIX,
     resolveUploadsRoot,
 };

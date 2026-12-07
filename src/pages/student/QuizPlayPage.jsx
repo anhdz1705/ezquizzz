@@ -33,6 +33,7 @@ import QuizNavigationSheet, {
 } from '@/features/student/quiz-attempt/ui/QuizNavigationSheet';
 import QuizTimer from '@/features/student/quiz-attempt/ui/QuizTimer';
 import SubmitQuizButton from '@/features/student/quiz-attempt/ui/SubmitQuizButton';
+import MathRenderer from '@/shared/ui/MathRenderer';
 import './StudentQuizExperience.css';
 
 const QUIZ_TOAST_OPTIONS = {
@@ -51,6 +52,7 @@ export default function QuizPlayPage() {
     const navigate = useGuardedNavigate();
     const quizRootRef = useRef(null);
     const questionHeadingRef = useRef(null);
+    const questionBodyRef = useRef(null);
     const previousQuestionRef = useRef(null);
     const saveTimeoutRef = useRef({});
     // Autosave khởi tạo sau useQuizAttempt (cần attemptId) nhưng bootstrap cần
@@ -68,6 +70,7 @@ export default function QuizPlayPage() {
         loading,
         error,
         attemptId,
+        examSetCode,
         questions,
         duration,
         deadlineAt,
@@ -102,6 +105,9 @@ export default function QuizPlayPage() {
                 timeTakenSeconds: autoSubmitResult.timeTakenSeconds,
                 result: autoSubmitResult.result,
                 passingScore: autoSubmitResult.passingScore,
+                canReviewAnswers: autoSubmitResult.canReviewAnswers,
+                feedbackStatus: autoSubmitResult.feedbackStatus,
+                feedbackMessage: autoSubmitResult.feedbackMessage,
                 submittedByTimer: true,
             },
         });
@@ -184,10 +190,9 @@ export default function QuizPlayPage() {
         && !timeUp;
     const totalSecurityEvents = securityCounts.tabSwitches
         + securityCounts.copyCount
-        + securityCounts.rightClicks
         + securityCounts.fullscreenExits
         + securityCounts.concurrentSessionCount
-        + (securityCounts.presenceGapSeconds > 0 ? 1 : 0);
+        + (securityCounts.presenceGapSeconds >= 60 ? 1 : 0);
     const securityTone = securityLevel === 'high' || securityCounts.tabSwitches >= securitySettings.maxTabSwitches || totalSecurityEvents >= 8
         ? 'is-error'
         : (securityLevel === 'medium' || totalSecurityEvents > 0) ? 'is-warning' : '';
@@ -219,6 +224,9 @@ export default function QuizPlayPage() {
 
     useEffect(() => {
         if (!currentQuestion) return;
+        if (questionBodyRef.current) {
+            questionBodyRef.current.scrollTop = 0;
+        }
         if (previousQuestionRef.current !== null && previousQuestionRef.current !== current) {
             questionHeadingRef.current?.focus({ preventScroll: true });
         }
@@ -243,20 +251,17 @@ export default function QuizPlayPage() {
     }, [current, goToQuestion, mobileSheetOpen, showConfirm, submitting]);
 
     const handleSelect = (optionId) => {
-        setAnswers((previous) => {
-            const currentValue = previous[current];
-            const nextValue = currentQuestion.questionType === 'multiple_choice'
-                ? (() => {
-                    const selected = new Set(Array.isArray(currentValue) ? currentValue : []);
-                    if (selected.has(optionId)) selected.delete(optionId);
-                    else selected.add(optionId);
-                    return [...selected];
-                })()
-                : optionId;
-            const next = { ...previous, [current]: nextValue };
-            scheduleSave(current, nextValue, flagged[current]);
-            return next;
-        });
+        const currentValue = answers[current];
+        const nextValue = currentQuestion.questionType === 'multiple_choice'
+            ? (() => {
+                const selected = new Set(Array.isArray(currentValue) ? currentValue : []);
+                if (selected.has(optionId)) selected.delete(optionId);
+                else selected.add(optionId);
+                return [...selected];
+            })()
+            : optionId;
+        setAnswers((previous) => ({ ...previous, [current]: nextValue }));
+        scheduleSave(current, nextValue, flagged[current]);
     };
 
     const handleTextAnswer = (value) => {
@@ -265,12 +270,9 @@ export default function QuizPlayPage() {
     };
 
     const toggleFlag = () => {
-        setFlagged((previous) => {
-            const nextFlag = !previous[current];
-            const next = { ...previous, [current]: nextFlag };
-            scheduleSave(current, answers[current], nextFlag);
-            return next;
-        });
+        const nextFlag = !flagged[current];
+        setFlagged((previous) => ({ ...previous, [current]: nextFlag }));
+        scheduleSave(current, answers[current], nextFlag);
     };
 
     const handleSubmit = useCallback(async (reason = 'manual') => {
@@ -303,6 +305,9 @@ export default function QuizPlayPage() {
                     timeTakenSeconds: result.timeTakenSeconds,
                     result: result.result,
                     passingScore: result.passingScore,
+                    canReviewAnswers: result.canReviewAnswers,
+                    feedbackStatus: result.feedbackStatus,
+                    feedbackMessage: result.feedbackMessage,
                     submittedByTimer: reason === 'timeup',
                 },
             });
@@ -330,7 +335,7 @@ export default function QuizPlayPage() {
     }, []);
 
     const saveStatus = useMemo(() => {
-        if (!online || saveState === 'offline') return { icon: CloudOff, label: 'Offline', tone: 'is-offline' };
+        if (!online || saveState === 'offline') return { icon: CloudOff, label: 'Mất kết nối', tone: 'is-offline' };
         if (saveState === 'saving') return { icon: Loader2, label: 'Đang lưu...', tone: 'is-saving' };
         if (saveState === 'saved') return { icon: Cloud, label: lastSavedAt ? `Đã lưu ${lastSavedAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'Đã lưu', tone: 'is-saved' };
         if (saveState === 'error') return { icon: AlertTriangle, label: 'Lưu lỗi', tone: 'is-error' };
@@ -371,6 +376,11 @@ export default function QuizPlayPage() {
                     <header className="quiz-topbar">
                         <div className="quiz-progress-context">
                             <span>Câu {current + 1} / {questions.length} • {duration} phút</span>
+                            {examSetCode && (
+                                <span className="quiz-exam-set-pill" title="Mã đề thi được cấp phát cho lượt thi này">
+                                    Mã đề: {examSetCode}
+                                </span>
+                            )}
                         </div>
                         <div className={`quiz-save-status-text ${saveStatus.tone}`} role="status" aria-live="polite">
                             <SaveIcon size={13} className={saveState === 'saving' ? 'quiz-spin' : ''} />
@@ -381,7 +391,7 @@ export default function QuizPlayPage() {
                     {securitySettings.fullscreenMode && !fullscreenSupported && (
                         <div className="quiz-inline-alert is-security" role="status">
                             <ShieldAlert size={16} />
-                            Thiết bị này không hỗ trợ Fullscreen API. Phiên thi vẫn tiếp tục với giám sát rời tab, sao chép và heartbeat; nên dùng máy tính để có chế độ bảo vệ đầy đủ.
+                            Thiết bị này không hỗ trợ chế độ toàn màn hình. Phiên thi vẫn tiếp tục với giám sát rời tab và kiểm tra kết nối; nên dùng máy tính để có chế độ bảo vệ đầy đủ.
                         </div>
                     )}
 
@@ -397,53 +407,55 @@ export default function QuizPlayPage() {
                     )}
 
                     <article className="quiz-question-card">
-                        <div className="quiz-question-head">
-                            <div>
-                                <span>Câu hỏi {current + 1}</span>
-                                <h1 ref={questionHeadingRef} tabIndex="-1">{currentQuestion.content}</h1>
+                        <div className="quiz-question-body" ref={questionBodyRef}>
+                            <div className="quiz-question-head">
+                                <div>
+                                    <span>Câu hỏi {current + 1}</span>
+                                    <h1 ref={questionHeadingRef} tabIndex="-1"><MathRenderer content={currentQuestion.content} /></h1>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={toggleFlag}
+                                    className={`quiz-flag-btn ${flagged[current] ? 'is-active' : ''}`}
+                                    aria-pressed={Boolean(flagged[current])}
+                                >
+                                    <CircleHelp size={17} strokeWidth={flagged[current] ? 2.5 : 2} />
+                                    {flagged[current] ? 'Bỏ phân vân' : 'Phân vân'}
+                                </button>
                             </div>
-                            <button
-                                type="button"
-                                onClick={toggleFlag}
-                                className={`quiz-flag-btn ${flagged[current] ? 'is-active' : ''}`}
-                                aria-pressed={Boolean(flagged[current])}
-                            >
-                                <CircleHelp size={17} strokeWidth={flagged[current] ? 2.5 : 2} />
-                                {flagged[current] ? 'Bỏ phân vân' : 'Phân vân'}
-                            </button>
-                        </div>
 
-                        {currentQuestion.questionType === 'fill_blank' ? (
-                            <div className="quiz-fill-answer">
-                                <label htmlFor="fill-answer">Câu trả lời của bạn</label>
-                                <input
-                                    id="fill-answer"
-                                    value={answers[current] || ''}
-                                    onChange={(event) => handleTextAnswer(event.target.value)}
-                                    placeholder="Nhập đáp án..."
-                                    autoComplete="off"
-                                />
-                            </div>
-                        ) : <div className="quiz-options">
-                            {(currentQuestion.options || []).map((option, optionIndex) => {
-                                const selected = currentQuestion.questionType === 'multiple_choice'
-                                    ? (answers[current] || []).includes(option.id)
-                                    : answers[current] === option.id;
-                                return (
-                                    <button
-                                        type="button"
-                                        key={option.id}
-                                        onClick={() => handleSelect(option.id)}
-                                        className={selected ? 'is-selected' : ''}
-                                        aria-pressed={selected}
-                                    >
-                                        <span>{String.fromCharCode(65 + optionIndex)}</span>
-                                        <strong>{option.option_text}</strong>
-                                        {selected && <CheckCircle2 size={18} />}
-                                    </button>
-                                );
-                            })}
-                        </div>}
+                            {currentQuestion.questionType === 'fill_blank' ? (
+                                <div className="quiz-fill-answer">
+                                    <label htmlFor="fill-answer">Câu trả lời của bạn</label>
+                                    <input
+                                        id="fill-answer"
+                                        value={answers[current] || ''}
+                                        onChange={(event) => handleTextAnswer(event.target.value)}
+                                        placeholder="Nhập đáp án..."
+                                        autoComplete="off"
+                                    />
+                                </div>
+                            ) : <div className="quiz-options">
+                                {(currentQuestion.options || []).map((option, optionIndex) => {
+                                    const selected = currentQuestion.questionType === 'multiple_choice'
+                                        ? (answers[current] || []).includes(option.id)
+                                        : answers[current] === option.id;
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={option.id}
+                                            onClick={() => handleSelect(option.id)}
+                                            className={selected ? 'is-selected' : ''}
+                                            aria-pressed={selected}
+                                        >
+                                            <span>{String.fromCharCode(65 + optionIndex)}</span>
+                                            <strong><MathRenderer content={option.option_text} inline /></strong>
+                                            {selected && <CheckCircle2 size={18} />}
+                                        </button>
+                                    );
+                                })}
+                            </div>}
+                        </div>
 
                         <footer className="quiz-actions">
                             <button type="button" onClick={() => goToQuestion(current - 1)} disabled={current === 0}>

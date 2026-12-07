@@ -36,7 +36,7 @@ export default class ErrorBoundary extends Component {
             ? 'Ứng dụng đang gặp sự cố'
             : 'Khu vực này tạm thời gặp sự cố';
         const description = isAppBoundary
-            ? 'EZQuizzz không thể hiển thị trang này. Bạn có thể thử tải lại mà không làm thay đổi dữ liệu đã lưu.'
+            ? 'Hệ thống không thể hiển thị trang này. Bạn có thể thử tải lại mà không làm thay đổi dữ liệu đã lưu.'
             : 'Một thành phần không thể hiển thị. Các dữ liệu đã lưu trước đó vẫn được giữ nguyên.';
 
         return (

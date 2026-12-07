@@ -1,70 +1,985 @@
-/* Profile polish — align typography and control density with Question Bank. */
-.teacher-profile-page .teacher-heading {
-    margin-bottom: 16px;
+/* ═══════════════════════════════════════════════════════════════════════════
+   TEACHER PROFILE PANEL — SEGMENTED TABBED ARCHITECTURE (25-profile-polish.css)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.teacher-profile-page.tp-page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
 }
 
-.teacher-profile-page .tprofile-dropzone p {
-    font-weight: 600;
+.teacher-profile-page > .teacher-heading {
+    margin-bottom: 0;
 }
 
-.teacher-profile-page .tprofile-dropzone small,
-.teacher-profile-page .tprofile-avatar-summary p,
-.teacher-profile-page .tprofile-avatar-summary span {
-    font-weight: 500;
+/* ── 1. Top Executive Identity & KPI Banner ── */
+.tp-hero {
+    position: relative;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 14px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.04);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.teacher-profile-page .tprofile-avatar span {
+.tp-hero::before {
+    content: '';
+    display: block;
+    height: 5px;
+    background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 45%, #0ea5e9 100%);
+}
+
+.tp-hero.is-dragging {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12), 0 12px 30px rgba(37, 99, 235, 0.08);
+    background: #f8fbff;
+}
+
+.tp-hero__main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+    align-items: center;
+    gap: 24px;
+    padding: 20px 24px;
+    background:
+        radial-gradient(circle at 0% 0%, rgba(37, 99, 235, 0.055), transparent 42%),
+        radial-gradient(circle at 100% 100%, rgba(14, 165, 233, 0.05), transparent 45%),
+        #ffffff;
+}
+
+.tp-hero__identity {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-width: 0;
+}
+
+.tp-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+    width: 90px;
+    height: 90px;
+}
+
+.tp-avatar {
+    position: relative;
+    width: 90px;
+    height: 90px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);
+    border: 3px solid #ffffff;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.2), 0 0 0 1px #dbe4f0;
+}
+
+.tp-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.tp-avatar span {
+    color: #ffffff;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+
+.tp-avatar__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.62);
+    color: #ffffff;
+    font-size: 13px;
     font-weight: 700;
 }
 
-.teacher-profile-page .tprofile-avatar-summary h3 {
+.tp-avatar__camera {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid #ffffff;
+    background: #2563eb;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.32);
+    transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.tp-avatar__camera:hover:not(:disabled) {
+    background: #1d4ed8;
+    transform: scale(1.06);
+}
+
+.tp-avatar__camera:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.tp-identity-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.tp-identity-copy__title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.tp-identity-copy__title-row h3 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 19px;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+}
+
+.tp-role-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.tp-identity-copy__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+}
+
+.tp-identity-copy__meta > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.tp-identity-copy__meta > span svg {
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.tp-avatar-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 2px;
+}
+
+.tp-upload-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    font-family: inherit;
+    font-size: 11.5px;
     font-weight: 650;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
 }
 
-.teacher-profile-page .tprofile-form-head > span {
-    font-weight: 650;
+.tp-upload-trigger:hover:not(:disabled) {
+    border-color: #93c5fd;
+    background: #eff6ff;
+    color: #1d4ed8;
 }
 
-.teacher-profile-page .tprofile-form-head h3 {
-    font-weight: 650;
+.tp-upload-trigger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
-.teacher-profile-page .tprofile-field label {
-    font-weight: 600;
+.tp-avatar-bar__hint {
+    color: #64748b;
+    font-size: 11.5px;
 }
 
-.teacher-profile-page .tprofile-field input,
-.teacher-profile-page .tprofile-field textarea {
-    font-weight: 400;
+/* KPI grid inside Hero right column */
+.tp-hero__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
 }
 
-.teacher-profile-page .tprofile-progress-head,
-.teacher-profile-page .tprofile-strength-head {
-    font-weight: 600;
+.tp-stat-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 13px;
+    border-radius: 11px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
-.teacher-profile-page .tprofile-progress-head strong,
-.teacher-profile-page .tprofile-strength-head strong {
-    font-weight: 650;
+.tp-stat-card:hover {
+    background: #ffffff;
+    border-color: #cbd5e1;
 }
 
-.teacher-profile-page .tprofile-upload-btn {
-    min-height: 34px;
-    padding: 0 13px;
+.tp-stat-card__icon {
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
-    font-size: 12.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.tp-stat-card.is-blue .tp-stat-card__icon {
+    background: #eff6ff;
+    color: #2563eb;
+}
+
+.tp-stat-card.is-indigo .tp-stat-card__icon {
+    background: #eef2ff;
+    color: #4f46e5;
+}
+
+.tp-stat-card.is-emerald .tp-stat-card__icon {
+    background: #ecfdf5;
+    color: #059669;
+}
+
+.tp-stat-card.is-amber .tp-stat-card__icon {
+    background: #fffbeb;
+    color: #d97706;
+}
+
+.tp-stat-card__copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.tp-stat-card__copy strong {
+    color: #0f172a;
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.tp-stat-card__copy span {
+    color: #64748b;
+    font-size: 11px;
     font-weight: 600;
-    box-shadow: 0 5px 12px rgba(37, 99, 235, 0.14);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.teacher-profile-page .tprofile-upload-btn:hover:not(:disabled) {
-    box-shadow: 0 7px 16px rgba(37, 99, 235, 0.18);
+/* ── 2. Segmented Navigation Tabs ── */
+.tp-nav-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    width: fit-content;
 }
 
-.teacher-profile-page .tprofile-actions .qform-btn {
-    min-height: 34px;
+.tp-nav-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 9px;
+    border: 0;
+    background: transparent;
+    color: #475569;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+}
+
+.tp-nav-tab:hover {
+    color: #0f172a;
+    background: rgba(255, 255, 255, 0.6);
+}
+
+.tp-nav-tab.is-active {
+    background: #ffffff;
+    color: #1d4ed8;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.tp-nav-tab__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 11px;
+    font-weight: 750;
+}
+
+.tp-nav-tab.is-active .tp-nav-tab__badge {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.tp-nav-tab__dirty-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #f59e0b;
+    box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* ── 3. Tab Pane & Full-Width Cards ── */
+.tp-tab-workspace {
+    width: 100%;
+}
+
+.tp-tab-pane {
+    width: 100%;
+}
+
+.tp-tab-pane--stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.tp-card {
+    width: 100%;
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.035);
+    overflow: hidden;
+}
+
+.tp-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 22px;
+    border-bottom: 1px solid #eef2f7;
+    background: linear-gradient(180deg, #ffffff 0%, #fafcff 100%);
+}
+
+.tp-card__icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.tp-card__icon.is-blue {
+    background: #eff6ff;
+    color: #2563eb;
+}
+
+.tp-card__icon.is-indigo {
+    background: #eef2ff;
+    color: #4f46e5;
+}
+
+.tp-card__icon.is-emerald {
+    background: #ecfdf5;
+    color: #059669;
+}
+
+.tp-card__title {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.tp-card__title h3 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.tp-card__title p {
+    margin: 3px 0 0;
+    color: #64748b;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.tp-card__badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.tp-card__body {
+    padding: 22px;
+}
+
+.tp-card__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 22px;
+    border-top: 1px solid #eef2f7;
+    background: #f8fafc;
+}
+
+.tp-dirty-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 550;
+}
+
+.tp-dirty-indicator.is-dirty {
+    color: #d97706;
+    font-weight: 650;
+}
+
+.tp-card__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+/* ── 4. Form Grids & Controls ── */
+.tp-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.tp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tp-field--full {
+    grid-column: 1 / -1;
+}
+
+.tp-field > label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 650;
+}
+
+.tp-field > label b {
+    color: #dc2626;
+    font-weight: 700;
+}
+
+.tp-field > label small {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.tp-field > label small.is-over {
+    color: #dc2626;
+}
+
+.tp-field input,
+.tp-field textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 13px;
+    border-radius: 9px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.45;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tp-field input {
+    height: 38px;
+}
+
+.tp-field textarea {
+    min-height: 96px;
+    resize: vertical;
+}
+
+.tp-field input:focus,
+.tp-field textarea:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.tp-field--readonly input,
+.tp-field input:disabled {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+    color: #475569;
+    cursor: default;
+}
+
+.tp-notice-box {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid #e0e7ff;
+    background: #f5f7ff;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    color: #3730a3;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.tp-notice-box svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #4f46e5;
+}
+
+/* ── 5. Buttons ── */
+.tp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
     padding: 0 14px;
-    border-radius: 8px;
+    border-radius: 9px;
+    font-family: inherit;
     font-size: 12.5px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tp-btn--primary {
+    border: 1px solid #2563eb;
+    background: #2563eb;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+}
+
+.tp-btn--primary:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+}
+
+.tp-btn--secondary {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+}
+
+.tp-btn--secondary:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+.tp-btn--ghost {
+    min-height: 32px;
+    padding: 0 11px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #475569;
+    font-size: 12px;
+}
+
+.tp-btn--ghost:hover:not(:disabled) {
+    border-color: #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a;
+}
+
+.tp-btn:disabled {
+    opacity: 0.58;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+/* ── 6. Course List & Course Cards ── */
+.tp-course-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 16px;
+}
+
+.tp-course-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 18px 20px;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.tp-course-card:hover {
+    border-color: #bfdbfe;
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.08);
+    transform: translateY(-1px);
+}
+
+.tp-course-card.is-lead {
+    border-left: 4px solid #f59e0b;
+}
+
+.tp-course-card__header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tp-course-card__tags {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.tp-course-card__code {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: 0.02em;
+}
+
+.tp-course-card__role {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.tp-course-card__role.is-lead {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.tp-course-card__role.is-instructor {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+}
+
+.tp-course-card h4 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 750;
+    line-height: 1.35;
+}
+
+.tp-course-card__details {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    padding-top: 12px;
+    border-top: 1px dashed #e2e8f0;
+}
+
+.tp-course-card__meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #475569;
+    font-size: 12px;
+}
+
+.tp-course-card__meta-item svg {
+    color: #64748b;
+}
+
+.tp-course-card__meta-item strong {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.tp-empty-courses {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 24px;
+    border-radius: 12px;
+    border: 1px dashed #cbd5e1;
+    background: #f8fafc;
+    color: #64748b;
+}
+
+.tp-empty-courses strong {
+    display: block;
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.tp-empty-courses p {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+/* ── 7. Password Strength & Rules Box ── */
+.tp-password-meter {
+    padding: 14px 16px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.tp-password-meter__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+}
+
+.tp-password-meter__head span {
+    color: #475569;
     font-weight: 600;
+}
+
+.tp-password-meter__head strong {
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.tp-password-meter__bars {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.tp-password-meter__bars span {
+    height: 5px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    transition: background-color 0.2s ease;
+}
+
+.tp-password-rules {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+}
+
+.tp-password-rules li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 550;
+}
+
+.tp-password-rules li svg {
+    color: #94a3b8;
+}
+
+.tp-password-rules li.is-ok {
+    color: #047857;
+    font-weight: 650;
+}
+
+.tp-password-rules li.is-ok svg {
+    color: #10b981;
+}
+
+/* ── 8. Embedded SessionManager (Full-Width card inside Tab 3) ── */
+.tp-sessions-card .auth-session-manager {
+    border-color: #dbe4f0;
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.035);
+    padding: 20px 22px;
+}
+
+/* ── 9. Responsive Breakpoints ── */
+@media (max-width: 1100px) {
+    .tp-hero__main {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+
+    .tp-hero__stats {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .tp-nav-tabs {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .tp-hero__main {
+        padding: 18px 16px;
+        gap: 16px;
+    }
+
+    .tp-hero__identity {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 12px;
+    }
+
+    .tp-identity-copy {
+        align-items: center;
+        width: 100%;
+    }
+
+    .tp-identity-copy__title-row {
+        justify-content: center;
+    }
+
+    .tp-identity-copy__meta {
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+    }
+
+    .tp-avatar-bar {
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .tp-hero__stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .tp-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .tp-course-list {
+        grid-template-columns: 1fr;
+    }
+
+    .tp-card__head,
+    .tp-card__body,
+    .tp-card__foot {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}
+
+@media (max-width: 480px) {
+    .tp-hero__stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .tp-stat-card {
+        padding: 9px 10px;
+        gap: 8px;
+    }
+
+    .tp-card__foot {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tp-card__actions {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .tp-card__actions .tp-btn {
+        flex: 1 1 auto;
+    }
 }

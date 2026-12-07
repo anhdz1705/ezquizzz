@@ -17,8 +17,6 @@ const VALID_ENV = {
     DB_NAME: 'ezquizz',
     FRONTEND_URL: 'https://ezquizzz.example.com',
     GEMINI_API_KEY: 'real-key',
-    ZALOPAY_KEY1: 'real-key1',
-    ZALOPAY_KEY2: 'real-key2',
     EMAIL_USER: 'noreply@example.com',
     EMAIL_PASS: 'app-password',
     GOOGLE_CLIENT_ID: '1234.apps.googleusercontent.com',
@@ -90,11 +88,11 @@ test('NODE_ENV sai giá trị thì chặn, nhưng thiếu hẳn thì chỉ cản
 test('thiếu dịch vụ ngoài chỉ cảnh báo, không chặn khởi động', () => {
     const warnings = [];
     const result = validateEnv(
-        { ...VALID_ENV, GEMINI_API_KEY: '', ZALOPAY_KEY2: 'your_zalopay_key2' },
+        { ...VALID_ENV, GEMINI_API_KEY: '', EMAIL_USER: 'your_email_user' },
         { logger: { warn: (message) => warnings.push(message) } }
     );
 
     assert.equal(result.warnings.length, 2);
     assert.ok(warnings.some((message) => message.includes('Gemini')));
-    assert.ok(warnings.some((message) => message.includes('ZaloPay')));
+    assert.ok(warnings.some((message) => message.includes('email')));
 });

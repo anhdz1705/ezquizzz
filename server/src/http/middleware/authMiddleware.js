@@ -19,7 +19,7 @@ exports.protect = async (req, res, next) => {
 
         const [rows] = await db.query(
             `SELECT u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
-                    u.token_version, u.email_verified_at,
+                    u.token_version, u.email_verified_at, u.must_change_password,
                     s.id AS session_id, s.token_version AS session_token_version,
                     s.expires_at, s.revoked_at
              FROM users u
@@ -31,7 +31,7 @@ exports.protect = async (req, res, next) => {
 
         const session = rows[0];
         if (!session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) {
-            return res.status(401).json({ message: 'Phien dang nhap da het han.' });
+            return res.status(401).json({ message: 'Phiên đăng nhập đã hết hạn.' });
         }
 
         if (session.status !== 'active') {
@@ -50,6 +50,17 @@ exports.protect = async (req, res, next) => {
             || Number(session.session_token_version || 0) !== Number(session.token_version || 0)
         ) {
             return res.status(401).json({ message: 'Phien dang nhap da bi thu hoi.' });
+        }
+
+        if (
+            Boolean(session.must_change_password)
+            && !decoded.isExamBypass
+            && !String(req.originalUrl || req.baseUrl || '').startsWith('/api/auth')
+        ) {
+            return res.status(403).json({
+                code: 'PASSWORD_CHANGE_REQUIRED',
+                message: 'Bạn cần đổi mật khẩu tạm thời lần đầu trước khi sử dụng hệ thống.',
+            });
         }
 
         req.user = {

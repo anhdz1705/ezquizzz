@@ -71,7 +71,7 @@ test('public contact submission persists the message and notifies admins', async
     const { response, body } = await postContact(VALID_CONTACT);
     assert.equal(response.status, 201);
     assert.equal(body.success, true);
-    assert.equal(body.message, 'Cảm ơn bạn đã liên hệ. EzQuizzz đã ghi nhận thông tin và sẽ phản hồi sớm.');
+    assert.equal(body.message, 'Cảm ơn bạn đã liên hệ. EZQuizz đã ghi nhận thông tin và sẽ phản hồi sớm.');
     assert.ok(body.contactId, 'contactId is returned');
 
     const [rows] = await pool.query(

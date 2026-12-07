@@ -1,1298 +1,1895 @@
 const path = require('path');
 const dotenv = require('dotenv');
-const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
+const pool = require('../src/infrastructure/database/pool');
+const { createAttemptQuestionSnapshot } = require('../src/modules/attempts/attemptSnapshots.repository');
 
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
 const PASSWORD_SALT_ROUNDS = 10;
+const FORCE_RESET_PASSWORDS = process.argv.includes('--reset-passwords');
 
-const demoUsers = [
+// ─── 1. TÀI KHOẢN HỆ THỐNG (ADMIN, HỘI ĐỒNG GIẢNG VIÊN, SINH VIÊN NIÊN KHÓA) ───
+const seedUsers = [
     {
-        name: 'Demo Admin',
-        email: 'admin@ezquizzz.local',
-        password: 'admin123',
+        key: 'admin',
+        name: 'Administrator',
+        email: 'admin@gmail.com',
+        defaultPassword: 'Admin@123456',
         role: 'admin',
         status: 'active',
+        student_code: null,
+        cohort_class: null,
+        must_change_password: false,
     },
     {
-        name: 'GV Demo Nguyen Minh',
-        email: 'teacher@ezquizzz.local',
-        password: 'teacher123',
+        key: 'teacher_minh',
+        name: 'Nguyễn Minh',
+        email: 'teacher@gmail.com',
+        defaultPassword: 'Teacher@123456',
         role: 'teacher',
         status: 'active',
-        profile: {
-            phone: '0901002003',
-            bio: 'Tai khoan giang vien demo dung cho bao ve do an.',
+        student_code: null,
+        cohort_class: null,
+        must_change_password: false,
+        teacherProfile: {
+            department: 'Khoa Công nghệ Thông tin',
+            phone: '0905112233',
+            bio: 'Giảng viên phụ trách học phần Hệ cơ sở dữ liệu và Tiếng Anh chuyên ngành CNTT.',
         },
     },
     {
-        name: 'HV Demo Le An',
-        email: 'student@ezquizzz.local',
-        password: 'student123',
+        key: 'teacher_cuong',
+        name: 'ThS Nguyễn Tất Phú Cường',
+        email: 'cuongntp@dau.edu.vn',
+        defaultPassword: 'Teacher@123456',
+        role: 'teacher',
+        status: 'active',
+        student_code: null,
+        cohort_class: null,
+        must_change_password: false,
+        teacherProfile: {
+            department: 'Khoa Công nghệ Thông tin',
+            phone: '0905223344',
+            bio: 'Giảng viên biên soạn và thẩm định ngân hàng câu hỏi học phần Hệ cơ sở dữ liệu.',
+        },
+    },
+    {
+        key: 'student_anh',
+        name: 'Lê Ngọc Ánh',
+        email: 'anh_2251220067@dau.edu.vn',
+        defaultPassword: 'Student@123456',
         role: 'student',
         status: 'active',
-        profile: {
-            phone: '0909008007',
-            school: 'Truong Dai hoc Demo EZQuizzz',
-            major: 'Cong nghe thong tin',
-            bio: 'Tai khoan hoc vien demo dung de tham gia quiz va on tap.',
-            join_date: '2026-06-01',
+        student_code: '2251220067',
+        cohort_class: '22CT2',
+        must_change_password: false,
+        studentProfile: {
+            phone: '0905678901',
+            school: 'Trường Đại học Kiến trúc Đà Nẵng',
+            major: 'Công nghệ thông tin',
+            bio: 'Sinh viên lớp 22CT2 - Khoa Công nghệ Thông tin.',
+            join_date: '2026-09-01',
+        },
+    },
+    {
+        key: 'student_hau',
+        name: 'Lê Văn Hậu',
+        email: 'hau_2251220053@dau.edu.vn',
+        defaultPassword: 'Student@123456',
+        role: 'student',
+        status: 'active',
+        student_code: '2251220053',
+        cohort_class: '22CT2',
+        must_change_password: false,
+        studentProfile: {
+            phone: '0905535353',
+            school: 'Trường Đại học Kiến trúc Đà Nẵng',
+            major: 'Công nghệ thông tin',
+            bio: 'Sinh viên lớp 22CT2 - Khoa Công nghệ Thông tin.',
+            join_date: '2026-09-01',
+        },
+    },
+    {
+        key: 'student_an',
+        name: 'Nguyễn Văn An',
+        email: 'an_2251220068@dau.edu.vn',
+        defaultPassword: 'Student@123456',
+        role: 'student',
+        status: 'active',
+        student_code: '2251220068',
+        cohort_class: '22CT1',
+        must_change_password: false,
+        studentProfile: {
+            phone: '0905686868',
+            school: 'Trường Đại học Kiến trúc Đà Nẵng',
+            major: 'Công nghệ thông tin',
+            bio: 'Sinh viên lớp 22CT1 - Khoa Công nghệ Thông tin.',
+            join_date: '2026-09-01',
+        },
+    },
+    {
+        key: 'student_binh',
+        name: 'Trần Thị Bình',
+        email: 'binh_2251220069@dau.edu.vn',
+        defaultPassword: 'Student@123456',
+        role: 'student',
+        status: 'active',
+        student_code: '2251220069',
+        cohort_class: '22CT2',
+        must_change_password: true,
+        studentProfile: {
+            phone: '0905696969',
+            school: 'Trường Đại học Kiến trúc Đà Nẵng',
+            major: 'Công nghệ thông tin',
+            bio: 'Sinh viên lớp 22CT2 - Khoa Công nghệ Thông tin.',
+            join_date: '2026-09-01',
+        },
+    },
+    {
+        key: 'student_tuan_anh',
+        name: 'Lê Tuấn Anh',
+        email: 'anh_2251220099@dau.edu.vn',
+        defaultPassword: 'Student@123456',
+        role: 'student',
+        status: 'active',
+        student_code: '2251220099',
+        cohort_class: '22CT2',
+        must_change_password: false,
+        studentProfile: {
+            phone: '0905999999',
+            school: 'Trường Đại học Kiến trúc Đà Nẵng',
+            major: 'Công nghệ thông tin',
+            bio: 'Sinh viên lớp 22CT2 - Khoa Công nghệ Thông tin.',
+            join_date: '2026-09-01',
         },
     },
 ];
 
-const demoCategories = [
+// ─── 2. HỌC KỲ & NĂM HỌC ──────────────────────────────────────────────────────
+const seedSemesters = [
+    {
+        key: 'hk1_2627',
+        code: '2026-2027_HK1',
+        name: 'Học kỳ 1 (2026-2027)',
+        academic_year: '2026-2027',
+        start_date: '2026-09-01',
+        end_date: '2026-12-31',
+        is_active: true,
+    },
+    {
+        key: 'hk2_2627',
+        code: '2026-2027_HK2',
+        name: 'Học kỳ 2 (2026-2027)',
+        academic_year: '2026-2027',
+        start_date: '2027-01-01',
+        end_date: '2027-04-29',
+        is_active: true,
+    },
+];
+
+// ─── 3. DANH MỤC CHỦ ĐỀ HỆ THỐNG ─────────────────────────────────────────────
+const seedCategories = [
     {
         key: 'database',
-        slug: 'demo-co-so-du-lieu',
-        name: 'Co so du lieu',
-        description: 'SQL, JOIN, khoa chinh, khoa ngoai va thiet ke co so du lieu.',
+        slug: 'he-co-so-du-lieu',
+        name: 'Hệ cơ sở dữ liệu',
+        description: 'Mô hình dữ liệu quan hệ, đại số quan hệ, truy vấn SQL và chuẩn hóa lược đồ 3NF/BCNF.',
         icon: 'database',
-        color: '#0f766e',
+        color: '#2563eb',
         sort_order: 10,
     },
     {
-        key: 'java',
-        slug: 'demo-lap-trinh-java',
-        name: 'Lap trinh Java',
-        description: 'Cu phap Java, OOP, collection va xu ly loi co ban.',
-        icon: 'code',
-        color: '#2563eb',
-        sort_order: 20,
-    },
-    {
-        key: 'networking',
-        slug: 'demo-mang-may-tinh',
-        name: 'Mang may tinh',
-        description: 'TCP/IP, DNS, HTTP, OSI va cac khai niem mang nen tang.',
-        icon: 'network',
-        color: '#7c3aed',
-        sort_order: 30,
-    },
-    {
-        key: 'software',
-        slug: 'demo-cong-nghe-phan-mem',
-        name: 'Cong nghe phan mem',
-        description: 'Quy trinh phat trien, kiem thu, Git, CI va Agile.',
-        icon: 'workflow',
-        color: '#ea580c',
-        sort_order: 40,
-    },
-    {
         key: 'english',
-        slug: 'demo-tieng-anh-co-ban',
-        name: 'Tieng Anh co ban',
-        description: 'Tu vung va cau truc tieng Anh thong dung trong CNTT.',
+        slug: 'tieng-anh-co-ban',
+        name: 'Tiếng Anh cơ bản 1',
+        description: 'Ngữ pháp, từ vựng học thuật và cấu trúc câu tiếng Anh nền tảng bậc đại học.',
         icon: 'language',
-        color: '#16a34a',
-        sort_order: 50,
+        color: '#059669',
+        sort_order: 20,
     },
 ];
 
-const demoQuestions = [
+// ─── 4. HỌC PHẦN & CHUẨN ĐẦU RA (CLO) KÈM RUBRIC 4 MỨC ───────────────────────
+const seedCourses = [
     {
-        category: 'database',
-        topic: 'SQL JOIN',
+        key: 'dbs201',
+        code: 'DBS201',
+        name: 'Hệ cơ sở dữ liệu',
+        credits: 3,
+        student_threshold: 50,
+        class_target: 70,
+        aggregation_method: 'effective_weight',
+        attempt_policy: 'latest',
+        show_clo_to_students: true,
+        status: 'active',
+        createdByKey: 'teacher_minh',
+        clos: [
+            {
+                key: 'dbs201_clo1',
+                code: 'CLO1',
+                description: 'Hiểu mô hình dữ liệu quan hệ',
+                domain: 'attitude',
+                bloom_level: 'understand',
+                level_text: 'C2',
+                is_core: true,
+                sort_order: 1,
+                quota_easy: 3,
+                quota_medium: 2,
+                quota_hard: 1,
+                rubric_levels: [
+                    {
+                        code: 'L1',
+                        tone: 'danger',
+                        label: 'Mức 1 - Chưa đạt',
+                        level: 1,
+                        min_percent: 0,
+                        max_percent: 39.99,
+                        description: 'Chưa phân biệt được các khái niệm bảng (quan hệ), bộ (tuple), thuộc tính và khóa trong mô hình dữ liệu quan hệ.',
+                    },
+                    {
+                        code: 'L2',
+                        tone: 'warning',
+                        label: 'Mức 2 - Đạt tối thiểu',
+                        level: 2,
+                        min_percent: 40,
+                        max_percent: 54.99,
+                        description: 'Nhận biết được khái niệm bảng, khóa chính (Primary Key) và khóa ngoại (Foreign Key), nhưng còn nhầm lẫn khi xác định ràng buộc toàn vẹn.',
+                    },
+                    {
+                        code: 'L3',
+                        tone: 'info',
+                        label: 'Mức 3 - Đạt chuẩn',
+                        level: 3,
+                        min_percent: 55,
+                        max_percent: 79.99,
+                        description: 'Hiểu rõ bản chất mô hình quan hệ, xác định đúng khóa chính, khóa ngoại, các ràng buộc toàn vẹn thực thể và tham chiếu trên lược đồ CSDL.',
+                    },
+                    {
+                        code: 'L4',
+                        tone: 'success',
+                        label: 'Mức 4 - Xuất sắc',
+                        level: 4,
+                        min_percent: 80,
+                        max_percent: 100,
+                        description: 'Làm chủ hoàn toàn lý thuyết mô hình quan hệ và đại số quan hệ; chuyển đổi chuẩn xác từ mô hình thực thể liên kết (ERD) sang lược đồ quan hệ tối ưu.',
+                    },
+                ],
+            },
+            {
+                key: 'dbs201_clo2',
+                code: 'CLO2',
+                description: 'Vận dụng SQL truy vấn dữ liệu',
+                domain: 'cognitive',
+                bloom_level: 'apply',
+                level_text: 'C3',
+                is_core: true,
+                sort_order: 2,
+                quota_easy: 2,
+                quota_medium: 4,
+                quota_hard: 2,
+                rubric_levels: [
+                    {
+                        code: 'L1',
+                        tone: 'danger',
+                        label: 'Mức 1 - Chưa đạt',
+                        level: 1,
+                        min_percent: 0,
+                        max_percent: 39.99,
+                        description: 'Chưa viết đúng cú pháp lệnh SELECT - FROM - WHERE cơ bản; câu lệnh lỗi cú pháp hoặc không lấy được dữ liệu trên bảng đơn.',
+                    },
+                    {
+                        code: 'L2',
+                        tone: 'warning',
+                        label: 'Mức 2 - Đạt tối thiểu',
+                        level: 2,
+                        min_percent: 40,
+                        max_percent: 54.99,
+                        description: 'Viết được câu lệnh truy vấn, lọc điều kiện và sắp xếp dữ liệu trên 1 bảng đơn, nhưng còn sai sót khi kết nối nhiều bảng (JOIN).',
+                    },
+                    {
+                        code: 'L3',
+                        tone: 'info',
+                        label: 'Mức 3 - Đạt chuẩn',
+                        level: 3,
+                        min_percent: 55,
+                        max_percent: 79.99,
+                        description: 'Vận dụng thành thạo INNER/LEFT JOIN nhiều bảng, gom nhóm GROUP BY - HAVING và các hàm tổng hợp (COUNT, SUM, AVG) để giải quyết bài toán truy vấn chuẩn.',
+                    },
+                    {
+                        code: 'L4',
+                        tone: 'success',
+                        label: 'Mức 4 - Xuất sắc',
+                        level: 4,
+                        min_percent: 80,
+                        max_percent: 100,
+                        description: 'Làm chủ các truy vấn lồng nhau (Subquery, EXISTS), phép chia quan hệ và tối ưu hóa câu lệnh SQL cho các yêu cầu thống kê dữ liệu phức tạp.',
+                    },
+                ],
+            },
+            {
+                key: 'dbs201_clo3',
+                code: 'CLO3',
+                description: 'Phân tích & thiết kế chuẩn hóa 3NF',
+                domain: 'skill',
+                bloom_level: 'analyze',
+                level_text: 'C4',
+                is_core: false,
+                sort_order: 3,
+                quota_easy: 1,
+                quota_medium: 1,
+                quota_hard: 2,
+                rubric_levels: [
+                    {
+                        code: 'L1',
+                        tone: 'danger',
+                        label: 'Mức 1 - Chưa đạt',
+                        level: 1,
+                        min_percent: 0,
+                        max_percent: 39.99,
+                        description: 'Chưa xác định được phụ thuộc hàm (Functional Dependency) và chưa nhận diện được hiện tượng dư thừa hay dị thường dữ liệu.',
+                    },
+                    {
+                        code: 'L2',
+                        tone: 'warning',
+                        label: 'Mức 2 - Đạt tối thiểu',
+                        level: 2,
+                        min_percent: 40,
+                        max_percent: 54.99,
+                        description: 'Xác định được phụ thuộc hàm cơ bản và đưa được lược đồ về dạng chuẩn 1NF, 2NF nhưng còn sót phụ thuộc bắc cầu khi lên 3NF.',
+                    },
+                    {
+                        code: 'L3',
+                        tone: 'info',
+                        label: 'Mức 3 - Đạt chuẩn',
+                        level: 3,
+                        min_percent: 55,
+                        max_percent: 79.99,
+                        description: 'Phân tích đúng bao đóng thuộc tính, tìm khóa tối tiểu và chuẩn hóa lược đồ cơ sở dữ liệu đạt chuẩn 3NF bảo toàn thông tin.',
+                    },
+                    {
+                        code: 'L4',
+                        tone: 'success',
+                        label: 'Mức 4 - Xuất sắc',
+                        level: 4,
+                        min_percent: 80,
+                        max_percent: 100,
+                        description: 'Phân tích toàn diện các phụ thuộc hàm phức tạp, chuẩn hóa đạt 3NF/BCNF, bảo toàn phụ thuộc hàm và thiết kế lược đồ CSDL tối ưu cho hệ thống thực tế.',
+                    },
+                ],
+            },
+        ],
+    },
+    {
+        key: 'bae10123',
+        code: 'BAE10123',
+        name: 'Tiếng Anh cơ bản 1',
+        credits: 2,
+        student_threshold: 60,
+        class_target: 70,
+        aggregation_method: 'effective_weight',
+        attempt_policy: 'latest',
+        show_clo_to_students: true,
+        status: 'active',
+        createdByKey: 'admin',
+        clos: [
+            {
+                key: 'bae_clo1',
+                code: 'CLO1',
+                description: 'Hiểu kiến thức cơ bản',
+                domain: 'cognitive',
+                bloom_level: 'understand',
+                level_text: 'C2',
+                is_core: true,
+                sort_order: 1,
+                quota_easy: 2,
+                quota_medium: 2,
+                quota_hard: 1,
+            },
+            {
+                key: 'bae_clo2',
+                code: 'CLO2',
+                description: 'Vận dụng kiến thức',
+                domain: 'skill',
+                bloom_level: 'apply',
+                level_text: 'C3',
+                is_core: true,
+                sort_order: 2,
+                quota_easy: 2,
+                quota_medium: 2,
+                quota_hard: 1,
+            },
+            {
+                key: 'bae_clo3',
+                code: 'CLO3',
+                description: 'Phân tích, đánh giá được tình huống',
+                domain: 'cognitive',
+                bloom_level: 'analyze',
+                level_text: 'C4',
+                is_core: true,
+                sort_order: 3,
+                quota_easy: 1,
+                quota_medium: 2,
+                quota_hard: 1,
+            },
+        ],
+    },
+];
+
+// ─── 5. PHÂN CÔNG HỘI ĐỒNG NGÂN HÀNG ĐỀ (AUTHOR / REVIEWER — ĐỘC LẬP VAI TRÒ TRÊN MỖI HỌC PHẦN) ─────────────────
+const seedCourseAssignments = [
+    { courseKey: 'dbs201', teacherKey: 'teacher_minh', semesterKey: 'hk1_2627', role: 'author' },
+    { courseKey: 'dbs201', teacherKey: 'teacher_cuong', semesterKey: 'hk1_2627', role: 'reviewer' },
+    { courseKey: 'bae10123', teacherKey: 'teacher_minh', semesterKey: 'hk1_2627', role: 'reviewer' },
+    { courseKey: 'bae10123', teacherKey: 'teacher_cuong', semesterKey: 'hk1_2627', role: 'author' },
+];
+
+// ─── 6. LỚP HỌC PHẦN & GHI DANH SINH VIÊN ────────────────────────────────────
+const seedCourseClasses = [
+    {
+        key: 'class_22ct2',
+        courseKey: 'dbs201',
+        semesterKey: 'hk1_2627',
+        teacherKey: 'teacher_minh',
+        class_code: '22CT2',
+        class_name: 'Hệ quản trị CSDL',
+        status: 'active',
+        enrollments: [
+            { studentKey: 'student_anh', cohort_class: '22CT2', gender: 'male' },
+            { studentKey: 'student_hau', cohort_class: '22CT2', gender: 'male' },
+            { studentKey: 'student_an', cohort_class: '22CT2', gender: 'male' },
+            { studentKey: 'student_tuan_anh', cohort_class: '22CT2', gender: 'male' },
+        ],
+    },
+    {
+        key: 'class_22ct1',
+        courseKey: 'dbs201',
+        semesterKey: 'hk1_2627',
+        teacherKey: 'teacher_minh',
+        class_code: '22CT1',
+        class_name: 'Hệ quản trị CSDL',
+        status: 'active',
+        enrollments: [],
+    },
+    {
+        key: 'class_22ta1',
+        courseKey: 'bae10123',
+        semesterKey: 'hk1_2627',
+        teacherKey: 'teacher_minh',
+        class_code: '22TA1',
+        class_name: 'Tiếng Anh cơ bản 1',
+        status: 'active',
+        enrollments: [
+            { studentKey: 'student_an', cohort_class: '22TA1', gender: 'male', dob: '2004-11-20' },
+            { studentKey: 'student_binh', cohort_class: '22TA1', gender: 'female', dob: '2004-03-05' },
+        ],
+    },
+];
+
+// ─── 7. NGÂN HÀNG CÂU HỎI CHUẨN ĐẦU RA (CLO) ────────────────────────────────
+const seedQuestions = [
+    // DBS201 — CLO1 (6 câu)
+    {
+        key: 'dbs_q1',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo1',
+        createdByKey: 'teacher_minh',
+        topic: 'Mô hình quan hệ',
         difficulty: 'easy',
+        bloom_level: 'remember',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'Mô hình cơ sở dữ liệu nào được đánh giá là nổi bật nhất trong số các mô hình cơ sở dữ liệu khác nhau ra đời cùng với sự phát triển của công nghệ?',
+        explanation: 'Sự ra đời của các mô hình cơ sở dữ liệu khác nhau, trong đó nổi bật nhất là mô hình cơ sở dữ liệu quan hệ.',
+        options: [
+            { text: 'Mô hình cơ sở dữ liệu quan hệ', is_correct: true },
+            { text: 'Mô hình cơ sở dữ liệu phân tán', is_correct: false },
+            { text: 'Mô hình cơ sở dữ liệu hướng đối tượng', is_correct: false },
+            { text: 'Mô hình cơ sở dữ liệu mạng', is_correct: false },
+        ],
+    },
+    {
+        key: 'dbs_q2',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo1',
+        createdByKey: 'teacher_minh',
+        topic: 'Thiết kế CSDL',
+        difficulty: 'easy',
+        bloom_level: 'remember',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'Thách thức lớn nhất khi cài đặt cơ sở dữ liệu được tài liệu nhắc đến là gì?',
+        explanation: 'Thách thức lớn nhất khi cài đặt cơ sở dữ liệu là thiết kế chính xác cấu trúc của cơ sở dữ liệu đó.',
+        options: [
+            { text: 'Thiết kế chính xác cấu trúc của cơ sở dữ liệu', is_correct: true },
+            { text: 'Lựa chọn hệ quản trị cơ sở dữ liệu thương mại', is_correct: false },
+            { text: 'Quản lý dung lượng lưu trữ phần cứng', is_correct: false },
+            { text: 'Tốc độ đường truyền mạng khi truy vấn', is_correct: false },
+        ],
+    },
+    {
+        key: 'dbs_q3',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo1',
+        createdByKey: 'teacher_minh',
+        topic: 'Ràng buộc toàn vẹn',
+        difficulty: 'medium',
+        bloom_level: 'understand',
+        question_type: 'multiple_choice',
+        review_status: 'approved',
+        content: 'Các ràng buộc nào sau đây được xem là những ràng buộc toàn vẹn đơn giản trong cơ sở dữ liệu? (Chọn các phương án đúng)',
+        explanation: 'Khóa nội, khóa ngoại, giá trị NOT NULL là những ràng buộc toàn vẹn miền giá trị của các thuộc tính và được xem là những ràng buộc toàn vẹn đơn giản trong CSDL.',
+        options: [
+            { text: 'Khóa nội', is_correct: true },
+            { text: 'Khóa ngoại', is_correct: true },
+            { text: 'Giá trị NOT NULL', is_correct: true },
+            { text: 'Ràng buộc toàn vẹn liên quan đến nhiều quan hệ phức tạp', is_correct: false },
+        ],
+    },
+    {
+        key: 'dbs_q4',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo1',
+        createdByKey: 'teacher_minh',
+        topic: 'Đại số quan hệ',
+        difficulty: 'easy',
+        bloom_level: 'understand',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'Phép chiếu (Projection) trên lược đồ quan hệ thực chất là phép rút trích dữ liệu theo chiều nào?',
+        explanation: 'Phép chiếu được định nghĩa là phép rút trích dữ liệu theo cột trên lược đồ quan hệ.',
+        options: [
+            { text: 'Theo cột', is_correct: true },
+            { text: 'Theo dòng', is_correct: false },
+            { text: 'Theo cả dòng và cột', is_correct: false },
+            { text: 'Theo khóa chính', is_correct: false },
+        ],
+    },
+    {
+        key: 'dbs_q5',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo1',
+        createdByKey: 'teacher_minh',
+        topic: 'SQL JOIN',
+        difficulty: 'medium',
+        bloom_level: 'understand',
+        question_type: 'single_choice',
+        review_status: 'approved',
         content: 'INNER JOIN trong SQL tra ve tap ket qua nao?',
         explanation: 'INNER JOIN chi tra ve cac dong co ban ghi tuong ung o ca hai bang.',
         options: [
-            'Tat ca dong cua bang ben trai',
-            'Tat ca dong cua bang ben phai',
-            'Cac dong khop dieu kien o ca hai bang',
-            'Tich Descartes cua hai bang',
+            { text: 'Tat ca dong cua bang ben trai', is_correct: false },
+            { text: 'Tat ca dong cua bang ben phai', is_correct: false },
+            { text: 'Cac dong khop dieu kien o ca hai bang', is_correct: true },
+            { text: 'Tich Descartes cua hai bang', is_correct: false },
         ],
-        correctIndex: 2,
     },
     {
-        category: 'database',
-        topic: 'SQL JOIN',
-        difficulty: 'easy',
-        content: 'LEFT JOIN khac INNER JOIN o diem nao?',
-        explanation: 'LEFT JOIN giu tat ca dong cua bang ben trai va dien NULL neu bang ben phai khong co ban ghi khop.',
-        options: [
-            'Chi lay dong co trong bang ben phai',
-            'Giu tat ca dong cua bang ben trai',
-            'Luon loai bo gia tri NULL',
-            'Chi dung duoc voi mot bang',
-        ],
-        correctIndex: 1,
-    },
-    {
-        category: 'database',
+        key: 'dbs_q6',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo1',
+        createdByKey: 'teacher_minh',
         topic: 'Key',
-        difficulty: 'easy',
+        difficulty: 'hard',
+        bloom_level: 'understand',
+        question_type: 'single_choice',
+        review_status: 'approved',
         content: 'Khoa chinh trong bang co dac diem nao?',
         explanation: 'Khoa chinh dinh danh duy nhat moi dong va khong duoc NULL.',
         options: [
-            'Co the trung lap tuy y',
-            'Dinh danh duy nhat moi dong',
-            'Chi dung de sap xep giao dien',
-            'Luon la kieu VARCHAR',
+            { text: 'Co the trung lap tuy y', is_correct: false },
+            { text: 'Dinh danh duy nhat moi dong', is_correct: true },
+            { text: 'Chi dung de sap xep giao dien', is_correct: false },
+            { text: 'Luon la kieu VARCHAR', is_correct: false },
         ],
-        correctIndex: 1,
+    },
+
+    // DBS201 — CLO2 (8 câu: 2 Dễ, 4 TB, 2 Khó)
+    {
+        key: 'dbs_q7',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
+        topic: 'SQL JOIN',
+        difficulty: 'easy',
+        bloom_level: 'apply',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'LEFT JOIN khac INNER JOIN o diem nao?',
+        explanation: 'LEFT JOIN giu tat ca dong cua bang ben trai va dien NULL neu bang ben phai khong co ban ghi khop.',
+        options: [
+            { text: 'Chi lay dong co trong bang ben phai', is_correct: false },
+            { text: 'Giu tat ca dong cua bang ben trai', is_correct: true },
+            { text: 'Luon loai bo gia tri NULL', is_correct: false },
+            { text: 'Chi dung duoc voi mot bang', is_correct: false },
+        ],
     },
     {
-        category: 'database',
+        key: 'dbs_q8',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
         topic: 'SQL Filter',
-        difficulty: 'medium',
+        difficulty: 'easy',
+        bloom_level: 'apply',
+        question_type: 'single_choice',
+        review_status: 'approved',
         content: 'Menh de nao loc du lieu truoc khi GROUP BY?',
         explanation: 'WHERE loc cac dong dau vao truoc khi du lieu duoc gom nhom.',
         options: [
-            'HAVING',
-            'WHERE',
-            'ORDER BY',
-            'LIMIT',
+            { text: 'HAVING', is_correct: false },
+            { text: 'WHERE', is_correct: true },
+            { text: 'ORDER BY', is_correct: false },
+            { text: 'LIMIT', is_correct: false },
         ],
-        correctIndex: 1,
     },
     {
-        category: 'database',
+        key: 'dbs_q9',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
         topic: 'SQL Filter',
         difficulty: 'medium',
+        bloom_level: 'apply',
+        question_type: 'single_choice',
+        review_status: 'approved',
         content: 'Menh de HAVING thuong duoc dung de lam gi?',
         explanation: 'HAVING loc ket qua sau GROUP BY, thuong di kem cac ham tong hop.',
         options: [
-            'Loc nhom sau khi GROUP BY',
-            'Doi ten cot trong bang',
-            'Tao khoa ngoai',
-            'Cap quyen nguoi dung',
+            { text: 'Loc nhom sau khi GROUP BY', is_correct: true },
+            { text: 'Doi ten cot trong bang', is_correct: false },
+            { text: 'Tao khoa ngoai', is_correct: false },
+            { text: 'Cap quyen nguoi dung', is_correct: false },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'database',
+        key: 'dbs_q10',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
         topic: 'Normalization',
         difficulty: 'medium',
+        bloom_level: 'apply',
+        question_type: 'single_choice',
+        review_status: 'approved',
         content: 'Muc tieu chinh cua chuan hoa co so du lieu la gi?',
         explanation: 'Chuan hoa giup giam trung lap va han che bat nhat khi cap nhat du lieu.',
         options: [
-            'Tang kich thuoc bang',
-            'Giam trung lap va bat nhat du lieu',
-            'Bo toan bo khoa ngoai',
-            'Lam moi truy van cham hon',
+            { text: 'Tang kich thuoc bang', is_correct: false },
+            { text: 'Giam trung lap va bat nhat du lieu', is_correct: true },
+            { text: 'Bo toan bo khoa ngoai', is_correct: false },
+            { text: 'Lam moi truy van cham hon', is_correct: false },
         ],
-        correctIndex: 1,
     },
     {
-        category: 'database',
+        key: 'dbs_q11',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
         topic: 'Key',
         difficulty: 'medium',
+        bloom_level: 'apply',
+        question_type: 'single_choice',
+        review_status: 'approved',
         content: 'Khoa ngoai dung de lam gi?',
         explanation: 'Khoa ngoai tao rang buoc tham chieu giua cac bang.',
         options: [
-            'Ma hoa mat khau',
-            'Rang buoc tham chieu giua cac bang',
-            'Nen anh upload',
-            'Chay cron job',
+            { text: 'Ma hoa mat khau', is_correct: false },
+            { text: 'Rang buoc tham chieu giua cac bang', is_correct: true },
+            { text: 'Nen anh upload', is_correct: false },
+            { text: 'Chay cron job', is_correct: false },
         ],
-        correctIndex: 1,
     },
     {
-        category: 'database',
+        key: 'dbs_q12',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
+        topic: 'Đại số quan hệ',
+        difficulty: 'medium',
+        bloom_level: 'understand',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'Cho lược đồ quan hệ $Q(A_1, A_2, ..., A_n)$, $r$ là một quan hệ trên $Q$, $X \\subseteq Q^+$ và $E$ là một mệnh đề logic được phát biểu trên tập $X$. Phép chọn từ quan hệ $r$ theo điều kiện $E$ (ký hiệu là $r : E$) sẽ tạo thành một quan hệ mới $r(E)$ được định nghĩa như thế nào?',
+        explanation: 'Phép chọn từ quan hệ r theo điều kiện E tạo thành quan hệ mới gồm các phần tử t thuộc r thỏa mãn điều kiện E: r(E) = {t: t \\in r và t(E)}.',
+        options: [
+            { text: '$r(E) = \\{t: t \\in r \\text{ và } t(E)\\}$', is_correct: true },
+            { text: '$r(E) = \\{t: t \\notin r \\text{ hoặc } t(E)\\}$', is_correct: false },
+            { text: '$r(E) = \\{t: t \\in r \\text{ và } t \\notin X\\}$', is_correct: false },
+            { text: '$r(E) = \\{t: t \\in X \\text{ và } E \\subseteq r\\}$', is_correct: false },
+        ],
+    },
+    {
+        key: 'dbs_q13',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
+        topic: 'Đại số quan hệ',
+        difficulty: 'hard',
+        bloom_level: 'apply',
+        question_type: 'fill_blank',
+        review_status: 'approved',
+        content: 'Phép chọn (Selection) trong các phép toán quan hệ chính là phép rút trích dữ liệu theo yếu tố nào? [...]',
+        explanation: 'Phép chọn trong đại quan hệ thực hiện việc lọc các bộ (dòng) thỏa mãn điều kiện, tức là rút trích dữ liệu theo dòng.',
+        options: [
+            { text: 'Theo dòng', is_correct: true },
+        ],
+    },
+    {
+        key: 'dbs_q14',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo3',
+        createdByKey: 'teacher_minh',
+        topic: 'Ràng buộc toàn vẹn',
+        difficulty: 'easy',
+        bloom_level: 'analyze',
+        question_type: 'multiple_choice',
+        review_status: 'approved',
+        content: 'Việc kiểm tra các ràng buộc toàn vẹn trong hệ quản trị cơ sở dữ liệu có thể được tiến hành vào những thời điểm nào? (Chọn các phương án đúng)',
+        explanation: 'Việc kiểm tra ràng buộc toàn vẹn có thể tiến hành ngay sau khi thực hiện một thao tác cập nhật CSDL, hoặc kiểm tra định kỳ hay đột xuất.',
+        options: [
+            { text: 'Ngay sau khi thực hiện một thao tác cập nhật CSDL', is_correct: true },
+            { text: 'Kiểm tra định kỳ hay đột xuất', is_correct: true },
+            { text: 'Chỉ kiểm tra khi hệ thống khởi động lại', is_correct: false },
+            { text: 'Chỉ kiểm tra khi người dùng yêu cầu thủ công qua tệp nhật ký', is_correct: false },
+        ],
+    },
+    {
+        key: 'dbs_q15',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo3',
+        createdByKey: 'teacher_minh',
+        topic: 'Ràng buộc toàn vẹn',
+        difficulty: 'medium',
+        bloom_level: 'analyze',
+        question_type: 'true_false',
+        review_status: 'approved',
+        content: 'Phát biểu sau đây về thao tác cập nhật vi phạm ràng buộc toàn vẹn là Đúng hay Sai? "Nếu một thao tác cập nhật vi phạm ràng buộc toàn vẹn thì nó bị coi là không hợp lệ và sẽ bị hệ thống hủy bỏ (hoặc có một xử lý thích hợp nào đó)."',
+        explanation: 'Thao tác cập nhật chỉ được xem là hợp lệ nếu không vi phạm ràng buộc toàn vẹn; nếu vi phạm sẽ bị coi là không hợp lệ và bị hủy bỏ hoặc có xử lý thích hợp.',
+        options: [
+            { text: 'Đúng', is_correct: true },
+            { text: 'Sai', is_correct: false },
+        ],
+    },
+    {
+        key: 'dbs_q16',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo2',
+        createdByKey: 'teacher_minh',
+        topic: 'Phép chia quan hệ',
+        difficulty: 'hard',
+        bloom_level: 'apply',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'Cho hai quan hệ $r$ và $s$. Phép chia 2 quan hệ $r$ và $s$ (ký hiệu là $r \\div s$) tạo thành một quan hệ $q$ với tập thuộc tính được định nghĩa bởi biểu thức nào?',
+        explanation: 'Theo định nghĩa, phép chia 2 quan hệ r và s ký hiệu là r \\div s là một quan hệ q có n - m thuộc tính.',
+        options: [
+            { text: '$n - m$ thuộc tính', is_correct: true },
+            { text: '$n + m$ thuộc tính', is_correct: false },
+            { text: '$n \\times m$ thuộc tính', is_correct: false },
+            { text: '$m - n$ thuộc tính', is_correct: false },
+        ],
+    },
+
+    // DBS201 — CLO3 (2 câu)
+    {
+        key: 'dbs_q17',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo3',
+        createdByKey: 'teacher_minh',
         topic: 'Index',
         difficulty: 'hard',
+        bloom_level: 'analyze',
+        question_type: 'single_choice',
+        review_status: 'approved',
         content: 'Index trong co so du lieu thuong giup cai thien dieu gi?',
         explanation: 'Index giup tang toc truy van doc theo cot duoc danh chi muc, doi lai co chi phi ghi va luu tru.',
         options: [
-            'Toc do truy van doc theo cot duoc danh chi muc',
-            'Tu dong sua loi logic ung dung',
-            'Loai bo nhu cau backup',
-            'Bien moi cot thanh khoa chinh',
+            { text: 'Toc do truy van doc theo cot duoc danh chi muc', is_correct: true },
+            { text: 'Tu dong sua loi logic ung dung', is_correct: false },
+            { text: 'Loai bo nhu cau backup', is_correct: false },
+            { text: 'Bien moi cot thanh khoa chinh', is_correct: false },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'java',
-        topic: 'OOP',
-        difficulty: 'easy',
-        content: 'Tinh dong goi trong OOP co y nghia gi?',
-        explanation: 'Dong goi che giau chi tiet ben trong va chi mo ra cac API can thiet.',
-        options: [
-            'Che giau du lieu va hanh vi ben trong doi tuong',
-            'Bien moi lop thanh abstract',
-            'Bat buoc moi bien la public',
-            'Xoa bo constructor',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'java',
-        topic: 'OOP',
-        difficulty: 'easy',
-        content: 'Tu khoa nao trong Java dung de ke thua mot lop?',
-        explanation: 'extends dung de khai bao lop con ke thua lop cha.',
-        options: [
-            'implements',
-            'extends',
-            'inherits',
-            'package',
-        ],
-        correctIndex: 1,
-    },
-    {
-        category: 'java',
-        topic: 'OOP',
-        difficulty: 'medium',
-        content: 'Interface trong Java thuong duoc dung de lam gi?',
-        explanation: 'Interface dinh nghia hop dong phuong thuc ma lop trien khai can tuan theo.',
-        options: [
-            'Luu du lieu runtime',
-            'Dinh nghia hop dong hanh vi',
-            'Thay the JVM',
-            'Tao database index',
-        ],
-        correctIndex: 1,
-    },
-    {
-        category: 'java',
-        topic: 'Class',
-        difficulty: 'easy',
-        content: 'Constructor duoc goi khi nao?',
-        explanation: 'Constructor duoc goi khi tao doi tuong moi bang new.',
-        options: [
-            'Khi compile file CSS',
-            'Khi tao doi tuong moi',
-            'Khi dong ung dung',
-            'Khi xoa package',
-        ],
-        correctIndex: 1,
-    },
-    {
-        category: 'java',
-        topic: 'Method',
-        difficulty: 'medium',
-        content: 'Overloading trong Java la gi?',
-        explanation: 'Overloading la nhieu phuong thuc cung ten nhung khac danh sach tham so trong cung lop.',
-        options: [
-            'Cung ten phuong thuc, khac tham so',
-            'Ghi de phuong thuc lop cha',
-            'Tao thread moi',
-            'Doi ten package',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'java',
-        topic: 'Method',
-        difficulty: 'medium',
-        content: 'Overriding trong Java la gi?',
-        explanation: 'Overriding la lop con cung cap cai dat moi cho phuong thuc da co o lop cha.',
-        options: [
-            'Xoa phuong thuc khoi bytecode',
-            'Lop con ghi de phuong thuc lop cha',
-            'Tao bien cuc bo trung ten',
-            'Nap them thu vien luc runtime',
-        ],
-        correctIndex: 1,
-    },
-    {
-        category: 'java',
-        topic: 'Runtime',
-        difficulty: 'medium',
-        content: 'JVM chay ma Java o dang nao?',
-        explanation: 'Java source duoc bien dich thanh bytecode va JVM thuc thi bytecode.',
-        options: [
-            'Bytecode',
-            'HTML',
-            'SQL',
-            'Markdown',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'java',
-        topic: 'Collections',
-        difficulty: 'easy',
-        content: 'ArrayList trong Java phu hop khi can cau truc nao?',
-        explanation: 'ArrayList la danh sach dong, co the thay doi kich thuoc.',
-        options: [
-            'Danh sach co kich thuoc thay doi',
-            'Bang bam bat bien',
-            'Ket noi TCP',
-            'File cau hinh Maven',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'networking',
-        topic: 'TCP/IP',
-        difficulty: 'easy',
-        content: 'Dia chi IP dung de lam gi trong mang?',
-        explanation: 'Dia chi IP giup dinh danh thiet bi tren mang.',
-        options: [
-            'Dinh danh thiet bi tren mang',
-            'Nen file anh',
-            'Ma hoa mat khau local',
-            'Sap xep ban ghi SQL',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'networking',
-        topic: 'TCP/IP',
-        difficulty: 'medium',
-        content: 'TCP khac UDP o diem co ban nao?',
-        explanation: 'TCP huong ket noi va dam bao truyen tin cay hon UDP.',
-        options: [
-            'TCP huong ket noi va tin cay hon',
-            'TCP chi dung cho DNS',
-            'UDP luon ma hoa du lieu',
-            'UDP khong co port',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'networking',
-        topic: 'DNS',
-        difficulty: 'easy',
-        content: 'DNS co nhiem vu chinh nao?',
-        explanation: 'DNS phan giai ten mien thanh dia chi IP.',
-        options: [
-            'Phan giai ten mien thanh dia chi IP',
-            'Bien dich Java',
-            'Quan ly session React',
-            'Tao khoa chinh',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'networking',
-        topic: 'HTTP',
-        difficulty: 'easy',
-        content: 'Ma trang thai HTTP 200 thuong co y nghia gi?',
-        explanation: 'HTTP 200 cho biet request da thanh cong.',
-        options: [
-            'Thanh cong',
-            'Khong tim thay',
-            'Loi server',
-            'Chuyen huong tam thoi',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'networking',
-        topic: 'OSI',
-        difficulty: 'medium',
-        content: 'Trong mo hinh OSI, IP chu yeu thuoc tang nao?',
-        explanation: 'IP thuoc tang Network trong mo hinh OSI.',
-        options: [
-            'Physical',
-            'Network',
-            'Presentation',
-            'Application',
-        ],
-        correctIndex: 1,
-    },
-    {
-        category: 'networking',
-        topic: 'Routing',
-        difficulty: 'medium',
-        content: 'Router co vai tro chinh nao?',
-        explanation: 'Router dinh tuyen goi tin giua cac mang khac nhau.',
-        options: [
-            'Dinh tuyen giua cac mang',
-            'Bien dich TypeScript',
-            'Luu session cua browser',
-            'Tao form HTML',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'networking',
-        topic: 'Security',
-        difficulty: 'medium',
-        content: 'HTTPS bao ve du lieu bang co che nao?',
-        explanation: 'HTTPS su dung TLS de ma hoa ket noi HTTP.',
-        options: [
-            'TLS',
-            'CSV',
-            'CSS',
-            'JVM',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'networking',
-        topic: 'Subnet',
+        key: 'dbs_q18',
+        courseKey: 'dbs201',
+        categoryKey: 'database',
+        cloKey: 'dbs201_clo3',
+        createdByKey: 'teacher_minh',
+        topic: 'Xử lý giao dịch',
         difficulty: 'hard',
-        content: 'Subnet mask giup xac dinh thong tin nao?',
-        explanation: 'Subnet mask xac dinh phan mang va phan host cua dia chi IP.',
+        bloom_level: 'analyze',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'Khi một thao tác cập nhật bị từ chối do vi phạm ràng buộc toàn vẹn, giải pháp từ chối thao tác cập nhật phù hợp với phương thức xử lý nào?',
+        explanation: 'Giải pháp từ chối thao tác cập nhật là phù hợp đối với việc xử lý theo lô.',
         options: [
-            'Phan network va host cua dia chi IP',
-            'Do dai mat khau',
-            'So cot trong bang SQL',
-            'Kich thuoc file upload',
+            { text: 'Xử lý theo lô', is_correct: true },
+            { text: 'Xử lý thời gian thực', is_correct: false },
+            { text: 'Xử lý trực tuyến tương tác', is_correct: false },
+            { text: 'Xử lý phân tán song song', is_correct: false },
         ],
-        correctIndex: 0,
     },
+
+    // BAE10123 — Câu hỏi Tiếng Anh & học thuật (9 câu)
     {
-        category: 'software',
-        topic: 'Process',
+        key: 'bae_q1',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo1',
+        createdByKey: 'teacher_minh',
+        topic: 'Present Continuous',
         difficulty: 'easy',
-        content: 'Giai doan phan tich yeu cau nham muc dich gi?',
-        explanation: 'Phan tich yeu cau giup hieu bai toan, nguoi dung va rang buoc truoc khi thiet ke.',
+        bloom_level: 'remember',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'Which of the following verbs is explicitly noted as NOT used with the present continuous tense due to expressing perception, cognition, or emotion?',
+        explanation: "The text lists verbs of perception and sense such as 'want', 'see', 'hear', and 'understand' as exceptions that are not used with the present continuous tense.",
         options: [
-            'Hieu nhu cau va rang buoc cua he thong',
-            'Xoa toan bo test',
-            'Nen anh giao dien',
-            'Doi port MySQL',
+            { text: 'Want', is_correct: true },
+            { text: 'Play', is_correct: false },
+            { text: 'Cry', is_correct: false },
+            { text: 'Borrow', is_correct: false },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'software',
-        topic: 'Git',
+        key: 'bae_q2',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo1',
+        createdByKey: 'teacher_minh',
+        topic: 'Future Tenses',
         difficulty: 'easy',
-        content: 'Git duoc dung chu yeu de lam gi?',
-        explanation: 'Git la he thong quan ly phien ban ma nguon.',
+        bloom_level: 'remember',
+        question_type: 'true_false',
+        review_status: 'approved',
+        content: 'The future perfect continuous tense emphasizes the duration of an action that will be ongoing in the future and will finish before another action in the future.',
+        explanation: 'The material explicitly states that the future perfect continuous tense emphasizes the duration of an action that will be occurring in the future and will end before another action in the future.',
         options: [
-            'Quan ly phien ban ma nguon',
-            'Thay the database',
-            'Chay may ao',
-            'Thiet ke icon',
+            { text: 'True', is_correct: true },
+            { text: 'False', is_correct: false },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'software',
-        topic: 'Testing',
+        key: 'bae_q3',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo2',
+        createdByKey: 'teacher_minh',
+        topic: 'Past Continuous',
         difficulty: 'medium',
-        content: 'Unit test kiem tra cap do nao?',
-        explanation: 'Unit test kiem tra mot don vi nho cua code, nhu ham hoac component.',
+        bloom_level: 'understand',
+        question_type: 'single_choice',
+        review_status: 'approved',
+        content: 'What is the primary usage of the past continuous tense (Thì quá khứ tiếp diễn) when combined with another past action?',
+        explanation: 'The past continuous tense is used to describe actions happening at the same time, where the first action started earlier and was still ongoing when the second action occurred.',
         options: [
-            'Mot don vi nho cua code',
-            'Toan bo he dieu hanh',
-            'Duong truyen internet',
-            'Chung chi SSL',
+            { text: 'To describe an action that happened earlier and was ongoing when another action took place', is_correct: true },
+            { text: 'To express an action completed in the past with a specific time reference', is_correct: false },
+            { text: 'To emphasize the continuous duration of an action up to a future point', is_correct: false },
+            { text: 'To describe a future event that finishes prior to another future action', is_correct: false },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'software',
-        topic: 'Agile',
-        difficulty: 'easy',
-        content: 'Sprint trong Agile thuong la gi?',
-        explanation: 'Sprint la khoang thoi gian ngan, co muc tieu ro, de hoan thanh mot phan cong viec.',
-        options: [
-            'Chu ky lam viec ngan co muc tieu',
-            'Bang trong MySQL',
-            'Thu vien UI',
-            'Lenh tao branch bat buoc',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'software',
-        topic: 'Refactoring',
+        key: 'bae_q4',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo2',
+        createdByKey: 'teacher_minh',
+        topic: 'Future Perfect',
         difficulty: 'medium',
-        content: 'Refactoring dung nghia la gi?',
-        explanation: 'Refactoring cai thien cau truc code ma khong thay doi hanh vi ben ngoai.',
+        bloom_level: 'apply',
+        question_type: 'fill_blank',
+        review_status: 'approved',
+        content: 'Fill in the blank with the correct time indicator or prepositional phrase recognized for the future perfect tense: By [...] time and prior to the time.',
+        explanation: "The text identifies 'by the time' and 'prior to the time' as specific recognition words for the future perfect tense.",
         options: [
-            'Cai thien cau truc code, giu nguyen hanh vi',
-            'Them tinh nang moi bat ky',
-            'Xoa toan bo history Git',
-            'Doi database production',
+            { text: 'The', is_correct: true },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'software',
-        topic: 'CI',
+        key: 'bae_q5',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo3',
+        createdByKey: 'teacher_minh',
+        topic: 'Modals & Future Forms',
+        difficulty: 'hard',
+        bloom_level: 'analyze',
+        question_type: 'multiple_choice',
+        review_status: 'approved',
+        content: 'Which of the following scenarios correctly apply the specific modal or auxiliary rules for future intentions and willingness? (Select all correct answers)',
+        explanation: "According to the notes on future forms, 'be going to' is used when indicating prior intentions, whereas 'will' is used when expressing willingness or readiness.",
+        options: [
+            { text: "Using 'be going to' when expressing a prior intention", is_correct: true },
+            { text: "Using 'will' when expressing willingness or readiness", is_correct: true },
+            { text: "Using 'will' when indicating a prior arrangement or plan", is_correct: false },
+            { text: "Using 'be going to' when expressing spontaneous volunteering", is_correct: false },
+        ],
+    },
+    {
+        key: 'bae_q6',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo1',
+        createdByKey: 'teacher_minh',
+        reviewedByKey: 'teacher_cuong',
+        review_comment: 'Nhầm kiến thức rồi.',
+        topic: 'CLO2: Vận dụng kiến thức',
+        difficulty: 'easy',
+        bloom_level: 'remember',
+        question_type: 'single_choice',
+        review_status: 'rejected',
+        content: 'Trong ngôn ngữ truy vấn SQL, hàm tính toán gộp nào được sử dụng để đếm tổng số lượng bản ghi thỏa mãn điều kiện lọc?',
+        explanation: 'Hàm `COUNT(...)` có chức năng đếm số lượng bản ghi (dòng) trả về từ câu truy vấn cơ sở dữ liệu.',
+        options: [
+            { text: 'COUNT(...)', is_correct: true },
+            { text: 'SUM(...)', is_correct: false },
+            { text: 'AVG(...)', is_correct: false },
+            { text: 'MAX(...)', is_correct: false },
+        ],
+    },
+    {
+        key: 'bae_q7',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo2',
+        createdByKey: 'teacher_minh',
+        reviewedByKey: 'teacher_cuong',
+        topic: 'CLO2: Vận dụng kiến thức',
         difficulty: 'medium',
-        content: 'CI giup ich gi trong phat trien phan mem?',
-        explanation: 'CI tu dong build, test va phat hien loi som khi code duoc day len repo.',
+        bloom_level: 'understand',
+        question_type: 'true_false',
+        review_status: 'approved',
+        content: 'Cho lược đồ quan hệ $R$. Thuộc tính $A$ được gọi là thuộc tính khóa nếu và chỉ nếu $A$ tham gia vào tất cả các khóa của quan hệ $R$.',
+        explanation: 'Phát biểu này là Sai. Thuộc tính $A$ được gọi là thuộc tính khóa nếu $A$ tham gia vào bất kỳ một khóa nào đó của quan hệ $R$, không bắt buộc phải tham gia vào tất cả các khóa.',
         options: [
-            'Tu dong build/test de phat hien loi som',
-            'Tang do sang man hinh',
-            'Chuyen doi font chu',
-            'Doi mau nen giao dien',
+            { text: 'Đúng', is_correct: false },
+            { text: 'Sai', is_correct: true },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'software',
-        topic: 'UML',
+        key: 'bae_q8',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo2',
+        createdByKey: 'teacher_minh',
+        reviewedByKey: 'teacher_cuong',
+        review_comment: 'Câu này thiếu tính học thuật.',
+        topic: 'CLO2: Vận dụng kiến thức',
         difficulty: 'medium',
-        content: 'Use case diagram thuong mo ta dieu gi?',
-        explanation: 'Use case diagram mo ta tac nhan va cac chuc nang chinh ma tac nhan tuong tac.',
+        bloom_level: 'understand',
+        question_type: 'multiple_choice',
+        review_status: 'rejected',
+        content: 'Xét thuật toán tìm phủ tối thiểu $F_{tt}$ của một tập phụ thuộc hàm $F$. Những phát biểu nào sau đây là đúng về các bước và đặc điểm của thuật toán này? (Chọn các phương án đúng)',
+        explanation: 'Thuật toán tìm phủ tối thiểu gồm 3 bước: loại bỏ vế trái dư thừa, tách vế phải thành một thuộc tính, và loại bỏ phụ thuộc hàm dư thừa. Tùy thuộc vào thứ tự xét và loại bỏ các phụ thuộc hàm, ta có thể thu được nhiều phủ tối thiểu khác nhau.',
         options: [
-            'Tac nhan va chuc nang he thong',
-            'Chi tiet bytecode JVM',
-            'Bang mau CSS',
-            'Dung luong RAM server',
+            { text: 'Loại bỏ khỏi $F$ các phụ thuộc hàm có vế trái dư thừa.', is_correct: true },
+            { text: 'Tách các phụ thuộc hàm có vế phải nhiều thuộc tính thành các phụ thuộc hàm có vế phải một thuộc tính.', is_correct: true },
+            { text: 'Loại bỏ khỏi $F$ các phụ thuộc hàm dư thừa.', is_correct: true },
+            { text: 'Thuật toán luôn cho ra duy nhất một kết quả phủ tối thiểu duy nhất bất kể thứ tự xét các phụ thuộc hàm.', is_correct: false },
         ],
-        correctIndex: 0,
     },
     {
-        category: 'software',
-        topic: 'Code Review',
-        difficulty: 'easy',
-        content: 'Muc tieu quan trong cua code review la gi?',
-        explanation: 'Code review giup phat hien loi, cai thien chat luong va chia se kien thuc.',
+        key: 'bae_q9',
+        courseKey: 'bae10123',
+        categoryKey: 'english',
+        cloKey: 'bae_clo3',
+        createdByKey: 'teacher_minh',
+        reviewedByKey: 'teacher_cuong',
+        review_comment: 'Cần bổ sung chú thích rõ hơn cho sơ đồ phủ tối thiểu.',
+        topic: 'CLO2: Vận dụng kiến thức',
+        difficulty: 'hard',
+        bloom_level: 'analyze',
+        question_type: 'single_choice',
+        review_status: 'needs_revision',
+        content: 'Cho lược đồ quan hệ $R(A, B, C, D)$ và tập phụ thuộc hàm $F = \\{A \\to C; C \\to A; C,B \\to D; A,D \\to B; C,D \\to B; A,B \\to D\\}$. Hãy xác định tập phủ tối thiểu $F_{tt}$ tương đương với $F$ sau khi áp dụng thuật toán loại bỏ thuộc tính và phụ thuộc hàm dư thừa. <svg viewBox="0 0 360 180" xmlns="http://www.w3.org/2000/svg"><rect width="360" height="180" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/><circle cx="70" cy="50" r="20" fill="#e2e8f0" stroke="#334155" stroke-width="2"/><text x="70" y="55" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">A</text><circle cx="70" cy="130" r="20" fill="#e2e8f0" stroke="#334155" stroke-width="2"/><text x="70" y="135" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">C</text><circle cx="290" cy="50" r="20" fill="#e2e8f0" stroke="#334155" stroke-width="2"/><text x="290" y="55" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">B</text><circle cx="290" cy="130" r="20" fill="#e2e8f0" stroke="#334155" stroke-width="2"/><text x="290" y="135" font-family="sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">D</text><path d="M 62 70 L 62 110" stroke="#2563eb" stroke-width="2" fill="none"/><path d="M 78 110 L 78 70" stroke="#2563eb" stroke-width="2" fill="none"/><path d="M 90 50 L 270 130" stroke="#059669" stroke-width="2" stroke-dasharray="4" fill="none"/><path d="M 90 130 L 270 50" stroke="#059669" stroke-width="2" stroke-dasharray="4" fill="none"/><text x="180" y="25" font-family="sans-serif" font-size="13" font-weight="bold" text-anchor="middle" fill="#334155">Sơ đồ phủ tối thiểu Ftt</text></svg>',
+        explanation: 'Áp dụng thuật toán tìm phủ tối thiểu: 1. Các vế phải đã có 1 thuộc tính. 2. Kiểm tra dư thừa vế trái và dư thừa phụ thuộc hàm: Do $A \\to C$ và $C \\to A$, nên hai phụ thuộc hàm $C,D \\to B$ và $A,D \\to B$ là tương đương nhau. Ta giữ lại $C,D \\to B$ và $A,B \\to D$, đồng thời loại bỏ $C,B \\to D$ và $A,D \\to B$ vì chúng trở thành dư thừa. Do đó, một phủ tối thiểu thu được là $F_{tt} = \\{A \\to C; C \\to A; C,D \\to B; A,B \\to D\\}$.',
         options: [
-            'Phat hien loi va cai thien chat luong code',
-            'Thay the tat ca test',
-            'Bat buoc doi ngon ngu lap trinh',
-            'Xoa database cuoi ngay',
+            { text: '$F_{tt} = \\{A \\to C; C \\to A; C,D \\to B; A,B \\to D\\}$', is_correct: true },
+            { text: '$F_{tt} = \\{A \\to C; C \\to A; A,D \\to B; C,B \\to D\\}$', is_correct: false },
+            { text: '$F_{tt} = \\{A \\to C; C \\to B; C,D \\to B; A,B \\to D\\}$', is_correct: false },
+            { text: '$F_{tt} = \\{A \\to C; C \\to A; C,B \\to D; A,D \\to B; C,D \\to B\\}$', is_correct: false },
         ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'IT Vocabulary',
-        difficulty: 'easy',
-        content: 'Tu "database" trong CNTT thuong co nghia la gi?',
-        explanation: 'Database la co so du lieu.',
-        options: [
-            'Co so du lieu',
-            'Trinh duyet',
-            'May in',
-            'Mat khau',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'IT Vocabulary',
-        difficulty: 'easy',
-        content: 'Tu "deploy" gan nhat voi hanh dong nao?',
-        explanation: 'Deploy la trien khai ung dung len moi truong chay.',
-        options: [
-            'Trien khai ung dung',
-            'Xoa code',
-            'Ve logo',
-            'Sap xep ban hoc',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'Grammar',
-        difficulty: 'medium',
-        content: 'Cau nao dung thi hien tai hoan thanh?',
-        explanation: 'Present perfect co dang have/has + past participle.',
-        options: [
-            'She has finished the report.',
-            'She finish the report yesterday.',
-            'She is finish the report.',
-            'She finishing the report.',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'IT Vocabulary',
-        difficulty: 'easy',
-        content: 'API la viet tat cua cum nao?',
-        explanation: 'API la Application Programming Interface.',
-        options: [
-            'Application Programming Interface',
-            'Automatic Power Input',
-            'Advanced Print Image',
-            'Applied Port Index',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'IT Vocabulary',
-        difficulty: 'easy',
-        content: 'Tu "bug" trong phat trien phan mem thuong chi dieu gi?',
-        explanation: 'Bug la loi trong phan mem.',
-        options: [
-            'Loi phan mem',
-            'Nguoi dung moi',
-            'File anh',
-            'Duong day mang',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'IT Vocabulary',
-        difficulty: 'easy',
-        content: 'Tu "backup" co nghia gan nhat voi hanh dong nao?',
-        explanation: 'Backup la tao ban sao du lieu de khoi phuc khi can.',
-        options: [
-            'Sao luu du lieu',
-            'Dang nhap',
-            'Xoa cache',
-            'Tat server',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'Grammar',
-        difficulty: 'medium',
-        content: 'Chon cau dung: "The server ___ running."',
-        explanation: 'Chu ngu "server" so it nen dung is.',
-        options: [
-            'is',
-            'are',
-            'be',
-            'were',
-        ],
-        correctIndex: 0,
-    },
-    {
-        category: 'english',
-        topic: 'IT Vocabulary',
-        difficulty: 'medium',
-        content: '"Responsive design" noi ve dieu gi?',
-        explanation: 'Responsive design giup giao dien thich ung voi nhieu kich thuoc man hinh.',
-        options: [
-            'Giao dien thich ung voi nhieu man hinh',
-            'Mat khau phan hoi nhanh',
-            'Database tu dong sao luu',
-            'Server chi chay ban dem',
-        ],
-        correctIndex: 0,
     },
 ];
 
-const demoQuizzes = [
+// ─── 8. ĐỀ THI & CA THI HỌC PHẦN ─────────────────────────────────────────────
+const seedExams = [
     {
-        key: 'practice-sql-join',
-        title: 'On tap SQL JOIN co ban',
-        description: 'Bo cau hoi on tap cac loai JOIN, khoa va loc du lieu trong SQL.',
-        category: 'database',
+        key: 'exam_dbs201_regular',
+        title: 'Kiểm tra thường xuyên',
+        courseKey: 'dbs201',
+        classKey: 'class_22ct2',
+        semesterKey: 'hk1_2627',
+        categoryKey: 'database',
+        createdByKey: 'teacher_minh',
+        exam_type: 'quiz',
         difficulty: 'medium',
         duration: 20,
-        passing_score: 60,
-        status: 'published',
-        accent: '#0f766e',
-        access_type: 'public',
-        quiz_type: 'practice',
-        join_code: null,
-        join_enabled: false,
-        questionCategories: ['database'],
-        max_attempts: 0,
-        shuffle_questions: true,
-        shuffle_options: true,
-        show_explanation: true,
-        anti_cheat_enabled: false,
-    },
-    {
-        key: 'practice-java-oop',
-        title: 'On tap Java OOP',
-        description: 'On tap tinh dong goi, ke thua, interface, constructor va method trong Java.',
-        category: 'java',
-        difficulty: 'medium',
-        duration: 20,
-        passing_score: 60,
+        passing_score: 50,
         status: 'published',
         accent: '#2563eb',
-        access_type: 'public',
-        quiz_type: 'practice',
-        join_code: null,
-        join_enabled: false,
-        questionCategories: ['java'],
-        max_attempts: 0,
-        shuffle_questions: true,
-        shuffle_options: true,
-        show_explanation: true,
-        anti_cheat_enabled: false,
-    },
-    {
-        key: 'practice-networking',
-        title: 'On tap Mang may tinh',
-        description: 'Cac khai niem nen tang ve TCP/IP, DNS, HTTP, OSI va bao mat ket noi.',
-        category: 'networking',
-        difficulty: 'medium',
-        duration: 18,
-        passing_score: 60,
-        status: 'published',
-        accent: '#7c3aed',
-        access_type: 'public',
-        quiz_type: 'practice',
-        join_code: null,
-        join_enabled: false,
-        questionCategories: ['networking'],
-        max_attempts: 0,
-        shuffle_questions: true,
-        shuffle_options: true,
-        show_explanation: true,
-        anti_cheat_enabled: false,
-    },
-    {
-        key: 'practice-english-it',
-        title: 'On tap Tieng Anh CNTT',
-        description: 'Tu vung va cau truc tieng Anh co ban dung trong moi truong CNTT.',
-        category: 'english',
-        difficulty: 'easy',
-        duration: 15,
-        passing_score: 60,
-        status: 'published',
-        accent: '#16a34a',
-        access_type: 'public',
-        quiz_type: 'practice',
-        join_code: null,
-        join_enabled: false,
-        questionCategories: ['english'],
-        max_attempts: 0,
-        shuffle_questions: true,
-        shuffle_options: true,
-        show_explanation: true,
-        anti_cheat_enabled: false,
-    },
-    {
-        key: 'exam-sql101',
-        title: 'Kiem tra Co so du lieu 15 phut',
-        description: 'Bai kiem tra demo co ma tham gia SQL101 cho luong join code/link/QR.',
-        category: 'database',
-        difficulty: 'medium',
-        duration: 15,
-        passing_score: 60,
-        status: 'published',
-        accent: '#0f766e',
-        access_type: 'code',
+        access_type: 'private',
         quiz_type: 'exam',
-        join_code: 'SQL101',
-        join_enabled: true,
-        questionCategories: ['database'],
-        max_attempts: 2,
-        shuffle_questions: true,
-        shuffle_options: true,
-        show_explanation: true,
-        anti_cheat_enabled: true,
-    },
-    {
-        key: 'exam-java01',
-        title: 'Kiem tra Java OOP chuong 1',
-        description: 'Bai kiem tra demo co ma tham gia JAVA01 cho luong join code/link/QR.',
-        category: 'java',
-        difficulty: 'medium',
-        duration: 15,
-        passing_score: 60,
-        status: 'published',
-        accent: '#2563eb',
-        access_type: 'code',
-        quiz_type: 'exam',
-        join_code: 'JAVA01',
-        join_enabled: true,
-        questionCategories: ['java'],
-        max_attempts: 2,
-        shuffle_questions: true,
-        shuffle_options: true,
-        show_explanation: true,
-        anti_cheat_enabled: true,
+        scope: 'class',
+        is_strict_roster: true,
+        exam_set_count: 2,
+        open_time: '2026-11-21T07:10:00.000Z',
+        close_time: '2026-11-30T08:10:00.000Z',
+        questionKeys: ['dbs_q1', 'dbs_q2', 'dbs_q3'],
+        settings: {
+            max_attempts: 1,
+            shuffle_questions: true,
+            shuffle_options: true,
+            show_result_after: 'immediately',
+            show_explanation: true,
+            anti_cheat_enabled: true,
+            max_tab_switches: 5,
+            fullscreen_mode: true,
+            violation_action: 'warn',
+        },
+        attempts: [
+            {
+                studentKey: 'student_anh',
+                started_at: '2026-11-12T07:10:17.493Z',
+                submitted_at: '2026-11-12T07:14:51.399Z',
+                correctCount: 2,
+                time_taken_seconds: 274,
+            },
+            {
+                studentKey: 'student_hau',
+                started_at: '2026-11-28T02:20:17.462Z',
+                submitted_at: '2026-11-28T02:33:07.356Z',
+                correctCount: 2,
+                time_taken_seconds: 770,
+            },
+            {
+                studentKey: 'student_an',
+                started_at: '2026-11-28T03:04:12.822Z',
+                submitted_at: '2026-11-28T03:05:05.651Z',
+                correctCount: 0,
+                time_taken_seconds: 53,
+            },
+            {
+                studentKey: 'student_tuan_anh',
+                started_at: '2026-11-28T07:31:33.186Z',
+                submitted_at: '2026-11-28T07:55:00.027Z',
+                correctCount: 0,
+                time_taken_seconds: 1200,
+            },
+        ],
     },
 ];
 
-const demoAttempts = [
-    {
-        quizKey: 'practice-sql-join',
-        started_at: '2026-06-02 09:00:00',
-        submitted_at: '2026-06-02 09:16:40',
-        correctCount: 6,
-        time_taken_seconds: 1000,
-    },
-    {
-        quizKey: 'practice-java-oop',
-        started_at: '2026-06-03 14:10:00',
-        submitted_at: '2026-06-03 14:26:30',
-        correctCount: 7,
-        time_taken_seconds: 990,
-    },
-];
-
-function requireEnv(name) {
-    const value = process.env[name];
-    if (value === undefined || value === null || value === '') {
-        throw new Error(`Missing required environment variable: ${name}`);
-    }
-    return value;
-}
-
-async function createConnection() {
-    return mysql.createConnection({
-        host: requireEnv('DB_HOST'),
-        port: Number(process.env.DB_PORT || 3306),
-        user: requireEnv('DB_USER'),
-        password: process.env.DB_PASSWORD || '',
-        database: requireEnv('DB_NAME'),
-        charset: 'utf8mb4',
-        multipleStatements: false,
-    });
-}
+// ─── HÀM UPSERT DỮ LIỆU CHUẨN POSTGRESQL 16 ──────────────────────────────────
 
 async function upsertUser(connection, user) {
-    const hashedPassword = await bcrypt.hash(user.password, PASSWORD_SALT_ROUNDS);
-    await connection.execute(
-        `INSERT INTO users (name, email, password, role, status, provider, email_verified_at)
-         VALUES (?, ?, ?, ?, ?, 'local', ?)
-         ON DUPLICATE KEY UPDATE
-            name = VALUES(name),
-            password = VALUES(password),
-            role = VALUES(role),
-            status = VALUES(status),
-            provider = 'local',
-            email_verified_at = COALESCE(email_verified_at, VALUES(email_verified_at))`,
-        [
-            user.name,
-            user.email,
-            hashedPassword,
-            user.role,
-            user.status,
-            user.role === 'teacher' || user.role === 'admin' ? new Date() : null,
-        ]
-    );
-
-    const [rows] = await connection.execute(
-        'SELECT id FROM users WHERE email = ? LIMIT 1',
+    const hashedPassword = await bcrypt.hash(user.defaultPassword, PASSWORD_SALT_ROUNDS);
+    const [existingRows] = await connection.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
         [user.email]
     );
-    return rows[0].id;
+
+    let userId;
+    if (existingRows.length > 0) {
+        userId = existingRows[0].id;
+        if (FORCE_RESET_PASSWORDS) {
+            await connection.query(
+                `UPDATE users
+                 SET name = ?,
+                     password = ?,
+                     role = ?,
+                     status = ?,
+                     student_code = COALESCE(student_code, ?),
+                     cohort_class = COALESCE(cohort_class, ?),
+                     must_change_password = ?,
+                     email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP)
+                 WHERE id = ?`,
+                [
+                    user.name,
+                    hashedPassword,
+                    user.role,
+                    user.status,
+                    user.student_code,
+                    user.cohort_class,
+                    Boolean(user.must_change_password),
+                    userId,
+                ]
+            );
+        } else {
+            await connection.query(
+                `UPDATE users
+                 SET name = ?,
+                     role = ?,
+                     status = ?,
+                     student_code = COALESCE(student_code, ?),
+                     cohort_class = COALESCE(cohort_class, ?),
+                     email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP)
+                 WHERE id = ?`,
+                [
+                    user.name,
+                    user.role,
+                    user.status,
+                    user.student_code,
+                    user.cohort_class,
+                    userId,
+                ]
+            );
+        }
+    } else {
+        const [inserted] = await connection.query(
+            `INSERT INTO users
+                (name, email, password, role, status, provider, student_code, cohort_class, must_change_password, email_verified_at)
+             VALUES (?, ?, ?, ?, ?, 'local', ?, ?, ?, CURRENT_TIMESTAMP)
+             RETURNING id`,
+            [
+                user.name,
+                user.email,
+                hashedPassword,
+                user.role,
+                user.status,
+                user.student_code,
+                user.cohort_class,
+                Boolean(user.must_change_password),
+            ]
+        );
+        userId = inserted[0].id;
+    }
+
+    if (user.role === 'teacher' && user.teacherProfile) {
+        await connection.query(
+            `INSERT INTO teacher_profiles (user_id, department, phone, bio)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT (user_id) DO UPDATE SET
+                department = COALESCE(teacher_profiles.department, EXCLUDED.department),
+                phone = COALESCE(teacher_profiles.phone, EXCLUDED.phone),
+                bio = COALESCE(teacher_profiles.bio, EXCLUDED.bio)`,
+            [
+                userId,
+                user.teacherProfile.department || null,
+                user.teacherProfile.phone || null,
+                user.teacherProfile.bio || null,
+            ]
+        );
+    }
+
+    if (user.role === 'student' && user.studentProfile) {
+        await connection.query(
+            `INSERT INTO student_profiles (user_id, join_date)
+             VALUES (?, ?)
+             ON CONFLICT (user_id) DO UPDATE SET
+                join_date = COALESCE(student_profiles.join_date, EXCLUDED.join_date)`,
+            [
+                userId,
+                user.studentProfile.join_date || '2026-09-01',
+            ]
+        );
+    }
+
+    return userId;
 }
 
-async function upsertTeacherProfile(connection, userId, profile) {
-    await connection.execute(
-        `INSERT INTO teacher_profiles
-            (user_id, phone, bio)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-            phone = VALUES(phone),
-            bio = VALUES(bio)`,
-        [
-            userId,
-            profile.phone,
-            profile.bio,
-        ]
+async function upsertSemester(connection, sem) {
+    const [existing] = await connection.query(
+        'SELECT id FROM academic_semesters WHERE LOWER(code) = LOWER(?) LIMIT 1',
+        [sem.code]
     );
-}
+    if (existing.length > 0) {
+        await connection.query(
+            `UPDATE academic_semesters
+             SET name = ?,
+                 academic_year = ?,
+                 start_date = ?,
+                 end_date = ?,
+                 is_active = ?
+             WHERE id = ?`,
+            [sem.name, sem.academic_year, sem.start_date, sem.end_date, sem.is_active, existing[0].id]
+        );
+        return existing[0].id;
+    }
 
-async function upsertStudentProfile(connection, userId, profile) {
-    await connection.execute(
-        `INSERT INTO student_profiles
-            (user_id, phone, school, major, bio, join_date)
+    const [inserted] = await connection.query(
+        `INSERT INTO academic_semesters (code, name, academic_year, start_date, end_date, is_active)
          VALUES (?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-            phone = VALUES(phone),
-            school = VALUES(school),
-            major = VALUES(major),
-            bio = VALUES(bio),
-            join_date = VALUES(join_date)`,
-        [
-            userId,
-            profile.phone,
-            profile.school,
-            profile.major,
-            profile.bio,
-            profile.join_date,
-        ]
+         RETURNING id`,
+        [sem.code, sem.name, sem.academic_year, sem.start_date, sem.end_date, sem.is_active]
     );
+    return inserted[0].id;
 }
 
 async function upsertCategory(connection, category) {
-    await connection.execute(
-        `INSERT INTO quiz_categories
-            (slug, name, description, icon, color, scope, created_by, parent_id, sort_order, is_active)
-         VALUES (?, ?, ?, ?, ?, 'system', NULL, NULL, ?, TRUE)
-         ON DUPLICATE KEY UPDATE
-            name = VALUES(name),
-            description = VALUES(description),
-            icon = VALUES(icon),
-            color = VALUES(color),
-            scope = VALUES(scope),
-            sort_order = VALUES(sort_order),
-            is_active = TRUE`,
-        [
-            category.slug,
-            category.name,
-            category.description,
-            category.icon,
-            category.color,
-            category.sort_order,
-        ]
-    );
-
-    const [rows] = await connection.execute(
+    const [existing] = await connection.query(
         'SELECT id FROM quiz_categories WHERE slug = ? LIMIT 1',
         [category.slug]
     );
-    return rows[0].id;
+    if (existing.length > 0) {
+        return existing[0].id;
+    }
+    const [inserted] = await connection.query(
+        `INSERT INTO quiz_categories
+            (slug, name, description, icon, color, scope, created_by, parent_id, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?, 'system', NULL, NULL, ?, TRUE)
+         RETURNING id`,
+        [category.slug, category.name, category.description, category.icon, category.color, category.sort_order]
+    );
+    return inserted[0].id;
 }
 
-async function upsertQuestion(connection, question, categoryId, teacherId) {
-    const [existingRows] = await connection.execute(
-        `SELECT id
-         FROM questions
-         WHERE content = ? AND created_by = ?
+async function upsertCourseAndClos(connection, course, createdById) {
+    const [existing] = await connection.query(
+        'SELECT id FROM courses WHERE LOWER(code) = LOWER(?) LIMIT 1',
+        [course.code]
+    );
+    let courseId;
+    if (existing.length > 0) {
+        courseId = existing[0].id;
+        await connection.query(
+            `UPDATE courses
+             SET name = ?,
+                 credits = ?,
+                 student_threshold = ?,
+                 class_target = ?,
+                 aggregation_method = ?,
+                 attempt_policy = ?,
+                 show_clo_to_students = ?,
+                 status = ?
+             WHERE id = ?`,
+            [
+                course.name,
+                course.credits,
+                course.student_threshold,
+                course.class_target,
+                course.aggregation_method,
+                course.attempt_policy,
+                course.show_clo_to_students,
+                course.status,
+                courseId,
+            ]
+        );
+    } else {
+        const [inserted] = await connection.query(
+            `INSERT INTO courses
+                (code, name, credits, student_threshold, class_target, aggregation_method, attempt_policy, show_clo_to_students, status, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             RETURNING id`,
+            [
+                course.code,
+                course.name,
+                course.credits,
+                course.student_threshold,
+                course.class_target,
+                course.aggregation_method,
+                course.attempt_policy,
+                course.show_clo_to_students,
+                course.status,
+                createdById,
+            ]
+        );
+        courseId = inserted[0].id;
+    }
+
+    const cloIdsByKey = new Map();
+    for (const clo of course.clos || []) {
+        const [existingClo] = await connection.query(
+            'SELECT id FROM course_clos WHERE course_id = ? AND LOWER(code) = LOWER(?) LIMIT 1',
+            [courseId, clo.code]
+        );
+        let cloId;
+        if (existingClo.length > 0) {
+            cloId = existingClo[0].id;
+            await connection.query(
+                `UPDATE course_clos
+                 SET description = ?,
+                     domain = ?,
+                     bloom_level = ?,
+                     level_text = ?,
+                     is_core = ?,
+                     sort_order = ?,
+                     quota_easy = ?,
+                     quota_medium = ?,
+                     quota_hard = ?,
+                     is_active = TRUE,
+                     rubric_levels = COALESCE(rubric_levels, ?::jsonb)
+                 WHERE id = ?`,
+                [
+                    clo.description,
+                    clo.domain,
+                    clo.bloom_level,
+                    clo.level_text,
+                    Boolean(clo.is_core),
+                    clo.sort_order,
+                    Number(clo.quota_easy || 0),
+                    Number(clo.quota_medium || 0),
+                    Number(clo.quota_hard || 0),
+                    clo.rubric_levels ? JSON.stringify(clo.rubric_levels) : null,
+                    cloId,
+                ]
+            );
+        } else {
+            const [insertedClo] = await connection.query(
+                `INSERT INTO course_clos
+                    (course_id, code, description, domain, bloom_level, level_text, is_core, sort_order, quota_easy, quota_medium, quota_hard, is_active, rubric_levels)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?::jsonb)
+                 RETURNING id`,
+                [
+                    courseId,
+                    clo.code,
+                    clo.description,
+                    clo.domain,
+                    clo.bloom_level,
+                    clo.level_text,
+                    Boolean(clo.is_core),
+                    clo.sort_order,
+                    Number(clo.quota_easy || 0),
+                    Number(clo.quota_medium || 0),
+                    Number(clo.quota_hard || 0),
+                    clo.rubric_levels ? JSON.stringify(clo.rubric_levels) : null,
+                ]
+            );
+            cloId = insertedClo[0].id;
+        }
+        cloIdsByKey.set(clo.key, cloId);
+    }
+
+    return { courseId, cloIdsByKey };
+}
+
+async function upsertCourseAssignment(connection, courseId, teacherId, semesterId, role) {
+    // Đảm bảo 1 giảng viên chỉ giữ duy nhất 1 vai trò (author hoặc reviewer) trên 1 học phần
+    await connection.query(
+        `DELETE FROM course_teacher_assignments
+         WHERE course_id = ? AND teacher_id = ? AND role != ?`,
+        [courseId, teacherId, role]
+    );
+    const [existing] = await connection.query(
+        `SELECT id FROM course_teacher_assignments
+         WHERE course_id = ? AND teacher_id = ? AND semester_id = ? AND role = ?
          LIMIT 1`,
-        [question.content, teacherId]
+        [courseId, teacherId, semesterId, role]
+    );
+    if (existing.length > 0) return existing[0].id;
+
+    const [inserted] = await connection.query(
+        `INSERT INTO course_teacher_assignments (course_id, teacher_id, semester_id, role)
+         VALUES (?, ?, ?, ?)
+         RETURNING id`,
+        [courseId, teacherId, semesterId, role]
+    );
+    return inserted[0].id;
+}
+
+async function upsertCourseClassAndEnrollments(connection, cls, courseId, semesterId, teacherId, userIdsByKey) {
+    const [existing] = await connection.query(
+        `SELECT id FROM course_classes
+         WHERE course_id = ? AND semester_id = ? AND LOWER(class_code) = LOWER(?)
+         LIMIT 1`,
+        [courseId, semesterId, cls.class_code]
+    );
+
+    let classId;
+    if (existing.length > 0) {
+        classId = existing[0].id;
+        await connection.query(
+            `UPDATE course_classes
+             SET teacher_id = ?,
+                 class_name = ?,
+                 status = ?
+             WHERE id = ?`,
+            [teacherId, cls.class_name, cls.status, classId]
+        );
+    } else {
+        const [inserted] = await connection.query(
+            `INSERT INTO course_classes (course_id, semester_id, teacher_id, class_code, class_name, status)
+             VALUES (?, ?, ?, ?, ?, ?)
+             RETURNING id`,
+            [courseId, semesterId, teacherId, cls.class_code, cls.class_name, cls.status]
+        );
+        classId = inserted[0].id;
+    }
+
+    for (const en of cls.enrollments || []) {
+        const studentMeta = seedUsers.find((u) => u.key === en.studentKey);
+        const studentId = userIdsByKey.get(en.studentKey);
+        if (!studentMeta || !studentId) continue;
+
+        const [existingEn] = await connection.query(
+            `SELECT id FROM class_enrollments
+             WHERE class_id = ? AND LOWER(student_code) = LOWER(?)
+             LIMIT 1`,
+            [classId, studentMeta.student_code]
+        );
+        if (existingEn.length > 0) {
+            await connection.query(
+                `UPDATE class_enrollments
+                 SET student_id = ?,
+                     full_name = ?,
+                     email = ?,
+                     cohort_class = ?,
+                     gender = COALESCE(gender, ?),
+                     dob = COALESCE(dob, ?),
+                     status = 'enrolled'
+                 WHERE id = ?`,
+                [
+                    studentId,
+                    studentMeta.name,
+                    studentMeta.email,
+                    en.cohort_class || studentMeta.cohort_class,
+                    en.gender || null,
+                    en.dob || null,
+                    existingEn[0].id,
+                ]
+            );
+        } else {
+            await connection.query(
+                `INSERT INTO class_enrollments
+                    (class_id, student_id, student_code, full_name, email, cohort_class, gender, dob, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'enrolled')`,
+                [
+                    classId,
+                    studentId,
+                    studentMeta.student_code,
+                    studentMeta.name,
+                    studentMeta.email,
+                    en.cohort_class || studentMeta.cohort_class,
+                    en.gender || null,
+                    en.dob || null,
+                ]
+            );
+        }
+    }
+
+    return classId;
+}
+
+async function upsertCloQuestion(connection, q, courseId, categoryId, cloId, createdById, reviewedById = null) {
+    const [existingRows] = await connection.query(
+        `SELECT id FROM questions
+         WHERE content = ? AND course_id = ?
+         LIMIT 1`,
+        [q.content, courseId]
     );
 
     let questionId;
-    if (existingRows.length) {
+    if (existingRows.length > 0) {
         questionId = existingRows[0].id;
-        await connection.execute(
+        await connection.query(
             `UPDATE questions
-             SET category_id = ?,
-                 topic = ?,
+             SET category_id = COALESCE(category_id, ?),
                  difficulty = ?,
+                 question_type = ?,
                  explanation = ?,
+                 bloom_level = ?,
+                 review_status = ?,
+                 reviewed_by = COALESCE(reviewed_by, ?),
+                 review_comment = COALESCE(review_comment, ?),
                  status = 'active'
              WHERE id = ?`,
-            [categoryId, question.topic, question.difficulty, question.explanation, questionId]
-        );
-    } else {
-        const [result] = await connection.execute(
-            `INSERT INTO questions
-                (content, category_id, topic, difficulty, explanation, status, created_by)
-             VALUES (?, ?, ?, ?, ?, 'active', ?)`,
             [
-                question.content,
                 categoryId,
-                question.topic,
-                question.difficulty,
-                question.explanation,
-                teacherId,
+                q.difficulty,
+                q.question_type,
+                q.explanation,
+                q.bloom_level,
+                q.review_status,
+                reviewedById,
+                q.review_comment || null,
+                questionId,
             ]
         );
-        questionId = result.insertId;
+    } else {
+        const [inserted] = await connection.query(
+            `INSERT INTO questions
+                (content, category_id, topic, difficulty, question_type, explanation, status, created_by, course_id, bloom_level, review_status, reviewed_by, review_comment)
+             VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)
+             RETURNING id`,
+            [
+                q.content,
+                categoryId,
+                q.topic || '',
+                q.difficulty,
+                q.question_type,
+                q.explanation,
+                createdById,
+                courseId,
+                q.bloom_level,
+                q.review_status,
+                reviewedById,
+                q.review_comment || null,
+            ]
+        );
+        questionId = inserted[0].id;
     }
 
-    const [optionRows] = await connection.execute(
-        `SELECT id
-         FROM question_options
+    const [optionRows] = await connection.query(
+        `SELECT id FROM question_options
          WHERE question_id = ?
          ORDER BY sort_order ASC, id ASC`,
         [questionId]
     );
 
-    const optionIds = [];
-    for (let index = 0; index < question.options.length; index += 1) {
-        const optionText = question.options[index];
-        const isCorrect = index === question.correctIndex ? 1 : 0;
-        const sortOrder = index + 1;
-        const existingOption = optionRows[index];
-
-        if (existingOption) {
-            await connection.execute(
+    for (let idx = 0; idx < q.options.length; idx += 1) {
+        const opt = q.options[idx];
+        const sortOrder = idx + 1;
+        if (optionRows[idx]) {
+            await connection.query(
                 `UPDATE question_options
                  SET option_text = ?,
                      is_correct = ?,
                      sort_order = ?
                  WHERE id = ?`,
-                [optionText, isCorrect, sortOrder, existingOption.id]
+                [opt.text, Boolean(opt.is_correct), sortOrder, optionRows[idx].id]
             );
-            optionIds.push(existingOption.id);
         } else {
-            const [result] = await connection.execute(
-                `INSERT INTO question_options
-                    (question_id, option_text, is_correct, sort_order)
+            await connection.query(
+                `INSERT INTO question_options (question_id, option_text, is_correct, sort_order)
                  VALUES (?, ?, ?, ?)`,
-                [questionId, optionText, isCorrect, sortOrder]
+                [questionId, opt.text, Boolean(opt.is_correct), sortOrder]
             );
-            optionIds.push(result.insertId);
         }
     }
 
-    return {
-        id: questionId,
-        optionIds,
-        correctOptionId: optionIds[question.correctIndex],
-        wrongOptionId: optionIds.find((optionId, index) => index !== question.correctIndex && optionId),
-    };
+    if (cloId) {
+        await connection.query('DELETE FROM question_clos WHERE question_id = ?', [questionId]);
+        await connection.query(
+            `INSERT INTO question_clos (question_id, clo_id, weight)
+             VALUES (?, ?, 100)
+             ON CONFLICT (question_id, clo_id) DO UPDATE SET weight = 100`,
+            [questionId, cloId]
+        );
+        await connection.query(
+            `UPDATE questions
+             SET bloom_level = COALESCE((SELECT bloom_level FROM course_clos WHERE id = ?), bloom_level)
+             WHERE id = ?`,
+            [cloId, questionId]
+        );
+    }
+
+    return questionId;
 }
 
-async function ensureJoinCodeAvailable(connection, joinCode, quizId = null) {
-    if (!joinCode) return;
-
-    const params = [joinCode];
-    let sql = 'SELECT id, title FROM quizzes WHERE join_code = ?';
-    if (quizId) {
-        sql += ' AND id <> ?';
-        params.push(quizId);
-    }
-    sql += ' LIMIT 1';
-
-    const [rows] = await connection.execute(sql, params);
-    if (rows.length) {
-        throw new Error(`Join code ${joinCode} is already used by quiz "${rows[0].title}" (id ${rows[0].id}).`);
-    }
-}
-
-async function upsertQuiz(connection, quiz, categoryId, teacherId, questionCount) {
-    const [existingRows] = await connection.execute(
-        `SELECT id
-         FROM quizzes
-         WHERE title = ? AND created_by = ?
+async function upsertExamAndAttempts(
+    connection,
+    exam,
+    courseId,
+    classId,
+    semesterId,
+    categoryId,
+    createdById,
+    questionIds,
+    userIdsByKey
+) {
+    const [existingQuiz] = await connection.query(
+        `SELECT id FROM quizzes
+         WHERE title = ? AND course_id = ? AND class_id = ?
          LIMIT 1`,
-        [quiz.title, teacherId]
+        [exam.title, courseId, classId]
     );
-    const existingId = existingRows[0]?.id || null;
 
-    await ensureJoinCodeAvailable(connection, quiz.join_code, existingId);
-
-    if (existingId) {
-        await connection.execute(
+    let quizId;
+    if (existingQuiz.length > 0) {
+        quizId = existingQuiz[0].id;
+        await connection.query(
             `UPDATE quizzes
-             SET description = ?,
-                 category_id = ?,
-                 difficulty = ?,
-                 question_count = ?,
+             SET question_count = ?,
                  duration = ?,
                  passing_score = ?,
                  status = ?,
-                 accent = ?,
-                 join_code = ?,
-                 join_enabled = ?,
-                 join_expires_at = NULL,
-                 access_type = ?,
-                 quiz_type = ?
+                 exam_type = ?,
+                 open_time = ?,
+                 close_time = ?,
+                 is_strict_roster = ?,
+                 scope = ?
              WHERE id = ?`,
             [
-                quiz.description,
-                categoryId,
-                quiz.difficulty,
-                questionCount,
-                quiz.duration,
-                quiz.passing_score,
-                quiz.status,
-                quiz.accent,
-                quiz.join_code,
-                quiz.join_enabled ? 1 : 0,
-                quiz.access_type,
-                quiz.quiz_type,
-                existingId,
-            ]
-        );
-        return existingId;
-    }
-
-    const [result] = await connection.execute(
-        `INSERT INTO quizzes
-            (title, description, category_id, difficulty, question_count, duration, passing_score,
-             status, accent, join_code, join_enabled, join_expires_at, access_type, quiz_type, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-        [
-            quiz.title,
-            quiz.description,
-            categoryId,
-            quiz.difficulty,
-            questionCount,
-            quiz.duration,
-            quiz.passing_score,
-            quiz.status,
-            quiz.accent,
-            quiz.join_code,
-            quiz.join_enabled ? 1 : 0,
-            quiz.access_type,
-            quiz.quiz_type,
-            teacherId,
-        ]
-    );
-    return result.insertId;
-}
-
-async function upsertQuizSettings(connection, quizId, quiz) {
-    await connection.execute(
-        `INSERT INTO quiz_settings
-            (quiz_id, open_at, close_at, max_attempts, shuffle_questions, shuffle_options,
-             show_result_after, show_explanation, anti_cheat_enabled, max_tab_switches, fullscreen_mode)
-         VALUES (?, NULL, NULL, ?, ?, ?, 'immediately', ?, ?, 5, ?)
-         ON DUPLICATE KEY UPDATE
-            open_at = VALUES(open_at),
-            close_at = VALUES(close_at),
-            max_attempts = VALUES(max_attempts),
-            shuffle_questions = VALUES(shuffle_questions),
-            shuffle_options = VALUES(shuffle_options),
-            show_result_after = VALUES(show_result_after),
-            show_explanation = VALUES(show_explanation),
-            anti_cheat_enabled = VALUES(anti_cheat_enabled),
-            max_tab_switches = VALUES(max_tab_switches),
-            fullscreen_mode = VALUES(fullscreen_mode)`,
-        [
-            quizId,
-            quiz.max_attempts,
-            quiz.shuffle_questions ? 1 : 0,
-            quiz.shuffle_options ? 1 : 0,
-            quiz.show_explanation ? 1 : 0,
-            quiz.anti_cheat_enabled ? 1 : 0,
-            quiz.anti_cheat_enabled ? 1 : 0,
-        ]
-    );
-}
-
-async function upsertQuizQuestions(connection, quizId, questions) {
-    for (let index = 0; index < questions.length; index += 1) {
-        await connection.execute(
-            `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
-             VALUES (?, ?, ?, 1.00)
-             ON DUPLICATE KEY UPDATE
-                order_number = VALUES(order_number),
-                score = VALUES(score)`,
-            [quizId, questions[index].id, index + 1]
-        );
-    }
-}
-
-async function upsertDemoAttempt(connection, studentId, quizId, questions, attempt) {
-    const totalQuestions = questions.length;
-    const correctCount = Math.min(attempt.correctCount, totalQuestions);
-    const score = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
-    const result = score >= 60 ? 'passed' : 'failed';
-
-    const [existingRows] = await connection.execute(
-        `SELECT id
-         FROM quiz_attempts
-         WHERE user_id = ? AND quiz_id = ? AND started_at = ?
-         LIMIT 1`,
-        [studentId, quizId, attempt.started_at]
-    );
-
-    let attemptId;
-    if (existingRows.length) {
-        attemptId = existingRows[0].id;
-        await connection.execute(
-            `UPDATE quiz_attempts
-             SET submitted_at = ?,
-                 score = ?,
-                 total_questions = ?,
-                 correct_answers = ?,
-                 time_taken_seconds = ?,
-                 status = 'submitted',
-                 result = ?
-             WHERE id = ?`,
-            [
-                attempt.submitted_at,
-                score,
-                totalQuestions,
-                correctCount,
-                attempt.time_taken_seconds,
-                result,
-                attemptId,
+                questionIds.length,
+                exam.duration,
+                exam.passing_score,
+                exam.status,
+                exam.exam_type,
+                exam.open_time,
+                exam.close_time,
+                Boolean(exam.is_strict_roster),
+                exam.scope,
+                quizId,
             ]
         );
     } else {
-        const [insertResult] = await connection.execute(
+        const [insertedQuiz] = await connection.query(
+            `INSERT INTO quizzes
+                (title, category_id, difficulty, question_count, duration, passing_score, status, accent,
+                 access_type, quiz_type, created_by, course_id, class_id, semester_id, exam_type,
+                 open_time, close_time, is_strict_roster, scope, exam_set_count)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             RETURNING id`,
+            [
+                exam.title,
+                categoryId,
+                exam.difficulty,
+                questionIds.length,
+                exam.duration,
+                exam.passing_score,
+                exam.status,
+                exam.accent,
+                exam.access_type,
+                exam.quiz_type,
+                createdById,
+                courseId,
+                classId,
+                semesterId,
+                exam.exam_type,
+                exam.open_time,
+                exam.close_time,
+                Boolean(exam.is_strict_roster),
+                exam.scope,
+                exam.exam_set_count || 1,
+            ]
+        );
+        quizId = insertedQuiz[0].id;
+    }
+
+    const s = exam.settings;
+    await connection.query(
+        `INSERT INTO quiz_settings
+            (quiz_id, open_at, close_at, max_attempts, shuffle_questions, shuffle_options,
+             show_result_after, show_explanation, anti_cheat_enabled, max_tab_switches, fullscreen_mode, violation_action)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (quiz_id) DO UPDATE SET
+            open_at = EXCLUDED.open_at,
+            close_at = EXCLUDED.close_at,
+            max_attempts = EXCLUDED.max_attempts,
+            shuffle_questions = EXCLUDED.shuffle_questions,
+            shuffle_options = EXCLUDED.shuffle_options,
+            show_result_after = EXCLUDED.show_result_after,
+            show_explanation = EXCLUDED.show_explanation,
+            anti_cheat_enabled = EXCLUDED.anti_cheat_enabled,
+            max_tab_switches = EXCLUDED.max_tab_switches,
+            fullscreen_mode = EXCLUDED.fullscreen_mode,
+            violation_action = EXCLUDED.violation_action`,
+        [
+            quizId,
+            exam.open_time,
+            exam.close_time,
+            s.max_attempts,
+            Boolean(s.shuffle_questions),
+            Boolean(s.shuffle_options),
+            s.show_result_after,
+            Boolean(s.show_explanation),
+            Boolean(s.anti_cheat_enabled),
+            s.max_tab_switches,
+            Boolean(s.fullscreen_mode),
+            s.violation_action || 'warn',
+        ]
+    );
+
+    const [existingQuizQuestions] = await connection.query(
+        'SELECT COUNT(*) AS cnt FROM quiz_questions WHERE quiz_id = ?',
+        [quizId]
+    );
+    if (Number(existingQuizQuestions[0]?.cnt || 0) === 0) {
+        for (let idx = 0; idx < questionIds.length; idx += 1) {
+            await connection.query(
+                `INSERT INTO quiz_questions (quiz_id, question_id, order_number, score)
+                 VALUES (?, ?, ?, 1.00)
+                 ON CONFLICT (quiz_id, question_id) DO UPDATE SET
+                    order_number = EXCLUDED.order_number,
+                    score = EXCLUDED.score`,
+                [quizId, questionIds[idx], idx + 1]
+            );
+        }
+    }
+
+    for (const att of exam.attempts || []) {
+        const studentId = userIdsByKey.get(att.studentKey);
+        if (!studentId) continue;
+
+        const [existingAttempts] = await connection.query(
+            `SELECT id FROM quiz_attempts
+             WHERE user_id = ? AND quiz_id = ?
+             LIMIT 1`,
+            [studentId, quizId]
+        );
+        if (existingAttempts.length > 0) {
+            continue;
+        }
+
+        const totalQuestions = questionIds.length;
+        const correctCount = Math.min(att.correctCount, totalQuestions);
+        const score = totalQuestions > 0 ? Number(((correctCount / totalQuestions) * 100).toFixed(2)) : 0;
+        const result = score >= exam.passing_score ? 'passed' : 'failed';
+
+        const [insertedAttempt] = await connection.query(
             `INSERT INTO quiz_attempts
                 (user_id, quiz_id, started_at, submitted_at, score, total_questions,
                  correct_answers, time_taken_seconds, status, result)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)
+             RETURNING id`,
             [
                 studentId,
                 quizId,
-                attempt.started_at,
-                attempt.submitted_at,
+                att.started_at,
+                att.submitted_at,
                 score,
                 totalQuestions,
                 correctCount,
-                attempt.time_taken_seconds,
+                att.time_taken_seconds,
                 result,
             ]
         );
-        attemptId = insertResult.insertId;
-    }
+        const attemptId = insertedAttempt[0].id;
 
-    for (let index = 0; index < questions.length; index += 1) {
-        const question = questions[index];
-        const selectedOptionId = index < correctCount
-            ? question.correctOptionId
-            : question.wrongOptionId;
-        const isCorrect = index < correctCount ? 1 : 0;
+        await createAttemptQuestionSnapshot(connection, attemptId, quizId, {
+            shuffleQuestions: false,
+            shuffleOptions: false,
+        });
 
-        await connection.execute(
-            `INSERT INTO attempt_answers
-                (attempt_id, question_id, selected_option_id, is_correct, answered_at)
-             VALUES (?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-                selected_option_id = VALUES(selected_option_id),
-                is_correct = VALUES(is_correct),
-                answered_at = VALUES(answered_at)`,
-            [
-                attemptId,
-                question.id,
-                selectedOptionId,
-                isCorrect,
-                attempt.submitted_at,
-            ]
+        const [snapshotQuestions] = await connection.query(
+            'SELECT id, original_question_id FROM attempt_question_snapshots WHERE attempt_id = ? ORDER BY question_order ASC',
+            [attemptId]
         );
-    }
-}
+        const [snapshotOptions] = await connection.query(
+            'SELECT id, attempt_question_snapshot_id, original_option_id, is_correct FROM attempt_option_snapshots WHERE attempt_id = ?',
+            [attemptId]
+        );
 
-function collectQuestionsForQuiz(quiz, questionsByCategory) {
-    return quiz.questionCategories.flatMap((categoryKey) => questionsByCategory.get(categoryKey) || []);
+        for (let idx = 0; idx < snapshotQuestions.length; idx += 1) {
+            const sq = snapshotQuestions[idx];
+            const opts = snapshotOptions.filter((o) => Number(o.attempt_question_snapshot_id) === Number(sq.id));
+            const isCorrect = idx < correctCount;
+            const chosenOpt = isCorrect
+                ? (opts.find((o) => o.is_correct) || opts[0])
+                : (opts.find((o) => !o.is_correct) || opts[0]);
+            if (!chosenOpt) continue;
+
+            await connection.query(
+                `INSERT INTO attempt_answers
+                    (attempt_id, question_id, selected_option_id, attempt_question_snapshot_id, selected_option_snapshot_id, is_correct, answered_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    attemptId,
+                    sq.original_question_id,
+                    chosenOpt.original_option_id,
+                    sq.id,
+                    chosenOpt.id,
+                    Boolean(isCorrect),
+                    att.submitted_at,
+                ]
+            );
+        }
+    }
+
+    return quizId;
 }
 
 async function seedDemoData() {
-    const connection = await createConnection();
-    const userIdsByEmail = new Map();
+    const connection = await pool.getConnection();
+    const userIdsByKey = new Map();
+    const semesterIdsByKey = new Map();
     const categoryIdsByKey = new Map();
-    const questionsByCategory = new Map();
-    const quizIdsByKey = new Map();
-    const quizQuestionsByKey = new Map();
+    const courseIdsByKey = new Map();
+    const cloIdsByKey = new Map();
+    const classIdsByKey = new Map();
+    const questionIdsByKey = new Map();
 
     try {
         await connection.beginTransaction();
 
-        for (const user of demoUsers) {
-            const userId = await upsertUser(connection, user);
-            userIdsByEmail.set(user.email, userId);
+        // 1. Users & Profiles
+        for (const u of seedUsers) {
+            const id = await upsertUser(connection, u);
+            userIdsByKey.set(u.key, id);
+        }
+        console.log(`[Seed] Đã đồng bộ ${seedUsers.length} tài khoản người dùng (Admin, Giảng viên, Sinh viên).`);
 
-            if (user.role === 'teacher' && user.profile) {
-                await upsertTeacherProfile(connection, userId, user.profile);
+        // 2. Academic Semesters
+        for (const sem of seedSemesters) {
+            const id = await upsertSemester(connection, sem);
+            semesterIdsByKey.set(sem.key, id);
+        }
+        console.log(`[Seed] Đã đồng bộ ${seedSemesters.length} học kỳ đào tạo.`);
+
+        // 3. System Categories
+        for (const cat of seedCategories) {
+            const id = await upsertCategory(connection, cat);
+            categoryIdsByKey.set(cat.key, id);
+        }
+
+        // 4. Courses & CLOs (with 4-level Rubrics)
+        for (const course of seedCourses) {
+            const createdById = userIdsByKey.get(course.createdByKey);
+            const { courseId, cloIdsByKey: cMap } = await upsertCourseAndClos(connection, course, createdById);
+            courseIdsByKey.set(course.key, courseId);
+            for (const [k, v] of cMap.entries()) {
+                cloIdsByKey.set(k, v);
             }
-            if (user.role === 'student' && user.profile) {
-                await upsertStudentProfile(connection, userId, user.profile);
-            }
         }
-        console.log(`Created/updated users: ${demoUsers.length}`);
+        console.log(`[Seed] Đã đồng bộ ${seedCourses.length} học phần và ${cloIdsByKey.size} chuẩn đầu ra (CLO).`);
 
-        const teacherId = userIdsByEmail.get('teacher@ezquizzz.local');
-        const studentId = userIdsByEmail.get('student@ezquizzz.local');
-
-        for (const category of demoCategories) {
-            const categoryId = await upsertCategory(connection, category);
-            categoryIdsByKey.set(category.key, categoryId);
+        // 5. Course Question Bank Council Assignments (Author / Reviewer)
+        for (const assign of seedCourseAssignments) {
+            await upsertCourseAssignment(
+                connection,
+                courseIdsByKey.get(assign.courseKey),
+                userIdsByKey.get(assign.teacherKey),
+                semesterIdsByKey.get(assign.semesterKey),
+                assign.role
+            );
         }
-        console.log(`Created/updated categories: ${demoCategories.length}`);
+        console.log(`[Seed] Đã đồng bộ ${seedCourseAssignments.length} phân công Hội đồng Ngân hàng Đề.`);
 
-        for (const question of demoQuestions) {
-            const categoryId = categoryIdsByKey.get(question.category);
-            if (!categoryId) {
-                throw new Error(`Missing category for question: ${question.category}`);
-            }
-
-            const seededQuestion = await upsertQuestion(connection, question, categoryId, teacherId);
-            if (!questionsByCategory.has(question.category)) {
-                questionsByCategory.set(question.category, []);
-            }
-            questionsByCategory.get(question.category).push(seededQuestion);
+        // 6. Course Classes & Student Roster Enrollments
+        for (const cls of seedCourseClasses) {
+            const classId = await upsertCourseClassAndEnrollments(
+                connection,
+                cls,
+                courseIdsByKey.get(cls.courseKey),
+                semesterIdsByKey.get(cls.semesterKey),
+                userIdsByKey.get(cls.teacherKey),
+                userIdsByKey
+            );
+            classIdsByKey.set(cls.key, classId);
         }
-        console.log(`Created/updated questions: ${demoQuestions.length}`);
+        console.log(`[Seed] Đã đồng bộ ${seedCourseClasses.length} lớp học phần và danh sách sinh viên ghi danh.`);
 
-        for (const quiz of demoQuizzes) {
-            const categoryId = categoryIdsByKey.get(quiz.category);
-            const quizQuestions = collectQuestionsForQuiz(quiz, questionsByCategory);
-            const quizId = await upsertQuiz(connection, quiz, categoryId, teacherId, quizQuestions.length);
-            await upsertQuizSettings(connection, quizId, quiz);
-            await upsertQuizQuestions(connection, quizId, quizQuestions);
-
-            quizIdsByKey.set(quiz.key, quizId);
-            quizQuestionsByKey.set(quiz.key, quizQuestions);
+        // 7. CLO Question Bank
+        for (const q of seedQuestions) {
+            const qId = await upsertCloQuestion(
+                connection,
+                q,
+                courseIdsByKey.get(q.courseKey),
+                categoryIdsByKey.get(q.categoryKey),
+                cloIdsByKey.get(q.cloKey),
+                userIdsByKey.get(q.createdByKey),
+                q.reviewedByKey ? userIdsByKey.get(q.reviewedByKey) : null
+            );
+            questionIdsByKey.set(q.key, qId);
         }
-        console.log(`Created/updated quizzes: ${demoQuizzes.length}`);
+        console.log(`[Seed] Đã đồng bộ ${seedQuestions.length} câu hỏi ngân hàng CLO.`);
 
-        for (const attempt of demoAttempts) {
-            const quizId = quizIdsByKey.get(attempt.quizKey);
-            const quizQuestions = quizQuestionsByKey.get(attempt.quizKey);
-            await upsertDemoAttempt(connection, studentId, quizId, quizQuestions, attempt);
+        // 8. Scheduled Course Exams & Student Attempts
+        for (const exam of seedExams) {
+            const qIds = exam.questionKeys.map((k) => questionIdsByKey.get(k)).filter(Boolean);
+            await upsertExamAndAttempts(
+                connection,
+                exam,
+                courseIdsByKey.get(exam.courseKey),
+                classIdsByKey.get(exam.classKey),
+                semesterIdsByKey.get(exam.semesterKey),
+                categoryIdsByKey.get(exam.categoryKey),
+                userIdsByKey.get(exam.createdByKey),
+                qIds,
+                userIdsByKey
+            );
         }
-        console.log(`Created/updated attempts: ${demoAttempts.length}`);
+        console.log(`[Seed] Đã đồng bộ ${seedExams.length} ca thi học phần và kết quả bài làm mẫu.`);
 
         await connection.commit();
-        console.log('Done. Demo data is ready.');
+        console.log('[Seed] Hoàn tất khởi tạo và đồng bộ dữ liệu mẫu hệ thống.');
     } catch (error) {
         await connection.rollback();
-        console.error('Seed demo data failed:', error.message);
+        console.error('[Seed] Lỗi khi khởi tạo dữ liệu mẫu:', error.message);
         process.exitCode = 1;
     } finally {
-        await connection.end();
+        connection.release();
+        await pool.end();
     }
 }
 

@@ -5,21 +5,27 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 .teacher-dashboard {
-    min-height: calc(100vh - 72px);
+    min-height: calc(var(--app-dvh, 100dvh) - 60px);
     background: #f5f7fb;
     font-family: 'Inter', sans-serif;
     color: #0f172a;
 }
 
-/* Shell */
+/* Shell — Sát biên trên và trái, tận dụng 100% chiều rộng màn hình */
 .teacher-shell {
     display: grid;
-    grid-template-columns: 260px minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: 256px minmax(0, 1fr);
+    gap: 0;
     width: 100%;
-    max-width: 1520px;
-    margin: 0 auto;
-    min-height: calc(100vh - 72px);
-    padding: 22px 24px;
+    max-width: 100%;
+    margin: 0;
+    min-height: calc(var(--app-dvh, 100dvh) - 60px);
+    padding: 0;
+}
+
+.teacher-main {
+    min-width: 0;
+    width: 100%;
+    padding: 16px 22px 28px;
 }
 

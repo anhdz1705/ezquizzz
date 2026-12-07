@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const {
     after,
     before,
     test,
 } = require('node:test');
+const ExcelJS = require('exceljs');
 const {
     cleanupAuthorizationFixture,
     createAuthorizationFixture,
@@ -40,12 +40,12 @@ async function api(pathname, token, options = {}) {
     try {
         body = text ? JSON.parse(text) : null;
     } catch {
-        // CSV and other non-JSON responses stay as text.
+        // Non-JSON responses stay as text.
     }
     return { response, body };
 }
 
-test('question CRUD and report CSV export work end to end', async () => {
+test('question CRUD and report Excel (.xlsx) export work end to end', async () => {
     const fixture = await createAuthorizationFixture(pool);
     let questionId;
     try {
@@ -53,6 +53,7 @@ test('question CRUD and report CSV export work end to end', async () => {
             method: 'POST',
             body: {
                 content: 'OPS question before update?',
+                course_id: fixture.courseId,
                 category_id: fixture.categoryId,
                 topic: 'OPS',
                 difficulty: 'easy',
@@ -70,6 +71,7 @@ test('question CRUD and report CSV export work end to end', async () => {
             method: 'PATCH',
             body: {
                 content: 'OPS question after update?',
+                course_id: fixture.courseId,
                 category_id: fixture.categoryId,
                 topic: 'Operations',
                 difficulty: 'medium',
@@ -92,29 +94,28 @@ test('question CRUD and report CSV export work end to end', async () => {
              VALUES (?, ?, UTC_TIMESTAMP(3), 100, 2, 2, 30, 'submitted', 'passed')`,
             [fixture.studentId, fixture.quizId]
         );
-        const [[exportPlan]] = await pool.query(
-            `SELECT id FROM subscription_plans
-             WHERE can_export_reports = TRUE AND is_active = TRUE
-             ORDER BY price_monthly ASC LIMIT 1`
+
+        const reportResponse = await fetch(
+            `${API_BASE_URL}/api/teacher/reports/${fixture.quizId}/export`,
+            {
+                headers: { Authorization: `Bearer ${fixture.teacherToken}` },
+            }
         );
-        await pool.query(
-            `INSERT INTO user_subscriptions (user_id, plan_id, status, expires_at)
-             VALUES (?, ?, 'active', DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 1 MONTH))
-             ON DUPLICATE KEY UPDATE
-                plan_id = VALUES(plan_id),
-                status = 'active',
-                expires_at = VALUES(expires_at)`,
-            [fixture.teacherId, exportPlan.id]
+        assert.equal(reportResponse.status, 200);
+        assert.match(
+            reportResponse.headers.get('content-type') || '',
+            /spreadsheetml\.sheet/
+        );
+        assert.match(
+            reportResponse.headers.get('content-disposition') || '',
+            /attachment;.*\.xlsx/
         );
 
-        const report = await api(
-            `/api/teacher/reports/${fixture.quizId}/export`,
-            fixture.teacherToken
-        );
-        assert.equal(report.response.status, 200, String(report.body));
-        assert.match(report.response.headers.get('content-type'), /text\/csv/);
-        assert.match(report.response.headers.get('content-disposition'), /attachment/);
-        assert.match(report.body, /attempt_id,student_name,student_email/);
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(Buffer.from(await reportResponse.arrayBuffer()));
+        const sheet = workbook.worksheets[0];
+        assert.ok(sheet, 'Expected worksheet in exported quiz report');
+        assert.ok(sheet.rowCount >= 4, 'Expected title, summary, header, and student attempt rows');
 
         const removed = await api(`/api/teacher/questions/${questionId}`, fixture.teacherToken, {
             method: 'DELETE',
@@ -130,102 +131,6 @@ test('question CRUD and report CSV export work end to end', async () => {
         if (questionId) {
             await pool.query('DELETE FROM questions WHERE id = ?', [questionId]);
         }
-        await cleanupAuthorizationFixture(pool, fixture);
-    }
-});
-
-test('community review create, update, list and delete flow is covered', async () => {
-    const fixture = await createAuthorizationFixture(pool);
-    try {
-        await pool.query(
-            `UPDATE quizzes
-             SET quiz_type = 'practice',
-                 access_type = 'public',
-                 community_status = 'approved',
-                 community_version = 1,
-                 status = 'published'
-             WHERE id = ?`,
-            [fixture.quizId]
-        );
-        const [attempt] = await pool.query(
-            `INSERT INTO quiz_attempts
-                (user_id, quiz_id, quiz_version, submitted_at, score,
-                 total_questions, correct_answers, status, result)
-             VALUES (?, ?, 1, UTC_TIMESTAMP(3), 100, 2, 2, 'submitted', 'passed')`,
-            [fixture.studentId, fixture.quizId]
-        );
-        assert.ok(attempt.insertId);
-
-        const created = await api(
-            `/api/student-dashboard/practice-quizzes/${fixture.quizId}/review`,
-            fixture.token,
-            { method: 'PUT', body: { rating: 5, comment: 'Rất hữu ích.' } }
-        );
-        assert.equal(created.response.status, 200, JSON.stringify(created.body));
-        assert.equal(created.body.data.myReview.rating, 5);
-
-        const updated = await api(
-            `/api/student-dashboard/practice-quizzes/${fixture.quizId}/review`,
-            fixture.token,
-            { method: 'PUT', body: { rating: 4, comment: 'Đã cập nhật.' } }
-        );
-        assert.equal(updated.response.status, 200);
-        assert.equal(updated.body.data.myReview.rating, 4);
-
-        const listed = await api(
-            `/api/student-dashboard/practice-quizzes/${fixture.quizId}/reviews`,
-            fixture.token
-        );
-        assert.equal(listed.response.status, 200);
-        assert.equal(listed.body.data.summary.reviewCount, 1);
-
-        const removed = await api(
-            `/api/student-dashboard/practice-quizzes/${fixture.quizId}/review`,
-            fixture.token,
-            { method: 'DELETE', body: {} }
-        );
-        assert.equal(removed.response.status, 200);
-        const [[count]] = await pool.query(
-            'SELECT COUNT(*) AS total FROM community_quiz_reviews WHERE quiz_id = ?',
-            [fixture.quizId]
-        );
-        assert.equal(Number(count.total), 0);
-    } finally {
-        await cleanupAuthorizationFixture(pool, fixture);
-    }
-});
-
-test('refreshPendingPayment persists a provider-declined result', async () => {
-    const fixture = await createAuthorizationFixture(pool);
-    const zalopayClient = require('../../src/infrastructure/payments/zalopayClient');
-    const originalQuery = zalopayClient.queryZaloPayOrder;
-    const orderId = `ops-refresh-${crypto.randomUUID()}`;
-    try {
-        const [[plan]] = await pool.query(
-            'SELECT id, price_monthly FROM subscription_plans ORDER BY id LIMIT 1'
-        );
-        await pool.query(
-            `INSERT INTO payment_transactions
-                (user_id, plan_id, provider, amount, status, order_id)
-             VALUES (?, ?, 'zalopay', ?, 'pending', ?)`,
-            [fixture.teacherId, plan.id, plan.price_monthly, orderId]
-        );
-        zalopayClient.queryZaloPayOrder = async receivedOrderId => {
-            assert.equal(receivedOrderId, orderId);
-            return { return_code: 2, return_message: 'declined' };
-        };
-
-        const { refreshPendingPayment } = require('../../src/modules/payments/checkout.service');
-        const result = await refreshPendingPayment(orderId, fixture.teacherId);
-        assert.equal(result.changed, true);
-        const [[payment]] = await pool.query(
-            'SELECT status, raw_response FROM payment_transactions WHERE order_id = ?',
-            [orderId]
-        );
-        assert.equal(payment.status, 'failed');
-        assert.match(payment.raw_response, /declined/);
-    } finally {
-        zalopayClient.queryZaloPayOrder = originalQuery;
         await cleanupAuthorizationFixture(pool, fixture);
     }
 });

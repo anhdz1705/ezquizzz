@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { ChevronDown, Crown, LogOut, Settings, UserRound } from 'lucide-react';
+import { ChevronDown, LogOut, UserRound } from 'lucide-react';
 
-/** Chip hồ sơ + menu (JSX giữ nguyên từ Navbar cũ; ref outside-click/Escape chuyển vào đây). */
+/** Chip hồ sơ + menu điều hướng cá nhân. */
 export default function ProfileMenu({
     open,
     onToggle,
@@ -9,9 +9,7 @@ export default function ProfileMenu({
     user,
     avatarUrl,
     accentGradient,
-    hasTeacherProBadge,
     profilePath,
-    settingsPath,
     onNavigate,
     onLogoutRequest,
 }) {
@@ -46,7 +44,7 @@ export default function ProfileMenu({
                 aria-haspopup="menu"
                 aria-expanded={open}
             >
-                <div className={`nav-avatar-shell ${hasTeacherProBadge ? 'nav-avatar-shell--pro' : ''}`}>
+                <div className="nav-avatar-shell">
                     <div className="nav-avatar" style={{
                         width: 28,
                         height: 28,
@@ -67,23 +65,15 @@ export default function ProfileMenu({
                 </div>
                 <span className="nav-user-chip__name">{user.name}</span>
                 <ChevronDown className="nav-user-chip__chevron" size={14} strokeWidth={2.5} />
-                {hasTeacherProBadge && (
-                    <span className="nav-user-chip-pro-badge" title="Teacher Pro" aria-label="Teacher Pro">
-                        <Crown size={9} strokeWidth={3} fill="#ffffff" color="#ffffff" />
-                    </span>
-                )}
             </button>
 
             {open && (
                 <div className="nav-profile-menu" role="menu">
                     <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => onNavigate(profilePath)}>
                         <UserRound size={16} />
-                        Hồ sơ cá nhân
+                        {user?.role === 'admin' ? 'Bảng điều khiển' : 'Hồ sơ cá nhân'}
                     </button>
-                    <button type="button" role="menuitem" className="nav-profile-menu__item" onClick={() => onNavigate(settingsPath)}>
-                        <Settings size={16} />
-                        Cài đặt hệ thống
-                    </button>
+                    
                     <button
                         type="button"
                         role="menuitem"

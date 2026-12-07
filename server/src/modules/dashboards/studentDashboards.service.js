@@ -1,4 +1,5 @@
 const db = require('../../infrastructure/database/pool');
+const { isQuizResultReleased } = require('../outcomes/gradingPolicy');
 
 // Read-model helpers cho dashboard học viên — move nguyên văn từ
 // controllers/studentDashboardController.js (ARCH-019). formatDuration và
@@ -55,20 +56,7 @@ function calculateStudyStreak(rows = []) {
 }
 
 function canShowAttemptFeedback(settings = {}) {
-    const showExplanation = settings.show_explanation === undefined || settings.show_explanation === null
-        ? true
-        : !!settings.show_explanation;
-    if (!showExplanation) return false;
-
-    const showResultAfter = settings.show_result_after || 'immediately';
-    if (showResultAfter === 'never') return false;
-    if (showResultAfter === 'after_close') {
-        if (!settings.close_at) return false;
-        const closeAt = new Date(settings.close_at).getTime();
-        return Number.isFinite(closeAt) && closeAt <= Date.now();
-    }
-
-    return true;
+    return isQuizResultReleased(settings);
 }
 
 function buildFeedbackGate(settings = {}) {
@@ -87,8 +75,17 @@ function mapQuiz(row) {
     const savedAnswerCount = Number(row.savedAnswerCount || 0);
     const submittedAttempts = Number(row.submittedAttempts || 0);
     const inProgressAttemptId = row.inProgressAttemptId ? Number(row.inProgressAttemptId) : null;
-    const bestScore = row.bestScore !== undefined && row.bestScore !== null ? Math.round(Number(row.bestScore)) : null;
-    const latestScore = row.latestScore !== undefined && row.latestScore !== null ? Math.round(Number(row.latestScore)) : null;
+    const canRevealScore = isQuizResultReleased({
+        show_result_after: row.show_result_after,
+        show_explanation: row.show_explanation,
+        close_at: row.close_at || row.close_time,
+    });
+    const bestScore = canRevealScore && row.bestScore !== undefined && row.bestScore !== null
+        ? Math.round(Number(row.bestScore))
+        : null;
+    const latestScore = canRevealScore && row.latestScore !== undefined && row.latestScore !== null
+        ? Math.round(Number(row.latestScore))
+        : null;
     const isNew = Number(row.isNew || 0) === 1;
 
     let learningStatus = 'todo';
@@ -119,7 +116,9 @@ function mapQuiz(row) {
     const statusDescriptionMap = {
         todo: 'Sẵn sàng bắt đầu',
         in_progress: `${savedAnswerCount}/${questions} câu đã lưu`,
-        completed: `Điểm tốt nhất ${bestScore ?? latestScore ?? 0}%`,
+        completed: canRevealScore
+            ? `Điểm tốt nhất ${((bestScore ?? latestScore ?? 0) / 10).toFixed(1)}/10`
+            : 'Đã nộp — chờ công bố điểm',
         new: 'Vừa được mở',
     };
 
@@ -150,6 +149,15 @@ function mapQuiz(row) {
         completedAt: row.completedAt || null,
         startedAt: row.startedAt || null,
         isNew,
+        classId: row.class_id || null,
+        classCode: row.classCode || null,
+        className: row.className || null,
+        semesterCode: row.semesterCode || null,
+        semesterName: row.semesterName || null,
+        examType: row.exam_type || 'quiz',
+        openTime: row.open_time || null,
+        closeTime: row.close_time || null,
+        isStrictRoster: row.is_strict_roster !== false,
     };
 }
 
@@ -163,82 +171,26 @@ function normalizeText(value, fallback = '') {
     return String(value).trim();
 }
 
-function normalizePracticeSort(value) {
-    const sort = normalizeText(value, 'newest');
-    const orderMap = {
-        newest: 'q.created_at DESC',
-        recent: 'q.created_at DESC',
-        popular: 'attemptCount DESC, q.created_at DESC',
-        rating: 'rating DESC, reviewCount DESC, q.created_at DESC',
-        title: 'q.title ASC, q.created_at DESC',
-        duration: 'q.duration ASC, q.created_at DESC',
-    };
-    return orderMap[sort] || orderMap.newest;
-}
-
-function buildPracticePayload(row) {
-    const questions = toSafeNumber(row.totalQuestions ?? row.questions);
-    const duration = toSafeNumber(row.durationMinutes ?? row.duration);
-    const participants = toSafeNumber(row.attemptCount ?? row.participants);
-    const averageScore = row.averageScore === null || row.averageScore === undefined
-        ? null
-        : Math.round(toSafeNumber(row.averageScore));
-    const rating = toSafeNumber(row.rating, 0);
-    const reviewCount = toSafeNumber(row.reviewCount, 0);
-    const quizVersion = Math.max(toSafeNumber(row.quizVersion, 1), 1);
-    const base = mapQuiz({
-        ...row,
-        category: row.category ?? row.categoryId,
-        questions,
-        duration,
-        participants,
-        rating,
-        passRate: row.passRate ?? row.passingScore,
-    });
-
-    return {
-        ...base,
-        category: row.category ?? row.categoryId ?? null,
-        categoryId: row.categoryId ?? row.category ?? null,
-        categoryName: row.categoryName || 'Ôn tập',
-        description: row.description || '',
-        teacherName: row.teacherName || 'Cộng đồng',
-        questions,
-        totalQuestions: questions,
-        duration,
-        durationMinutes: duration,
-        difficulty: row.difficulty || 'medium',
-        passRate: toSafeNumber(row.passRate ?? row.passingScore),
-        participants,
-        attemptCount: participants,
-        averageScore,
-        rating,
-        reviewCount,
-        quizVersion,
-        versionLabel: `v${quizVersion}`,
-        quizType: 'practice',
-        accessType: 'public',
-        canStart: true,
-        createdAt: row.createdAt || row.created_at || null,
-    };
-}
-
 function getQuizStatusSelect() {
     return `
-        (SELECT qa.id FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS inProgressAttemptId,
-        (SELECT qa.started_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS startedAt,
-        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS submittedAttempts,
-        (SELECT MAX(qa.score) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted') AS bestScore,
-        (SELECT qa.score FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS latestScore,
-        (SELECT qa.submitted_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.quiz_version = q.community_version AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS completedAt,
+        (SELECT qa.id FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS inProgressAttemptId,
+        (SELECT qa.started_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'in_progress' ORDER BY qa.started_at DESC LIMIT 1) AS startedAt,
+        (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted') AS submittedAttempts,
+        (SELECT MAX(qa.score) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted') AS bestScore,
+        (SELECT qa.score FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS latestScore,
+        (SELECT qa.submitted_at FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.user_id = ? AND qa.status = 'submitted' ORDER BY qa.submitted_at DESC LIMIT 1) AS completedAt,
         (SELECT COUNT(DISTINCT aa.question_id)
            FROM attempt_answers aa
            JOIN quiz_attempts qa ON qa.id = aa.attempt_id
            WHERE qa.quiz_id = q.id
              AND qa.user_id = ?
-             AND qa.quiz_version = q.community_version
              AND qa.status = 'in_progress'
-            AND aa.selected_option_id IS NOT NULL) AS savedAnswerCount,
+            AND (
+                 aa.selected_option_id IS NOT NULL
+                 OR aa.selected_option_snapshot_id IS NOT NULL
+                 OR aa.selected_option_snapshot_ids IS NOT NULL
+                 OR (aa.text_answer IS NOT NULL AND TRIM(aa.text_answer) != '')
+             )) AS savedAnswerCount,
         CASE WHEN q.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END AS isNew
     `;
 }
@@ -270,8 +222,6 @@ module.exports = {
     mapQuiz,
     toSafeNumber,
     normalizeText,
-    normalizePracticeSort,
-    buildPracticePayload,
     getQuizStatusSelect,
     getQuizStatusParams,
     getCategoriesWithAll,

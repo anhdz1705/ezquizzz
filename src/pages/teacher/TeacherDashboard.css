@@ -6,12 +6,8 @@
 @import './css/teacher-dashboard/06-question-bank.css';
 @import './css/teacher-dashboard/07-modals.css';
 @import './css/teacher-dashboard/08-profile.css';
-@import './css/teacher-dashboard/09-billing-cards.css';
-@import './css/teacher-dashboard/10-billing-effects.css';
 @import './css/teacher-dashboard/11-reports-tables.css';
-@import './css/teacher-dashboard/12-billing-buttons.css';
 @import './css/teacher-dashboard/13-reports-security.css';
-@import './css/teacher-dashboard/14-community.css';
 @import './css/teacher-dashboard/16-feat-reports.css';
 @import './css/teacher-dashboard/15-responsive.css';
 @import '../../shared/styles/portal-foundation.css';
@@ -21,7 +17,7 @@
 @import './css/teacher-dashboard/20-overview-ui-007.css';
 @import './css/teacher-dashboard/21-quiz-management.css';
 @import './css/teacher-dashboard/22-share-quiz-modal.css';
-@import './css/teacher-dashboard/23-community-contributions.css';
 @import './css/teacher-dashboard/24-reports-overview.css';
 @import './css/teacher-dashboard/25-profile-polish.css';
 @import './css/teacher-dashboard/26-report-detail-polish.css';
+@import './css/teacher-dashboard/27-quiz-clo-matrix.css';

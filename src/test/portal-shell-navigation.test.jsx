@@ -9,8 +9,8 @@ const portalCases = [
     {
         label: 'Admin',
         openLabel: 'Mở menu Admin',
-        tabLabel: 'Người dùng',
-        expectedTab: 'users',
+        tabLabel: 'Giảng viên',
+        expectedTab: 'users-teachers',
         render: (onTabChange) => <AdminDashboardShell user={{ name: 'Admin' }} activeTab="overview" onTabChange={onTabChange}>Nội dung</AdminDashboardShell>,
     },
     {
@@ -22,10 +22,10 @@ const portalCases = [
     },
     {
         label: 'Student',
-        openLabel: 'Mở menu học viên',
-        tabLabel: 'Bài kiểm tra',
+        openLabel: 'Mở menu sinh viên',
+        tabLabel: 'Bài thi học phần',
         expectedTab: 'quizzes',
-        render: (onTabChange) => <StudentDashboardShell user={{ name: 'Student' }} activeTab="overview" onTabChange={onTabChange}>Nội dung</StudentDashboardShell>,
+        render: (onTabChange) => <StudentDashboardShell user={{ name: 'Student', studentCode: '22520001' }} activeTab="overview" onTabChange={onTabChange}>Nội dung</StudentDashboardShell>,
     },
 ];
 

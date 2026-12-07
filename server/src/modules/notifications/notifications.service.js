@@ -96,6 +96,23 @@ async function notifyStudents(payload, connection = db) {
     return createNotifications(studentIds, payload, connection);
 }
 
+async function notifyClassStudents(classId, payload, connection = db) {
+    if (!classId) return [];
+    const [rows] = await connection.query(
+        `SELECT DISTINCT u.id
+         FROM users u
+         JOIN class_enrollments ce
+           ON (ce.student_id = u.id OR LOWER(ce.email) = LOWER(u.email))
+         WHERE ce.class_id = ?
+           AND ce.status = 'enrolled'
+           AND u.status = 'active'`,
+        [classId]
+    );
+
+    const studentIds = rows.map((row) => row.id);
+    return createNotifications(studentIds, payload, connection);
+}
+
 async function safeRun(label, task) {
     try {
         return await task();
@@ -116,6 +133,9 @@ const safeNotifyAdmins = (payload, connection = db) =>
 
 const safeNotifyStudents = (payload, connection = db) =>
     safeRun('Student', () => notifyStudents(payload, connection));
+
+const safeNotifyClassStudents = (classId, payload, connection = db) =>
+    safeRun('Class Student', () => notifyClassStudents(classId, payload, connection));
 
 /* ── Đọc / đánh dấu (tách từ notificationController — SQL nguyên văn) ── */
 
@@ -166,10 +186,12 @@ module.exports = {
     getUserIdsByRole,
     notifyAdmins,
     notifyStudents,
+    notifyClassStudents,
     safeCreateNotification,
     safeCreateNotifications,
     safeNotifyAdmins,
     safeNotifyStudents,
+    safeNotifyClassStudents,
     listForUser,
     countUnread,
     markRead,

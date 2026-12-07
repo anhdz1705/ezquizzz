@@ -97,6 +97,6 @@ test('audit display helpers preserve useful fallbacks', () => {
     });
     expect(getAuditIpDisplay('::ffff:127.0.0.1')).toEqual({ label: 'Thiết bị cục bộ', isLocal: true });
     expect(getAuditIpDisplay('::ffff:192.168.1.20')).toEqual({ label: '192.168.1.20', isLocal: false });
-    expect(getAuditRoleMeta('student')).toEqual({ label: 'Học viên', tone: 'student' });
+    expect(getAuditRoleMeta('student')).toEqual({ label: 'Sinh viên', tone: 'student' });
     expect(formatAuditDateGroup('2026-08-21T12:00:00', new Date('2026-08-21T18:00:00'))).toContain('Hôm nay');
 });

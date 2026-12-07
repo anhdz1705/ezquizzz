@@ -54,7 +54,7 @@ exports.submitContactMessage = async (req, res, next) => {
 
         res.status(201).json({
             success: true,
-            message: 'Cảm ơn bạn đã liên hệ. EzQuizzz đã ghi nhận thông tin và sẽ phản hồi sớm.',
+            message: 'Cảm ơn bạn đã liên hệ. EZQuizz đã ghi nhận thông tin và sẽ phản hồi sớm.',
             contactId,
         });
     } catch (error) {

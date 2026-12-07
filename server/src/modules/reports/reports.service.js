@@ -43,6 +43,18 @@ function parseDateOnly(value) {
 function resolveReportWindow({ period = 'month', startDate, endDate } = {}, now = new Date()) {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
+    if (period === 'all') {
+        return {
+            period: 'all',
+            isAllTime: true,
+            currentStart: null,
+            currentEnd: null,
+            previousStart: null,
+            previousEnd: null,
+            comparisonLabel: 'Toàn bộ học kỳ',
+        };
+    }
+
     if (period === '7d') {
         const currentStart = addDays(today, -6);
         const currentEnd = addDays(today, 1);

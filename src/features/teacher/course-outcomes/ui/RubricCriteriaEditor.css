@@ -1,0 +1,130 @@
+/* Responsive styles for RubricCriteriaEditor (Desktop, Tablet 768px, Mobile 360px-480px) */
+
+.rubric-readonly-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.rubric-readonly-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.rubric-edit-row {
+    display: grid;
+    grid-template-columns: auto minmax(140px, 180px) minmax(0, 1fr) 94px auto;
+    gap: 8px;
+    align-items: center;
+    padding: 9px 10px;
+}
+
+.rubric-edit-levels {
+    padding: 10px 12px;
+    border-top: 1px solid #e2e8f0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    background: #fcfdff;
+}
+
+.rubric-edit-level-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+    .rubric-edit-row {
+        grid-template-columns: auto minmax(0, 1fr) 88px auto;
+    }
+
+    .rubric-edit-row__title {
+        grid-column: 1 / -1;
+        order: 5;
+    }
+}
+
+@media (max-width: 720px) {
+    .rubric-readonly-wrap {
+        overflow-x: visible;
+        padding: 10px;
+        background: #f8fafc;
+    }
+
+    .rubric-readonly-table,
+    .rubric-readonly-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: 100%;
+    }
+
+    .rubric-readonly-table thead {
+        display: none;
+    }
+
+    .rubric-readonly-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: 10px 12px;
+        border: 1px solid #dbe4f0 !important;
+        border-radius: 10px;
+        background: #ffffff;
+    }
+
+    .rubric-readonly-table td.rubric-cell-title {
+        grid-column: 1 / 2;
+        padding: 0 !important;
+    }
+
+    .rubric-readonly-table td.rubric-cell-weight {
+        grid-column: 2 / 3;
+        align-self: start;
+        padding: 2px 8px !important;
+        border-radius: 999px;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    .rubric-readonly-table td.rubric-cell-weight::before {
+        content: 'Trọng số: ';
+        font-weight: 600;
+        color: #475569;
+    }
+
+    .rubric-readonly-table td.rubric-cell-level {
+        grid-column: 1 / -1;
+        padding: 7px 9px !important;
+        border-radius: 7px;
+        background: #f8fafc;
+        border: 1px solid #f1f5f9;
+    }
+
+    .rubric-readonly-table td.rubric-cell-level::before {
+        content: attr(data-level-label);
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        color: #0f172a;
+        margin-right: 6px;
+    }
+}
+
+@media (max-width: 680px) {
+    .rubric-edit-levels {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .rubric-edit-row {
+        grid-template-columns: auto minmax(0, 1fr) 78px auto;
+        gap: 6px;
+        padding: 8px;
+    }
+}

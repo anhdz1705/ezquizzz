@@ -12,7 +12,10 @@ before(() => {
 });
 
 after(async () => {
-    if (pool) await pool.end();
+    if (pool) {
+        await pool.query("ALTER TABLE teacher_profiles ADD COLUMN IF NOT EXISTS department VARCHAR(150) DEFAULT NULL");
+        await pool.end();
+    }
 });
 
 test('removal migration drops legacy schema and is idempotent', async () => {
@@ -41,6 +44,7 @@ test('removal migration drops legacy schema and is idempotent', async () => {
             name VARCHAR(255) NOT NULL
         )
     `);
+    await pool.query("ALTER TABLE teacher_profiles DROP COLUMN IF EXISTS department");
     await pool.query(`
         ALTER TABLE teacher_profiles
             ADD COLUMN institution VARCHAR(255) NULL,

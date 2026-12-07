@@ -60,3 +60,10 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Academic reports & Requirement Analysis phase files
+*.docx
+docs/baocao/
+docs/PHAN_TICH_YEU_CAU*
+scripts/generate_requirements_doc.py
+

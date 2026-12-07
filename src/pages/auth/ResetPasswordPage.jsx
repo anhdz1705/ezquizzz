@@ -5,10 +5,13 @@ import { resetPassword } from '@/features/auth/api/authApi';
 import { useGuardedNavigate } from '@/shared/lib/useGuardedNavigate';
 import { passwordField } from '@/shared/validation/passwordPolicy';
 import { toast } from 'react-toastify';
+import { Eye, EyeOff } from 'lucide-react';
 
 export default function ResetPasswordPage() {
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
 
@@ -66,7 +69,7 @@ export default function ResetPasswordPage() {
     if (success) {
         return (
             <div className="page-fade-in" style={{
-                minHeight: 'calc(100vh - 72px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontFamily: "'Inter', sans-serif", background: '#f8fafc', padding: '40px 20px',
             }}>
                 <div style={{
@@ -98,7 +101,7 @@ export default function ResetPasswordPage() {
 
     return (
         <div className="page-fade-in" style={{
-            minHeight: 'calc(100vh - 72px)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            minHeight: 'calc(var(--app-vh, 100vh) - var(--app-nav-height, 61px))', display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontFamily: "'Inter', sans-serif", background: '#f8fafc', padding: '40px 20px',
         }}>
             <div style={{ width: '100%', maxWidth: 420 }}>
@@ -115,22 +118,36 @@ export default function ResetPasswordPage() {
                     <form onSubmit={handleSubmit}>
                         <div style={{ marginBottom: 18 }}>
                             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Mật khẩu mới</label>
-                            <input type="password" placeholder="Tối thiểu 6 ký tự"
-                                value={password} onChange={e => setPassword(e.target.value)}
-                                style={inputStyle}
-                                onFocus={e => { e.target.style.borderColor = '#3E65FE'; e.target.style.boxShadow = '0 0 0 3px rgba(62,101,254,0.1)'; }}
-                                onBlur={e => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none'; }}
-                            />
+                            <div style={{ position: 'relative' }}>
+                                <input type={showPassword ? 'text' : 'password'} placeholder="Tối thiểu 8 ký tự (chữ & số)"
+                                    value={password} onChange={e => setPassword(e.target.value)}
+                                    style={{ ...inputStyle, paddingRight: 42 }}
+                                    onFocus={e => { e.target.style.borderColor = '#3E65FE'; e.target.style.boxShadow = '0 0 0 3px rgba(62,101,254,0.1)'; }}
+                                    onBlur={e => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none'; }}
+                                />
+                                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                                    style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
+                                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                </button>
+                            </div>
                         </div>
 
                         <div style={{ marginBottom: 28 }}>
                             <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Xác nhận mật khẩu</label>
-                            <input type="password" placeholder="Nhập lại mật khẩu mới"
-                                value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
-                                style={inputStyle}
-                                onFocus={e => { e.target.style.borderColor = '#3E65FE'; e.target.style.boxShadow = '0 0 0 3px rgba(62,101,254,0.1)'; }}
-                                onBlur={e => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none'; }}
-                            />
+                            <div style={{ position: 'relative' }}>
+                                <input type={showConfirmPassword ? 'text' : 'password'} placeholder="Nhập lại mật khẩu mới"
+                                    value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+                                    style={{ ...inputStyle, paddingRight: 42 }}
+                                    onFocus={e => { e.target.style.borderColor = '#3E65FE'; e.target.style.boxShadow = '0 0 0 3px rgba(62,101,254,0.1)'; }}
+                                    onBlur={e => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none'; }}
+                                />
+                                <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                    style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                                    aria-label={showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
+                                    {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                </button>
+                            </div>
                         </div>
 
                         <button type="submit" disabled={loading || !token} style={{
@@ -140,7 +157,7 @@ export default function ResetPasswordPage() {
                             transition: 'all 0.25s', fontFamily: "'Inter', sans-serif",
                             boxShadow: loading || !token ? 'none' : '0 4px 12px rgba(62,101,254,0.25)',
                         }}>
-                            {loading ? '�?ang cập nhật...' : 'Cập nhật mật khẩu'}
+                            {loading ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
                         </button>
                     </form>
                 </div>

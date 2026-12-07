@@ -57,6 +57,16 @@ const MIGRATIONS = [
     { name: 'migrate_data_lifecycle_integrity.sql', inSchemaSnapshot: false },
     { name: 'migrate_ops_maintenance_indexes.sql', inSchemaSnapshot: false },
     { name: 'migrate_feat_platform_capabilities.sql', inSchemaSnapshot: false },
+    { name: 'migrate_clo_outcomes.sql', inSchemaSnapshot: false },
+    { name: 'migrate_academic_classes.sql', inSchemaSnapshot: false },
+    { name: 'migrate_quiz_academic_targeting.sql', inSchemaSnapshot: false },
+    { name: 'migrate_remove_saas_and_academic_schema_v2.sql', inSchemaSnapshot: false },
+    { name: 'migrate_teacher_department.sql', inSchemaSnapshot: false },
+    { name: 'migrate_university_exam_workflow_v3.sql', inSchemaSnapshot: false },
+    { name: 'migrate_schema_cleanup_and_indexes_v4.sql', inSchemaSnapshot: false },
+    { name: 'migrate_clo_question_quotas.sql', inSchemaSnapshot: false },
+    { name: 'migrate_assessment_component_kthp.sql', inSchemaSnapshot: false },
+    { name: 'migrate_multicriteria_rubric_and_class_ban.sql', inSchemaSnapshot: false },
 ];
 
 module.exports = {

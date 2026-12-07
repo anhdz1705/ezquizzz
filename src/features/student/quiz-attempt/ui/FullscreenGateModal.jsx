@@ -9,7 +9,7 @@ export default function FullscreenGateModal({ fullscreenError, onEnter }) {
                     <Maximize2 size={24} />
                 </div>
                 <h2>Yêu cầu toàn màn hình</h2>
-                <p>Bài thi này yêu cầu chế độ toàn màn hình. Nếu thoát fullscreen trong lúc làm bài, hệ thống sẽ ghi nhận vào nhật ký phiên thi.</p>
+                <p>Bài thi này yêu cầu chế độ toàn màn hình. Nếu thoát chế độ toàn màn hình trong lúc làm bài, hệ thống sẽ ghi nhận vào nhật ký phiên thi.</p>
                 {fullscreenError && (
                     <div className="quiz-confirm-warning">
                         <AlertTriangle size={16} />

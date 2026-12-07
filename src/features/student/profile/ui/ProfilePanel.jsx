@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, IdCard, KeyRound, Lock, Mail, Phone, ShieldCheck, UserCheck } from 'lucide-react';
 import { toBackendUrl } from '@/shared/api/config';
 import {
     updateDashboardPassword,
@@ -18,42 +17,30 @@ const MAX_AVATAR_UPLOAD_SIZE = 2 * 1024 * 1024;
 
 export default function ProfilePanel({ user, profile, onProfileUpdated }) {
     const profileSource = profile || {};
-    const [profileForm, setProfileForm] = useState({
-        name: profileSource.name || user?.name || '',
-        email: profileSource.email || user?.email || '',
-        phone: profileSource.phone || '',
-        school: profileSource.school || '',
-        major: profileSource.major || '',
-        bio: profileSource.bio || '',
-    });
+    const displayName = profileSource.name || user?.name || 'Sinh viên';
+    const displayEmail = profileSource.email || user?.email || 'Chưa có email';
+    const studentCode = profileSource.studentCode || user?.studentCode || '';
+    const cohortClass = profileSource.cohortClass || user?.cohortClass || '';
+
+    const [phone, setPhone] = useState(profileSource.phone || '');
     const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    const [showPasswords, setShowPasswords] = useState(false);
     const [avatarPreview, setAvatarPreview] = useState(null);
     const [avatarDragging, setAvatarDragging] = useState(false);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [savingProfile, setSavingProfile] = useState(false);
+    const [savingPassword, setSavingPassword] = useState(false);
 
     useEffect(() => {
-        setProfileForm({
-            name: profileSource.name || user?.name || '',
-            email: profileSource.email || user?.email || '',
-            phone: profileSource.phone || '',
-            school: profileSource.school || '',
-            major: profileSource.major || '',
-            bio: profileSource.bio || '',
-        });
-    }, [profileSource.bio, profileSource.email, profileSource.major, profileSource.name, profileSource.phone, profileSource.school, user?.email, user?.name]);
+        setPhone(profileSource.phone || '');
+    }, [profileSource.phone]);
 
     useEffect(() => () => {
         if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     }, [avatarPreview]);
 
     const passwordStrength = useMemo(() => getPasswordStrength(passwordForm.newPassword), [passwordForm.newPassword]);
-
-    const handleProfileChange = (event) => {
-        const { name, value } = event.target;
-        setProfileForm((current) => ({ ...current, [name]: value }));
-    };
 
     const handlePasswordChange = (event) => {
         const { name, value } = event.target;
@@ -119,7 +106,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
 
     const handleProfileSubmit = async (event) => {
         event.preventDefault();
-        const { error, value } = studentProfileSchema.validate(profileForm, {
+        const { error, value } = studentProfileSchema.validate({ phone }, {
             abortEarly: true,
             stripUnknown: true,
         });
@@ -131,7 +118,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
         setSavingProfile(true);
         try {
             const result = await updateDashboardProfile(value);
-            toast.success(result.message || 'Cập nhật hồ sơ thành công.');
+            toast.success(result.message || 'Cập nhật thông tin liên hệ thành công.');
             onProfileUpdated?.(result.profile);
         } catch (error) {
             toast.error(error.message);
@@ -151,6 +138,7 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
             return;
         }
 
+        setSavingPassword(true);
         try {
             const result = await updateDashboardPassword({
                 currentPassword: value.currentPassword,
@@ -158,9 +146,12 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
             });
             toast.success(result.message || 'Đổi mật khẩu thành công.');
             setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+            setShowPasswords(false);
             onProfileUpdated?.(result.profile);
         } catch (error) {
             toast.error(error.message);
+        } finally {
+            setSavingPassword(false);
         }
     };
 
@@ -170,12 +161,17 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
     return (
         <div className="student-view">
             <header className="student-page-head">
-                <div>
-                    <h1>Hồ sơ học viên</h1>
-                    <p>Quản lý thông tin cá nhân, avatar và mật khẩu.</p>
+                <span className="student-page-head__icon" aria-hidden="true">
+                    <UserCheck size={16} />
+                </span>
+                <div className="student-page-head__copy">
+                    <h1>Hồ sơ sinh viên</h1>
+                    <p>Định danh học vụ chính quy, thông tin liên hệ và bảo mật tài khoản khảo thí.</p>
                 </div>
             </header>
-            <div className="student-profile-grid">
+
+            {/* Hàng 1: Khối Hồ sơ & Định danh học vụ hợp nhất (Unified Full-Width Card) */}
+            <div className="student-profile-grid student-profile-unified-card">
                 <aside className="student-profile-card">
                     <div
                         className={`student-avatar-uploader ${avatarDragging ? 'is-dragging' : ''}`}
@@ -185,21 +181,33 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                         onDrop={handleAvatarDrop}
                     >
                         <div className="student-profile-avatar">
-                            {avatarSrc ? <img src={avatarSrc} alt="Ảnh đại diện" /> : getInitials(profileForm.name)}
+                            {avatarSrc ? <img src={avatarSrc} alt="Ảnh đại diện" /> : getInitials(displayName)}
                         </div>
-                        <strong>{profileForm.name || 'Học viên'}</strong>
-                        <span>{profileForm.email || 'Chưa có email'}</span>
-                        <small>Tham gia: {profileSource.joinDate || 'Chưa có dữ liệu'}</small>
-                        <p>Kéo thả avatar vào đây hoặc chọn ảnh</p>
+                        <strong>{displayName}</strong>
+                        <div className="student-profile-id-pills">
+                            <span className="student-academic-badge">
+                                <IdCard size={12} />
+                                {studentCode ? `MSSV: ${studentCode}` : 'MSSV: Chưa đồng bộ'}
+                            </span>
+                            {cohortClass && (
+                                <span className="student-academic-badge student-academic-badge--cohort">
+                                    <GraduationCap size={12} />
+                                    {cohortClass}
+                                </span>
+                            )}
+                        </div>
+                        <span>{displayEmail}</span>
+                        <small>Kích hoạt: {profileSource.joinDate || 'Tài khoản chính quy'}</small>
+                        <p>Kéo thả ảnh thẻ / ảnh đại diện hoặc chọn ảnh</p>
                         <em>JPG, PNG, WebP tối đa 2MB</em>
                         <label>
-                            {uploadingAvatar ? 'Đang upload...' : 'Chọn ảnh'}
+                            {uploadingAvatar ? 'Đang tải lên...' : 'Đổi ảnh đại diện'}
                             <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploadingAvatar} onChange={handleAvatarSelect} />
                         </label>
                         {uploadingAvatar && (
                             <div className="student-upload-progress">
                                 <div className="student-upload-progress__head">
-                                    <span>Đang upload</span>
+                                    <span>Đang tải lên</span>
                                     <strong>{uploadProgress}%</strong>
                                 </div>
                                 <div className="student-upload-progress__track">
@@ -209,97 +217,159 @@ export default function ProfilePanel({ user, profile, onProfileUpdated }) {
                         )}
                     </div>
                 </aside>
+
                 <div className="student-profile-forms">
                     <form className="student-form-card" onSubmit={handleProfileSubmit}>
-                        <div className="student-form-head">
-                            <h2>Thông tin cơ bản</h2>
+                        <div className="student-form-head student-form-head--row">
+                            <div className="student-form-head__title">
+                                <span className="student-form-head__icon is-blue" aria-hidden="true">
+                                    <IdCard size={16} />
+                                </span>
+                                <div>
+                                    <h2>Định danh học vụ & Thông tin liên hệ</h2>
+                                    <small>Dữ liệu hồ sơ sinh viên đồng bộ theo danh sách lớp học phần</small>
+                                </div>
+                            </div>
                         </div>
+
+                        <div className="student-academic-lock-note">
+                            <Lock size={15} />
+                            <span>
+                                Thông tin định danh học vụ (MSSV, Họ tên, Email, Lớp sinh hoạt) được quản lý tập trung bởi Phòng Đào tạo & Khảo thí để bảo đảm tính xác thực trong phòng thi.
+                            </span>
+                        </div>
+
+                        <div className="student-readonly-grid" aria-label="Thông tin học vụ cố định">
+                            <div className="student-readonly-item">
+                                <span className="student-readonly-item__label">
+                                    <IdCard size={13} /> Mã số sinh viên (MSSV)
+                                </span>
+                                <strong>{studentCode || 'Chưa đồng bộ từ danh sách lớp'}</strong>
+                            </div>
+                            <div className="student-readonly-item">
+                                <span className="student-readonly-item__label">
+                                    <UserCheck size={13} /> Họ và tên sinh viên
+                                </span>
+                                <strong>{displayName}</strong>
+                            </div>
+                            <div className="student-readonly-item">
+                                <span className="student-readonly-item__label">
+                                    <Mail size={13} /> Email học vụ
+                                </span>
+                                <strong>{displayEmail}</strong>
+                            </div>
+                            <div className="student-readonly-item">
+                                <span className="student-readonly-item__label">
+                                    <GraduationCap size={13} /> Lớp sinh hoạt / Niên khóa
+                                </span>
+                                <strong>{cohortClass || 'Theo danh sách lớp học phần'}</strong>
+                            </div>
+                        </div>
+
                         <div className="student-form-grid">
-                            <label>Họ tên<input name="name" value={profileForm.name} onChange={handleProfileChange} /></label>
-                            <label>Email<input name="email" type="email" value={profileForm.email} onChange={handleProfileChange} /></label>
-                            <label>Số điện thoại<input name="phone" value={profileForm.phone} onChange={handleProfileChange} placeholder="090..." /></label>
-                            <label>Trường/Lớp<input name="school" value={profileForm.school} onChange={handleProfileChange} /></label>
-                            <label>Chuyên ngành<input name="major" value={profileForm.major} onChange={handleProfileChange} /></label>
                             <label className="student-form-field--full">
-                                Giới thiệu
-                                <textarea name="bio" value={profileForm.bio} onChange={handleProfileChange} rows={3} />
+                                <span className="student-contact-label">
+                                    <Phone size={13} /> Số điện thoại liên hệ
+                                </span>
+                                <input
+                                    name="phone"
+                                    value={phone}
+                                    onChange={(event) => setPhone(event.target.value)}
+                                    placeholder="Nhập số điện thoại liên hệ (VD: 0901234567)..."
+                                />
                             </label>
                         </div>
-                        <button type="submit" disabled={savingProfile}>{savingProfile ? 'Đang lưu...' : 'Cập nhật hồ sơ'}</button>
+                        <button type="submit" disabled={savingProfile}>
+                            {savingProfile ? 'Đang lưu...' : 'Lưu thông tin liên hệ'}
+                        </button>
                     </form>
-                    {profileSource.provider === 'google' ? (
-                        <div className="student-form-card">
-                            <div className="student-form-head">
-                                <h2>Thiết lập mật khẩu</h2>
-                            </div>
-                            <div className="student-inline-note">
-                                <ShieldCheck size={16} />
-                                <span>
-                                    Tài khoản Google chỉ có thể thiết lập mật khẩu qua liên kết một lần gửi đến email.
-                                    {' '}
-                                    <Link to="/forgot-password">Gửi liên kết thiết lập mật khẩu</Link>
-                                </span>
-                            </div>
-                        </div>
-                    ) : (
-                        <form className="student-form-card" onSubmit={handlePasswordSubmit}>
-                            <div className="student-form-head">
-                                <h2>Đổi mật khẩu</h2>
-                            </div>
-                            <div className="student-form-grid">
-                                <label className="student-form-field--full">
-                                    Mật khẩu hiện tại
-                                    <input
-                                        name="currentPassword"
-                                        type="password"
-                                        value={passwordForm.currentPassword}
-                                        onChange={handlePasswordChange}
-                                        placeholder="Nhập để xác thực đổi mật khẩu..."
-                                    />
-                                </label>
-                                <label>
-                                    Mật khẩu mới
-                                    <input
-                                        name="newPassword"
-                                        type="password"
-                                        value={passwordForm.newPassword}
-                                        onChange={handlePasswordChange}
-                                        placeholder="Nhập mật khẩu mới..."
-                                    />
-                                </label>
-                                <label>
-                                    Xác nhận mật khẩu
-                                    <input
-                                        name="confirmPassword"
-                                        type="password"
-                                        value={passwordForm.confirmPassword}
-                                        onChange={handlePasswordChange}
-                                        placeholder="Nhập lại mật khẩu mới..."
-                                    />
-                                </label>
-                            </div>
-                            {passwordForm.newPassword && (
-                                <div className={`student-password-strength student-password-strength--${passwordStrength.score}`}>
-                                    <div className="student-password-strength__head">
-                                        <strong style={{ color: passwordStrength.color }}>{passwordStrength.label}</strong>
-                                    </div>
-                                    <div className="student-password-strength__bars">
-                                        {[1, 2, 3, 4, 5].map((level) => (
-                                            <span
-                                                key={level}
-                                                style={{ background: level <= passwordStrength.score ? passwordStrength.color : '#e2e8f0' }}
-                                            />
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                            <button type="submit">Đổi mật khẩu</button>
-                        </form>
-                    )}
                 </div>
             </div>
-            <div className="student-session-block">
-                <SessionManager />
+
+            {/* Hàng 2: Bảo mật mật khẩu & Quản lý Thiết bị đăng nhập (2 cột cân đối) */}
+            <div className="student-security-grid">
+                <div className="student-profile-forms">
+                    <form className="student-form-card" onSubmit={handlePasswordSubmit}>
+                        <div className="student-form-head student-form-head--row">
+                            <div className="student-form-head__title">
+                                <span className="student-form-head__icon is-emerald" aria-hidden="true">
+                                    <ShieldCheck size={16} />
+                                </span>
+                                <div>
+                                    <h2>Đổi mật khẩu tài khoản</h2>
+                                    <small>Bảo mật tài khoản dự thi và bảng điểm cá nhân</small>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="student-password-toggle-btn"
+                                onClick={() => setShowPasswords((prev) => !prev)}
+                            >
+                                {showPasswords ? <EyeOff size={13} /> : <Eye size={13} />}
+                                <span>{showPasswords ? 'Ẩn' : 'Hiện'}</span>
+                            </button>
+                        </div>
+
+                        <div className="student-form-grid">
+                            <label className="student-form-field--full">
+                                Mật khẩu hiện tại
+                                <input
+                                    name="currentPassword"
+                                    type={showPasswords ? 'text' : 'password'}
+                                    value={passwordForm.currentPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="Nhập mật khẩu hiện tại để xác thực..."
+                                />
+                            </label>
+                            <label>
+                                Mật khẩu mới
+                                <input
+                                    name="newPassword"
+                                    type={showPasswords ? 'text' : 'password'}
+                                    value={passwordForm.newPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="Nhập mật khẩu mới..."
+                                />
+                            </label>
+                            <label>
+                                Xác nhận mật khẩu
+                                <input
+                                    name="confirmPassword"
+                                    type={showPasswords ? 'text' : 'password'}
+                                    value={passwordForm.confirmPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="Nhập lại mật khẩu mới..."
+                                />
+                            </label>
+                        </div>
+                        {passwordForm.newPassword && (
+                            <div className={`student-password-strength student-password-strength--${passwordStrength.score}`}>
+                                <div className="student-password-strength__head">
+                                    <strong style={{ color: passwordStrength.color }}>{passwordStrength.label}</strong>
+                                </div>
+                                <div className="student-password-strength__bars">
+                                    {[1, 2, 3, 4, 5].map((level) => (
+                                        <span
+                                            key={level}
+                                            style={{ background: level <= passwordStrength.score ? passwordStrength.color : '#e2e8f0' }}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        <div className="student-password-foot-note">
+                            <KeyRound size={13} />
+                            <span>Khi đổi mật khẩu, các thiết bị khác sẽ tự động đăng xuất để bảo vệ tài khoản.</span>
+                        </div>
+                        <button type="submit" disabled={savingPassword}>
+                            {savingPassword ? 'Đang cập nhật...' : 'Đổi mật khẩu'}
+                        </button>
+                    </form>
+                </div>
+
+                <div className="student-session-block">
+                    <SessionManager />
+                </div>
             </div>
         </div>
     );

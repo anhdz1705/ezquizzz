@@ -1,5 +1,12 @@
 export const difficultyLabel = {
-    easy: 'Dễ',
+    easy: 'Cơ bản',
     medium: 'Trung bình',
-    hard: 'Khó',
+    hard: 'Vận dụng cao',
+};
+
+export const examTypeLabel = {
+    practice: 'Bài kiểm tra',
+    quiz: 'Bài thi chính thức',
+    midterm: 'Thi giữa kỳ',
+    final: 'Thi cuối kỳ',
 };

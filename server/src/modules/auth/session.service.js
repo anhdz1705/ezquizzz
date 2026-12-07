@@ -9,7 +9,7 @@ function hashToken(token) {
     return crypto.createHash('sha256').update(String(token || '')).digest('hex');
 }
 
-function createUnauthorizedError(message = 'Phien dang nhap khong hop le hoac da het han.') {
+function createUnauthorizedError(message = 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.') {
     const error = new Error(message);
     error.statusCode = 401;
     return error;
@@ -26,19 +26,23 @@ function getRefreshExpiry() {
     return new Date(Date.now() + REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000);
 }
 
-function buildAccessTokenPayload(user, sessionId) {
-    return {
+function buildAccessTokenPayload(user, sessionId, options = {}) {
+    const payload = {
         id: user.id,
         email: user.email,
         role: user.role,
         sessionId,
         tokenVersion: Number(user.token_version || 0),
     };
+    if (options.isExamBypass) {
+        payload.isExamBypass = true;
+    }
+    return payload;
 }
 
-function signAccessToken(user, sessionId) {
+function signAccessToken(user, sessionId, options = {}) {
     return jwt.sign(
-        buildAccessTokenPayload(user, sessionId),
+        buildAccessTokenPayload(user, sessionId, options),
         process.env.JWT_SECRET,
         { expiresIn: ACCESS_TOKEN_TTL }
     );
@@ -91,7 +95,7 @@ async function issueAuthSession(user, options = {}) {
     );
 
     return {
-        accessToken: signAccessToken(user, sessionId),
+        accessToken: signAccessToken(user, sessionId, options),
         refreshToken: refresh.token,
         refreshExpiresAt: expiresAt,
     };
@@ -119,7 +123,8 @@ async function rotateRefreshSession(refreshToken, options = {}) {
                     s.token_version AS session_token_version,
                     s.expires_at, s.revoked_at,
                     u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
-                    u.token_version, u.email_verified_at
+                    u.token_version, u.email_verified_at,
+                    u.student_code, u.cohort_class, u.must_change_password
              FROM auth_sessions s
              JOIN users u ON u.id = s.user_id
              WHERE s.id = ?
@@ -147,12 +152,12 @@ async function rotateRefreshSession(refreshToken, options = {}) {
         }
 
         if (row.status !== 'active') {
-            throw createUnauthorizedError('Tai khoan khong con hoat dong.');
+            throw createUnauthorizedError('Tài khoản không còn hoạt động.');
         }
 
         if (row.role === 'teacher' && !row.email_verified_at) {
             throw createForbiddenError(
-                'Vui long xac minh email de su dung Teacher Portal.',
+                'Vui lòng xác minh email để sử dụng Teacher Portal.',
                 'EMAIL_VERIFICATION_REQUIRED'
             );
         }
@@ -208,6 +213,9 @@ async function rotateRefreshSession(refreshToken, options = {}) {
             provider: row.provider,
             token_version: row.token_version,
             email_verified_at: row.email_verified_at,
+            student_code: row.student_code || null,
+            cohort_class: row.cohort_class || null,
+            must_change_password: Boolean(row.must_change_password),
         };
 
         if (shouldManageConnection) {
@@ -227,6 +235,78 @@ async function rotateRefreshSession(refreshToken, options = {}) {
     } finally {
         if (shouldManageConnection) connection.release();
     }
+}
+
+async function verifyAndRefreshFromAccessToken(accessToken, options = {}) {
+    if (!accessToken) throw createUnauthorizedError();
+    let decoded;
+    try {
+        decoded = jwt.verify(String(accessToken), process.env.JWT_SECRET);
+    } catch {
+        throw createUnauthorizedError();
+    }
+
+    if (!decoded?.id || !decoded?.sessionId) {
+        throw createUnauthorizedError();
+    }
+
+    const metadata = options.requestMetadata || {};
+    const [rows] = await db.query(
+        `SELECT s.id AS session_id, s.token_version AS session_token_version,
+                s.expires_at, s.revoked_at,
+                u.id, u.name, u.email, u.role, u.status, u.avatar, u.provider,
+                u.token_version, u.email_verified_at,
+                u.student_code, u.cohort_class, u.must_change_password
+         FROM auth_sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.id = ? AND s.user_id = ?
+         LIMIT 1`,
+        [decoded.sessionId, decoded.id]
+    );
+
+    const row = rows[0];
+    if (!row) throw createUnauthorizedError();
+    if (row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) {
+        throw createUnauthorizedError();
+    }
+    if (row.status !== 'active') {
+        throw createUnauthorizedError('Tài khoản không còn hoạt động.');
+    }
+    if (Number(row.session_token_version || 0) !== Number(row.token_version || 0)) {
+        throw createUnauthorizedError();
+    }
+
+    await db.query(
+        `UPDATE auth_sessions
+         SET last_used_at = NOW(),
+             user_agent = COALESCE(?, user_agent),
+             ip_address = COALESCE(?, ip_address)
+         WHERE id = ?`,
+        [metadata.userAgent || null, metadata.ipAddress || null, decoded.sessionId]
+    );
+
+    const user = {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        role: row.role,
+        avatar: row.avatar,
+        provider: row.provider,
+        token_version: row.token_version,
+        email_verified_at: row.email_verified_at,
+        student_code: row.student_code || null,
+        cohort_class: row.cohort_class || null,
+        must_change_password: Boolean(row.must_change_password),
+    };
+
+    return {
+        user,
+        accessToken: signAccessToken(user, decoded.sessionId, {
+            isExamBypass: Boolean(decoded.isExamBypass),
+        }),
+        refreshToken: null,
+        refreshExpiresAt: row.expires_at,
+    };
 }
 
 async function revokeSession(sessionId, connection = db) {
@@ -299,6 +379,7 @@ module.exports = {
     issueAuthSession,
     listUserSessions,
     rotateRefreshSession,
+    verifyAndRefreshFromAccessToken,
     revokeOtherSessions,
     revokeOwnedSession,
     revokeSession,

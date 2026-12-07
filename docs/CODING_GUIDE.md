@@ -28,7 +28,7 @@ app  →  pages  →  widgets | features  →  shared
 | Guard/route/provider toàn app | `src/app/router/`, `src/app/providers/` |
 
 Ví dụ feature hiện có để bắt chước: `src/features/teacher/question-bank/`,
-`src/features/student/practice-quizzes/`, `src/widgets/navbar/`.
+`src/features/teacher/course-outcomes/`, `src/widgets/navbar/`.
 
 ### Gọi API từ frontend
 
@@ -87,9 +87,9 @@ http/portals/*.routes.js → modules/<domain>/*.controller.js → *.service.js �
 |---|---|
 | Endpoint mới cho domain đã có module | Handler vào `server/src/modules/<domain>/<...>.controller.js`, SQL/business vào `<...>.service.js`, mount trong `src/http/portals/<portal>.routes.js` **và cập nhật `test/contracts/apiRouteManifest.js` trong cùng PR** |
 | Domain mới | `server/src/modules/<domain>/{<domain>.controller.js, <domain>.service.js}`; nhiều portal → `teacher.controller.js`/`admin.controller.js`... |
-| Adapter hệ thống ngoài (email, AI, payment, storage) | `server/src/infrastructure/<loai>/` |
+| Adapter hệ thống ngoài (email, AI, storage, cronjob) | `server/src/infrastructure/<loai>/` |
 | Hàm thuần dùng chung nhiều module | `server/src/shared/` (vd `antiCheatUtils`, `activityLog`) |
-| Migration DB | File `.sql` mới trong `server/database/migrations/` + **append vào `manifest.js`** (`inSchemaSnapshot: false`); cú pháp MySQL 8 + mysql2: không `DELIMITER`, không `ADD COLUMN IF NOT EXISTS`; chạy `npm run db:migrate` |
+| Migration DB | File `.sql` mới trong `server/database/migrations/` + **append vào `manifest.js`** (`inSchemaSnapshot: false`); tương thích PostgreSQL 16; chạy `npm run db:migrate --prefix server` |
 | Integration test | `server/test/integration/xxx.test.js` + thêm vào `TEST_FILES` trong `test/run-integration-tests.js` |
 
 ### Quy tắc bắt buộc (chi tiết: `server/src/modules/README.md`)
@@ -113,8 +113,9 @@ http/portals/*.routes.js → modules/<domain>/*.controller.js → *.service.js �
 
 - Nhỏ gọn: `server/src/modules/contact/` (controller validate + service INSERT + gọi chéo notifications).
 - Hai portal: `server/src/modules/categories/` (teacher.controller + admin.controller chung categories.service).
-- Có transaction + gọi chéo trong transaction: `server/src/modules/questions/questions.service.js`
-  (`updateQuestion` gọi `approval.service.invalidateQuestionApprovals(questionId, teacherId, connection)`).
+- Quản lý câu hỏi & ngân hàng câu hỏi học phần: `server/src/modules/questions/questions.service.js`.
+- Chuẩn đầu ra & Động cơ đo lường OBE: `server/src/modules/outcomes/`
+  (`teacher.controller.js` + `courses.service.js`, `alignment.service.js`, `attainment.service.js` tính toán ma trận thực chứng và xuất kiểm định AUN-QA).
 
 ---
 

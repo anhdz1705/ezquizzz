@@ -38,7 +38,7 @@
     color: #2563eb;
 }
 
-.student-overview-metric span:not(.student-overview-metric__icon) {
+.student-overview-metric > div > span {
     display: block;
     color: #64748b;
     font-size: 12px;

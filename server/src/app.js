@@ -6,6 +6,8 @@ const helmet = require('helmet');
 const {
     AVATAR_DIR,
     AVATAR_PUBLIC_PREFIX,
+    QUESTION_IMAGE_DIR,
+    QUESTION_IMAGE_PUBLIC_PREFIX,
 } = require('./config/paths');
 const { API_ROUTE_MOUNTS } = require('./http/api.routes');
 const errorHandler = require('./http/middleware/errorHandler');
@@ -46,8 +48,9 @@ function createApp({
         credentials: true,
     }));
     app.use(createRequestContext({ logger }));
-    app.use(express.json());
+    app.use(express.json({ limit: '2mb' }));
     app.use(AVATAR_PUBLIC_PREFIX, express.static(AVATAR_DIR));
+    app.use(QUESTION_IMAGE_PUBLIC_PREFIX, express.static(QUESTION_IMAGE_DIR));
     app.use('/api', globalApiLimiter);
 
     // Health check giữ inline TRƯỚC vòng lặp mount — vị trí layer 'bound dispatch'

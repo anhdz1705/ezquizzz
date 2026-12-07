@@ -95,17 +95,6 @@ test('maintenance expires abandoned attempts and cleans bounded old data', async
              VALUES (?, 'Old', 'Old notification', TRUE, DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 120 DAY))`,
             [fixture.studentId]
         );
-        const [[plan]] = await pool.query(
-            'SELECT id, price_monthly FROM subscription_plans ORDER BY id LIMIT 1'
-        );
-        const orderId = `ops-${suffix}`;
-        await pool.query(
-            `INSERT INTO payment_transactions
-                (user_id, plan_id, amount, status, order_id, created_at)
-             VALUES (?, ?, ?, 'pending', ?, DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 48 HOUR))`,
-            [fixture.teacherId, plan.id, plan.price_monthly, orderId]
-        );
-
         const { runOperationalMaintenance } = require(
             '../../src/modules/maintenance/maintenance.service'
         );
@@ -114,7 +103,6 @@ test('maintenance expires abandoned attempts and cleans bounded old data', async
                 authSessionDays: 30,
                 activityLogDays: 180,
                 notificationDays: 90,
-                pendingPaymentHours: 24,
                 batchSize: 100,
             },
         });
@@ -122,7 +110,6 @@ test('maintenance expires abandoned attempts and cleans bounded old data', async
         assert.ok(result.cleanup.deletedAuthSessions >= 1);
         assert.ok(result.cleanup.deletedActivityLogs >= 1);
         assert.ok(result.cleanup.deletedNotifications >= 1);
-        assert.ok(result.cleanup.expiredPayments >= 1);
 
         const [[attempt]] = await pool.query(
             'SELECT status, submission_reason FROM quiz_attempts WHERE id = ?',
@@ -130,11 +117,6 @@ test('maintenance expires abandoned attempts and cleans bounded old data', async
         );
         assert.equal(attempt.status, 'submitted');
         assert.equal(attempt.submission_reason, 'duration_elapsed');
-        const [[payment]] = await pool.query(
-            'SELECT status FROM payment_transactions WHERE order_id = ?',
-            [orderId]
-        );
-        assert.equal(payment.status, 'expired');
         const [[oldRows]] = await pool.query(
             `SELECT
                 (SELECT COUNT(*) FROM activity_logs WHERE id = ?) AS activities,

@@ -47,6 +47,7 @@ export {
     executeProctorAttemptAction,
     streamExamRoomMonitor,
     downloadQuizReportExcel,
+    downloadReportsSummaryExcel,
 } from './reports/api/reportsApi';
 export {
     getTeacherProfile,

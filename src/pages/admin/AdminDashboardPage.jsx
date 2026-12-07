@@ -31,6 +31,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
     const activeTab = getValidTab(rawTabParam) || (rawTabParam ? 'overview' : (getValidTab(initialTab) || 'overview'));
 
     const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
+    const [dashboardSemesterId, setDashboardSemesterId] = useState('active');
     const [dashboardLoading, setDashboardLoading] = useState(true);
     const [dashboardError, setDashboardError] = useState('');
     const [isReportDetailOpen, setIsReportDetailOpen] = useState(false);
@@ -79,10 +80,11 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
         dashboard.stats?.totalUsers,
     ]);
 
-    const loadDashboard = useCallback(async () => {
+    const loadDashboard = useCallback(async (semesterIdOverride = undefined) => {
+        const targetSemesterId = semesterIdOverride !== undefined ? semesterIdOverride : dashboardSemesterId;
         setDashboardLoading(true);
         try {
-            const result = await adminApi.getAdminDashboard();
+            const result = await adminApi.getAdminDashboard({ semesterId: targetSemesterId });
             setDashboard(normalizeDashboard(result));
             setDashboardError('');
         } catch (err) {
@@ -90,6 +92,10 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
         } finally {
             setDashboardLoading(false);
         }
+    }, [dashboardSemesterId]);
+
+    const handleSemesterChange = useCallback((nextSemesterId) => {
+        setDashboardSemesterId(nextSemesterId);
     }, []);
 
     useEffect(() => {
@@ -104,10 +110,17 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
         }
     }, [getValidTab, rawTabParam, searchParams, setSearchParams]);
 
-    const handleTabChange = useCallback((tab) => {
+    const handleTabChange = useCallback((tab, extraParams = {}) => {
         const validTab = getValidTab(tab) || 'overview';
         const nextParams = new URLSearchParams();
         nextParams.set('tab', validTab);
+        if (extraParams && typeof extraParams === 'object') {
+            Object.entries(extraParams).forEach(([k, v]) => {
+                if (v != null && String(v).trim() !== '') {
+                    nextParams.set(k, String(v));
+                }
+            });
+        }
         setSearchParams(nextParams, { replace: true });
         if (validTab === 'overview' && activeTab !== 'overview') {
             loadDashboard();
@@ -126,7 +139,9 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                     dashboard={dashboard}
                     loading={dashboardLoading}
                     error={dashboardError}
-                    onRefresh={loadDashboard}
+                    selectedSemesterId={dashboardSemesterId}
+                    onSemesterChange={handleSemesterChange}
+                    onRefresh={() => loadDashboard()}
                     onNavigateTab={handleTabChange}
                 />
             )}
@@ -159,14 +174,21 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                 />
             )}
             {activeTab === 'quizzes' && (
-                <QuizPanel isAdminView />
+                <QuizPanel
+                    isAdminView
+                    onOpenMonitor={(quiz) => setSearchParams({ tab: 'results', quizId: String(quiz.id), view: 'monitor' })}
+                    onOpenResults={(quiz) => setSearchParams({ tab: 'results', quizId: String(quiz.id) })}
+                />
             )}
             {activeTab === 'results' && (
                 <ReportPanel
                     isAdminView
                     onDetailViewChange={setIsReportDetailOpen}
+                    initialQuizId={searchParams.get('quizId') || ''}
                     initialView={searchParams.get('view') || ''}
                     initialCourseId={searchParams.get('courseId') || ''}
+                    onInitialQuizHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
+                    onInitialViewHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
                 />
             )}
             {activeTab === 'audit' && (

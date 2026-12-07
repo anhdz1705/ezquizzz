@@ -47,7 +47,7 @@ exports.getQuizzes = async (req, res, next) => {
             search = '',
         } = req.query;
 
-        const { rows, total } = await quizzesService.listQuizzes(teacherId, {
+        const { rows, total, statusCounts } = await quizzesService.listQuizzes(teacherId, {
             limit,
             offset,
             scope,
@@ -59,6 +59,7 @@ exports.getQuizzes = async (req, res, next) => {
         res.json({
             success: true,
             data: rows,
+            statusCounts,
             pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
         });
     } catch (error) { next(error); }

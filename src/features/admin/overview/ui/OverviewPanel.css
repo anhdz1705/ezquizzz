@@ -88,6 +88,24 @@
     font-weight: 600;
 }
 
+.admin-overview__semester-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+}
+
+.admin-overview__semester-select {
+    border: 0;
+    background: transparent;
+    color: #0f172a;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+    padding-right: 4px;
+    outline: none;
+}
+
 /* Live pulsing green dot indicator (Heartbeat effect) */
 .admin-overview__live-indicator {
     position: relative;

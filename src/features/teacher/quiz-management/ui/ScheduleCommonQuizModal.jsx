@@ -93,9 +93,18 @@ export default function ScheduleCommonQuizModal({ quiz, onClose, onScheduled }) 
         const openAt = toApiDateTime(form.open_time);
         const closeAt = toApiDateTime(form.close_time);
 
-        if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
-            toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
-            return;
+        if (openAt && closeAt) {
+            const diffMs = new Date(closeAt).getTime() - new Date(openAt).getTime();
+            if (diffMs <= 0) {
+                toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
+                return;
+            }
+            const durationMins = Number(form.duration) || 60;
+            if (diffMs <= durationMins * 60 * 1000) {
+                const windowMins = Math.max(0, Math.round(diffMs / 60000));
+                toast.error(`Khoảng thời gian ca thi (${windowMins} phút) phải lớn hơn thời gian làm bài (${durationMins} phút).`);
+                return;
+            }
         }
 
         setSaving(true);

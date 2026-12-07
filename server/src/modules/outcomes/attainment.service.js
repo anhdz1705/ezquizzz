@@ -302,6 +302,7 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
             code: clo.code,
             description: clo.description,
             bloomLevel: clo.bloom_level,
+            isCore: Boolean(clo.is_core),
             threshold: Number(clo.threshold || threshold),
             target: Number(clo.target || target),
             questions: new Set(),
@@ -405,6 +406,7 @@ async function calculateQuizCloAttainment(quizId, teacherId) {
             code: meta.code,
             description: meta.description,
             bloomLevel: meta.bloomLevel,
+            isCore: Boolean(meta.isCore),
             questionCount: meta.questions.size,
             threshold: meta.threshold,
             target: meta.target,
@@ -1914,6 +1916,16 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
     let assessedCountForScore = 0;
     let passedCourseCount = 0;
 
+    const quizMetaById = new Map(
+        quizzes.map((q) => [
+            Number(q.id),
+            {
+                componentId: q.assessment_component_id ? Number(q.assessment_component_id) : null,
+                componentWeight: Number(q.component_weight || 0),
+            },
+        ])
+    );
+
     const studentsGradebook = enrollmentRows.map((enrollment, idx) => {
         const effectiveUserId = enrollment.student_id || enrollment.linked_user_id;
         const userId = effectiveUserId ? Number(effectiveUserId) : null;
@@ -1922,17 +1934,40 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
         const componentScores = {};
         const quizScores = userId ? (userQuizMap.get(userId) || {}) : {};
         let finalGrade10 = null;
-        let letterGrade = '—';
+        let assessedWeightPercent = 0;
         const quizPercents = userId ? (userQuizScores.get(userId) || []) : [];
         if (isAssessed && quizPercents.length > 0) {
-            const avgPercent = quizPercents.reduce((a, b) => a + b, 0) / quizPercents.length;
-            finalGrade10 = roundOne(avgPercent / 10);
-            letterGrade = getLetterGrade(finalGrade10);
-            gradeDistribution[letterGrade] = (gradeDistribution[letterGrade] || 0) + 1;
-            sumClassScore10 += finalGrade10;
-            assessedCountForScore += 1;
-            if (isCoursePassed(finalGrade10)) {
-                passedCourseCount += 1;
+            // Tính điểm theo trọng số Thành phần đánh giá (chuẩn hóa trên trọng số đã chấm),
+            // đồng nhất 100% với Bảng điểm Sinh viên; fallback sang TB cộng nếu bài thi chưa gắn trọng số.
+            const scoresByComp = new Map();
+            for (const [qIdStr, qEntry] of Object.entries(quizScores)) {
+                const qMeta = quizMetaById.get(Number(qIdStr));
+                if (!qMeta?.componentId || !(qMeta.componentWeight > 0)) continue;
+                if (!scoresByComp.has(qMeta.componentId)) {
+                    scoresByComp.set(qMeta.componentId, { weight: qMeta.componentWeight, scores10: [] });
+                }
+                scoresByComp.get(qMeta.componentId).scores10.push(Number(qEntry.score10 || 0));
+            }
+            if (scoresByComp.size > 0) {
+                let weightedSum = 0;
+                for (const [compId, entry] of scoresByComp.entries()) {
+                    const compAvg10 = entry.scores10.reduce((a, b) => a + b, 0) / entry.scores10.length;
+                    componentScores[compId] = roundOne(compAvg10);
+                    assessedWeightPercent += entry.weight;
+                    weightedSum += compAvg10 * entry.weight;
+                }
+                assessedWeightPercent = roundOne(assessedWeightPercent);
+                finalGrade10 = assessedWeightPercent > 0 ? roundOne(weightedSum / assessedWeightPercent) : null;
+            } else {
+                const avgPercent = quizPercents.reduce((a, b) => a + b, 0) / quizPercents.length;
+                finalGrade10 = roundOne(avgPercent / 10);
+            }
+            if (finalGrade10 !== null) {
+                sumClassScore10 += finalGrade10;
+                assessedCountForScore += 1;
+                if (isCoursePassed(finalGrade10)) {
+                    passedCourseCount += 1;
+                }
             }
         }
 
@@ -2035,7 +2070,7 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
             quizScores,
             completedQuizzesCount: quizPercents.length,
             finalGrade10,
-            letterGrade,
+            assessedWeightPercent,
             averageAttainment: avgCloPercent,
             averageCloAttainment: avgCloPercent,
             clos: closAttainment,
@@ -2116,7 +2151,6 @@ async function calculateClassCloAttainment(classId, teacherId, userRole = null) 
         cohortClass: s.cohortClass,
         email: s.email,
         finalGrade10: s.finalGrade10,
-        letterGrade: s.letterGrade,
         failedClos: clos.filter((c) => s.clos[c.code]?.assessed && !s.clos[c.code]?.isPassed).map((c) => c.code),
     }));
 
@@ -2212,7 +2246,7 @@ async function compareCourseClassesAttainment(courseId, teacherId, semesterId = 
 
     let sql = `
         SELECT cc.id, cc.class_code, cc.class_name, cc.semester_id,
-               s.code AS semester_code, s.name AS semester_name, s.academic_year,
+               s.code AS semester_code, s.name AS semester_name, s.academic_year, s.is_active AS semester_is_active,
                u.name AS teacher_name
         FROM course_classes cc
         JOIN academic_semesters s ON s.id = cc.semester_id
@@ -2237,6 +2271,7 @@ async function compareCourseClassesAttainment(courseId, teacherId, semesterId = 
                 classCode: c.class_code,
                 className: c.class_name,
                 semesterName: c.semester_name,
+                semesterIsActive: Boolean(c.semester_is_active),
                 academicYear: c.academic_year,
                 teacherName: c.teacher_name,
                 totalEnrolled: report.summary.totalEnrolled,

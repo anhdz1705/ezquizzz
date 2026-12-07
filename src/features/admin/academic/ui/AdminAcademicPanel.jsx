@@ -343,6 +343,11 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
         return Array.from(terms);
     }, [courses]);
 
+    const activeSemesters = useMemo(
+        () => semesters.filter((s) => Boolean(s.is_active)),
+        [semesters]
+    );
+
     // Filtered data for Semesters
     const filteredSemesters = useMemo(() => {
         return semesters.filter((sem) => {
@@ -1044,7 +1049,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                                 aria-label="Lọc theo học kỳ"
                             >
                                 <option value="">Tất cả học kỳ</option>
-                                {semesters.map((s) => (
+                                {activeSemesters.map((s) => (
                                     <option key={s.id} value={s.id}>
                                         {formatSemesterLabel(s)}
                                     </option>
@@ -1460,7 +1465,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
             <AdminCourseModal
                 isOpen={courseModalOpen}
                 editingCourse={editingCourse}
-                semesters={semesters}
+                semesters={activeSemesters}
                 onClose={() => {
                     setCourseModalOpen(false);
                     setEditingCourse(null);
@@ -1481,7 +1486,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                 isOpen={assignModal.isOpen}
                 onClose={() => setAssignModal({ isOpen: false })}
                 courses={courses}
-                semesters={semesters}
+                semesters={activeSemesters}
                 existingAssignments={assignments}
                 defaultCourseId={selectedAssignmentCourseId}
                 defaultSemesterId={selectedAssignmentSemesterId}
@@ -1507,7 +1512,7 @@ export default function AdminAcademicPanel({ mode = 'semesters', cachedData = nu
                 isOpen={classModal.isOpen}
                 editingClass={classModal.editingClass}
                 courses={courses}
-                semesters={semesters}
+                semesters={classModal.editingClass ? semesters : activeSemesters}
                 defaultCourseId={selectedClassCourseId}
                 defaultSemesterId={selectedClassSemesterId}
                 onClose={() => setClassModal({ isOpen: false, editingClass: null })}

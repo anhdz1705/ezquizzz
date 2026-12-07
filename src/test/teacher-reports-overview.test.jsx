@@ -76,11 +76,11 @@ test('Báo cáo thống kê có bộ lọc, xu hướng, biểu đồ và phân 
     expect(screen.getByText('Tỷ lệ đạt yêu cầu')).toBeInTheDocument();
     expect(screen.getByText('Cần xử lý ngay')).toBeInTheDocument();
     expect(container.querySelector('.teacher-report-summary-card--danger')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Biểu đồ thanh ngang lượt nộp theo bài thi' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Biểu đồ thanh ngang điểm trung bình hệ 10 theo bài thi' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Báo cáo theo bài thi' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'STT' })).toBeInTheDocument();
-    expect(screen.getByText('0.98/10')).toHaveClass('teacher-report-score--low');
-    expect(screen.getByText('9.00/10')).toHaveClass('teacher-report-score--high');
+    expect(screen.getByText('0.98/10', { selector: '.teacher-report-score' })).toHaveClass('teacher-report-score--low');
+    expect(screen.getByText('9.00/10', { selector: '.teacher-report-score' })).toHaveClass('teacher-report-score--high');
     expect(screen.getByRole('button', { name: 'Xem chi tiết báo cáo Kiểm tra Java căn bản' })).toHaveClass('teacher-report-action');
 
     const courseSelect = screen.getByLabelText('Lọc báo cáo theo học phần');

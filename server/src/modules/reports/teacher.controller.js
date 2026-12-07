@@ -42,6 +42,68 @@ function quizAccessParams(teacherId) {
     return [teacherId, teacherId, teacherId, teacherId, teacherId];
 }
 
+// Sinh viên thuộc diện dự thi của một bài thi (alias bài thi là `q`, lớp là `rc`):
+// - Bài thi của lớp: SV của chính lớp đó.
+// - Bài thi chung: SV các lớp cùng học phần (cùng học kỳ nếu bài thi gắn học kỳ),
+//   trừ những lớp đã có ca thi con riêng.
+const QUIZ_ROSTER_CLASS_SQL = `(
+    (q.class_id IS NOT NULL AND rc.id = q.class_id)
+    OR (q.class_id IS NULL AND rc.course_id = q.course_id AND rc.status <> 'archived'
+        AND (q.semester_id IS NULL OR rc.semester_id = q.semester_id)
+        AND NOT EXISTS (SELECT 1 FROM quizzes cq WHERE cq.parent_quiz_id = q.id AND cq.class_id = rc.id))
+)`;
+
+// Admin (Phòng Khảo thí) xem thống kê chất lượng ở cấp bài thi nhưng không xem nguyên văn đề/đáp án.
+function canViewQuestionContent(user) {
+    return user?.role !== 'admin';
+}
+
+function redactQuestionItem(item) {
+    return {
+        ...item,
+        content: null,
+        ...(Array.isArray(item.distractors)
+            ? { distractors: item.distractors.map((option) => ({ ...option, text: null })) }
+            : {}),
+    };
+}
+
+async function loadQuizRoster(quizId) {
+    const [rows] = await db.query(
+        `SELECT rc.class_code, ce.status, ce.student_code, ce.full_name, ce.email, ce.ban_reason,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM quiz_attempts a
+                    JOIN users u ON u.id = a.user_id
+                    WHERE a.quiz_id = q.id AND a.status = 'submitted'
+                      AND (a.user_id = ce.student_id OR LOWER(u.email) = LOWER(ce.email))
+                ) THEN 1 ELSE 0 END AS has_submitted
+         FROM quizzes q
+         JOIN course_classes rc ON ${QUIZ_ROSTER_CLASS_SQL}
+         JOIN class_enrollments ce ON ce.class_id = rc.id
+         WHERE q.id = ? AND ce.status IN ('enrolled', 'banned')
+         ORDER BY rc.class_code, ce.student_code`,
+        [quizId]
+    );
+    const toStudent = (row) => ({
+        studentCode: row.student_code,
+        student_code: row.student_code,
+        fullName: row.full_name,
+        name: row.full_name,
+        email: row.email,
+        classCode: row.class_code,
+        class_code: row.class_code,
+        banReason: row.ban_reason || null,
+        ban_reason: row.ban_reason || null,
+    });
+    const enrolled = rows.filter((row) => row.status === 'enrolled');
+    return {
+        eligible: enrolled.length,
+        submitted: enrolled.filter((row) => Number(row.has_submitted) === 1).length,
+        absentStudents: enrolled.filter((row) => Number(row.has_submitted) !== 1).map(toStudent),
+        bannedStudents: rows.filter((row) => row.status === 'banned').map(toStudent),
+    };
+}
+
 async function ensureTeacherReportQuiz(teacherId, quizId, connection = db) {
     await ensureFixedExamSetsSchema(connection);
     const [rows] = await connection.query(
@@ -117,6 +179,7 @@ exports.getReports = async (req, res, next) => {
                    MAX(COALESCE(q.semester_id, cc.semester_id)) AS semester_id,
                    MAX(sem.code) AS semester_code,
                    MAX(sem.name) AS semester_name,
+                   MAX(CASE WHEN sem.is_active = TRUE THEN 1 ELSE 0 END) AS semester_is_active,
                    MAX(COALESCE(cc.teacher_id, q.created_by)) AS teacher_id,
                    MAX(t_owner.name) AS teacher_name,
                    MAX(ac.name) AS component_name,
@@ -140,7 +203,10 @@ exports.getReports = async (req, res, next) => {
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 70 AND a.score < 85 THEN 1 ELSE 0 END) AS tier_good,
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score >= 50 AND a.score < 70 THEN 1 ELSE 0 END) AS tier_average,
                    SUM(CASE WHEN a.id IS NOT NULL AND a.score < 50 THEN 1 ELSE 0 END) AS tier_fail,
-                   SUM(CASE WHEN es.violation_level = 'high' THEN 1 ELSE 0 END) AS high_violation_count
+                   SUM(CASE WHEN es.violation_level = 'high' THEN 1 ELSE 0 END) AS high_violation_count,
+                   (SELECT COUNT(*) FROM class_enrollments ce
+                    JOIN course_classes rc ON rc.id = ce.class_id
+                    WHERE ce.status = 'enrolled' AND ${QUIZ_ROSTER_CLASS_SQL}) AS eligible_students
             FROM quizzes q
             LEFT JOIN courses co ON co.id = q.course_id
             LEFT JOIN course_classes cc ON cc.id = q.class_id
@@ -237,8 +303,30 @@ exports.getReports = async (req, res, next) => {
 
         let adminMeta = null;
         if (req.user?.role === 'admin') {
+            const banConds = ["ce.status = 'banned'"];
+            const banParams = [];
+            if (course_id && course_id !== 'all') {
+                banConds.push('cc.course_id = ?');
+                banParams.push(Number(course_id));
+            }
+            if (class_id && class_id !== 'all') {
+                banConds.push('cc.id = ?');
+                banParams.push(Number(class_id));
+            }
+            if (semester_id && semester_id !== 'all') {
+                banConds.push('cc.semester_id = ?');
+                banParams.push(Number(semester_id));
+            }
+            if (teacher_id && teacher_id !== 'all') {
+                banConds.push('cc.teacher_id = ?');
+                banParams.push(Number(teacher_id));
+            }
             const [banRows] = await db.query(
-                `SELECT COUNT(*) AS banned_count FROM class_enrollments WHERE status = 'banned'`
+                `SELECT COUNT(*) AS banned_count
+                 FROM class_enrollments ce
+                 JOIN course_classes cc ON cc.id = ce.class_id
+                 WHERE ${banConds.join(' AND ')}`,
+                banParams
             );
             adminMeta = {
                 bannedStudentsCount: Number(banRows[0]?.banned_count || 0),
@@ -279,6 +367,273 @@ exports.getReports = async (req, res, next) => {
                 },
             },
         });
+    } catch (error) { next(error); }
+};
+
+exports.exportReportsSummary = async (req, res, next) => {
+    try {
+        const teacherId = req.user.id;
+        const reportWindow = resolveReportWindow({
+            ...req.query,
+            period: req.query.period || 'all',
+        });
+        const isAllTime = reportWindow.period === 'all';
+        const currentBounds = isAllTime ? [] : [reportWindow.currentStart, reportWindow.currentEnd];
+        const attemptWindowSql = isAllTime
+            ? ''
+            : '\n                AND a.submitted_at >= ?\n                AND a.submitted_at < ?';
+        const {
+            course_id = 'all',
+            class_id = 'all',
+            semester_id = 'all',
+            teacher_id = 'all',
+            exam_type = 'all',
+            status_filter = 'all',
+            search = '',
+        } = req.query;
+
+        const extraConds = [];
+        const extraParams = [];
+        if (course_id && course_id !== 'all') {
+            extraConds.push('q.course_id = ?');
+            extraParams.push(Number(course_id));
+        }
+        if (class_id && class_id !== 'all') {
+            extraConds.push('q.class_id = ?');
+            extraParams.push(Number(class_id));
+        }
+        if (semester_id && semester_id !== 'all') {
+            extraConds.push('COALESCE(q.semester_id, cc.semester_id) = ?');
+            extraParams.push(Number(semester_id));
+        }
+        if (teacher_id && teacher_id !== 'all') {
+            extraConds.push('COALESCE(cc.teacher_id, q.created_by) = ?');
+            extraParams.push(Number(teacher_id));
+        }
+        const extraWhereSql = extraConds.length ? ` AND ${extraConds.join(' AND ')}` : '';
+
+        await ensureFixedExamSetsSchema();
+        const [rawRows] = await db.query(`
+            SELECT q.id, q.title, q.status, q.exam_type,
+                   MAX(co.code) AS course_code,
+                   MAX(co.name) AS course_name,
+                   MAX(cc.class_code) AS class_code,
+                   MAX(sem.name) AS semester_name,
+                   MAX(t_owner.name) AS teacher_name,
+                   MAX(CASE WHEN ac.is_final_exam = TRUE OR q.exam_type = 'final' THEN 1 ELSE 0 END) AS is_final_exam,
+                   CASE
+                       WHEN COALESCE(qs.show_explanation, TRUE) = TRUE
+                        AND (
+                            COALESCE(qs.show_result_after, 'immediately') = 'immediately'
+                            OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                        )
+                       THEN TRUE ELSE FALSE
+                   END AS results_released,
+                   COUNT(a.id) AS total_attempts,
+                   COUNT(DISTINCT a.user_id) AS unique_students,
+                   COALESCE(ROUND(AVG(a.score), 1), 0) AS average_score,
+                   SUM(CASE WHEN a.result = 'passed' THEN 1 ELSE 0 END) AS passed_attempts,
+                   SUM(CASE WHEN es.violation_level = 'high' THEN 1 ELSE 0 END) AS high_violation_count,
+                   (SELECT COUNT(*) FROM class_enrollments ce
+                    JOIN course_classes rc ON rc.id = ce.class_id
+                    WHERE ce.status = 'enrolled' AND ${QUIZ_ROSTER_CLASS_SQL}) AS eligible_students
+            FROM quizzes q
+            LEFT JOIN courses co ON co.id = q.course_id
+            LEFT JOIN course_classes cc ON cc.id = q.class_id
+            LEFT JOIN academic_semesters sem ON sem.id = COALESCE(q.semester_id, cc.semester_id)
+            LEFT JOIN users t_owner ON t_owner.id = COALESCE(cc.teacher_id, q.created_by)
+            LEFT JOIN assessment_components ac ON ac.id = q.assessment_component_id
+            LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+            LEFT JOIN quiz_attempts a ON a.quiz_id = q.id
+                AND a.status = 'submitted'${attemptWindowSql}
+            LEFT JOIN exam_sessions es ON es.attempt_id = a.id
+            WHERE ${QUIZ_ACCESS_WHERE}${extraWhereSql}
+            GROUP BY q.id, qs.show_explanation, qs.show_result_after, qs.close_at
+            ORDER BY q.created_at DESC
+        `, [...currentBounds, ...quizAccessParams(teacherId), ...extraParams]);
+
+        const normalizedSearch = String(search || '').trim().toLocaleLowerCase('vi');
+        const rows = rawRows.filter((item) => {
+            if (exam_type === 'final' && !(Number(item.is_final_exam || 0) === 1 || item.exam_type === 'final')) return false;
+            if (exam_type === 'regular' && (Number(item.is_final_exam || 0) === 1 || item.exam_type === 'final')) return false;
+            const isRel = item.results_released === true || item.results_released === 1 || item.results_released === '1';
+            if (status_filter === 'published' && item.status !== 'published') return false;
+            if (status_filter === 'released' && !isRel) return false;
+            if (status_filter === 'unreleased' && (isRel || Number(item.total_attempts || 0) === 0)) return false;
+            if (status_filter === 'violations' && Number(item.high_violation_count || 0) <= 0) return false;
+            if (!normalizedSearch) return true;
+            const hay = [item.title, item.course_code, item.course_name, item.class_code, item.teacher_name, item.semester_name]
+                .filter(Boolean).join(' ').toLocaleLowerCase('vi');
+            return hay.includes(normalizedSearch);
+        });
+
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = 'Hệ thống Quản lý Khảo thí';
+        workbook.created = new Date();
+        const ws = workbook.addWorksheet('Tổng hợp Khảo thí', {
+            views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+        });
+
+        const columns = [
+            { header: 'STT', width: 6, align: 'center' },
+            { header: 'Tên bài thi', width: 28, align: 'left' },
+            { header: 'Mã HP', width: 12, align: 'center' },
+            { header: 'Học phần', width: 26, align: 'left' },
+            { header: 'Lớp HP', width: 11, align: 'center' },
+            { header: 'Giảng viên', width: 22, align: 'left' },
+            { header: 'Học kỳ', width: 22, align: 'center' },
+            { header: 'Loại bài thi', width: 18, align: 'center' },
+            { header: 'Trạng thái', width: 13, align: 'center' },
+            { header: 'Công bố điểm', width: 15, align: 'center' },
+            { header: 'SV dự thi', width: 11, align: 'center' },
+            { header: 'Sĩ số đủ ĐK', width: 12, align: 'center' },
+            { header: 'SV vắng thi', width: 12, align: 'center' },
+            { header: 'Lượt nộp', width: 11, align: 'center' },
+            { header: 'Điểm TB (/10)', width: 14, align: 'center', isScore10: true },
+            { header: 'Tỷ lệ đạt (%)', width: 13, align: 'center' },
+            { header: 'Cảnh báo cao', width: 14, align: 'center' },
+        ];
+        ws.columns = columns.map((c) => ({ width: c.width }));
+
+        const thinBorder = {
+            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        };
+
+        ws.mergeCells(1, 1, 1, columns.length);
+        ws.getCell(1, 1).value = 'BÁO CÁO TỔNG HỢP KẾT QUẢ KHẢO THÍ & ĐÁNH GIÁ HỌC PHẦN';
+        ws.getCell(1, 1).font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF0F172A' } };
+        ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getRow(1).height = 28;
+
+        ws.mergeCells(2, 1, 2, columns.length);
+        ws.getCell(2, 1).value = `Phạm vi: ${reportWindow.label}  •  Tổng số ca thi: ${rows.length}  •  Xuất lúc: ${new Date().toLocaleString('vi-VN')}`;
+        ws.getCell(2, 1).font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+        ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getRow(2).height = 20;
+
+        ws.getRow(3).height = 8;
+
+        const headerRow = ws.getRow(4);
+        headerRow.values = columns.map((c) => c.header);
+        headerRow.height = 26;
+        columns.forEach((_, idx) => {
+            const cell = headerRow.getCell(idx + 1);
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = thinBorder;
+        });
+
+        let sumJoined = 0;
+        let sumEligible = 0;
+        let sumAbsent = 0;
+        let sumAttempts = 0;
+        let sumPassed = 0;
+        let weightedScoreSum = 0;
+        let sumHighViol = 0;
+
+        rows.forEach((r, idx) => {
+            const totalAttempts = Number(r.total_attempts || 0);
+            const passed = Number(r.passed_attempts || 0);
+            const passRate = totalAttempts > 0 ? Math.round((passed / totalAttempts) * 100) : 0;
+            const joined = Number(r.unique_students || 0);
+            const eligible = Number(r.eligible_students || 0);
+            const absent = eligible > 0 ? Math.max(0, eligible - joined) : 0;
+            const avg10 = Math.round((Number(r.average_score || 0) / 10) * 100) / 100;
+            const highViol = Number(r.high_violation_count || 0);
+            const isFinal = Number(r.is_final_exam || 0) === 1 || r.exam_type === 'final';
+            const isReleased = r.results_released === true || r.results_released === 1 || r.results_released === '1';
+            const statusText = r.status === 'published' ? 'Đang mở' : r.status === 'draft' ? 'Bản nháp' : 'Đã đóng';
+
+            sumJoined += joined;
+            sumEligible += eligible;
+            sumAbsent += absent;
+            sumAttempts += totalAttempts;
+            sumPassed += passed;
+            weightedScoreSum += Number(r.average_score || 0) * totalAttempts;
+            sumHighViol += highViol;
+
+            const excelRow = ws.getRow(5 + idx);
+            excelRow.values = [
+                idx + 1,
+                r.title || '—',
+                r.course_code || '—',
+                r.course_name || '—',
+                r.class_code || '—',
+                r.teacher_name || '—',
+                r.semester_name || '—',
+                isFinal ? 'Thi kết thúc HP' : 'Kiểm tra quá trình',
+                statusText,
+                isReleased ? 'Đã công bố' : 'Chờ công bố',
+                joined,
+                eligible > 0 ? eligible : '—',
+                eligible > 0 ? absent : '—',
+                totalAttempts,
+                avg10,
+                `${passRate}%`,
+                highViol,
+            ];
+            excelRow.height = 21;
+            columns.forEach((colDef, cIdx) => {
+                const cell = excelRow.getCell(cIdx + 1);
+                cell.font = {
+                    name: 'Arial',
+                    size: 9.5,
+                    bold: cIdx === 14 || (cIdx === 16 && highViol > 0),
+                    color: {
+                        argb: (cIdx === 16 && highViol > 0)
+                            ? 'FFB91C1C'
+                            : (cIdx === 12 && absent > 0)
+                                ? 'FFB45309'
+                                : 'FF1E293B',
+                    },
+                };
+                cell.alignment = { horizontal: colDef.align, vertical: 'middle' };
+                if (colDef.isScore10) cell.numFmt = '0.00';
+                cell.border = thinBorder;
+                if (idx % 2 === 1) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+                }
+            });
+        });
+
+        if (rows.length > 0) {
+            const totalAvg10 = sumAttempts > 0 ? Math.round(((weightedScoreSum / sumAttempts) / 10) * 100) / 100 : 0;
+            const totalPassRate = sumAttempts > 0 ? Math.round((sumPassed / sumAttempts) * 100) : 0;
+            const sumRow = ws.getRow(5 + rows.length);
+            sumRow.values = [
+                '',
+                `TỔNG CỘNG (${rows.length} ca thi)`,
+                '', '', '', '', '', '', '', '',
+                sumJoined,
+                sumEligible > 0 ? sumEligible : '—',
+                sumEligible > 0 ? sumAbsent : '—',
+                sumAttempts,
+                totalAvg10,
+                `${totalPassRate}%`,
+                sumHighViol,
+            ];
+            sumRow.height = 24;
+            columns.forEach((colDef, cIdx) => {
+                const cell = sumRow.getCell(cIdx + 1);
+                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF1E3A8A' } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+                cell.alignment = { horizontal: colDef.align, vertical: 'middle' };
+                if (colDef.isScore10) cell.numFmt = '0.00';
+                cell.border = thinBorder;
+            });
+        }
+
+        ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + rows.length, column: columns.length } };
+
+        const fileName = `Bao_cao_tong_hop_khao_thi_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+        await workbook.xlsx.write(res);
+        res.end();
     } catch (error) { next(error); }
 };
 
@@ -637,6 +992,100 @@ exports.exportQuizReport = async (req, res, next) => {
                 cell.border = thinBorder;
             });
         }
+
+        // Bổ sung danh sách SV Vắng thi & Bị cấm thi + Phần chữ ký xác nhận biên bản phòng thi
+        const totalCols = columns.length;
+        const rosterForExcel = await loadQuizRoster(quizId);
+        let nextSheet1Row = 6 + attemptRows.length + (attemptRows.length > 0 ? 1 : 0);
+        const nonSubmittedRows = [
+            ...(rosterForExcel.absentStudents || []).map((s) => ({ ...s, statusLabel: 'Vắng thi', reasonNote: 'Không tham dự ca thi' })),
+            ...(rosterForExcel.bannedStudents || []).map((s) => ({
+                ...s,
+                statusLabel: 'Bị cấm thi',
+                reasonNote: s.banReason ? `Cấm thi: ${s.banReason}` : 'Bị cấm thi theo danh sách lớp',
+            })),
+        ];
+        if (nonSubmittedRows.length > 0) {
+            nextSheet1Row += 1;
+            const nonSubTitleRow = ws.getRow(nextSheet1Row);
+            ws.mergeCells(nextSheet1Row, 1, nextSheet1Row, totalCols);
+            nonSubTitleRow.getCell(1).value = `DANH SÁCH SINH VIÊN VẮNG THI / BỊ CẤM THI (${nonSubmittedRows.length} SV)`;
+            nonSubTitleRow.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+            nonSubTitleRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF2F2' } };
+            nonSubTitleRow.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
+            nonSubTitleRow.height = 22;
+            nextSheet1Row += 1;
+
+            nonSubmittedRows.forEach((studentItem, nsIdx) => {
+                const nsRow = ws.getRow(nextSheet1Row);
+                const emptyCriteria = hasMultiCriteriaExcel ? criteriaSummary.map(() => '—') : [];
+                const emptyClos = closList.map(() => '—');
+                nsRow.values = [
+                    nsIdx + 1,
+                    studentItem.studentCode || '—',
+                    studentItem.fullName || '—',
+                    studentItem.email || '—',
+                    studentItem.classCode || quiz.class_code || '—',
+                    '—',
+                    '—',
+                    '—',
+                    '—',
+                    ...emptyCriteria,
+                    ...emptyClos,
+                    studentItem.statusLabel,
+                    '—',
+                    studentItem.reasonNote,
+                ];
+                nsRow.height = 20;
+                columns.forEach((colDef, colIdx) => {
+                    const cell = nsRow.getCell(colIdx + 1);
+                    cell.font = {
+                        name: 'Arial',
+                        size: 9.5,
+                        bold: colDef.isResult,
+                        color: { argb: colDef.isResult ? 'FFB91C1C' : 'FF475569' },
+                    };
+                    cell.alignment = { horizontal: colDef.align || 'center', vertical: 'middle' };
+                    cell.border = thinBorder;
+                });
+                nextSheet1Row += 1;
+            });
+        }
+
+        // Chân ký xác nhận biên bản phòng thi
+        nextSheet1Row += 2;
+        const sigCol1End = Math.max(2, Math.floor(totalCols / 3));
+        const sigCol2End = Math.max(sigCol1End + 1, Math.floor((totalCols * 2) / 3));
+        ws.mergeCells(nextSheet1Row, 1, nextSheet1Row, sigCol1End);
+        ws.getCell(nextSheet1Row, 1).value = 'NGƯỜI LẬP BẢNG';
+        ws.getCell(nextSheet1Row, 1).font = { name: 'Arial', size: 10, bold: true };
+        ws.getCell(nextSheet1Row, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells(nextSheet1Row, sigCol1End + 1, nextSheet1Row, sigCol2End);
+        ws.getCell(nextSheet1Row, sigCol1End + 1).value = 'GIẢNG VIÊN PHỤ TRÁCH';
+        ws.getCell(nextSheet1Row, sigCol1End + 1).font = { name: 'Arial', size: 10, bold: true };
+        ws.getCell(nextSheet1Row, sigCol1End + 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells(nextSheet1Row, sigCol2End + 1, nextSheet1Row, totalCols);
+        ws.getCell(nextSheet1Row, sigCol2End + 1).value = 'TRƯỞNG KHOA / BỘ MÔN';
+        ws.getCell(nextSheet1Row, sigCol2End + 1).font = { name: 'Arial', size: 10, bold: true };
+        ws.getCell(nextSheet1Row, sigCol2End + 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        const signHintRow = nextSheet1Row + 1;
+        ws.mergeCells(signHintRow, 1, signHintRow, sigCol1End);
+        ws.getCell(signHintRow, 1).value = '(Ký và ghi rõ họ tên)';
+        ws.getCell(signHintRow, 1).font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF64748B' } };
+        ws.getCell(signHintRow, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells(signHintRow, sigCol1End + 1, signHintRow, sigCol2End);
+        ws.getCell(signHintRow, sigCol1End + 1).value = '(Ký và ghi rõ họ tên)';
+        ws.getCell(signHintRow, sigCol1End + 1).font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF64748B' } };
+        ws.getCell(signHintRow, sigCol1End + 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+        ws.mergeCells(signHintRow, sigCol2End + 1, signHintRow, totalCols);
+        ws.getCell(signHintRow, sigCol2End + 1).value = '(Ký, ghi rõ họ tên và đóng dấu)';
+        ws.getCell(signHintRow, sigCol2End + 1).font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF64748B' } };
+        ws.getCell(signHintRow, sigCol2End + 1).alignment = { horizontal: 'center', vertical: 'middle' };
 
         // Sheet 2: Tổng hợp Rubric, Tiêu chí, CLO & Mã đề
         if (closList.length > 0 || rubricDistribution.length > 0 || criteriaSummary.length > 0 || examSetDistribution.length > 0) {
@@ -1039,8 +1488,10 @@ exports.getQuizAttempts = async (req, res, next) => {
             ),
         ]);
         const total = Number(countRows[0]?.total || 0);
+        const roster = page === 1 ? await loadQuizRoster(quizId) : null;
         res.json({
             success: true,
+            roster,
             data: attempts.map((item) => {
                 const tabSwitchCount = Number(item.tab_switch_count || 0);
                 const copyCount = Number(item.copy_count || 0);
@@ -1877,14 +2328,16 @@ exports.getQuizItemAnalysis = async (req, res, next) => {
             req.params.quizId
         );
         if (!analysis) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
+        const showContent = canViewQuestionContent(req.user);
         return res.json({
             success: true,
-            data: analysis.items,
-            scoreDistribution: analysis.scoreDistribution,
+            contentHidden: !showContent,
+            data: showContent ? analysis.items : analysis.items.map(redactQuestionItem),
             attemptsCount: analysis.attemptsCount,
             cohortSize: analysis.cohortSize,
             examStats: analysis.examStats,
             sampleInfo: analysis.sampleInfo,
+            timeScoreCorrelation: analysis.timeScoreCorrelation,
         });
     } catch (error) {
         return next(error);

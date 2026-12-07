@@ -21,7 +21,15 @@ export default function TeacherDashboardPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const rawTab = searchParams.get('tab') || 'overview';
     const activeTab = VALID_TAB_IDS.has(rawTab) ? rawTab : 'overview';
-    const setActiveTab = (tab) => setSearchParams({ tab: VALID_TAB_IDS.has(tab) ? tab : 'overview' });
+    const setActiveTab = (tab, extraParams = {}) => {
+        const next = { tab: VALID_TAB_IDS.has(tab) ? tab : 'overview' };
+        if (extraParams && typeof extraParams === 'object') {
+            Object.entries(extraParams).forEach(([k, v]) => {
+                if (v != null && String(v).trim() !== '') next[k] = String(v);
+            });
+        }
+        setSearchParams(next);
+    };
     const requestedQuizId = searchParams.get('quizId') || '';
 
     const [dashData, setDashData] = useState(null);
@@ -80,6 +88,7 @@ export default function TeacherDashboardPage() {
                     initialView={searchParams.get('view') || ''}
                     initialCourseId={searchParams.get('courseId') || ''}
                     onInitialQuizHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
+                    onInitialViewHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
                 />
             )}
             {activeTab === 'profile' && <ProfilePanel />}

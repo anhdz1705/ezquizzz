@@ -56,44 +56,55 @@ async function resolveComponentRubricCriteria(componentId, connection = db) {
     return buildDefaultRubricCriteriaFromClos(allocs, clos);
 }
 
-const DEFAULT_QUIZ_RUBRIC_LEVELS = Object.freeze([
-    {
-        level: 1,
-        code: 'L1',
-        label: 'Mức 1 - Chưa đạt',
-        min_percent: 0,
-        max_percent: 49.99,
-        tone: 'danger',
-        description: 'Chưa đạt yêu cầu bài thi (0.0 – 4.9 điểm). Cần củng cố lại kiến thức cốt lõi của học phần.',
-    },
-    {
-        level: 2,
-        code: 'L2',
-        label: 'Mức 2 - Đạt yêu cầu',
-        min_percent: 50,
-        max_percent: 69.99,
-        tone: 'warning',
-        description: 'Đạt ngưỡng tối thiểu của bài thi (5.0 – 6.9 điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.',
-    },
-    {
-        level: 3,
-        code: 'L3',
-        label: 'Mức 3 - Khá / Đạt chuẩn',
-        min_percent: 70,
-        max_percent: 84.99,
-        tone: 'info',
-        description: 'Đạt chuẩn kỳ vọng bài thi (7.0 – 8.4 điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.',
-    },
-    {
-        level: 4,
-        code: 'L4',
-        label: 'Mức 4 - Giỏi / Xuất sắc',
-        min_percent: 85,
-        max_percent: 100,
-        tone: 'success',
-        description: 'Hoàn thành xuất sắc bài thi (8.5 – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.',
-    },
-]);
+function buildDefaultQuizRubricLevels(rawThreshold = 50) {
+    const theta = Math.max(20, Math.min(80, Math.round(Number(rawThreshold) || 50)));
+    const l1Max = Number((theta - 0.01).toFixed(2));
+    const l3Min = theta === 50 ? 70 : Math.min(85, Math.round(theta + ((100 - theta) * 0.4)));
+    const l2Max = Number((l3Min - 0.01).toFixed(2));
+    const l4Min = theta === 50 ? 85 : Math.min(95, Math.round(theta + ((100 - theta) * 0.7)));
+    const l3Max = Number((l4Min - 0.01).toFixed(2));
+    const toScore = (pct) => (Math.floor(pct) / 10).toFixed(1);
+    return [
+        {
+            level: 1,
+            code: 'L1',
+            label: 'Mức 1 - Chưa đạt',
+            min_percent: 0,
+            max_percent: l1Max,
+            tone: 'danger',
+            description: `Chưa đạt yêu cầu bài thi (0.0 – ${toScore(l1Max)} điểm). Cần củng cố lại kiến thức cốt lõi của học phần.`,
+        },
+        {
+            level: 2,
+            code: 'L2',
+            label: 'Mức 2 - Đạt yêu cầu',
+            min_percent: theta,
+            max_percent: l2Max,
+            tone: 'warning',
+            description: `Đạt ngưỡng tối thiểu của bài thi (${(theta / 10).toFixed(1)} – ${toScore(l2Max)} điểm). Nắm được kiến thức cơ bản nhưng vận dụng còn hạn chế.`,
+        },
+        {
+            level: 3,
+            code: 'L3',
+            label: 'Mức 3 - Khá / Đạt chuẩn',
+            min_percent: l3Min,
+            max_percent: l3Max,
+            tone: 'info',
+            description: `Đạt chuẩn kỳ vọng bài thi (${(l3Min / 10).toFixed(1)} – ${toScore(l3Max)} điểm). Hiểu rõ và vận dụng tốt kiến thức để giải quyết các câu hỏi trong đề.`,
+        },
+        {
+            level: 4,
+            code: 'L4',
+            label: 'Mức 4 - Giỏi / Xuất sắc',
+            min_percent: l4Min,
+            max_percent: 100,
+            tone: 'success',
+            description: `Hoàn thành xuất sắc bài thi (${(l4Min / 10).toFixed(1)} – 10.0 điểm). Làm chủ kiến thức và xử lý chính xác cả nhóm câu hỏi vận dụng cao.`,
+        },
+    ];
+}
+
+const DEFAULT_QUIZ_RUBRIC_LEVELS = Object.freeze(buildDefaultQuizRubricLevels(50));
 
 function validateQuizRubricContinuity(levels = []) {
     if (!Array.isArray(levels) || levels.length < 2) {
@@ -147,7 +158,7 @@ function validateQuizRubricContinuity(levels = []) {
     }
 }
 
-function normalizeQuizRubricLevels(rawLevels) {
+function normalizeQuizRubricLevels(rawLevels, defaultThreshold = 50) {
     let parsed = rawLevels;
     if (typeof parsed === 'string') {
         try {
@@ -156,14 +167,15 @@ function normalizeQuizRubricLevels(rawLevels) {
             parsed = null;
         }
     }
+    const baseLevels = buildDefaultQuizRubricLevels(defaultThreshold);
     if (!Array.isArray(parsed) || parsed.length < 2) {
-        return DEFAULT_QUIZ_RUBRIC_LEVELS.map((item) => ({ ...item }));
+        return baseLevels;
     }
     const tones = ['danger', 'warning', 'info', 'success'];
     return parsed
         .map((item, idx) => {
             const levelNum = Number(item?.level || idx + 1);
-            const fallback = DEFAULT_QUIZ_RUBRIC_LEVELS[Math.min(idx, DEFAULT_QUIZ_RUBRIC_LEVELS.length - 1)];
+            const fallback = baseLevels[Math.min(idx, baseLevels.length - 1)];
             return {
                 level: levelNum,
                 code: String(item?.code || `L${levelNum}`).trim(),
@@ -220,11 +232,25 @@ function normalizeOptionalDate(value, fieldName) {
     return date;
 }
 
-function validateSchedule(openAt, closeAt) {
+function validateSchedule(openAt, closeAt, durationMinutes = null) {
     if (openAt && closeAt && openAt.getTime() >= closeAt.getTime()) {
         const error = new Error('Thời gian đóng bài phải sau thời gian mở bài.');
         error.statusCode = 400;
         throw error;
+    }
+    const parsedDuration = Number(durationMinutes || 0);
+    if (openAt && closeAt && Number.isFinite(parsedDuration) && parsedDuration > 0) {
+        const windowMs = closeAt.getTime() - openAt.getTime();
+        const durationMs = parsedDuration * 60 * 1000;
+        if (windowMs <= durationMs) {
+            const windowMinutes = Math.max(0, Math.round(windowMs / 60000));
+            const error = new Error(
+                `Khoảng thời gian ca thi (${windowMinutes} phút) phải lớn hơn thời gian làm bài (${parsedDuration} phút).`
+            );
+            error.statusCode = 400;
+            error.code = 'INVALID_EXAM_WINDOW';
+            throw error;
+        }
     }
 }
 
@@ -303,7 +329,7 @@ async function listQuizzes(teacherId, {
     await ensureFixedExamSetsSchema();
     await syncExpiredQuizzes();
 
-    const conds = [`(
+    const baseConds = [`(
         q.created_by = ?
         OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
         OR (q.scope = 'common' AND (
@@ -312,20 +338,34 @@ async function listQuizzes(teacherId, {
         ))
         OR (q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?))
     )`];
-    const vals = [teacherId, teacherId, teacherId, teacherId, teacherId];
+    const baseVals = [teacherId, teacherId, teacherId, teacherId, teacherId];
 
     if (scope && scope !== 'all') {
-        conds.push('q.scope = ?');
-        vals.push(scope);
+        baseConds.push('q.scope = ?');
+        baseVals.push(scope);
     }
     if (course_id && course_id !== 'all') {
-        conds.push('q.course_id = ?');
-        vals.push(Number(course_id));
+        baseConds.push('q.course_id = ?');
+        baseVals.push(Number(course_id));
     }
     if (class_id && class_id !== 'all') {
-        conds.push('q.class_id = ?');
-        vals.push(Number(class_id));
+        baseConds.push('q.class_id = ?');
+        baseVals.push(Number(class_id));
     }
+    if (search && String(search).trim()) {
+        const kw = `%${String(search).trim().toLowerCase()}%`;
+        baseConds.push(`(
+            LOWER(COALESCE(q.title, '')) LIKE ?
+            OR LOWER(COALESCE(co.code, '')) LIKE ?
+            OR LOWER(COALESCE(co.name, '')) LIKE ?
+            OR LOWER(COALESCE(cc.class_code, '')) LIKE ?
+            OR LOWER(COALESCE(cc.class_name, '')) LIKE ?
+        )`);
+        baseVals.push(kw, kw, kw, kw, kw);
+    }
+
+    const conds = [...baseConds];
+    const vals = [...baseVals];
     if (status && status !== 'all') {
         if (status === 'scheduled') {
             conds.push(`(q.status = 'published' AND COALESCE(q.open_time, qs.open_at) IS NOT NULL AND COALESCE(q.open_time, qs.open_at) > CURRENT_TIMESTAMP)`);
@@ -338,21 +378,11 @@ async function listQuizzes(teacherId, {
             vals.push(status);
         }
     }
-    if (search && String(search).trim()) {
-        const kw = `%${String(search).trim().toLowerCase()}%`;
-        conds.push(`(
-            LOWER(COALESCE(q.title, '')) LIKE ?
-            OR LOWER(COALESCE(co.code, '')) LIKE ?
-            OR LOWER(COALESCE(co.name, '')) LIKE ?
-            OR LOWER(COALESCE(cc.class_code, '')) LIKE ?
-            OR LOWER(COALESCE(cc.class_name, '')) LIKE ?
-        )`);
-        vals.push(kw, kw, kw, kw, kw);
-    }
 
+    const baseWhere = baseConds.join(' AND ');
     const where = conds.join(' AND ');
 
-    const [[countRow], [rows]] = await Promise.all([
+    const [[countRow], [statusCountRows], [rows]] = await Promise.all([
         db.query(
             `SELECT COUNT(*) AS total
              FROM quizzes q
@@ -361,6 +391,28 @@ async function listQuizzes(teacherId, {
              LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
              WHERE ${where}`,
             vals
+        ),
+        db.query(
+            `SELECT
+                COUNT(*) AS all_count,
+                SUM(CASE WHEN q.status = 'published'
+                    AND (COALESCE(q.open_time, qs.open_at) IS NULL OR COALESCE(q.open_time, qs.open_at) <= CURRENT_TIMESTAMP)
+                    AND (COALESCE(q.close_time, qs.close_at) IS NULL OR COALESCE(q.close_time, qs.close_at) > CURRENT_TIMESTAMP)
+                    THEN 1 ELSE 0 END) AS published_count,
+                SUM(CASE WHEN q.status = 'published'
+                    AND COALESCE(q.open_time, qs.open_at) IS NOT NULL
+                    AND COALESCE(q.open_time, qs.open_at) > CURRENT_TIMESTAMP
+                    THEN 1 ELSE 0 END) AS scheduled_count,
+                SUM(CASE WHEN q.status = 'archived'
+                    OR (q.status = 'published' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= CURRENT_TIMESTAMP)
+                    THEN 1 ELSE 0 END) AS archived_count,
+                SUM(CASE WHEN q.status = 'draft' THEN 1 ELSE 0 END) AS draft_count
+             FROM quizzes q
+             LEFT JOIN courses co ON co.id = q.course_id
+             LEFT JOIN course_classes cc ON cc.id = q.class_id
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = q.id
+             WHERE ${baseWhere}`,
+            baseVals
         ),
         db.query(`
             SELECT q.id, q.title, q.category_id, COALESCE(c.name, co.name, 'Học phần') AS "categoryName", q.difficulty,
@@ -382,8 +434,21 @@ async function listQuizzes(teacherId, {
                    sem.code AS "semesterCode", sem.name AS "semesterName",
                    qs.open_at, qs.close_at,
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS attempts,
+                   (SELECT COUNT(DISTINCT qa.user_id) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='submitted') AS "submittedStudents",
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS "attemptCount",
                    (SELECT COUNT(*) FROM quiz_attempts qa WHERE qa.quiz_id = q.id AND qa.status='in_progress') AS "inProgressAttempts",
+                   CASE
+                       WHEN q.class_id IS NOT NULL THEN (
+                           SELECT COUNT(*) FROM class_enrollments ce
+                           WHERE ce.class_id = q.class_id AND COALESCE(ce.status, 'active') <> 'banned'
+                       )
+                       WHEN q.scope = 'common' THEN (
+                           SELECT COUNT(*) FROM class_enrollments ce
+                           JOIN quizzes sub ON sub.class_id = ce.class_id AND sub.parent_quiz_id = q.id
+                           WHERE COALESCE(ce.status, 'active') <> 'banned'
+                       )
+                       ELSE 0
+                   END AS "enrolledCount",
                    (SELECT COUNT(*) FROM quizzes sub WHERE sub.parent_quiz_id = q.id) AS scheduled_classes_count,
                    (SELECT cta.role FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ? LIMIT 1) AS teacher_course_role,
                    CASE WHEN q.created_by = ? OR cc.teacher_id = ? THEN 1 ELSE 0 END AS is_creator
@@ -400,6 +465,14 @@ async function listQuizzes(teacherId, {
         `, [teacherId, teacherId, teacherId, ...vals, limit, offset]),
     ]);
     const total = Number(countRow[0]?.total || 0);
+    const sc = statusCountRows[0] || {};
+    const statusCounts = {
+        all: Number(sc.all_count || 0),
+        published: Number(sc.published_count || 0),
+        scheduled: Number(sc.scheduled_count || 0),
+        archived: Number(sc.archived_count || 0),
+        draft: Number(sc.draft_count || 0),
+    };
     const nowMs = Date.now();
     const enrichedRows = rows.map((row) => {
         const openRef = row.open_time || row.open_at || null;
@@ -416,10 +489,12 @@ async function listQuizzes(teacherId, {
         }
         return {
             ...row,
+            enrolledCount: Number(row.enrolledCount || 0),
+            submittedStudents: Number(row.submittedStudents || 0),
             effectiveStatus,
         };
     });
-    return { rows: enrichedRows, total };
+    return { rows: enrichedRows, total, statusCounts };
 }
 
 async function hydrateExamSetsDetails(rawSets = [], connection = db) {
@@ -780,7 +855,8 @@ async function createQuiz(teacherId, {
     await ensureFixedExamSetsSchema();
     const openTime = normalizeOptionalDate(open_time, 'Thời gian mở ca thi') || null;
     const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng ca thi') || null;
-    validateSchedule(openTime, closeTime);
+    const effectiveDuration = Number(duration) || 20;
+    validateSchedule(openTime, closeTime, effectiveDuration);
     await ensureTeacherCanManageQuizTarget(teacherId, { course_id, class_id });
     if (assessment_component_id && course_id) {
         const [compRows] = await db.query(
@@ -817,7 +893,18 @@ async function createQuiz(teacherId, {
         }
     }
 
-    const normalizedRubric = normalizeQuizRubricLevels(rubric_levels);
+    let courseThreshold = 50;
+    if (course_id) {
+        const [courseThRows] = await db.query(
+            'SELECT student_threshold FROM courses WHERE id = ? LIMIT 1',
+            [Number(course_id)]
+        );
+        if (courseThRows[0]?.student_threshold != null) {
+            courseThreshold = Number(courseThRows[0].student_threshold) || 50;
+        }
+    }
+
+    const normalizedRubric = normalizeQuizRubricLevels(rubric_levels, courseThreshold);
     if (Array.isArray(rubric_levels) && rubric_levels.length > 0) {
         validateQuizRubricContinuity(normalizedRubric);
     }
@@ -828,7 +915,7 @@ async function createQuiz(teacherId, {
     const lockedCriteriaJson = lockedComponentCriteria ? JSON.stringify(lockedComponentCriteria) : null;
     const derivedPassingScore = passing_score !== undefined && passing_score !== null
         ? Number(passing_score)
-        : Number(normalizedRubric[1]?.min_percent ?? 50);
+        : Number(normalizedRubric[1]?.min_percent ?? courseThreshold);
 
     const [result] = await db.query(`
         INSERT INTO quizzes (
@@ -882,7 +969,7 @@ async function createQuiz(teacherId, {
     } = settings || {};
     const openAt = normalizeOptionalDate(open_at, 'Thời gian mở bài') || openTime || null;
     const closeAt = normalizeOptionalDate(close_at, 'Thời gian đóng bài') || closeTime || null;
-    validateSchedule(openAt, closeAt);
+    validateSchedule(openAt, closeAt, effectiveDuration);
     const resultVisibility = normalizeResultVisibility(show_result_after, show_explanation);
     await db.query(`
         INSERT INTO quiz_settings (
@@ -934,7 +1021,7 @@ async function createQuiz(teacherId, {
 async function findOwnQuiz(teacherId, quizId, connection = db) {
     const [existing] = await connection.query(
         `SELECT id, title, status, scope, parent_quiz_id, course_id, assessment_component_id,
-                class_id, semester_id, exam_type, open_time, close_time, is_strict_roster,
+                class_id, semester_id, exam_type, open_time, close_time, duration, is_strict_roster,
                 access_type, quiz_type
          FROM quizzes
          WHERE id = ?
@@ -1130,9 +1217,11 @@ async function updateQuiz(teacherId, quizId, {
             const resolvedCloseAt = parsedCloseAt === undefined
                 ? (syncedCloseTime !== undefined ? syncedCloseTime : currentSettings.close_at)
                 : parsedCloseAt;
+            const effectiveUpdateDuration = Number(duration || previousQuiz?.duration || 20);
             validateSchedule(
                 resolvedOpenAt ? new Date(resolvedOpenAt) : null,
-                resolvedCloseAt ? new Date(resolvedCloseAt) : null
+                resolvedCloseAt ? new Date(resolvedCloseAt) : null,
+                effectiveUpdateDuration
             );
             const resultVisibility = show_result_after !== undefined
                 ? normalizeResultVisibility(show_result_after, show_explanation !== false)
@@ -2107,14 +2196,13 @@ async function scheduleCommonQuizForClass(teacherId, commonQuizId, {
         }
         const classInfo = classRows[0];
 
+        const quizDuration = duration ? Number(duration) : (commonQuiz.duration || 45);
         const openTime = normalizeOptionalDate(open_time, 'Thời gian mở bài') || null;
         const closeTime = normalizeOptionalDate(close_time, 'Thời gian đóng bài') || null;
-        validateSchedule(openTime, closeTime);
+        validateSchedule(openTime, closeTime, quizDuration);
 
         const { generateUniqueJoinCode } = require('./joinCode.service');
         const joinCode = await generateUniqueJoinCode(connection);
-
-        const quizDuration = duration ? Number(duration) : (commonQuiz.duration || 45);
         const resolvedExamType = exam_type || commonQuiz.exam_type || 'quiz';
         const strictRoster = is_strict_roster !== undefined ? Boolean(is_strict_roster) : true;
 

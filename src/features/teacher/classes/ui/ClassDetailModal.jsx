@@ -261,6 +261,9 @@ function isClassCloUnassessed(clo) {
     const metGradeClosCount = gradeClos.filter((c) => !isClassCloUnassessed(c) && Boolean(c.isMet)).length;
     const activeGradeQuizzesCount = gradeQuizzes.filter((q) => Number(q.attemptCount || 0) > 0).length;
     const atRiskStudentsCount = Array.isArray(gradebookData?.atRiskStudents) ? gradebookData.atRiskStudents.length : 0;
+    const unassessedStudentsCount = Array.isArray(gradebookData?.students)
+        ? gradebookData.students.filter((s) => (!s.isAssessed || s.status === 'unassessed') && !s.isBanned && s.enrollmentStatus !== 'banned').length
+        : 0;
 
     return (
         <div className="qform-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -726,7 +729,7 @@ function isClassCloUnassessed(clo) {
 
                                         <div className="gradebook-stat-card">
                                             <div className="gradebook-stat-card__title">
-                                                <span>Điểm TB bài thi</span>
+                                                <span>Điểm TB trọng số</span>
                                                 <TrendingUp size={14} />
                                             </div>
                                             <div className="gradebook-stat-card__value" style={{ color: '#2563eb' }}>
@@ -910,6 +913,21 @@ function isClassCloUnassessed(clo) {
                                                     <span>{atRiskStudentsCount} SV cần hỗ trợ</span>
                                                 </button>
                                             )}
+                                            {unassessedStudentsCount > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className={`class-at-risk-chip ${gradebookFilter === 'unassessed' ? 'is-active' : ''}`}
+                                                    style={gradebookFilter !== 'unassessed' ? { background: '#fffbeb', color: '#b45309', borderColor: '#fde68a' } : undefined}
+                                                    onClick={() => {
+                                                        setGradebookFilter(gradebookFilter === 'unassessed' ? 'all' : 'unassessed');
+                                                        setGradebookPage(1);
+                                                    }}
+                                                    title="Lọc nhanh sinh viên chưa có lượt nộp bài nào trong lớp"
+                                                >
+                                                    <Clock size={13} />
+                                                    <span>{unassessedStudentsCount} SV chưa thi</span>
+                                                </button>
+                                            )}
                                         </div>
 
                                         <div className="class-detail-toolbar__count">
@@ -936,7 +954,9 @@ function isClassCloUnassessed(clo) {
                                                             </div>
                                                         </th>
                                                     ))}
-                                                    <th style={{ width: 75, color: '#1e40af' }}>TB Bài thi<br /><small>(Hệ 10)</small></th>
+                                                    <th style={{ width: 82, color: '#1e40af' }} title="Điểm trung bình có trọng số theo thành phần đánh giá (Hệ 10)">
+                                                        TB Trọng số<br /><small>(Hệ 10)</small>
+                                                    </th>
                                                     {gradeClos.map((c) => (
                                                         <th key={c.id} style={{ minWidth: 65 }} title={`${c.code}: ${c.description}`}>
                                                             {c.code}

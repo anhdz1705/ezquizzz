@@ -69,6 +69,7 @@ router.put('/quizzes/:id/release-results', validate(schemas.empty), quizzesTeach
 
 // Reports
 router.get('/reports', reportsTeacherController.getReports);
+router.get('/reports/export-summary', reportsTeacherController.exportReportsSummary);
 router.get('/reports/:id/export', reportsTeacherController.exportQuizReport);
 router.get('/reports/:quizId/security', reportsTeacherController.getQuizSecurityReport);
 router.get('/reports/:quizId/security/:attemptId/events', reportsTeacherController.getQuizSecurityEvents);

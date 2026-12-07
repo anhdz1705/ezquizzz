@@ -1,5 +1,7 @@
 export const EMPTY_DASHBOARD = {
     currentSemester: null,
+    semesters: [],
+    selectedSemesterId: 'active',
     stats: {
         totalUsers: 0,
         totalStudents: 0,
@@ -53,6 +55,8 @@ export function normalizeDashboard(payload) {
         ...EMPTY_DASHBOARD,
         ...payload,
         currentSemester: payload?.currentSemester || null,
+        semesters: Array.isArray(payload?.semesters) ? payload.semesters : [],
+        selectedSemesterId: payload?.selectedSemesterId ?? 'active',
         stats: { ...EMPTY_DASHBOARD.stats, ...(payload?.stats || {}) },
         bloomDistribution: payload?.bloomDistribution || [],
         courseBankDistribution: payload?.courseBankDistribution || [],

@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Database, ScrollText, Search } from 'lucide-react';
+import { Database, FileSpreadsheet, Loader2, RotateCcw, ScrollText, Search } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/features/admin/shared/ui/blocks';
 import { formatNumber } from '@/features/admin/shared/lib/format';
-import { getActivityLogs } from '../api/securityApi';
+import { downloadActivityLogsExcel, getActivityLogs } from '../api/securityApi';
 import {
     formatAuditDateGroup,
     formatAuditTime,
@@ -17,9 +17,16 @@ import {
 export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = false, cachedData = null, onCacheUpdate = null }) {
     const [logs, setLogs] = useState(() => cachedData?.logs || []);
     const [actions, setActions] = useState(() => cachedData?.actions || []);
-    const [filters, setFilters] = useState(() => cachedData?.filters || { search: '', action: '', page: 1 });
+    const [filters, setFilters] = useState(() => cachedData?.filters || {
+        search: '',
+        action: '',
+        startDate: '',
+        endDate: '',
+        page: 1,
+    });
     const [pagination, setPagination] = useState(() => cachedData?.pagination || { page: 1, totalPages: 1, total: 0 });
     const [loading, setLoading] = useState(() => !cachedData);
+    const [exportingExcel, setExportingExcel] = useState(false);
     const [error, setError] = useState('');
     const prevSearchRef = useRef(filters.search || '');
 
@@ -63,15 +70,59 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
         await Promise.all([load(), onRefreshDashboard?.()]);
     };
 
+    const hasActiveFilters = Boolean(
+        (filters.search || '').trim() || filters.action || filters.startDate || filters.endDate
+    );
+
+    const resetFilters = () => {
+        setFilters({ search: '', action: '', startDate: '', endDate: '', page: 1 });
+    };
+
+    const exportAuditExcel = async () => {
+        if (!logs.length || exportingExcel) return;
+        setExportingExcel(true);
+        try {
+            await downloadActivityLogsExcel(filters);
+            toast.success('Đã xuất nhật ký kiểm toán ra tệp Excel (.xlsx).');
+        } catch (exportError) {
+            toast.error(exportError.message || 'Không thể xuất nhật ký kiểm toán Excel.');
+        } finally {
+            setExportingExcel(false);
+        }
+    };
+
     return (
         <section className="admin-section admin-audit-panel">
             <section className="admin-audit-workspace" aria-label="Nhật ký kiểm toán hệ thống">
                 <header className="admin-audit-toolbar">
-                    <div className="admin-audit-toolbar__intro">
-                        <span className="admin-audit-toolbar__icon" aria-hidden="true"><ScrollText size={17} /></span>
-                        <div>
-                            <strong>Dòng sự kiện</strong>
-                            <span>{formatNumber(pagination.total || logs.length)} sự kiện được ghi nhận</span>
+                    <div className="admin-audit-toolbar__top">
+                        <div className="admin-audit-toolbar__intro">
+                            <span className="admin-audit-toolbar__icon" aria-hidden="true"><ScrollText size={17} /></span>
+                            <div>
+                                <strong>Dòng sự kiện</strong>
+                                <span>{formatNumber(pagination.total || logs.length)} sự kiện được ghi nhận</span>
+                            </div>
+                        </div>
+                        <div className="admin-audit-toolbar__actions">
+                            {hasActiveFilters && (
+                                <button type="button" className="admin-btn admin-btn--secondary" onClick={resetFilters}>
+                                    <RotateCcw size={14} /> Xóa lọc
+                                </button>
+                            )}
+                            {logs.length > 0 && (
+                                <button
+                                    type="button"
+                                    className="admin-btn admin-btn--secondary admin-audit-excel-btn"
+                                    onClick={exportAuditExcel}
+                                    disabled={exportingExcel}
+                                >
+                                    {exportingExcel ? <Loader2 size={15} className="teacher-spin" /> : <FileSpreadsheet size={15} />}
+                                    <span>{exportingExcel ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+                                </button>
+                            )}
+                            <button type="button" className="admin-btn admin-btn--secondary" onClick={refreshAll} disabled={loading || dashboardLoading}>
+                                <Database size={15} /> Cập nhật số liệu
+                            </button>
                         </div>
                     </div>
                     <div className="admin-audit-toolbar__controls">
@@ -98,11 +149,28 @@ export default function AuditLogPanel({ onRefreshDashboard, dashboardLoading = f
                                 ))}
                             </select>
                         </label>
-                        <div className="admin-audit-toolbar__actions">
-                            <button type="button" className="admin-btn admin-btn--secondary" onClick={refreshAll} disabled={loading || dashboardLoading}>
-                                <Database size={15} /> Cập nhật số liệu
-                            </button>
-                        </div>
+                        <label className="admin-filter-field admin-audit-filter--date">
+                            <span>Từ ngày</span>
+                            <input
+                                type="date"
+                                className="admin-select"
+                                value={filters.startDate || ''}
+                                max={filters.endDate || undefined}
+                                onChange={(event) => setFilters((current) => ({ ...current, startDate: event.target.value, page: 1 }))}
+                                aria-label="Lọc nhật ký từ ngày"
+                            />
+                        </label>
+                        <label className="admin-filter-field admin-audit-filter--date">
+                            <span>Đến ngày</span>
+                            <input
+                                type="date"
+                                className="admin-select"
+                                value={filters.endDate || ''}
+                                min={filters.startDate || undefined}
+                                onChange={(event) => setFilters((current) => ({ ...current, endDate: event.target.value, page: 1 }))}
+                                aria-label="Lọc nhật ký đến ngày"
+                            />
+                        </label>
                     </div>
                 </header>
 

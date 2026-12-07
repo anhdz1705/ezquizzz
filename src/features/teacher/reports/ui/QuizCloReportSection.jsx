@@ -4,8 +4,9 @@ import {
     AlertTriangle,
     Award,
     CheckCircle2,
+    ChevronDown,
     GraduationCap,
-    Layers,
+    Info,
     Loader2,
     RefreshCw,
     Shuffle,
@@ -40,16 +41,18 @@ const RUBRIC_TONE_STYLES = {
     success: { bg: '#ecfdf5', border: '#a7f3d0', badgeBg: '#d1fae5', badgeColor: '#047857', bar: '#10b981' },
 };
 
-export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
+export default function QuizCloReportSection({ quizId, onCloDataLoaded, onFilterCloFailures }) {
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
     const [selectedRubricScope, setSelectedRubricScope] = useState('overall');
+    const [showMethodNotes, setShowMethodNotes] = useState(false);
 
     const loadData = useCallback(async () => {
         setLoading(true);
         setError('');
         setSelectedRubricScope('overall');
+        setShowMethodNotes(false);
         try {
             const res = await api.getQuizCloAttainment(quizId);
             const reportPayload = res.report || res.data || null;
@@ -109,11 +112,6 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
     );
     const rubricDistribution = Array.isArray(data?.rubricDistribution) ? data.rubricDistribution : [];
     const criteriaSummary = Array.isArray(data?.criteriaSummary) ? data.criteriaSummary : [];
-    const sortedCriteriaSummary = [...criteriaSummary].sort((a, b) => {
-        const aVal = a.averagePercent ?? 999;
-        const bVal = b.averagePercent ?? 999;
-        return aVal - bVal;
-    });
     const hasMultiCriteriaRubric = criteriaSummary.length >= 2;
     const selectedCriterion = hasMultiCriteriaRubric && selectedRubricScope !== 'overall'
         ? criteriaSummary.find((c) => String(c.id || c.code) === String(selectedRubricScope)) || null
@@ -134,35 +132,20 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
 
     return (
         <div className="clo-quiz-report-section">
-            {/* Cảnh báo bất thường phân bố (UC94) & Lưu ý phương pháp luận */}
-            {(anomalies.length > 0 || warnings.length > 0) && (
+            {/* Cảnh báo bất thường phân bố CLO (UC94 — chỉ hiện nổi bật khi có bất thường thực sự) */}
+            {anomalies.length > 0 && (
                 <div className="clo-quiz-alerts-stack">
-                    {anomalies.length > 0 && (
-                        <div className="clo-quiz-alert-card clo-quiz-alert-card--anomaly" role="alert">
-                            <div className="clo-quiz-alert-card__head">
-                                <AlertTriangle size={15} aria-hidden="true" />
-                                <strong>Phát hiện bất thường phân bố CLO</strong>
-                            </div>
-                            <ul>
-                                {anomalies.map((msg, idx) => (
-                                    <li key={`anom-${idx}`}>{msg}</li>
-                                ))}
-                            </ul>
+                    <div className="clo-quiz-alert-card clo-quiz-alert-card--anomaly" role="alert">
+                        <div className="clo-quiz-alert-card__head">
+                            <AlertTriangle size={15} aria-hidden="true" />
+                            <strong>Phát hiện bất thường phân bố CLO</strong>
                         </div>
-                    )}
-                    {warnings.length > 0 && (
-                        <div className="clo-quiz-alert-card clo-quiz-alert-card--warning" role="status">
-                            <div className="clo-quiz-alert-card__head">
-                                <AlertCircle size={15} aria-hidden="true" />
-                                <strong>Lưu ý phương pháp luận &amp; Chất lượng đo lường ({warnings.length})</strong>
-                            </div>
-                            <ul>
-                                {warnings.map((msg, idx) => (
-                                    <li key={`warn-${idx}`}>{msg}</li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
+                        <ul>
+                            {anomalies.map((msg, idx) => (
+                                <li key={`anom-${idx}`}>{msg}</li>
+                            ))}
+                        </ul>
+                    </div>
                 </div>
             )}
 
@@ -198,6 +181,9 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
                                     {criteriaSummary.map((crit) => {
                                         const scopeKey = String(crit.id || crit.code);
                                         const isActive = String(selectedRubricScope) === scopeKey;
+                                        const avgLabel = crit.averagePercent != null
+                                            ? ` · ${Number(crit.averagePercent).toFixed(1)}%`
+                                            : '';
                                         return (
                                             <button
                                                 key={`scope-${scopeKey}`}
@@ -206,9 +192,9 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
                                                 aria-selected={isActive}
                                                 className={isActive ? 'is-active' : ''}
                                                 onClick={() => setSelectedRubricScope(scopeKey)}
-                                                title={crit.title}
+                                                title={`${crit.title} (Trọng số ${Number(crit.weight || 0).toFixed(0)}%)`}
                                             >
-                                                {crit.code}{crit.cloCode ? ` · ${crit.cloCode}` : ''} ({Number(crit.weight || 0).toFixed(0)}%)
+                                                {crit.code}{crit.cloCode ? ` · ${crit.cloCode}` : ''} ({Number(crit.weight || 0).toFixed(0)}%){avgLabel}
                                             </button>
                                         );
                                     })}
@@ -286,21 +272,17 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
                 </div>
             )}
 
-            {/* Phổ điểm Đường cong Phân bố (AreaChart) & Thống kê mô tả (Mean, Median, SD, Q1-Q3, Min-Max) */}
+            {/* Phổ điểm Đường cong Phân bố (AreaChart) — thống kê mô tả chi tiết tập trung tại tab Phân tích câu hỏi */}
             {hasScoreHistogramData && scoreStats && (
-                <div className="clo-rubric-strip-card teacher-report-histogram-card" aria-label="Phổ điểm và thống kê mô tả bài thi">
+                <div className="clo-rubric-strip-card teacher-report-histogram-card" aria-label="Phổ điểm bài thi">
                     <div className="clo-rubric-strip-card__head">
                         <div className="clo-rubric-strip-card__title">
                             <TrendingUp size={15} style={{ color: '#2563eb' }} />
-                            <h4>Phổ điểm bài thi (10 khoảng · Hệ 10) &amp; Thống kê mô tả</h4>
+                            <h4>Phổ điểm bài thi (10 khoảng · Hệ 10)</h4>
                         </div>
-                        <div className="teacher-descriptive-pills" aria-label="Chỉ số thống kê mô tả">
-                            <span className="teacher-desc-pill">TB (Mean): <strong>{Number(scoreStats.mean10).toFixed(2)}</strong></span>
-                            <span className="teacher-desc-pill">Trung vị: <strong>{Number(scoreStats.median10).toFixed(2)}</strong></span>
-                            <span className="teacher-desc-pill">Độ lệch chuẩn (SD): <strong>{Number(scoreStats.sd10).toFixed(2)}</strong></span>
-                            <span className="teacher-desc-pill">Q1–Q3: <strong>{Number(scoreStats.q1_10).toFixed(1)} – {Number(scoreStats.q3_10).toFixed(1)}đ</strong></span>
-                            <span className="teacher-desc-pill">Min–Max: <strong>{Number(scoreStats.min10).toFixed(1)} – {Number(scoreStats.max10).toFixed(1)}đ</strong></span>
-                        </div>
+                        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                            {data.totalStudents} sinh viên đã nộp bài
+                        </span>
                     </div>
 
                     <div style={{ width: '100%', height: 195 }}>
@@ -473,116 +455,6 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
                 </div>
             )}
 
-            {/* Phân tích Rubric theo từng Tiêu chí (Xếp từ thấp đến cao để thấy ngay lỗ hổng kiến thức) */}
-            {sortedCriteriaSummary.length > 0 && (
-                <div className="clo-rubric-strip-card" style={{ marginBottom: 12 }} aria-label="Phân tích Rubric theo từng tiêu chí">
-                    <div className="clo-rubric-strip-card__head">
-                        <div className="clo-rubric-strip-card__title">
-                            <Layers size={15} style={{ color: '#4f46e5' }} />
-                            <h4>Bản đồ Lỗ hổng &amp; Phân tích Rubric theo Tiêu chí ({sortedCriteriaSummary.length} tiêu chí · Chấm tự động theo CLO)</h4>
-                        </div>
-                        <span style={{ fontSize: 11.5, color: '#64748b' }}>
-                            Sắp xếp từ mức đạt thấp nhất để ưu tiên củng cố kiến thức
-                        </span>
-                    </div>
-
-                    <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
-                        <table className="clo-table" style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
-                            <thead>
-                                <tr style={{ background: '#f8fafc', color: '#475569', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
-                                    <th style={{ padding: '8px 10px', width: 70 }}>Mã TC</th>
-                                    <th style={{ padding: '8px 10px' }}>Tiêu chí đánh giá &amp; CLO</th>
-                                    <th style={{ padding: '8px 10px', textAlign: 'center', width: 80 }}>Trọng số</th>
-                                    <th style={{ padding: '8px 10px', textAlign: 'center', width: 100 }}>Đạt TB (%)</th>
-                                    <th style={{ padding: '8px 10px', minWidth: 220 }}>Phân bố 4 mức (M1 / M2 / M3 / M4)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {sortedCriteriaSummary.map((crit, critIdx) => {
-                                    const dist = Array.isArray(crit.distribution) ? crit.distribution : [];
-                                    const isWeakest = critIdx === 0 && sortedCriteriaSummary.length > 1 && crit.averagePercent != null && Number(crit.averagePercent) < 70;
-                                    const critScopeKey = String(crit.id || crit.code);
-                                    const isSelectedScope = hasMultiCriteriaRubric && String(selectedRubricScope) === critScopeKey;
-                                    return (
-                                        <tr
-                                            key={crit.id || crit.code}
-                                            onClick={() => hasMultiCriteriaRubric && setSelectedRubricScope(isSelectedScope ? 'overall' : critScopeKey)}
-                                            style={{
-                                                borderBottom: '1px solid #f1f5f9',
-                                                background: isSelectedScope ? '#eff6ff' : (isWeakest ? '#fffbeb55' : undefined),
-                                                cursor: hasMultiCriteriaRubric ? 'pointer' : undefined,
-                                            }}
-                                        >
-                                            <td style={{ padding: '9px 10px', fontWeight: 800, color: '#4338ca' }}>{crit.code}</td>
-                                            <td style={{ padding: '9px 10px' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                                    <span style={{ fontWeight: 650, color: '#0f172a' }}>{crit.title}</span>
-                                                    {isWeakest && (
-                                                        <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
-                                                            Cần củng cố nhất
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                                                    {crit.cloCode ? `Gắn chuẩn đầu ra: ${crit.cloCode}` : 'Đánh giá tổng hợp toàn bài'}
-                                                    {(crit.assessedCount ?? crit.evaluatedCount) != null
-                                                        ? ` · ${crit.assessedCount ?? crit.evaluatedCount} bài được đánh giá`
-                                                        : ''}
-                                                </div>
-                                            </td>
-                                            <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 700, color: '#1e40af' }}>
-                                                {Number(crit.weight || 0).toFixed(0)}%
-                                            </td>
-                                            <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 700, color: '#0f766e' }}>
-                                                {crit.averagePercent != null ? `${Number(crit.averagePercent).toFixed(1)}%` : '—'}
-                                            </td>
-                                            <td style={{ padding: '9px 10px' }}>
-                                                <div style={{ display: 'flex', height: 8, borderRadius: 999, overflow: 'hidden', background: '#e2e8f0', marginBottom: 5 }}>
-                                                    {dist.map((lvl, idx) => {
-                                                        const toneKey = lvl.tone || ['danger', 'warning', 'info', 'success'][idx] || 'info';
-                                                        const tone = RUBRIC_TONE_STYLES[toneKey] || RUBRIC_TONE_STYLES.info;
-                                                        const rate = Number(lvl.rate_percent || 0);
-                                                        if (rate <= 0) return null;
-                                                        return (
-                                                            <span
-                                                                key={`${crit.code}-bar-${lvl.level || idx}`}
-                                                                style={{ width: `${rate}%`, background: tone.bar }}
-                                                                title={`${lvl.label}: ${lvl.student_count} SV (${rate}%)`}
-                                                            />
-                                                        );
-                                                    })}
-                                                </div>
-                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
-                                                    {dist.map((lvl, idx) => {
-                                                        const toneKey = lvl.tone || ['danger', 'warning', 'info', 'success'][idx] || 'info';
-                                                        const tone = RUBRIC_TONE_STYLES[toneKey] || RUBRIC_TONE_STYLES.info;
-                                                        return (
-                                                            <span
-                                                                key={`${crit.code}-lbl-${lvl.level || idx}`}
-                                                                style={{
-                                                                    padding: '1px 6px',
-                                                                    borderRadius: 5,
-                                                                    background: tone.badgeBg,
-                                                                    color: tone.badgeColor,
-                                                                    fontWeight: 700,
-                                                                }}
-                                                                title={lvl.label}
-                                                            >
-                                                                M{lvl.level}: {lvl.student_count} SV
-                                                            </span>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            )}
-
             {/* Unified Split Board: Left Chart + Right CLO Table (chỉ hiển thị các CLO gắn với bài thi) */}
             {clos.length > 0 && (
             <div className="clo-quiz-split-board">
@@ -692,10 +564,35 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
                 </div>
 
                 <div className="clo-quiz-split-board__table">
-                    <div className="clo-quiz-split-board__head">
-                        <h4>Bảng đo lường chi tiết từng CLO trong đề thi</h4>
-                        <span>Đánh giá trực tiếp theo kết quả làm bài của {data.totalStudents} sinh viên</span>
+                    <div className="clo-quiz-split-board__head clo-quiz-split-board__head--with-notes">
+                        <div>
+                            <h4>Bảng đo lường chi tiết từng CLO trong đề thi</h4>
+                            <span>Đánh giá trực tiếp theo kết quả làm bài của {data.totalStudents} sinh viên</span>
+                        </div>
+                        {warnings.length > 0 && (
+                            <button
+                                type="button"
+                                className={`clo-methodology-toggle${showMethodNotes ? ' is-open' : ''}`}
+                                onClick={() => setShowMethodNotes((prev) => !prev)}
+                                aria-expanded={showMethodNotes}
+                                title="Xem lưu ý phương pháp luận & chất lượng đo lường"
+                            >
+                                <Info size={12} aria-hidden="true" />
+                                <span>Lưu ý đo lường ({warnings.length})</span>
+                                <ChevronDown size={12} aria-hidden="true" className="clo-methodology-toggle__chev" />
+                            </button>
+                        )}
                     </div>
+
+                    {warnings.length > 0 && showMethodNotes && (
+                        <div className="clo-methodology-drawer" role="status">
+                            <ul>
+                                {warnings.map((msg, idx) => (
+                                    <li key={`warn-${idx}`}>{msg}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
 
                     <div className="clo-table-wrapper" style={{ overflowX: 'auto' }}>
                         <table className="clo-table" style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
@@ -720,7 +617,16 @@ export default function QuizCloReportSection({ quizId, onCloDataLoaded }) {
                                         </td>
                                         <td style={{ padding: '9px 10px', textAlign: 'center', fontWeight: 700, color: '#1e293b' }}>{c.averageAttainment}%</td>
                                         <td style={{ padding: '9px 10px', textAlign: 'center', color: '#475569', whiteSpace: 'nowrap', fontWeight: 650 }}>
-                                            {c.passCount}/{c.totalStudents}
+                                            <div>{c.passCount}/{c.totalStudents}</div>
+                                            {onFilterCloFailures && Number(c.totalStudents || 0) - Number(c.passCount || 0) > 0 && (
+                                                <button
+                                                    type="button"
+                                                    className="clo-filter-fail-btn"
+                                                    onClick={() => onFilterCloFailures(c.code)}
+                                                >
+                                                    Xem {Number(c.totalStudents) - Number(c.passCount)} SV chưa đạt
+                                                </button>
+                                            )}
                                         </td>
                                         <td style={{ padding: '9px 12px' }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 7, justifyContent: 'center' }}>

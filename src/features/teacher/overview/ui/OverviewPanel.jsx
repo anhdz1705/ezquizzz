@@ -166,6 +166,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                 tone: 'danger',
                 icon: ShieldAlert,
                 tab: 'results',
+                params: { view: 'violations' },
                 cta: 'Xem biên bản',
             });
         }
@@ -181,6 +182,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                 tone: 'indigo',
                 icon: Clock3,
                 tab: 'results',
+                params: { view: 'unreleased' },
                 cta: 'Kiểm tra điểm',
             });
         }
@@ -220,6 +222,8 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
         questionSubtextParts.push(`${formatNumber(otherStatusQuestions)} khác`);
     }
 
+    const showQuestionBankCard = roleFlags.canAuthor || roleFlags.canReview || questions > 0;
+
     const statCards = [
         {
             key: 'courses',
@@ -241,7 +245,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                 : `${formatNumber(openQuizzes)} đang mở · ${formatNumber(draftQuizzes)} bản nháp`,
             tab: 'results',
         },
-        {
+        ...(showQuestionBankCard ? [{
             key: 'questions',
             label: 'Ngân hàng Câu hỏi',
             value: formatNumber(questions),
@@ -249,7 +253,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
             tone: 'amber',
             subtext: questionSubtextParts.join(' · '),
             tab: 'questions',
-        },
+        }] : []),
         {
             key: 'attempts',
             label: 'Lượt nộp bài',
@@ -354,8 +358,12 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                 </nav>
             </div>
 
-            {/* Tầng 1: 4 Thẻ chỉ số Học vụ Học kỳ */}
-            <div className="teacher-overview-stats" aria-label="Chỉ số tổng quan học kỳ">
+            {/* Tầng 1: Thẻ chỉ số Học vụ Học kỳ (3 thẻ cho GV chỉ giảng dạy, 4 thẻ khi có biên soạn/phản biện) */}
+            <div
+                className="teacher-overview-stats"
+                style={statCards.length === 3 ? { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' } : undefined}
+                aria-label="Chỉ số tổng quan học kỳ"
+            >
                 {statCards.map((card) => {
                     const Icon = card.Icon;
                     return (
@@ -412,7 +420,7 @@ export default function OverviewPanel({ stats, recentQuizzes, loading = false, e
                                     key={task.key}
                                     type="button"
                                     className={`teacher-overview-todo__card teacher-overview-todo__card--${task.tone}`}
-                                    onClick={() => onNavigate?.(task.tab)}
+                                    onClick={() => onNavigate?.(task.tab, task.params)}
                                 >
                                     <div className="teacher-overview-todo__card-top">
                                         <span className="teacher-overview-todo__role">{task.roleTag}</span>

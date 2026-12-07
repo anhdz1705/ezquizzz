@@ -82,12 +82,18 @@ export default function OverviewPanel({
     dashboard,
     loading,
     error,
+    selectedSemesterId = 'active',
+    onSemesterChange,
     onRefresh,
     onNavigateTab,
 }) {
     const [chartAnimSeed, setChartAnimSeed] = useState(0);
     const stats = dashboard.stats;
     const currentSemester = dashboard.currentSemester;
+    const semesters = useMemo(
+        () => (Array.isArray(dashboard.semesters) ? dashboard.semesters : []),
+        [dashboard.semesters]
+    );
     const actionQueue = useMemo(() => dashboard.actionQueue || {}, [dashboard.actionQueue]);
 
     const handleRefreshClick = () => {
@@ -158,12 +164,13 @@ export default function OverviewPanel({
                 count: unreleased,
                 unit: 'ca',
                 detail: unreleased > 0
-                    ? 'Đã có sinh viên nộp bài, chưa trả kết quả'
+                    ? 'Đã có sinh viên nộp bài, chờ công bố điểm'
                     : 'Mọi ca thi có bài nộp đã được công bố',
                 tone: unreleased > 0 ? 'indigo' : 'ok',
                 icon: Clock3,
                 tabKey: 'results',
-                cta: 'Trả điểm',
+                tabParams: { view: 'unreleased' },
+                cta: 'Công bố điểm',
             },
             {
                 key: 'violations',
@@ -176,6 +183,7 @@ export default function OverviewPanel({
                 tone: highViolationQuizzes > 0 ? 'danger' : 'ok',
                 icon: ShieldAlert,
                 tabKey: 'results',
+                tabParams: { view: 'violations' },
                 cta: 'Rà soát',
             },
         ];
@@ -227,9 +235,11 @@ export default function OverviewPanel({
             icon: Target,
             tone: 'tone-violet',
             detail: attemptsDelta === 0
-                ? (stats.attemptsToday > 0 ? `${formatNumber(stats.attemptsToday)} lượt trong hôm nay` : 'Chưa có lượt thi mới hôm nay')
-                : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} so với hôm qua`,
-            progress: stats.submittedAttempts > 0 ? 100 : 12,
+                ? (stats.attemptsToday > 0
+                    ? `${formatNumber(stats.attemptsToday)} lượt hôm nay · TB ${Number(stats.avgScore || 0).toFixed(2)}/10`
+                    : (stats.submittedAttempts > 0 ? `Điểm TB kỳ: ${Number(stats.avgScore || 0).toFixed(2)}/10` : 'Chưa có lượt nộp bài'))
+                : `${attemptsDelta > 0 ? '+' : ''}${formatNumber(attemptsDelta)} so với hôm qua · TB ${Number(stats.avgScore || 0).toFixed(2)}/10`,
+            progress: null,
             tabKey: 'results',
         },
     ];
@@ -257,18 +267,41 @@ export default function OverviewPanel({
                         className="admin-overview__semester-chip"
                         title={
                             currentSemester
-                                ? `Học kỳ hiện tại${semesterDateRange ? ` (${semesterDateRange})` : ''}`
-                                : 'Chưa kích hoạt học kỳ'
+                                ? `Học kỳ đang chọn${semesterDateRange ? ` (${semesterDateRange})` : ''}`
+                                : 'Đang xem dữ liệu tất cả học kỳ'
                         }
                     >
                         <Calendar size={14} />
-                        <span className="admin-overview__semester-text">
-                            Học kỳ: <strong>{currentSemester ? currentSemester.name : 'Chưa kích hoạt'}</strong>
-                            {semesterDateRange && (
-                                <small className="admin-overview__semester-dates">({semesterDateRange})</small>
-                            )}
-                        </span>
-                        {currentSemester && (
+                        {semesters.length > 0 && onSemesterChange ? (
+                            <label className="admin-overview__semester-select-wrap">
+                                <span>Học kỳ:</span>
+                                <select
+                                    className="admin-overview__semester-select"
+                                    value={
+                                        selectedSemesterId === 'all'
+                                            ? 'all'
+                                            : (currentSemester ? String(currentSemester.id) : String(selectedSemesterId))
+                                    }
+                                    onChange={(e) => onSemesterChange(e.target.value)}
+                                    aria-label="Chọn học kỳ thống kê tổng quan"
+                                >
+                                    {semesters.map((sem) => (
+                                        <option key={sem.id} value={String(sem.id)}>
+                                            {sem.name}{sem.is_active ? ' (Hiện tại)' : ''}
+                                        </option>
+                                    ))}
+                                    <option value="all">Tất cả học kỳ</option>
+                                </select>
+                            </label>
+                        ) : (
+                            <span className="admin-overview__semester-text">
+                                Học kỳ: <strong>{currentSemester ? currentSemester.name : 'Chưa kích hoạt'}</strong>
+                                {semesterDateRange && (
+                                    <small className="admin-overview__semester-dates">({semesterDateRange})</small>
+                                )}
+                            </span>
+                        )}
+                        {currentSemester && Boolean(currentSemester.is_active) && (
                             <span
                                 className="admin-overview__live-indicator"
                                 aria-label="Đang diễn ra"
@@ -323,12 +356,14 @@ export default function OverviewPanel({
                                 </div>
                             </div>
 
-                            <div className="admin-overview__metric-track">
-                                <div
-                                    className="admin-overview__metric-bar"
-                                    style={{ width: `${Math.min(100, Math.max(4, card.progress))}%` }}
-                                />
-                            </div>
+                            {card.progress != null && (
+                                <div className="admin-overview__metric-track">
+                                    <div
+                                        className="admin-overview__metric-bar"
+                                        style={{ width: `${Math.min(100, Math.max(4, card.progress))}%` }}
+                                    />
+                                </div>
+                            )}
 
                             <div className="admin-overview__metric-footer">
                                 <p>{card.detail}</p>
@@ -385,7 +420,7 @@ export default function OverviewPanel({
                                     key={item.key}
                                     type="button"
                                     className={`admin-overview__queue-card admin-overview__queue-card--${item.tone}`}
-                                    onClick={() => onNavigateTab && item.tabKey && onNavigateTab(item.tabKey)}
+                                    onClick={() => onNavigateTab && item.tabKey && onNavigateTab(item.tabKey, isActive ? item.tabParams : undefined)}
                                 >
                                     <div className="admin-overview__queue-card-top">
                                         <span className="admin-overview__queue-card-icon" aria-hidden="true">
@@ -541,6 +576,9 @@ export default function OverviewPanel({
                                             <span className="admin-overview__class-teacher">
                                                 <Users size={12} />
                                                 {cls.teacherName}
+                                                {(Number(cls.quizCount || 0) > 0 || Number(cls.attemptCount || 0) > 0) && (
+                                                    <> · {formatNumber(cls.quizCount || 0)} bài thi · {formatNumber(cls.attemptCount || 0)} lượt nộp</>
+                                                )}
                                             </span>
                                         </div>
                                         <div className="admin-overview__class-students">

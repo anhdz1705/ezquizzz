@@ -69,3 +69,28 @@ export const downloadQuizReportExcel = async (quizId, quizTitle = 'bai_thi') => 
     document.body.removeChild(link);
     URL.revokeObjectURL(downloadUrl);
 };
+
+export const downloadReportsSummaryExcel = async (params = {}) => {
+    const token = getToken();
+    const url = withQuery(`${API}/reports/export-summary`, params);
+    const response = await fetch(url, {
+        headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+    });
+
+    if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Không thể xuất báo cáo tổng hợp Excel.');
+    }
+
+    const blob = await response.blob();
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `Bao_cao_tong_hop_khao_thi_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+};

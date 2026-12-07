@@ -191,7 +191,10 @@ const QuizAxisTick = ({ x, y, payload }) => {
 
 export default function ReportPanel({
     initialQuizId = '',
+    initialCourseId = '',
+    initialView = '',
     onInitialQuizHandled,
+    onInitialViewHandled,
     isAdminView = false,
     onDetailViewChange,
 }) {
@@ -206,19 +209,23 @@ export default function ReportPanel({
     const [customEnd, setCustomEnd] = useState(() => dateFromNow(0));
     const [semesterFilter, setSemesterFilter] = useState('all');
     const [teacherFilter, setTeacherFilter] = useState('all');
-    const [courseFilter, setCourseFilter] = useState('all');
+    const [courseFilter, setCourseFilter] = useState(() => (initialCourseId ? String(initialCourseId) : 'all'));
     const [classFilter, setClassFilter] = useState('all');
-    const [reportStatusFilter, setReportStatusFilter] = useState('all');
+    const [examTypeFilter, setExamTypeFilter] = useState('all'); // 'all' | 'final' | 'regular'
+    const [reportStatusFilter, setReportStatusFilter] = useState(() => (
+        initialView === 'unreleased' || initialView === 'violations' ? initialView : 'all'
+    ));
     const [reportSearch, setReportSearch] = useState('');
     const [reportPage, setReportPage] = useState(1);
     const [reportPageSize, setReportPageSize] = useState(10);
-    const [reportTableMode, setReportTableMode] = useState(() => (isAdminView ? 'flat' : 'grouped'));
+    const [reportTableMode, setReportTableMode] = useState('grouped');
     const [collapsedReportCourses, setCollapsedReportCourses] = useState({});
-    const [chartMetric, setChartMetric] = useState('submissions'); // 'submissions' | 'performance'
+    const [chartMetric, setChartMetric] = useState('performance'); // 'performance' | 'passRate'
     const [adminChartMode, setAdminChartMode] = useState('courses'); // 'courses' | 'parity'
     const [parityCourseId, setParityCourseId] = useState('');
     const [selectedQuiz, setSelectedQuiz] = useState(null);
     const [attempts, setAttempts] = useState([]);
+    const [quizRoster, setQuizRoster] = useState({ eligible: 0, submitted: 0, absentStudents: [], bannedStudents: [] });
     const [attemptPage, setAttemptPage] = useState(1);
     const [loadingAttempts, setLoadingAttempts] = useState(false);
     const [reportView, setReportView] = useState('results');
@@ -228,11 +235,30 @@ export default function ReportPanel({
     const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
     const [releasingResults, setReleasingResults] = useState(false);
     const [exportingExcel, setExportingExcel] = useState(false);
+    const [exportingSummaryExcel, setExportingSummaryExcel] = useState(false);
     const [attemptKeyword, setAttemptKeyword] = useState('');
     const [attemptResultFilter, setAttemptResultFilter] = useState('all');
     const [attemptRubricFilter, setAttemptRubricFilter] = useState('all');
     const [attemptExamSetFilter, setAttemptExamSetFilter] = useState('all');
+    const [attemptCloFailFilter, setAttemptCloFailFilter] = useState('');
     const handledInitialQuizRef = useRef('');
+    const studentTableRef = useRef(null);
+
+    useEffect(() => {
+        if (initialCourseId) {
+            setCourseFilter(String(initialCourseId));
+            setClassFilter('all');
+            setReportPage(1);
+        }
+    }, [initialCourseId]);
+
+    useEffect(() => {
+        if (initialView === 'unreleased' || initialView === 'violations') {
+            setReportStatusFilter(initialView);
+            setReportPage(1);
+            onInitialViewHandled?.();
+        }
+    }, [initialView, onInitialViewHandled]);
 
     useEffect(() => {
         onDetailViewChange?.(Boolean(selectedQuiz));
@@ -306,6 +332,9 @@ export default function ReportPanel({
         const entries = new Map();
         reports.forEach((item) => {
             if (item?.semester_id == null) return;
+            if (item.semester_is_active === false || item.semester_is_active === 0 || item.semester_is_active === '0') {
+                return;
+            }
             const id = String(item.semester_id);
             if (!entries.has(id)) {
                 entries.set(id, item.semester_name || item.semester_code || `Học kỳ #${id}`);
@@ -333,6 +362,11 @@ export default function ReportPanel({
             if (teacherFilter !== 'all' && String(item.teacher_id) !== teacherFilter) return false;
             if (courseFilter !== 'all' && String(item.course_id) !== courseFilter) return false;
             if (classFilter !== 'all' && String(item.class_id) !== classFilter) return false;
+            if (examTypeFilter !== 'all') {
+                const isFinal = Number(item.is_final_exam || 0) === 1 || item.exam_type === 'final';
+                if (examTypeFilter === 'final' && !isFinal) return false;
+                if (examTypeFilter === 'regular' && isFinal) return false;
+            }
             if (reportStatusFilter === 'published' && item.status !== 'published') return false;
             if (reportStatusFilter === 'closed' && item.status === 'published') return false;
             if (reportStatusFilter === 'released') {
@@ -359,20 +393,12 @@ export default function ReportPanel({
                 .toLocaleLowerCase('vi');
             return haystack.includes(normalizedSearch);
         });
-    }, [classFilter, courseFilter, reportSearch, reportStatusFilter, reports, semesterFilter, teacherFilter]);
+    }, [classFilter, courseFilter, examTypeFilter, reportSearch, reportStatusFilter, reports, semesterFilter, teacherFilter]);
 
-    const reportTotalPages = Math.max(1, Math.ceil(filteredReports.length / reportPageSize));
-    const safeReportPage = Math.min(reportPage, reportTotalPages);
-    const pagedReports = useMemo(() => {
-        const start = (safeReportPage - 1) * reportPageSize;
-        return filteredReports.slice(start, start + reportPageSize);
-    }, [filteredReports, safeReportPage, reportPageSize]);
-
-    /* ── Nhóm danh sách báo cáo theo Học phần (áp dụng trên trang hiện tại để phân trang mượt) ── */
-    const groupedReportsByCourse = useMemo(() => {
+    const allGroupedReportsByCourse = useMemo(() => {
         const groups = [];
         const map = new Map();
-        pagedReports.forEach((report) => {
+        filteredReports.forEach((report) => {
             const key = report.course_id != null
                 ? String(report.course_id)
                 : (report.course_code || 'UNASSIGNED');
@@ -406,7 +432,22 @@ export default function ReportPanel({
             avgScorePercent: g.totalAttempts > 0 ? Math.round((g.weightedScoreSum / g.totalAttempts) * 10) / 10 : 0,
             passRate: g.totalAttempts > 0 ? Math.round((g.passedAttempts / g.totalAttempts) * 100) : 0,
         }));
-    }, [pagedReports]);
+    }, [filteredReports]);
+
+    const reportTotalPages = reportTableMode === 'grouped'
+        ? Math.max(1, Math.ceil(allGroupedReportsByCourse.length / reportPageSize))
+        : Math.max(1, Math.ceil(filteredReports.length / reportPageSize));
+    const safeReportPage = Math.min(reportPage, reportTotalPages);
+    const pagedReports = useMemo(() => {
+        const start = (safeReportPage - 1) * reportPageSize;
+        return filteredReports.slice(start, start + reportPageSize);
+    }, [filteredReports, safeReportPage, reportPageSize]);
+
+    /* ── Nhóm danh sách báo cáo theo Học phần (gom trước khi phân trang để không bao giờ bị cắt đôi môn) ── */
+    const groupedReportsByCourse = useMemo(() => {
+        const start = (safeReportPage - 1) * reportPageSize;
+        return allGroupedReportsByCourse.slice(start, start + reportPageSize);
+    }, [allGroupedReportsByCourse, safeReportPage, reportPageSize]);
 
     const totalCoursesCountInFiltered = useMemo(() => {
         const keys = new Set(filteredReports.map((r) => (r.course_id != null ? String(r.course_id) : (r.course_code || 'UNASSIGNED'))));
@@ -495,6 +536,11 @@ export default function ReportPanel({
             if (teacherFilter !== 'all' && String(item.teacher_id) !== teacherFilter) return false;
             if (courseFilter !== 'all' && String(item.course_id) !== courseFilter) return false;
             if (classFilter !== 'all' && String(item.class_id) !== classFilter) return false;
+            if (examTypeFilter !== 'all') {
+                const isFinal = Number(item.is_final_exam || 0) === 1 || item.exam_type === 'final';
+                if (examTypeFilter === 'final' && !isFinal) return false;
+                if (examTypeFilter === 'regular' && isFinal) return false;
+            }
             return true;
         });
         return {
@@ -507,7 +553,7 @@ export default function ReportPanel({
             released: base.filter((i) => i.results_released === true || i.results_released === 1 || i.results_released === '1').length,
             violations: base.filter((i) => Number(i.high_violation_count || 0) > 0).length,
         };
-    }, [reports, semesterFilter, teacherFilter, courseFilter, classFilter]);
+    }, [reports, semesterFilter, teacherFilter, courseFilter, classFilter, examTypeFilter]);
 
     // Admin Analytics: Xếp hạng Học phần & Đối sánh độ đồng đều giữa các Lớp cùng một Học phần
     const adminCourseRankingData = useMemo(() => {
@@ -612,12 +658,6 @@ export default function ReportPanel({
 
     const chartData = useMemo(() => filteredReports
         .filter((item) => Number(item.total_attempts || 0) > 0)
-        .sort((left, right) => (
-            chartMetric === 'performance'
-                ? Number(right.average_score || 0) - Number(left.average_score || 0)
-                : Number(right.total_attempts || 0) - Number(left.total_attempts || 0)
-        ))
-        .slice(0, 8)
         .map((item) => {
             const totalAttempts = Number(item.total_attempts || 0);
             const avgPercent = Number(item.average_score || 0);
@@ -625,12 +665,18 @@ export default function ReportPanel({
                 ? Math.round((Number(item.passed_attempts || 0) / totalAttempts) * 100)
                 : 0;
             return {
-                fullName: item.title,
+                fullName: item.class_code ? `${item.title} (${item.class_code})` : item.title,
                 submissions: totalAttempts,
                 score10: Math.round((avgPercent / 10) * 100) / 100,
                 passRate,
             };
-        }), [chartMetric, filteredReports]);
+        })
+        .sort((left, right) => (
+            chartMetric === 'passRate'
+                ? (left.passRate - right.passRate) || (left.score10 - right.score10)
+                : (left.score10 - right.score10) || (left.passRate - right.passRate)
+        ))
+        .slice(0, 8), [chartMetric, filteredReports]);
 
     const gradeDistribution = useMemo(() => {
         const totals = { excellent: 0, good: 0, average: 0, fail: 0 };
@@ -672,6 +718,7 @@ export default function ReportPanel({
         || teacherFilter !== 'all'
         || courseFilter !== 'all'
         || classFilter !== 'all'
+        || examTypeFilter !== 'all'
         || reportStatusFilter !== 'all'
         || reportSearch.trim().length > 0;
 
@@ -680,6 +727,7 @@ export default function ReportPanel({
         setTeacherFilter('all');
         setCourseFilter('all');
         setClassFilter('all');
+        setExamTypeFilter('all');
         setReportStatusFilter('all');
         setReportSearch('');
         setReportPage(1);
@@ -721,6 +769,8 @@ export default function ReportPanel({
             setAttemptResultFilter('all');
             setAttemptRubricFilter('all');
             setAttemptExamSetFilter('all');
+            setAttemptCloFailFilter('');
+            setQuizRoster({ eligible: 0, submitted: 0, absentStudents: [], bannedStudents: [] });
             setAttemptPage(1);
             setSecurityDetail(null);
             setCloReportData(null);
@@ -729,7 +779,15 @@ export default function ReportPanel({
         api.getQuizAttempts(quizId, { page, limit: 100 })
             .then(async (res) => {
                 const firstPageRows = Array.isArray(res?.data) ? res.data : [];
-                const totalPages = Math.min(Number(res?.pagination?.totalPages || 1), 5);
+                if (page === 1 && res?.roster) {
+                    setQuizRoster({
+                        eligible: Number(res.roster.eligible || 0),
+                        submitted: Number(res.roster.submitted || 0),
+                        absentStudents: Array.isArray(res.roster.absentStudents) ? res.roster.absentStudents : [],
+                        bannedStudents: Array.isArray(res.roster.bannedStudents) ? res.roster.bannedStudents : [],
+                    });
+                }
+                const totalPages = Math.min(Number(res?.pagination?.totalPages || 1), 20);
                 if (page === 1 && totalPages > 1) {
                     const extraPages = await Promise.all(
                         Array.from({ length: totalPages - 1 }, (_, i) =>
@@ -752,12 +810,15 @@ export default function ReportPanel({
         const targetQuiz = reports.find((quiz) => String(quiz.id) === String(initialQuizId));
         if (targetQuiz) {
             setSelectedQuiz(targetQuiz);
+            if (initialView === 'monitor') {
+                setReportView('monitor');
+            }
             loadAttempts(targetQuiz.id);
         } else {
             toast.info('Bài thi này chưa có trong dữ liệu báo cáo.');
         }
         onInitialQuizHandled?.();
-    }, [initialQuizId, loading, onInitialQuizHandled, reports]);
+    }, [initialQuizId, initialView, loading, onInitialQuizHandled, reports]);
 
     const openSecurityEvents = (attemptRow) => {
         const targetAttemptId = attemptRow?.attemptId ?? attemptRow?.id;
@@ -815,6 +876,32 @@ export default function ReportPanel({
         }
     };
 
+    const exportAdminSummaryExcel = async () => {
+        if (!filteredReports.length || exportingSummaryExcel) return;
+        setExportingSummaryExcel(true);
+        try {
+            const params = { period };
+            if (period === 'custom' && customStart && customEnd) {
+                params.startDate = customStart;
+                params.endDate = customEnd;
+            }
+            if (semesterFilter !== 'all') params.semester_id = semesterFilter;
+            if (courseFilter !== 'all') params.course_id = courseFilter;
+            if (classFilter !== 'all') params.class_id = classFilter;
+            if (teacherFilter !== 'all') params.teacher_id = teacherFilter;
+            if (examTypeFilter !== 'all') params.exam_type = examTypeFilter;
+            if (reportStatusFilter !== 'all') params.status_filter = reportStatusFilter;
+            if (reportSearch.trim()) params.search = reportSearch.trim();
+
+            await api.downloadReportsSummaryExcel(params);
+            toast.success(`Đã xuất báo cáo tổng hợp (${filteredReports.length} ca thi) ra tệp Excel (.xlsx).`);
+        } catch (error) {
+            toast.error(error.message || 'Không thể xuất báo cáo tổng hợp Excel.');
+        } finally {
+            setExportingSummaryExcel(false);
+        }
+    };
+
     const getTrend = (key, unit = '%', compact = false, scale = 1) => {
         if (hasLocalFilters) {
             return { tone: 'neutral', text: 'Theo bộ lọc hiện tại' };
@@ -833,8 +920,8 @@ export default function ReportPanel({
     };
 
     const actionNeededCount = reportSummary.actionNeededQuizzesCount;
-    const distinctStudentsLabelCount = !hasLocalFilters && Number(reportMeta.summary?.currentMonth?.studentsCount || 0) > 0
-        ? Number(reportMeta.summary.currentMonth.studentsCount)
+    const distinctStudentsLabelCount = !hasLocalFilters && Number(reportMeta.currentMonth?.studentsCount || 0) > 0
+        ? Number(reportMeta.currentMonth.studentsCount)
         : reportSummary.studentsCount;
     const actionNeededTargetFilter = reportSummary.highViolationQuizzesCount > 0
         ? 'violations'
@@ -949,7 +1036,23 @@ export default function ReportPanel({
             },
         ];
 
-    if (loading) return <TeacherState icon={Loader2} title="Đang tải báo cáo..." spinning />;
+    if (loading) {
+        return (
+            <div className="teacher-reports-overview teacher-reports-overview--skeleton" aria-busy="true" aria-label="Đang tải dữ liệu báo cáo">
+                <div className="teacher-overview-skeleton teacher-overview-skeleton--toolbar" />
+                <div className="teacher-overview-skeleton-row">
+                    <div className="teacher-overview-skeleton" />
+                    <div className="teacher-overview-skeleton" />
+                    <div className="teacher-overview-skeleton" />
+                    <div className="teacher-overview-skeleton" />
+                </div>
+                <div className="teacher-overview-skeleton-grid">
+                    <div className="teacher-overview-skeleton teacher-overview-skeleton--panel" />
+                    <div className="teacher-overview-skeleton teacher-overview-skeleton--panel" />
+                </div>
+            </div>
+        );
+    }
 
     if (selectedQuiz) {
         const totalAttemptsForQuiz = Number(selectedQuiz.total_attempts || attempts.length || 0);
@@ -1027,21 +1130,61 @@ export default function ReportPanel({
             return String(matched?.level || 1);
         };
 
+        const absentStudents = Array.isArray(quizRoster?.absentStudents) ? quizRoster.absentStudents : [];
+        const bannedStudents = Array.isArray(quizRoster?.bannedStudents) ? quizRoster.bannedStudents : [];
+        const eligibleCount = Number(quizRoster?.eligible || selectedQuiz.eligible_students || 0);
+        const absentCount = eligibleCount > 0 ? Math.max(absentStudents.length, Math.max(0, eligibleCount - studentCount)) : absentStudents.length;
+        const bannedCount = bannedStudents.length;
+        const violationAttemptsCount = attempts.filter((a) => (
+            (a.violation_level && a.violation_level !== 'none') || Number(a.security_event_count || 0) > 0
+        )).length;
+
+        const isRosterMode = attemptResultFilter === 'absent' || attemptResultFilter === 'banned';
+        const scrollToStudentTable = () => {
+            setTimeout(() => {
+                studentTableRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            }, 60);
+        };
+        const handleFilterCloFailures = (cloCode) => {
+            setAttemptResultFilter('all');
+            setAttemptRubricFilter('all');
+            setAttemptCloFailFilter(cloCode);
+            setAttemptPage(1);
+            scrollToStudentTable();
+        };
+
+        const filteredRosterRows = (attemptResultFilter === 'absent' ? absentStudents : bannedStudents).filter((stu) => {
+            const kw = attemptKeyword.trim().toLowerCase();
+            if (!kw) return true;
+            const hay = `${stu.fullName || stu.name || ''} ${stu.studentCode || stu.student_code || ''} ${stu.email || ''}`.toLowerCase();
+            return hay.includes(kw);
+        });
+
         const filteredAttemptsForTable = attempts.filter((a) => {
             if (attemptResultFilter === 'passed' && a.result !== 'passed') return false;
             if (attemptResultFilter === 'failed' && a.result === 'passed') return false;
+            if (attemptResultFilter === 'violations') {
+                const hasViol = (a.violation_level && a.violation_level !== 'none') || Number(a.security_event_count || 0) > 0;
+                if (!hasViol) return false;
+            }
             if (attemptRubricFilter !== 'all' && getAttemptRubricKey(a.score) !== attemptRubricFilter) return false;
             const code = a.exam_set_code || a.examSetCode || '';
             if (attemptExamSetFilter !== 'all' && code !== attemptExamSetFilter) return false;
+            if (attemptCloFailFilter) {
+                const matched = findMatchedCloStudent(a);
+                const cloEntry = matched?.clos?.[attemptCloFailFilter];
+                if (!cloEntry || cloEntry.unassessed || cloEntry.isPassed) return false;
+            }
             const kw = attemptKeyword.trim().toLowerCase();
             if (!kw) return true;
             const hay = `${a.name || ''} ${a.student_code || ''} ${a.email || ''} ${code}`.toLowerCase();
             return hay.includes(kw);
         });
 
-        const attemptTotalPages = Math.max(1, Math.ceil(filteredAttemptsForTable.length / ATTEMPTS_PAGE_SIZE));
+        const activeTableRows = isRosterMode ? filteredRosterRows : filteredAttemptsForTable;
+        const attemptTotalPages = Math.max(1, Math.ceil(activeTableRows.length / ATTEMPTS_PAGE_SIZE));
         const safeAttemptPage = Math.min(attemptPage, attemptTotalPages);
-        const pagedAttemptsForTable = filteredAttemptsForTable.slice(
+        const pagedAttemptsForTable = activeTableRows.slice(
             (safeAttemptPage - 1) * ATTEMPTS_PAGE_SIZE,
             safeAttemptPage * ATTEMPTS_PAGE_SIZE
         );
@@ -1175,9 +1318,29 @@ export default function ReportPanel({
                                     <Users size={18} />
                                 </span>
                                 <div className="teacher-report-stat-card__copy">
-                                    <small className="teacher-report-stat-card__eyebrow">Sinh viên làm bài</small>
-                                    <strong>{studentCount}</strong>
-                                    <span>{totalAttemptsForQuiz} lượt nộp bài</span>
+                                    <small className="teacher-report-stat-card__eyebrow">
+                                        {eligibleCount > 0 ? 'Dự thi / Sĩ số lớp' : 'Sinh viên làm bài'}
+                                    </small>
+                                    <strong>{eligibleCount > 0 ? `${studentCount} / ${eligibleCount}` : studentCount}</strong>
+                                    {absentStudents.length > 0 ? (
+                                        <button
+                                            type="button"
+                                            className="teacher-report-stat-link"
+                                            onClick={() => {
+                                                setAttemptCloFailFilter('');
+                                                setAttemptResultFilter('absent');
+                                                setAttemptPage(1);
+                                                scrollToStudentTable();
+                                            }}
+                                        >
+                                            Vắng {absentCount} SV{bannedCount > 0 ? ` · ${bannedCount} cấm thi` : ''} · Xem DS
+                                        </button>
+                                    ) : (
+                                        <span>
+                                            {totalAttemptsForQuiz} lượt nộp bài
+                                            {bannedCount > 0 ? ` · ${bannedCount} cấm thi` : ''}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                             <div className={`teacher-report-stat-card is-${avgTone}`}>
@@ -1205,7 +1368,7 @@ export default function ReportPanel({
                                     <div className="teacher-report-stat-card__progress" aria-hidden="true">
                                         <i className={`is-${passCardTone}`} style={{ width: `${Math.min(100, Math.max(0, passRate))}%` }} />
                                     </div>
-                                    <span>{passedAttemptsForQuiz}/{totalAttemptsForQuiz} lượt đạt chuẩn</span>
+                                    <span>{passedAttemptsForQuiz}/{totalAttemptsForQuiz} lượt đạt (≥ {passingScore10Label}đ)</span>
                                 </div>
                             </div>
                             <div className={`teacher-report-stat-card is-${cloCardTone}`}>
@@ -1227,23 +1390,35 @@ export default function ReportPanel({
                         </div>
 
                         {/* CLO & Rubric Section */}
-                        <QuizCloReportSection quizId={selectedQuiz.id} onCloDataLoaded={setCloReportData} />
+                        <QuizCloReportSection
+                            quizId={selectedQuiz.id}
+                            onCloDataLoaded={setCloReportData}
+                            onFilterCloFailures={handleFilterCloFailures}
+                        />
 
                         {/* Student Gradebook & CLO Table (10 SV/trang) */}
-                        <section className="teacher-panel teacher-results-table-panel">
+                        <section ref={studentTableRef} className="teacher-panel teacher-results-table-panel">
                             <div className="teacher-panel__head teacher-results-table-panel__head">
                                 <div>
                                     <div className="teacher-results-table-panel__title-row">
                                         <h3>Danh sách sinh viên</h3>
                                         <span className="teacher-results-table-panel__badge">
-                                            Bảng điểm Bài thi &amp; Mức đạt CLO
+                                            {attemptResultFilter === 'absent'
+                                                ? 'Sinh viên vắng thi'
+                                                : attemptResultFilter === 'banned'
+                                                    ? 'Sinh viên bị cấm thi'
+                                                    : 'Bảng điểm Bài thi & Mức đạt CLO'}
                                         </span>
                                     </div>
                                 </div>
-                                <span>{filteredAttemptsForTable.length}/{attempts.length} lượt</span>
+                                <span>
+                                    {isRosterMode
+                                        ? `${activeTableRows.length} sinh viên`
+                                        : `${filteredAttemptsForTable.length}/${attempts.length} lượt`}
+                                </span>
                             </div>
 
-                            {attempts.length > 0 && (
+                            {(attempts.length > 0 || absentStudents.length > 0 || bannedStudents.length > 0) && (
                                 <div className="teacher-attempts-filter-bar">
                                     <label className="teacher-attempts-search">
                                         <Search size={14} />
@@ -1257,28 +1432,45 @@ export default function ReportPanel({
 
                                     <select
                                         value={attemptResultFilter}
-                                        onChange={(e) => { setAttemptResultFilter(e.target.value); setAttemptPage(1); }}
+                                        onChange={(e) => {
+                                            setAttemptResultFilter(e.target.value);
+                                            if (e.target.value === 'absent' || e.target.value === 'banned') {
+                                                setAttemptCloFailFilter('');
+                                            }
+                                            setAttemptPage(1);
+                                        }}
                                         aria-label="Lọc theo kết quả đạt hay chưa đạt"
                                     >
-                                        <option value="all">Tất cả kết quả</option>
+                                        <option value="all">Tất cả kết quả ({attempts.length})</option>
                                         <option value="passed">Đạt (≥ {passingScore10Label}đ)</option>
                                         <option value="failed">Chưa đạt (&lt; {passingScore10Label}đ)</option>
+                                        {violationAttemptsCount > 0 && (
+                                            <option value="violations">Có cảnh báo vi phạm ({violationAttemptsCount})</option>
+                                        )}
+                                        {absentStudents.length > 0 && (
+                                            <option value="absent">Vắng thi ({absentStudents.length} SV)</option>
+                                        )}
+                                        {bannedStudents.length > 0 && (
+                                            <option value="banned">Bị cấm thi ({bannedStudents.length} SV)</option>
+                                        )}
                                     </select>
 
-                                    <select
-                                        value={attemptRubricFilter}
-                                        onChange={(e) => { setAttemptRubricFilter(e.target.value); setAttemptPage(1); }}
-                                        aria-label="Lọc theo mức xếp loại Rubric"
-                                    >
-                                        <option value="all">Tất cả mức Rubric</option>
-                                        {[...activeRubricLevels].reverse().map((lvl) => (
-                                            <option key={lvl.level} value={String(lvl.level)}>
-                                                {lvl.label.replace(' - ', ' · ')}
-                                            </option>
-                                        ))}
-                                    </select>
+                                    {!isRosterMode && (
+                                        <select
+                                            value={attemptRubricFilter}
+                                            onChange={(e) => { setAttemptRubricFilter(e.target.value); setAttemptPage(1); }}
+                                            aria-label="Lọc theo mức xếp loại Rubric"
+                                        >
+                                            <option value="all">Tất cả mức Rubric</option>
+                                            {[...activeRubricLevels].reverse().map((lvl) => (
+                                                <option key={lvl.level} value={String(lvl.level)}>
+                                                    {lvl.label.replace(' - ', ' · ')}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
 
-                                    {examSetOptions.length > 0 && (
+                                    {!isRosterMode && examSetOptions.length > 0 && (
                                         <select
                                             value={attemptExamSetFilter}
                                             onChange={(e) => { setAttemptExamSetFilter(e.target.value); setAttemptPage(1); }}
@@ -1290,12 +1482,71 @@ export default function ReportPanel({
                                             ))}
                                         </select>
                                     )}
+
+                                    {attemptCloFailFilter && (
+                                        <button
+                                            type="button"
+                                            className="teacher-clo-active-filter-chip"
+                                            onClick={() => { setAttemptCloFailFilter(''); setAttemptPage(1); }}
+                                            title="Bỏ lọc theo CLO"
+                                        >
+                                            <span>Chưa đạt {attemptCloFailFilter}</span>
+                                            <X size={12} aria-hidden="true" />
+                                        </button>
+                                    )}
                                 </div>
                             )}
 
                             <div className="teacher-attempts-table-wrap">
                                 {loadingAttempts ? (
                                     <TeacherState icon={Loader2} title="Đang tải danh sách kết quả..." spinning />
+                                ) : isRosterMode ? (
+                                    <table className="qbank-table teacher-attempts-table">
+                                        <thead>
+                                            <tr>
+                                                <th style={{ width: '44px', textAlign: 'center' }}>STT</th>
+                                                <th>Sinh viên</th>
+                                                <th>MSSV</th>
+                                                <th>Email</th>
+                                                <th style={{ width: '160px', textAlign: 'right' }}>Trạng thái</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {pagedAttemptsForTable.map((stu, index) => {
+                                                const stt = (safeAttemptPage - 1) * ATTEMPTS_PAGE_SIZE + index + 1;
+                                                const displayName = stu.fullName || stu.name || '—';
+                                                const displayCode = stu.studentCode || stu.student_code || '—';
+                                                const banReason = stu.banReason || stu.ban_reason || '';
+                                                return (
+                                                    <tr key={stu.id || `${displayCode}-${stu.email || stt}`}>
+                                                        <td data-label="STT" style={{ textAlign: 'center', color: '#64748b' }}>{stt}</td>
+                                                        <td data-label="Sinh viên">
+                                                            <div style={{ fontWeight: 600, color: '#0f172a' }}>{displayName}</div>
+                                                            {attemptResultFilter === 'banned' && banReason && (
+                                                                <small style={{ fontSize: 11.5, color: '#b91c1c' }}>Lý do: {banReason}</small>
+                                                            )}
+                                                        </td>
+                                                        <td data-label="MSSV" className="teacher-attempts-table__student-meta">
+                                                            <span>{displayCode}</span>
+                                                        </td>
+                                                        <td data-label="Email" style={{ color: '#64748b' }}>{stu.email || '—'}</td>
+                                                        <td data-label="Trạng thái" style={{ textAlign: 'right' }}>
+                                                            <span className={`teacher-roster-status-pill is-${attemptResultFilter}`}>
+                                                                {attemptResultFilter === 'banned' ? 'Bị cấm thi' : 'Vắng thi'}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                            {pagedAttemptsForTable.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={5} style={{ textAlign: 'center', padding: 22, color: '#64748b' }}>
+                                                        Không tìm thấy sinh viên phù hợp.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
                                 ) : (
                                     <table className="qbank-table teacher-attempts-table">
                                         <thead>
@@ -1316,12 +1567,32 @@ export default function ReportPanel({
                                                 const examSetCode = a.exam_set_code || a.examSetCode || null;
                                                 const gradeMeta = convertScorePercentToUniversityScale(a.score, activeRubricLevels);
                                                 const rubricLabel = gradeMeta.rubricLabel;
+                                                const violationLevel = a.violation_level || 'none';
+                                                const securityEventsCount = Number(a.security_event_count || 0);
+                                                const hasViolation = violationLevel !== 'none' || securityEventsCount > 0;
 
                                                 return (
                                                     <tr key={a.id}>
                                                         <td data-label="STT" style={{ textAlign: 'center', color: '#64748b' }}>{stt}</td>
                                                         <td data-label="Sinh viên">
-                                                            <div style={{ fontWeight: 600, color: '#0f172a' }}>{a.name}</div>
+                                                            <div className="teacher-attempt-student-cell">
+                                                                <span className="teacher-attempt-student-cell__name">{a.name}</span>
+                                                                {hasViolation && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className={`teacher-attempt-violation-btn is-${violationLevel === 'high' ? 'high' : 'warn'}`}
+                                                                        onClick={() => openSecurityEvents(a)}
+                                                                        title="Xem nhật ký giám sát & vi phạm của lượt thi này"
+                                                                    >
+                                                                        <ShieldAlert size={11} aria-hidden="true" />
+                                                                        <span>
+                                                                            {violationLevel === 'high'
+                                                                                ? 'Cảnh báo cao'
+                                                                                : `Chú ý (${securityEventsCount || 1})`}
+                                                                        </span>
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                             {a.email && <small style={{ fontSize: 11.5, color: '#64748b' }}>{a.email}</small>}
                                                         </td>
                                                         <td data-label="MSSV" className="teacher-attempts-table__student-meta">
@@ -1382,10 +1653,10 @@ export default function ReportPanel({
                                         </tbody>
                                     </table>
                                 )}
-                                {!loadingAttempts && filteredAttemptsForTable.length > ATTEMPTS_PAGE_SIZE && (
+                                {!loadingAttempts && activeTableRows.length > ATTEMPTS_PAGE_SIZE && (
                                     <div className="teacher-report-pagination">
                                         <span className="teacher-report-pagination__info">
-                                            Hiển thị {(safeAttemptPage - 1) * ATTEMPTS_PAGE_SIZE + 1}–{Math.min(safeAttemptPage * ATTEMPTS_PAGE_SIZE, filteredAttemptsForTable.length)} / {filteredAttemptsForTable.length} sinh viên
+                                            Hiển thị {(safeAttemptPage - 1) * ATTEMPTS_PAGE_SIZE + 1}–{Math.min(safeAttemptPage * ATTEMPTS_PAGE_SIZE, activeTableRows.length)} / {activeTableRows.length} sinh viên
                                         </span>
                                         <button
                                             type="button"
@@ -1714,7 +1985,7 @@ export default function ReportPanel({
                         </button>
                     )}
                 </div>
-                <div className="teacher-report-toolbar__controls has-class-filter">
+                <div className={`teacher-report-toolbar__controls has-class-filter${isAdminView ? ' teacher-report-toolbar__controls--admin' : ''}`}>
                     <label className="teacher-report-filter-field">
                         <span>Thời gian</span>
                         <select value={period} onChange={(event) => { setPeriod(event.target.value); setReportPage(1); }} aria-label="Lọc báo cáo theo thời gian">
@@ -1724,7 +1995,7 @@ export default function ReportPanel({
                             <option value="custom">Tùy chỉnh</option>
                         </select>
                     </label>
-                    {isAdminView && semesterOptions.length > 0 && (
+                    {semesterOptions.length > 0 && (
                         <label className="teacher-report-filter-field">
                             <span>Học kỳ</span>
                             <select
@@ -1736,6 +2007,20 @@ export default function ReportPanel({
                                 {semesterOptions.map((sem) => (
                                     <option value={sem.id} key={sem.id}>{sem.name}</option>
                                 ))}
+                            </select>
+                        </label>
+                    )}
+                    {isAdminView && (
+                        <label className="teacher-report-filter-field">
+                            <span>Loại bài thi</span>
+                            <select
+                                value={examTypeFilter}
+                                onChange={(event) => { setExamTypeFilter(event.target.value); setReportPage(1); }}
+                                aria-label="Lọc báo cáo theo loại bài thi"
+                            >
+                                <option value="all">Tất cả loại thi</option>
+                                <option value="final">Thi kết thúc HP</option>
+                                <option value="regular">Kiểm tra quá trình</option>
                             </select>
                         </label>
                     )}
@@ -1846,30 +2131,6 @@ export default function ReportPanel({
                                 )}
                             </div>
                         </div>
-
-                        {Array.isArray(card.subMetrics) && card.subMetrics.length > 0 && (
-                            <div className="teacher-report-summary-card__submetrics">
-                                {card.subMetrics.map((sm, idx) => (
-                                    <span key={`${card.key}-sm-${idx}`} className={`teacher-report-submetric-pill is-${sm.tone || 'neutral'}`}>
-                                        {sm.label}
-                                    </span>
-                                ))}
-                            </div>
-                        )}
-
-                        {card.key === 'averageScore' && gradeDistribution.total > 0 && (
-                            <div className="teacher-report-rubric-minibar" aria-hidden="true" title="Tỷ lệ phân bố 4 mức Rubric">
-                                {gradeDistribution.items.map((tier) => (
-                                    tier.percent > 0 ? (
-                                        <span
-                                            key={tier.key}
-                                            style={{ width: `${tier.percent}%`, background: tier.color }}
-                                            title={`${tier.shortLabel}: ${tier.value} lượt (${tier.percent}%)`}
-                                        />
-                                    ) : null
-                                ))}
-                            </div>
-                        )}
 
                         {card.key === 'passRate' && (
                             <div className="teacher-report-kpi-bar" aria-hidden="true">
@@ -2023,25 +2284,16 @@ export default function ReportPanel({
                             <span aria-hidden="true"><BarChart3 size={17} /></span>
                             <div>
                                 <h3 id="teacher-report-chart-title">
-                                    {chartMetric === 'performance' ? 'Điểm TB hệ 10 theo bài thi' : 'Lượt nộp theo bài thi'}
+                                    {chartMetric === 'passRate' ? 'Tỷ lệ đạt thấp nhất theo bài thi' : 'Điểm TB hệ 10 thấp nhất theo bài thi'}
                                 </h3>
                                 <p>
-                                    {chartMetric === 'performance'
-                                        ? 'So sánh điểm trung bình thang 10 (tối đa 8 bài thi nổi bật).'
-                                        : 'Tối đa 8 bài thi có lượt nộp cao nhất trong khoảng đã chọn.'}
+                                    {chartMetric === 'passRate'
+                                        ? 'Sắp xếp từ thấp đến cao để nhận diện ca thi có tỷ lệ đạt cần hỗ trợ.'
+                                        : 'Sắp xếp từ thấp đến cao (tối đa 8 bài thi) để ưu tiên rà soát chất lượng.'}
                                 </p>
                             </div>
                         </div>
                         <div className="teacher-report-chart-switch" role="tablist" aria-label="Chuyển đổi chỉ số biểu đồ">
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={chartMetric === 'submissions'}
-                                className={chartMetric === 'submissions' ? 'is-active' : ''}
-                                onClick={() => setChartMetric('submissions')}
-                            >
-                                Lượt nộp
-                            </button>
                             <button
                                 type="button"
                                 role="tab"
@@ -2051,6 +2303,15 @@ export default function ReportPanel({
                             >
                                 Điểm TB (/10)
                             </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={chartMetric === 'passRate'}
+                                className={chartMetric === 'passRate' ? 'is-active' : ''}
+                                onClick={() => setChartMetric('passRate')}
+                            >
+                                Tỷ lệ đạt (%)
+                            </button>
                         </div>
                     </header>
                     {chartData.length > 0 ? (
@@ -2058,18 +2319,18 @@ export default function ReportPanel({
                             className="teacher-report-chart"
                             role="img"
                             aria-label={
-                                chartMetric === 'performance'
-                                    ? 'Biểu đồ thanh ngang điểm trung bình hệ 10 theo bài thi'
-                                    : 'Biểu đồ thanh ngang lượt nộp theo bài thi'
+                                chartMetric === 'passRate'
+                                    ? 'Biểu đồ thanh ngang tỷ lệ đạt theo bài thi'
+                                    : 'Biểu đồ thanh ngang điểm trung bình hệ 10 theo bài thi'
                             }
                             style={{ height: `${Math.max(210, chartData.length * 36 + 26)}px` }}
                         >
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={chartData} layout="vertical" margin={{ top: 8, right: 48, left: 6, bottom: 4 }}>
+                                <BarChart data={chartData} layout="vertical" margin={{ top: 8, right: 52, left: 6, bottom: 4 }}>
                                     <CartesianGrid stroke="#e8edf3" strokeDasharray="3 3" horizontal={false} />
                                     <XAxis
                                         type="number"
-                                        domain={chartMetric === 'performance' ? [0, 10] : [0, 'auto']}
+                                        domain={chartMetric === 'passRate' ? [0, 100] : [0, 10]}
                                         allowDecimals={chartMetric === 'performance'}
                                         axisLine={false}
                                         tickLine={false}
@@ -2081,26 +2342,31 @@ export default function ReportPanel({
                                         labelFormatter={(label, payload) => payload?.[0]?.payload?.fullName || label}
                                         formatter={(value, _name, entry) => {
                                             const row = entry?.payload;
-                                            if (chartMetric === 'performance') {
-                                                return [`${Number(value).toFixed(2)}/10 (Đạt ${row?.passRate ?? 0}% · ${row?.submissions ?? 0} lượt)`, 'Điểm trung bình'];
+                                            if (chartMetric === 'passRate') {
+                                                return [`${value}% (TB ${row?.score10?.toFixed(2) ?? '0.00'}/10 · ${row?.submissions ?? 0} lượt)`, 'Tỷ lệ đạt'];
                                             }
-                                            return [`${value} lượt (TB ${row?.score10?.toFixed(2) ?? '0.00'}/10 · Đạt ${row?.passRate ?? 0}%)`, 'Lượt nộp'];
+                                            return [`${Number(value).toFixed(2)}/10 (Đạt ${row?.passRate ?? 0}% · ${row?.submissions ?? 0} lượt)`, 'Điểm trung bình'];
                                         }}
                                         contentStyle={{ border: '1px solid #dbe3ee', borderRadius: 10, boxShadow: '0 12px 28px rgba(15, 23, 42, 0.1)', fontSize: 12 }}
                                     />
                                     <Bar
-                                        dataKey={chartMetric === 'performance' ? 'score10' : 'submissions'}
-                                        fill={chartMetric === 'performance' ? '#4f46e5' : '#2563eb'}
+                                        dataKey={chartMetric === 'passRate' ? 'passRate' : 'score10'}
                                         radius={[0, 6, 6, 0]}
                                         barSize={18}
                                     >
+                                        {chartData.map((row, idx) => {
+                                            const fill = chartMetric === 'passRate'
+                                                ? (row.passRate < 50 ? '#ef4444' : row.passRate < 80 ? '#f59e0b' : '#10b981')
+                                                : (row.score10 < 5 ? '#ef4444' : row.score10 < 7 ? '#f59e0b' : row.score10 < 8.5 ? '#3b82f6' : '#10b981');
+                                            return <Cell key={`tch-bar-${idx}`} fill={fill} />;
+                                        })}
                                         <LabelList
-                                            dataKey={chartMetric === 'performance' ? 'score10' : 'submissions'}
+                                            dataKey={chartMetric === 'passRate' ? 'passRate' : 'score10'}
                                             position="right"
                                             fill="#334155"
                                             fontSize={11}
                                             fontWeight={700}
-                                            formatter={(val) => (chartMetric === 'performance' ? `${Number(val).toFixed(1)}` : val)}
+                                            formatter={(val) => (chartMetric === 'passRate' ? `${val}%` : `${Number(val).toFixed(1)}đ`)}
                                         />
                                     </Bar>
                                 </BarChart>
@@ -2236,6 +2502,18 @@ export default function ReportPanel({
                                 <span>{allReportCoursesCollapsed ? 'Mở rộng tất cả môn' : 'Thu gọn theo môn'}</span>
                             </button>
                         )}
+                        {isAdminView && filteredReports.length > 0 && (
+                            <button
+                                type="button"
+                                className="qm-collapse-all-btn teacher-report-excel-btn"
+                                onClick={exportAdminSummaryExcel}
+                                disabled={exportingSummaryExcel}
+                                title="Xuất bảng tổng hợp các ca thi đang lọc ra tệp Excel (.xlsx)"
+                            >
+                                {exportingSummaryExcel ? <Loader2 size={13} className="teacher-spin" aria-hidden="true" /> : <FileSpreadsheet size={13} aria-hidden="true" />}
+                                <span>{exportingSummaryExcel ? 'Đang xuất...' : 'Xuất tổng hợp (.xlsx)'}</span>
+                            </button>
+                        )}
                         <span className="teacher-report-table-count">
                             {totalCoursesCountInFiltered} học phần · {filteredReports.length} bài thi
                         </span>
@@ -2247,7 +2525,7 @@ export default function ReportPanel({
                             <th style={{ width: '48px', textAlign: 'center' }}>STT</th>
                             <th>Bài thi &amp; Lớp học phần</th>
                             <th>Trạng thái</th>
-                            <th>Lượt nộp</th>
+                            <th>Dự thi / Sĩ số</th>
                             <th>Điểm TB (/10)</th>
                             <th>Tỷ lệ đạt</th>
                             <th><span className="sr-only">Thao tác</span></th>
@@ -2258,6 +2536,9 @@ export default function ReportPanel({
                             pagedReports.map((report, idx) => {
                                 const stt = (safeReportPage - 1) * reportPageSize + idx + 1;
                                 const totalAttempts = Number(report.total_attempts || 0);
+                                const uniqueStudents = Number(report.unique_students || 0);
+                                const eligibleStudents = Number(report.eligible_students || 0);
+                                const absentStudents = eligibleStudents > 0 ? Math.max(0, eligibleStudents - uniqueStudents) : 0;
                                 const rate = totalAttempts > 0
                                     ? Math.round((Number(report.passed_attempts || 0) / totalAttempts) * 100)
                                     : 0;
@@ -2270,7 +2551,6 @@ export default function ReportPanel({
                                     reportCourseLabel,
                                     report.class_code ? `Lớp ${report.class_code}` : null,
                                     isAdminView && report.teacher_name ? `GV: ${report.teacher_name}` : null,
-                                    isAdminView && report.semester_name ? report.semester_name : null,
                                 ].filter(Boolean).join(' · ');
                                 return (
                                     <tr key={report.id}>
@@ -2288,11 +2568,20 @@ export default function ReportPanel({
                                                 {report.status === 'published' ? 'Đang mở' : report.status === 'draft' ? 'Bản nháp' : 'Đã đóng'}
                                             </span>
                                         </td>
-                                        <td data-label="Lượt nộp">
+                                        <td data-label="Dự thi / Sĩ số">
                                             <div className="teacher-report-attempt-cell">
-                                                <span className="teacher-report-attempt-count">{totalAttempts} lượt</span>
-                                                {Number(report.unique_students || 0) > 0 && (
-                                                    <small>{report.unique_students} sinh viên</small>
+                                                {eligibleStudents > 0 ? (
+                                                    <>
+                                                        <span className="teacher-report-attempt-count">{uniqueStudents}/{eligibleStudents} SV</span>
+                                                        <small className={absentStudents > 0 ? 'is-warn' : 'is-ok'}>
+                                                            {absentStudents > 0 ? `Vắng ${absentStudents} SV` : 'Đủ sĩ số'}
+                                                        </small>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <span className="teacher-report-attempt-count">{totalAttempts} lượt</span>
+                                                        {uniqueStudents > 0 && <small>{uniqueStudents} sinh viên</small>}
+                                                    </>
                                                 )}
                                             </div>
                                         </td>
@@ -2351,6 +2640,11 @@ export default function ReportPanel({
                                                         <Users size={12} />
                                                         <b>{group.totalAttempts}</b> lượt nộp
                                                     </span>
+                                                    {group.totalAttempts > 0 && (
+                                                        <span className="qm-course-group-stat">
+                                                            TB <b>{formatScoreScale10(group.avgScorePercent, { decimals: 2 })}</b> · Đạt <b>{group.passRate}%</b>
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
                                         </td>
@@ -2358,6 +2652,9 @@ export default function ReportPanel({
 
                                     {!isCollapsed && group.items.map((report, rowIdx) => {
                                         const totalAttempts = Number(report.total_attempts || 0);
+                                        const uniqueStudents = Number(report.unique_students || 0);
+                                        const eligibleStudents = Number(report.eligible_students || 0);
+                                        const absentStudents = eligibleStudents > 0 ? Math.max(0, eligibleStudents - uniqueStudents) : 0;
                                         const rate = totalAttempts > 0
                                             ? Math.round((Number(report.passed_attempts || 0) / totalAttempts) * 100)
                                             : 0;
@@ -2387,11 +2684,20 @@ export default function ReportPanel({
                                                         {report.status === 'published' ? 'Đang mở' : report.status === 'draft' ? 'Bản nháp' : 'Đã đóng'}
                                                     </span>
                                                 </td>
-                                                <td data-label="Lượt nộp">
+                                                <td data-label="Dự thi / Sĩ số">
                                                     <div className="teacher-report-attempt-cell">
-                                                        <span className="teacher-report-attempt-count">{totalAttempts} lượt</span>
-                                                        {Number(report.unique_students || 0) > 0 && (
-                                                            <small>{report.unique_students} sinh viên</small>
+                                                        {eligibleStudents > 0 ? (
+                                                            <>
+                                                                <span className="teacher-report-attempt-count">{uniqueStudents}/{eligibleStudents} SV</span>
+                                                                <small className={absentStudents > 0 ? 'is-warn' : 'is-ok'}>
+                                                                    {absentStudents > 0 ? `Vắng ${absentStudents} SV` : 'Đủ sĩ số'}
+                                                                </small>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <span className="teacher-report-attempt-count">{totalAttempts} lượt</span>
+                                                                {uniqueStudents > 0 && <small>{uniqueStudents} sinh viên</small>}
+                                                            </>
                                                         )}
                                                     </div>
                                                 </td>
@@ -2450,7 +2756,9 @@ export default function ReportPanel({
                         </label>
                         <div className="teacher-report-pagination" style={{ padding: 0, borderTop: 0 }}>
                             <span className="teacher-report-pagination__info">
-                                {(safeReportPage - 1) * reportPageSize + 1}–{Math.min(safeReportPage * reportPageSize, filteredReports.length)} / {filteredReports.length} bài thi
+                                {reportTableMode === 'grouped'
+                                    ? `${(safeReportPage - 1) * reportPageSize + 1}–${Math.min(safeReportPage * reportPageSize, allGroupedReportsByCourse.length)} / ${allGroupedReportsByCourse.length} học phần`
+                                    : `${(safeReportPage - 1) * reportPageSize + 1}–${Math.min(safeReportPage * reportPageSize, filteredReports.length)} / ${filteredReports.length} bài thi`}
                             </span>
                             <button
                                 type="button"

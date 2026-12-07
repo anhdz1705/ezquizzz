@@ -129,7 +129,9 @@ test('Phân tích câu hỏi có KR-20, cảnh báo cỡ mẫu, đối chiếu �
     expect(screen.queryByText('Phân bố điểm (Hệ 10)')).not.toBeInTheDocument();
     expect(container.querySelector('.teacher-score-distribution__chart')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Giải thích chỉ số độ phân biệt' })).toBeInTheDocument();
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Từ 0,40 thường được xem là tốt');
+    const tooltips = screen.getAllByRole('tooltip');
+    expect(tooltips.some((el) => el.textContent.includes('p càng cao = câu càng dễ'))).toBe(true);
+    expect(tooltips.some((el) => el.textContent.includes('Từ 0,40 thường được xem là tốt'))).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /Xem 2 phương án/i }));
     expect(screen.getByText('Phân tích phương án nhiễu')).toBeInTheDocument();

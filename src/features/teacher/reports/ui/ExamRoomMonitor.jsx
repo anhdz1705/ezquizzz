@@ -190,6 +190,7 @@ export default function ExamRoomMonitor({ quizId, onOpenSecurityEvents }) {
 
     const warningCount = useMemo(() => students.filter((student) => (
         student.isLockedOrAutoSubmitted
+        || student.violationLevel === 'high'
         || (
             student.status === 'in_progress'
             && (
@@ -210,6 +211,7 @@ export default function ExamRoomMonitor({ quizId, onOpenSecurityEvents }) {
             if (statusFilter === 'in_progress' && student.status !== 'in_progress') return false;
             if (statusFilter === 'attention') {
                 const needsAttention = student.isLockedOrAutoSubmitted
+                    || student.violationLevel === 'high'
                     || (
                         student.status === 'in_progress'
                         && (

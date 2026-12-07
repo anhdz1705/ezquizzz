@@ -743,6 +743,7 @@ export default function TeacherQuizWizard({
     const [courseClos, setCourseClos] = useState([]);
     const [courseComponents, setCourseComponents] = useState([]);
     const [loadingComponents, setLoadingComponents] = useState(false);
+    const [loadedComponentsCourseId, setLoadedComponentsCourseId] = useState('');
     const [quickDist, setQuickDist] = useState({
         totalQuestions: 20,
         easyPct: 30,
@@ -1079,7 +1080,10 @@ export default function TeacherQuizWizard({
             } catch (err) {
                 console.error('Lỗi tải CLO & thành phần đánh giá học phần:', err);
             } finally {
-                if (!ignore) setLoadingComponents(false);
+                if (!ignore) {
+                    setLoadedComponentsCourseId(String(form.course_id));
+                    setLoadingComponents(false);
+                }
             }
         }
         loadCourseOutcomes();
@@ -1394,6 +1398,9 @@ export default function TeacherQuizWizard({
         setExamSetsError('');
         setBlueprintAvailability({});
         setPoolPage(1);
+        setCourseComponents([]);
+        setLoadedComponentsCourseId('');
+        setLoadingComponents(Boolean(val));
         if (!isEdit) {
             const matchedCourse = courses.find((c) => String(c.id) === String(val));
             setRubricLevels(buildRubricLevelsForThreshold(matchedCourse?.student_threshold || 50));
@@ -1641,12 +1648,21 @@ export default function TeacherQuizWizard({
         }
         const openAt = toApiDateTime(form.open_time || settings.open_at);
         const closeAt = toApiDateTime(form.close_time || settings.close_at);
-        if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
-            notify('Thời gian đóng bài phải sau thời gian mở bài.');
-            return false;
+        if (openAt && closeAt) {
+            const diffMs = new Date(closeAt).getTime() - new Date(openAt).getTime();
+            if (diffMs <= 0) {
+                notify('Thời gian đóng bài phải sau thời gian mở bài.');
+                return false;
+            }
+            const durationMins = Number(form.duration) || 20;
+            if (diffMs <= durationMins * 60 * 1000) {
+                const windowMins = Math.max(0, Math.round(diffMs / 60000));
+                notify(`Khoảng thời gian ca thi (${windowMins} phút) phải lớn hơn thời gian làm bài (${durationMins} phút).`);
+                return false;
+            }
         }
         return true;
-    }, [courseComponents.length, courses.length, form.assessment_component_id, form.class_id, form.close_time, form.course_id, form.open_time, form.scope, form.title, settings.close_at, settings.open_at]);
+    }, [courseComponents.length, courses.length, form.assessment_component_id, form.class_id, form.close_time, form.course_id, form.duration, form.open_time, form.scope, form.title, settings.close_at, settings.open_at]);
 
     const validateStep1 = useCallback((mode = 'warning') => {
         const notify = mode === 'error' ? toast.error : toast.warning;
@@ -1821,10 +1837,20 @@ export default function TeacherQuizWizard({
 
         const openAt = toApiDateTime(form.open_time || settings.open_at);
         const closeAt = toApiDateTime(form.close_time || settings.close_at);
-        if (openAt && closeAt && new Date(openAt).getTime() >= new Date(closeAt).getTime()) {
-            toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
-            setStep(0);
-            return;
+        if (openAt && closeAt) {
+            const diffMs = new Date(closeAt).getTime() - new Date(openAt).getTime();
+            if (diffMs <= 0) {
+                toast.error('Thời gian đóng bài phải sau thời gian mở bài.');
+                setStep(0);
+                return;
+            }
+            const durationMins = Number(form.duration) || 20;
+            if (diffMs <= durationMins * 60 * 1000) {
+                const windowMins = Math.max(0, Math.round(diffMs / 60000));
+                toast.error(`Khoảng thời gian ca thi (${windowMins} phút) phải lớn hơn thời gian làm bài (${durationMins} phút).`);
+                setStep(0);
+                return;
+            }
         }
 
         if (finalStatus === 'published' && closeAt && new Date(closeAt).getTime() <= Date.now()) {
@@ -2073,7 +2099,11 @@ export default function TeacherQuizWizard({
                                                 Thành phần đánh giá {courseComponents.length > 0 ? '*' : ''}
                                                 {loadingComponents && <Loader2 size={12} className="teacher-spin" style={{ marginLeft: 6 }} />}
                                             </label>
-                                            {courseComponents.length > 0 ? (
+                                            {loadingComponents || loadedComponentsCourseId !== String(form.course_id) ? (
+                                                <select disabled value="">
+                                                    <option value="">Đang tải thành phần đánh giá...</option>
+                                                </select>
+                                            ) : courseComponents.length > 0 ? (
                                                 <>
                                                     <select
                                                         name="assessment_component_id"
@@ -2114,11 +2144,11 @@ export default function TeacherQuizWizard({
                                             ) : (
                                                 <div
                                                     className="twizard-field-hint-card"
-                                                    style={{ height: 'auto', padding: '8px 11px', whiteSpace: 'normal', background: '#fffbeb', borderColor: '#fde68a', color: '#92400e' }}
+                                                    style={{ height: 'auto', padding: '8px 11px', whiteSpace: 'normal', background: '#f8fafc', borderColor: '#e2e8f0', color: '#475569' }}
                                                 >
-                                                    <Info size={14} style={{ flexShrink: 0, color: '#d97706' }} />
+                                                    <Info size={14} style={{ flexShrink: 0, color: '#64748b' }} />
                                                     <span>
-                                                        Học phần này chưa khai báo Thành phần đánh giá. Bước ma trận sẽ tạm hiển thị toàn bộ CLO của học phần (Admin có thể cấu hình tại Chi tiết Học phần → Thành phần đánh giá).
+                                                        Học phần này chưa khai báo Thành phần đánh giá. Bước ma trận sẽ tạm hiển thị toàn bộ CLO của học phần.
                                                     </span>
                                                 </div>
                                             )}

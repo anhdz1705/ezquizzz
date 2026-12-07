@@ -215,12 +215,13 @@ export default function CourseAttainmentTab({
         };
     }, [data]);
 
-    // Danh sách học kỳ để lọc trong tab So sánh các lớp
+    // Danh sách học kỳ đang mở (loại bỏ học kỳ đã khóa) để lọc trong tab So sánh các lớp
     const comparisonSemesters = useMemo(() => {
         const list = comparisonData?.classes || [];
         const seen = new Set();
         const result = [];
         list.forEach((cls) => {
+            if (cls.semesterIsActive === false) return;
             const label = [cls.semesterName, cls.academicYear].filter(Boolean).join(' · ');
             if (label && !seen.has(label)) {
                 seen.add(label);

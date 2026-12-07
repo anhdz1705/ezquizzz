@@ -83,6 +83,7 @@ export default function OverviewAcademicWidgets({ initialCourses = null, onNavig
     const semesterOptions = useMemo(() => {
         const map = new Map();
         courses.forEach((course) => {
+            if (course?.semesterIsActive === false) return;
             const key = getSemesterKey(course);
             if (!map.has(key)) {
                 map.set(key, getSemesterDisplay(course));

@@ -27,6 +27,7 @@ import {
     YAxis,
 } from 'recharts';
 import { getQuizItemAnalysis } from '../api/reportsApi';
+import ExamQualitySummary from './ExamQualitySummary';
 
 const ITEMS_PAGE_SIZE = 15;
 
@@ -137,6 +138,7 @@ export default function ItemAnalysisSection({ quizId }) {
 
     const timeCorrelation = analysis?.timeScoreCorrelation || null;
     const correlationPoints = Array.isArray(timeCorrelation?.points) ? timeCorrelation.points : [];
+    const contentHidden = Boolean(analysis?.contentHidden);
 
     const toggleExpand = (id) => {
         setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -294,7 +296,14 @@ export default function ItemAnalysisSection({ quizId }) {
                 </div>
             )}
 
-            {/* Bảng Phân tích từng câu hỏi + mở rộng Phương án nhiễu A/B/C/D */}
+            {contentHidden ? (
+                <ExamQualitySummary
+                    items={items}
+                    hideDiscrimination={hideDiscrimination}
+                    attentionCount={attentionCount}
+                />
+            ) : (
+            /* Bảng Phân tích từng câu hỏi + mở rộng Phương án nhiễu A/B/C/D */
             <div className="qbank-table-container teacher-analysis-table-wrap">
                 <div className="teacher-analysis-table-headbar">
                     <div>
@@ -337,7 +346,17 @@ export default function ItemAnalysisSection({ quizId }) {
                         <tr>
                             <th>Câu hỏi &amp; CLO</th>
                             <th className="is-center">Đã làm</th>
-                            <th className="is-center">Độ khó (Thiết kế / Thực tế p)</th>
+                            <th className="is-center">
+                                <span className="teacher-analysis-help">
+                                    Độ khó (p)
+                                    <button type="button" aria-label="Giải thích chỉ số độ khó p">
+                                        <CircleHelp size={14} aria-hidden="true" />
+                                        <span role="tooltip">
+                                            p là tỷ lệ sinh viên trả lời đúng (p càng cao = câu càng dễ). Trên 75%: Dễ; 35%–75%: Trung bình; dưới 35%: Khó.
+                                        </span>
+                                    </button>
+                                </span>
+                            </th>
                             <th className="is-center">
                                 <span className="teacher-analysis-help">
                                     Độ phân biệt (D)
@@ -542,6 +561,7 @@ export default function ItemAnalysisSection({ quizId }) {
                     </div>
                 )}
             </div>
+            )}
         </section>
     );
 }

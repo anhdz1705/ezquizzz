@@ -26,6 +26,7 @@ router.post('/users/teachers/import-execute', validate(schemas.batchTeacherImpor
 router.post('/users/teachers/export-vouchers', validate(schemas.batchTeacherExportVouchers), usersAdminController.exportTeacherVouchers);
 router.post('/users', validate(schemas.createAdminUser), usersAdminController.createUser);
 router.post('/users/:id/reset-password', validate(schemas.adminResetPassword), usersAdminController.resetUserPassword);
+router.get('/activity-logs/export', activityController.exportActivityLogs);
 router.get('/activity-logs', activityController.getActivityLogs);
 router.patch('/users/:id/status', validate(schemas.adminUserStatus), usersAdminController.updateUserStatus);
 router.get('/categories', categoriesAdminController.getCategories);

@@ -262,7 +262,31 @@
 }
 
 .teacher-report-toolbar__controls.has-class-filter {
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+}
+
+.teacher-report-toolbar__controls--admin {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.teacher-report-toolbar__controls--admin .teacher-report-filter-field--search {
+    grid-column: span 2;
+}
+
+@media (max-width: 1024px) {
+    .teacher-report-toolbar__controls--admin {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 600px) {
+    .teacher-report-toolbar__controls--admin {
+        grid-template-columns: 1fr !important;
+    }
+
+    .teacher-report-toolbar__controls--admin .teacher-report-filter-field--search {
+        grid-column: span 1;
+    }
 }
 
 .teacher-report-filter-field {

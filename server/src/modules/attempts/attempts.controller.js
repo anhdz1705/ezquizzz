@@ -1054,6 +1054,8 @@ exports.reviewAttempt = async (req, res, next) => {
         const attemptId = req.params.attemptId;
 
         // Verify attempt belongs to student and is submitted
+        // Kết hợp thêm quiz_settings & quizzes hiện tại để ngay khi Giảng viên/Admin bấm Trả điểm
+        // hoặc mở hiển thị kết quả, sinh viên F5 sẽ thấy điểm & đáp án ngay (không lệ thuộc snapshot cũ).
         const [attemptRows] = await db.query(
             `SELECT a.*,
                     acs.quiz_title AS quizTitle,
@@ -1066,7 +1068,9 @@ exports.reviewAttempt = async (req, res, next) => {
                     acs.access_type,
                     acs.show_result_after,
                     acs.show_explanation,
-                    acs.close_at,
+                    COALESCE(q.close_time, qs.close_at, acs.close_at) AS close_at,
+                    qs.show_result_after AS live_show_result_after,
+                    qs.show_explanation AS live_show_explanation,
                     acs.snapshot_source,
                     a.submission_reason,
                     a.expiration_reason,
@@ -1075,6 +1079,8 @@ exports.reviewAttempt = async (req, res, next) => {
                     a.invalidation_reason
              FROM quiz_attempts a
              JOIN attempt_config_snapshots acs ON acs.attempt_id = a.id
+             LEFT JOIN quizzes q ON q.id = a.quiz_id
+             LEFT JOIN quiz_settings qs ON qs.quiz_id = a.quiz_id
              WHERE a.id = ? AND a.user_id = ?
              LIMIT 1`,
             [attemptId, studentId]
@@ -1091,7 +1097,13 @@ exports.reviewAttempt = async (req, res, next) => {
                 message: stateError.message,
             });
         }
-        const feedbackGate = buildFeedbackGate(attempt);
+        const liveGate = buildFeedbackGate({
+            show_result_after: attempt.live_show_result_after ?? attempt.show_result_after,
+            show_explanation: attempt.live_show_explanation ?? attempt.show_explanation,
+            close_at: attempt.close_at,
+        });
+        const snapshotGate = buildFeedbackGate(attempt);
+        const feedbackGate = liveGate.canReviewAnswers ? liveGate : snapshotGate;
 
         if (!feedbackGate.canReviewAnswers) {
             return res.json({

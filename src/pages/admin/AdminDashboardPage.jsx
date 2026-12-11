@@ -184,6 +184,7 @@ export default function AdminDashboardPage({ initialTab = 'overview' }) {
                 <ReportPanel
                     isAdminView
                     onDetailViewChange={setIsReportDetailOpen}
+                    onReportMutated={loadDashboard}
                     initialQuizId={searchParams.get('quizId') || ''}
                     initialView={searchParams.get('view') || ''}
                     initialCourseId={searchParams.get('courseId') || ''}

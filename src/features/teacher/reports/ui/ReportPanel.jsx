@@ -197,6 +197,7 @@ export default function ReportPanel({
     onInitialViewHandled,
     isAdminView = false,
     onDetailViewChange,
+    onReportMutated,
 }) {
     const [reports, setReports] = useState([]);
     const [teacherCourses, setTeacherCourses] = useState([]);
@@ -230,6 +231,7 @@ export default function ReportPanel({
     const [loadingAttempts, setLoadingAttempts] = useState(false);
     const [reportView, setReportView] = useState('results');
     const [cloReportData, setCloReportData] = useState(null);
+    const [itemAnalysisCache, setItemAnalysisCache] = useState({});
     const [detailAttemptModal, setDetailAttemptModal] = useState(null);
     const [securityDetail, setSecurityDetail] = useState(null);
     const [loadingSecurityDetail, setLoadingSecurityDetail] = useState(false);
@@ -775,6 +777,13 @@ export default function ReportPanel({
             setSecurityDetail(null);
             setCloReportData(null);
             setDetailAttemptModal(null);
+            api.getQuizItemAnalysis(quizId)
+                .then((analysisRes) => {
+                    if (analysisRes) {
+                        setItemAnalysisCache((prev) => ({ ...prev, [quizId]: analysisRes }));
+                    }
+                })
+                .catch(() => {});
         }
         api.getQuizAttempts(quizId, { page, limit: 100 })
             .then(async (res) => {
@@ -856,6 +865,7 @@ export default function ReportPanel({
             setReports((current) => current.map((item) => (
                 String(item.id) === String(selectedQuiz.id) ? { ...item, ...releasedPatch } : item
             )));
+            onReportMutated?.();
         } catch (error) {
             toast.error(error.message);
         } finally {
@@ -1681,7 +1691,16 @@ export default function ReportPanel({
                         </section>
                     </div>
                 ) : reportView === 'analysis' ? (
-                    <ItemAnalysisSection quizId={selectedQuiz.id} />
+                    <ItemAnalysisSection
+                        quizId={selectedQuiz.id}
+                        isAdminView={isAdminView}
+                        initialAnalysis={itemAnalysisCache[selectedQuiz.id] || null}
+                        onAnalysisChange={(nextAnalysis) => {
+                            if (selectedQuiz?.id && nextAnalysis) {
+                                setItemAnalysisCache((prev) => ({ ...prev, [selectedQuiz.id]: nextAnalysis }));
+                            }
+                        }}
+                    />
                 ) : (
                     <ExamRoomMonitor quizId={selectedQuiz.id} onOpenSecurityEvents={openSecurityEvents} />
                 )}

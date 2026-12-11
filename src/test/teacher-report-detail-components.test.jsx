@@ -117,14 +117,15 @@ test('Phòng thi realtime có empty state rõ ràng và tín hiệu pulse', asyn
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });
 
-test('Phân tích câu hỏi có KR-20, cảnh báo cỡ mẫu, đối chiếu độ khó và mở rộng phương án nhiễu', async () => {
-    const { container } = render(<ItemAnalysisSection quizId="1" />);
+test('Phân tích câu hỏi có KR-20, cảnh báo cỡ mẫu, đối chiếu độ khó, mở rộng phương án nhiễu và nút Sửa cho Phòng Khảo thí (Admin)', async () => {
+    const { container } = render(<ItemAnalysisSection quizId="1" isAdminView />);
 
     expect(await screen.findByText('Câu hỏi kiểm tra độ phân biệt')).toBeInTheDocument();
     expect(screen.getByText('0.78')).toBeInTheDocument();
     expect(screen.getByText('CLO1')).toBeInTheDocument();
     expect(screen.getByText('Khó hơn thiết kế')).toBeInTheDocument();
     expect(screen.getByText('Cần chỉnh sửa')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sửa/i })).toBeInTheDocument();
     expect(screen.getByText(/Cỡ mẫu nhỏ \(15 SV < 30\)/)).toBeInTheDocument();
     expect(screen.queryByText('Phân bố điểm (Hệ 10)')).not.toBeInTheDocument();
     expect(container.querySelector('.teacher-score-distribution__chart')).not.toBeInTheDocument();
@@ -136,6 +137,37 @@ test('Phân tích câu hỏi có KR-20, cảnh báo cỡ mẫu, đối chiếu �
     fireEvent.click(screen.getByRole('button', { name: /Xem 2 phương án/i }));
     expect(screen.getByText('Phân tích phương án nhiễu')).toBeInTheDocument();
     expect(screen.getByText('Nhiễu chết (<5%)')).toBeInTheDocument();
+});
+
+test('Giảng viên phụ trách xem Tổng hợp chất lượng đề thi và ẩn nguyên văn câu hỏi khi contentHidden=true', async () => {
+    const reportsApi = await import('@/features/teacher/reports/api/reportsApi');
+    reportsApi.getQuizItemAnalysis.mockResolvedValueOnce({
+        contentHidden: true,
+        canEditQuestions: false,
+        attemptsCount: 15,
+        cohortSize: 4,
+        examStats: { questionCount: 1, kr20: 0.78, kr20Label: 'Tốt', kr20Tone: 'good' },
+        sampleInfo: { status: 'small', hideDiscrimination: false, warning: null },
+        data: [{
+            id: 1,
+            content: null,
+            difficulty: 'easy',
+            actualDifficulty: 'hard',
+            difficultyMismatch: 'harder_than_designed',
+            cloCodes: ['CLO1'],
+            answered_count: 15,
+            difficultyIndex: 0.3,
+            discriminationIndex: 0.1,
+            distractorAlertsCount: 1,
+            distractors: [],
+        }],
+    });
+
+    render(<ItemAnalysisSection quizId="2" isAdminView={false} />);
+
+    expect(await screen.findByText('Tổng hợp chất lượng đề thi (1 câu)')).toBeInTheDocument();
+    expect(screen.getByText(/1\/1 câu cần Phòng Khảo thí rà soát/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sửa/i })).not.toBeInTheDocument();
 });
 
 test('Phòng thi trực tiếp thay cột Rời tab bằng cột Giám sát gọn gàng (Không có khi sạch, icon nhật ký khi có hành vi) và phân trang 10 SV/trang', async () => {

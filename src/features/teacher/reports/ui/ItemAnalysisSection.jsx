@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import { toast } from 'react-toastify';
 import {
     Activity,
     AlertTriangle,
@@ -9,6 +10,7 @@ import {
     ChevronRight,
     CircleHelp,
     Clock,
+    Edit3,
     Info,
     Loader2,
     ShieldCheck,
@@ -27,6 +29,10 @@ import {
     YAxis,
 } from 'recharts';
 import { getQuizItemAnalysis } from '../api/reportsApi';
+import { getQuestion } from '@/features/teacher/question-bank/api/questionsApi';
+import { getCategories } from '@/features/teacher/shared/api/categoriesApi';
+import QuestionFormModal from '@/features/teacher/question-bank/ui/QuestionFormModal';
+import MathRenderer from '@/shared/ui/MathRenderer';
 import ExamQualitySummary from './ExamQualitySummary';
 
 const ITEMS_PAGE_SIZE = 15;
@@ -85,29 +91,55 @@ function distractorFlagMeta(flag) {
     return null;
 }
 
-export default function ItemAnalysisSection({ quizId }) {
-    const [analysis, setAnalysis] = useState(null);
+export default function ItemAnalysisSection({
+    quizId,
+    isAdminView = false,
+    initialAnalysis = null,
+    onAnalysisChange,
+}) {
+    const [analysis, setAnalysis] = useState(initialAnalysis);
     const [error, setError] = useState('');
     const [expandedIds, setExpandedIds] = useState({});
     const [issueFilter, setIssueFilter] = useState('all'); // 'all' | 'attention'
     const [itemPage, setItemPage] = useState(1);
+    const [editingQuestion, setEditingQuestion] = useState(null);
+    const [loadingEditId, setLoadingEditId] = useState(null);
+    const [categories, setCategories] = useState([]);
+    const [updatedQuestionIds, setUpdatedQuestionIds] = useState({});
+
+    useEffect(() => {
+        if (initialAnalysis) {
+            setAnalysis(initialAnalysis);
+            setError('');
+        }
+    }, [initialAnalysis]);
 
     useEffect(() => {
         let active = true;
         setExpandedIds({});
         setIssueFilter('all');
         setItemPage(1);
+        setEditingQuestion(null);
+        setUpdatedQuestionIds({});
+        if (initialAnalysis) {
+            setAnalysis(initialAnalysis);
+            setError('');
+            return undefined;
+        }
+        setAnalysis(null);
         getQuizItemAnalysis(quizId)
             .then((response) => {
                 if (active) {
                     setAnalysis(response);
                     setError('');
+                    onAnalysisChange?.(response);
                 }
             })
             .catch((requestError) => {
                 if (active) setError(requestError.message);
             });
         return () => { active = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [quizId]);
 
     const items = useMemo(() => (Array.isArray(analysis?.data) ? analysis.data : []), [analysis]);
@@ -139,9 +171,68 @@ export default function ItemAnalysisSection({ quizId }) {
     const timeCorrelation = analysis?.timeScoreCorrelation || null;
     const correlationPoints = Array.isArray(timeCorrelation?.points) ? timeCorrelation.points : [];
     const contentHidden = Boolean(analysis?.contentHidden);
+    const canEditQuestions = Boolean(analysis?.canEditQuestions ?? isAdminView) && !contentHidden;
+    const tableColSpan = canEditQuestions ? 6 : 5;
 
     const toggleExpand = (id) => {
         setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    };
+
+    const handleOpenEditQuestion = async (event, questionId) => {
+        event.stopPropagation();
+        if (!questionId || loadingEditId) return;
+        setLoadingEditId(questionId);
+        try {
+            const [qRes, catRes] = await Promise.all([
+                getQuestion(questionId),
+                categories.length === 0 ? getCategories().catch(() => ({ data: [] })) : Promise.resolve(null),
+            ]);
+            if (catRes?.data) {
+                setCategories(catRes.data);
+            }
+            const questionData = qRes?.data || qRes;
+            if (!questionData?.id) {
+                toast.error('Không tìm thấy câu hỏi gốc trong ngân hàng đề (có thể câu hỏi đã bị xóa).');
+                return;
+            }
+            setEditingQuestion(questionData);
+        } catch (err) {
+            toast.error(err.message || 'Không thể tải dữ liệu câu hỏi để chỉnh sửa.');
+        } finally {
+            setLoadingEditId(null);
+        }
+    };
+
+    const handleQuestionSaved = async () => {
+        const savedId = editingQuestion?.id;
+        setEditingQuestion(null);
+        if (!savedId) return;
+        setUpdatedQuestionIds((prev) => ({ ...prev, [savedId]: true }));
+        try {
+            const freshRes = await getQuestion(savedId);
+            const fresh = freshRes?.data || freshRes;
+            if (fresh?.id) {
+                setAnalysis((prev) => {
+                    if (!prev || !Array.isArray(prev.data)) return prev;
+                    const next = {
+                        ...prev,
+                        data: prev.data.map((row) => (
+                            Number(row.id) === Number(savedId)
+                                ? {
+                                    ...row,
+                                    content: fresh.content || row.content,
+                                    difficulty: fresh.difficulty || row.difficulty,
+                                }
+                                : row
+                        )),
+                    };
+                    onAnalysisChange?.(next);
+                    return next;
+                });
+            }
+        } catch {
+            // Đã lưu thành công trong QuestionFormModal; giữ nguyên bảng hiện tại nếu refetch nhẹ lỗi.
+        }
     };
 
     if (error) {
@@ -154,10 +245,15 @@ export default function ItemAnalysisSection({ quizId }) {
     }
     if (!analysis) {
         return (
-            <div className="teacher-analysis-state">
-                <Loader2 size={22} className="teacher-spin" />
-                <span>Đang phân tích độ khó, độ phân biệt và phương án nhiễu...</span>
-            </div>
+            <section className="teacher-item-analysis" aria-busy="true" aria-label="Đang tải phân tích câu hỏi">
+                <div className="teacher-overview-skeleton-row" style={{ marginBottom: 14 }}>
+                    <div className="teacher-overview-skeleton" style={{ minHeight: 74 }} />
+                    <div className="teacher-overview-skeleton" style={{ minHeight: 74 }} />
+                    <div className="teacher-overview-skeleton" style={{ minHeight: 74 }} />
+                    <div className="teacher-overview-skeleton" style={{ minHeight: 74 }} />
+                </div>
+                <div className="teacher-overview-skeleton" style={{ minHeight: 280, borderRadius: 12 }} />
+            </section>
         );
     }
 
@@ -369,6 +465,7 @@ export default function ItemAnalysisSection({ quizId }) {
                                 </span>
                             </th>
                             <th className="is-center">Nhận định</th>
+                            {canEditQuestions && <th className="is-center">Thao tác</th>}
                         </tr>
                     </thead>
                     <tbody>
@@ -403,8 +500,15 @@ export default function ItemAnalysisSection({ quizId }) {
                                                             {alertsCount} lỗi nhiễu
                                                         </span>
                                                     )}
+                                                    {updatedQuestionIds[item.id] && (
+                                                        <span className="teacher-analysis-updated-pill">
+                                                            Đã sửa kho đề
+                                                        </span>
+                                                    )}
                                                 </div>
-                                                <strong className="teacher-analysis-qtext">{item.content}</strong>
+                                                <div className="teacher-analysis-qtext">
+                                                    <MathRenderer content={item.content} inline />
+                                                </div>
                                                 {hasDistractors && (
                                                     <button
                                                         type="button"
@@ -454,11 +558,29 @@ export default function ItemAnalysisSection({ quizId }) {
                                                 {verdict.label}
                                             </span>
                                         </td>
+                                        {canEditQuestions && (
+                                            <td data-label="Thao tác" className="is-center">
+                                                <button
+                                                    type="button"
+                                                    className={`teacher-analysis-edit-btn ${verdict.needsAttention ? 'is-priority' : ''}`}
+                                                    onClick={(e) => handleOpenEditQuestion(e, item.id)}
+                                                    disabled={loadingEditId === item.id}
+                                                    title="Chỉnh sửa trực tiếp câu hỏi này trong ngân hàng đề"
+                                                >
+                                                    {loadingEditId === item.id ? (
+                                                        <Loader2 size={13} className="teacher-spin" />
+                                                    ) : (
+                                                        <Edit3 size={13} />
+                                                    )}
+                                                    <span>Sửa</span>
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
 
                                     {isExpanded && hasDistractors && (
                                         <tr className="teacher-analysis-distractor-row">
-                                            <td colSpan="5">
+                                            <td colSpan={tableColSpan}>
                                                 <div className="teacher-analysis-distractor-panel">
                                                     <div className="teacher-analysis-distractor-panel__head">
                                                         <strong>Phân tích phương án nhiễu</strong>
@@ -478,7 +600,9 @@ export default function ItemAnalysisSection({ quizId }) {
                                                                         <span className={`teacher-analysis-opt-letter ${opt.isCorrect ? 'is-correct' : ''}`}>
                                                                             {opt.letter}
                                                                         </span>
-                                                                        <span className="teacher-analysis-opt-text">{opt.text}</span>
+                                                                        <span className="teacher-analysis-opt-text">
+                                                                            <MathRenderer content={opt.text} inline />
+                                                                        </span>
                                                                     </div>
                                                                     <div className="teacher-analysis-distractor-item__badges">
                                                                         {opt.isCorrect && (
@@ -526,7 +650,7 @@ export default function ItemAnalysisSection({ quizId }) {
                         })}
                         {visibleItems.length === 0 && (
                             <tr>
-                                <td colSpan="5" className="teacher-live-empty">
+                                <td colSpan={tableColSpan} className="teacher-live-empty">
                                     {issueFilter === 'attention'
                                         ? 'Không có câu hỏi nào bị gắn cờ cần rà soát.'
                                         : 'Chưa có dữ liệu câu trả lời để phân tích.'}
@@ -561,6 +685,15 @@ export default function ItemAnalysisSection({ quizId }) {
                     </div>
                 )}
             </div>
+            )}
+
+            {editingQuestion && (
+                <QuestionFormModal
+                    editData={editingQuestion}
+                    categories={categories}
+                    onClose={() => setEditingQuestion(null)}
+                    onSaved={handleQuestionSaved}
+                />
             )}
         </section>
     );

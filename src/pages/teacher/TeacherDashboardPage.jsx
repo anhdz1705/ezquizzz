@@ -87,6 +87,7 @@ export default function TeacherDashboardPage() {
                     initialQuizId={requestedQuizId}
                     initialView={searchParams.get('view') || ''}
                     initialCourseId={searchParams.get('courseId') || ''}
+                    onReportMutated={loadDashboard}
                     onInitialQuizHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
                     onInitialViewHandled={() => setSearchParams({ tab: 'results' }, { replace: true })}
                 />

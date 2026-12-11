@@ -269,7 +269,7 @@ test('ExamTimelineSection hiển thị ca thi sắp diễn ra và ca thi đang m
     expect(onStartQuiz).toHaveBeenCalledOnce();
 });
 
-test('GradebookPanel gộp 1 màn hình duy nhất hiển thị Số câu đúng, Thời gian làm, điểm tổng hợp trọng số và nút Xem bài', async () => {
+test('GradebookPanel gộp 1 màn hình duy nhất hiển thị Số câu đúng, Thời gian làm, bỏ nút Xem bài bên ngoài và xem lại bài trong modal Chi tiết', async () => {
     vi.spyOn(gradebookApi, 'getStudentGradebook').mockResolvedValue({
         data: {
             summary: {
@@ -318,12 +318,14 @@ test('GradebookPanel gộp 1 màn hình duy nhất hiển thị Số câu đúng
     expect(screen.getByText('17/20 câu')).toBeInTheDocument();
     expect(screen.getByText('30 phút')).toBeInTheDocument();
 
-    // Không còn 2 tab con và không còn nút Biểu đồ điểm bên ngoài
+    // Không còn 2 tab con, không còn nút Biểu đồ điểm và không còn nút Xem bài bên ngoài
     expect(screen.queryByRole('tab', { name: /Lịch sử nộp bài/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Biểu đồ điểm/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Xem bài$/i })).not.toBeInTheDocument();
 
-    // Bấm nút Xem bài để mở thẳng trang chi tiết đúng/sai của lượt làm bài
-    const reviewBtn = screen.getByRole('button', { name: /Xem bài/i });
+    // Bấm nút Chi tiết để mở modal, sau đó bấm Xem lại bài bên trong modal
+    fireEvent.click(screen.getByRole('button', { name: /^Chi tiết$/i }));
+    const reviewBtn = await screen.findByRole('button', { name: /Xem lại bài/i });
     fireEvent.click(reviewBtn);
     expect(navigateMock).toHaveBeenCalledWith('/quiz/301/result/901');
 });

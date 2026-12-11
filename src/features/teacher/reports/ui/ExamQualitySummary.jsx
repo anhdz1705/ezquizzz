@@ -47,8 +47,8 @@ function DistributionBlock({ title, rows, counts, total, note }) {
 }
 
 /**
- * Admin (Phòng Đào tạo / Trung tâm Khảo thí): đánh giá chất lượng đề ở cấp bài thi,
- * không hiển thị nguyên văn nội dung câu hỏi/đáp án để đảm bảo bảo mật ngân hàng đề.
+ * Giảng viên phụ trách lớp: đánh giá chất lượng đề ở cấp tổng hợp bài thi & CLO,
+ * ẩn nguyên văn nội dung câu hỏi/đáp án để bảo mật ngân hàng đề; việc chỉnh sửa câu hỏi thuộc Phòng Khảo thí (Admin).
  */
 export default function ExamQualitySummary({ items, hideDiscrimination, attentionCount }) {
     const total = items.length;
@@ -81,7 +81,7 @@ export default function ExamQualitySummary({ items, hideDiscrimination, attentio
             <header className="teacher-exam-quality__head">
                 <div>
                     <h4>Tổng hợp chất lượng đề thi ({total} câu)</h4>
-                    <p>Góc nhìn quản trị khảo thí — ẩn nội dung câu hỏi và đáp án để bảo mật ngân hàng đề. Việc chỉnh sửa câu cụ thể thuộc giảng viên phụ trách học phần.</p>
+                    <p>Góc nhìn giảng viên phụ trách lớp — ẩn nguyên văn câu hỏi và đáp án để bảo mật ngân hàng đề. Việc rà soát, chỉnh sửa câu hỏi cần chú ý thuộc Phòng Khảo thí (Quản trị viên).</p>
                 </div>
             </header>
 
@@ -89,7 +89,7 @@ export default function ExamQualitySummary({ items, hideDiscrimination, attentio
                 <div className={`teacher-analysis-sample-banner is-${attentionRate > 30 ? 'warn' : 'info'}`} role="status">
                     {attentionRate > 30 ? <AlertTriangle size={16} aria-hidden="true" /> : <Info size={16} aria-hidden="true" />}
                     <span>
-                        <strong>{attentionCount}/{total} câu cần giảng viên rà soát</strong>
+                        <strong>{attentionCount}/{total} câu cần Phòng Khảo thí rà soát</strong>
                         {mismatchCount > 0 ? ` · ${mismatchCount} câu lệch độ khó thiết kế` : ''}
                         {distractorIssueCount > 0 ? ` · ${distractorIssueCount} câu có lỗi phương án nhiễu` : ''}.
                     </span>

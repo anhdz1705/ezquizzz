@@ -37,7 +37,7 @@
 4. **Đo lường OBE (CLO – Rubric) & Phân tích Tâm trắc học (Psychometrics)**:
    - Thang điểm hệ 10 thống nhất toàn hệ thống (không dùng điểm chữ), tính điểm trung bình học phần theo **trọng số thành phần đánh giá**.
    - Tự động đánh giá Phổ Rubric 4 mức theo tiêu chí, tỷ lệ đạt CLO ($R$ vs chỉ tiêu lớp $\tau$ và ngưỡng cá nhân $\theta$), lọc nhanh sinh viên chưa đạt CLO, danh sách vắng thi / bị cấm thi và công bố điểm linh hoạt (cả Admin và Giảng viên).
-   - Phân tích chất lượng đề thi bằng hệ số tin cậy **KR-20**, độ khó thực tế ($p$) đối chiếu thiết kế, độ phân biệt ($D$ — nhóm 27% trên/dưới), phân tích phương án nhiễu và biểu đồ **Tương quan Thời gian – Điểm số**; tự động ẩn nguyên văn câu hỏi ở cổng Admin để bảo mật kho đề.
+   - Phân tích chất lượng đề thi bằng hệ số tin cậy **KR-20**, độ khó thực tế ($p$) đối chiếu thiết kế, độ phân biệt ($D$ — nhóm 27% trên/dưới), phân tích phương án nhiễu và biểu đồ **Tương quan Thời gian – Điểm số**; Phòng Khảo thí (Admin) xem chi tiết câu hỏi cần chú ý và chỉnh sửa trực tiếp vào ngân hàng đề, trong khi Giảng viên phụ trách lớp chỉ xem thống kê tổng hợp chất lượng đề (ẩn nguyên văn câu hỏi/đáp án để bảo mật kho đề).
    - Toàn bộ xuất/nhập dữ liệu thống nhất định dạng **Excel (`.xlsx` via ExcelJS)**: bảng điểm chi tiết kèm danh sách vắng/cấm thi & 3 chữ ký biên bản, báo cáo tổng hợp khảo thí, bảng điểm lớp, phiếu bàn giao tài khoản, nhật ký kiểm toán.
 
 ---

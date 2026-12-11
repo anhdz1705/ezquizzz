@@ -53,9 +53,10 @@ const QUIZ_ROSTER_CLASS_SQL = `(
         AND NOT EXISTS (SELECT 1 FROM quizzes cq WHERE cq.parent_quiz_id = q.id AND cq.class_id = rc.id))
 )`;
 
-// Admin (Phòng Khảo thí) xem thống kê chất lượng ở cấp bài thi nhưng không xem nguyên văn đề/đáp án.
+// Phòng Khảo thí (Admin) xem đầy đủ câu hỏi cần chú ý & có quyền sửa trực tiếp trong ngân hàng đề;
+// Giảng viên phụ trách lớp chỉ xem tổng hợp chất lượng đề thi (ẩn nguyên văn đề/đáp án để bảo mật kho đề).
 function canViewQuestionContent(user) {
-    return user?.role !== 'admin';
+    return user?.role === 'admin';
 }
 
 function redactQuestionItem(item) {
@@ -191,7 +192,7 @@ exports.getReports = async (req, res, next) => {
                        WHEN COALESCE(qs.show_explanation, TRUE) = TRUE
                         AND (
                             COALESCE(qs.show_result_after, 'immediately') = 'immediately'
-                            OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                            OR (qs.show_result_after = 'after_close' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= NOW())
                         )
                        THEN TRUE ELSE FALSE
                    END AS results_released,
@@ -425,7 +426,7 @@ exports.exportReportsSummary = async (req, res, next) => {
                        WHEN COALESCE(qs.show_explanation, TRUE) = TRUE
                         AND (
                             COALESCE(qs.show_result_after, 'immediately') = 'immediately'
-                            OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                            OR (qs.show_result_after = 'after_close' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= NOW())
                         )
                        THEN TRUE ELSE FALSE
                    END AS results_released,
@@ -2048,13 +2049,16 @@ exports.getQuizQuestionStats = async (req, res, next) => {
             LIMIT 12
         `, [quizId]);
 
+        const showContent = canViewQuestionContent(req.user);
         res.json({
             success: true,
+            contentHidden: !showContent,
             data: rows.map((row) => {
                 const answered = Number(row.answered_count || 0);
                 const wrong = Number(row.wrong_count || 0);
                 return {
                     ...row,
+                    content: showContent ? row.content : null,
                     answered_count: answered,
                     correct_count: Number(row.correct_count || 0),
                     wrong_count: wrong,
@@ -2332,6 +2336,7 @@ exports.getQuizItemAnalysis = async (req, res, next) => {
         return res.json({
             success: true,
             contentHidden: !showContent,
+            canEditQuestions: showContent,
             data: showContent ? analysis.items : analysis.items.map(redactQuestionItem),
             attemptsCount: analysis.attemptsCount,
             cohortSize: analysis.cohortSize,

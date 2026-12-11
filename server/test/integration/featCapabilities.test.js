@@ -181,6 +181,19 @@ test('weighted scoring, negative marking, monitor and item analysis work togethe
     );
     assert.equal(analysis.response.status, 200);
     assert.equal(analysis.body.data.length, 2);
+    assert.equal(analysis.body.contentHidden, true);
+    assert.equal(analysis.body.canEditQuestions, false);
+    assert.equal(analysis.body.data[0].content, null);
+
+    const adminAnalysis = await call(
+        `/api/teacher/reports/${fixture.quizId}/item-analysis`,
+        fixture.adminToken
+    );
+    assert.equal(adminAnalysis.response.status, 200);
+    assert.equal(adminAnalysis.body.data.length, 2);
+    assert.equal(adminAnalysis.body.contentHidden, false);
+    assert.equal(adminAnalysis.body.canEditQuestions, true);
+    assert.ok(adminAnalysis.body.data[0].content);
 
     // Smart Review đã được gỡ bỏ khỏi hệ thống khảo thí chính quy
     const removedSmartReview = await fetch(`${API_BASE_URL}/api/student-dashboard/smart-review`, {

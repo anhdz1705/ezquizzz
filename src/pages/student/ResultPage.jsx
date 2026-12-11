@@ -139,17 +139,23 @@ export default function ResultPage() {
     const classBenchmark = reviewData?.classBenchmark || null;
     const canRetake = Boolean(retakePolicy?.canRetake);
 
-    const canReviewAnswers = reviewData?.canReviewAnswers ?? attempt?.canReviewAnswers ?? stateData?.canReviewAnswers;
-    const waitingForFeedback = canReviewAnswers === false || reviewData?.feedbackStatus === 'pending_teacher_review' || stateData?.feedbackStatus === 'pending_teacher_review';
-    const score = safeNumber(stateData?.score ?? attempt?.score, 0);
-    const total = safeNumber(stateData?.totalQuestions ?? attempt?.totalQuestions, 0);
-    const correctAnswers = safeNumber(stateData?.correctAnswers ?? attempt?.correctAnswers, 0);
-    const timeTaken = safeNumber(stateData?.timeTakenSeconds ?? attempt?.timeTakenSeconds, 0);
+    const hasFreshReview = Boolean(reviewData);
+    const canReviewAnswers = hasFreshReview
+        ? (reviewData.canReviewAnswers ?? attempt?.canReviewAnswers)
+        : stateData?.canReviewAnswers;
+    const effectiveFeedbackStatus = hasFreshReview
+        ? (reviewData.feedbackStatus ?? attempt?.feedbackStatus ?? null)
+        : (stateData?.feedbackStatus ?? null);
+    const waitingForFeedback = canReviewAnswers === false || effectiveFeedbackStatus === 'pending_teacher_review';
+    const score = safeNumber(attempt?.score ?? stateData?.score, 0);
+    const total = safeNumber(attempt?.totalQuestions ?? stateData?.totalQuestions, 0);
+    const correctAnswers = safeNumber(attempt?.correctAnswers ?? stateData?.correctAnswers, 0);
+    const timeTaken = safeNumber(attempt?.timeTakenSeconds ?? stateData?.timeTakenSeconds, 0);
     const quizTitle = attempt?.quizTitle || stateData?.quizTitle || 'Kết quả bài thi';
     const examSetCode = attempt?.examSetCode || stateData?.examSetCode || null;
     const submittedAtLabel = formatSubmittedTimestamp(attempt?.submittedAt || stateData?.submittedAt);
     const durationLimit = safeNumber(attempt?.durationMinutes ?? stateData?.durationMinutes, 0);
-    const autoSubmitted = Boolean(stateData?.submittedByTimer || attempt?.autoSubmitted);
+    const autoSubmitted = Boolean(attempt?.autoSubmitted ?? stateData?.submittedByTimer);
 
     const questionCounts = useMemo(() => {
         const list = reviewData?.questions || [];
@@ -222,7 +228,7 @@ export default function ResultPage() {
         );
     }
 
-    if (loadingReview && stateData?.score == null && stateData?.canReviewAnswers !== false) {
+    if (loadingReview && !hasFreshReview && (stateData?.score == null || stateData?.canReviewAnswers === false)) {
         return (
             <main className="result-shell result-shell--center">
                 <div className="result-state-card">

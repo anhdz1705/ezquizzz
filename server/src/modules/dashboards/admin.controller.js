@@ -202,7 +202,7 @@ exports.getDashboard = async (req, res, next) => {
                                 COALESCE(qs.show_explanation, TRUE) = TRUE
                                 AND (
                                     COALESCE(qs.show_result_after, 'immediately') = 'immediately'
-                                    OR (qs.show_result_after = 'after_close' AND qs.close_at IS NOT NULL AND qs.close_at <= NOW())
+                                    OR (qs.show_result_after = 'after_close' AND COALESCE(q.close_time, qs.close_at) IS NOT NULL AND COALESCE(q.close_time, qs.close_at) <= NOW())
                                 )
                             )${semQuizFilterSql}
                             GROUP BY q.id

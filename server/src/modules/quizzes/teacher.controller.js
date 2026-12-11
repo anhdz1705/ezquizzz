@@ -214,12 +214,14 @@ exports.getQuizCloMatrix = async (req, res, next) => {
 
 exports.releaseQuizResults = async (req, res, next) => {
     try {
-        const teacherId = req.user.id;
+        const actorId = req.user.id;
         const quizId = req.params.id;
-        const quiz = await quizzesService.findOwnQuiz(teacherId, quizId);
+        const quiz = await quizzesService.findReleasableQuiz(actorId, quizId);
         if (!quiz) return res.status(404).json({ message: 'Không tìm thấy bài thi.' });
 
-        const releasedCount = await quizzesService.releaseQuizResults(quizId, quiz.title);
+        const releasedCount = await quizzesService.releaseQuizResults(quizId, quiz.title, {
+            actorRole: req.user.role,
+        });
 
         res.json({
             success: true,

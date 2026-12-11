@@ -440,12 +440,12 @@ async function listQuizzes(teacherId, {
                    CASE
                        WHEN q.class_id IS NOT NULL THEN (
                            SELECT COUNT(*) FROM class_enrollments ce
-                           WHERE ce.class_id = q.class_id AND COALESCE(ce.status, 'active') <> 'banned'
+                           WHERE ce.class_id = q.class_id AND ce.status = 'enrolled'
                        )
                        WHEN q.scope = 'common' THEN (
                            SELECT COUNT(*) FROM class_enrollments ce
                            JOIN quizzes sub ON sub.class_id = ce.class_id AND sub.parent_quiz_id = q.id
-                           WHERE COALESCE(ce.status, 'active') <> 'banned'
+                           WHERE ce.status = 'enrolled'
                        )
                        ELSE 0
                    END AS "enrolledCount",
@@ -1035,6 +1035,25 @@ async function findOwnQuiz(teacherId, quizId, connection = db) {
     return existing[0] || null;
 }
 
+async function findReleasableQuiz(actorId, quizId, connection = db) {
+    const [existing] = await connection.query(
+        `SELECT q.id, q.title, q.status, q.scope, q.course_id, q.class_id
+         FROM quizzes q
+         WHERE q.id = ?
+           AND (
+               q.created_by = ?
+               OR EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'admin')
+               OR q.class_id IN (SELECT cc.id FROM course_classes cc WHERE cc.teacher_id = ?)
+               OR (q.scope = 'common' AND (
+                   EXISTS (SELECT 1 FROM course_teacher_assignments cta WHERE cta.course_id = q.course_id AND cta.teacher_id = ?)
+                   OR EXISTS (SELECT 1 FROM courses c WHERE c.id = q.course_id AND c.created_by = ?)
+               ))
+           )`,
+        [quizId, actorId, actorId, actorId, actorId, actorId]
+    );
+    return existing[0] || null;
+}
+
 async function updateQuiz(teacherId, quizId, {
     title,
     description,
@@ -1305,7 +1324,7 @@ async function updateQuiz(teacherId, quizId, {
     }
 }
 
-async function releaseQuizResults(quizId, quizTitle) {
+async function releaseQuizResults(quizId, quizTitle, { actorRole = 'teacher' } = {}) {
     await db.query(
         `INSERT INTO quiz_settings (quiz_id, show_result_after, show_explanation)
          VALUES (?, 'immediately', TRUE)
@@ -1333,10 +1352,11 @@ async function releaseQuizResults(quizId, quizTitle) {
         [quizId]
     );
     const studentIds = studentRows.map((row) => row.user_id);
+    const actorLabel = actorRole === 'admin' ? 'Quản trị viên' : 'Giảng viên';
 
     await safeCreateNotifications(studentIds, {
         title: 'Điểm bài thi đã được công bố',
-        message: `Giảng viên đã trả điểm và đáp án cho bài "${quizTitle}".`,
+        message: `${actorLabel} đã trả điểm và đáp án cho bài "${quizTitle}".`,
         type: 'quiz',
         link: '/dashboard?tab=history',
     });
@@ -2341,6 +2361,7 @@ module.exports = {
     disableJoinCode,
     createQuiz,
     findOwnQuiz,
+    findReleasableQuiz,
     updateQuiz,
     releaseQuizResults,
     deleteQuiz,

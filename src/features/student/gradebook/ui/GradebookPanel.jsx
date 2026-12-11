@@ -516,7 +516,6 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                                             const scoreTone = scorePct >= 80 ? 'high' : scorePct >= 50 ? 'medium' : 'low';
                                             const durationText = formatDurationSeconds(exam.timeTakenSeconds);
                                             const submittedText = formatSubmittedAt(exam.submittedAt);
-                                            const canOpenReview = Boolean(exam.attemptId && exam.canReviewAnswers !== false && navigate);
                                             const deltaVsClass = exam.score10 != null && exam.classAverageScore10 != null
                                                 ? Math.round((exam.score10 - exam.classAverageScore10) * 10) / 10
                                                 : null;
@@ -603,21 +602,10 @@ export default function GradebookPanel({ user, history = null, navigate = null }
                                                     </div>
 
                                                     <div className="student-history-review-cell gradebook-row-action-group" data-label="Thao tác">
-                                                        {canOpenReview && (
-                                                            <button
-                                                                type="button"
-                                                                className="gradebook-row-btn gradebook-row-btn--review"
-                                                                title="Xem chi tiết từng câu đúng/sai và đáp án bài làm"
-                                                                onClick={() => navigate(`/quiz/${exam.quizId}/result/${exam.attemptId}`)}
-                                                            >
-                                                                <FileCheck2 size={13} />
-                                                                <span>Xem bài</span>
-                                                            </button>
-                                                        )}
                                                         <button
                                                             type="button"
                                                             className="gradebook-row-btn gradebook-row-btn--detail"
-                                                            title="Xem chi tiết bảng điểm học phần và in phiếu điểm"
+                                                            title="Xem chi tiết bảng điểm học phần, xem lại bài làm và in phiếu điểm"
                                                             aria-label="Chi tiết"
                                                             onClick={() => setSelectedCourse(c)}
                                                         >

@@ -446,3 +446,47 @@ test('ErrorBoundary cô lập lỗi render và cung cấp đường khôi phục
     expect(screen.getByRole('link', { name: /Về trang an toàn/ })).toHaveAttribute('href', '/dashboard');
     expect(screen.getByRole('button', { name: /Thử hiển thị lại/ })).toBeInTheDocument();
 });
+
+test('trang kết quả hiển thị điểm ngay khi F5 sau khi Giảng viên/Admin bấm Trả điểm (bỏ qua location.state cũ)', async () => {
+    seedAuth('student');
+    renderWithProviders(<AppRoutes />, {
+        route: {
+            pathname: '/quiz/3/result/303',
+            state: {
+                attemptId: 303,
+                canReviewAnswers: false,
+                feedbackStatus: 'pending_teacher_review',
+                score: 0,
+                correctAnswers: 0,
+                totalQuestions: 10,
+            },
+        },
+        routes: [
+            ...DEFAULT_API_ROUTES,
+            {
+                url: '/api/student-dashboard/quiz/review/303',
+                body: {
+                    success: true,
+                    canReviewAnswers: true,
+                    feedbackStatus: 'available',
+                    attempt: {
+                        id: 303,
+                        quizTitle: 'Kiểm tra giữa kỳ CSDL',
+                        score: 90,
+                        correctAnswers: 9,
+                        totalQuestions: 10,
+                        timeTakenSeconds: 600,
+                        result: 'passed',
+                        passingScore: 50,
+                        canReviewAnswers: true,
+                    },
+                    questions: [],
+                    leaderboard: [],
+                },
+            },
+        ],
+    });
+
+    expect((await screen.findAllByText('9.0/10')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Chờ công bố kết quả ca thi/i)).not.toBeInTheDocument();
+});

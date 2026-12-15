@@ -19,12 +19,241 @@ function isForbiddenLazyOption(text = '') {
     return FORBIDDEN_OPTION_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
+const TABLE_SEPARATOR_LINE_REGEX = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/m;
+
+const ORPHAN_TABLE_REF_REGEX = /(?:dựa vào|theo|từ|xem|quan sát|nhìn vào|trong|ở|cho|xét)\s+(?:bảng(?:\s+(?:dữ liệu|số liệu|thống kê|phân bố|phân phối|so sánh|chân trị|chân lý|kết quả|sau|trên|dưới|bên trên|bên dưới|này|\d+(?:\.\d+)*)))(?=\s|[,.:;?!)])|(?:based on|according to|from|in|look at|see|refer to|given)\s+(?:the\s+)?(?:table(?:\s+(?:above|below|shown|given|provided|\d+(?:\.\d+)*)))(?=\s|[,.:;?!)])/i;
+
+const ORPHAN_FIGURE_REF_REGEX = /(?:dựa vào|theo|từ|xem|quan sát|nhìn vào|trong|ở)\s+(?:hình(?:\s+(?:vẽ|minh họa|ảnh|sau|trên|dưới|bên trên|bên dưới|này|\d+(?:\.\d+)*))|sơ đồ(?:\s+(?:sau|trên|dưới|bên trên|bên dưới|này|\d+(?:\.\d+)*))|biểu đồ(?:\s+(?:sau|trên|dưới|bên trên|bên dưới|này|\d+(?:\.\d+)*))|đồ thị(?:\s+(?:sau|trên|dưới|bên trên|bên dưới|này|\d+(?:\.\d+)*)))(?=\s|[,.:;?!)])|(?:based on|according to|from|in|look at|see|refer to)\s+(?:the\s+)?(?:figure|fig\.|diagram|chart|graph|image|illustration)(?:\s+(?:above|below|shown|given|provided|\d+(?:\.\d+)*))(?=\s|[,.:;?!)])/i;
+
 function compactText(value = '') {
     return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
+function hasMarkdownTable(text = '') {
+    if (!text || typeof text !== 'string' || !text.includes('|') || !text.includes('\n')) return false;
+    return TABLE_SEPARATOR_LINE_REGEX.test(text);
+}
+
+function hasMultilineStructuredContent(text = '') {
+    if (!text || typeof text !== 'string') return false;
+    return hasMarkdownTable(text) || /```[\s\S]*?```/.test(text);
+}
+
+function normalizeStructuredText(value = '') {
+    const rawLines = String(value || '')
+        .replace(/\r\n/g, '\n')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .split('\n');
+
+    let inCodeFence = false;
+    const normalizedLines = rawLines.map((line) => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('```')) {
+            inCodeFence = !inCodeFence;
+            return trimmed;
+        }
+        // Bảo toàn tuyệt đối khoảng trắng thụt lề (4 spaces / tab) bên trong khối code
+        if (inCodeFence) {
+            return line.replace(/[ \t]+$/g, '');
+        }
+        return line.replace(/[ \t]{2,}/g, ' ').trimEnd();
+    });
+
+    return normalizedLines.join('\n').trim();
+}
+
+function prettyFormatCStyleBlock(rawCode = '') {
+    const code = String(rawCode || '').replace(/\s+/g, ' ').trim();
+    if (!code) return code;
+
+    const lines = [];
+    let current = '';
+    let indent = 0;
+    let parenDepth = 0;
+    let inString = false;
+    let quoteChar = '';
+
+    const pushCurrent = () => {
+        const clean = current.trim();
+        if (clean) {
+            lines.push(`${'    '.repeat(Math.max(0, indent))}${clean}`);
+        }
+        current = '';
+    };
+
+    for (let i = 0; i < code.length; i += 1) {
+        const ch = code[i];
+        const prev = i > 0 ? code[i - 1] : '';
+
+        if (inString) {
+            current += ch;
+            if (ch === quoteChar && prev !== '\\') {
+                inString = false;
+                quoteChar = '';
+            }
+            continue;
+        }
+        if (ch === '"' || ch === "'") {
+            inString = true;
+            quoteChar = ch;
+            current += ch;
+            continue;
+        }
+
+        if (ch === '(') {
+            parenDepth += 1;
+            current += ch;
+            continue;
+        }
+        if (ch === ')') {
+            parenDepth = Math.max(0, parenDepth - 1);
+            current += ch;
+            continue;
+        }
+
+        if (ch === '{') {
+            current = `${current.trimEnd()} {`;
+            pushCurrent();
+            indent += 1;
+            continue;
+        }
+        if (ch === '}') {
+            pushCurrent();
+            indent = Math.max(0, indent - 1);
+            // Nếu ngay sau } là dấu ; (vd: struct { ... };) hoặc từ khóa else/while thì gộp hợp lý
+            const rest = code.slice(i + 1).trimStart();
+            if (rest.startsWith(';')) {
+                lines.push(`${'    '.repeat(indent)}};`);
+                const semiOffset = code.indexOf(';', i + 1);
+                i = semiOffset;
+            } else {
+                lines.push(`${'    '.repeat(indent)}}`);
+            }
+            continue;
+        }
+        if (ch === ';' && parenDepth === 0) {
+            current += ';';
+            pushCurrent();
+            continue;
+        }
+        current += ch;
+    }
+
+    pushCurrent();
+    return lines.join('\n');
+}
+
+/**
+ * Lưới an toàn tự động tách các đoạn mã nguồn C/C++/Java dạng `{ ...; ... }` bị AI viết dồn
+ * trên 1 dòng văn xuôi (vd: "Xét hàm: int f(int n) { if (n < 10) return n; return ...; }.")
+ * sang khối mã Markdown fenced (```c ... ```) có thụt lề rõ ràng.
+ * Tuyệt đối không động vào văn bản đã có ``` hoặc công thức LaTeX $...$.
+ */
+function autoFenceInlineCodeBlocks(text = '') {
+    if (!text || typeof text !== 'string' || text.includes('```') || !text.includes('{') || !text.includes(';')) {
+        return text;
+    }
+
+    const startPattern = /(?:^|(?<=[:.\s]))((?:(?:static|const|unsigned|signed|long|short|typedef)\s+)*(?:void|int|char|float|double|bool|size_t|FILE\s*\*|struct(?:\s+\w+)?|union(?:\s+\w+)?|enum(?:\s+\w+)?|for|while|switch|if|do)\b[^{}\n$]{0,90})\{/g;
+    let match;
+    while ((match = startPattern.exec(text)) !== null) {
+        const matchStart = match.index;
+        // Không can thiệp nếu nằm bên trong công thức toán $...$
+        const prefixBefore = text.slice(0, matchStart);
+        const dollarCount = (prefixBefore.match(/(?<!\\)\$/g) || []).length;
+        if (dollarCount % 2 === 1) continue;
+
+        const openBraceIdx = startPattern.lastIndex - 1;
+        let depth = 0;
+        let inString = false;
+        let quoteChar = '';
+        let closeBraceIdx = -1;
+
+        for (let i = openBraceIdx; i < text.length; i += 1) {
+            const ch = text[i];
+            const prev = i > 0 ? text[i - 1] : '';
+            if (inString) {
+                if (ch === quoteChar && prev !== '\\') {
+                    inString = false;
+                    quoteChar = '';
+                }
+                continue;
+            }
+            if (ch === '"' || ch === "'") {
+                inString = true;
+                quoteChar = ch;
+                continue;
+            }
+            if (ch === '{') depth += 1;
+            else if (ch === '}') {
+                depth -= 1;
+                if (depth === 0) {
+                    closeBraceIdx = i;
+                    break;
+                }
+            }
+        }
+
+        if (closeBraceIdx === -1) continue;
+
+        let endIdx = closeBraceIdx + 1;
+        // Kèm dấu `;` ngay sau `}` (vd: struct/typedef/do-while)
+        const afterClose = text.slice(endIdx);
+        const trailingSemi = afterClose.match(/^\s*;/);
+        if (trailingSemi) {
+            endIdx += trailingSemi[0].length;
+        }
+
+        const rawSnippet = text.slice(matchStart, endIdx).trim();
+        // Chỉ tách thành code block nếu bên trong cặp ngoặc nhọn thực sự có câu lệnh (dấu `;`)
+        const bodyInside = text.slice(openBraceIdx + 1, closeBraceIdx);
+        if (!bodyInside.includes(';') || rawSnippet.length < 24) continue;
+
+        const formatted = prettyFormatCStyleBlock(rawSnippet);
+        const before = text.slice(0, matchStart).trimEnd();
+        let after = text.slice(endIdx).trimStart();
+        // Gỡ dấu chấm câu đơn lẻ sót ngay sau khối code (vd: "...}. Khi gọi...")
+        if (after.startsWith('.')) {
+            after = after.slice(1).trimStart();
+        }
+
+        const parts = [];
+        if (before) parts.push(before);
+        parts.push(`\`\`\`c\n${formatted}\n\`\`\``);
+        if (after) parts.push(after);
+        return parts.join('\n\n');
+    }
+
+    return text;
+}
+
 function normalizeQuestionText(question) {
-    return compactText(question.questionText || question.content || question.text || '');
+    const raw = String(question.questionText || question.content || question.text || '');
+    const fenced = autoFenceInlineCodeBlocks(raw);
+    return hasMultilineStructuredContent(fenced)
+        ? normalizeStructuredText(fenced)
+        : compactText(fenced);
+}
+
+/**
+ * Kiểm tra câu hỏi có tham chiếu tới "bảng trên / hình 2.1 / sơ đồ bên dưới..."
+ * nhưng lại KHÔNG đi kèm bảng Markdown, KHÔNG có sơ đồ SVG, KHÔNG có ảnh đính kèm (câu hỏi "bảng/hình ma").
+ */
+function hasOrphanVisualReference(question = {}) {
+    const text = String(question.questionText || question.content || '');
+    if (!text) return false;
+    const hasTable = hasMarkdownTable(text);
+    const hasInlineImg = /!\[[^\]]*\]\([^)]+\)/.test(text) || /<svg[\s\S]*?<\/svg>/i.test(text);
+    const hasAttachedVisual = Boolean(question.svgDiagram || question.imageUrl || hasInlineImg);
+
+    if (ORPHAN_TABLE_REF_REGEX.test(text) && !hasTable && !hasAttachedVisual) {
+        return true;
+    }
+    if (ORPHAN_FIGURE_REF_REGEX.test(text) && !hasAttachedVisual) {
+        return true;
+    }
+    return false;
 }
 
 function normalizeOption(option) {
@@ -223,8 +452,12 @@ function sanitizeAcademicQuestion(text = '') {
     // 20. "and the text/document/passage" còn sót lại sau tác giả
     cleaned = cleaned.replace(/\s+and\s+the\s+(?:reading\s+passage|reading\s+text|document|text|passage|reading|article|material)\b/gi, '');
 
-    // Làm sạch khoảng trắng thừa và chuẩn hóa viết hoa
-    cleaned = cleaned.replace(/\s{2,}/g, ' ').trim();
+    // Làm sạch khoảng trắng thừa và chuẩn hóa viết hoa (bảo toàn xuống dòng nếu có bảng Markdown / khối code)
+    if (hasMultilineStructuredContent(cleaned)) {
+        cleaned = normalizeStructuredText(cleaned);
+    } else {
+        cleaned = cleaned.replace(/\s{2,}/g, ' ').trim();
+    }
     cleaned = capitalizeFirstChar(cleaned);
 
     return cleaned;
@@ -556,6 +789,11 @@ function validateGeneratedQuestions(questions, requestedCount = 10, options = {}
             // Tự động bỏ qua câu hỏi rác về thông tin xuất bản / mục lục
             continue;
         }
+        if (hasOrphanVisualReference(question)) {
+            // Chặn câu hỏi "bảng/hình ma" (vd: "Dựa vào bảng trên..." nhưng không nhúng bảng hay SVG/ảnh) để lượt top-up tự sinh bù
+            errors.push('Một câu hỏi tham chiếu đến bảng biểu hoặc hình vẽ không tồn tại trong đề.');
+            continue;
+        }
         if (seen.has(key)) {
             continue;
         }
@@ -694,6 +932,9 @@ module.exports = {
     sanitizeAcademicQuestion,
     sanitizeAcademicExplanation,
     isJunkMetadataQuestion,
+    hasMarkdownTable,
+    hasOrphanVisualReference,
+    autoFenceInlineCodeBlocks,
     sanitizeSvgCode,
     VALID_QUESTION_TYPES,
 };

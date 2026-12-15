@@ -167,3 +167,24 @@ test('MathRenderer renders compact chip in inline mode and clean fallback when i
     expect(fullContainer.querySelector('.math-media-broken')).toBeInTheDocument();
 });
 
+test('MathRenderer renders Markdown tables with KaTeX inside cells and compact chip in inline mode', () => {
+    const content = [
+        'Cho bảng dữ liệu sau:',
+        '| Thuật toán | Độ phức tạp |',
+        '| --- | :---: |',
+        '| QuickSort | $O(n \\log n)$ |',
+        '| BubbleSort | $O(n^2)$ |',
+        'Thuật toán nào nhanh hơn?',
+    ].join('\n');
+
+    const { container } = render(<MathRenderer content={content} />);
+    const table = container.querySelector('table.math-md-table');
+    expect(table).toBeInTheDocument();
+    expect(table.querySelectorAll('thead th')).toHaveLength(2);
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(table.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(2);
+
+    const { container: inlineContainer } = render(<MathRenderer content={content} inline />);
+    expect(inlineContainer.querySelector('.math-inline-table-chip')).toBeInTheDocument();
+});
+

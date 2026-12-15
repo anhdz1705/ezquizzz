@@ -95,7 +95,11 @@ function normalizeInput(input = {}) {
         questionType,
         language,
         questionCount,
-        content: compactText(input.content || input.sourceText || ''),
+        content: String(input.content || input.sourceText || '')
+            .replace(/\r\n/g, '\n')
+            .replace(/[ \t]+\n/g, '\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim(),
         courseId: input.courseId ? Number(input.courseId) : null,
         courseCode: compactText(input.courseCode || input.course_code || ''),
         courseName: compactText(input.courseName || input.course_name || ''),
@@ -373,7 +377,14 @@ function formatLatexInstructions() {
 }
 
 function formatVisualAndSvgInstructions() {
-    return `- QUY CHUẨN HÌNH ẢNH MINH HỌA & SƠ ĐỒ VECTOR SVG (VISUAL HINT & SVG DIAGRAM):
+    return `- QUY CHUẨN HÌNH ẢNH MINH HỌA & SƠ ĐỒ VECTOR SVG (VISUAL HINT & SVG DIAGRAM) VÀ BẢNG BIỂU:
+  + QUY TẮC BẮT BUỘC VỀ BẢNG BIỂU (MARKDOWN TABLE) & CHỐNG CÂU "BẢNG/HÌNH MA":
+    * Khi câu hỏi khai thác dữ liệu dạng bảng trong tài liệu, BẮT BUỘC nhúng trực tiếp BẢNG MARKDOWN đầy đủ ngay trong "questionText" (cú pháp: | Cột 1 | Cột 2 |\\n| --- | --- |\\n| ... |) để sinh viên đọc được trọn vẹn bảng khi làm bài.
+    * TUYỆT ĐỐI CẤM viết các cụm tham chiếu mồ côi như "Dựa vào bảng trên/sau", "Quan sát hình 2.1", "Theo sơ đồ bên dưới", "Trong bảng dữ liệu sau" nếu trong câu hỏi KHÔNG có bảng Markdown tương ứng và KHÔNG có "svgDiagram" đi kèm. Nếu tài liệu gốc chỉ nhắc tới hình/sơ đồ mà không có dữ liệu cụ thể, hãy chuyển sang hỏi lý thuyết tự đủ thay vì nhắc tới hình không tồn tại.
+  + QUY CHUẨN HIỂN THỊ MÃ NGUỒN (FENCED CODE BLOCK — BẮT BUỘC VỚI MÔN LẬP TRÌNH / CSDL):
+    * Khi câu hỏi chứa hàm, vòng lặp, khai báo struct, đoạn chương trình hoặc câu lệnh SQL, TUYỆT ĐỐI KHÔNG viết dồn trên một dòng văn xuôi; BẮT BUỘC tách thành khối mã Markdown có tên ngôn ngữ (vd: \`\`\`c, \`\`\`cpp, \`\`\`python, \`\`\`java, \`\`\`sql) với xuống dòng và thụt lề 4 dấu cách rõ ràng.
+    * Ví dụ ĐÚNG trong "questionText": "Xét hàm đệ quy sau:\\n\\n\`\`\`c\\nint tongChuSo(int n) {\\n    if (n < 10) return n;\\n    return (n % 10) + tongChuSo(n / 10);\\n}\\n\`\`\`\\n\\nKhi gọi \`tongChuSo(2026)\`, giá trị trả về là bao nhiêu?"
+    * Các tên hàm, biến, từ khóa hoặc lời gọi ngắn nằm trong câu văn nên bọc bằng dấu nháy ngược đơn (vd: \`tongChuSo(2026)\`, \`scanf()\`, \`NULL\`).
   + Đối với các câu hỏi về Hình học, Đồ thị hàm số, Trục số, Xác suất Venn, Sơ đồ thuật toán/khối logic, Cấu trúc sinh học/hóa học, hoặc bài toán đòi hỏi hình vẽ để giải:
     * BẮT BUỘC cung cấp trường "visualHint":
       {
@@ -392,7 +403,13 @@ function formatVisualAndSvgInstructions() {
 }
 
 function formatEnglishVisualAndSvgInstructions() {
-    return `- VISUAL ILLUSTRATIONS & VECTOR SVG DIAGRAM STANDARDS (VISUAL HINT & SVG DIAGRAM):
+    return `- VISUAL ILLUSTRATIONS & VECTOR SVG DIAGRAM STANDARDS (VISUAL HINT & SVG DIAGRAM) & TABLES:
+  + MANDATORY MARKDOWN TABLE & NO-ORPHAN-REFERENCE RULE:
+    * Whenever a question uses tabular data from the source, you MUST embed the complete Markdown table (| Col 1 | Col 2 |\\n| --- | --- |\\n| ... |) directly inside "questionText" so students can read all values during the exam.
+    * NEVER write orphan visual references such as "Based on the table above/below", "Look at Figure 2.1", or "According to the diagram below" unless the question actually includes the Markdown table or a valid "svgDiagram". If a figure is mentioned in text without visual data, rewrite as a self-contained conceptual question.
+  + MANDATORY CODE BLOCK FORMATTING (FOR PROGRAMMING / SQL QUESTIONS):
+    * Whenever a question contains a function, loop, struct, code snippet, or SQL query, NEVER flatten it inline inside prose; MUST wrap it in a Markdown fenced code block with language tag (e.g., \`\`\`c, \`\`\`python, \`\`\`java, \`\`\`sql) with clean newlines and 4-space indentation.
+    * Wrap short inline identifiers, keywords, or calls inside single backticks (e.g., \`tongChuSo(2026)\`, \`NULL\`, \`sizeof(int)\`).
   + For questions involving Geometry, Function graphs, Coordinate axes, Venn diagrams, Flowcharts, Logic trees, Circuit symbols, or any problem requiring a visual figure to solve:
     * MANDATORY to provide "visualHint":
       {

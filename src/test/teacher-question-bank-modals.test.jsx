@@ -617,6 +617,32 @@ test('AI modal giữ nguyên câu hỏi nháp lưu cục bộ khi bấm Quay l�
     localStorage.clear();
 });
 
+test('AI modal: bấm Bỏ tệp sẽ xóa sạch luôn nội dung văn bản đã bóc tách', async () => {
+    seedAuth('teacher');
+    const user = userEvent.setup();
+    renderWithProviders(
+        <AiQuestionModalV2
+            categories={categories}
+            courses={courses}
+            onClose={() => {}}
+            onSaved={() => {}}
+        />
+    );
+
+    const fileInput = document.querySelector('input[type="file"]');
+    const contentText = 'Nội dung tài liệu thử nghiệm đủ dài trên năm mươi ký tự để kiểm tra nút Bỏ tệp xóa trắng ô văn bản.';
+    const file = new File([contentText], 'bai-giang.txt', { type: 'text/plain' });
+    await user.upload(fileInput, file);
+
+    const textarea = screen.getByLabelText('Nội dung tài liệu / bài giảng *');
+    expect(await screen.findByText('bai-giang.txt')).toBeInTheDocument();
+    expect(textarea).toHaveValue(contentText);
+
+    await user.click(screen.getByRole('button', { name: 'Bỏ tệp' }));
+    expect(screen.queryByText('bai-giang.txt')).not.toBeInTheDocument();
+    expect(textarea).toHaveValue('');
+});
+
 
 
 

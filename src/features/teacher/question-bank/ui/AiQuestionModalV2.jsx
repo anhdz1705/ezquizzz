@@ -28,7 +28,7 @@ import * as api from '@/features/teacher/api';
 import MathRenderer from '@/shared/ui/MathRenderer';
 import { getZoomAdjustedRect, getZoomAdjustedViewport } from '@/shared/lib/viewportZoom';
 import SvgRenderer from '@/shared/ui/SvgRenderer';
-import { hasMath, hasRichContent } from '@/shared/lib/mathParser';
+import { hasRichContent } from '@/shared/lib/mathParser';
 import { getBloomInfo } from '@/features/teacher/shared/lib/labels';
 import { formatNumber } from '@/features/teacher/shared/lib/format';
 import {
@@ -41,7 +41,7 @@ import {
     normalizeAIDraft,
     validateAIDraft
 } from '../lib/aiDrafts';
-import { DOCUMENT_ACCEPT, extractTextFromDocument, validateDocumentFile } from '../lib/documentText';
+import { DOCUMENT_ACCEPT, countMarkdownTables, extractTextFromDocument, validateDocumentFile } from '../lib/documentText';
 
 function computeMixedDistribution(count) {
     const safe = Math.max(1, Number(count) || 1);
@@ -612,12 +612,14 @@ export default function AiQuestionModalV2({
                 throw new Error('Không trích xuất đủ nội dung (tối thiểu 50 ký tự). PDF dạng ảnh cần OCR trước khi tải lên.');
             }
             const limitedText = extractedText.slice(0, AI_CONTENT_LIMIT);
-            setSourceFile({ name: file.name, size: file.size, characters: limitedText.length });
+            const tableCount = countMarkdownTables(limitedText);
+            setSourceFile({ name: file.name, size: file.size, characters: limitedText.length, tableCount });
             update('sourceText', limitedText);
+            const tableSuffix = tableCount > 0 ? ` (${tableCount} bảng biểu)` : '';
             if (extractedText.length > AI_CONTENT_LIMIT) {
-                toast.warning(`Tài liệu dài hơn giới hạn ${formatNumber(AI_CONTENT_LIMIT)} ký tự; hệ thống đã giữ phần đầu.`);
+                toast.warning(`Tài liệu dài hơn giới hạn ${formatNumber(AI_CONTENT_LIMIT)} ký tự; hệ thống đã giữ phần đầu${tableSuffix}.`);
             } else {
-                toast.success(`Đã trích xuất ${formatNumber(limitedText.length)} ký tự từ ${file.name}.`);
+                toast.success(`Đã trích xuất ${formatNumber(limitedText.length)} ký tự${tableSuffix} từ ${file.name}.`);
             }
         } catch (error) {
             if (extractCancelRef.current) return;
@@ -1195,8 +1197,21 @@ export default function AiQuestionModalV2({
                                         <>
                                             <FileText size={24} />
                                             <strong>{sourceFile.name}</strong>
-                                            <span>{formatNumber(sourceFile.characters)} ký tự đã đọc</span>
-                                            <button type="button" onClick={(event) => { event.stopPropagation(); setSourceFile(null); }}>Bỏ tệp</button>
+                                            <span>
+                                                {formatNumber(sourceFile.characters)} ký tự đã đọc
+                                                {sourceFile.tableCount > 0 ? ` · ${sourceFile.tableCount} bảng` : ''}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
+                                                    setSourceFile(null);
+                                                    update('sourceText', '');
+                                                    if (documentInputRef.current) documentInputRef.current.value = '';
+                                                }}
+                                            >
+                                                Bỏ tệp
+                                            </button>
                                         </>
                                     ) : (
                                         <>
@@ -1551,7 +1566,7 @@ export default function AiQuestionModalV2({
                                         aria-label={`Nội dung câu ${index + 1}`}
                                         value={draft.questionText}
                                         onChange={(event) => updateDraft(draft.tempId, { questionText: event.target.value })}
-                                        rows="2"
+                                        rows={draft.questionText.includes('\n') ? Math.min(8, Math.max(3, draft.questionText.split('\n').length + 1)) : 2}
                                     />
 
                                     {hasRichContent(draft.questionText) && (
@@ -1931,11 +1946,11 @@ export default function AiQuestionModalV2({
                                         placeholder="Giải thích ngắn cho đáp án đúng..."
                                     />
 
-                                    {hasMath(draft.explanation) && (
+                                    {hasRichContent(draft.explanation) && (
                                         <div className="aiq-math-preview aiq-math-preview--explain">
                                             <span className="aiq-math-preview__label">
                                                 <Sigma size={13} />
-                                                <span>Xem trước công thức giải thích:</span>
+                                                <span>Xem trước công thức & nội dung giải thích:</span>
                                             </span>
                                             <div className="aiq-math-preview__body">
                                                 <MathRenderer content={draft.explanation} />

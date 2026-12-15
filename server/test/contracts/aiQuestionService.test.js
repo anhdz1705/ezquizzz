@@ -1348,6 +1348,139 @@ test('Regression: sanitizeAcademicExplanation làm sạch triệt để Tài li�
     );
 });
 
+test('Bảng biểu & Chống bảng/hình ma: bảo toàn bảng Markdown qua pipeline và tự động loại bỏ câu tham chiếu bảng/hình không tồn tại', async () => {
+    const { hasMarkdownTable, hasOrphanVisualReference } = require('../../src/infrastructure/ai/aiQuestionValidator');
+    const { normalizeInput } = require('../../src/infrastructure/ai/aiQuestionService');
+
+    const mdTable = '| Thuật toán | Độ phức tạp TB | Ổn định |\n| --- | --- | --- |\n| QuickSort | $O(n \\log n)$ | Không |\n| MergeSort | $O(n \\log n)$ | Có |';
+    const normalized = normalizeInput({
+        content: `So sánh thuật toán sắp xếp:\n\n${mdTable}\n\nMergeSort đảm bảo độ ổn định khi sắp xếp dữ liệu.`,
+        questionCount: 2,
+    });
+    assert.ok(hasMarkdownTable(normalized.content), 'normalizeInput phải giữ nguyên dấu xuống dòng của bảng Markdown');
+
+    const orphanTableQ = {
+        questionText: 'Dựa vào bảng sau, thuật toán nào có tính ổn định cao hơn?',
+        questionType: 'single_choice',
+        difficulty: 'medium',
+        options: [
+            { optionText: 'MergeSort', isCorrect: true },
+            { optionText: 'QuickSort', isCorrect: false },
+            { optionText: 'HeapSort', isCorrect: false },
+            { optionText: 'SelectionSort', isCorrect: false },
+        ],
+        explanation: 'MergeSort giữ nguyên thứ tự các phần tử bằng nhau.',
+    };
+    const orphanFigureQ = {
+        questionText: 'Quan sát Hình 2.1, tầng nào đảm nhiệm xử lý nghiệp vụ chính?',
+        questionType: 'single_choice',
+        difficulty: 'easy',
+        options: [
+            { optionText: 'Tầng nghiệp vụ', isCorrect: true },
+            { optionText: 'Tầng trình bày', isCorrect: false },
+            { optionText: 'Tầng dữ liệu', isCorrect: false },
+            { optionText: 'Tầng vật lý', isCorrect: false },
+        ],
+        explanation: 'Tầng nghiệp vụ xử lý logic chính.',
+    };
+    const validEmbeddedTableQ = {
+        ...orphanTableQ,
+        questionText: `Cho bảng so sánh các thuật toán sắp xếp sau:\n\n${mdTable}\n\nThuật toán nào vừa có độ phức tạp trung bình $O(n \\log n)$ vừa ổn định?`,
+    };
+    const validSvgFigureQ = {
+        ...orphanFigureQ,
+        svgDiagram: '<svg viewBox="0 0 300 180"><rect x="10" y="10" width="280" height="40" /></svg>',
+    };
+
+    assert.equal(hasOrphanVisualReference(orphanTableQ), true, 'Phải chặn câu tham chiếu bảng ma');
+    assert.equal(hasOrphanVisualReference(orphanFigureQ), true, 'Phải chặn câu tham chiếu hình ma');
+    assert.equal(hasOrphanVisualReference(validEmbeddedTableQ), false, 'Câu nhúng trực tiếp bảng Markdown là hợp lệ');
+    assert.equal(hasOrphanVisualReference(validSvgFigureQ), false, 'Câu có svgDiagram đi kèm là hợp lệ');
+
+    const validated = validateGeneratedQuestions([orphanTableQ, orphanFigureQ, validEmbeddedTableQ, validSvgFigureQ], 4);
+    assert.equal(validated.length, 2, 'Phải loại bỏ 2 câu ma và giữ lại 2 câu hợp lệ');
+    assert.ok(hasMarkdownTable(validated[0].questionText), 'Bảng Markdown phải giữ nguyên cấu trúc nhiều dòng');
+
+    // Khi AI trả về 1 câu hợp lệ + 1 câu bảng ma -> tự động kích hoạt top-up bù đủ 2 câu hợp lệ
+    let calls = 0;
+    const result = await generateQuestionsWithAI({
+        questionCount: 2,
+        difficulty: 'medium',
+        questionType: 'single_choice',
+        content: `So sánh các thuật toán sắp xếp:\n\n${mdTable}\n\nQuickSort có độ phức tạp trường hợp xấu nhất là $O(n^2)$ còn MergeSort luôn là $O(n \\log n)$ và ổn định.`,
+    }, {
+        bypassConcurrencyGuard: true,
+        callGeminiFn: async () => {
+            calls += 1;
+            if (calls === 1) {
+                return { text: JSON.stringify({ questions: [validEmbeddedTableQ, orphanTableQ] }) };
+            }
+            return {
+                text: JSON.stringify({
+                    questions: [{
+                        questionText: 'Độ phức tạp thời gian trong trường hợp xấu nhất của thuật toán QuickSort là bao nhiêu?',
+                        questionType: 'single_choice',
+                        difficulty: 'medium',
+                        citation: 'QuickSort có độ phức tạp trường hợp xấu nhất là $O(n^2)$.',
+                        options: [
+                            { optionText: '$O(n^2)$', isCorrect: true },
+                            { optionText: '$O(n)$', isCorrect: false },
+                            { optionText: '$O(\\log n)$', isCorrect: false },
+                            { optionText: '$O(1)$', isCorrect: false },
+                        ],
+                        explanation: 'QuickSort đạt $O(n^2)$ khi chốt chia mảng mất cân đối liên tiếp.',
+                    }],
+                }),
+            };
+        },
+    });
+    assert.equal(calls, 2, 'Phải tự động chạy top-up để bù câu bảng ma bị loại');
+    assert.equal(result.questions.length, 2);
+});
+
+test('Định dạng mã nguồn: tự động bọc đoạn hàm C viết dồn 1 dòng vào khối ```c có thụt lề và bảo toàn thụt lề trong code block', () => {
+    const { autoFenceInlineCodeBlocks } = require('../../src/infrastructure/ai/aiQuestionValidator');
+
+    const rawInline = 'Xét hàm đệ quy tính tổng các chữ số của một số nguyên không âm n: int tongChuSo(int n) { if (n < 10) return n; return (n % 10) + tongChuSo(n / 10); }. Khi gọi hàm tongChuSo(2026), kết quả trả về là bao nhiêu?';
+    const validated = validateGeneratedQuestions([{
+        questionText: rawInline,
+        questionType: 'single_choice',
+        difficulty: 'medium',
+        options: [
+            { optionText: '10', isCorrect: true },
+            { optionText: '8', isCorrect: false },
+            { optionText: '12', isCorrect: false },
+            { optionText: '6', isCorrect: false },
+        ],
+        explanation: '2 + 0 + 2 + 6 = 10.',
+    }], 1);
+
+    const formatted = validated[0].questionText;
+    assert.ok(formatted.includes('```c\nint tongChuSo(int n) {\n    if (n < 10) return n;\n    return (n % 10) + tongChuSo(n / 10);\n}\n```'), `Formatted output was:\n${formatted}`);
+    assert.ok(formatted.includes('Khi gọi hàm tongChuSo(2026)'));
+    assert.ok(!formatted.includes('```.\n'), 'Không để sót dấu chấm thừa ngay sau khối code');
+
+    // Bảo toàn nguyên vẹn thụt lề 4 khoảng trắng khi AI đã chủ động trả về code block
+    const alreadyFenced = 'Cho đoạn mã sau:\n\n```c\nfor (int i = 0; i < 3; i++) {\n    printf("%d", i);\n}\n```\n\nKết quả in ra là gì?';
+    const validatedFenced = validateGeneratedQuestions([{
+        questionText: alreadyFenced,
+        questionType: 'single_choice',
+        difficulty: 'easy',
+        options: [
+            { optionText: '012', isCorrect: true },
+            { optionText: '123', isCorrect: false },
+            { optionText: '0123', isCorrect: false },
+            { optionText: '01', isCorrect: false },
+        ],
+        explanation: 'In 0, 1, 2.',
+    }], 1);
+    assert.ok(validatedFenced[0].questionText.includes('\n    printf("%d", i);\n'), 'Phải giữ nguyên thụt lề 4 dấu cách trong code block');
+
+    // Không can thiệp vào công thức LaTeX chứa dấu ngoặc nhọn và dấu chấm phẩy
+    const latexQ = 'Cho tập hợp $A = \\{x \\in \\mathbb{Z} ; x > 0\\}$, số nhỏ nhất thuộc $A$ là?';
+    assert.equal(autoFenceInlineCodeBlocks(latexQ), latexQ);
+});
+
 
 
 

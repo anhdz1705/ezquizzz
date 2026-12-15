@@ -259,6 +259,54 @@ export default function MathRenderer({
     return (
         <Wrapper className={`math-renderer-root ${className}`.trim()} {...rest}>
             {segments && segments.map((segment, index) => {
+                if (segment.type === 'table') {
+                    if (inline) {
+                        return (
+                            <span
+                                key={index}
+                                className="math-inline-table-chip"
+                                title={`Bảng dữ liệu (${segment.headers.length} cột × ${segment.rows.length} dòng)`}
+                            >
+                                [Bảng dữ liệu]
+                            </span>
+                        );
+                    }
+                    return (
+                        <div key={index} className="math-md-table-wrap">
+                            <table className="math-md-table">
+                                <thead>
+                                    <tr>
+                                        {segment.headers.map((header, colIdx) => (
+                                            <th
+                                                key={colIdx}
+                                                style={{ textAlign: segment.alignments?.[colIdx] || 'left' }}
+                                            >
+                                                <MathRenderer content={header} inline />
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                {segment.rows.length > 0 && (
+                                    <tbody>
+                                        {segment.rows.map((row, rowIdx) => (
+                                            <tr key={rowIdx}>
+                                                {row.map((cell, colIdx) => (
+                                                    <td
+                                                        key={colIdx}
+                                                        style={{ textAlign: segment.alignments?.[colIdx] || 'left' }}
+                                                    >
+                                                        <MathRenderer content={cell} inline />
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                )}
+                            </table>
+                        </div>
+                    );
+                }
+
                 if (segment.type === 'text') {
                     return (
                         <React.Fragment key={index}>

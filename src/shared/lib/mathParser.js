@@ -14,6 +14,111 @@ const RICH_CONTENT_SPLIT_REGEX = /(```(?:xml|svg)?\s*<svg[\s\S]*?<\/svg>\s*```|`
 const BOLD_PATTERN = /\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*/;
 const ITALIC_PATTERN = /(^|[\s(])_(?!\s)([^_\n]+?)(?<!\s)_(?=$|[\s.,;:!?)])/;
 const LIST_LINE_PATTERN = /^\s*[-*]\s+\S/m;
+const TABLE_SEPARATOR_LINE_PATTERN = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+
+function splitMarkdownTableCells(line = '') {
+    let trimmed = String(line || '').trim();
+    if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+    if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) trimmed = trimmed.slice(0, -1);
+    const cells = [];
+    let current = '';
+    for (let i = 0; i < trimmed.length; i += 1) {
+        if (trimmed[i] === '\\' && trimmed[i + 1] === '|') {
+            current += '|';
+            i += 1;
+        } else if (trimmed[i] === '|') {
+            cells.push(current.trim());
+            current = '';
+        } else {
+            current += trimmed[i];
+        }
+    }
+    cells.push(current.trim());
+    return cells;
+}
+
+function parseTableAlignments(separatorLine = '') {
+    return splitMarkdownTableCells(separatorLine).map((cell) => {
+        const clean = cell.trim();
+        const left = clean.startsWith(':');
+        const right = clean.endsWith(':');
+        if (left && right) return 'center';
+        if (right) return 'right';
+        return 'left';
+    });
+}
+
+function isTableRowLine(line = '') {
+    const trimmed = String(line || '').trim();
+    return Boolean(trimmed) && trimmed.includes('|');
+}
+
+export function hasMarkdownTable(text) {
+    if (!text || typeof text !== 'string' || !text.includes('|') || !text.includes('\n')) return false;
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length - 1; i += 1) {
+        if (isTableRowLine(lines[i]) && TABLE_SEPARATOR_LINE_PATTERN.test(lines[i + 1])) {
+            const headerCells = splitMarkdownTableCells(lines[i]);
+            const sepCells = splitMarkdownTableCells(lines[i + 1]);
+            if (headerCells.length >= 2 && sepCells.length >= 2) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function splitOutMarkdownTables(text = '') {
+    if (!hasMarkdownTable(text)) {
+        return [{ type: 'raw', value: text }];
+    }
+    const lines = text.split(/\r?\n/);
+    const chunks = [];
+    let textBuffer = [];
+    let i = 0;
+
+    const flushText = () => {
+        if (textBuffer.length > 0) {
+            chunks.push({ type: 'raw', value: textBuffer.join('\n') });
+            textBuffer = [];
+        }
+    };
+
+    while (i < lines.length) {
+        if (
+            i + 1 < lines.length
+            && isTableRowLine(lines[i])
+            && TABLE_SEPARATOR_LINE_PATTERN.test(lines[i + 1])
+        ) {
+            const headers = splitMarkdownTableCells(lines[i]);
+            const alignments = parseTableAlignments(lines[i + 1]);
+            if (headers.length >= 2 && alignments.length >= 2) {
+                flushText();
+                const colCount = headers.length;
+                const rows = [];
+                let j = i + 2;
+                while (j < lines.length && isTableRowLine(lines[j]) && !TABLE_SEPARATOR_LINE_PATTERN.test(lines[j])) {
+                    const rowCells = splitMarkdownTableCells(lines[j]).slice(0, colCount);
+                    while (rowCells.length < colCount) rowCells.push('');
+                    rows.push(rowCells);
+                    j += 1;
+                }
+                chunks.push({
+                    type: 'table',
+                    headers,
+                    alignments,
+                    rows,
+                });
+                i = j;
+                continue;
+            }
+        }
+        textBuffer.push(lines[i]);
+        i += 1;
+    }
+    flushText();
+    return chunks;
+}
 
 /**
  * Kiểm tra nhanh chuỗi có chứa ký hiệu toán học / LaTeX hay không.
@@ -34,6 +139,7 @@ export function hasRichContent(text) {
     if (!text || typeof text !== 'string') return false;
     return (
         hasMath(text)
+        || hasMarkdownTable(text)
         || text.includes('![')
         || text.includes('<svg')
         || text.includes('`')
@@ -43,15 +149,8 @@ export function hasRichContent(text) {
     );
 }
 
-/**
- * Tách nội dung văn bản thành các segment text, code_block, inline_code, math, image và svg.
- * @param {string} text
- * @returns {Array<object>}
- */
-export function parseMathContent(text) {
-    if (!text || typeof text !== 'string') return [];
-
-    // Nếu không có ký hiệu đặc biệt (trừ markdown text cơ bản), giữ 1 segment text duy nhất
+function parseInlineAndBlockSegments(text) {
+    if (!text) return [];
     if (!hasMath(text) && !text.includes('![') && !text.includes('<svg') && !text.includes('`')) {
         return [{ type: 'text', value: text }];
     }
@@ -161,6 +260,30 @@ export function parseMathContent(text) {
     }
 
     return segments;
+}
+
+/**
+ * Tách nội dung văn bản thành các segment table, text, code_block, inline_code, math, image và svg.
+ * @param {string} text
+ * @returns {Array<object>}
+ */
+export function parseMathContent(text) {
+    if (!text || typeof text !== 'string') return [];
+
+    if (!hasMarkdownTable(text)) {
+        return parseInlineAndBlockSegments(text);
+    }
+
+    const chunks = splitOutMarkdownTables(text);
+    const result = [];
+    for (const chunk of chunks) {
+        if (chunk.type === 'table') {
+            result.push(chunk);
+        } else if (chunk.value) {
+            result.push(...parseInlineAndBlockSegments(chunk.value));
+        }
+    }
+    return result;
 }
 
 /**
